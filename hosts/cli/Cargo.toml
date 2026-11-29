@@ -1,6 +1,6 @@
 [package]
 name = "bmxt-cli"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 rust-version = "1.88"
 description = "BMXt terminal peer (Family WebRTC command bus client)"
