@@ -24,7 +24,7 @@ ratatui = "0.29"
 serde = { version = "1.0", features = ["derive"] }
 unicode-width = "0.2"
 serde_json = "1.0"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "io-std", "net"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "io-std", "net", "signal", "process"] }
 anyhow = "1"
 rand = "0.8"
 base64 = "0.22"

@@ -10,6 +10,7 @@ SoT for the terminal BMXt peer. Initial version does **not** break wire fields.
 | ICE | Host candidates only (`iceServers: []`) on local path |
 | Signaling | **Primary (todo §11):** CLI loopback HTTP listener `http://127.0.0.1:17653` (Family-authenticated hello + `bmxt-rtc1.` offer/answer). **Fallback:** copy-paste / file tickets (unchanged) |
 | Door bind | `127.0.0.1` only · port **17653** · `GET /v1/hello` · `POST /v1/handshake/offer` · `POST /v1/exec` |
+| Door owner (todo §21) | Preferred: **`bmxt daemon -start`** (background hub + door; pid `~/.config/bmxt/daemon.pid`). Legacy: `bmxt` / `bmxt repl` may still bind when no daemon pid is alive. Only **one** process may own the door. Manage with `bmxt daemon -list` / `bmxt daemon -close` (OS `kill` is fallback). |
 | Peer host (extension) | BMXt prompt window only |
 | Native messaging | Forbidden |
 

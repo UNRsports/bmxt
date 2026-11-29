@@ -1198,6 +1198,61 @@ tab -list | browse
 
 **参照:** plan `cli_candidate_menu` · `hosts/cli/src/shell.rs` · `_context/cli-peer/CONTRACT.md`
 
+### 21. BMXtCLI — 接続ホスト daemon 分離（loopback / WebRTC）
+
+**前提:** §10–§11（CLI peer · door）· §13–§14（POSIX / `bmxt exec` · `bmxt mcp`）。拡張はサーバを持てないため、いまは **REPL 同居プロセス**が door + WebRTC を持つ。そのため REPL の `exit` / `quit` でトンネルも消え、プロンプトを開き直さない限り自動復帰しない（localhost リトライは窓寿命中・初回成功で停止）。
+
+**目標:** **接続ホスト（daemon）** と **対話／クライアントフロント** をプロセス分離する。daemon が door `:17653` + Family WebRTC を保持し、REPL の `exit` や `bmxt exec` / `bmxt mcp` の出し入れではピア接続を落とさない。エージェント／MCP は daemon を管理せずクライアント専用。管理は **契約を知る CLI サブコマンド**（または OS プロセス管理）に閉じる。
+
+**製品方針（決定済み）**
+
+| 項目 | 内容 |
+|------|------|
+| 実装境界 | **`hosts/cli` のみ**（`bmxt-core` 文法・拡張 TS は必須変更にしない） |
+| 管理コマンド | clap ホスト専用（`bmxt daemon -start` · `-close` · `-list`）。拡張プロンプト共有文法には載せない |
+| daemon の責務 | loopback door（既存 `/v1/hello` · `/v1/handshake/offer` · `/v1/exec`）+ WebRTC / Bus hub · Family 設定は `~/.config/bmxt/` |
+| クライアント | `bmxt exec` · `bmxt mcp` ·（段階的に）REPL attach — いずれも daemon の door / IPC へ。**`:17653` は daemon だけが bind** |
+| 二重起動 | 既に daemon が door を所有しているとき、二本目は bind 失敗にせず status を示して終了（または REPL のみ attach） |
+| 再ビルド | ディスク上の新バイナリ ≠ 動いている daemon。接続維持は **旧 daemon プロセスが生きている**ことに依存。daemon 自体の差し替えは切断を伴う |
+| スコープ外（当面） | 拡張の「切断後も door リトライ継続」（§11 ループ改善）· Streamable HTTP MCP on door（§14.6）· systemd 必須化 · コアへの `daemon` first コマンド |
+
+**アーキテクチャ（要約）**
+
+```
+人が一度: bmxt serve          → daemon（door + WebRTC）常駐
+フロント:  bmxt / bmxt repl   → Interactive（daemon へ委譲 or 段階的に同居廃止）
+エージェント: bmxt exec | bmxt mcp → POST /v1/exec（現状どおり・daemon 非管理）
+拡張:      既存 localhost 自動接続 → 同じ door 契約（daemon か REPL 同居かを問わない）
+```
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `hosts/cli/src/main.rs` | clap `daemon -start` / `-close` / `-list` |
+| `hosts/cli/src/door.rs` · `bus.rs` · peer-rtc | daemon 本体（既存流用） |
+| pid / lock（`~/.config/bmxt/` 等） | 単一 daemon ・ stop 用 |
+| `_context/cli-peer/CONTRACT.md` | daemon ライフサイクル · bind 所有者 · stop 契約 |
+| `hosts/cli/README.md` · root README | serve / stop / エージェントは触るな |
+
+**実装チェック（段階）**
+
+- [x] **21.0 契約:** daemon vs REPL vs exec/mcp · pid ファイル · `-close` = SIGTERM · 二重 bind 拒否を `CONTRACT.md` に固定（初版）
+- [x] **21.1 `bmxt daemon -start`:** 子プロセス `daemon run` が door + hub のみ常駐（REPL なし）· Family 必須 · pid / `daemon.log`
+- [x] **21.2 管理:** `bmxt daemon -list` · `bmxt daemon -close`（SIGTERM→必要なら KILL · OS `kill` はフォールバック）
+- [ ] **21.3 クライアント互換:** 既存 `bmxt exec` / `bmxt mcp` が daemon 常駐に対して現状どおり動く（回帰スモーク）
+- [x] **21.4 REPL ドア競合回避（初版）:** daemon pid 生存中は REPL が door を bind しない（peer-only バナー）。対話の完全 attach 化は後続
+- [x] **21.5 ドキュメント:** `hosts/cli/README.md` · CONTRACT · root LLM 節（常駐 = `daemon -start`）初版
+- [ ] **21.6（任意）:** ユーザ systemd / launchd ユニット例 · REPL 完全クライアント化 · 拡張側切断後リトライ（別節でも可）
+
+**手元スモーク**
+
+- [ ] `bmxt serve` 後、別端末の `bmxt exec -- 'sync -status'` が成功する
+- [ ] 拡張プロンプトが既存どおり door 経由でつながる
+- [ ] REPL を `exit` しても（切り離し後）ブラウザ peer が落ちない · `exec` / `mcp` が継続利用できる
+- [ ] 二本目 `bmxt serve` が door 二重 bind で壊れない（明確な status / 終了）
+- [ ] `daemon stop` 後は `exec` が常駐なしエラーになり、拡張トンネルも切れる
+
+**参照:** §10 · §11 · §14 · `hosts/cli/src/door.rs` · `hosts/cli/src/mcp/` · `_context/cli-peer/CONTRACT.md` · README「Using BMXtCLI with an LLM / MCP」
+
 ---
 
 ## Archive（ポインタのみ）

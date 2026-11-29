@@ -1400,8 +1400,64 @@
     "en": "OFFER: @path.json · Enter/:pick for GUI · or bare bmxt-rtc1. paste\n> "
   },
   "cmd.cli.exec.residentMissing": {
-    "ja": "常駐 bmxt に接続できません。先に `bmxt` / `bmxt repl` を起動し Family 参加済みにしてください（localhost:17653）。",
-    "en": "Cannot reach a resident bmxt. Start `bmxt` / `bmxt repl` with Family joined first (localhost:17653)."
+    "ja": "常駐 bmxt に接続できません。先に `bmxt daemon -start`（推奨）または `bmxt` / `bmxt repl` を Family 参加済みで起動してください（localhost:17653）。",
+    "en": "Cannot reach a resident bmxt. Start `bmxt daemon -start` (preferred) or `bmxt` / `bmxt repl` with Family joined first (localhost:17653)."
+  },
+  "cmd.cli.daemon.usage": {
+    "ja": "usage: bmxt daemon -start | -close | -list",
+    "en": "usage: bmxt daemon -start | -close | -list"
+  },
+  "cmd.cli.daemon.needFamily": {
+    "ja": "daemon には Family 参加が必要です。先に `bmxt sync-setup` / `sync-pair` を実行してください。",
+    "en": "Daemon requires Family membership. Run `bmxt sync-setup` / `sync-pair` first."
+  },
+  "cmd.cli.daemon.alreadyRunning": {
+    "ja": "daemon は既に稼働中です（pid {pid} · door :{port}）。",
+    "en": "Daemon already running (pid {pid} · door :{port})."
+  },
+  "cmd.cli.daemon.doorBusy": {
+    "ja": "localhost:17653 は既に使用中ですが daemon pid がありません（別の `bmxt` REPL などが door を持っている可能性）。先にそのプロセスを終了するか `bmxt daemon -list` を確認してください。",
+    "en": "localhost:17653 is busy but no daemon pid is recorded (another `bmxt` REPL may own the door). Stop that process or check `bmxt daemon -list`."
+  },
+  "cmd.cli.daemon.started": {
+    "ja": "daemon を開始しました（pid {pid} · door http://127.0.0.1:{port}/）。",
+    "en": "Daemon started (pid {pid} · door http://127.0.0.1:{port}/)."
+  },
+  "cmd.cli.daemon.startFailed": {
+    "ja": "daemon の起動に失敗しました（子プロセス終了: {status}）。`~/.config/bmxt/daemon.log` を確認してください。",
+    "en": "Daemon failed to start (child exited: {status}). Check `~/.config/bmxt/daemon.log`."
+  },
+  "cmd.cli.daemon.startTimeout": {
+    "ja": "daemon の door 起動がタイムアウトしました。`~/.config/bmxt/daemon.log` を確認してください。",
+    "en": "Timed out waiting for daemon door. Check `~/.config/bmxt/daemon.log`."
+  },
+  "cmd.cli.daemon.notRunning": {
+    "ja": "daemon は稼働していません。",
+    "en": "Daemon is not running."
+  },
+  "cmd.cli.daemon.closed": {
+    "ja": "daemon を停止しました（pid {pid}）。",
+    "en": "Daemon stopped (pid {pid})."
+  },
+  "cmd.cli.daemon.listRunning": {
+    "ja": "daemon: running · pid {pid} · door :{port} ({door})",
+    "en": "daemon: running · pid {pid} · door :{port} ({door})"
+  },
+  "cmd.cli.daemon.listDoorWithoutPid": {
+    "ja": "daemon pid なし · door :{port} は応答あり（REPL 同居の常駐の可能性）。",
+    "en": "No daemon pid · door :{port} responds (likely a REPL-resident process)."
+  },
+  "cmd.cli.daemon.bindFailed": {
+    "ja": "daemon が door :{port} を bind できませんでした。",
+    "en": "Daemon could not bind door :{port}."
+  },
+  "cmd.cli.daemon.runReady": {
+    "ja": "bmxt daemon run ready · pid {pid} · http://127.0.0.1:{port}/",
+    "en": "bmxt daemon run ready · pid {pid} · http://127.0.0.1:{port}/"
+  },
+  "cmd.cli.daemon.runStopped": {
+    "ja": "bmxt daemon run stopped",
+    "en": "bmxt daemon run stopped"
   },
   "cmd.cli.exec.emptyLine": {
     "ja": "実行する行が空です。例: bmxt exec -- 'sync -status'",

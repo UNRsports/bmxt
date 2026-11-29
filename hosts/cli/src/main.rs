@@ -4,6 +4,7 @@ mod bus;
 mod command_io;
 mod config;
 mod connect;
+mod daemon;
 mod door;
 mod exec_client;
 mod handshake;
@@ -96,6 +97,12 @@ enum Commands {
     },
     /// MCP stdio server (facade over resident POST /v1/exec). Do not use as a second resident.
     Mcp,
+    /// Connection-host daemon (todo §21): `-start` / `-close` / `-list` (aliases: start/close/list).
+    Daemon {
+        /// EN: `-start` | `-close` | `-list` (or bare start/close/list). Hidden: `run`.
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
 }
 
 #[tokio::main]
@@ -187,6 +194,11 @@ async fn main() -> Result<ExitCode> {
             mcp::run_mcp_stdio().await?;
             Ok(ExitCode::SUCCESS)
         }
+        Some(Commands::Daemon { args }) => {
+            let action = daemon::parse_action(&args)?;
+            let code = daemon::run_action(&cfg, action).await?;
+            Ok(ExitCode::from(code))
+        }
     }
 }
 
@@ -198,8 +210,12 @@ struct HubBoot {
 }
 
 async fn ensure_hub(cfg: &CliConfig, seed: Option<Arc<BusClient>>) -> Result<HubBoot> {
+    // EN: When §21 daemon owns the door, REPL must not fight the bind (peer-only / attach later).
+    let daemon_owns_door = daemon::is_daemon_process_alive();
     if let Some(hub) = seed {
-        let door_listening = if cfg.family_id.is_some() && cfg.seed_b64.is_some() {
+        let door_listening = if daemon_owns_door {
+            false
+        } else if cfg.family_id.is_some() && cfg.seed_b64.is_some() {
             door::try_spawn_door(cfg.clone(), Arc::clone(&hub)).await
         } else {
             false
@@ -224,7 +240,11 @@ async fn ensure_hub(cfg: &CliConfig, seed: Option<Arc<BusClient>>) -> Result<Hub
         )
         .await,
     );
-    let door_listening = door::try_spawn_door(cfg.clone(), Arc::clone(&hub)).await;
+    let door_listening = if daemon_owns_door {
+        false
+    } else {
+        door::try_spawn_door(cfg.clone(), Arc::clone(&hub)).await
+    };
     Ok(HubBoot {
         hub: Some(hub),
         door_listening,
@@ -445,7 +465,9 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
                     // EN: Adapter may still return a fresh hub from older paths — prefer shared.
                     if hub.is_none() {
                         let arc = Arc::new(c);
-                        if door::try_spawn_door(cfg.clone(), Arc::clone(&arc)).await {
+                        if !daemon::is_daemon_process_alive()
+                            && door::try_spawn_door(cfg.clone(), Arc::clone(&arc)).await
+                        {
                             door_listening = true;
                         }
                         hub = Some(arc);

@@ -843,15 +843,15 @@ Model: **one resident process + many oneshot clients** — same idea as **`docke
 
 | Role | Command | Binds `:17653`? |
 |------|---------|-----------------|
-| **Resident (server)** | `bmxt` or `bmxt repl` — start **once**, keep running | Yes (when Family is joined) |
+| **Resident (server)** | **`bmxt daemon -start`** (preferred · todo §21) or legacy `bmxt` / `bmxt repl` | Yes (when Family is joined) |
 | **LLM / script (client)** | `bmxt exec -- '<grammar line>'` | **No** — `POST /v1/exec` only |
 | **MCP client process** | `bmxt mcp` (stdio JSON-RPC; preferred for Cursor / Claude Desktop) | **No** — same door via tools |
 
 **Setup (human or bootstrap, not per LLM turn):**
 
 1. Join the same Family on CLI and browsers; open a BMXt prompt window so a peer can auto-connect.
-2. Start **one** resident: `bmxt` (or `bmxt repl`). Confirm `BMXt>` and that the localhost listener is up (`http://127.0.0.1:17653/`).
-3. Point the agent at the `bmxt` binary (e.g. `target/release/bmxt` or a PATH install).
+2. Start **one** resident: prefer `bmxt daemon -start` (check with `bmxt daemon -list`); or legacy `bmxt` / `bmxt repl`. Confirm the localhost listener is up (`http://127.0.0.1:17653/`).
+3. Point the agent at the `bmxt` binary (e.g. `target/release/bmxt` or a PATH install). Stop the daemon with `bmxt daemon -close` when finished.
 
 **Each LLM / tool turn** — run the **subcommand** `bmxt exec` as a normal oneshot shell command (do **not** start another `bmxt` / `bmxt repl`):
 
@@ -990,16 +990,17 @@ Get-FileHash .\bmxt-windows-x86_64.exe -Algorithm SHA256
 Tags use the prefix **`cli-v*`** so CLI releases stay independent of extension store tags. The semver after `cli-v` must equal **`version`** in [`hosts/cli/Cargo.toml`](hosts/cli/Cargo.toml) (CI checks this).
 
 1. Bump `version` in `hosts/cli/Cargo.toml` (e.g. `0.1.0` → `0.1.1`).
-2. Commit on the branch you intend to ship from (usually `main`).
-3. Create an annotated tag and push it:
+2. Add a matching key to [`hosts/cli/release-notes.json`](hosts/cli/release-notes.json) (exact semver string → `ja` / `en` bullet arrays). Use that text when writing the GitHub Release body for `cli-v*`.
+3. Commit on the branch you intend to ship from (usually `main`).
+4. Create an annotated tag and push it:
 
 ```bash
 git tag -a cli-v0.1.0 -m "BMXtCLI 0.1.0"
 git push origin cli-v0.1.0
 ```
 
-4. GitHub Actions workflow **Release BMXtCLI** builds on `ubuntu-latest`, `macos-latest`, and `windows-latest`, then publishes a Release for that tag with the three binaries and `SHA256SUMS.txt`.
-5. Spot-check the Release page: asset names, `SHA256SUMS.txt` lines, and a quick `bmxt --help` / smoke on at least one OS.
+5. GitHub Actions workflow **Release BMXtCLI** builds on `ubuntu-latest`, `macos-latest`, and `windows-latest`, then publishes a Release for that tag with the three binaries and `SHA256SUMS.txt`.
+6. Spot-check the Release page: asset names, `SHA256SUMS.txt` lines, release notes bullets, and a quick `bmxt --help` / smoke on at least one OS.
 
 Do **not** commit `target/release/bmxt` (or platform copies) into the repository. Do **not** put store credentials (`SUBMIT_KEYS`) or signing secrets into this workflow.
 
@@ -2588,15 +2589,15 @@ BMXt ウィンドウが開いている間の保持は **UI ページ**（React�
 
 | 役割 | コマンド | `:17653` を bind するか |
 |------|----------|-------------------------|
-| **常駐（サーバ）** | `bmxt` または `bmxt repl` — **一度だけ**起動して維持 | する（Family 参加済み時） |
+| **常駐（サーバ）** | **`bmxt daemon -start`**（推奨 · todo §21）または従来の `bmxt` / `bmxt repl` | する（Family 参加済み時） |
 | **LLM / スクリプト（クライアント）** | `bmxt exec -- '<文法行>'` | **しない** — `POST /v1/exec` のみ |
 | **MCP クライアントプロセス** | `bmxt mcp`（stdio JSON-RPC。Cursor / Claude Desktop 向け推奨） | **しない** — tools 経由で同じ door |
 
 **準備（人またはブートストラップ。LLM の毎ターンではない）:**
 
 1. CLI とブラウザで同じ Family に参加し、BMXt プロンプト窓を開いて peer がつながる状態にする。
-2. 常駐を **1 本**起動: `bmxt`（または `bmxt repl`）。`BMXt>` と localhost 待ち受け（`http://127.0.0.1:17653/`）を確認。
-3. エージェントに `bmxt` バイナリのパスを渡す（例: `target/release/bmxt`）。
+2. 常駐を **1 本**起動: 推奨は `bmxt daemon -start`（`bmxt daemon -list` で確認）。従来は `bmxt` / `bmxt repl`。localhost 待ち受け（`http://127.0.0.1:17653/`）を確認。
+3. エージェントに `bmxt` バイナリのパスを渡す（例: `target/release/bmxt`）。終了時は `bmxt daemon -close`。
 
 **LLM / ツールの各ターン** — サブコマンド **`bmxt exec`** を普通のワンショットシェルコマンドとして実行する（別の `bmxt` / `bmxt repl` を起動しない）:
 
@@ -2735,16 +2736,17 @@ Get-FileHash .\bmxt-windows-x86_64.exe -Algorithm SHA256
 タグ接頭辞は **`cli-v*`**（拡張のストア用タグと分離）。`cli-v` の直後の semver は [`hosts/cli/Cargo.toml`](hosts/cli/Cargo.toml) の **`version`** と一致させる（CI が検査する）。
 
 1. `hosts/cli/Cargo.toml` の `version` を上げる（例: `0.1.0` → `0.1.1`）。
-2. 出荷するブランチ（通常 `main`）にコミットする。
-3. annotated タグを切って push する:
+2. [`hosts/cli/release-notes.json`](hosts/cli/release-notes.json) に同じ semver キーを追加（`ja` / `en` の箇条書き配列）。GitHub Release 本文はこの原稿を使う。
+3. 出荷するブランチ（通常 `main`）にコミットする。
+4. annotated タグを切って push する:
 
 ```bash
 git tag -a cli-v0.1.0 -m "BMXtCLI 0.1.0"
 git push origin cli-v0.1.0
 ```
 
-4. GitHub Actions の **Release BMXtCLI** が `ubuntu-latest` / `macos-latest` / `windows-latest` でビルドし、そのタグの Release に 3 バイナリ + `SHA256SUMS.txt` を添付する。
-5. Release ページでアセット名・`SHA256SUMS.txt`・少なくとも 1 OS で `bmxt --help` / スモークを確認する。
+5. GitHub Actions の **Release BMXtCLI** が `ubuntu-latest` / `macos-latest` / `windows-latest` でビルドし、そのタグの Release に 3 バイナリ + `SHA256SUMS.txt` を添付する。
+6. Release ページでアセット名・`SHA256SUMS.txt`・リリースノート・少なくとも 1 OS で `bmxt --help` / スモークを確認する。
 
 `target/release/bmxt`（や OS 別コピー）をリポジトリへコミットしない。このワークフローにストア認証（`SUBMIT_KEYS`）や署名鍵を載せない。
 
