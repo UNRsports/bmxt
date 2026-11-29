@@ -81,7 +81,22 @@ Same grammar as the extension (`bmxt-core`):
 | `shared/crates/bmxt-core` | Shared command grammar (`default-features = false` for CLI) |
 | `shared/crates/bmxt-ui-settings` | CLI `settings.json` v2 load/save/normalize |
 
-Contract: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md). Product checklist: `_context/todo.md` §10 / §12–§14. Root overview: [Terminal CLI peer](../../README.md#terminal-cli-peer).
+Contract: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md). Product checklist: `_context/todo.md` §10 / §12–§14 / §21. Root overview: [Terminal CLI peer](../../README.md#terminal-cli-peer).
+
+## Release notes (GitHub `cli-v*`)
+
+Source of truth for the GitHub Release body: [`release-notes.json`](release-notes.json).
+
+```json
+{
+  "0.3.0": {
+    "ja": ["箇条書き1", "箇条書き2"],
+    "en": ["Bullet 1", "Bullet 2"]
+  }
+}
+```
+
+Keys must match `version` in `Cargo.toml` (and the semver after `cli-v` on the tag). On `cli-v*` tag push, workflow **Release BMXtCLI** reads that key and writes EN+JA bullets into the Release body (`body_path`). Missing / empty / invalid JSON fails the release job. Not embedded in the binary.
 
 ## POSIX I/O + `bmxt exec` (todo §13 / §14)
 
@@ -103,6 +118,59 @@ bmxt exec -- 'help'          # local grammar; no peer required once door is up
 IPC: `POST http://127.0.0.1:17653/v1/exec` with `{ "line": "…" }` → `{ stdout, stderr, exitStatus }`.
 
 **Agents (Gemini CLI, etc.):** `bmxt exec` is a **CLI subcommand** (new process → HTTP POST), **not** the shell builtin `exec` and **not** an attach to the resident TTY. Use your normal shell tool with the full argv above. See root README **Using BMXtCLI with an LLM**.
+
+## Daemon (todo §21)
+
+Preferred connection host (door + WebRTC, no REPL):
+
+```bash
+bmxt daemon -start    # requires Family; writes ~/.config/bmxt/daemon.pid
+bmxt system -list     # daemon status + all local bmxt processes (mcp / …)
+bmxt exec -- 'sync -status'
+bmxt mcp              # MCP client of the daemon door
+bmxt system -close <pid>   # stop a listed BMXt process only
+bmxt daemon -close         # stop the pid-file daemon
+```
+
+While the daemon pid is alive, `bmxt` / `bmxt repl` will **not** bind `:17653` (avoids dual bind). Legacy REPL-resident door still works when no daemon is running.
+
+**OS support:** Linux / macOS / Windows. Daemon `-close` prefers loopback `POST /v1/daemon/shutdown` (same on all OS); force-kill is a fallback only. Process inventory / stop-by-pid: `bmxt system -list` / `-close <pid>`.
+
+## MCP (`bmxt mcp`)
+
+Stdio **MCP facade** over the same door (`POST /v1/exec`). Implementation: `hosts/cli/src/mcp/` · official `rmcp` SDK. Contract: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md) (MCP section).
+
+```bash
+# Terminal A — resident (daemon preferred; or legacy `bmxt`)
+bmxt daemon -start
+# or: bmxt
+
+# MCP client (Cursor / Claude Desktop / Inspector) launches:
+bmxt mcp
+# → JSON-RPC on stdio; each tools/call → POST /v1/exec on the resident
+```
+
+| Tool (examples) | Role |
+|-----------------|------|
+| `bmxt_run` | Escape hatch — raw grammar line |
+| `bmxt_help` / `sync_status` / `sync_members` / `setting_list` | Read-only local / status |
+| `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | Read-only peer lists |
+| `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | Mutating peer actions |
+
+Do **not** start a second `bmxt` / `bmxt repl` from the agent. `bmxt mcp` does **not** bind `:17653`.
+
+Example MCP config:
+
+```json
+{
+  "mcpServers": {
+    "bmxt": {
+      "command": "/path/to/bmxt",
+      "args": ["mcp"]
+    }
+  }
+}
+```
 
 ## Out of scope (this host)
 
@@ -196,7 +264,22 @@ cargo test -p bmxt-family -p bmxt-sync-wire
 | `shared/crates/bmxt-core` | 共有コマンド文法（CLI は `default-features = false`） |
 | `shared/crates/bmxt-ui-settings` | CLI `settings.json` v2 の load/save/normalize |
 
-契約: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md)。製品チェックリスト: `_context/todo.md` §10 / §12–§14。概要: [端末 CLI peer](../../README.md#terminal-cli-peer-ja)。
+契約: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md)。製品チェックリスト: `_context/todo.md` §10 / §12–§14 / §21。概要: [端末 CLI peer](../../README.md#terminal-cli-peer-ja)。
+
+## リリースノート（GitHub `cli-v*`）
+
+GitHub Release 本文の SoT: [`release-notes.json`](release-notes.json)。
+
+```json
+{
+  "0.3.0": {
+    "ja": ["箇条書き1", "箇条書き2"],
+    "en": ["Bullet 1", "Bullet 2"]
+  }
+}
+```
+
+キーは `Cargo.toml` の `version`（およびタグ `cli-v` 直後の semver）と一致させる。`cli-v*` タグ push 時、workflow **Release BMXtCLI** が該当キーを読み EN+JA を Release body に書き込む（欠落・空・不正 JSON は job 失敗）。バイナリには埋め込まない。
 
 ## POSIX I/O + `bmxt exec`（todo §13 / §14）
 
@@ -212,6 +295,59 @@ bmxt exec -- 'tab -send <deviceId> https://example.com --group MyGroup'
 IPC: `POST http://127.0.0.1:17653/v1/exec`。CLI の `--close` はローカルタブがないため無視（相手側 open は実行）。
 
 **エージェント（Gemini CLI 等）:** `bmxt exec` は **CLI サブコマンド**（新プロセス → HTTP POST）であり、**シェル組み込み `exec` でも常駐 TTY へのアタッチでもない**。通常のシェルツールで上記のフル argv を実行すること。root README **BMXtCLI を LLM で使う** を参照。
+
+## Daemon（todo §21）
+
+推奨の接続ホスト（door + WebRTC、REPL なし）:
+
+```bash
+bmxt daemon -start    # Family 必須 · ~/.config/bmxt/daemon.pid
+bmxt system -list     # daemon 状態 + ローカル bmxt プロセス（mcp など）
+bmxt exec -- 'sync -status'
+bmxt mcp
+bmxt system -close <pid>   # 一覧上の BMXt プロセスのみ停止
+bmxt daemon -close         # pid ファイル上の daemon を停止
+```
+
+daemon pid 生存中は `bmxt` / `bmxt repl` は `:17653` を bind **しない**（二重 bind 回避）。daemon が無いときは従来どおり REPL 同居 door も可。
+
+**OS:** Linux / macOS / Windows。daemon `-close` は先に loopback `POST /v1/daemon/shutdown`（OS 共通）。効かないときだけ強制終了。プロセス一覧／pid 停止は `bmxt system -list` / `-close <pid>`。
+
+## MCP（`bmxt mcp`）
+
+同じ door（`POST /v1/exec`）上の stdio **MCP ファサード**。実装: `hosts/cli/src/mcp/` · 公式 `rmcp`。契約: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md)（MCP 節）。
+
+```bash
+# 端末 A — 常駐（daemon 推奨。従来は `bmxt`）
+bmxt daemon -start
+# または: bmxt
+
+# MCP クライアント（Cursor / Claude Desktop / Inspector）が起動:
+bmxt mcp
+# → stdio 上の JSON-RPC。各 tools/call → 常駐へ POST /v1/exec
+```
+
+| ツール（例） | 役割 |
+|--------------|------|
+| `bmxt_run` | 退避口 — 生の文法行 |
+| `bmxt_help` / `sync_status` / `sync_members` / `setting_list` | 読み取り（ローカル／状態） |
+| `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | 読み取り（peer 一覧） |
+| `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | 変更（peer 操作） |
+
+エージェントから **2 本目**の `bmxt` / `bmxt repl` を起動しないこと。`bmxt mcp` は `:17653` を bind **しない**。
+
+MCP 設定例:
+
+```json
+{
+  "mcpServers": {
+    "bmxt": {
+      "command": "/path/to/bmxt",
+      "args": ["mcp"]
+    }
+  }
+}
+```
 
 ## この host の対象外
 

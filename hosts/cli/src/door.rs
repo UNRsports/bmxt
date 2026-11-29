@@ -3,7 +3,7 @@
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use anyhow::{anyhow, Result};
 use axum::extract::State;
@@ -15,6 +15,7 @@ use bmxt_core::ir::EXIT_FAILURE;
 use bmxt_family::{seal_json_payload, SealKind};
 use bmxt_peer_rtc::PeerSession;
 use serde::{Deserialize, Serialize};
+use tokio::sync::Notify;
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::adapter::CliHostAdapter;
@@ -32,12 +33,46 @@ pub const DOOR_PORT: u16 = 17653;
 /// JA: このプロセスが localhost サーバ door の bind に成功したら true。
 static DOOR_LISTENING: AtomicBool = AtomicBool::new(false);
 
+/// EN: Set by `bmxt daemon run` so `POST /v1/daemon/shutdown` can stop the host (OS-neutral).
+/// JA: `bmxt daemon run` がセット。`POST /v1/daemon/shutdown` で OS 非依存に停止できる。
+static DAEMON_SHUTDOWN: OnceLock<Arc<Notify>> = OnceLock::new();
+
 /**
  * EN: Whether this process currently owns the server door (`:DOOR_PORT`).
  * JA: このプロセスがサーバ door（`:DOOR_PORT`）を所有しているか。
  */
 pub fn is_door_listening() -> bool {
     DOOR_LISTENING.load(Ordering::SeqCst)
+}
+
+/**
+ * EN: Enable loopback shutdown for this process (daemon run). Returns the wait handle.
+ * JA: このプロセス向け loopback 停止を有効化（daemon run）。待機ハンドルを返す。
+ */
+pub fn enable_daemon_shutdown() -> Arc<Notify> {
+    let notify = Arc::new(Notify::new());
+    match DAEMON_SHUTDOWN.set(Arc::clone(&notify)) {
+        Ok(()) => notify,
+        Err(_) => Arc::clone(
+            DAEMON_SHUTDOWN
+                .get()
+                .expect("daemon shutdown notify installed"),
+        ),
+    }
+}
+
+/**
+ * EN: True when this process accepts `POST /v1/daemon/shutdown`.
+ * JA: このプロセスが `POST /v1/daemon/shutdown` を受け付けるか。
+ */
+pub fn daemon_shutdown_enabled() -> bool {
+    DAEMON_SHUTDOWN.get().is_some()
+}
+
+fn request_daemon_shutdown() {
+    if let Some(notify) = DAEMON_SHUTDOWN.get() {
+        notify.notify_waiters();
+    }
 }
 
 const DOOR_HELLO_TTL_MS: i64 = 60_000;
@@ -56,7 +91,7 @@ const DOOR_HTML: &str = r#"<!DOCTYPE html>
   <p>Family-authenticated connection endpoint for the BMXt extension (loopback only).</p>
   <p>Open the BMXt prompt window in each browser; Family-authenticated auto-reconnect uses this listener.</p>
   <p>Manual clipboard / file connection setup remains available as fallback.</p>
-  <p><code>GET /v1/hello</code> · <code>POST /v1/handshake/offer</code> · <code>POST /v1/exec</code></p>
+  <p><code>GET /v1/hello</code> · <code>POST /v1/handshake/offer</code> · <code>POST /v1/exec</code> · <code>POST /v1/daemon/shutdown</code> (daemon only)</p>
 </body>
 </html>"#;
 
@@ -160,6 +195,7 @@ async fn spawn_door(cfg: CliConfig, hub: Arc<BusClient>) -> Result<()> {
         .route("/v1/hello", get(hello))
         .route("/v1/handshake/offer", post(handshake_offer))
         .route("/v1/exec", post(exec_line))
+        .route("/v1/daemon/shutdown", post(daemon_shutdown))
         .layer(cors)
         .with_state(state);
     let addr = SocketAddr::from(([127, 0, 0, 1], DOOR_PORT));
@@ -347,6 +383,25 @@ async fn exec_line(State(state): State<DoorState>, Json(req): Json<ExecRequest>)
             stderr: outcome.output.stderr,
             exit_status: outcome.exit_status,
         }),
+    )
+        .into_response()
+}
+
+/**
+ * EN: Graceful daemon stop over loopback (todo §21). 404 when REPL owns the door.
+ * JA: loopback 経由の graceful daemon 停止（todo §21）。REPL 所有時は 404。
+ */
+async fn daemon_shutdown() -> Response {
+    if !daemon_shutdown_enabled() {
+        return json_err(
+            StatusCode::NOT_FOUND,
+            "daemon shutdown is only available on `bmxt daemon run`".into(),
+        );
+    }
+    request_daemon_shutdown();
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({ "ok": true })),
     )
         .into_response()
 }

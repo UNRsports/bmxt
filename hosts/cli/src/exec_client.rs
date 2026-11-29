@@ -14,7 +14,8 @@ use crate::door::DOOR_PORT;
 use crate::msgs::t_cli;
 
 const EXEC_TIMEOUT: Duration = Duration::from_secs(120);
-const MAX_LINE_BYTES: usize = 200_000;
+/// EN: Max grammar line UTF-8 bytes (CONTRACT §14). Shared with MCP facade.
+pub const MAX_LINE_BYTES: usize = 200_000;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,27 +32,42 @@ struct ExecResponseBody {
 pub fn resolve_exec_line(args: &[String]) -> Result<String> {
     if !args.is_empty() {
         let joined = args.join(" ");
-        let trimmed = joined.trim();
-        if trimmed.is_empty() {
-            return Err(anyhow!(t_cli("cmd.cli.exec.emptyLine", &[])));
-        }
-        if trimmed.len() > MAX_LINE_BYTES {
-            return Err(anyhow!(t_cli("cmd.cli.exec.lineTooLong", &[])));
-        }
-        return Ok(trimmed.to_string());
+        return validate_exec_line(joined.trim());
     }
     let mut buf = String::new();
     io::stdin()
         .read_to_string(&mut buf)
         .context("read stdin for bmxt exec")?;
     let line = buf.lines().next().unwrap_or("").trim();
-    if line.is_empty() {
+    validate_exec_line(line)
+}
+
+/**
+ * EN: Validate a grammar line for `/v1/exec` / MCP `bmxt_run` (non-empty, size cap).
+ * JA: `/v1/exec` / MCP `bmxt_run` 向け文法行の検証（空禁止・サイズ上限）。
+ */
+pub fn validate_exec_line(line: &str) -> Result<String> {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
         return Err(anyhow!(t_cli("cmd.cli.exec.emptyLine", &[])));
     }
-    if line.len() > MAX_LINE_BYTES {
+    if trimmed.len() > MAX_LINE_BYTES {
         return Err(anyhow!(t_cli("cmd.cli.exec.lineTooLong", &[])));
     }
-    Ok(line.to_string())
+    Ok(trimmed.to_string())
+}
+
+/**
+ * EN: Call resident `/v1/exec` and return the completion buffer (no FD emission).
+ * JA: 常駐 `/v1/exec` を呼び完了バッファを返す（FD 出力なし）。
+ *
+ * Used by `bmxt exec` (then print + exit) and `bmxt mcp` (map to tool result).
+ * Does not write to process stdout — safe for MCP stdio servers.
+ */
+pub async fn post_exec_line(line: &str) -> Result<CommandOutput> {
+    let url = format!("http://127.0.0.1:{DOOR_PORT}/v1/exec");
+    let body = serde_json::json!({ "line": line });
+    reqwest_like_post(&url, &body).await
 }
 
 /**
@@ -59,10 +75,7 @@ pub fn resolve_exec_line(args: &[String]) -> Result<String> {
  * JA: 常駐 `/v1/exec` を呼び、チャネルを印刷してプロセス exit を返す。
  */
 pub async fn run_exec(line: &str) -> Result<ExitCode> {
-    let url = format!("http://127.0.0.1:{DOOR_PORT}/v1/exec");
-    let body = serde_json::json!({ "line": line });
-    let client = reqwest_like_post(&url, &body).await;
-    match client {
+    match post_exec_line(line).await {
         Ok(output) => {
             emit_command_output(&output);
             Ok(exit_code_from_status(output.exit_status))
@@ -156,5 +169,10 @@ mod tests {
     #[test]
     fn resolve_rejects_blank_argv() {
         assert!(resolve_exec_line(&["".into(), "  ".into()]).is_err());
+    }
+
+    #[test]
+    fn validate_rejects_empty() {
+        assert!(validate_exec_line("   ").is_err());
     }
 }

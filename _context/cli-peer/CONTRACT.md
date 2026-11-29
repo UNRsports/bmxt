@@ -9,7 +9,11 @@ SoT for the terminal BMXt peer. Initial version does **not** break wire fields.
 | Path | WebRTC DataChannel, ordered, label `bmxt-sync` |
 | ICE | Host candidates only (`iceServers: []`) on local path |
 | Signaling | **Primary (todo §11):** CLI loopback HTTP listener `http://127.0.0.1:17653` (Family-authenticated hello + `bmxt-rtc1.` offer/answer). **Fallback:** copy-paste / file tickets (unchanged) |
-| Door bind | `127.0.0.1` only · port **17653** · `GET /v1/hello` · `POST /v1/handshake/offer` · `POST /v1/exec` |
+| Door bind | `127.0.0.1` only · port **17653** · `GET /v1/hello` · `POST /v1/handshake/offer` · `POST /v1/exec` · `POST /v1/daemon/shutdown` (daemon owner only; 404 otherwise) |
+| Door owner (todo §21) | Preferred: **`bmxt daemon -start`** (background hub + door; pid under config dir `daemon.pid`). Legacy: `bmxt` / `bmxt repl` may still bind when no daemon pid is alive. Only **one** process may own the door. |
+| Daemon stop (OS-neutral) | **`POST http://127.0.0.1:17653/v1/daemon/shutdown`** — enabled only on `bmxt daemon run` (404 if REPL owns the door). `bmxt daemon -close` calls this first; if the process stays up, force-kill fallback (Unix `kill -KILL` / Windows `TerminateProcess`). |
+| Daemon manage | `bmxt daemon -start` / `-close` only (lifecycle of the connection host). |
+| System inventory | `bmxt system -list` — pid-file daemon + door up/down, then **local `bmxt` processes** (argv0 basename `bmxt` / `bmxt.exe`; roles `daemon` / `mcp` / `exec` / `repl` / `daemon-ctl` / `system-ctl` / …). Pid-file match marked `[daemon.pid]`. `bmxt system -close <pid>` stops a listed BMXt process only (daemon → HTTP shutdown first; others → TERM then force-kill). |
 | Peer host (extension) | BMXt prompt window only |
 | Native messaging | Forbidden |
 
@@ -106,6 +110,35 @@ Skill: `.cursor/skills/bmxt-add-command` · checklist: `shared/manifest/template
 | Mode | Resident runs `CliHostAdapter` in **NonInteractive** |
 
 Out of scope for §14: UDS alternative, JSON result wrapper flags, stdin multi-line batch, true incremental chunk IPC.
+
+## MCP stdio facade (`bmxt mcp`)
+
+Facade over the same `/v1/exec` IPC. Does **not** add a second command registry; tools assemble BMXt grammar lines (or pass `bmxt_run.line`) and POST to the resident door.
+
+| Item | Value |
+|------|--------|
+| Client | `bmxt mcp` — MCP **stdio** server (JSON-RPC on stdin/stdout; logs on stderr only) |
+| SDK | Official Rust `rmcp` (server + transport-io) |
+| Resident | Same as §14 — one `bmxt` / `bmxt repl` with door listening |
+| Auth / bind | Unchanged — loopback door trust boundary |
+| Mode | NonInteractive (same refusals as `bmxt exec`) |
+| Tool errors | Door unreachable → MCP tool `isError` + resident-missing text. Grammar `exitStatus ≠ 0` → MCP tool `isError` with `exitStatus` / stdout / stderr in the text body |
+| Escape hatch | `bmxt_run` `{ "line": "<grammar>" }` — pipes, compounds, whitespace-heavy args |
+| Typed tools | Assemble closed grammar only (e.g. `tab_list`, `sync_status`, `tab_send`, `open_url`, …). Tokens with whitespace/`\|` are rejected; use `bmxt_run` |
+| Out of scope | Streamable HTTP MCP on the door (optional later); Interactive UI; embedding MCP inside the extension; second resident / dual door bind |
+
+Cursor / Claude Desktop style config:
+
+```json
+{
+  "mcpServers": {
+    "bmxt": {
+      "command": "/path/to/bmxt",
+      "args": ["mcp"]
+    }
+  }
+}
+```
 
 ## Fixtures
 

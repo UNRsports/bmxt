@@ -1,8 +1,8 @@
 [package]
 name = "bmxt-cli"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
-rust-version = "1.78"
+rust-version = "1.88"
 description = "BMXt terminal peer (Family WebRTC command bus client)"
 license = "Apache-2.0"
 publish = false
@@ -24,10 +24,18 @@ ratatui = "0.29"
 serde = { version = "1.0", features = ["derive"] }
 unicode-width = "0.2"
 serde_json = "1.0"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "io-std", "net"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "io-std", "net", "signal", "process"] }
 anyhow = "1"
 rand = "0.8"
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 tower-http = { version = "0.6", features = ["cors"] }
+rmcp = { version = "3", features = ["server", "transport-io", "macros", "schemars"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_System_Threading",
+  "Win32_System_Diagnostics_ToolHelp",
+] }
