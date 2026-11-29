@@ -133,6 +133,8 @@ bmxt daemon -close
 
 While the daemon pid is alive, `bmxt` / `bmxt repl` will **not** bind `:17653` (avoids dual bind). Legacy REPL-resident door still works when no daemon is running.
 
+**OS support:** Linux / macOS / Windows. `-close` prefers loopback `POST /v1/daemon/shutdown` (same on all OS); force-kill is a fallback only.
+
 ## MCP (`bmxt mcp`)
 
 Stdio **MCP facade** over the same door (`POST /v1/exec`). Implementation: `hosts/cli/src/mcp/` · official `rmcp` SDK. Contract: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md) (MCP section).
@@ -306,6 +308,8 @@ bmxt daemon -close
 ```
 
 daemon pid 生存中は `bmxt` / `bmxt repl` は `:17653` を bind **しない**（二重 bind 回避）。daemon が無いときは従来どおり REPL 同居 door も可。
+
+**OS:** Linux / macOS / Windows。`-close` は先に loopback `POST /v1/daemon/shutdown`（OS 共通）。効かないときだけ強制終了フォールバック。
 
 ## MCP（`bmxt mcp`）
 

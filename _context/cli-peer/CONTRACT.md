@@ -9,8 +9,9 @@ SoT for the terminal BMXt peer. Initial version does **not** break wire fields.
 | Path | WebRTC DataChannel, ordered, label `bmxt-sync` |
 | ICE | Host candidates only (`iceServers: []`) on local path |
 | Signaling | **Primary (todo §11):** CLI loopback HTTP listener `http://127.0.0.1:17653` (Family-authenticated hello + `bmxt-rtc1.` offer/answer). **Fallback:** copy-paste / file tickets (unchanged) |
-| Door bind | `127.0.0.1` only · port **17653** · `GET /v1/hello` · `POST /v1/handshake/offer` · `POST /v1/exec` |
-| Door owner (todo §21) | Preferred: **`bmxt daemon -start`** (background hub + door; pid `~/.config/bmxt/daemon.pid`). Legacy: `bmxt` / `bmxt repl` may still bind when no daemon pid is alive. Only **one** process may own the door. Manage with `bmxt daemon -list` / `bmxt daemon -close` (OS `kill` is fallback). |
+| Door bind | `127.0.0.1` only · port **17653** · `GET /v1/hello` · `POST /v1/handshake/offer` · `POST /v1/exec` · `POST /v1/daemon/shutdown` (daemon owner only; 404 otherwise) |
+| Door owner (todo §21) | Preferred: **`bmxt daemon -start`** (background hub + door; pid under config dir `daemon.pid`). Legacy: `bmxt` / `bmxt repl` may still bind when no daemon pid is alive. Only **one** process may own the door. |
+| Daemon stop (OS-neutral) | **`POST http://127.0.0.1:17653/v1/daemon/shutdown`** — enabled only on `bmxt daemon run` (404 if REPL owns the door). `bmxt daemon -close` calls this first; if the process stays up, force-kill fallback (Unix `kill -KILL` / Windows `TerminateProcess`). `bmxt daemon -list` uses OS process query (Unix `kill -0` / Windows `OpenProcess`). |
 | Peer host (extension) | BMXt prompt window only |
 | Native messaging | Forbidden |
 

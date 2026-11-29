@@ -3,6 +3,7 @@
     "ja": [
       "MCP stdio ファサード（`bmxt mcp`）を追加（`bmxt_run` および型付き tools）",
       "接続ホスト daemon を追加（`bmxt daemon -start` / `-close` / `-list`）",
+      "daemon 停止を OS 非依存化（`POST /v1/daemon/shutdown` · Windows 含む）",
       "常駐は daemon 推奨、`bmxt exec` / `bmxt mcp` は door クライアントのまま",
       "daemon 稼働中は REPL が `:17653` を二重 bind しないよう調整",
       "CONTRACT / README（EN+JA）に MCP・daemon の記述を追加"
@@ -10,6 +11,7 @@
     "en": [
       "Added MCP stdio facade (`bmxt mcp`) with `bmxt_run` and typed tools",
       "Added connection-host daemon (`bmxt daemon -start` / `-close` / `-list`)",
+      "Made daemon stop OS-neutral (`POST /v1/daemon/shutdown`, including Windows)",
       "Prefer daemon as resident; `bmxt exec` / `bmxt mcp` remain door clients",
       "REPL skips binding `:17653` while the daemon pid is alive (no dual bind)",
       "Documented MCP and daemon in CONTRACT / README (EN+JA)"
