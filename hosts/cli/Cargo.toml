@@ -2,7 +2,7 @@
 name = "bmxt-cli"
 version = "0.2.0"
 edition = "2021"
-rust-version = "1.78"
+rust-version = "1.88"
 description = "BMXt terminal peer (Family WebRTC command bus client)"
 license = "Apache-2.0"
 publish = false
@@ -31,3 +31,4 @@ base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 tower-http = { version = "0.6", features = ["cors"] }
+rmcp = { version = "3", features = ["server", "transport-io", "macros", "schemars"] }

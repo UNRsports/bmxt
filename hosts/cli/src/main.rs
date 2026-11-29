@@ -8,6 +8,7 @@ mod door;
 mod exec_client;
 mod handshake;
 mod handshake_delivery;
+mod mcp;
 mod mesh_plan;
 mod msgs;
 mod open_payload;
@@ -93,6 +94,8 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         line: Vec<String>,
     },
+    /// MCP stdio server (facade over resident POST /v1/exec). Do not use as a second resident.
+    Mcp,
 }
 
 #[tokio::main]
@@ -178,6 +181,11 @@ async fn main() -> Result<ExitCode> {
         Some(Commands::Exec { line }) => {
             let grammar = exec_client::resolve_exec_line(&line)?;
             exec_client::run_exec(&grammar).await
+        }
+        Some(Commands::Mcp) => {
+            // EN: stdout is MCP JSON-RPC only — do not print banners here.
+            mcp::run_mcp_stdio().await?;
+            Ok(ExitCode::SUCCESS)
         }
     }
 }
