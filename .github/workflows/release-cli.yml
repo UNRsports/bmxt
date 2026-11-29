@@ -125,7 +125,21 @@ jobs:
           else
             TAG="${GITHUB_REF_NAME}"
           fi
+          case "${TAG}" in
+            cli-v*)
+              ;;
+            *)
+              echo "Tag must start with cli-v (got: ${TAG})" >&2
+              exit 1
+              ;;
+          esac
+          VERSION="${TAG#cli-v}"
+          if [ -z "${VERSION}" ]; then
+            echo "Empty version after cli-v" >&2
+            exit 1
+          fi
           echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
 
       - uses: actions/download-artifact@v4
         with:
@@ -140,16 +154,93 @@ jobs:
           sha256sum bmxt-linux-x86_64 bmxt-macos-aarch64 bmxt-windows-x86_64.exe > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      - name: Build Release body from hosts/cli/release-notes.json
+        id: notes
+        shell: bash
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 <<'PY'
+          import json
+          import os
+          import pathlib
+          import sys
+
+          version = os.environ["VERSION"].strip()
+          notes_path = pathlib.Path("hosts/cli/release-notes.json")
+          if not notes_path.is_file():
+              print(f"missing {notes_path}", file=sys.stderr)
+              sys.exit(1)
+          try:
+              data = json.loads(notes_path.read_text(encoding="utf-8"))
+          except json.JSONDecodeError as err:
+              print(f"invalid JSON in {notes_path}: {err}", file=sys.stderr)
+              sys.exit(1)
+          if not isinstance(data, dict):
+              print(f"{notes_path} root must be an object", file=sys.stderr)
+              sys.exit(1)
+          entry = data.get(version)
+          if not isinstance(entry, dict):
+              print(
+                  f"hosts/cli/release-notes.json has no object key for version {version!r}",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+          ja = entry.get("ja")
+          en = entry.get("en")
+          if not isinstance(ja, list) or not isinstance(en, list):
+              print(f"version {version!r}: ja/en must be string arrays", file=sys.stderr)
+              sys.exit(1)
+          ja_items = [str(x).strip() for x in ja if str(x).strip()]
+          en_items = [str(x).strip() for x in en if str(x).strip()]
+          if not ja_items or not en_items:
+              print(
+                  f"version {version!r}: ja and en must each have at least one non-empty bullet",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+
+          lines: list[str] = []
+          lines.append(f"## BMXtCLI {version}")
+          lines.append("")
+          lines.append("### Changes (EN)")
+          lines.append("")
+          for item in en_items:
+              lines.append(f"- {item}")
+          lines.append("")
+          lines.append("### 変更内容 (JA)")
+          lines.append("")
+          for item in ja_items:
+              lines.append(f"- {item}")
+          lines.append("")
+          lines.append("---")
+          lines.append("")
+          lines.append(
+              "Prebuilt **`bmxt`** binaries for this tag "
+              "(Linux x86_64, macOS aarch64, Windows x86_64)."
+          )
+          lines.append("")
+          lines.append(
+              "Verify downloads with **`SHA256SUMS.txt`** "
+              "(see README **BMXtCLI GitHub Releases**)."
+          )
+          lines.append(
+              "Binaries are unsigned; Gatekeeper / SmartScreen may warn on first run."
+          )
+          lines.append("")
+
+          out = pathlib.Path("release-body.md")
+          out.write_text("\n".join(lines), encoding="utf-8")
+          print(f"wrote {out} for version {version} ({len(en_items)} en / {len(ja_items)} ja)")
+          PY
+
       - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.tag }}
           name: BMXtCLI ${{ steps.tag.outputs.tag }}
-          body: |
-            Prebuilt **`bmxt`** binaries for this tag (Linux x86_64, macOS aarch64, Windows x86_64).
-
-            Verify downloads with **`SHA256SUMS.txt`** (see README **BMXtCLI GitHub Releases**).
-            Binaries are unsigned; Gatekeeper / SmartScreen may warn on first run.
+          body_path: release-body.md
           files: |
             dist/bmxt-linux-x86_64
             dist/bmxt-macos-aarch64

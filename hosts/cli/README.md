@@ -83,20 +83,20 @@ Same grammar as the extension (`bmxt-core`):
 
 Contract: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md). Product checklist: `_context/todo.md` §10 / §12–§14 / §21. Root overview: [Terminal CLI peer](../../README.md#terminal-cli-peer).
 
-## Release notes draft (GitHub `cli-v*`)
+## Release notes (GitHub `cli-v*`)
 
-Maintainer manuscript for tag releases: [`release-notes.json`](release-notes.json).
+Source of truth for the GitHub Release body: [`release-notes.json`](release-notes.json).
 
 ```json
 {
-  "0.2.0": {
+  "0.3.0": {
     "ja": ["箇条書き1", "箇条書き2"],
     "en": ["Bullet 1", "Bullet 2"]
   }
 }
 ```
 
-Keys must match `version` in `Cargo.toml` (and the semver after `cli-v` on the tag). Not embedded in the binary yet — copy into the GitHub Release body when publishing.
+Keys must match `version` in `Cargo.toml` (and the semver after `cli-v` on the tag). On `cli-v*` tag push, workflow **Release BMXtCLI** reads that key and writes EN+JA bullets into the Release body (`body_path`). Missing / empty / invalid JSON fails the release job. Not embedded in the binary.
 
 ## POSIX I/O + `bmxt exec` (todo §13 / §14)
 
@@ -265,20 +265,20 @@ cargo test -p bmxt-family -p bmxt-sync-wire
 
 契約: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md)。製品チェックリスト: `_context/todo.md` §10 / §12–§14 / §21。概要: [端末 CLI peer](../../README.md#terminal-cli-peer-ja)。
 
-## リリースノート原稿（GitHub `cli-v*`）
+## リリースノート（GitHub `cli-v*`）
 
-タグ Release 用のメンテ原稿: [`release-notes.json`](release-notes.json)。
+GitHub Release 本文の SoT: [`release-notes.json`](release-notes.json)。
 
 ```json
 {
-  "0.2.0": {
+  "0.3.0": {
     "ja": ["箇条書き1", "箇条書き2"],
     "en": ["Bullet 1", "Bullet 2"]
   }
 }
 ```
 
-キーは `Cargo.toml` の `version`（およびタグ `cli-v` 直後の semver）と一致させる。バイナリへの埋め込みは未実装 — 公開時に GitHub Release 本文へ転記する。
+キーは `Cargo.toml` の `version`（およびタグ `cli-v` 直後の semver）と一致させる。`cli-v*` タグ push 時、workflow **Release BMXtCLI** が該当キーを読み EN+JA を Release body に書き込む（欠落・空・不正 JSON は job 失敗）。バイナリには埋め込まない。
 
 ## POSIX I/O + `bmxt exec`（todo §13 / §14）
 
