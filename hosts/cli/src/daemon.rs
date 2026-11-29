@@ -388,9 +388,11 @@ fn force_kill_impl(pid: u32) -> Result<()> {
 
 #[cfg(windows)]
 fn windows_process_alive(pid: u32) -> bool {
-    use windows_sys::Win32::Foundation::{CloseHandle, FALSE};
+    // EN: STILL_ACTIVE lives in Foundation in windows-sys 0.59 (not Threading).
+    // JA: windows-sys 0.59 では STILL_ACTIVE は Foundation（Threading ではない）。
+    use windows_sys::Win32::Foundation::{CloseHandle, FALSE, STILL_ACTIVE};
     use windows_sys::Win32::System::Threading::{
-        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, STILL_ACTIVE,
+        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
     };
 
     unsafe {
@@ -401,7 +403,7 @@ fn windows_process_alive(pid: u32) -> bool {
         let mut code: u32 = 0;
         let ok = GetExitCodeProcess(handle, &mut code);
         CloseHandle(handle);
-        ok != FALSE && code == STILL_ACTIVE
+        ok != FALSE && code == STILL_ACTIVE as u32
     }
 }
 
