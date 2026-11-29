@@ -3,6 +3,8 @@
 //!
 //! Process stdout is reserved for MCP JSON-RPC. Diagnostics go to stderr only.
 
+mod grammar;
+
 use bmxt_core::command_output::CommandOutput;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock};
@@ -38,13 +40,89 @@ struct BmxtMcpServer {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct RunParams {
-    /// EN: One BMXt grammar line (same as `bmxt exec -- '<line>'`). Max 200_000 UTF-8 bytes.
-    /// JA: BMXt 文法 1 行（`bmxt exec -- '<line>'` と同じ）。最大 200_000 UTF-8 バイト。
+    /// One BMXt grammar line (same as `bmxt exec -- '<line>'`). Max 200_000 UTF-8 bytes.
     line: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
-struct HelpParams {}
+struct EmptyParams {}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct TabListParams {
+    /// When true, append `--peers`.
+    #[serde(default)]
+    peers: bool,
+    /// Optional peer device id (`--device <id>`).
+    #[serde(default)]
+    device: Option<String>,
+    /// When true, append `-url`.
+    #[serde(default)]
+    url: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct ListQueryParams {
+    #[serde(default)]
+    peers: bool,
+    #[serde(default)]
+    device: Option<String>,
+    /// Optional single query token (no whitespace).
+    #[serde(default)]
+    query: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct SearchListParams {
+    #[serde(default)]
+    query: Option<String>,
+    #[serde(default)]
+    peers: bool,
+    #[serde(default)]
+    device: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct DomListParams {
+    device: String,
+    tab: u32,
+    #[serde(default)]
+    viewport: bool,
+    #[serde(default)]
+    html: bool,
+    #[serde(default)]
+    react: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct TabActivateParams {
+    tab_id: String,
+    #[serde(default)]
+    device: Option<String>,
+    #[serde(default)]
+    focus: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct TabSendParams {
+    device: String,
+    url: String,
+    /// Optional tab group name (single token, no whitespace).
+    #[serde(default)]
+    group: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct OpenUrlParams {
+    url: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct BookmarkSendParams {
+    device: String,
+    url: String,
+    /// One of: open, save, both.
+    mode: String,
+}
 
 #[tool_router]
 impl BmxtMcpServer {
@@ -54,13 +132,9 @@ impl BmxtMcpServer {
         }
     }
 
-    /**
-     * EN: Run one NonInteractive BMXt grammar line via the resident door.
-     * JA: 常駐 door 経由で NonInteractive の BMXt 文法行を 1 本実行する。
-     */
     #[tool(
         name = "bmxt_run",
-        description = "Run one BMXt grammar line against the resident bmxt door (POST /v1/exec). Requires a resident `bmxt` / `bmxt repl` with Family joined and the loopback listener on 127.0.0.1:17653. NonInteractive: no `| browse`, handshake ask, or TUI. Returns stdout, stderr, and exitStatus (0/1/2/127)."
+        description = "Run one BMXt grammar line against the resident door (POST /v1/exec). Escape hatch for pipes/compounds and args with spaces. Prefer typed tools when possible. NonInteractive: no `| browse`, handshake ask, or TUI. Returns stdout, stderr, exitStatus (0/1/2/127)."
     )]
     async fn bmxt_run(
         &self,
@@ -75,28 +149,212 @@ impl BmxtMcpServer {
         Ok(map_exec_result(post_exec_line(&line).await))
     }
 
-    /**
-     * EN: Local `help` grammar via the resident door (peer not required once door is up).
-     * JA: 常駐 door 経由のローカル `help`（door 起動後は peer 不要）。
-     */
     #[tool(
         name = "bmxt_help",
-        description = "Run BMXt `help` via the resident door (same as bmxt_run with line \"help\"). Useful to discover NonInteractive grammar. Requires resident bmxt listening on 127.0.0.1:17653."
+        description = "Run BMXt `help` via the resident door. Discover NonInteractive grammar. Requires resident on 127.0.0.1:17653."
     )]
     async fn bmxt_help(
         &self,
-        Parameters(_params): Parameters<HelpParams>,
+        Parameters(_params): Parameters<EmptyParams>,
     ) -> Result<CallToolResult, McpError> {
-        Ok(map_exec_result(post_exec_line("help").await))
+        Ok(run_line_str("help").await)
+    }
+
+    #[tool(
+        name = "sync_status",
+        description = "Read-only: `sync -status` — Family / connection status on the resident CLI."
+    )]
+    async fn sync_status(
+        &self,
+        Parameters(_params): Parameters<EmptyParams>,
+    ) -> Result<CallToolResult, McpError> {
+        Ok(run_line_str(&grammar::line_sync_status()).await)
+    }
+
+    #[tool(
+        name = "sync_members",
+        description = "Read-only: `sync -members` — list Family members known to the resident."
+    )]
+    async fn sync_members(
+        &self,
+        Parameters(_params): Parameters<EmptyParams>,
+    ) -> Result<CallToolResult, McpError> {
+        Ok(run_line_str(&grammar::line_sync_members()).await)
+    }
+
+    #[tool(
+        name = "setting_list",
+        description = "Read-only: `setting -list` — CLI UI settings scalars (locale, etc.)."
+    )]
+    async fn setting_list(
+        &self,
+        Parameters(_params): Parameters<EmptyParams>,
+    ) -> Result<CallToolResult, McpError> {
+        Ok(run_line_str(&grammar::line_setting_list()).await)
+    }
+
+    #[tool(
+        name = "tab_list",
+        description = "Read-only: `tab -list` with optional peers/device/url flags. Lists tabs via connected browser peers."
+    )]
+    async fn tab_list(
+        &self,
+        Parameters(params): Parameters<TabListParams>,
+    ) -> Result<CallToolResult, McpError> {
+        Ok(run_assembled(grammar::line_tab_list(
+            params.peers,
+            params.device.as_deref(),
+            params.url,
+        ))
+        .await)
+    }
+
+    #[tool(
+        name = "bookmark_list",
+        description = "Read-only: `bookmark -list` with optional peers/device/query. Flat peer bookmark hits."
+    )]
+    async fn bookmark_list(
+        &self,
+        Parameters(params): Parameters<ListQueryParams>,
+    ) -> Result<CallToolResult, McpError> {
+        Ok(run_assembled(grammar::line_bookmark_list(
+            params.peers,
+            params.device.as_deref(),
+            params.query.as_deref(),
+        ))
+        .await)
+    }
+
+    #[tool(
+        name = "history_list",
+        description = "Read-only: `history -list` with optional peers/device/query. Flat peer history hits."
+    )]
+    async fn history_list(
+        &self,
+        Parameters(params): Parameters<ListQueryParams>,
+    ) -> Result<CallToolResult, McpError> {
+        Ok(run_assembled(grammar::line_history_list(
+            params.peers,
+            params.device.as_deref(),
+            params.query.as_deref(),
+        ))
+        .await)
+    }
+
+    #[tool(
+        name = "search_list",
+        description = "Read-only: `search -list` with optional query/peers/device."
+    )]
+    async fn search_list(
+        &self,
+        Parameters(params): Parameters<SearchListParams>,
+    ) -> Result<CallToolResult, McpError> {
+        Ok(run_assembled(grammar::line_search_list(
+            params.query.as_deref(),
+            params.peers,
+            params.device.as_deref(),
+        ))
+        .await)
+    }
+
+    #[tool(
+        name = "dom_list",
+        description = "Read-only CLI-host: `dom -list --device <id> --tab <n>` with optional --viewport / --html / --react. Requires connected peer."
+    )]
+    async fn dom_list(
+        &self,
+        Parameters(params): Parameters<DomListParams>,
+    ) -> Result<CallToolResult, McpError> {
+        Ok(run_assembled(grammar::line_dom_list(
+            &params.device,
+            params.tab,
+            params.viewport,
+            params.html,
+            params.react,
+        ))
+        .await)
+    }
+
+    #[tool(
+        name = "tab_activate",
+        description = "Mutating: `tab -activate <tabId> [--device <id>] [--focus]`. Activates a tab on a peer browser."
+    )]
+    async fn tab_activate(
+        &self,
+        Parameters(params): Parameters<TabActivateParams>,
+    ) -> Result<CallToolResult, McpError> {
+        Ok(run_assembled(grammar::line_tab_activate(
+            &params.tab_id,
+            params.device.as_deref(),
+            params.focus,
+        ))
+        .await)
+    }
+
+    #[tool(
+        name = "tab_send",
+        description = "Mutating: `tab -send <device> <url> [--group <name>]`. Open URL on a destination peer. Tokens must not contain whitespace; use bmxt_run for complex payloads."
+    )]
+    async fn tab_send(
+        &self,
+        Parameters(params): Parameters<TabSendParams>,
+    ) -> Result<CallToolResult, McpError> {
+        Ok(run_assembled(grammar::line_tab_send(
+            &params.device,
+            &params.url,
+            params.group.as_deref(),
+        ))
+        .await)
+    }
+
+    #[tool(
+        name = "open_url",
+        description = "Mutating: bare `http(s)://…` grammar line (open via resident peer rules)."
+    )]
+    async fn open_url(
+        &self,
+        Parameters(params): Parameters<OpenUrlParams>,
+    ) -> Result<CallToolResult, McpError> {
+        Ok(run_assembled(grammar::line_open_url(&params.url)).await)
+    }
+
+    #[tool(
+        name = "bookmark_send",
+        description = "Mutating: `bookmark -send <device> --open|--save|--both <url>`. mode must be open, save, or both."
+    )]
+    async fn bookmark_send(
+        &self,
+        Parameters(params): Parameters<BookmarkSendParams>,
+    ) -> Result<CallToolResult, McpError> {
+        Ok(run_assembled(grammar::line_bookmark_send(
+            &params.device,
+            &params.url,
+            &params.mode,
+        ))
+        .await)
     }
 }
 
 #[tool_handler(
     name = "bmxt",
     version = "0.2.0",
-    instructions = "BMXt MCP facade. A human must keep one resident `bmxt` / `bmxt repl` running (Family joined, door on 127.0.0.1:17653). This process is an MCP stdio client of that door — never start a second resident. Prefer bmxt_run with a full quoted grammar line (e.g. tab -list --peers). Interactive features (| browse, TUI, handshake ask) are refused."
+    instructions = "BMXt MCP facade over resident POST /v1/exec. Keep one human-started resident `bmxt` / `bmxt repl` (Family joined, door 127.0.0.1:17653). This process is a client only — never start a second resident. Prefer typed tools (tab_list, sync_status, tab_send, …). Use bmxt_run for pipes, compounds, or args with spaces. NonInteractive: no | browse, TUI, or handshake ask."
 )]
 impl ServerHandler for BmxtMcpServer {}
+
+async fn run_assembled(assembled: Result<String, String>) -> CallToolResult {
+    match assembled {
+        Ok(line) => run_line_str(&line).await,
+        Err(err) => CallToolResult::error(vec![ContentBlock::text(err)]),
+    }
+}
+
+async fn run_line_str(line: &str) -> CallToolResult {
+    match validate_exec_line(line) {
+        Ok(line) => map_exec_result(post_exec_line(&line).await),
+        Err(err) => CallToolResult::error(vec![ContentBlock::text(err.to_string())]),
+    }
+}
 
 fn map_exec_result(result: anyhow::Result<CommandOutput>) -> CallToolResult {
     match result {

@@ -104,6 +104,41 @@ IPC: `POST http://127.0.0.1:17653/v1/exec` with `{ "line": "…" }` → `{ stdou
 
 **Agents (Gemini CLI, etc.):** `bmxt exec` is a **CLI subcommand** (new process → HTTP POST), **not** the shell builtin `exec` and **not** an attach to the resident TTY. Use your normal shell tool with the full argv above. See root README **Using BMXtCLI with an LLM**.
 
+## MCP (`bmxt mcp`)
+
+Stdio **MCP facade** over the same door (`POST /v1/exec`). Implementation: `hosts/cli/src/mcp/` · official `rmcp` SDK. Contract: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md) (MCP section).
+
+```bash
+# Terminal A — resident (unchanged)
+bmxt
+
+# MCP client (Cursor / Claude Desktop / Inspector) launches:
+bmxt mcp
+# → JSON-RPC on stdio; each tools/call → POST /v1/exec on the resident
+```
+
+| Tool (examples) | Role |
+|-----------------|------|
+| `bmxt_run` | Escape hatch — raw grammar line |
+| `bmxt_help` / `sync_status` / `sync_members` / `setting_list` | Read-only local / status |
+| `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | Read-only peer lists |
+| `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | Mutating peer actions |
+
+Do **not** start a second `bmxt` / `bmxt repl` from the agent. `bmxt mcp` does **not** bind `:17653`.
+
+Example MCP config:
+
+```json
+{
+  "mcpServers": {
+    "bmxt": {
+      "command": "/path/to/bmxt",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
 ## Out of scope (this host)
 
 - Painting `nav` / `dom` page overlays **inside the terminal** (peer overlay remote-control via `nav -enter` / `dom_*` RPC is in scope — todo §17)
@@ -212,6 +247,41 @@ bmxt exec -- 'tab -send <deviceId> https://example.com --group MyGroup'
 IPC: `POST http://127.0.0.1:17653/v1/exec`。CLI の `--close` はローカルタブがないため無視（相手側 open は実行）。
 
 **エージェント（Gemini CLI 等）:** `bmxt exec` は **CLI サブコマンド**（新プロセス → HTTP POST）であり、**シェル組み込み `exec` でも常駐 TTY へのアタッチでもない**。通常のシェルツールで上記のフル argv を実行すること。root README **BMXtCLI を LLM で使う** を参照。
+
+## MCP（`bmxt mcp`）
+
+同じ door（`POST /v1/exec`）上の stdio **MCP ファサード**。実装: `hosts/cli/src/mcp/` · 公式 `rmcp`。契約: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md)（MCP 節）。
+
+```bash
+# 端末 A — 常駐（従来どおり）
+bmxt
+
+# MCP クライアント（Cursor / Claude Desktop / Inspector）が起動:
+bmxt mcp
+# → stdio 上の JSON-RPC。各 tools/call → 常駐へ POST /v1/exec
+```
+
+| ツール（例） | 役割 |
+|--------------|------|
+| `bmxt_run` | 退避口 — 生の文法行 |
+| `bmxt_help` / `sync_status` / `sync_members` / `setting_list` | 読み取り（ローカル／状態） |
+| `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | 読み取り（peer 一覧） |
+| `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | 変更（peer 操作） |
+
+エージェントから **2 本目**の `bmxt` / `bmxt repl` を起動しないこと。`bmxt mcp` は `:17653` を bind **しない**。
+
+MCP 設定例:
+
+```json
+{
+  "mcpServers": {
+    "bmxt": {
+      "command": "/path/to/bmxt",
+      "args": ["mcp"]
+    }
+  }
+}
+```
 
 ## この host の対象外
 

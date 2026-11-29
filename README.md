@@ -28,6 +28,7 @@
   - [`history`](#history-command)
   - [Terminal CLI peer (`hosts/cli`)](#terminal-cli-peer)
   - [Using BMXtCLI with an LLM](#bmxt-cli-llm)
+  - [Using BMXtCLI with MCP](#bmxt-cli-mcp)
   - [BMXtCLI GitHub Releases (prebuilt binaries + checksums)](#bmxt-cli-releases)
   - [`tab` (subcommands)](#tabs-man-tabs)
   - [Picker UI (side columns)](#picker-ui)
@@ -807,12 +808,13 @@ Persistence while the BMXt window is open is **in the UI page** (React): **`useT
 
 ### Terminal CLI peer (`hosts/cli`)
 
-**Status (todo §10–§20):** A Rust-only Family peer binary **`bmxt`** under **[`hosts/cli/`](hosts/cli/README.md)** talks to the browser extension over the **same WebRTC DataChannel bus** (host ICE, `bmxt-rtc1.`). No native messaging / CDP. Shares the **BMXt POSIX Profile** I/O contract with the extension (todo §13); oneshot **`bmxt exec`** (todo §14); Profile gates when adding commands (todo §15); bookmark / history / cross-browser send parity (todo §16); peer **`aboutbmxt` / `dom` / `nav`** over RPC (todo §17); independent ratatui pickers (todo §18); command-base pickers + optional **`--focus`** (todo §19); main-screen candidate menu (todo §20).
+**Status (todo §10–§20):** A Rust-only Family peer binary **`bmxt`** under **[`hosts/cli/`](hosts/cli/README.md)** talks to the browser extension over the **same WebRTC DataChannel bus** (host ICE, `bmxt-rtc1.`). No native messaging / CDP. Shares the **BMXt POSIX Profile** I/O contract with the extension (todo §13); oneshot **`bmxt exec`** (todo §14); stdio **MCP facade** **`bmxt mcp`** (same `/v1/exec`); Profile gates when adding commands (todo §15); bookmark / history / cross-browser send parity (todo §16); peer **`aboutbmxt` / `dom` / `nav`** over RPC (todo §17); independent ratatui pickers (todo §18); command-base pickers + optional **`--focus`** (todo §19); main-screen candidate menu (todo §20).
 
 | Topic | Current behavior |
 |-------|------------------|
 | **Direct start** | `bmxt` or `bmxt repl` opens a REPL (**Interactive** · `CommandIo` → process FDs). With Family joined, CLI also serves a **localhost HTTP listener** on `http://127.0.0.1:17653/` (binds **127.0.0.1 only**, Family-authenticated `GET /v1/hello` · `POST /v1/handshake/offer` · `POST /v1/exec`). |
 | **One-shot (`exec`)** | With a resident REPL listening, `bmxt exec -- 'sync -status'` / `bmxt exec -- 'tab -list --peers'` runs **NonInteractive** on the resident (`POST /v1/exec`), prints **stdout/stderr**, and exits with the Profile status (LLM / scripts). No `| browse` / handshake ask / zenity. No resident → clear error, exit **1**, no hang. |
+| **MCP (`bmxt mcp`)** | Stdio MCP server (facade): MCP client launches `bmxt mcp`; each `tools/call` POSTs to the resident `/v1/exec`. Does **not** bind `:17653`. Typed tools + `bmxt_run` escape hatch — see **[Using BMXtCLI with MCP](#bmxt-cli-mcp)**. |
 | **Auto-connect** | Open the BMXt prompt in each browser — Family-authenticated connection setup to the CLI localhost listener retries in the background (todo §11). Unrelated localhost services that fail Family membership verification are ignored. Clipboard / file remain full fallbacks. |
 | **Prompt** | Family ready → **`BMXt>`** (accepting commands). Not in a Family → **`BMXt*>`**. |
 | **Connection logs** | Normal scrollback lines (`connection` / `datachannel` / `connected: …`). While `BMXt>` is waiting, async logs are **queued and drained above the prompt** (crossterm main-screen redraw; not rustyline). ICE `checking` noise is suppressed. |
@@ -843,6 +845,7 @@ Model: **one resident process + many oneshot clients** — same idea as **`docke
 |------|---------|-----------------|
 | **Resident (server)** | `bmxt` or `bmxt repl` — start **once**, keep running | Yes (when Family is joined) |
 | **LLM / script (client)** | `bmxt exec -- '<grammar line>'` | **No** — `POST /v1/exec` only |
+| **MCP client process** | `bmxt mcp` (stdio JSON-RPC; preferred for Cursor / Claude Desktop) | **No** — same door via tools |
 
 **Setup (human or bootstrap, not per LLM turn):**
 
@@ -879,9 +882,38 @@ echo $?   # Profile exit: 0 success · 1 failure · 2 misuse · 127 unknown
 - Assume cold-start self-contained peer bring-up inside one `bmxt exec` — that path is out of scope; keep the resident up.
 - Pass an unquoted `|` to the shell (`… | browse`) — bash looks for an external `browse` binary; quote the whole grammar line.
 
-**Tool-definition hint for agents (copy-paste):** “Resident `bmxt` is already listening on 127.0.0.1:17653. For each browser/Family action, run exactly one shell command of the form `./path/to/bmxt exec -- '<grammar line>'` via your normal shell tool. This is the BMXt oneshot client (HTTP POST), **not** the shell builtin `exec`, and it does **not** attach to the resident process stdin. Never start `bmxt` or `bmxt repl`. Never use bare `exec`.”
+**Tool-definition hint for agents (copy-paste):** “Resident `bmxt` is already listening on 127.0.0.1:17653. For each browser/Family action, run exactly one shell command of the form `./path/to/bmxt exec -- '<grammar line>'` via your normal shell tool. This is the BMXt oneshot client (HTTP POST), **not** the shell builtin `exec`, and it does **not** attach to the resident process stdin. Never start `bmxt` or `bmxt repl`. Never use bare `exec`.” Prefer MCP when available — see **[Using BMXtCLI with MCP](#bmxt-cli-mcp)**.
 
 **Out of scope for this host:** Painting `nav` / `dom` page overlays **inside the terminal** (peer overlay remote-control via `nav -enter` / `dom_*` RPC is in scope — todo §17); settings picker browse / FSA; peer history delete; CLI `bookmark|history -backup/-restore`; native messaging; public STUN/TURN on the default path; local CA / HTTPS CLI; true incremental chunk delivery over exec IPC; folder/date tree TUI on CLI (flat `search_query` only until todo §16.7). Contract: [`_context/cli-peer/CONTRACT.md`](_context/cli-peer/CONTRACT.md) · checklist: `_context/todo.md` §11–§20.
+
+<a id="bmxt-cli-mcp"></a>
+
+#### Using BMXtCLI with MCP
+
+**Model Context Protocol** support is a **stdio facade** on the CLI host only (`bmxt mcp` → resident `POST /v1/exec`). No extension store update is required; ship a new `bmxt` binary. SoT: [`_context/cli-peer/CONTRACT.md`](_context/cli-peer/CONTRACT.md) (MCP section) · code: [`hosts/cli/src/mcp/`](hosts/cli/src/mcp/).
+
+**Setup:** same resident as the LLM/`exec` path (Family joined, door on `127.0.0.1:17653`). Register the MCP server in the client:
+
+```json
+{
+  "mcpServers": {
+    "bmxt": {
+      "command": "/path/to/bmxt",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+| Tool | Kind | Grammar (assembled) |
+|------|------|---------------------|
+| `bmxt_run` | Escape hatch | raw `{ "line": "…" }` |
+| `bmxt_help` | Read | `help` |
+| `sync_status` / `sync_members` / `setting_list` | Read | `sync -status` · `sync -members` · `setting -list` |
+| `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | Read | list commands + optional `--peers` / `--device` / query / CLI `dom` flags |
+| `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | Mutating | activate / send / bare URL / bookmark send |
+
+Typed tool string args must be **single tokens** (no whitespace / `|`). For pipes, compounds, or spaced arguments, use **`bmxt_run`**. Tool results include `exitStatus` plus stdout/stderr; nonzero Profile exit → MCP `isError`. Never launch a second resident from the agent.
 
 <a id="bmxt-cli-releases"></a>
 
@@ -1805,7 +1837,7 @@ This project is licensed under [Apache License 2.0](./LICENSE).
 3. ~~Add history and bookmark operations~~ — **done** (`bookmark` / `history` commands, Family `--open|--save|--both`, ZIP backup; see **[`bookmark`](#bookmark-command)** · **[`history`](#history-command)** · todo §9)
 4. Improve multi-terminal behavior
 5. Support pure command-line operation and additional automation flows
-6. **Terminal CLI peer (`hosts/cli`)** — Family DataChannel peer + localhost auto-connect + **`bmxt exec`** oneshot + Profile I/O gates + bookmark/history / cross-browser send + peer **`aboutbmxt`/`dom`/`nav`** + command-base pickers / **`--focus`** + main-screen candidate menu (see **[Terminal CLI peer](#terminal-cli-peer)** · todo §10–§20); polish packaging / same-PC smoke
+6. **Terminal CLI peer (`hosts/cli`)** — Family DataChannel peer + localhost auto-connect + **`bmxt exec`** oneshot + **`bmxt mcp`** stdio facade + Profile I/O gates + bookmark/history / cross-browser send + peer **`aboutbmxt`/`dom`/`nav`** + command-base pickers / **`--focus`** + main-screen candidate menu (see **[Terminal CLI peer](#terminal-cli-peer)** · todo §10–§20); polish packaging / same-PC smoke
 
 ---
 
@@ -1841,6 +1873,7 @@ This project is licensed under [Apache License 2.0](./LICENSE).
   - [`history`](#history-command-ja)
   - [端末 CLI peer（`hosts/cli`）](#terminal-cli-peer-ja)
   - [BMXtCLI を LLM で使う](#bmxt-cli-llm-ja)
+  - [BMXtCLI を MCP で使う](#bmxt-cli-mcp-ja)
   - [BMXtCLI GitHub Releases（プレビルドバイナリ + チェックサム）](#bmxt-cli-releases-ja)
   - [`tab`（サブコマンド）](#tabs-man-tabs-ja)
   - [ピッカー UI（横並び列）](#picker-ui-ja)
@@ -2520,12 +2553,13 @@ BMXt ウィンドウが開いている間の保持は **UI ページ**（React�
 
 ### 端末 CLI peer（`hosts/cli`）
 
-**現状（todo §10–§20）:** **[`hosts/cli/`](hosts/cli/README.md)** の Rust 専用 Family peer バイナリ **`bmxt`** が、拡張と同じ **WebRTC DataChannel バス**（host ICE · `bmxt-rtc1.`）でつながる。ネイティブメッセージング / CDP は使わない。拡張と同一の **BMXt POSIX Profile** I/O（todo §13）· **`bmxt exec`** ワンショット（todo §14）· 追加時ゲート（todo §15）· bookmark / history / ブラウザ間送信パリティ（todo §16）· peer **`aboutbmxt` / `dom` / `nav`** の RPC（todo §17）· 独立 ratatui picker（todo §18）· コマンド正本 + 任意 **`--focus`**（todo §19）· メイン画面候補メニュー（todo §20）。
+**現状（todo §10–§20）:** **[`hosts/cli/`](hosts/cli/README.md)** の Rust 専用 Family peer バイナリ **`bmxt`** が、拡張と同じ **WebRTC DataChannel バス**（host ICE · `bmxt-rtc1.`）でつながる。ネイティブメッセージング / CDP は使わない。拡張と同一の **BMXt POSIX Profile** I/O（todo §13）· **`bmxt exec`** ワンショット（todo §14）· stdio **MCP ファサード** **`bmxt mcp`**（同じ `/v1/exec`）· 追加時ゲート（todo §15）· bookmark / history / ブラウザ間送信パリティ（todo §16）· peer **`aboutbmxt` / `dom` / `nav`** の RPC（todo §17）· 独立 ratatui picker（todo §18）· コマンド正本 + 任意 **`--focus`**（todo §19）· メイン画面候補メニュー（todo §20）。
 
 | 項目 | 現状 |
 |------|------|
 | **直接起動** | `bmxt` / `bmxt repl`（**Interactive** · `CommandIo` → プロセス FD）。Family 参加済みなら **localhost 待ち受け** `http://127.0.0.1:17653/`（**127.0.0.1 のみ** bind · Family 認証付き `GET /v1/hello` · `POST /v1/handshake/offer` · `POST /v1/exec`）。 |
 | **ワンショット（exec）** | 常駐 REPL 待ち受け中に `bmxt exec -- 'sync -status'` 等。常駐側 **NonInteractive**（`POST /v1/exec`）で実行し **stdout/stderr** を印刷、Profile の exit で終了。`| browse` / 握手 ask / zenity は禁止。未常駐は明確なエラー + exit **1**（ハングしない）。 |
+| **MCP（`bmxt mcp`）** | stdio MCP サーバ（ファサード）。MCP クライアントが `bmxt mcp` を起動し、各 `tools/call` が常駐 `/v1/exec` へ POST。`:17653` は bind **しない**。型付き tools + `bmxt_run` — **[BMXtCLI を MCP で使う](#bmxt-cli-mcp-ja)**。 |
 | **自動接続** | 各ブラウザで BMXt プロンプトを開くと、Family 認証付きで CLI 待ち受けへバックグラウンド再接続（todo §11）。Family 参加情報による認証に失敗した無関係な localhost サービスは無視。コピペ／ファイルはフォールバックとして存続。 |
 | **プロンプト** | Family 準備済み → **`BMXt>`**（コマンド受付）。未参加 → **`BMXt*>`**。 |
 | **接続ログ** | 通常のスクロール行（`connection` / `datachannel` / `connected: …`）。`BMXt>` 待ち中の非同期ログは **キュー経由でプロンプト上に排出し描き直し**（crossterm メイン画面。rustyline 不使用）。ICE `checking` は抑制。 |
@@ -2556,6 +2590,7 @@ BMXt ウィンドウが開いている間の保持は **UI ページ**（React�
 |------|----------|-------------------------|
 | **常駐（サーバ）** | `bmxt` または `bmxt repl` — **一度だけ**起動して維持 | する（Family 参加済み時） |
 | **LLM / スクリプト（クライアント）** | `bmxt exec -- '<文法行>'` | **しない** — `POST /v1/exec` のみ |
+| **MCP クライアントプロセス** | `bmxt mcp`（stdio JSON-RPC。Cursor / Claude Desktop 向け推奨） | **しない** — tools 経由で同じ door |
 
 **準備（人またはブートストラップ。LLM の毎ターンではない）:**
 
@@ -2592,9 +2627,38 @@ echo $?   # Profile exit: 0 成功 · 1 失敗 · 2 misuse · 127 不明コマ�
 - 1 回の `bmxt exec` でコールドスタートから peer まで自己完結させる — 対象外。常駐を上げたままにする。
 - 引用なしの `|` をシェルに渡す（`… | browse`）— bash が外部 `browse` を探しに行く。文法行全体を引用する。
 
-**エージェント向けツール定義のヒント（コピー用）:** 「常駐 `bmxt` は 127.0.0.1:17653 で待ち受け済み。ブラウザ／Family 操作のたびに、通常のシェルツールで `./path/to/bmxt exec -- '<文法行>'` をちょうど1回実行せよ。これは BMXt ワンショットクライアント（HTTP POST）であり、**シェル組み込みの `exec` ではない**。常駐プロセスの stdin にアタッチする必要もない。`bmxt` / `bmxt repl` は起動するな。裸の `exec` は使うな。」
+**エージェント向けツール定義のヒント（コピー用）:** 「常駐 `bmxt` は 127.0.0.1:17653 で待ち受け済み。ブラウザ／Family 操作のたびに、通常のシェルツールで `./path/to/bmxt exec -- '<文法行>'` をちょうど1回実行せよ。これは BMXt ワンショットクライアント（HTTP POST）であり、**シェル組み込みの `exec` ではない**。常駐プロセスの stdin にアタッチする必要もない。`bmxt` / `bmxt repl` は起動するな。裸の `exec` は使うな。」利用可能なら MCP を優先 — **[BMXtCLI を MCP で使う](#bmxt-cli-mcp-ja)**。
 
 **この host の対象外:** **端末内**への `nav` / `dom` ページオーバーレイ描画（peer overlay の遠隔操作は todo §17 の範囲）、設定ピッカー browse / FSA、ピア履歴削除、CLI の `bookmark|history -backup/-restore`、ネイティブメッセージング、既定経路での公開 STUN/TURN、ローカル CA / HTTPS CLI、exec IPC の真のインクリメンタル配信、CLI 上のフォルダ／日付ツリー TUI（flat `search_query` のみ · todo §16.7 まで）。契約: [`_context/cli-peer/CONTRACT.md`](_context/cli-peer/CONTRACT.md) · チェックリスト: `_context/todo.md` §11–§20。
+
+<a id="bmxt-cli-mcp-ja"></a>
+
+#### BMXtCLI を MCP で使う
+
+**Model Context Protocol** 対応は CLI host のみの **stdio ファサード**（`bmxt mcp` → 常駐 `POST /v1/exec`）。拡張のストア更新は不要で、新しい `bmxt` バイナリを出せばよい。正本: [`_context/cli-peer/CONTRACT.md`](_context/cli-peer/CONTRACT.md)（MCP 節）· 実装: [`hosts/cli/src/mcp/`](hosts/cli/src/mcp/)。
+
+**準備:** LLM / `exec` と同じ常駐（Family 参加済み · door `127.0.0.1:17653`）。クライアントに MCP サーバを登録:
+
+```json
+{
+  "mcpServers": {
+    "bmxt": {
+      "command": "/path/to/bmxt",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+| ツール | 種別 | 文法（組み立て） |
+|--------|------|------------------|
+| `bmxt_run` | 退避口 | 生 `{ "line": "…" }` |
+| `bmxt_help` | 読み取り | `help` |
+| `sync_status` / `sync_members` / `setting_list` | 読み取り | `sync -status` · `sync -members` · `setting -list` |
+| `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | 読み取り | list + 任意 `--peers` / `--device` / query / CLI `dom` フラグ |
+| `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | 変更 | activate / send / 裸 URL / bookmark send |
+
+型付きツールの文字列引数は **単一トークン**（空白 / `|` 不可）。パイプ・複合・空白入り引数は **`bmxt_run`**。結果に `exitStatus` と stdout/stderr を含め、Profile の非ゼロ exit は MCP `isError`。エージェントから常駐の二重起動は禁止。
 
 <a id="bmxt-cli-releases-ja"></a>
 
@@ -3546,4 +3610,4 @@ pnpm run package:chrome   # .output/bmxt-<version>-chrome.zip を出力
 3. ~~履歴、ブックマーク操作~~ — **完了**（`bookmark` / `history` コマンド、Family `--open|--save|--both`、ZIP バックアップ。**[`bookmark`](#bookmark-command-ja)** · **[`history`](#history-command-ja)** · todo §9）
 4. 複数ターミナルでの動作
 5. 純粋なコマンドラインでの動作や各種自動処理系への対応など
-6. **端末 CLI peer（`hosts/cli`）** — Family DataChannel peer + localhost 自動接続 + **`bmxt exec`** ワンショット + Profile I/O ゲート + bookmark/history／ブラウザ間送信 + peer **`aboutbmxt`/`dom`/`nav`** + コマンド正本 picker / **`--focus`** + メイン画面候補メニュー（**[端末 CLI peer](#terminal-cli-peer-ja)** · todo §10–§20）。配布／同一 PC スモークの磨き込み
+6. **端末 CLI peer（`hosts/cli`）** — Family DataChannel peer + localhost 自動接続 + **`bmxt exec`** ワンショット + **`bmxt mcp`** stdio ファサード + Profile I/O ゲート + bookmark/history／ブラウザ間送信 + peer **`aboutbmxt`/`dom`/`nav`** + コマンド正本 picker / **`--focus`** + メイン画面候補メニュー（**[端末 CLI peer](#terminal-cli-peer-ja)** · todo §10–§20）。配布／同一 PC スモークの磨き込み

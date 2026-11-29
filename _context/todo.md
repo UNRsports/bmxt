@@ -778,7 +778,8 @@ BMXt grammar line
 - [x] **14.2 クライアント:** `bmxt exec -- '…'` · 未常駐時は分かりやすい失敗 · exit 伝播
 - [x] **14.3 非対話ガード:** handshake ask / GUI pick を `exec` 経路で起動しない · i18n msgs
 - [x] **14.4 ドキュメント:** `hosts/cli/README.md` · root Terminal CLI · LLM 利用例（接続済み前提）
-- [ ] **14.5（任意）:** stdin 複数行バッチ · JSON 結果ラッパ · `-c` 別名
+- [x] **14.5 MCP stdio ファサード:** `bmxt mcp`（`rmcp`）· `/v1/exec` 委譲 · 型付き tools + `bmxt_run` · CONTRACT / README（EN+JA）
+- [ ] **14.6（任意）:** stdin 複数行バッチ · JSON 結果ラッパ · `-c` 別名 · door 上 Streamable HTTP MCP
 
 **手元スモーク**
 
@@ -787,6 +788,7 @@ BMXt grammar line
 - [ ] 常駐なしで `exec` → 明確なエラー + 非 0（ハングしない）
 - [ ] `exec` 中に code/file の対話プロンプトが出ない
 - [ ] 不正行で misuse 相当の exit になる
+- [ ] `bmxt mcp` → `tools/list` に型付き tools が出る · 常駐なし `bmxt_run` は `isError`
 
 **参照:** §10 · §11 · §12 · §13 · `hosts/cli/` · `hosts/cli/src/adapter.rs` · `_context/cli-peer/CONTRACT.md`
 

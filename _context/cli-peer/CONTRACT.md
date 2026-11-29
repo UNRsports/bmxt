@@ -107,6 +107,35 @@ Skill: `.cursor/skills/bmxt-add-command` · checklist: `shared/manifest/template
 
 Out of scope for §14: UDS alternative, JSON result wrapper flags, stdin multi-line batch, true incremental chunk IPC.
 
+## MCP stdio facade (`bmxt mcp`)
+
+Facade over the same `/v1/exec` IPC. Does **not** add a second command registry; tools assemble BMXt grammar lines (or pass `bmxt_run.line`) and POST to the resident door.
+
+| Item | Value |
+|------|--------|
+| Client | `bmxt mcp` — MCP **stdio** server (JSON-RPC on stdin/stdout; logs on stderr only) |
+| SDK | Official Rust `rmcp` (server + transport-io) |
+| Resident | Same as §14 — one `bmxt` / `bmxt repl` with door listening |
+| Auth / bind | Unchanged — loopback door trust boundary |
+| Mode | NonInteractive (same refusals as `bmxt exec`) |
+| Tool errors | Door unreachable → MCP tool `isError` + resident-missing text. Grammar `exitStatus ≠ 0` → MCP tool `isError` with `exitStatus` / stdout / stderr in the text body |
+| Escape hatch | `bmxt_run` `{ "line": "<grammar>" }` — pipes, compounds, whitespace-heavy args |
+| Typed tools | Assemble closed grammar only (e.g. `tab_list`, `sync_status`, `tab_send`, `open_url`, …). Tokens with whitespace/`\|` are rejected; use `bmxt_run` |
+| Out of scope | Streamable HTTP MCP on the door (optional later); Interactive UI; embedding MCP inside the extension; second resident / dual door bind |
+
+Cursor / Claude Desktop style config:
+
+```json
+{
+  "mcpServers": {
+    "bmxt": {
+      "command": "/path/to/bmxt",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
 ## Fixtures
 
 Committed under `_context/cli-peer/fixtures/` and mirrored for Rust tests under `shared/crates/bmxt-family/tests/fixtures/`.
