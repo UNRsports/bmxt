@@ -1237,7 +1237,7 @@ tab -list | browse
 
 - [x] **21.0 契約:** daemon vs REPL vs exec/mcp · pid ファイル · `-close` = SIGTERM · 二重 bind 拒否を `CONTRACT.md` に固定（初版）
 - [x] **21.1 `bmxt daemon -start`:** 子プロセス `daemon run` が door + hub のみ常駐（REPL なし）· Family 必須 · pid / `daemon.log`
-- [x] **21.2 管理:** `bmxt daemon -list` · `bmxt daemon -close`（先に `POST /v1/daemon/shutdown` · だめなら OS 強制終了。Windows 含む）
+- [x] **21.2 管理:** `bmxt daemon -start` / `-close`（先に `POST /v1/daemon/shutdown` · だめなら OS 強制終了。Windows 含む）· プロセス一覧／pid 停止は `bmxt system -list` / `-close <pid>`
 - [ ] **21.3 クライアント互換:** 既存 `bmxt exec` / `bmxt mcp` が daemon 常駐に対して現状どおり動く（回帰スモーク）
 - [x] **21.4 REPL ドア競合回避（初版）:** daemon pid 生存中は REPL が door を bind しない（peer-only バナー）。対話の完全 attach 化は後続
 - [x] **21.5 ドキュメント:** `hosts/cli/README.md` · CONTRACT · root LLM 節（常駐 = `daemon -start`）初版

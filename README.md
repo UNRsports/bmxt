@@ -808,11 +808,12 @@ Persistence while the BMXt window is open is **in the UI page** (React): **`useT
 
 ### Terminal CLI peer (`hosts/cli`)
 
-**Status (todo §10–§21):** A Rust-only Family peer binary **`bmxt`** under **[`hosts/cli/`](hosts/cli/README.md)** talks to the browser extension over the **same WebRTC DataChannel bus** (host ICE, `bmxt-rtc1.`). No native messaging / CDP. Shares the **BMXt POSIX Profile** I/O contract with the extension (todo §13); oneshot **`bmxt exec`** (todo §14); stdio **MCP facade** **`bmxt mcp`** (same `/v1/exec`); Profile gates when adding commands (todo §15); bookmark / history / cross-browser send parity (todo §16); peer **`aboutbmxt` / `dom` / `nav`** over RPC (todo §17); independent ratatui pickers (todo §18); command-base pickers + optional **`--focus`** (todo §19); main-screen candidate menu (todo §20); **connection-host daemon** (todo §21 — preferred door owner so REPL exit does not tear down the tunnel).
+**Status (todo §10–§21):** A Rust-only Family peer binary **`bmxt`** under **[`hosts/cli/`](hosts/cli/README.md)** talks to the browser extension over the **same WebRTC DataChannel bus** (host ICE, `bmxt-rtc1.`). No native messaging / CDP. Shares the **BMXt POSIX Profile** I/O contract with the extension (todo §13); oneshot **`bmxt exec`** (todo §14); stdio **MCP facade** **`bmxt mcp`** (same `/v1/exec`); Profile gates when adding commands (todo §15); bookmark / history / cross-browser send parity (todo §16); peer **`aboutbmxt` / `dom` / `nav`** over RPC (todo §17); independent ratatui pickers (todo §18); command-base pickers + optional **`--focus`** (todo §19); main-screen candidate menu (todo §20); **connection-host daemon** + **`bmxt system` process inventory** (todo §21 — preferred door owner so REPL exit does not tear down the tunnel; MCP/client processes are listed separately from daemon lifecycle).
 
 | Topic | Current behavior |
 |-------|------------------|
-| **Daemon (preferred resident)** | `bmxt daemon -start` / `-list` / `-close` (aliases without `-` also accepted). Background **door + WebRTC hub** without REPL; pid under `~/.config/bmxt/daemon.pid` (config dir). Requires Family. **OS:** Linux / macOS / Windows. **`-close`** prefers loopback **`POST /v1/daemon/shutdown`** (enabled only on `bmxt daemon run`; 404 if a REPL owns the door); force-kill is fallback (Unix `kill -KILL` / Windows `TerminateProcess`). `-list` uses OS process query (Unix `kill -0` / Windows `OpenProcess`). While the daemon pid is alive, `bmxt` / `bmxt repl` **do not** bind `:17653` (no dual bind). |
+| **Daemon (preferred resident)** | `bmxt daemon -start` / `-close` only (aliases without `-` also accepted; **no** `-list` on daemon). Background **door + WebRTC hub** without REPL; pid under `~/.config/bmxt/daemon.pid` (config dir). Requires Family. **OS:** Linux / macOS / Windows. **`-close`** prefers loopback **`POST /v1/daemon/shutdown`** (enabled only on `bmxt daemon run`; 404 if a REPL owns the door); force-kill is fallback. While the daemon pid is alive, `bmxt` / `bmxt repl` **do not** bind `:17653` (no dual bind). |
+| **System (process inventory)** | `bmxt system -list` / `-close <pid>` (clap host only). **`-list`:** daemon status (pid-file + door up/down) then local processes whose argv0 basename is `bmxt` / `bmxt.exe`, with roles `daemon` / `mcp` / `exec` / `repl` / `daemon-ctl` / …; pid-file match marked `[daemon.pid]`. The invoking **`system -list` / `-close` process itself is omitted** (so an empty inventory means nothing leftover). **`-close <pid>`:** stops a **listed** BMXt process only (arbitrary PIDs refused; cannot close self). Daemon-role / pid-file target → HTTP shutdown first, then force-kill; other roles → TERM then force-kill (Windows: force path). |
 | **Direct start (legacy resident)** | `bmxt` or `bmxt repl` opens a REPL (**Interactive** · `CommandIo` → process FDs). With Family joined and **no live daemon pid**, CLI also serves the **localhost HTTP listener** on `http://127.0.0.1:17653/` (binds **127.0.0.1 only**, Family-authenticated `GET /v1/hello` · `POST /v1/handshake/offer` · `POST /v1/exec`; `POST /v1/daemon/shutdown` returns **404** on REPL-owned door). |
 | **One-shot (`exec`)** | With a resident **daemon or REPL** listening, `bmxt exec -- 'sync -status'` / `bmxt exec -- 'tab -list --peers'` runs **NonInteractive** on the resident (`POST /v1/exec`), prints **stdout/stderr**, and exits with the Profile status (LLM / scripts). No `| browse` / handshake ask / zenity. No resident → clear error, exit **1**, no hang. |
 | **MCP (`bmxt mcp`)** | Stdio MCP server (facade): MCP client launches `bmxt mcp`; each `tools/call` POSTs to the resident `/v1/exec`. Does **not** bind `:17653`. Typed tools + `bmxt_run` escape hatch — see **[Using BMXtCLI with MCP](#bmxt-cli-mcp)**. |
@@ -834,7 +835,7 @@ Persistence while the BMXt window is open is **in the UI page** (React): **`useT
 | **Build** | `cargo build -p bmxt-cli` → `target/debug/bmxt` (release: `cargo build --release -p bmxt-cli`). Package version lives in **[`hosts/cli/Cargo.toml`](hosts/cli/Cargo.toml)** (`version = "…"`) — the **workspace root** [`Cargo.toml`](Cargo.toml) has **no** package version. |
 | **Prebuilt** | GitHub Releases tagged **`cli-v*`** — see **[BMXtCLI GitHub Releases](#bmxt-cli-releases)** (binaries + `SHA256SUMS.txt` + Release body from [`hosts/cli/release-notes.json`](hosts/cli/release-notes.json)). |
 
-**Cold start (same PC):** (1) join the same Family on CLI + browsers · (2) prefer **`bmxt daemon -start`** (or legacy `bmxt`) · (3) open each BMXt prompt window → Family-authenticated auto-reconnect. Stop the daemon with **`bmxt daemon -close`**; stop a legacy REPL with **`quit`** / **`exit`**.
+**Cold start (same PC):** (1) join the same Family on CLI + browsers · (2) prefer **`bmxt daemon -start`** (or legacy `bmxt`) · (3) open each BMXt prompt window → Family-authenticated auto-reconnect. Verify with **`bmxt system -list`**. Stop the daemon with **`bmxt daemon -close`** (or **`bmxt system -close <pid>`** for a specific listed process such as a leftover `mcp`); stop a legacy REPL with **`quit`** / **`exit`**.
 
 <a id="bmxt-cli-llm"></a>
 
@@ -851,8 +852,8 @@ Model: **one resident process + many oneshot clients** — same idea as **`docke
 **Setup (human or bootstrap, not per LLM turn):**
 
 1. Join the same Family on CLI and browsers; open a BMXt prompt window so a peer can auto-connect.
-2. Start **one** resident: prefer `bmxt daemon -start` (check with `bmxt daemon -list`); or legacy `bmxt` / `bmxt repl`. Confirm the localhost listener is up (`http://127.0.0.1:17653/`).
-3. Point the agent at the `bmxt` binary (e.g. `target/release/bmxt` or a PATH install). Stop the daemon with `bmxt daemon -close` when finished.
+2. Start **one** resident: prefer `bmxt daemon -start` (check with `bmxt system -list`); or legacy `bmxt` / `bmxt repl`. Confirm the localhost listener is up (`http://127.0.0.1:17653/`).
+3. Point the agent at the `bmxt` binary (e.g. `target/release/bmxt` or a PATH install). Stop the daemon with `bmxt daemon -close` when finished (or `bmxt system -close <pid>` for a specific BMXt process).
 
 **Each LLM / tool turn** — run the **subcommand** `bmxt exec` as a normal oneshot shell command (do **not** start another `bmxt` / `bmxt repl`):
 
@@ -916,7 +917,7 @@ echo $?   # Profile exit: 0 success · 1 failure · 2 misuse · 127 unknown
 | `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | Read | list commands + optional `--peers` / `--device` / query / CLI `dom` flags |
 | `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | Mutating | activate / send / bare URL / bookmark send |
 
-Typed tool string args must be **single tokens** (no whitespace / `|`). For pipes, compounds, or spaced arguments, use **`bmxt_run`**. Tool results include `exitStatus` plus stdout/stderr; nonzero Profile exit → MCP `isError`. Never launch a second resident from the agent. `bmxt mcp` does **not** manage the daemon (`-start` / `-close` stay human / ops).
+Typed tool string args must be **single tokens** (no whitespace / `|`). For pipes, compounds, or spaced arguments, use **`bmxt_run`**. Tool results include `exitStatus` plus stdout/stderr; nonzero Profile exit → MCP `isError`. Never launch a second resident from the agent. `bmxt mcp` does **not** manage the daemon (`bmxt daemon -start` / `-close` stay human / ops). To see Cursor-spawned `mcp` processes beside the daemon, use **`bmxt system -list`** (the listing command itself is not shown).
 
 <a id="bmxt-cli-releases"></a>
 
@@ -1841,7 +1842,7 @@ This project is licensed under [Apache License 2.0](./LICENSE).
 3. ~~Add history and bookmark operations~~ — **done** (`bookmark` / `history` commands, Family `--open|--save|--both`, ZIP backup; see **[`bookmark`](#bookmark-command)** · **[`history`](#history-command)** · todo §9)
 4. Improve multi-terminal behavior
 5. Support pure command-line operation and additional automation flows
-6. **Terminal CLI peer (`hosts/cli`)** — Family DataChannel peer + localhost auto-connect + **`bmxt exec`** oneshot + **`bmxt mcp`** stdio facade + **`bmxt daemon`** connection host (OS-neutral stop) + Profile I/O gates + bookmark/history / cross-browser send + peer **`aboutbmxt`/`dom`/`nav`** + command-base pickers / **`--focus`** + main-screen candidate menu (see **[Terminal CLI peer](#terminal-cli-peer)** · todo §10–§21); polish packaging / same-PC smoke
+6. **Terminal CLI peer (`hosts/cli`)** — Family DataChannel peer + localhost auto-connect + **`bmxt exec`** oneshot + **`bmxt mcp`** stdio facade + **`bmxt daemon`** connection host (OS-neutral stop) + **`bmxt system`** process inventory / stop-by-pid + Profile I/O gates + bookmark/history / cross-browser send + peer **`aboutbmxt`/`dom`/`nav`** + command-base pickers / **`--focus`** + main-screen candidate menu (see **[Terminal CLI peer](#terminal-cli-peer)** · todo §10–§21); polish packaging / same-PC smoke
 
 ---
 
@@ -2557,11 +2558,12 @@ BMXt ウィンドウが開いている間の保持は **UI ページ**（React�
 
 ### 端末 CLI peer（`hosts/cli`）
 
-**現状（todo §10–§21）:** **[`hosts/cli/`](hosts/cli/README.md)** の Rust 専用 Family peer バイナリ **`bmxt`** が、拡張と同じ **WebRTC DataChannel バス**（host ICE · `bmxt-rtc1.`）でつながる。ネイティブメッセージング / CDP は使わない。拡張と同一の **BMXt POSIX Profile** I/O（todo §13）· **`bmxt exec`** ワンショット（todo §14）· stdio **MCP ファサード** **`bmxt mcp`**（同じ `/v1/exec`）· 追加時ゲート（todo §15）· bookmark / history / ブラウザ間送信パリティ（todo §16）· peer **`aboutbmxt` / `dom` / `nav`** の RPC（todo §17）· 独立 ratatui picker（todo §18）· コマンド正本 + 任意 **`--focus`**（todo §19）· メイン画面候補メニュー（todo §20）· **接続ホスト daemon**（todo §21 — door 所有者として推奨。REPL 終了でトンネルを落とさない）。
+**現状（todo §10–§21）:** **[`hosts/cli/`](hosts/cli/README.md)** の Rust 専用 Family peer バイナリ **`bmxt`** が、拡張と同じ **WebRTC DataChannel バス**（host ICE · `bmxt-rtc1.`）でつながる。ネイティブメッセージング / CDP は使わない。拡張と同一の **BMXt POSIX Profile** I/O（todo §13）· **`bmxt exec`** ワンショット（todo §14）· stdio **MCP ファサード** **`bmxt mcp`**（同じ `/v1/exec`）· 追加時ゲート（todo §15）· bookmark / history / ブラウザ間送信パリティ（todo §16）· peer **`aboutbmxt` / `dom` / `nav`** の RPC（todo §17）· 独立 ratatui picker（todo §18）· コマンド正本 + 任意 **`--focus`**（todo §19）· メイン画面候補メニュー（todo §20）· **接続ホスト daemon** + **`bmxt system` プロセス管理**（todo §21 — door 所有者として推奨。REPL 終了でトンネルを落とさない。MCP／クライアントは daemon 寿命管理と分けて一覧する）。
 
 | 項目 | 現状 |
 |------|------|
-| **Daemon（推奨常駐）** | `bmxt daemon -start` / `-list` / `-close`（`-` なしエイリアス可）。REPL なしの背景 **door + WebRTC hub**。pid は `~/.config/bmxt/daemon.pid`（config ディレクトリ）。Family 必須。**OS:** Linux / macOS / Windows。**`-close`** は先に loopback **`POST /v1/daemon/shutdown`**（`bmxt daemon run` のみ有効。REPL 所有 door は **404**）。効かないときだけ強制終了（Unix `kill -KILL` / Windows `TerminateProcess`）。`-list` は OS プロセス照会（Unix `kill -0` / Windows `OpenProcess`）。daemon pid 生存中は `bmxt` / `bmxt repl` は `:17653` を bind **しない**（二重 bind 回避）。 |
+| **Daemon（推奨常駐）** | `bmxt daemon -start` / `-close` のみ（`-` なしエイリアス可。daemon に **`-list` は無い**）。REPL なしの背景 **door + WebRTC hub**。pid は `~/.config/bmxt/daemon.pid`（config ディレクトリ）。Family 必須。**OS:** Linux / macOS / Windows。**`-close`** は先に loopback **`POST /v1/daemon/shutdown`**（`bmxt daemon run` のみ有効。REPL 所有 door は **404**）。効かないときだけ強制終了。daemon pid 生存中は `bmxt` / `bmxt repl` は `:17653` を bind **しない**（二重 bind 回避）。 |
+| **System（プロセス管理）** | `bmxt system -list` / `-close <pid>`（clap host のみ）。**`-list`:** daemon 状態（pid ファイル + door）のあと、argv0 が `bmxt` / `bmxt.exe` のローカルプロセスを列挙（役割: `daemon` / `mcp` / `exec` / `repl` / `daemon-ctl` など。pid ファイル一致は `[daemon.pid]`）。**実行中の `system -list` / `-close` 自身は載せない**（空なら残留なし）。**`-close <pid>`:** 一覧上の BMXt プロセスのみ停止（任意 pid・自己は拒否）。daemon / pid ファイル対象は先に HTTP shutdown、その他は TERM→強制終了（Windows は強制経路）。 |
 | **直接起動（従来の常駐）** | `bmxt` / `bmxt repl`（**Interactive** · `CommandIo` → プロセス FD）。Family 参加済みかつ **daemon pid が無い**とき **localhost 待ち受け** `http://127.0.0.1:17653/`（**127.0.0.1 のみ** bind · Family 認証付き `GET /v1/hello` · `POST /v1/handshake/offer` · `POST /v1/exec`。REPL 所有時の `POST /v1/daemon/shutdown` は **404**）。 |
 | **ワンショット（exec）** | 常駐 **daemon または REPL** 待ち受け中に `bmxt exec -- 'sync -status'` 等。常駐側 **NonInteractive**（`POST /v1/exec`）で実行し **stdout/stderr** を印刷、Profile の exit で終了。`| browse` / 握手 ask / zenity は禁止。未常駐は明確なエラー + exit **1**（ハングしない）。 |
 | **MCP（`bmxt mcp`）** | stdio MCP サーバ（ファサード）。MCP クライアントが `bmxt mcp` を起動し、各 `tools/call` が常駐 `/v1/exec` へ POST。`:17653` は bind **しない**。型付き tools + `bmxt_run` — **[BMXtCLI を MCP で使う](#bmxt-cli-mcp-ja)**。 |
@@ -2583,7 +2585,7 @@ BMXt ウィンドウが開いている間の保持は **UI ページ**（React�
 | **ビルド** | `cargo build -p bmxt-cli` → `target/debug/bmxt`（release: `cargo build --release -p bmxt-cli`）。パッケージ version は **[`hosts/cli/Cargo.toml`](hosts/cli/Cargo.toml)** の `version = "…"` のみ。ワークスペースルート [`Cargo.toml`](Cargo.toml) にパッケージ version は **無い**。 |
 | **プレビルド** | GitHub Releases の **`cli-v*`** — **[BMXtCLI GitHub Releases](#bmxt-cli-releases-ja)**（バイナリ + `SHA256SUMS.txt` + [`hosts/cli/release-notes.json`](hosts/cli/release-notes.json) 由来の Release 本文）。 |
 
-**コールドスタート（同一 PC）:** (1) CLI と各ブラウザで同じ Family に参加 · (2) 推奨は **`bmxt daemon -start`**（従来は `bmxt`）· (3) 各 BMXt プロンプト窓を開く → Family 認証付き自動再接続。daemon 停止は **`bmxt daemon -close`**。従来 REPL は **`quit`** / **`exit`**。
+**コールドスタート（同一 PC）:** (1) CLI と各ブラウザで同じ Family に参加 · (2) 推奨は **`bmxt daemon -start`**（従来は `bmxt`）· (3) 各 BMXt プロンプト窓を開く → Family 認証付き自動再接続。確認は **`bmxt system -list`**。daemon 停止は **`bmxt daemon -close`**（一覧上の個別プロセスは **`bmxt system -close <pid>`**、例: 残った `mcp`）。従来 REPL は **`quit`** / **`exit`**。
 
 <a id="bmxt-cli-llm-ja"></a>
 
@@ -2600,8 +2602,8 @@ BMXt ウィンドウが開いている間の保持は **UI ページ**（React�
 **準備（人またはブートストラップ。LLM の毎ターンではない）:**
 
 1. CLI とブラウザで同じ Family に参加し、BMXt プロンプト窓を開いて peer がつながる状態にする。
-2. 常駐を **1 本**起動: 推奨は `bmxt daemon -start`（`bmxt daemon -list` で確認）。従来は `bmxt` / `bmxt repl`。localhost 待ち受け（`http://127.0.0.1:17653/`）を確認。
-3. エージェントに `bmxt` バイナリのパスを渡す（例: `target/release/bmxt`）。終了時は `bmxt daemon -close`。
+2. 常駐を **1 本**起動: 推奨は `bmxt daemon -start`（`bmxt system -list` で確認）。従来は `bmxt` / `bmxt repl`。localhost 待ち受け（`http://127.0.0.1:17653/`）を確認。
+3. エージェントに `bmxt` バイナリのパスを渡す（例: `target/release/bmxt`）。終了時は `bmxt daemon -close`（個別停止は `bmxt system -close <pid>`）。
 
 **LLM / ツールの各ターン** — サブコマンド **`bmxt exec`** を普通のワンショットシェルコマンドとして実行する（別の `bmxt` / `bmxt repl` を起動しない）:
 
@@ -2665,7 +2667,7 @@ echo $?   # Profile exit: 0 成功 · 1 失敗 · 2 misuse · 127 不明コマ�
 | `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | 読み取り | list + 任意 `--peers` / `--device` / query / CLI `dom` フラグ |
 | `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | 変更 | activate / send / 裸 URL / bookmark send |
 
-型付きツールの文字列引数は **単一トークン**（空白 / `|` 不可）。パイプ・複合・空白入り引数は **`bmxt_run`**。結果に `exitStatus` と stdout/stderr を含め、Profile の非ゼロ exit は MCP `isError`。エージェントから常駐の二重起動は禁止。`bmxt mcp` は daemon を管理しない（`-start` / `-close` は人／運用側）。
+型付きツールの文字列引数は **単一トークン**（空白 / `|` 不可）。パイプ・複合・空白入り引数は **`bmxt_run`**。結果に `exitStatus` と stdout/stderr を含め、Profile の非ゼロ exit は MCP `isError`。エージェントから常駐の二重起動は禁止。`bmxt mcp` は daemon を管理しない（`bmxt daemon -start` / `-close` は人／運用側）。Cursor が起動した `mcp` と daemon を並べて見るには **`bmxt system -list`**（一覧コマンド自身は表示しない）。
 
 <a id="bmxt-cli-releases-ja"></a>
 
@@ -3618,4 +3620,4 @@ pnpm run package:chrome   # .output/bmxt-<version>-chrome.zip を出力
 3. ~~履歴、ブックマーク操作~~ — **完了**（`bookmark` / `history` コマンド、Family `--open|--save|--both`、ZIP バックアップ。**[`bookmark`](#bookmark-command-ja)** · **[`history`](#history-command-ja)** · todo §9）
 4. 複数ターミナルでの動作
 5. 純粋なコマンドラインでの動作や各種自動処理系への対応など
-6. **端末 CLI peer（`hosts/cli`）** — Family DataChannel peer + localhost 自動接続 + **`bmxt exec`** ワンショット + **`bmxt mcp`** stdio ファサード + **`bmxt daemon`** 接続ホスト（OS 非依存停止）+ Profile I/O ゲート + bookmark/history／ブラウザ間送信 + peer **`aboutbmxt`/`dom`/`nav`** + コマンド正本 picker / **`--focus`** + メイン画面候補メニュー（**[端末 CLI peer](#terminal-cli-peer-ja)** · todo §10–§21）。配布／同一 PC スモークの磨き込み
+6. **端末 CLI peer（`hosts/cli`）** — Family DataChannel peer + localhost 自動接続 + **`bmxt exec`** ワンショット + **`bmxt mcp`** stdio ファサード + **`bmxt daemon`** 接続ホスト（OS 非依存停止）+ **`bmxt system`** プロセス一覧／pid 停止 + Profile I/O ゲート + bookmark/history／ブラウザ間送信 + peer **`aboutbmxt`/`dom`/`nav`** + コマンド正本 picker / **`--focus`** + メイン画面候補メニュー（**[端末 CLI peer](#terminal-cli-peer-ja)** · todo §10–§21）。配布／同一 PC スモークの磨き込み

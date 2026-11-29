@@ -1,8 +1,9 @@
 //! EN: Connection-host daemon — door + WebRTC hub without REPL (todo §21).
 //! JA: 接続ホスト daemon。REPL なしで door + WebRTC hub（todo §21）。
 //!
-//! Shell entry: `bmxt daemon -start` | `-close` | `-list` (aliases without `-` also accepted).
+//! Shell entry: `bmxt daemon -start` | `-close` (aliases without `-` also accepted).
 //! Internal: `bmxt daemon run` (foreground worker spawned by `-start`).
+//! Process inventory / stop-by-pid: `bmxt system -list` | `-close <pid>`.
 //!
 //! Stop path is OS-neutral: `POST /v1/daemon/shutdown` first; force-kill is a fallback
 //! (Unix `kill`, Windows `TerminateProcess`).
@@ -39,7 +40,6 @@ pub fn parse_action(args: &[String]) -> Result<DaemonAction> {
     match raw {
         "-start" | "start" => Ok(DaemonAction::Start),
         "-close" | "close" => Ok(DaemonAction::Close),
-        "-list" | "list" => Ok(DaemonAction::List),
         "run" => Ok(DaemonAction::Run),
         _ => Err(anyhow!(t_cli("cmd.cli.daemon.usage", &[]))),
     }
@@ -49,7 +49,6 @@ pub fn parse_action(args: &[String]) -> Result<DaemonAction> {
 pub enum DaemonAction {
     Start,
     Close,
-    List,
     /// EN: Foreground worker (spawned by Start; not for interactive use).
     Run,
 }
@@ -70,19 +69,45 @@ pub fn is_daemon_process_alive() -> bool {
 }
 
 /**
- * EN: Dispatch start / close / list / run. Returns process exit code.
- * JA: start / close / list / run を振り分け、プロセス exit を返す。
+ * EN: Dispatch start / close / run. Returns process exit code.
+ * JA: start / close / run を振り分け、プロセス exit を返す。
  */
 pub async fn run_action(cfg: &CliConfig, action: DaemonAction) -> Result<u8> {
     match action {
         DaemonAction::Start => cmd_start(cfg).await,
         DaemonAction::Close => cmd_close().await,
-        DaemonAction::List => cmd_list(cfg).await,
         DaemonAction::Run => {
             run_foreground(cfg).await?;
             Ok(EXIT_SUCCESS as u8)
         }
     }
+}
+
+/**
+ * EN: Live pid from daemon.pid, if the process is still alive.
+ * JA: daemon.pid の生存プロセス pid（いなければ None）。
+ */
+pub(crate) fn alive_pidfile_pid() -> Option<u32> {
+    match read_pid() {
+        Ok(Some(pid)) if process_alive(pid) => Some(pid),
+        _ => None,
+    }
+}
+
+pub(crate) fn process_alive(pid: u32) -> bool {
+    process_alive_impl(pid)
+}
+
+pub(crate) fn force_kill(pid: u32) -> Result<()> {
+    force_kill_impl(pid)
+}
+
+pub(crate) async fn post_daemon_shutdown() -> Result<()> {
+    post_daemon_shutdown_impl().await
+}
+
+pub(crate) async fn door_reachable() -> bool {
+    door_reachable_impl().await
 }
 
 async fn cmd_start(cfg: &CliConfig) -> Result<u8> {
@@ -205,48 +230,6 @@ async fn cmd_close() -> Result<u8> {
     Ok(EXIT_SUCCESS as u8)
 }
 
-async fn cmd_list(_cfg: &CliConfig) -> Result<u8> {
-    let pid = read_pid()?.filter(|p| process_alive(*p));
-    let door_up = door_reachable().await;
-    match pid {
-        Some(pid) => {
-            println!(
-                "{}",
-                t_cli(
-                    "cmd.cli.daemon.listRunning",
-                    &[
-                        ("pid", &pid.to_string()),
-                        ("port", &DOOR_PORT.to_string()),
-                        (
-                            "door",
-                            if door_up {
-                                "up"
-                            } else {
-                                "down"
-                            }
-                        ),
-                    ]
-                )
-            );
-            Ok(EXIT_SUCCESS as u8)
-        }
-        None => {
-            if door_up {
-                println!(
-                    "{}",
-                    t_cli(
-                        "cmd.cli.daemon.listDoorWithoutPid",
-                        &[("port", &DOOR_PORT.to_string())]
-                    )
-                );
-            } else {
-                println!("{}", t_cli("cmd.cli.daemon.notRunning", &[]));
-            }
-            Ok(EXIT_SUCCESS as u8)
-        }
-    }
-}
-
 /**
  * EN: Foreground daemon loop — bind door, write pid, wait for shutdown, then exit.
  * JA: フォアグラウンド daemon ループ。door bind・pid 記録・停止待ち・終了。
@@ -358,7 +341,7 @@ fn clear_stale_pid() -> Result<()> {
     Ok(())
 }
 
-fn process_alive(pid: u32) -> bool {
+fn process_alive_impl(pid: u32) -> bool {
     #[cfg(unix)]
     {
         Command::new("kill")
@@ -380,7 +363,7 @@ fn process_alive(pid: u32) -> bool {
     }
 }
 
-fn force_kill(pid: u32) -> Result<()> {
+fn force_kill_impl(pid: u32) -> Result<()> {
     #[cfg(unix)]
     {
         let status = Command::new("kill")
@@ -447,7 +430,7 @@ fn windows_force_kill(pid: u32) -> Result<()> {
  * EN: POST /v1/daemon/shutdown on the resident door (loopback; no Family seal).
  * JA: 常駐 door へ POST /v1/daemon/shutdown（loopback・Family 封印なし）。
  */
-async fn post_daemon_shutdown() -> Result<()> {
+async fn post_daemon_shutdown_impl() -> Result<()> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
 
@@ -478,7 +461,7 @@ async fn post_daemon_shutdown() -> Result<()> {
     Err(anyhow!("daemon shutdown HTTP {status_line}"))
 }
 
-async fn door_reachable() -> bool {
+async fn door_reachable_impl() -> bool {
     tokio::time::timeout(
         Duration::from_secs(1),
         tokio::net::TcpStream::connect(format!("127.0.0.1:{DOOR_PORT}")),
@@ -503,10 +486,7 @@ mod tests {
             parse_action(&["close".into()]).unwrap(),
             DaemonAction::Close
         );
-        assert_eq!(
-            parse_action(&["-list".into()]).unwrap(),
-            DaemonAction::List
-        );
+        assert!(parse_action(&["-list".into()]).is_err());
         assert!(parse_action(&[]).is_err());
         assert!(parse_action(&["-nope".into()]).is_err());
     }

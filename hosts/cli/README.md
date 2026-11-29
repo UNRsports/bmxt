@@ -125,15 +125,16 @@ Preferred connection host (door + WebRTC, no REPL):
 
 ```bash
 bmxt daemon -start    # requires Family; writes ~/.config/bmxt/daemon.pid
-bmxt daemon -list
+bmxt system -list     # daemon status + all local bmxt processes (mcp / …)
 bmxt exec -- 'sync -status'
 bmxt mcp              # MCP client of the daemon door
-bmxt daemon -close
+bmxt system -close <pid>   # stop a listed BMXt process only
+bmxt daemon -close         # stop the pid-file daemon
 ```
 
 While the daemon pid is alive, `bmxt` / `bmxt repl` will **not** bind `:17653` (avoids dual bind). Legacy REPL-resident door still works when no daemon is running.
 
-**OS support:** Linux / macOS / Windows. `-close` prefers loopback `POST /v1/daemon/shutdown` (same on all OS); force-kill is a fallback only.
+**OS support:** Linux / macOS / Windows. Daemon `-close` prefers loopback `POST /v1/daemon/shutdown` (same on all OS); force-kill is a fallback only. Process inventory / stop-by-pid: `bmxt system -list` / `-close <pid>`.
 
 ## MCP (`bmxt mcp`)
 
@@ -301,15 +302,16 @@ IPC: `POST http://127.0.0.1:17653/v1/exec`。CLI の `--close` はローカル�
 
 ```bash
 bmxt daemon -start    # Family 必須 · ~/.config/bmxt/daemon.pid
-bmxt daemon -list
+bmxt system -list     # daemon 状態 + ローカル bmxt プロセス（mcp など）
 bmxt exec -- 'sync -status'
 bmxt mcp
-bmxt daemon -close
+bmxt system -close <pid>   # 一覧上の BMXt プロセスのみ停止
+bmxt daemon -close         # pid ファイル上の daemon を停止
 ```
 
 daemon pid 生存中は `bmxt` / `bmxt repl` は `:17653` を bind **しない**（二重 bind 回避）。daemon が無いときは従来どおり REPL 同居 door も可。
 
-**OS:** Linux / macOS / Windows。`-close` は先に loopback `POST /v1/daemon/shutdown`（OS 共通）。効かないときだけ強制終了フォールバック。
+**OS:** Linux / macOS / Windows。daemon `-close` は先に loopback `POST /v1/daemon/shutdown`（OS 共通）。効かないときだけ強制終了。プロセス一覧／pid 停止は `bmxt system -list` / `-close <pid>`。
 
 ## MCP（`bmxt mcp`）
 

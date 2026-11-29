@@ -1404,8 +1404,16 @@
     "en": "Cannot reach a resident bmxt. Start `bmxt daemon -start` (preferred) or `bmxt` / `bmxt repl` with Family joined first (localhost:17653)."
   },
   "cmd.cli.daemon.usage": {
-    "ja": "usage: bmxt daemon -start | -close | -list",
-    "en": "usage: bmxt daemon -start | -close | -list"
+    "ja": "usage: bmxt daemon -start | -close",
+    "en": "usage: bmxt daemon -start | -close"
+  },
+  "cmd.cli.system.usage": {
+    "ja": "usage: bmxt system -list | -close <pid>",
+    "en": "usage: bmxt system -list | -close <pid>"
+  },
+  "cmd.cli.system.closeUsage": {
+    "ja": "usage: bmxt system -close <pid>（`bmxt system -list` で確認した BMXt プロセスのみ）",
+    "en": "usage: bmxt system -close <pid> (BMXt processes from `bmxt system -list` only)"
   },
   "cmd.cli.daemon.needFamily": {
     "ja": "daemon には Family 参加が必要です。先に `bmxt sync-setup` / `sync-pair` を実行してください。",
@@ -1416,8 +1424,8 @@
     "en": "Daemon already running (pid {pid} · door :{port})."
   },
   "cmd.cli.daemon.doorBusy": {
-    "ja": "localhost:17653 は既に使用中ですが daemon pid がありません（別の `bmxt` REPL などが door を持っている可能性）。先にそのプロセスを終了するか `bmxt daemon -list` を確認してください。",
-    "en": "localhost:17653 is busy but no daemon pid is recorded (another `bmxt` REPL may own the door). Stop that process or check `bmxt daemon -list`."
+    "ja": "localhost:17653 は既に使用中ですが daemon pid がありません（別の `bmxt` REPL などが door を持っている可能性）。先にそのプロセスを終了するか `bmxt system -list` を確認してください。",
+    "en": "localhost:17653 is busy but no daemon pid is recorded (another `bmxt` REPL may own the door). Stop that process or check `bmxt system -list`."
   },
   "cmd.cli.daemon.started": {
     "ja": "daemon を開始しました（pid {pid} · door http://127.0.0.1:{port}/）。",
@@ -1439,13 +1447,53 @@
     "ja": "daemon を停止しました（pid {pid}）。",
     "en": "Daemon stopped (pid {pid})."
   },
-  "cmd.cli.daemon.listRunning": {
+  "cmd.cli.system.listDaemonRunning": {
     "ja": "daemon: running · pid {pid} · door :{port} ({door})",
     "en": "daemon: running · pid {pid} · door :{port} ({door})"
   },
-  "cmd.cli.daemon.listDoorWithoutPid": {
+  "cmd.cli.system.listDoorWithoutPid": {
     "ja": "daemon pid なし · door :{port} は応答あり（REPL 同居の常駐の可能性）。",
     "en": "No daemon pid · door :{port} responds (likely a REPL-resident process)."
+  },
+  "cmd.cli.system.listDaemonNotRunning": {
+    "ja": "daemon は稼働していません。",
+    "en": "Daemon is not running."
+  },
+  "cmd.cli.system.listProcessesHeader": {
+    "ja": "bmxt 関連プロセス:",
+    "en": "bmxt-related processes:"
+  },
+  "cmd.cli.system.listProcessRow": {
+    "ja": "  pid {pid}  role={role}{marker}  {cmdline}",
+    "en": "  pid {pid}  role={role}{marker}  {cmdline}"
+  },
+  "cmd.cli.system.listProcessMarkerPidfile": {
+    "ja": "  [daemon.pid]",
+    "en": "  [daemon.pid]"
+  },
+  "cmd.cli.system.listNoRelated": {
+    "ja": "（該当なし）",
+    "en": "(none)"
+  },
+  "cmd.cli.system.closeSelf": {
+    "ja": "error: 自分自身（system -close）の pid は指定できません。",
+    "en": "error: cannot close this process itself (system -close)."
+  },
+  "cmd.cli.system.closeNotBmxt": {
+    "ja": "error: pid {pid} は BMXt 関連プロセスではありません（`bmxt system -list` を確認）。",
+    "en": "error: pid {pid} is not a BMXt-related process (check `bmxt system -list`)."
+  },
+  "cmd.cli.system.closeAlreadyGone": {
+    "ja": "pid {pid} は既に終了しています。",
+    "en": "pid {pid} is already gone."
+  },
+  "cmd.cli.system.closeFailed": {
+    "ja": "error: pid {pid} を停止できませんでした（{cmdline}）。",
+    "en": "error: failed to stop pid {pid} ({cmdline})."
+  },
+  "cmd.cli.system.closed": {
+    "ja": "停止しました · pid {pid} · role={role} · {cmdline}",
+    "en": "Stopped · pid {pid} · role={role} · {cmdline}"
   },
   "cmd.cli.daemon.bindFailed": {
     "ja": "daemon が door :{port} を bind できませんでした。",

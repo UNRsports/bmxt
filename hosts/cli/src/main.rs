@@ -7,6 +7,7 @@ mod connect;
 mod daemon;
 mod door;
 mod exec_client;
+mod system_cmd;
 mod handshake;
 mod handshake_delivery;
 mod mcp;
@@ -97,9 +98,15 @@ enum Commands {
     },
     /// MCP stdio server (facade over resident POST /v1/exec). Do not use as a second resident.
     Mcp,
-    /// Connection-host daemon (todo §21): `-start` / `-close` / `-list` (aliases: start/close/list).
+    /// Connection-host daemon (todo §21): `-start` / `-close` (aliases: start/close). Hidden: `run`.
     Daemon {
-        /// EN: `-start` | `-close` | `-list` (or bare start/close/list). Hidden: `run`.
+        /// EN: `-start` | `-close` (or bare start/close). Hidden: `run`.
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Local BMXt process inventory / stop-by-pid: `-list` / `-close <pid>`.
+    System {
+        /// EN: `-list` | `-close <pid>` (or bare list/close).
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
@@ -197,6 +204,11 @@ async fn main() -> Result<ExitCode> {
         Some(Commands::Daemon { args }) => {
             let action = daemon::parse_action(&args)?;
             let code = daemon::run_action(&cfg, action).await?;
+            Ok(ExitCode::from(code))
+        }
+        Some(Commands::System { args }) => {
+            let action = system_cmd::parse_action(&args)?;
+            let code = system_cmd::run_action(action).await?;
             Ok(ExitCode::from(code))
         }
     }
