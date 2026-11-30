@@ -9,13 +9,33 @@ SoT for the terminal BMXt peer. Initial version does **not** break wire fields.
 | Path | WebRTC DataChannel, ordered, label `bmxt-sync` |
 | ICE | Host candidates only (`iceServers: []`) on local path |
 | Signaling | **Primary (todo §11):** CLI loopback HTTP listener `http://127.0.0.1:17653` (Family-authenticated hello + `bmxt-rtc1.` offer/answer). **Fallback:** copy-paste / file tickets (unchanged) |
-| Door bind | `127.0.0.1` only · port **17653** · `GET /v1/hello` · `POST /v1/handshake/offer` · `POST /v1/exec` · `POST /v1/daemon/shutdown` (daemon owner only; 404 otherwise) |
+| Door bind | `127.0.0.1` only · port **17653** · `GET /v1/hello` · `POST /v1/handshake/offer` · `POST /v1/exec` · `POST /v1/hub/rpc` (controller attach) · `POST /v1/daemon/shutdown` (daemon owner only; 404 otherwise) |
 | Door owner (todo §21) | Preferred: **`bmxt daemon -start`** (background hub + door; pid under config dir `daemon.pid`). Legacy: `bmxt` / `bmxt repl` may still bind when no daemon pid is alive. Only **one** process may own the door. |
+| REPL attach (todo §21) | When daemon pid is alive, Interactive `bmxt` / `bmxt repl` **does not** create a local WebRTC hub. It acts as a **controller front**: local Interactive TUI / `| browse` / pickers, with peer I/O via loopback **`POST /v1/hub/rpc`** against the daemon hub. Manual `sync -offer` / `-accept` / `-connect` on that REPL are refused (handshake owned by daemon). `quit` / `exit` does **not** stop the daemon or browser tunnels. REPL is **not** a WebRTC client of the door. `bmxt exec` / `bmxt mcp` stay on **`POST /v1/exec`** (NonInteractive). |
 | Daemon stop (OS-neutral) | **`POST http://127.0.0.1:17653/v1/daemon/shutdown`** — enabled only on `bmxt daemon run` (404 if REPL owns the door). `bmxt daemon -close` calls this first; if the process stays up, force-kill fallback (Unix `kill -KILL` / Windows `TerminateProcess`). |
 | Daemon manage | `bmxt daemon -start` / `-close` only (lifecycle of the connection host). |
 | System inventory | `bmxt system -list` — pid-file daemon + door up/down, then **local `bmxt` processes** (argv0 basename `bmxt` / `bmxt.exe`; roles `daemon` / `mcp` / `exec` / `repl` / `daemon-ctl` / `system-ctl` / …). Pid-file match marked `[daemon.pid]`. `bmxt system -close <pid>` stops a listed BMXt process only (daemon → HTTP shutdown first; others → TERM then force-kill). |
 | Peer host (extension) | BMXt prompt window only |
 | Native messaging | Forbidden |
+
+## CLI ↔ daemon roles (todo §21)
+
+Process separation: **one connection host** keeps Family WebRTC + the door; **fronts** talk to that host without owning tunnels.
+
+| Role | Command(s) | Owns door `:17653`? | Owns WebRTC hub? | How it reaches peers |
+|------|------------|---------------------|------------------|----------------------|
+| **Daemon (preferred host)** | `bmxt daemon -start` → child `daemon run` | **Yes** | **Yes** | Extensions dial hello + handshake; hub holds DataChannels |
+| **REPL controller** | `bmxt` / `bmxt repl` while daemon pid alive | **No** | **No** (proxy) | Interactive UI locally; peer I/O via **`POST /v1/hub/rpc`** |
+| **Legacy REPL host** | `bmxt` / `bmxt repl` when **no** daemon pid | **Yes** (if Family joined) | **Yes** | Same as historical collocated server |
+| **Oneshot / MCP** | `bmxt exec` · `bmxt mcp` | **No** | **No** | **`POST /v1/exec`** only (NonInteractive; no `| browse`) |
+
+**Invariants**
+
+1. At most **one** door owner. Daemon pid alive ⇒ REPL must not bind and must not create a competing hub.
+2. Extension auto-reconnect targets whoever owns the door (daemon or legacy REPL) — wire unchanged.
+3. REPL `quit` / `exit` while attached tears down **only** the controller process; daemon peers stay up.
+4. Top-level clap is **host modes** (`exec` / `mcp` / `daemon` / `system` / …). BMXt grammar (`tab` / `sync` / …) runs inside REPL, or via `bmxt exec -- '<line>'` / MCP — not as bare `bmxt tab …`.
+5. Separated future tunnels stay on the **host** (daemon); fronts keep borrowing via IPC (`/v1/exec` / `/v1/hub/rpc`), not by becoming extra WebRTC peers of the door.
 
 ## Family crypto (`family-crypto.ts`)
 

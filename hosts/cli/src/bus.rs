@@ -2,6 +2,7 @@
 //! JA: 複数ピア・バスハブ。inbound RPC、Family メッシュ、REPL RPC。
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -14,6 +15,8 @@ use bmxt_sync_wire::{
 };
 use rand::RngCore;
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex};
+
+use crate::hub_rpc;
 
 use crate::mesh_plan::{peers_to_announce, peers_to_offer_mesh, MeshPeerAnnounce};
 use crate::msgs::t_cli;
@@ -32,7 +35,6 @@ const TABS_CHANGED_BROADCAST_CAP: usize = 64;
 #[derive(Debug, Clone)]
 pub struct TabsChangedNotice {
     /** EN: Signaling peer device id (diagnostics / future filter). */
-    #[allow(dead_code)]
     pub from: String,
     pub first: String,
 }
@@ -137,14 +139,25 @@ struct HubInner {
     last_connected_key: String,
     event_tx: mpsc::UnboundedSender<TaggedEvent>,
     tabs_changed_tx: broadcast::Sender<TabsChangedNotice>,
+    /** EN: Monotonic epoch for controller hub-rpc `tabs_changed_poll`. */
+    tabs_changed_gen: u64,
+    /** EN: Notices queued since last poll drain (hub-rpc consumers). */
+    tabs_changed_pending: Vec<TabsChangedNotice>,
     /** EN: True after `close_all` — do not claim the listener is still running. */
     shutting_down: bool,
+}
+
+/** EN: Stop handle for daemon-proxy tabs_changed poller. */
+struct DaemonProxyState {
+    stop: AtomicBool,
 }
 
 #[derive(Clone)]
 pub struct BusClient {
     inner: Arc<Mutex<HubInner>>,
     tabs_changed_tx: broadcast::Sender<TabsChangedNotice>,
+    /** EN: When set, peer ops go to door `/v1/hub/rpc` (REPL controller attach). */
+    daemon_proxy: Option<Arc<DaemonProxyState>>,
 }
 
 impl BusClient {
@@ -175,14 +188,70 @@ impl BusClient {
             last_connected_key: String::new(),
             event_tx,
             tabs_changed_tx: tabs_changed_tx.clone(),
+            tabs_changed_gen: 0,
+            tabs_changed_pending: Vec::new(),
             shutting_down: false,
         }));
         let client = Self {
             inner: Arc::clone(&inner),
             tabs_changed_tx,
+            daemon_proxy: None,
         };
         tokio::spawn(dispatch_loop(Arc::clone(&inner), event_rx));
         client
+    }
+
+    /**
+     * EN: Controller attach — peer ops via door `/v1/hub/rpc` (no local WebRTC hub).
+     * JA: コントローラ attach。peer 操作は door `/v1/hub/rpc`（本地 WebRTC hub なし）。
+     */
+    pub async fn connect_daemon_proxy() -> Self {
+        let (event_tx, event_rx) = mpsc::unbounded_channel();
+        let (tabs_changed_tx, _) = broadcast::channel(TABS_CHANGED_BROADCAST_CAP);
+        // EN: Stub local inner (unused for peer I/O); keeps dispatch_loop shape.
+        let inner = Arc::new(Mutex::new(HubInner {
+            self_id: String::new(),
+            display_name: String::new(),
+            family_id: String::new(),
+            by_remote: HashMap::new(),
+            remote_by_session: HashMap::new(),
+            connected: HashSet::new(),
+            display_by_remote: HashMap::new(),
+            pending_rpc: HashMap::new(),
+            pending_search: HashMap::new(),
+            pending_dom: HashMap::new(),
+            relay_by_remote: HashMap::new(),
+            offer_busy_until: HashMap::new(),
+            last_connected_key: String::new(),
+            event_tx,
+            tabs_changed_tx: tabs_changed_tx.clone(),
+            tabs_changed_gen: 0,
+            tabs_changed_pending: Vec::new(),
+            shutting_down: false,
+        }));
+        let proxy = Arc::new(DaemonProxyState {
+            stop: AtomicBool::new(false),
+        });
+        let client = Self {
+            inner: Arc::clone(&inner),
+            tabs_changed_tx: tabs_changed_tx.clone(),
+            daemon_proxy: Some(Arc::clone(&proxy)),
+        };
+        // EN: Drain stub event channel so it does not grow if unused.
+        tokio::spawn(async move {
+            let mut event_rx = event_rx;
+            while event_rx.recv().await.is_some() {}
+        });
+        tokio::spawn(daemon_proxy_tabs_changed_loop(
+            Arc::clone(&proxy),
+            tabs_changed_tx,
+        ));
+        client
+    }
+
+    /** EN: True when this client forwards peer ops to the daemon door. */
+    pub fn is_daemon_proxy(&self) -> bool {
+        self.daemon_proxy.is_some()
     }
 
     /**
@@ -191,6 +260,20 @@ impl BusClient {
      */
     pub fn subscribe_tabs_changed(&self) -> broadcast::Receiver<TabsChangedNotice> {
         self.tabs_changed_tx.subscribe()
+    }
+
+    /**
+     * EN: Drain queued `tabs_changed` notices newer than `since_epoch` (hub-rpc).
+     * JA: `since_epoch` より新しい `tabs_changed` を排出し epoch を返す（hub-rpc）。
+     */
+    pub async fn tabs_changed_poll(&self, since_epoch: u64) -> (u64, Vec<TabsChangedNotice>) {
+        let mut guard = self.inner.lock().await;
+        let epoch = guard.tabs_changed_gen;
+        if epoch == since_epoch || guard.tabs_changed_pending.is_empty() {
+            return (epoch, Vec::new());
+        }
+        let notices = std::mem::take(&mut guard.tabs_changed_pending);
+        (epoch, notices)
     }
 
     #[allow(dead_code)] // EN: Convenience when constructing a hub with the first peer already live.
@@ -229,6 +312,10 @@ impl BusClient {
         remote_display_name: String,
         early_events: Vec<PeerSessionEvent>,
     ) {
+        if self.is_daemon_proxy() {
+            // EN: Tunnel ownership stays on the daemon — controller must not attach WebRTC.
+            return;
+        }
         let remote = remote_device_id.trim().to_string();
         if remote.is_empty() {
             return;
@@ -266,11 +353,21 @@ impl BusClient {
     }
 
     pub async fn is_connected_to(&self, remote_device_id: &str) -> bool {
+        if self.is_daemon_proxy() {
+            return hub_rpc::is_connected_to(remote_device_id)
+                .await
+                .unwrap_or(false);
+        }
         let guard = self.inner.lock().await;
         guard.connected.contains(remote_device_id.trim())
     }
 
     pub async fn close_all(&self) {
+        if let Some(proxy) = &self.daemon_proxy {
+            // EN: Controller quit must not tear down daemon / browser tunnels.
+            proxy.stop.store(true, Ordering::SeqCst);
+            return;
+        }
         let sessions: Vec<Arc<PeerSession>> = {
             let mut guard = self.inner.lock().await;
             // EN: Exit/quit path — closed events must not print "listener keeps running".
@@ -283,6 +380,9 @@ impl BusClient {
     }
 
     pub async fn list_connected(&self) -> Vec<(String, String)> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::list_connected().await.unwrap_or_default();
+        }
         let guard = self.inner.lock().await;
         let mut out = Vec::new();
         for id in &guard.connected {
@@ -298,6 +398,9 @@ impl BusClient {
     }
 
     async fn request_on(&self, remote_id: &str, cmd: SyncBusCommand) -> Result<SyncBusCommand> {
+        if self.is_daemon_proxy() {
+            return Err(anyhow!("request_on is local-hub only"));
+        }
         let id = cmd.id().to_string();
         let (tx, rx) = oneshot::channel();
         let session = {
@@ -327,6 +430,9 @@ impl BusClient {
     }
 
     pub async fn ping_one(&self, from: &str, remote_id: &str) -> Result<SyncBusCommand> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::ping_one(from, remote_id).await;
+        }
         let id = new_id("ping");
         let at = chrono::Utc::now().timestamp_millis();
         self.request_on(
@@ -359,6 +465,9 @@ impl BusClient {
         from: &str,
         show_url: bool,
     ) -> Result<Vec<(String, String, Vec<SyncRemoteTabRow>)>> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::tabs_all(from, show_url).await;
+        }
         let remotes = self.connected_ids().await;
         if remotes.is_empty() {
             return Err(anyhow!("no connected peers"));
@@ -418,6 +527,9 @@ impl BusClient {
      * JA: 指定 peer へ tabs_ops（tab id はブラウザごと。first_remote 推測はしない）。
      */
     pub async fn tabs_ops_on(&self, from: &str, remote: &str, op: SyncTabsOp) -> Result<()> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::tabs_ops_on(from, remote, op).await;
+        }
         let remote = remote.trim();
         if remote.is_empty() {
             return Err(anyhow!("tabs_ops: empty remote device id"));
@@ -446,6 +558,9 @@ impl BusClient {
 
     /** EN: Legacy helper — prefer `tabs_ops_on` when the owning peer is known. */
     pub async fn tabs_ops(&self, from: &str, op: SyncTabsOp) -> Result<()> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::tabs_ops(from, op).await;
+        }
         let remote = self.first_remote().await?;
         self.tabs_ops_on(from, &remote, op).await
     }
@@ -455,6 +570,9 @@ impl BusClient {
      * JA: 接続中 peer を device id 完全一致、または一意な id 接頭辞で解決する。
      */
     pub async fn resolve_remote_id(&self, needle: &str) -> Result<String> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::resolve_remote_id(needle).await;
+        }
         let needle = needle.trim();
         if needle.is_empty() {
             return Err(anyhow!("empty device id"));
@@ -492,6 +610,9 @@ impl BusClient {
         group_title: Option<String>,
         window_id: Option<i64>,
     ) -> Result<(Vec<String>, Option<String>)> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::open_tabs_on(from, remote_id, urls, group_title, window_id).await;
+        }
         let remote = remote_id.trim();
         if remote.is_empty() {
             return Err(anyhow!("open_tabs: empty remote device id"));
@@ -532,6 +653,9 @@ impl BusClient {
         urls: Vec<String>,
         window_id: Option<i64>,
     ) -> Result<Vec<String>> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::open_tabs(from, urls, window_id).await;
+        }
         let remote = self.first_remote().await?;
         let (opened, _) = self
             .open_tabs_on(from, &remote, urls, None, window_id)
@@ -550,6 +674,9 @@ impl BusClient {
         parent_id: Option<String>,
         items: Vec<BookmarkImportItem>,
     ) -> Result<u32> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::bookmarks_import_on(from, remote, parent_id, items).await;
+        }
         let remote = remote.trim();
         if remote.is_empty() {
             return Err(anyhow!("bookmarks_import: empty remote device id"));
@@ -594,6 +721,9 @@ impl BusClient {
         remote: &str,
         op: SyncBookmarksOp,
     ) -> Result<()> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::bookmarks_ops_on(from, remote, op).await;
+        }
         let remote = remote.trim();
         if remote.is_empty() {
             return Err(anyhow!("bookmarks_ops: empty remote device id"));
@@ -624,6 +754,9 @@ impl BusClient {
 
     /** EN: Legacy helper — prefer `bookmarks_ops_on` when the peer is known. */
     pub async fn bookmarks_ops(&self, from: &str, op: SyncBookmarksOp) -> Result<()> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::bookmarks_ops(from, op).await;
+        }
         let remote = self.first_remote().await?;
         self.bookmarks_ops_on(from, &remote, op).await
     }
@@ -634,6 +767,9 @@ impl BusClient {
         remote: &str,
         locale: &str,
     ) -> Result<Vec<String>> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::probe_capabilities_on(from, remote, locale).await;
+        }
         let remote = remote.trim();
         if remote.is_empty() {
             return Err(anyhow!("probe_capabilities: empty remote device id"));
@@ -677,6 +813,10 @@ impl BusClient {
         show_tag: bool,
         pattern: &str,
     ) -> Result<Vec<String>> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::dom_list_on(from, remote, tab_id, scope, flavor, show_tag, pattern)
+                .await;
+        }
         let remote = remote.trim();
         if remote.is_empty() {
             return Err(anyhow!("dom_list: empty remote device id"));
@@ -759,6 +899,9 @@ impl BusClient {
         tab_id: i64,
         op: SyncNavControlOp,
     ) -> Result<()> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::nav_control_on(from, remote, tab_id, op).await;
+        }
         let remote = remote.trim();
         if remote.is_empty() {
             return Err(anyhow!("nav_control: empty remote device id"));
@@ -804,6 +947,21 @@ impl BusClient {
     where
         F: FnMut(SearchProgress),
     {
+        if self.is_daemon_proxy() {
+            // EN: Progress bar omitted over hub-rpc — one Done snapshot after completion.
+            let hits =
+                hub_rpc::search_query(from, dispatch_line, remote_filter.clone()).await?;
+            on_progress(SearchProgress {
+                peer_id: String::new(),
+                peer_index: 0,
+                peer_total: 1,
+                hits_so_far: hits.len(),
+                chunk_seq: None,
+                detail: None,
+                phase: SearchProgressPhase::Done,
+            });
+            return Ok(hits);
+        }
         let remotes = if let Some(filter) = remote_filter {
             if filter.is_empty() {
                 return Err(anyhow!("no search target peers"));
@@ -1248,7 +1406,11 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
             };
             if notice.targets_tab_picker() {
                 let tx = {
-                    let guard = inner.lock().await;
+                    let mut guard = inner.lock().await;
+                    guard.tabs_changed_gen = guard.tabs_changed_gen.saturating_add(1);
+                    if guard.tabs_changed_pending.len() < 64 {
+                        guard.tabs_changed_pending.push(notice.clone());
+                    }
                     guard.tabs_changed_tx.clone()
                 };
                 let _ = tx.send(notice);
@@ -1850,4 +2012,35 @@ fn new_id(prefix: &str) -> String {
     rand::thread_rng().fill_bytes(&mut bytes);
     let suffix = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
     format!("{prefix}-{suffix}")
+}
+
+/**
+ * EN: Poll daemon hub for `tabs_changed` and fan out on the local broadcast.
+ * JA: daemon hub の `tabs_changed` を poll し本地 broadcast へ流す。
+ */
+async fn daemon_proxy_tabs_changed_loop(
+    proxy: Arc<DaemonProxyState>,
+    tabs_changed_tx: broadcast::Sender<TabsChangedNotice>,
+) {
+    let mut epoch = 0_u64;
+    loop {
+        if proxy.stop.load(Ordering::SeqCst) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        if proxy.stop.load(Ordering::SeqCst) {
+            break;
+        }
+        match hub_rpc::tabs_changed_poll(epoch).await {
+            Ok((next_epoch, notices)) => {
+                epoch = next_epoch;
+                for notice in notices {
+                    let _ = tabs_changed_tx.send(notice);
+                }
+            }
+            Err(_) => {
+                // EN: Door may be briefly down during daemon restart — keep polling.
+            }
+        }
+    }
 }

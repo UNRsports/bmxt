@@ -24,6 +24,7 @@ use crate::command_io::{CommandIo, InteractionMode};
 use crate::config::CliConfig;
 use crate::connect::wait_connected_brief;
 use crate::handshake;
+use crate::hub_rpc::{self, HubRpcRequest};
 use crate::msgs::t_cli;
 
 /// EN: Fixed loopback port shared with the extension (CONTRACT / todo §11).
@@ -91,7 +92,7 @@ const DOOR_HTML: &str = r#"<!DOCTYPE html>
   <p>Family-authenticated connection endpoint for the BMXt extension (loopback only).</p>
   <p>Open the BMXt prompt window in each browser; Family-authenticated auto-reconnect uses this listener.</p>
   <p>Manual clipboard / file connection setup remains available as fallback.</p>
-  <p><code>GET /v1/hello</code> · <code>POST /v1/handshake/offer</code> · <code>POST /v1/exec</code> · <code>POST /v1/daemon/shutdown</code> (daemon only)</p>
+  <p><code>GET /v1/hello</code> · <code>POST /v1/handshake/offer</code> · <code>POST /v1/exec</code> · <code>POST /v1/hub/rpc</code> · <code>POST /v1/daemon/shutdown</code> (daemon only)</p>
 </body>
 </html>"#;
 
@@ -195,6 +196,7 @@ async fn spawn_door(cfg: CliConfig, hub: Arc<BusClient>) -> Result<()> {
         .route("/v1/hello", get(hello))
         .route("/v1/handshake/offer", post(handshake_offer))
         .route("/v1/exec", post(exec_line))
+        .route("/v1/hub/rpc", post(hub_rpc_line))
         .route("/v1/daemon/shutdown", post(daemon_shutdown))
         .layer(cors)
         .with_state(state);
@@ -328,6 +330,19 @@ async fn handshake_offer(
         }),
     )
         .into_response()
+}
+
+/**
+ * EN: Controller hub RPC — local `BusClient` ops for attached Interactive REPL (todo §21).
+ * JA: コントローラ hub RPC。attach した Interactive REPL 向け本地 `BusClient` 操作（todo §21）。
+ */
+async fn hub_rpc_line(State(state): State<DoorState>, Json(req): Json<HubRpcRequest>) -> Response {
+    let method = req.method.trim();
+    if method.is_empty() || method.len() > 64 {
+        return json_err(StatusCode::BAD_REQUEST, "invalid hub rpc method".into());
+    }
+    let response = hub_rpc::dispatch_local(state.hub.as_ref(), req).await;
+    (StatusCode::OK, Json(response)).into_response()
 }
 
 /**
