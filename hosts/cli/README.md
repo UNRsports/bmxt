@@ -122,11 +122,23 @@ IPC: `POST http://127.0.0.1:17653/v1/exec` with `{ "line": "…" }` → `{ stdou
 
 ## Daemon (todo §21)
 
-Preferred connection host (door + WebRTC, no REPL):
+### Roles (CLI ↔ daemon)
+
+| Role | What it is | Door / WebRTC | Peer access |
+|------|------------|---------------|-------------|
+| **Daemon** | Preferred **connection host** (`bmxt daemon -start`) | Owns `:17653` + Family hub | Extensions auto-reconnect here |
+| **REPL (daemon up)** | **Interactive controller** (`bmxt` / `bmxt repl`) | Does **not** bind; no local hub | Local TUI / `| browse`; peer I/O via `POST /v1/hub/rpc` |
+| **REPL (no daemon)** | Legacy collocated host | Binds door when Family joined | Same process holds tunnels |
+| **`exec` / `mcp`** | NonInteractive clients | Neither | `POST /v1/exec` only (no `| browse`) |
+
+`quit` on an attached REPL stops **only** that front — daemon and browser tunnels keep running. Clap top-level is host modes (`daemon` / `exec` / `mcp` / …); grammar lines use the REPL or `bmxt exec -- '…'`. Contract: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md) (CLI ↔ daemon roles).
+
+### Commands
 
 ```bash
 bmxt daemon -start    # requires Family; writes ~/.config/bmxt/daemon.pid
 bmxt system -list     # daemon status + all local bmxt processes (mcp / …)
+bmxt                  # Interactive controller attach (when daemon is up)
 bmxt exec -- 'sync -status'
 bmxt mcp              # MCP client of the daemon door
 bmxt system -close <pid>   # stop a listed BMXt process only
@@ -300,11 +312,23 @@ IPC: `POST http://127.0.0.1:17653/v1/exec`。CLI の `--close` はローカル�
 
 ## Daemon（todo §21）
 
-推奨の接続ホスト（door + WebRTC、REPL なし）:
+### 役割（CLI ↔ daemon）
+
+| 役割 | 内容 | door / WebRTC | peer への到達 |
+|------|------|---------------|---------------|
+| **Daemon** | 推奨の **接続ホスト**（`bmxt daemon -start`） | `:17653` + Family hub を所有 | 拡張はここに自動再接続 |
+| **REPL（daemon あり）** | **Interactive コントローラ**（`bmxt` / `bmxt repl`） | bind しない · 自前 hub なし | 本地 TUI / `| browse` · peer I/O は `POST /v1/hub/rpc` |
+| **REPL（daemon なし）** | 従来の同居ホスト | Family 参加時に door を bind | 同一プロセスがトンネルを保持 |
+| **`exec` / `mcp`** | NonInteractive クライアント | どちらも持たない | `POST /v1/exec` のみ（`| browse` 不可） |
+
+attach 中 REPL の `quit` は **フロントだけ**終了し、daemon とブラウザトンネルは維持。clap トップレベルはホストモード（`daemon` / `exec` / `mcp` など）。文法行は REPL か `bmxt exec -- '…'`。契約: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md)（CLI ↔ daemon roles）。
+
+### コマンド
 
 ```bash
 bmxt daemon -start    # Family 必須 · ~/.config/bmxt/daemon.pid
 bmxt system -list     # daemon 状態 + ローカル bmxt プロセス（mcp など）
+bmxt                  # daemon 生存時は Interactive コントローラ attach
 bmxt exec -- 'sync -status'
 bmxt mcp
 bmxt system -close <pid>   # 一覧上の BMXt プロセスのみ停止

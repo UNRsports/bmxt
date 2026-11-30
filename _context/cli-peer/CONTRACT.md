@@ -18,6 +18,25 @@ SoT for the terminal BMXt peer. Initial version does **not** break wire fields.
 | Peer host (extension) | BMXt prompt window only |
 | Native messaging | Forbidden |
 
+## CLI ↔ daemon roles (todo §21)
+
+Process separation: **one connection host** keeps Family WebRTC + the door; **fronts** talk to that host without owning tunnels.
+
+| Role | Command(s) | Owns door `:17653`? | Owns WebRTC hub? | How it reaches peers |
+|------|------------|---------------------|------------------|----------------------|
+| **Daemon (preferred host)** | `bmxt daemon -start` → child `daemon run` | **Yes** | **Yes** | Extensions dial hello + handshake; hub holds DataChannels |
+| **REPL controller** | `bmxt` / `bmxt repl` while daemon pid alive | **No** | **No** (proxy) | Interactive UI locally; peer I/O via **`POST /v1/hub/rpc`** |
+| **Legacy REPL host** | `bmxt` / `bmxt repl` when **no** daemon pid | **Yes** (if Family joined) | **Yes** | Same as historical collocated server |
+| **Oneshot / MCP** | `bmxt exec` · `bmxt mcp` | **No** | **No** | **`POST /v1/exec`** only (NonInteractive; no `| browse`) |
+
+**Invariants**
+
+1. At most **one** door owner. Daemon pid alive ⇒ REPL must not bind and must not create a competing hub.
+2. Extension auto-reconnect targets whoever owns the door (daemon or legacy REPL) — wire unchanged.
+3. REPL `quit` / `exit` while attached tears down **only** the controller process; daemon peers stay up.
+4. Top-level clap is **host modes** (`exec` / `mcp` / `daemon` / `system` / …). BMXt grammar (`tab` / `sync` / …) runs inside REPL, or via `bmxt exec -- '<line>'` / MCP — not as bare `bmxt tab …`.
+5. Separated future tunnels stay on the **host** (daemon); fronts keep borrowing via IPC (`/v1/exec` / `/v1/hub/rpc`), not by becoming extra WebRTC peers of the door.
+
 ## Family crypto (`family-crypto.ts`)
 
 | Item | Value |

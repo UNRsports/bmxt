@@ -1,16 +1,10 @@
 {
-  "0.3.1": {
+  "0.3.2": {
     "ja": [
-      "MCP stdio ファサード（`bmxt mcp`）を追加（`bmxt_run` および型付き tools）",
-      "接続ホスト daemon を追加（`bmxt daemon -start` / `-close`）",
-      "daemon 停止を OS 非依存化（`POST /v1/daemon/shutdown` · Windows 含む）",
-      "プロセス管理 `bmxt system -list` / `-close <pid>` を追加"
+      "CLIとdaemonの関係性および動作を整理"
     ],
     "en": [
-      "Added MCP stdio facade (`bmxt mcp`) with `bmxt_run` and typed tools",
-      "Added connection-host daemon (`bmxt daemon -start` / `-close`)",
-      "Made daemon stop OS-neutral (`POST /v1/daemon/shutdown`, including Windows)",
-      "Added process inventory `bmxt system -list` / `-close <pid>`"
+      "Clarify CLI ↔ daemon roles and behavior"
     ]
   }
 }
