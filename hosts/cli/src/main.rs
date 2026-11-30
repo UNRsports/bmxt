@@ -7,6 +7,7 @@ mod connect;
 mod daemon;
 mod door;
 mod exec_client;
+mod hub_rpc;
 mod system_cmd;
 mod handshake;
 mod handshake_delivery;
@@ -256,11 +257,21 @@ async fn ensure_hub(cfg: &CliConfig, seed: Option<Arc<BusClient>>) -> Result<Hub
     }
     if daemon_owns_door {
         let door_up = daemon::door_reachable().await;
+        if door_up {
+            // EN: Interactive controller — local TUI + peer ops via `/v1/hub/rpc`.
+            let hub = Arc::new(BusClient::connect_daemon_proxy().await);
+            return Ok(HubBoot {
+                hub: Some(hub),
+                door_listening: false,
+                daemon_attached: true,
+                daemon_door_up: true,
+            });
+        }
         return Ok(HubBoot {
             hub: None,
             door_listening: false,
             daemon_attached: true,
-            daemon_door_up: door_up,
+            daemon_door_up: false,
         });
     }
     let (family_id, _) = cfg.require_family()?;
@@ -302,7 +313,16 @@ async fn print_startup_banner(
                 )
             );
             println!("{}", t_cli("cmd.cli.banner.daemonAttachedHint", &[]));
-            println!("{}", t_cli("cmd.cli.banner.editing", &[]));
+            let has_peers = match hub {
+                Some(h) => !h.list_connected().await.is_empty(),
+                None => false,
+            };
+            if has_peers {
+                println!("{}", t_cli("cmd.cli.banner.connected", &[]));
+                println!("{}", t_cli("cmd.cli.banner.connectedHint", &[]));
+            } else {
+                println!("{}", t_cli("cmd.cli.banner.editing", &[]));
+            }
         } else {
             println!(
                 "{}",
@@ -505,66 +525,44 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
 
         let line = match trimmed {
             "ping" => {
-                if daemon_attached {
-                    // EN: Controller has no local peer list — ask daemon for status.
-                    "sync -status".to_string()
+                let Some(h) = hub.as_ref() else {
+                    eprintln!("error: not connected — open BMXt in a browser, or sync -offer / sync -accept");
+                    continuation = None;
+                    continue;
+                };
+                let peers = h.list_connected().await;
+                if let Some((id, _)) = peers.first() {
+                    format!("sync -ping {id}")
                 } else {
-                    let Some(h) = hub.as_ref() else {
-                        eprintln!("error: not connected — open BMXt in a browser, or sync -offer / sync -accept");
-                        continuation = None;
-                        continue;
-                    };
-                    let peers = h.list_connected().await;
-                    if let Some((id, _)) = peers.first() {
-                        format!("sync -ping {id}")
-                    } else {
-                        eprintln!("error: no connected peers (waiting for browser localhost connect?)");
-                        continuation = None;
-                        continue;
-                    }
+                    eprintln!("error: no connected peers (waiting for browser localhost connect?)");
+                    continuation = None;
+                    continue;
                 }
             }
             other => other.to_string(),
         };
         shell.remember(&line);
 
-        // EN: Daemon controller path — same `/v1/exec` contract as `bmxt exec` / `bmxt mcp`.
-        if daemon_attached {
+        // EN: Door-down attach — retry once before refusing Interactive dispatch.
+        if daemon_attached && hub.is_none() {
             if !daemon_door_up {
                 daemon_door_up = daemon::door_reachable().await;
             }
-            if !daemon_door_up {
+            if daemon_door_up && hub.is_none() {
+                hub = Some(Arc::new(BusClient::connect_daemon_proxy().await));
+                print_startup_banner(
+                    hub.as_ref(),
+                    door_listening,
+                    daemon_attached,
+                    daemon_door_up,
+                )
+                .await;
+            }
+            if hub.is_none() {
                 eprintln!("{}", t_cli("cmd.cli.attach.execFailed", &[]));
                 continuation = None;
                 continue;
             }
-            match exec_client::post_exec_line(&line).await {
-                Ok(output) => {
-                    shell.push_session_output_lines(
-                        output.stdout.iter().chain(output.stderr.iter()),
-                    );
-                    for out_line in &output.stdout {
-                        println!("{out_line}");
-                    }
-                    for err_line in &output.stderr {
-                        eprintln!("{err_line}");
-                    }
-                    if line.trim().starts_with("setting -set") {
-                        let fire = ui_settings_host::load_committed()
-                            .map(|s| s.prompt_fire)
-                            .unwrap_or(false);
-                        shell.set_prompt_fire(fire);
-                    }
-                    continuation = None;
-                }
-                Err(err) => {
-                    daemon_door_up = false;
-                    eprintln!("{}", t_cli("cmd.cli.attach.execFailed", &[]));
-                    eprintln!("error: {err:#}");
-                    continuation = None;
-                }
-            }
-            continue;
         }
 
         let mut adapter = CliHostAdapter {
@@ -620,8 +618,9 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
                             if boot.daemon_attached {
                                 daemon_attached = true;
                                 daemon_door_up = boot.daemon_door_up;
+                                hub = boot.hub;
                                 print_startup_banner(
-                                    None,
+                                    hub.as_ref(),
                                     false,
                                     daemon_attached,
                                     daemon_door_up,

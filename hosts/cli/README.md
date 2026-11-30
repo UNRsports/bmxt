@@ -47,7 +47,7 @@ Same grammar as the extension (`bmxt-core`):
 
 1. Install / open **BMXt extension** and keep the **prompt window** open (peer host).
 2. Join the **same Family** on CLI and each browser (`sync -setup` / `sync -pair`).
-3. **Preferred resident:** `bmxt daemon -start` (door + WebRTC). Then open `bmxt` / `bmxt repl` — the REPL **attaches as a controller** (`POST /v1/exec`, same as `bmxt exec`) and can use daemon peers immediately. Open each BMXt prompt in the browser for Family-authenticated **auto-reconnect** to the daemon door.
+3. **Preferred resident:** `bmxt daemon -start` (door + WebRTC). Then open `bmxt` / `bmxt repl` — the REPL **attaches as an Interactive controller** (local TUI / `| browse`; peer I/O via `POST /v1/hub/rpc`). Open each BMXt prompt in the browser for Family-authenticated **auto-reconnect** to the daemon door.
 4. **Legacy direct start (no daemon):** `bmxt` or `bmxt repl` → when Family is joined, CLI opens a **localhost HTTP listener** on `http://127.0.0.1:17653/` (loopback only, Family-authenticated).
 5. **Fallback handshake** (clipboard / file; no daemon / legacy resident only): `sync -offer` / `sync -accept` (Enter/`:pick`), or `bmxt sync-connect [--offer]`. Prefer ticket files under `~/.config/bmxt/`. While attached to a daemon, REPL handshake is refused.
 6. With Family joined (or daemon-attached) the prompt is **`BMXt>`**. Unjoined Family uses `BMXt*>`. Extra browsers mesh automatically after the first CLI link on the door owner.
@@ -133,7 +133,7 @@ bmxt system -close <pid>   # stop a listed BMXt process only
 bmxt daemon -close         # stop the pid-file daemon
 ```
 
-While the daemon pid is alive, `bmxt` / `bmxt repl` will **not** bind `:17653` and will **not** create a local WebRTC hub — they **attach as a controller** and send grammar lines via `POST /v1/exec` (same as `bmxt exec`). `quit` does not stop the daemon. Legacy REPL-resident door still works when no daemon is running.
+While the daemon pid is alive, `bmxt` / `bmxt repl` will **not** bind `:17653` and will **not** create a local WebRTC hub — they **attach as an Interactive controller** (pickers locally; peer I/O via `POST /v1/hub/rpc`). `bmxt exec` / `bmxt mcp` stay on `POST /v1/exec`. `quit` does not stop the daemon. Legacy REPL-resident door still works when no daemon is running.
 
 **OS support:** Linux / macOS / Windows. Daemon `-close` prefers loopback `POST /v1/daemon/shutdown` (same on all OS); force-kill is a fallback only. Process inventory / stop-by-pid: `bmxt system -list` / `-close <pid>`.
 
@@ -233,7 +233,7 @@ cargo test -p bmxt-family -p bmxt-sync-wire
 
 1. **BMXt 拡張**を入れ、**プロンプト窓**を開いたままにする（peer 宿主）。
 2. CLI と各ブラウザで **同じ Family** に参加（`sync -setup` / `sync -pair`）。
-3. **推奨常駐:** `bmxt daemon -start`（door + WebRTC）。続けて `bmxt` / `bmxt repl` を開くと REPL は **コントローラとして attach**（`POST /v1/exec` · `bmxt exec` と同型）し、daemon の peers をすぐ使える。各ブラウザの BMXt プロンプトは daemon door へ Family 認証付き **自動再接続**。
+3. **推奨常駐:** `bmxt daemon -start`（door + WebRTC）。続けて `bmxt` / `bmxt repl` を開くと REPL は **Interactive コントローラとして attach**（本地 TUI / `| browse` · peer 操作は `POST /v1/hub/rpc`）。各ブラウザの BMXt プロンプトは daemon door へ Family 認証付き **自動再接続**。
 4. **従来の直接起動（daemon なし）:** `bmxt` / `bmxt repl` → Family 参加済みなら **localhost HTTP 待ち受け** `http://127.0.0.1:17653/`（loopback のみ・Family 認証付き）。
 5. **フォールバック握手**（コピペ／ファイル · daemon なし／従来常駐向け）: `sync -offer` / `sync -accept`（Enter / `:pick`）、または `bmxt sync-connect [--offer]`。daemon attach 中の REPL では handshake を拒否する。
 6. Family 参加済み（または daemon attach）ならプロンプトは **`BMXt>`**。未参加時は `BMXt*>`。追加ブラウザは door 所有者経由の mesh で自動直結。
@@ -311,7 +311,7 @@ bmxt system -close <pid>   # 一覧上の BMXt プロセスのみ停止
 bmxt daemon -close         # pid ファイル上の daemon を停止
 ```
 
-daemon pid 生存中は `bmxt` / `bmxt repl` は `:17653` を bind **せず**、自前 WebRTC hub も作らず **コントローラとして attach**し、文法行を `POST /v1/exec` で daemon へ委譲する（`bmxt exec` と同型）。`quit` しても daemon は止まらない。daemon が無いときは従来どおり REPL 同居 door も可。
+daemon pid 生存中は `bmxt` / `bmxt repl` は `:17653` を bind **せず**、自前 WebRTC hub も作らず **Interactive コントローラとして attach**する（ピッカーは本地 · peer I/O は `POST /v1/hub/rpc`）。`bmxt exec` / `bmxt mcp` は従来どおり `POST /v1/exec`。`quit` しても daemon は止まらない。daemon が無いときは従来どおり REPL 同居 door も可。
 
 **OS:** Linux / macOS / Windows。daemon `-close` は先に loopback `POST /v1/daemon/shutdown`（OS 共通）。効かないときだけ強制終了。プロセス一覧／pid 停止は `bmxt system -list` / `-close <pid>`。
 

@@ -1192,8 +1192,8 @@
     "en": "BMXt CLI — attached to daemon (controller) · door :{port}"
   },
   "cmd.cli.banner.daemonAttachedHint": {
-    "ja": "コマンドは daemon の Family トンネル経由。quit しても daemon / ブラウザ接続は維持。例: sync -status · tab -list --peers",
-    "en": "Commands use the daemon Family tunnel. quit keeps daemon / browser links. e.g. sync -status · tab -list --peers"
+    "ja": "Interactive コントローラ: ピッカー含む全機能は本地 REPL、peer 操作は daemon 経由。quit しても daemon / ブラウザ接続は維持",
+    "en": "Interactive controller: full REPL including pickers locally; peer I/O via daemon. quit keeps daemon / browser links"
   },
   "cmd.cli.banner.daemonAttachedDoorDown": {
     "ja": "BMXt CLI — daemon pid はあるが door :{port} に未到達",
