@@ -47,11 +47,12 @@ Same grammar as the extension (`bmxt-core`):
 
 1. Install / open **BMXt extension** and keep the **prompt window** open (peer host).
 2. Join the **same Family** on CLI and each browser (`sync -setup` / `sync -pair`).
-3. **Direct start:** `bmxt` or `bmxt repl` → when Family is joined, CLI opens a **localhost HTTP listener** on `http://127.0.0.1:17653/` (loopback only, Family-authenticated). Open the BMXt prompt in each browser — Family-authenticated **auto-reconnect** runs in the background.
-4. **Fallback handshake** (clipboard / file) still works: `sync -offer` / `sync -accept` (Enter/`:pick`), or `bmxt sync-connect [--offer]`. Prefer ticket files under `~/.config/bmxt/`.
-5. With Family joined the prompt is **`BMXt>`** (accepting commands; peers may still be connecting). Extra browsers mesh automatically after the first CLI link. Unjoined Family uses `BMXt*>`.
-6. Connection events print as normal log lines; while `BMXt>` is waiting, logs are queued and drained above the prompt so the caret redraws afterward.
-7. REPL uses the **same command grammar as the extension** (via `bmxt-core`), with a main-screen line editor (crossterm; not rustyline):
+3. **Preferred resident:** `bmxt daemon -start` (door + WebRTC). Then open `bmxt` / `bmxt repl` — the REPL **attaches as a controller** (`POST /v1/exec`, same as `bmxt exec`) and can use daemon peers immediately. Open each BMXt prompt in the browser for Family-authenticated **auto-reconnect** to the daemon door.
+4. **Legacy direct start (no daemon):** `bmxt` or `bmxt repl` → when Family is joined, CLI opens a **localhost HTTP listener** on `http://127.0.0.1:17653/` (loopback only, Family-authenticated).
+5. **Fallback handshake** (clipboard / file; no daemon / legacy resident only): `sync -offer` / `sync -accept` (Enter/`:pick`), or `bmxt sync-connect [--offer]`. Prefer ticket files under `~/.config/bmxt/`. While attached to a daemon, REPL handshake is refused.
+6. With Family joined (or daemon-attached) the prompt is **`BMXt>`**. Unjoined Family uses `BMXt*>`. Extra browsers mesh automatically after the first CLI link on the door owner.
+7. Connection events print as normal log lines; while `BMXt>` is waiting, logs are queued and drained above the prompt so the caret redraws afterward.
+8. REPL uses the **same command grammar as the extension** (via `bmxt-core`), with a main-screen line editor (crossterm; not rustyline):
    - **↑↓** command history · **Ctrl+R** reverse incremental history search (extension parity: type to filter · Ctrl+R/↓ older · ↑ newer · Enter accepts into the prompt without running · Esc cancels) · **grey remainder hint** when the menu is closed (visual only; **Right** does **not** apply — caret move only, same as extension)
    - **Tab** opens a candidate **overlay** (empty line → all first tokens). **Typing a non-empty partial token at EOL** also auto-opens when there are matches (CLI-only; e.g. `nav en` → `-enter`). Empty typed stays Tab-only. **↑↓** / **Tab** move · **Enter** rewrites that same base line and may offer the next tier (does **not** run) · **Esc** or **↑** at top dismisses until Tab · open **prefix** / open-while **contains** · replace span **reverse-video**
    - Prompt **Enter** (menu closed) runs the line
@@ -132,7 +133,7 @@ bmxt system -close <pid>   # stop a listed BMXt process only
 bmxt daemon -close         # stop the pid-file daemon
 ```
 
-While the daemon pid is alive, `bmxt` / `bmxt repl` will **not** bind `:17653` (avoids dual bind). Legacy REPL-resident door still works when no daemon is running.
+While the daemon pid is alive, `bmxt` / `bmxt repl` will **not** bind `:17653` and will **not** create a local WebRTC hub — they **attach as a controller** and send grammar lines via `POST /v1/exec` (same as `bmxt exec`). `quit` does not stop the daemon. Legacy REPL-resident door still works when no daemon is running.
 
 **OS support:** Linux / macOS / Windows. Daemon `-close` prefers loopback `POST /v1/daemon/shutdown` (same on all OS); force-kill is a fallback only. Process inventory / stop-by-pid: `bmxt system -list` / `-close <pid>`.
 
@@ -232,11 +233,12 @@ cargo test -p bmxt-family -p bmxt-sync-wire
 
 1. **BMXt 拡張**を入れ、**プロンプト窓**を開いたままにする（peer 宿主）。
 2. CLI と各ブラウザで **同じ Family** に参加（`sync -setup` / `sync -pair`）。
-3. **直接起動:** `bmxt` または `bmxt repl` → Family 参加済みなら **localhost HTTP 待ち受け** `http://127.0.0.1:17653/`（loopback のみ・Family 認証付き）。各ブラウザで BMXt プロンプトを開くと **自動再接続**が走る。
-4. **フォールバック握手**（コピペ／ファイル）も従来どおり: `sync -offer` / `sync -accept`（Enter / `:pick`）、または `bmxt sync-connect [--offer]`。`~/.config/bmxt/` のチケット推奨。
-5. Family 参加済みならプロンプトは **`BMXt>`**（コマンド受付中。peer 接続は並行しうる）。追加ブラウザは CLI 経由の mesh で自動直結。未参加時は `BMXt*>`。
-6. 接続イベントは通常のログ行として流す。`BMXt>` 待ち中はキュー経由でプロンプト上に出し、ログ後にプロンプトとキャレットを描き直す。
-7. REPL は拡張と **同じコマンド文法**（`bmxt-core`）+ メイン画面の行編集（crossterm · rustyline 不使用）:
+3. **推奨常駐:** `bmxt daemon -start`（door + WebRTC）。続けて `bmxt` / `bmxt repl` を開くと REPL は **コントローラとして attach**（`POST /v1/exec` · `bmxt exec` と同型）し、daemon の peers をすぐ使える。各ブラウザの BMXt プロンプトは daemon door へ Family 認証付き **自動再接続**。
+4. **従来の直接起動（daemon なし）:** `bmxt` / `bmxt repl` → Family 参加済みなら **localhost HTTP 待ち受け** `http://127.0.0.1:17653/`（loopback のみ・Family 認証付き）。
+5. **フォールバック握手**（コピペ／ファイル · daemon なし／従来常駐向け）: `sync -offer` / `sync -accept`（Enter / `:pick`）、または `bmxt sync-connect [--offer]`。daemon attach 中の REPL では handshake を拒否する。
+6. Family 参加済み（または daemon attach）ならプロンプトは **`BMXt>`**。未参加時は `BMXt*>`。追加ブラウザは door 所有者経由の mesh で自動直結。
+7. 接続イベントは通常のログ行として流す。`BMXt>` 待ち中はキュー経由でプロンプト上に出し、ログ後にプロンプトとキャレットを描き直す。
+8. REPL は拡張と **同じコマンド文法**（`bmxt-core`）+ メイン画面の行編集（crossterm · rustyline 不使用）:
    - **↑↓** 履歴 · **Ctrl+R** 逆方向インクリメンタル履歴検索（拡張と同じ: 入力で絞込 · Ctrl+R/↓ で古い一致 · ↑ で新しい一致 · Enter でプロンプトへ挿入のみ · Esc で取消）· メニュー閉時の **灰色ヒント**（表示のみ。**Right は確定しない** · キャレット移動のみ＝拡張同期）
    - **Tab** で候補オーバーレイ（空行→第一全件 · ベース `BMXt>` は常に1行）。**CLI のみ:** 行末の非空部分トークン入力でも一致時に自動オープン。**↑↓** / **Tab** 移動 · **Enter** で同行列を書き換え＋次ティア再表示可（**実行しない**）· **Esc** / 先頭で **↑** で Tab まで抑制 · 開時 prefix / 開中 contains · 置換対象は反転
    - メニュー閉時の **Enter** で行を実行
@@ -309,7 +311,7 @@ bmxt system -close <pid>   # 一覧上の BMXt プロセスのみ停止
 bmxt daemon -close         # pid ファイル上の daemon を停止
 ```
 
-daemon pid 生存中は `bmxt` / `bmxt repl` は `:17653` を bind **しない**（二重 bind 回避）。daemon が無いときは従来どおり REPL 同居 door も可。
+daemon pid 生存中は `bmxt` / `bmxt repl` は `:17653` を bind **せず**、自前 WebRTC hub も作らず **コントローラとして attach**し、文法行を `POST /v1/exec` で daemon へ委譲する（`bmxt exec` と同型）。`quit` しても daemon は止まらない。daemon が無いときは従来どおり REPL 同居 door も可。
 
 **OS:** Linux / macOS / Windows。daemon `-close` は先に loopback `POST /v1/daemon/shutdown`（OS 共通）。効かないときだけ強制終了。プロセス一覧／pid 停止は `bmxt system -list` / `-close <pid>`。
 

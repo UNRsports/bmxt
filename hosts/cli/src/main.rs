@@ -214,17 +214,24 @@ async fn main() -> Result<ExitCode> {
     }
 }
 
-/// EN: Hub boot result — whether this process owns the localhost server door.
-/// JA: ハブ起動結果 — このプロセスが localhost サーバ door を所有するか。
+/// EN: Hub boot result — local hub / door owner, or controller attach to daemon.
+/// JA: ハブ起動結果 — 自前 hub／door 所有、または daemon へのコントローラ attach。
 struct HubBoot {
     hub: Option<Arc<BusClient>>,
     door_listening: bool,
+    /// EN: Daemon pid is alive — REPL is a controller front (no local hub).
+    /// JA: daemon pid 生存中 — REPL はコントローラ前端（自前 hub なし）。
+    daemon_attached: bool,
+    /// EN: When `daemon_attached`, whether `POST /v1/exec` door is reachable.
+    /// JA: `daemon_attached` 時、`POST /v1/exec` door に到達できるか。
+    daemon_door_up: bool,
 }
 
 async fn ensure_hub(cfg: &CliConfig, seed: Option<Arc<BusClient>>) -> Result<HubBoot> {
-    // EN: When §21 daemon owns the door, REPL must not fight the bind (peer-only / attach later).
+    // EN: When §21 daemon owns the door, REPL must not fight the bind — attach as controller.
     let daemon_owns_door = daemon::is_daemon_process_alive();
     if let Some(hub) = seed {
+        // EN: Explicit seeded session (sync-offer/answer/connect) keeps a local hub; still no dual door.
         let door_listening = if daemon_owns_door {
             false
         } else if cfg.family_id.is_some() && cfg.seed_b64.is_some() {
@@ -235,12 +242,25 @@ async fn ensure_hub(cfg: &CliConfig, seed: Option<Arc<BusClient>>) -> Result<Hub
         return Ok(HubBoot {
             hub: Some(hub),
             door_listening,
+            daemon_attached: false,
+            daemon_door_up: false,
         });
     }
     if cfg.family_id.is_none() || cfg.seed_b64.is_none() {
         return Ok(HubBoot {
             hub: None,
             door_listening: false,
+            daemon_attached: false,
+            daemon_door_up: false,
+        });
+    }
+    if daemon_owns_door {
+        let door_up = daemon::door_reachable().await;
+        return Ok(HubBoot {
+            hub: None,
+            door_listening: false,
+            daemon_attached: true,
+            daemon_door_up: door_up,
         });
     }
     let (family_id, _) = cfg.require_family()?;
@@ -252,22 +272,52 @@ async fn ensure_hub(cfg: &CliConfig, seed: Option<Arc<BusClient>>) -> Result<Hub
         )
         .await,
     );
-    let door_listening = if daemon_owns_door {
-        false
-    } else {
-        door::try_spawn_door(cfg.clone(), Arc::clone(&hub)).await
-    };
+    let door_listening = door::try_spawn_door(cfg.clone(), Arc::clone(&hub)).await;
     Ok(HubBoot {
         hub: Some(hub),
         door_listening,
+        daemon_attached: false,
+        daemon_door_up: false,
     })
 }
 
 /**
- * EN: Print REPL role banner — server vs peer-only must be obvious in the log.
- * JA: REPL 役割バナー — サーバ／peer のみがログで一目で分かるようにする。
+ * EN: Print REPL role banner — server / daemon-attach / peer-only must be obvious.
+ * JA: REPL 役割バナー — サーバ／daemon attach／peer のみが一目で分かるようにする。
  */
-async fn print_startup_banner(hub: Option<&Arc<BusClient>>, door_listening: bool) {
+async fn print_startup_banner(
+    hub: Option<&Arc<BusClient>>,
+    door_listening: bool,
+    daemon_attached: bool,
+    daemon_door_up: bool,
+) {
+    let port = door::DOOR_PORT.to_string();
+    if daemon_attached {
+        if daemon_door_up {
+            println!(
+                "{}",
+                t_cli(
+                    "cmd.cli.banner.daemonAttached",
+                    &[("port", port.as_str())]
+                )
+            );
+            println!("{}", t_cli("cmd.cli.banner.daemonAttachedHint", &[]));
+            println!("{}", t_cli("cmd.cli.banner.editing", &[]));
+        } else {
+            println!(
+                "{}",
+                t_cli(
+                    "cmd.cli.banner.daemonAttachedDoorDown",
+                    &[("port", port.as_str())]
+                )
+            );
+            println!(
+                "{}",
+                t_cli("cmd.cli.banner.daemonAttachedDoorDownHint", &[])
+            );
+        }
+        return;
+    }
     let has_peers = match hub {
         Some(h) => !h.list_connected().await.is_empty(),
         None => false,
@@ -279,7 +329,6 @@ async fn print_startup_banner(hub: Option<&Arc<BusClient>>, door_listening: bool
         println!("{}", t_cli("cmd.cli.banner.editing", &[]));
         return;
     }
-    let port = door::DOOR_PORT.to_string();
     if door_listening {
         println!(
             "{}",
@@ -304,11 +353,28 @@ async fn print_startup_banner(hub: Option<&Arc<BusClient>>, door_listening: bool
     }
 }
 
+/** EN: Manual clipboard/file handshake lines that need a local WebRTC hub. */
+fn is_manual_handshake_line(trimmed: &str) -> bool {
+    trimmed == "sync -accept"
+        || trimmed == "sync -answer"
+        || trimmed == "sync -connect"
+        || trimmed == "sync -offer"
+        || trimmed.starts_with("sync -offer ")
+}
+
 async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Result<()> {
     let boot = ensure_hub(cfg, seed).await?;
     let mut hub = boot.hub;
     let mut door_listening = boot.door_listening;
-    print_startup_banner(hub.as_ref(), door_listening).await;
+    let mut daemon_attached = boot.daemon_attached;
+    let mut daemon_door_up = boot.daemon_door_up;
+    print_startup_banner(
+        hub.as_ref(),
+        door_listening,
+        daemon_attached,
+        daemon_door_up,
+    )
+    .await;
     let mut shell = PromptShell::open()?;
     // EN: Async bus/listener logs use ExternalPrinter so BMXt> + caret redraw after each line.
     if let Err(err) = shell.install_repl_log_printer() {
@@ -325,13 +391,13 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
             .unwrap_or(bmxt_ui_settings::DEFAULT_PROMPT_FIRE);
         shell.set_prompt_fire(prompt_fire);
 
-        // EN: `BMXt>` = accepting commands (Family ready and/or peers linked).
+        // EN: `BMXt>` = Family ready (local hub or daemon controller attach).
         //     `BMXt*>` = not in a Family yet (local setup only).
-        // JA: `BMXt>` = コマンド受付中（Family 準備済み／peer 接続）。`BMXt*>` = 未参加。
+        // JA: `BMXt>` = Family 準備済み（自前 hub または daemon コントローラ）。`BMXt*>` = 未参加。
         let prompt = match &continuation {
             Some(prefix) => prefix.clone(),
             None => {
-                if hub.is_some() {
+                if hub.is_some() || daemon_attached {
                     "BMXt> ".to_string()
                 } else {
                     "BMXt*> ".to_string()
@@ -367,6 +433,7 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
         if trimmed == "quit" || trimmed == "exit" {
             shell.remember(trimmed);
             repl_log::uninstall();
+            // EN: Local hub only — daemon attach must not tear down daemon / browser tunnels.
             if let Some(h) = hub.take() {
                 h.close_all().await;
             }
@@ -379,17 +446,24 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
             // fall through to adapter first, then refresh hub below
         }
 
-        // EN: Manual handshake fallback onto the shared hub (or create hub).
-        if trimmed == "sync -accept"
-            || trimmed == "sync -answer"
-            || trimmed == "sync -connect"
-            || trimmed == "sync -offer"
-            || trimmed.starts_with("sync -offer ")
-        {
+        // EN: Manual handshake needs a local WebRTC hub — refuse while attached to daemon.
+        if is_manual_handshake_line(trimmed) {
             shell.remember(trimmed);
+            if daemon_attached {
+                eprintln!("{}", t_cli("cmd.cli.attach.handshakeOwnedByDaemon", &[]));
+                continuation = None;
+                continue;
+            }
             if hub.is_none() {
                 match ensure_hub(cfg, None).await {
                     Ok(boot) => {
+                        if boot.daemon_attached {
+                            daemon_attached = true;
+                            daemon_door_up = boot.daemon_door_up;
+                            eprintln!("{}", t_cli("cmd.cli.attach.handshakeOwnedByDaemon", &[]));
+                            continuation = None;
+                            continue;
+                        }
                         if boot.hub.is_none() {
                             eprintln!("error: join a Family first (sync -setup / sync -pair)");
                             continuation = None;
@@ -431,23 +505,67 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
 
         let line = match trimmed {
             "ping" => {
-                let Some(h) = hub.as_ref() else {
-                    eprintln!("error: not connected — open BMXt in a browser, or sync -offer / sync -accept");
-                    continuation = None;
-                    continue;
-                };
-                let peers = h.list_connected().await;
-                if let Some((id, _)) = peers.first() {
-                    format!("sync -ping {id}")
+                if daemon_attached {
+                    // EN: Controller has no local peer list — ask daemon for status.
+                    "sync -status".to_string()
                 } else {
-                    eprintln!("error: no connected peers (waiting for browser localhost connect?)");
-                    continuation = None;
-                    continue;
+                    let Some(h) = hub.as_ref() else {
+                        eprintln!("error: not connected — open BMXt in a browser, or sync -offer / sync -accept");
+                        continuation = None;
+                        continue;
+                    };
+                    let peers = h.list_connected().await;
+                    if let Some((id, _)) = peers.first() {
+                        format!("sync -ping {id}")
+                    } else {
+                        eprintln!("error: no connected peers (waiting for browser localhost connect?)");
+                        continuation = None;
+                        continue;
+                    }
                 }
             }
             other => other.to_string(),
         };
         shell.remember(&line);
+
+        // EN: Daemon controller path — same `/v1/exec` contract as `bmxt exec` / `bmxt mcp`.
+        if daemon_attached {
+            if !daemon_door_up {
+                daemon_door_up = daemon::door_reachable().await;
+            }
+            if !daemon_door_up {
+                eprintln!("{}", t_cli("cmd.cli.attach.execFailed", &[]));
+                continuation = None;
+                continue;
+            }
+            match exec_client::post_exec_line(&line).await {
+                Ok(output) => {
+                    shell.push_session_output_lines(
+                        output.stdout.iter().chain(output.stderr.iter()),
+                    );
+                    for out_line in &output.stdout {
+                        println!("{out_line}");
+                    }
+                    for err_line in &output.stderr {
+                        eprintln!("{err_line}");
+                    }
+                    if line.trim().starts_with("setting -set") {
+                        let fire = ui_settings_host::load_committed()
+                            .map(|s| s.prompt_fire)
+                            .unwrap_or(false);
+                        shell.set_prompt_fire(fire);
+                    }
+                    continuation = None;
+                }
+                Err(err) => {
+                    daemon_door_up = false;
+                    eprintln!("{}", t_cli("cmd.cli.attach.execFailed", &[]));
+                    eprintln!("error: {err:#}");
+                    continuation = None;
+                }
+            }
+            continue;
+        }
 
         let mut adapter = CliHostAdapter {
             cfg: &mut *cfg,
@@ -475,28 +593,54 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
                 }
                 if let Some(c) = outcome.new_client {
                     // EN: Adapter may still return a fresh hub from older paths — prefer shared.
-                    if hub.is_none() {
+                    if hub.is_none() && !daemon::is_daemon_process_alive() {
                         let arc = Arc::new(c);
-                        if !daemon::is_daemon_process_alive()
-                            && door::try_spawn_door(cfg.clone(), Arc::clone(&arc)).await
-                        {
+                        if door::try_spawn_door(cfg.clone(), Arc::clone(&arc)).await {
                             door_listening = true;
                         }
                         hub = Some(arc);
-                        print_startup_banner(hub.as_ref(), door_listening).await;
+                        print_startup_banner(
+                            hub.as_ref(),
+                            door_listening,
+                            daemon_attached,
+                            daemon_door_up,
+                        )
+                        .await;
+                        println!("Connected. Prompt is BMXt> — try `sync -status` / `tab -list`.");
                     }
-                    println!("Connected. Prompt is BMXt> — try `sync -status` / `tab -list`.");
                 }
                 // EN: Family may have been created by sync -setup / -pair in this line.
-                if hub.is_none() && cfg.family_id.is_some() && cfg.seed_b64.is_some() {
+                if hub.is_none()
+                    && !daemon_attached
+                    && cfg.family_id.is_some()
+                    && cfg.seed_b64.is_some()
+                {
                     match ensure_hub(cfg, None).await {
                         Ok(boot) => {
-                            if boot.door_listening {
-                                door_listening = true;
-                            }
-                            hub = boot.hub;
-                            if hub.is_some() {
-                                print_startup_banner(hub.as_ref(), door_listening).await;
+                            if boot.daemon_attached {
+                                daemon_attached = true;
+                                daemon_door_up = boot.daemon_door_up;
+                                print_startup_banner(
+                                    None,
+                                    false,
+                                    daemon_attached,
+                                    daemon_door_up,
+                                )
+                                .await;
+                            } else {
+                                if boot.door_listening {
+                                    door_listening = true;
+                                }
+                                hub = boot.hub;
+                                if hub.is_some() {
+                                    print_startup_banner(
+                                        hub.as_ref(),
+                                        door_listening,
+                                        false,
+                                        false,
+                                    )
+                                    .await;
+                                }
                             }
                         }
                         Err(err) => eprintln!(

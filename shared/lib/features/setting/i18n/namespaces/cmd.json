@@ -1187,6 +1187,30 @@
     "ja": "サーバなし: 自動接続と bmxt exec は :{port} 待ち受け中の他プロセスへ。このプロセスは sync -offer / sync -accept で peer 参加",
     "en": "No server: auto-connect and bmxt exec go to the process listening on :{port}. Join peers here with sync -offer / sync -accept"
   },
+  "cmd.cli.banner.daemonAttached": {
+    "ja": "BMXt CLI — daemon に接続（コントローラ）· door :{port}",
+    "en": "BMXt CLI — attached to daemon (controller) · door :{port}"
+  },
+  "cmd.cli.banner.daemonAttachedHint": {
+    "ja": "コマンドは daemon の Family トンネル経由。quit しても daemon / ブラウザ接続は維持。例: sync -status · tab -list --peers",
+    "en": "Commands use the daemon Family tunnel. quit keeps daemon / browser links. e.g. sync -status · tab -list --peers"
+  },
+  "cmd.cli.banner.daemonAttachedDoorDown": {
+    "ja": "BMXt CLI — daemon pid はあるが door :{port} に未到達",
+    "en": "BMXt CLI — daemon pid present but door :{port} not reachable"
+  },
+  "cmd.cli.banner.daemonAttachedDoorDownHint": {
+    "ja": "daemon 起動完了を待つか bmxt system -list で確認。この REPL は自前サーバを立てません",
+    "en": "Wait for daemon door, or check bmxt system -list. This REPL will not start its own server"
+  },
+  "cmd.cli.attach.handshakeOwnedByDaemon": {
+    "ja": "handshake は daemon が所有しています。ブラウザの自動接続を使うか、daemon を止めてから sync -offer / sync -accept してください",
+    "en": "Handshake is owned by the daemon. Use browser auto-connect, or stop the daemon then sync -offer / sync -accept"
+  },
+  "cmd.cli.attach.execFailed": {
+    "ja": "daemon への委譲に失敗しました（door 未到達の可能性）",
+    "en": "Failed to delegate to daemon (door may be down)"
+  },
   "cmd.cli.banner.editing": {
     "ja": "編集: 灰色ヒント · Tab で適用 · Enter で実行 · help · quit",
     "en": "Editing: grey remainder hint · Tab applies · Enter runs · help · quit"
