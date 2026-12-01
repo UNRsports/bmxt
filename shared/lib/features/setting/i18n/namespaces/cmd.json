@@ -511,6 +511,10 @@
     "ja": "error: usage: sync -setname <name>",
     "en": "error: usage: sync -setname <name>"
   },
+  "cmd.sync.error.syncOff": {
+    "ja": "現在 Family sync は OFF です。試用するなら: setting -set sync on",
+    "en": "Family sync is currently OFF. To try it, run: setting -set sync on"
+  },
   "cmd.snapshot.error.internal": {
     "ja": "error: 不明な snapshot オプション (internal): {option}",
     "en": "error: unknown snapshot option (internal): {option}"

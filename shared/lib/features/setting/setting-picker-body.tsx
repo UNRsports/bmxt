@@ -130,6 +130,8 @@ export function SettingPickerBody({
         state.draft.hostUiMode,
         state.draft.imeCandidateHelp,
         state.draft.promptFire,
+        state.draft.sync !== false,
+        state.draft.syncAutoReconnect !== false,
         state.draft.searchLegendMode,
         syncSummary
       ),
@@ -140,6 +142,8 @@ export function SettingPickerBody({
       state.draft.hostUiMode,
       state.draft.imeCandidateHelp,
       state.draft.promptFire,
+      state.draft.sync,
+      state.draft.syncAutoReconnect,
       state.draft.searchLegendMode,
       storageConfig,
       snapshotStorageConfig,

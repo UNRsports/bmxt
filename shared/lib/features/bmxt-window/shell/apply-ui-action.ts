@@ -117,6 +117,28 @@ function finishCommand(ctx: CommandDispatchContext): void {
   recordCommandHistory(ctx.deps)
 }
 
+/** EN: `setting sync` master — missing/undefined normalizes to on. */
+function isSyncMasterEnabled(ctx: CommandDispatchContext): boolean {
+  return ctx.deps.uiSettings.sync !== false
+}
+
+/** EN: Refuse `sync -*` with guidance when Family sync master is off (§11.3c). */
+function refuseSyncOff(ctx: CommandDispatchContext): boolean {
+  finishCommand(ctx)
+  void (async () => {
+    await ctx.deps.appendLogLines([
+      `> ${ctx.trimmed}`,
+      tCmd("cmd.sync.error.syncOff", ctx.locale)
+    ])
+    ctx.deps.focusPrompt()
+  })()
+  return true
+}
+
+function syncOffSegment(ctx: CommandDispatchContext): SegmentOutcome {
+  return segmentFailure("usage", [tCmd("cmd.sync.error.syncOff", ctx.locale)])
+}
+
 function recordOnly(ctx: CommandDispatchContext): void {
   ctx.deps.appendCommandToHistory(ctx.trimmed)
   recordCommandHistory(ctx.deps)
@@ -318,24 +340,54 @@ export function applyUiAction(action: UiActionIR, ctx: CommandDispatchContext): 
     case "snapshot_save":
       return applySnapshotSave(ctx, action.line)
     case "sync_setup":
+      if (!isSyncMasterEnabled(ctx)) {
+        return refuseSyncOff(ctx)
+      }
       return applySyncSetup(ctx)
     case "sync_status":
+      if (!isSyncMasterEnabled(ctx)) {
+        return refuseSyncOff(ctx)
+      }
       return applySyncStatus(ctx)
     case "sync_pair":
+      if (!isSyncMasterEnabled(ctx)) {
+        return refuseSyncOff(ctx)
+      }
       return applySyncPair(ctx, action.invite)
     case "sync_members":
+      if (!isSyncMasterEnabled(ctx)) {
+        return refuseSyncOff(ctx)
+      }
       return applySyncMembers(ctx)
     case "sync_connect":
+      if (!isSyncMasterEnabled(ctx)) {
+        return refuseSyncOff(ctx)
+      }
       return applySyncConnect(ctx, action.device_id)
     case "sync_offer":
+      if (!isSyncMasterEnabled(ctx)) {
+        return refuseSyncOff(ctx)
+      }
       return applySyncOffer(ctx)
     case "sync_answer":
+      if (!isSyncMasterEnabled(ctx)) {
+        return refuseSyncOff(ctx)
+      }
       return applySyncAnswer(ctx, action.code)
     case "sync_accept":
+      if (!isSyncMasterEnabled(ctx)) {
+        return refuseSyncOff(ctx)
+      }
       return applySyncAccept(ctx, action.code)
     case "sync_open":
+      if (!isSyncMasterEnabled(ctx)) {
+        return refuseSyncOff(ctx)
+      }
       return applySyncOpen(ctx, action.device_id, action.payload)
     case "sync_ping":
+      if (!isSyncMasterEnabled(ctx)) {
+        return refuseSyncOff(ctx)
+      }
       return applySyncPing(ctx, action.device_id)
     case "jump_target":
       return applyJumpTarget(ctx, action)
@@ -364,8 +416,14 @@ export function applyUiAction(action: UiActionIR, ctx: CommandDispatchContext): 
     case "setting_snapshot_pick_dir":
       return applySettingSnapshotPickDir(ctx)
     case "sync_setname":
+      if (!isSyncMasterEnabled(ctx)) {
+        return refuseSyncOff(ctx)
+      }
       return applySyncSetname(ctx, action.name)
     case "sync_bookmark_send":
+      if (!isSyncMasterEnabled(ctx)) {
+        return refuseSyncOff(ctx)
+      }
       return applySyncBookmarkSend(ctx, action.device_id, action.mode, action.payload)
     case "bookmark_backup":
       return applyBookmarkBackup(ctx)
@@ -421,26 +479,56 @@ export async function applyUiActionForSegment(
     case "snapshot_save":
       return applySnapshotSaveSegment(ctx, action.line)
     case "sync_setup":
+      if (!isSyncMasterEnabled(ctx)) {
+        return syncOffSegment(ctx)
+      }
       return segmentFailure("interactive", [tCmd("cmd.sync.setup.compoundBlocked", ctx.locale)])
     case "sync_status":
+      if (!isSyncMasterEnabled(ctx)) {
+        return syncOffSegment(ctx)
+      }
       return segmentSuccess(await runSyncStatus(ctx.locale))
     case "sync_pair":
+      if (!isSyncMasterEnabled(ctx)) {
+        return syncOffSegment(ctx)
+      }
       return syncUiSegmentOutcome(ctx.locale, () => runSyncPair(action.invite))
     case "sync_members":
+      if (!isSyncMasterEnabled(ctx)) {
+        return syncOffSegment(ctx)
+      }
       return syncUiSegmentOutcome(ctx.locale, () => runSyncMembers())
     case "sync_connect":
+      if (!isSyncMasterEnabled(ctx)) {
+        return syncOffSegment(ctx)
+      }
       return segmentFailure("interactive", [tCmd("cmd.sync.connect.compoundBlocked", ctx.locale)])
     case "sync_offer":
+      if (!isSyncMasterEnabled(ctx)) {
+        return syncOffSegment(ctx)
+      }
       return syncUiSegmentOutcome(ctx.locale, () => runSyncOffer())
     case "sync_answer":
+      if (!isSyncMasterEnabled(ctx)) {
+        return syncOffSegment(ctx)
+      }
       return syncUiSegmentOutcome(ctx.locale, () => runSyncAnswer(action.code))
     case "sync_accept":
+      if (!isSyncMasterEnabled(ctx)) {
+        return syncOffSegment(ctx)
+      }
       return syncUiSegmentOutcome(ctx.locale, () => runSyncAccept(action.code))
     case "sync_open":
+      if (!isSyncMasterEnabled(ctx)) {
+        return syncOffSegment(ctx)
+      }
       return syncUiSegmentOutcome(ctx.locale, () =>
         runSyncOpen(action.device_id, action.payload)
       )
     case "sync_ping":
+      if (!isSyncMasterEnabled(ctx)) {
+        return syncOffSegment(ctx)
+      }
       return syncUiSegmentOutcome(ctx.locale, () => runSyncPing(action.device_id))
     case "jump_target":
       return runJumpTargetAction({
@@ -478,8 +566,14 @@ export async function applyUiActionForSegment(
     case "setting_snapshot_pick_dir":
       return applySettingSnapshotPickDirSegment(ctx)
     case "sync_setname":
+      if (!isSyncMasterEnabled(ctx)) {
+        return syncOffSegment(ctx)
+      }
       return applySyncSetnameSegment(ctx, action.name)
     case "sync_bookmark_send":
+      if (!isSyncMasterEnabled(ctx)) {
+        return syncOffSegment(ctx)
+      }
       return applySyncBookmarkSendSegment(ctx, action.device_id, action.mode, action.payload)
     case "bookmark_backup":
       return applyBookmarkBackupSegment(ctx)

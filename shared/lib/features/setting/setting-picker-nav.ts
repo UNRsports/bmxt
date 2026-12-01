@@ -12,6 +12,10 @@ export function settingMainRowTargetView(rowId: SettingPickerRowId): SettingList
       return "imeCandidateHelp"
     case "prompt-fire":
       return "promptFire"
+    case "sync-enabled":
+      return "syncEnabled"
+    case "sync-auto-reconnect":
+      return "syncAutoReconnect"
     case "search-legend":
       return "searchLegend"
     case "host-ui":
@@ -76,6 +80,8 @@ export function isSettingListSubView(view: SettingListPickerView): boolean {
     view === "editPicker" ||
     view === "imeCandidateHelp" ||
     view === "promptFire" ||
+    view === "syncEnabled" ||
+    view === "syncAutoReconnect" ||
     view === "searchLegend" ||
     view === "hostUi" ||
     view === "storageMode" ||

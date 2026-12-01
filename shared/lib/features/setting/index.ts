@@ -173,6 +173,8 @@ export {
   applyDefaultUiSettingsToInternalCache,
   DEFAULT_IME_CANDIDATE_HELP,
   DEFAULT_PROMPT_FIRE,
+  DEFAULT_SYNC,
+  DEFAULT_SYNC_AUTO_RECONNECT,
   normalizeUiSettings,
   replaceUiSettings,
   resetUiSettingsToDefaultsAndInternal,

@@ -15,6 +15,8 @@ pub const SETTING_SET_KEY_TOKENS: &[&str] = &[
     "edit-picker",
     "ime-candidate-help",
     "prompt-fire",
+    "sync",
+    "sync-auto-reconnect",
     "search-legend",
     "host-ui",
     "fg",
@@ -47,7 +49,9 @@ const SETTING_SET_TIMING_VALUE_TOKENS: &[&str] = &["default"];
 pub fn setting_set_value_candidates(key: &str) -> Option<&'static [&'static str]> {
     match key.trim().to_ascii_lowercase().as_str() {
         "locale" => Some(SETTING_SET_LOCALE_VALUE_TOKENS),
-        "edit-picker" | "ime-candidate-help" | "prompt-fire" => Some(SETTING_SET_BOOL_VALUE_TOKENS),
+        "edit-picker" | "ime-candidate-help" | "prompt-fire" | "sync" | "sync-auto-reconnect" => {
+            Some(SETTING_SET_BOOL_VALUE_TOKENS)
+        }
         "search-legend" => Some(SETTING_SET_SEARCH_LEGEND_VALUE_TOKENS),
         "host-ui" => Some(SETTING_SET_HOST_UI_VALUE_TOKENS),
         "sync-hold-ms" | "cli-door-retry-ms" => Some(SETTING_SET_TIMING_VALUE_TOKENS),
@@ -64,6 +68,8 @@ pub struct SettingSetPatch {
     pub edit_picker: Option<bool>,
     pub ime_candidate_help: Option<bool>,
     pub prompt_fire: Option<bool>,
+    pub sync_enabled: Option<bool>,
+    pub sync_auto_reconnect: Option<bool>,
     pub search_legend_mode: Option<SearchLegendMode>,
     pub host_ui_mode: Option<HostUiMode>,
     pub fg: Option<OptionalString>,
@@ -210,6 +216,14 @@ pub fn setting_set_patch_from_args(key: &str, value: &str) -> Option<SettingSetP
             patch.prompt_fire = Some(parse_bool_token(v)?);
             Some(patch)
         }
+        "sync" => {
+            patch.sync_enabled = Some(parse_bool_token(v)?);
+            Some(patch)
+        }
+        "sync-auto-reconnect" => {
+            patch.sync_auto_reconnect = Some(parse_bool_token(v)?);
+            Some(patch)
+        }
         "search-legend" => {
             patch.search_legend_mode = Some(normalize_search_legend_mode(Some(v)));
             Some(patch)
@@ -281,6 +295,12 @@ pub fn apply_setting_set_patch(settings: &mut UiSettings, patch: &SettingSetPatc
     }
     if let Some(fire) = patch.prompt_fire {
         settings.prompt_fire = fire;
+    }
+    if let Some(sync) = patch.sync_enabled {
+        settings.sync_enabled = sync;
+    }
+    if let Some(auto) = patch.sync_auto_reconnect {
+        settings.sync_auto_reconnect = auto;
     }
     if let Some(mode) = &patch.search_legend_mode {
         settings.search_legend_mode = mode.clone();

@@ -231,6 +231,14 @@
     "ja": "setting -list · prompt-fire（入力炎／削除キラキラ） · ↑↓ · Enter/→ 選択 · ← 一覧",
     "en": "setting -list · prompt-fire · ↑↓ · Enter/→ select · ← list"
   },
+  "setting.picker.headline.syncEnabled": {
+    "ja": "setting -list · sync（Family sync マスタ） · ↑↓ · Enter/→ 選択 · ← 一覧",
+    "en": "setting -list · sync · ↑↓ · Enter/→ select · ← list"
+  },
+  "setting.picker.headline.syncAutoReconnect": {
+    "ja": "setting -list · sync-auto-reconnect（door 自動再接続） · ↑↓ · Enter/→ 選択 · ← 一覧",
+    "en": "setting -list · sync-auto-reconnect · ↑↓ · Enter/→ select · ← list"
+  },
   "setting.picker.headline.searchLegend": {
     "ja": "setting -list · search-legend（検索凡例） · ↑↓ · Enter/→ 選択 · ← 一覧",
     "en": "setting -list · search-legend · ↑↓ · Enter/→ select · ← list"
@@ -375,6 +383,38 @@
     "ja": "オン",
     "en": "on"
   },
+  "setting.picker.syncEnabledOff": {
+    "ja": "オフ — Family sync コマンドと door 再接続を止める",
+    "en": "off — block Family sync commands and door reconnect"
+  },
+  "setting.picker.syncEnabledOn": {
+    "ja": "オン — Family sync を使える（既定）",
+    "en": "on — allow Family sync (default)"
+  },
+  "setting.picker.syncEnabledStateOff": {
+    "ja": "オフ",
+    "en": "off"
+  },
+  "setting.picker.syncEnabledStateOn": {
+    "ja": "オン",
+    "en": "on"
+  },
+  "setting.picker.syncAutoReconnectOff": {
+    "ja": "オフ — 背景の door リトライだけ止める（手動 sync は sync マスタに従う）",
+    "en": "off — stop background door retry only (manual sync still follows sync master)"
+  },
+  "setting.picker.syncAutoReconnectOn": {
+    "ja": "オン — プロンプト生存中は door を継続リトライ（既定）",
+    "en": "on — keep retrying the door while the prompt lives (default)"
+  },
+  "setting.picker.syncAutoReconnectStateOff": {
+    "ja": "オフ",
+    "en": "off"
+  },
+  "setting.picker.syncAutoReconnectStateOn": {
+    "ja": "オン",
+    "en": "on"
+  },
   "setting.picker.searchLegendText": {
     "ja": "テキストのみ — [history] など（既定）",
     "en": "text only — [history], etc. (default)"
@@ -470,6 +510,14 @@
   "setting.picker.main.promptFire": {
     "ja": "prompt-fire（入力炎／削除キラキラ）: {value}",
     "en": "prompt-fire: {value}"
+  },
+  "setting.picker.main.syncEnabled": {
+    "ja": "sync（Family sync マスタ）: {value}",
+    "en": "sync (Family sync master): {value}"
+  },
+  "setting.picker.main.syncAutoReconnect": {
+    "ja": "sync-auto-reconnect（door 自動再接続）: {value}",
+    "en": "sync-auto-reconnect (door auto-reconnect): {value}"
   },
   "setting.picker.main.searchLegend": {
     "ja": "search-legend（検索結果の凡例）: {value}",
@@ -846,6 +894,14 @@
   "setting.summary.promptFire": {
     "ja": "prompt-fire: {value}",
     "en": "prompt-fire: {value}"
+  },
+  "setting.summary.sync": {
+    "ja": "sync: {value}",
+    "en": "sync: {value}"
+  },
+  "setting.summary.syncAutoReconnect": {
+    "ja": "sync-auto-reconnect: {value}",
+    "en": "sync-auto-reconnect: {value}"
   },
   "setting.summary.searchLegend": {
     "ja": "search-legend: {value}",

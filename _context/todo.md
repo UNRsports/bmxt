@@ -592,8 +592,8 @@ BMXt 拡張プロンプト窓 (PeerHost · TS RTC · chrome.* 実行)
 - [x] **11.1** CLI: loopback HTTP listener（hello + offer→answer）· `BusClient` 複数 peer attach · REPL 常時待ち受け
 - [x] **11.2** 拡張: host_permissions + `connect-src` ピンポイント · `handshake/localhost/` クライアント（Family 認証）
 - [x] **11.3** プロンプト起動時オートリトライ再接続 · 接続済みなら no-op · 失敗時は黙ってフォールバック可能（**初回成功で停止する旧挙動**）
-- [ ] **11.3b 切断後リトライ継続（契約済 · 実装待ち）:** Family 参加 + プロンプト生存中 + `sync`/`sync-auto-reconnect` on なら成功後もループ継続。daemon `-close` / 再スタート後に door が戻れば再握手。`CONTRACT.md` invariant 3 · 間隔 `cli-door-retry-ms`
-- [ ] **11.3c sync 設定ゲート（契約済 · 実装待ち）:** `setting -set sync on|off` · `sync-auto-reconnect on|off`（拡張+CLI・既定 on/on）。`sync off` 時も `sync -*` は残すが実処理は拒否＋案内 msgs（EN+JA）。`CONTRACT.md` invariant 4
+- [x] **11.3b 切断後リトライ継続（契約済）:** Family 参加 + プロンプト生存中 + `sync`/`sync-auto-reconnect` on なら成功後もループ継続。daemon `-close` / 再スタート後に door が戻れば再握手。`CONTRACT.md` invariant 3 · 間隔 `cli-door-retry-ms`
+- [x] **11.3c sync 設定ゲート（契約済）:** `setting -set sync on|off` · `sync-auto-reconnect on|off`（拡張+CLI・既定 on/on）。`sync off` 時も `sync -*` は残すが実処理は拒否＋案内 msgs（EN+JA）。`CONTRACT.md` invariant 4
 - [x] **11.4** i18n（EN+JA）· README / hosts/cli README · `check:no-fetch` allowlist
 - [ ] **手元:** CLI 起動 → Chrome/Firefox で BMXt 窓のみ → ping / mesh。コピペ経路も退行なし
 - [ ] **手元（11.3b）:** プロンプトを開いたまま `daemon -close` → `-start` → 手動で窓を開き直さずに peer が戻る
@@ -1256,7 +1256,7 @@ tab -list | browse
 - [x] **21.5 ドキュメント:** `hosts/cli/README.md` · CONTRACT · root LLM 節（常駐 = `daemon -start`）初版
 - [x] **21.6a 契約:** 切断後 door リトライ継続を CONTRACT / §11.3b に明記（本項）
 - [ ] **21.6b（任意）:** ユーザ systemd / launchd ユニット例 · hub-rpc search progress の細粒度ストリーム
-- [ ] **21.6c:** §11.3b 実装（拡張 `start-localhost-door-reconnect` が成功後も継続）+ 手元スモーク
+- [x] **21.6c:** §11.3b 実装（拡張 `start-localhost-door-reconnect` が成功後も継続）· 手元スモークは残タスク
 
 **手元スモーク**
 

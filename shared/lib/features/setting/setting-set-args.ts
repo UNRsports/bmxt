@@ -27,6 +27,8 @@ export const SETTING_SET_KEY_TOKENS = [
   "edit-picker",
   "ime-candidate-help",
   "prompt-fire",
+  "sync",
+  "sync-auto-reconnect",
   "search-legend",
   "host-ui",
   "fg",
@@ -68,7 +70,13 @@ export function settingSetValueCandidates(key: string): readonly string[] | null
   if (k === "locale") {
     return SETTING_SET_LOCALE_VALUE_TOKENS
   }
-  if (k === "edit-picker" || k === "ime-candidate-help" || k === "prompt-fire") {
+  if (
+    k === "edit-picker" ||
+    k === "ime-candidate-help" ||
+    k === "prompt-fire" ||
+    k === "sync" ||
+    k === "sync-auto-reconnect"
+  ) {
     return SETTING_SET_BOOL_VALUE_TOKENS
   }
   if (k === "search-legend") {
@@ -163,6 +171,14 @@ export function settingSetPatchFromArgs(
   if (k === "prompt-fire") {
     const b = parseBoolToken(v)
     return b === null ? null : { promptFire: b }
+  }
+  if (k === "sync") {
+    const b = parseBoolToken(v)
+    return b === null ? null : { sync: b }
+  }
+  if (k === "sync-auto-reconnect") {
+    const b = parseBoolToken(v)
+    return b === null ? null : { syncAutoReconnect: b }
   }
   if (k === "sync-hold-ms") {
     const parsed = parseSyncTimingMsToken(v)

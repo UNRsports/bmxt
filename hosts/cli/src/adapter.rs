@@ -104,6 +104,19 @@ impl<'a> CliHostAdapter<'a> {
         RunOutcome::status(EXIT_MISUSE)
     }
 
+    /**
+     * EN: Refuse `sync -*` when `setting sync` is off (§11.3c). Grammar stays; no side effects.
+     * JA: `setting sync` が off のとき `sync -*` を拒否（§11.3c）。文法は残し副作用なし。
+     */
+    fn refuse_if_sync_off(&mut self) -> Result<Option<RunOutcome>> {
+        let settings = ui_settings_host::load_committed()?;
+        if settings.sync_enabled {
+            return Ok(None);
+        }
+        self.err(t_cli("cmd.sync.error.syncOff", &[]));
+        Ok(Some(RunOutcome::status(EXIT_MISUSE)))
+    }
+
     fn refuse_bare_device(&mut self) -> RunOutcome {
         self.err(t_cli("cmd.cli.device.needIdOrBrowse", &[]));
         RunOutcome::status(EXIT_MISUSE)
@@ -762,6 +775,9 @@ impl<'a> CliHostAdapter<'a> {
                 mode,
                 payload,
             } => {
+                if let Some(out) = self.refuse_if_sync_off()? {
+                    return Ok(out);
+                }
                 self.apply_sync_bookmark_send(&device_id, &mode, &payload)
                     .await
             }
@@ -794,6 +810,9 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(RunOutcome::status(EXIT_SUCCESS))
             }
             UiAction::SyncStatus => {
+                if let Some(out) = self.refuse_if_sync_off()? {
+                    return Ok(out);
+                }
                 self.out(format!("deviceId:    {}", self.cfg.device_id));
                 self.out(format!("displayName: {}", self.cfg.display_name));
                 self.out(format!(
@@ -819,6 +838,9 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(RunOutcome::status(EXIT_SUCCESS))
             }
             UiAction::SyncMembers => {
+                if let Some(out) = self.refuse_if_sync_off()? {
+                    return Ok(out);
+                }
                 let Some(client) = self.client else {
                     self.out("(not connected)");
                     return Ok(RunOutcome::status(EXIT_SUCCESS));
@@ -830,6 +852,9 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(RunOutcome::status(EXIT_SUCCESS))
             }
             UiAction::SyncPing { device_id } => {
+                if let Some(out) = self.refuse_if_sync_off()? {
+                    return Ok(out);
+                }
                 let client = self.require_client()?;
                 let remote = client.resolve_remote_id(&device_id).await.map_err(|err| {
                     anyhow!("{err:#} — run `sync -status` / `sync -members`")
@@ -839,9 +864,15 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(RunOutcome::status(EXIT_SUCCESS))
             }
             UiAction::SyncOpen { device_id, payload } => {
+                if let Some(out) = self.refuse_if_sync_off()? {
+                    return Ok(out);
+                }
                 self.apply_sync_open(&device_id, &payload).await
             }
             UiAction::SyncSetup => {
+                if let Some(out) = self.refuse_if_sync_off()? {
+                    return Ok(out);
+                }
                 if !self.mode.allows_interactive_ui() {
                     return Ok(self.refuse_interactive("cmd.cli.exec.handshakeForbidden"));
                 }
@@ -852,6 +883,9 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(RunOutcome::status(EXIT_SUCCESS))
             }
             UiAction::SyncPair { invite } => {
+                if let Some(out) = self.refuse_if_sync_off()? {
+                    return Ok(out);
+                }
                 if invite.trim().is_empty() {
                     if !self.mode.allows_interactive_ui() {
                         return Ok(self.refuse_interactive("cmd.cli.exec.handshakeForbidden"));
@@ -869,6 +903,9 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(RunOutcome::status(EXIT_SUCCESS))
             }
             UiAction::SyncConnect { device_id } => {
+                if let Some(out) = self.refuse_if_sync_off()? {
+                    return Ok(out);
+                }
                 if self.client.is_none() {
                     self.err("not connected yet — run `sync -offer` or `sync -accept` (no device id needed for first peer)");
                     return Ok(RunOutcome::status(EXIT_MISUSE));
@@ -884,6 +921,9 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(RunOutcome::status(EXIT_MISUSE))
             }
             UiAction::SyncOffer => {
+                if let Some(out) = self.refuse_if_sync_off()? {
+                    return Ok(out);
+                }
                 if !self.mode.allows_interactive_ui() {
                     return Ok(self.refuse_interactive("cmd.cli.exec.handshakeForbidden"));
                 }
@@ -899,6 +939,9 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(RunOutcome::connected(client))
             }
             UiAction::SyncAnswer { code } | UiAction::SyncAccept { code } => {
+                if let Some(out) = self.refuse_if_sync_off()? {
+                    return Ok(out);
+                }
                 if !self.mode.allows_interactive_ui() {
                     return Ok(self.refuse_interactive("cmd.cli.exec.handshakeForbidden"));
                 }

@@ -15,6 +15,14 @@ describe("buildSettingPickerRowCommandLine", () => {
       buildSettingPickerRowCommandLine("prompt-fire-on", "promptFire", 0),
       "setting -set prompt-fire on"
     )
+    assert.equal(
+      buildSettingPickerRowCommandLine("sync-enabled-off", "syncEnabled", 0),
+      "setting -set sync off"
+    )
+    assert.equal(
+      buildSettingPickerRowCommandLine("sync-auto-reconnect-on", "syncAutoReconnect", 0),
+      "setting -set sync-auto-reconnect on"
+    )
   })
 
   it("maps size rows only inside font-size views", () => {

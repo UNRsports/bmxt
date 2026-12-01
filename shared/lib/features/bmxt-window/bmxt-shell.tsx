@@ -66,8 +66,10 @@ import {
   stopSyncTunnelHold
 } from "../sync/peer/hold-sync-tunnel"
 import {
+  setLocalhostDoorReconnectGates,
   setLocalhostDoorRetryMs,
-  startLocalhostDoorReconnect
+  startLocalhostDoorReconnect,
+  stopLocalhostDoorReconnect
 } from "../sync/handshake/localhost/start-localhost-door-reconnect.ts"
 import { SyncLinkStatusBar } from "../sync/link/sync-link-status-bar"
 import { useSyncLinkStatus } from "../sync/link/use-sync-link-status"
@@ -293,16 +295,28 @@ export function BmxtShell({
     startSyncTunnelHold(async () => {
       await getSyncService().status()
     }, uiSettings.syncHoldIntervalMs)
+    setLocalhostDoorReconnectGates({
+      sync: uiSettings.sync !== false,
+      syncAutoReconnect: uiSettings.syncAutoReconnect !== false
+    })
     // EN: Family-authenticated auto-reconnect via CLI localhost listener (clipboard/file remain fallback).
+    //     Loop continues after success until the prompt window closes (§11.3b).
     startLocalhostDoorReconnect(uiSettings.cliDoorRetryMs)
     return () => {
       stopSyncTunnelHold()
+      stopLocalhostDoorReconnect()
     }
   }, [])
   useEffect(() => {
     setSyncTunnelHoldIntervalMs(uiSettings.syncHoldIntervalMs)
     setLocalhostDoorRetryMs(uiSettings.cliDoorRetryMs)
   }, [uiSettings.syncHoldIntervalMs, uiSettings.cliDoorRetryMs])
+  useEffect(() => {
+    setLocalhostDoorReconnectGates({
+      sync: uiSettings.sync !== false,
+      syncAutoReconnect: uiSettings.syncAutoReconnect !== false
+    })
+  }, [uiSettings.sync, uiSettings.syncAutoReconnect])
   // EN: After install/update, print browser API capability report once when the prompt opens.
   // JA: install/update 後、プロンプト初回オープンでブラウザ API 能力レポートを一度表示する。
   useEffect(() => {

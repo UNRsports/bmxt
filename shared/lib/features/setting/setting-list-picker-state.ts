@@ -14,6 +14,8 @@ export type SettingListPickerView =
   | "editPicker"
   | "imeCandidateHelp"
   | "promptFire"
+  | "syncEnabled"
+  | "syncAutoReconnect"
   | "searchLegend"
   | "hostUi"
   | "fontSize"
@@ -65,6 +67,8 @@ export type SettingDraftPatch = {
   editPicker?: boolean
   imeCandidateHelp?: boolean
   promptFire?: boolean
+  sync?: boolean
+  syncAutoReconnect?: boolean
   searchLegendMode?: SearchLegendMode
   hostUiMode?: HostUiMode
   syncHoldIntervalMs?: number
@@ -81,6 +85,8 @@ export function createSettingListPickerState(committed: UiSettings): SettingList
       hostUiMode: committed.hostUiMode ?? DEFAULT_HOST_UI_MODE,
       imeCandidateHelp: committed.imeCandidateHelp !== false,
       promptFire: committed.promptFire === true,
+      sync: committed.sync !== false,
+      syncAutoReconnect: committed.syncAutoReconnect !== false,
       searchLegendMode: normalizeSearchLegendMode(
         committed.searchLegendMode ?? DEFAULT_SEARCH_LEGEND_MODE
       ),
@@ -122,6 +128,12 @@ export function applySettingDraftPatchToSettings(
   }
   if (patch.promptFire !== undefined) {
     next = { ...next, promptFire: patch.promptFire }
+  }
+  if (patch.sync !== undefined) {
+    next = { ...next, sync: patch.sync }
+  }
+  if (patch.syncAutoReconnect !== undefined) {
+    next = { ...next, syncAutoReconnect: patch.syncAutoReconnect }
   }
   if (patch.searchLegendMode !== undefined) {
     next = {
@@ -188,6 +200,8 @@ export function settingPickerRevertDraft(
       hostUiMode: committed.hostUiMode ?? DEFAULT_HOST_UI_MODE,
       imeCandidateHelp: committed.imeCandidateHelp !== false,
       promptFire: committed.promptFire === true,
+      sync: committed.sync !== false,
+      syncAutoReconnect: committed.syncAutoReconnect !== false,
       searchLegendMode: normalizeSearchLegendMode(
         committed.searchLegendMode ?? DEFAULT_SEARCH_LEGEND_MODE
       ),

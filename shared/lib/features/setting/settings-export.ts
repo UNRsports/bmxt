@@ -70,6 +70,10 @@ export type SettingsExportJson = {
   imeCandidateHelp?: boolean
   /** EN: Optional; missing → false (prompt typing fire off). */
   promptFire?: boolean
+  /** EN: Optional; missing → true (Family sync master on). */
+  sync?: boolean
+  /** EN: Optional; missing → true (background door reconnect on). */
+  syncAutoReconnect?: boolean
   /** EN: Optional; missing → text (bracket text only). */
   searchLegendMode?: SearchLegendMode
   /** EN: Optional; missing → default sync hold interval. */
@@ -150,6 +154,8 @@ export function buildSettingsExportJson(settings: UiSettings): SettingsExportJso
     hostUiMode,
     imeCandidateHelp,
     promptFire,
+    sync,
+    syncAutoReconnect,
     searchLegendMode,
     syncHoldIntervalMs,
     cliDoorRetryMs
@@ -161,6 +167,8 @@ export function buildSettingsExportJson(settings: UiSettings): SettingsExportJso
     hostUiMode,
     imeCandidateHelp,
     promptFire,
+    sync,
+    syncAutoReconnect,
     searchLegendMode,
     syncHoldIntervalMs,
     cliDoorRetryMs,
@@ -345,6 +353,8 @@ export function parseSettingsExportJson(
     ),
     imeCandidateHelp: o.imeCandidateHelp !== false,
     promptFire: o.promptFire === true,
+    sync: o.sync !== false,
+    syncAutoReconnect: o.syncAutoReconnect !== false,
     searchLegendMode: normalizeSearchLegendMode(o.searchLegendMode),
     syncHoldIntervalMs: normalizeSyncTimingMs(
       o.syncHoldIntervalMs,

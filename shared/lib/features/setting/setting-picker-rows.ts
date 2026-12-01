@@ -38,6 +38,12 @@ export type SettingPickerRowId =
   | "prompt-fire"
   | "prompt-fire-on"
   | "prompt-fire-off"
+  | "sync-enabled"
+  | "sync-enabled-on"
+  | "sync-enabled-off"
+  | "sync-auto-reconnect"
+  | "sync-auto-reconnect-on"
+  | "sync-auto-reconnect-off"
   | "search-legend"
   | "search-legend-text"
   | "search-legend-emoji"
@@ -166,6 +172,8 @@ export function settingPickerInitialHi(
   hostUiMode: HostUiMode = "auto",
   imeCandidateHelp = true,
   promptFire = false,
+  syncEnabled = true,
+  syncAutoReconnect = true,
   searchLegendMode: SearchLegendMode = DEFAULT_SEARCH_LEGEND_MODE,
   _syncSummary?: SyncPickerSummary
 ): number {
@@ -180,6 +188,12 @@ export function settingPickerInitialHi(
   }
   if (view === "promptFire") {
     return promptFire ? 0 : 1
+  }
+  if (view === "syncEnabled") {
+    return syncEnabled ? 0 : 1
+  }
+  if (view === "syncAutoReconnect") {
+    return syncAutoReconnect ? 0 : 1
   }
   if (view === "searchLegend") {
     if (searchLegendMode === "emoji") {
@@ -375,6 +389,8 @@ export function buildSettingPickerRows(
   hostUiMode: HostUiMode = "auto",
   imeCandidateHelp = true,
   promptFire = false,
+  syncEnabled = true,
+  syncAutoReconnect = true,
   searchLegendMode: SearchLegendMode = DEFAULT_SEARCH_LEGEND_MODE,
   syncSummary?: SyncPickerSummary
 ): SettingPickerRow[] {
@@ -418,6 +434,32 @@ export function buildSettingPickerRows(
       {
         id: "prompt-fire-off",
         line: tSetting("setting.picker.promptFireOff", locale)
+      }
+    ]
+  }
+
+  if (view === "syncEnabled") {
+    return [
+      {
+        id: "sync-enabled-on",
+        line: tSetting("setting.picker.syncEnabledOn", locale)
+      },
+      {
+        id: "sync-enabled-off",
+        line: tSetting("setting.picker.syncEnabledOff", locale)
+      }
+    ]
+  }
+
+  if (view === "syncAutoReconnect") {
+    return [
+      {
+        id: "sync-auto-reconnect-on",
+        line: tSetting("setting.picker.syncAutoReconnectOn", locale)
+      },
+      {
+        id: "sync-auto-reconnect-off",
+        line: tSetting("setting.picker.syncAutoReconnectOff", locale)
       }
     ]
   }
@@ -565,6 +607,22 @@ export function buildSettingPickerRows(
         value: promptFire
           ? tSetting("setting.picker.promptFireStateOn", locale)
           : tSetting("setting.picker.promptFireStateOff", locale)
+      })
+    },
+    {
+      id: "sync-enabled",
+      line: tSetting("setting.picker.main.syncEnabled", locale, {
+        value: syncEnabled
+          ? tSetting("setting.picker.syncEnabledStateOn", locale)
+          : tSetting("setting.picker.syncEnabledStateOff", locale)
+      })
+    },
+    {
+      id: "sync-auto-reconnect",
+      line: tSetting("setting.picker.main.syncAutoReconnect", locale, {
+        value: syncAutoReconnect
+          ? tSetting("setting.picker.syncAutoReconnectStateOn", locale)
+          : tSetting("setting.picker.syncAutoReconnectStateOff", locale)
       })
     },
     {
@@ -743,6 +801,8 @@ export function settingPickerHeadline(
     editPicker: "setting.picker.headline.editPicker",
     imeCandidateHelp: "setting.picker.headline.imeCandidateHelp",
     promptFire: "setting.picker.headline.promptFire",
+    syncEnabled: "setting.picker.headline.syncEnabled",
+    syncAutoReconnect: "setting.picker.headline.syncAutoReconnect",
     searchLegend: "setting.picker.headline.searchLegend",
     hostUi: "setting.picker.headline.hostUi",
     storageMode: "setting.picker.headline.storageMode",

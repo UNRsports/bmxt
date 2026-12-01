@@ -33,6 +33,11 @@ import {
 } from "../../../../shared/lib/features/setting/settings-storage-mode.ts"
 import type { UiAppearance } from "../../../../shared/lib/features/setting/appearance.ts"
 import { parseSettingsExportJson } from "../../../../shared/lib/features/setting/settings-export.ts"
+import {
+  DEFAULT_CLI_DOOR_RETRY_MS,
+  DEFAULT_SYNC_HOLD_INTERVAL_MS
+} from "../../../../shared/lib/features/setting/sync-timing.ts"
+import type { UiSettings } from "../../../../shared/lib/features/setting/settings.ts"
 
 function testAppearance(patch: Partial<UiAppearance> | null = null): UiAppearance {
   return {
@@ -51,6 +56,21 @@ function testAppearance(patch: Partial<UiAppearance> | null = null): UiAppearanc
       fontFamily: patch?.picker?.fontFamily ?? null,
       bgImageDataUrl: patch?.picker?.bgImageDataUrl ?? null
     }
+  }
+}
+
+function testSettings(patch: Partial<UiSettings> = {}): UiSettings {
+  return {
+    locale: patch.locale ?? "ja",
+    hostUiMode: patch.hostUiMode ?? "auto",
+    imeCandidateHelp: patch.imeCandidateHelp ?? true,
+    promptFire: patch.promptFire ?? false,
+    sync: patch.sync ?? true,
+    syncAutoReconnect: patch.syncAutoReconnect ?? true,
+    searchLegendMode: patch.searchLegendMode ?? "text",
+    syncHoldIntervalMs: patch.syncHoldIntervalMs ?? DEFAULT_SYNC_HOLD_INTERVAL_MS,
+    cliDoorRetryMs: patch.cliDoorRetryMs ?? DEFAULT_CLI_DOOR_RETRY_MS,
+    appearance: patch.appearance ?? testAppearance(null)
   }
 }
 
@@ -166,35 +186,28 @@ describe("parseFontSizePx", () => {
 
 describe("setting list picker draft", () => {
   it("creates draft from committed settings", () => {
-    const state = createSettingListPickerState({
-      locale: "en",
-      hostUiMode: "auto",
-      imeCandidateHelp: true,
-      promptFire: false,
-      searchLegendMode: "text",
-      appearance: testAppearance({
-        fg: "#ffffff",
-        fontSize: "14px"
+    const state = createSettingListPickerState(
+      testSettings({
+        locale: "en",
+        appearance: testAppearance({
+          fg: "#ffffff",
+          fontSize: "14px"
+        })
       })
-    })
+    )
     assert.equal(state.draft.locale, "en")
     assert.equal(state.draft.hostUiMode, "auto")
     assert.equal(state.draft.imeCandidateHelp, true)
     assert.equal(state.draft.promptFire, false)
+    assert.equal(state.draft.sync, true)
+    assert.equal(state.draft.syncAutoReconnect, true)
     assert.equal(state.draft.searchLegendMode, "text")
     assert.equal(state.draft.appearance.fg, "#ffffff")
     assert.equal(state.draft.appearance.fontSize, "14px")
   })
 
   it("updates draft without touching view", () => {
-    const base = createSettingListPickerState({
-      locale: "ja",
-      hostUiMode: "auto",
-      imeCandidateHelp: true,
-      promptFire: false,
-      searchLegendMode: "text",
-      appearance: testAppearance(null)
-    })
+    const base = createSettingListPickerState(testSettings())
     const next = settingPickerUpdateDraft(
       { ...base, view: "language" },
       { locale: "en", appearance: { fg: "#112233" } }
@@ -205,14 +218,9 @@ describe("setting list picker draft", () => {
   })
 
   it("applies draft and returns to main atomically", () => {
-    const base = createSettingListPickerState({
-      locale: "en",
-      hostUiMode: "desktop",
-      imeCandidateHelp: true,
-      promptFire: false,
-      searchLegendMode: "text",
-      appearance: testAppearance(null)
-    })
+    const base = createSettingListPickerState(
+      testSettings({ locale: "en", hostUiMode: "desktop" })
+    )
     const next = settingPickerApplyDraftToMain(
       { ...base, view: "language", editing: true, editDraft: "#ff0000" },
       {
@@ -220,6 +228,8 @@ describe("setting list picker draft", () => {
         hostUiMode: "mobile",
         imeCandidateHelp: false,
         promptFire: true,
+        sync: false,
+        syncAutoReconnect: false,
         searchLegendMode: "text_emoji",
         appearance: { fg: "#aabbcc" }
       }
@@ -231,6 +241,8 @@ describe("setting list picker draft", () => {
     assert.equal(next.draft.hostUiMode, "mobile")
     assert.equal(next.draft.imeCandidateHelp, false)
     assert.equal(next.draft.promptFire, true)
+    assert.equal(next.draft.sync, false)
+    assert.equal(next.draft.syncAutoReconnect, false)
     assert.equal(next.draft.searchLegendMode, "text_emoji")
     assert.equal(next.draft.appearance.fg, "#aabbcc")
   })
@@ -258,11 +270,25 @@ describe("setting list picker draft", () => {
     assert.deepEqual(settingSetPatchFromArgs("prompt-fire", "off"), { promptFire: false })
     assert.equal(settingSetPatchFromArgs("prompt-fire", "maybe"), null)
   })
+  it("maps sync gates to views and setting -set on/off", () => {
+    assert.equal(settingMainRowTargetView("sync-enabled"), "syncEnabled")
+    assert.equal(settingMainRowTargetView("sync-auto-reconnect"), "syncAutoReconnect")
+    assert.deepEqual(settingSetPatchFromArgs("sync", "on"), { sync: true })
+    assert.deepEqual(settingSetPatchFromArgs("sync", "off"), { sync: false })
+    assert.deepEqual(settingSetPatchFromArgs("sync-auto-reconnect", "off"), {
+      syncAutoReconnect: false
+    })
+    assert.equal(settingSetPatchFromArgs("sync", "maybe"), null)
+  })
   it("lists closed setting -set key tokens and discrete value candidates", () => {
     assert.ok(SETTING_SET_KEY_TOKENS.includes("locale"))
     assert.ok(SETTING_SET_KEY_TOKENS.includes("prompt-fire"))
+    assert.ok(SETTING_SET_KEY_TOKENS.includes("sync"))
+    assert.ok(SETTING_SET_KEY_TOKENS.includes("sync-auto-reconnect"))
     assert.deepEqual(settingSetValueCandidates("locale"), ["ja", "en"])
     assert.deepEqual(settingSetValueCandidates("prompt-fire"), ["on", "off"])
+    assert.deepEqual(settingSetValueCandidates("sync"), ["on", "off"])
+    assert.deepEqual(settingSetValueCandidates("sync-auto-reconnect"), ["on", "off"])
     assert.deepEqual(settingSetValueCandidates("search-legend"), [
       "text",
       "emoji",
@@ -293,14 +319,9 @@ describe("setting list picker draft", () => {
     assert.equal(settingSetPatchFromArgs("size", "99"), null)
   })
   it("applySettingDraftPatchToSettings merges appearance without mutating input", () => {
-    const committed = {
-      locale: "ja" as const,
-      hostUiMode: "auto" as const,
-      imeCandidateHelp: true,
-      promptFire: false,
-      searchLegendMode: "text" as const,
+    const committed = testSettings({
       appearance: testAppearance({ fg: "#111111" })
-    }
+    })
     const next = applySettingDraftPatchToSettings(committed, {
       appearance: { fg: "#abcdef", searchHitHighlightBg: "#ffc9dd" }
     })

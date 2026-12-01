@@ -195,6 +195,8 @@ export function formatUiSettingsSummaryLines(locale: UiLocale, settings: UiSetti
     hostUiMode,
     imeCandidateHelp,
     promptFire,
+    sync,
+    syncAutoReconnect,
     searchLegendMode,
     syncHoldIntervalMs,
     cliDoorRetryMs
@@ -213,6 +215,12 @@ export function formatUiSettingsSummaryLines(locale: UiLocale, settings: UiSetti
   const promptFireLabel = promptFire
     ? tSetting("setting.picker.promptFireStateOn", locale)
     : tSetting("setting.picker.promptFireStateOff", locale)
+  const syncLabel = sync
+    ? tSetting("setting.picker.syncEnabledStateOn", locale)
+    : tSetting("setting.picker.syncEnabledStateOff", locale)
+  const syncAutoReconnectLabel = syncAutoReconnect
+    ? tSetting("setting.picker.syncAutoReconnectStateOn", locale)
+    : tSetting("setting.picker.syncAutoReconnectStateOff", locale)
   const searchLegendLabel =
     searchLegendMode === "emoji"
       ? tSetting("setting.picker.searchLegendStateEmoji", locale)
@@ -224,6 +232,10 @@ export function formatUiSettingsSummaryLines(locale: UiLocale, settings: UiSetti
     tSetting("setting.summary.hostUi", locale, { value: hostUiLabel }),
     tSetting("setting.summary.imeCandidateHelp", locale, { value: imeHelpLabel }),
     tSetting("setting.summary.promptFire", locale, { value: promptFireLabel }),
+    tSetting("setting.summary.sync", locale, { value: syncLabel }),
+    tSetting("setting.summary.syncAutoReconnect", locale, {
+      value: syncAutoReconnectLabel
+    }),
     tSetting("setting.summary.searchLegend", locale, { value: searchLegendLabel }),
     tSetting("setting.summary.syncHoldIntervalMs", locale, {
       value: String(syncHoldIntervalMs)

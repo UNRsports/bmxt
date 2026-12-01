@@ -69,6 +69,8 @@ export function SettingPickerWrapper({
         draft.hostUiMode,
         draft.imeCandidateHelp,
         draft.promptFire,
+        draft.sync !== false,
+        draft.syncAutoReconnect !== false,
         draft.searchLegendMode,
         syncSummary
       ),
@@ -81,6 +83,8 @@ export function SettingPickerWrapper({
       draft.hostUiMode,
       draft.imeCandidateHelp,
       draft.promptFire,
+      draft.sync,
+      draft.syncAutoReconnect,
       draft.searchLegendMode,
       syncSummary
     ]

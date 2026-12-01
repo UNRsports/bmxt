@@ -39,6 +39,12 @@ export const DEFAULT_IME_CANDIDATE_HELP = true
 /** EN: Default off — opt-in prompt typing fire particles. */
 export const DEFAULT_PROMPT_FIRE = false
 
+/** EN: Default on — Family sync commands and door reconnect are allowed. */
+export const DEFAULT_SYNC = true
+
+/** EN: Default on — background localhost door reconnect while the prompt lives. */
+export const DEFAULT_SYNC_AUTO_RECONNECT = true
+
 export type UiSettings = {
   locale: UiLocale
   appearance: UiAppearance
@@ -57,6 +63,16 @@ export type UiSettings = {
    * JA: true のとき入力は炎ラップ、削除はキラキラ砕け散り。
    */
   promptFire: boolean
+  /**
+   * EN: Master switch for Family `sync -*` work and background door reconnect.
+   * JA: Family `sync -*` と背景 door 再接続のマスタスイッチ。
+   */
+  sync: boolean
+  /**
+   * EN: When true (and `sync` on), keep retrying localhost door while the prompt lives.
+   * JA: true（かつ `sync` on）のとき、プロンプト生存中は localhost door を継続リトライ。
+   */
+  syncAutoReconnect: boolean
   /**
    * EN: Search picker / `search -list` scope legend style (text / emoji / both).
    * JA: 検索ピッカーおよび `search -list` のスコープ凡例表示（テキスト／絵文字／併用）。
@@ -86,6 +102,20 @@ function pickPromptFireFromPartial(raw: Record<string, unknown>): boolean {
     return DEFAULT_PROMPT_FIRE
   }
   return raw.promptFire === true
+}
+
+function pickSyncFromPartial(raw: Record<string, unknown>): boolean {
+  if (!("sync" in raw)) {
+    return DEFAULT_SYNC
+  }
+  return raw.sync !== false
+}
+
+function pickSyncAutoReconnectFromPartial(raw: Record<string, unknown>): boolean {
+  if (!("syncAutoReconnect" in raw)) {
+    return DEFAULT_SYNC_AUTO_RECONNECT
+  }
+  return raw.syncAutoReconnect !== false
 }
 
 function pickSearchLegendModeFromPartial(raw: Record<string, unknown>): SearchLegendMode {
@@ -129,6 +159,8 @@ export function normalizeUiSettings(raw: Partial<UiSettings> | null | undefined)
       hostUiMode: DEFAULT_HOST_UI_MODE,
       imeCandidateHelp: DEFAULT_IME_CANDIDATE_HELP,
       promptFire: DEFAULT_PROMPT_FIRE,
+      sync: DEFAULT_SYNC,
+      syncAutoReconnect: DEFAULT_SYNC_AUTO_RECONNECT,
       searchLegendMode: DEFAULT_SEARCH_LEGEND_MODE,
       syncHoldIntervalMs: DEFAULT_SYNC_HOLD_INTERVAL_MS,
       cliDoorRetryMs: DEFAULT_CLI_DOOR_RETRY_MS
@@ -141,6 +173,8 @@ export function normalizeUiSettings(raw: Partial<UiSettings> | null | undefined)
     hostUiMode: pickHostUiModeFromPartial(record),
     imeCandidateHelp: pickImeCandidateHelpFromPartial(record),
     promptFire: pickPromptFireFromPartial(record),
+    sync: pickSyncFromPartial(record),
+    syncAutoReconnect: pickSyncAutoReconnectFromPartial(record),
     searchLegendMode: pickSearchLegendModeFromPartial(record),
     syncHoldIntervalMs: pickSyncHoldIntervalMsFromPartial(record),
     cliDoorRetryMs: pickCliDoorRetryMsFromPartial(record)
@@ -167,6 +201,8 @@ export async function resetUiSettingsToDefaultsAndInternal(): Promise<UiSettings
     hostUiMode: DEFAULT_HOST_UI_MODE,
     imeCandidateHelp: DEFAULT_IME_CANDIDATE_HELP,
     promptFire: DEFAULT_PROMPT_FIRE,
+    sync: DEFAULT_SYNC,
+    syncAutoReconnect: DEFAULT_SYNC_AUTO_RECONNECT,
     searchLegendMode: DEFAULT_SEARCH_LEGEND_MODE
   })
   await saveUiSettingsToChromeStorage(defaults)
@@ -186,6 +222,8 @@ export async function applyDefaultUiSettingsToInternalCache(): Promise<UiSetting
     hostUiMode: DEFAULT_HOST_UI_MODE,
     imeCandidateHelp: DEFAULT_IME_CANDIDATE_HELP,
     promptFire: DEFAULT_PROMPT_FIRE,
+    sync: DEFAULT_SYNC,
+    syncAutoReconnect: DEFAULT_SYNC_AUTO_RECONNECT,
     searchLegendMode: DEFAULT_SEARCH_LEGEND_MODE
   })
   await saveUiSettingsToChromeStorage(defaults)
