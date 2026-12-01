@@ -1311,21 +1311,21 @@ Interactive:
 **実装チェック（段階）**
 
 - [ ] **22.0 契約:** CONTRACT / README に multi-peer `close` 正本 · picker 補助 · legacy を追記
-- [ ] **22.1 文法:** `close.rs` ブロックパーサ · legacy 互換 · codegen · i18n · Rust unit（単一/複数 peer · tab+group 混在 · misuse）
-- [ ] **22.2 Effect / wire:** HostEffect `device_id` · `SyncTabsOp::CloseGroup` · 拡張 tabs_ops 受信（query→remove）
-- [ ] **22.3 CLI adapter:** device 付き CloseTabs/Group/Windows → `tabs_ops_on` · 要約 stdout · 失敗は非0
-- [ ] **22.4 拡張ホスト:** 同一文法・effect（`device_id` 空＝ローカル）
-- [ ] **22.5 picker 補助:** peer 複数 → tab/group 複数マーク → canonical 行 `run_line`（直接 RPC なし）
-- [ ] **22.6 検証:** `bmxt exec` で Firefox+Chrome 跨ぎ close · group close · `cargo test` / verify ゲート
+- [x] **22.1 文法:** `close.rs` ブロックパーサ · legacy 互換 · codegen · i18n · Rust unit（単一/複数 peer · tab+group 混在 · misuse）
+- [x] **22.2 Effect / wire:** HostEffect `device_id` · `SyncTabsOp::CloseGroup` · 拡張 tabs_ops 受信（query→remove）· CLI は未対応 peer 向け一覧展開フォールバック
+- [x] **22.3 CLI adapter:** device 付き CloseTabs/Group/Windows → `tabs_ops_on` · 要約 stdout · 失敗は非0
+- [x] **22.4 拡張ホスト:** 同一文法・effect（`device_id` 空＝ローカル · 非空は `runRemoteTabsOp`）
+- [x] **22.5 picker 補助:** peer 複数 → tab/group 複数マーク → canonical 行組み立て（`close_wizard` · assemble unit）。Interactive 手元は下記スモーク参照
+- [ ] **22.6 検証:** `bmxt exec` / MCP 跨ぎ close · group close · `cargo test -p bmxt-core close::` 済み。**フル `pnpm run verify` は未実行**
 
 **手元スモーク**
 
-- [ ] `bmxt exec -- 'close --device <chrome> --tab <id>'` が Chrome のみ閉じ、Firefox に誤送しない
-- [ ] 同一行で `--device A … --device B …` が両 peer を閉じる
-- [ ] `--group <id> --device <peer>` が当該グループのメンバタブを閉じる
-- [ ] legacy `close <tabId>` が従来どおり（CLI first_remote / 拡張ローカル）
-- [ ] Interactive `close | browse` が組み立てる行が exec と同じ canonical 形
-- [ ] MCP `bmxt_run` で上記 exec 行が通る
+- [x] `bmxt exec -- 'close --device <chrome> --tab <id>'` が Chrome のみ閉じ、Firefox に誤送しない
+- [x] 同一行で `--device A … --device B …` が両 peer を閉じる
+- [x] `--group <id> --device <peer>` が当該グループのメンバタブを閉じる
+- [x] legacy `close <tabId>` が従来どおり（CLI first_remote / 拡張ローカル）
+- [ ] Interactive `close | browse` / `close --device` ウィザードが組み立てる行が exec と同じ canonical 形
+- [x] MCP `bmxt_run` で上記 exec 行が通る
 
 **スコープ外（本節）**
 
