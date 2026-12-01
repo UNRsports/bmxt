@@ -33,9 +33,16 @@ Process separation: **one connection host** keeps Family WebRTC + the door; **fr
 
 1. At most **one** door owner. Daemon pid alive ⇒ REPL must not bind and must not create a competing hub.
 2. Extension auto-reconnect targets whoever owns the door (daemon or legacy REPL) — wire unchanged.
-3. REPL `quit` / `exit` while attached tears down **only** the controller process; daemon peers stay up.
-4. Top-level clap is **host modes** (`exec` / `mcp` / `daemon` / `system` / …). BMXt grammar (`tab` / `sync` / …) runs inside REPL, or via `bmxt exec -- '<line>'` / MCP — not as bare `bmxt tab …`.
-5. Separated future tunnels stay on the **host** (daemon); fronts keep borrowing via IPC (`/v1/exec` / `/v1/hub/rpc`), not by becoming extra WebRTC peers of the door.
+3. **Extension door retry (Family joined):** While a BMXt **prompt window** is open, Family membership is present, **`setting sync` is on**, and **`setting sync-auto-reconnect` is on**, the extension **keeps retrying** localhost door hello/handshake for the lifetime of that window — including **after a prior successful link** and after daemon `-close` / restart / door downtime. Interval = `cli-door-retry-ms`. Already-`connected` → no-op; no Family / impostor hello → skip that tick (still keep looping when auto-reconnect is on). Closing the prompt window ends the loop. (SW-only peer host without a prompt is out of scope.)
+4. **`setting` sync gates (extension + CLI):**
+   - Keys: `setting -set sync on|off` · `setting -set sync-auto-reconnect on|off` (defaults **on** / **on**; missing fields normalize to on).
+   - **Grammar stays:** all `sync -*` first/second tokens remain completable and runnable as commands (not removed when sync is off).
+   - **`sync off` wins:** any `sync -*` that would perform Family/door/mesh work (e.g. `-setup` / `-pair` / `-offer` / `-answer` / `-accept` / `-connect` / `-ping` / `-members` / `-status` mutating paths as applicable) **must not proceed**. Emit a clear EN+JA guidance msg (stderr / terminal log) that sync is currently **OFF** and the user must `setting -set sync on` to use it — then exit **misuse (2)** or equivalent non-success without side effects.
+   - **`sync-auto-reconnect off`:** disables background door retry only; manual `sync -*` still subject to the `sync` master switch above.
+   - Stores remain **per host** (extension `bmxt_ui_settings_v1` vs CLI `bmxt-cli-ui-settings`); values are not auto-mirrored across hosts.
+5. REPL `quit` / `exit` while attached tears down **only** the controller process; daemon peers stay up.
+6. Top-level clap is **host modes** (`exec` / `mcp` / `daemon` / `system` / …). BMXt grammar (`tab` / `sync` / …) runs inside REPL, or via `bmxt exec -- '<line>'` / MCP — not as bare `bmxt tab …`.
+7. Separated future tunnels stay on the **host** (daemon); fronts keep borrowing via IPC (`/v1/exec` / `/v1/hub/rpc`), not by becoming extra WebRTC peers of the door.
 
 ## Family crypto (`family-crypto.ts`)
 

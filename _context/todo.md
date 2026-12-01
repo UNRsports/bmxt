@@ -565,16 +565,19 @@ BMXt 拡張プロンプト窓 (PeerHost · TS RTC · chrome.* 実行)
 | Native messaging | **引き続き不使用** |
 | フォールバック | `sync -setup` / `-connect` / `-offer` / `-answer` / `-accept` · clipboard · ファイルチケットは現状どおり |
 | 役割 | CLI = introducer（常設エントリ）。本線コマンドは WebRTC DataChannel。タブ操作のハブ中継はしない |
+| **切断後リトライ** | Family 参加済みかつ **プロンプト窓が生存中**かつ **`sync` on** かつ **`sync-auto-reconnect` on** のとき、door 不通・daemon `-close` / 再スタート後も **`cli-door-retry-ms` で継続リトライ**（成功後も止めない。既接続 no-op。窓閉鎖で終了） |
+| **`setting sync`** | `setting -set sync on\|off`（既定 **on**）。**off でも `sync -*` 文法は残す**が、実処理は拒否し案内 msgs（「現在 sync は OFF。試用するなら `setting -set sync on`」系・EN+JA）。手動コマンド削除はしない |
+| **`setting sync-auto-reconnect`** | `setting -set sync-auto-reconnect on\|off`（既定 **on**）。off は **背景 door リトライのみ停止**。手動 `sync -*` は `sync` マスタに従う |
 
 **コールドスタート（到達点）**
 
-1. CLI 起動（Family 参加済み）→ localhost 待ち受け開始  
+1. CLI / daemon 起動（Family 参加済み）→ localhost 待ち受け開始  
 2. 各ブラウザで BMXt プロンプト窓を開く  
 3. 拡張が hello を Family 認証 → offer を POST → answer を apply → DC 開通  
 4. mesh でブラウザ同士を自動直結  
+5. 以後、プロンプトを開いたまま daemon を落としても、door が戻れば **自動再握手**（手動で窓を開き直す必要なし）
 
 初回の Family／CLI 参加（シード・招待）は従来どおり手動。WebRTC はプロセスまたぎ保持不可のため「自動再握手」になる。
-
 **API（契約概要）**
 
 | メソッド | パス | 内容 |
@@ -588,9 +591,13 @@ BMXt 拡張プロンプト窓 (PeerHost · TS RTC · chrome.* 実行)
 - [x] **11.0** `_context/cli-peer/CONTRACT.md` · todo 本節 · 固定ポート定数の両側共有
 - [x] **11.1** CLI: loopback HTTP listener（hello + offer→answer）· `BusClient` 複数 peer attach · REPL 常時待ち受け
 - [x] **11.2** 拡張: host_permissions + `connect-src` ピンポイント · `handshake/localhost/` クライアント（Family 認証）
-- [x] **11.3** プロンプト起動時オートリトライ再接続 · 接続済みなら no-op · 失敗時は黙ってフォールバック可能
+- [x] **11.3** プロンプト起動時オートリトライ再接続 · 接続済みなら no-op · 失敗時は黙ってフォールバック可能（**初回成功で停止する旧挙動**）
+- [ ] **11.3b 切断後リトライ継続（契約済 · 実装待ち）:** Family 参加 + プロンプト生存中 + `sync`/`sync-auto-reconnect` on なら成功後もループ継続。daemon `-close` / 再スタート後に door が戻れば再握手。`CONTRACT.md` invariant 3 · 間隔 `cli-door-retry-ms`
+- [ ] **11.3c sync 設定ゲート（契約済 · 実装待ち）:** `setting -set sync on|off` · `sync-auto-reconnect on|off`（拡張+CLI・既定 on/on）。`sync off` 時も `sync -*` は残すが実処理は拒否＋案内 msgs（EN+JA）。`CONTRACT.md` invariant 4
 - [x] **11.4** i18n（EN+JA）· README / hosts/cli README · `check:no-fetch` allowlist
 - [ ] **手元:** CLI 起動 → Chrome/Firefox で BMXt 窓のみ → ping / mesh。コピペ経路も退行なし
+- [ ] **手元（11.3b）:** プロンプトを開いたまま `daemon -close` → `-start` → 手動で窓を開き直さずに peer が戻る
+- [ ] **手元（11.3c）:** `setting -set sync off` 後に `sync -setup` 等が案内のみで副作用なし · `sync on` で復帰
 
 **スコープ外**
 
@@ -1200,7 +1207,11 @@ tab -list | browse
 
 ### 21. BMXtCLI — 接続ホスト daemon 分離（loopback / WebRTC）
 
-**前提:** §10–§11（CLI peer · door）· §13–§14（POSIX / `bmxt exec` · `bmxt mcp`）。拡張はサーバを持てないため、いまは **REPL 同居プロセス**が door + WebRTC を持つ。そのため REPL の `exit` / `quit` でトンネルも消え、プロンプトを開き直さない限り自動復帰しない（localhost リトライは窓寿命中・初回成功で停止）。
+**前提:** §10–§11（CLI peer · door）· §13–§14（POSIX / `bmxt exec` · `bmxt mcp`）。拡張はサーバを持てないため door + WebRTC hub は **daemon（推奨）または legacy REPL 同居**が所有する。REPL `exit` / `quit` は controller のみ終了し、daemon 所有時は peer を落とさない。
+
+**拡張 door リトライ（決定済み · §11.3b）:** Family 参加済みかつ `sync` / `sync-auto-reconnect` が on なら、**プロンプト窓が開いている限り** daemon の状態に依存せず localhost door へ再接続を続ける。旧実装の「初回成功でリトライ停止」は廃止対象。実装は §11.3b（CONTRACT invariant 3）。
+
+**sync 設定ゲート（決定済み · §11.3c）:** `setting -set sync on|off` がマスタ。off でも **`sync -*` コマンド面は残す**が、実処理は行わず「現在 sync は OFF。試用するなら setting で ON」系の案内（EN+JA）。`sync-auto-reconnect` は背景リトライ専用。CONTRACT invariant 4。
 
 **目標:** **接続ホスト（daemon）** と **対話／クライアントフロント** をプロセス分離する。daemon が door `:17653` + Family WebRTC を保持し、REPL の `exit` や `bmxt exec` / `bmxt mcp` の出し入れではピア接続を落とさない。エージェント／MCP は daemon を管理せずクライアント専用。管理は **契約を知る CLI サブコマンド**（または OS プロセス管理）に閉じる。
 
@@ -1208,13 +1219,14 @@ tab -list | browse
 
 | 項目 | 内容 |
 |------|------|
-| 実装境界 | **`hosts/cli` のみ**（`bmxt-core` 文法・拡張 TS は必須変更にしない） |
+| 実装境界 | **`hosts/cli` のみ**（`bmxt-core` 文法・拡張 TS は必須変更にしない）※ **door リトライ継続のみ拡張 TS（§11.3b）** |
 | 管理コマンド | clap ホスト専用（`bmxt daemon -start` · `-close` · `-list`）。拡張プロンプト共有文法には載せない |
 | daemon の責務 | loopback door（既存 `/v1/hello` · `/v1/handshake/offer` · `/v1/exec`）+ WebRTC / Bus hub · Family 設定は `~/.config/bmxt/` |
 | クライアント | `bmxt exec` · `bmxt mcp` ·（段階的に）REPL attach — いずれも daemon の door / IPC へ。**`:17653` は daemon だけが bind** |
 | 二重起動 | 既に daemon が door を所有しているとき、二本目は bind 失敗にせず status を示して終了（または REPL のみ attach） |
 | 再ビルド | ディスク上の新バイナリ ≠ 動いている daemon。接続維持は **旧 daemon プロセスが生きている**ことに依存。daemon 自体の差し替えは切断を伴う |
-| スコープ外（当面） | 拡張の「切断後も door リトライ継続」（§11 ループ改善）· Streamable HTTP MCP on door（§14.6）· systemd 必須化 · コアへの `daemon` first コマンド |
+| 拡張再接続 | Family + プロンプト生存中は切断後も door リトライ継続（§11.3b / CONTRACT） |
+| スコープ外（当面） | Streamable HTTP MCP on door（§14.6）· systemd 必須化 · コアへの `daemon` first コマンド · プロンプト無し SW 常時 peer |
 
 **アーキテクチャ（要約）**
 
@@ -1222,7 +1234,7 @@ tab -list | browse
 人が一度: bmxt serve          → daemon（door + WebRTC）常駐
 フロント:  bmxt / bmxt repl   → Interactive（daemon へ委譲 or 段階的に同居廃止）
 エージェント: bmxt exec | bmxt mcp → POST /v1/exec（現状どおり・daemon 非管理）
-拡張:      既存 localhost 自動接続 → 同じ door 契約（daemon か REPL 同居かを問わない）
+拡張:      Family + プロンプト生存中は localhost door へ継続リトライ（daemon 再起動後も再握手 · §11.3b）
 ```
 
 | Path（想定） | 役割 |
@@ -1230,8 +1242,9 @@ tab -list | browse
 | `hosts/cli/src/main.rs` | clap `daemon -start` / `-close` / `-list` |
 | `hosts/cli/src/door.rs` · `bus.rs` · peer-rtc | daemon 本体（既存流用） |
 | pid / lock（`~/.config/bmxt/` 等） | 単一 daemon ・ stop 用 |
-| `_context/cli-peer/CONTRACT.md` | daemon ライフサイクル · bind 所有者 · stop 契約 |
+| `_context/cli-peer/CONTRACT.md` | daemon ライフサイクル · bind 所有者 · stop 契約 · **拡張切断後リトライ** |
 | `hosts/cli/README.md` · root README | serve / stop / エージェントは触るな |
+| `shared/.../start-localhost-door-reconnect.ts` | §11.3b 実装箇所（成功後もループ継続） |
 
 **実装チェック（段階）**
 
@@ -1241,7 +1254,9 @@ tab -list | browse
 - [ ] **21.3 クライアント互換:** 既存 `bmxt exec` / `bmxt mcp` が daemon 常駐に対して現状どおり動く（回帰スモーク）
 - [x] **21.4 REPL ドア競合回避 + Interactive attach:** daemon pid 生存中は REPL が door / 自前 WebRTC hub を持たず、Interactive TUI / `| browse` は本地、peer I/O は `POST /v1/hub/rpc`。手動 handshake は拒否。`exec` / `mcp` は `/v1/exec` のまま
 - [x] **21.5 ドキュメント:** `hosts/cli/README.md` · CONTRACT · root LLM 節（常駐 = `daemon -start`）初版
-- [ ] **21.6（任意）:** ユーザ systemd / launchd ユニット例 · 拡張側切断後リトライ（別節でも可） · hub-rpc search progress の細粒度ストリーム
+- [x] **21.6a 契約:** 切断後 door リトライ継続を CONTRACT / §11.3b に明記（本項）
+- [ ] **21.6b（任意）:** ユーザ systemd / launchd ユニット例 · hub-rpc search progress の細粒度ストリーム
+- [ ] **21.6c:** §11.3b 実装（拡張 `start-localhost-door-reconnect` が成功後も継続）+ 手元スモーク
 
 **手元スモーク**
 
@@ -1250,6 +1265,7 @@ tab -list | browse
 - [ ] REPL を `exit` しても（切り離し後）ブラウザ peer が落ちない · `exec` / `mcp` が継続利用できる
 - [ ] 二本目 `bmxt serve` が door 二重 bind で壊れない（明確な status / 終了）
 - [ ] `daemon stop` 後は `exec` が常駐なしエラーになり、拡張トンネルも切れる
+- [ ] プロンプトを開いたまま `daemon -close` → `-start` → 窓を開き直さずに peer 復帰（§11.3b）
 
 **参照:** §10 · §11 · §14 · `hosts/cli/src/door.rs` · `hosts/cli/src/mcp/` · `_context/cli-peer/CONTRACT.md` · README「Using BMXtCLI with an LLM / MCP」
 

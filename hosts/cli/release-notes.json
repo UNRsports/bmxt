@@ -1,10 +1,10 @@
 {
-  "0.3.3": {
+  "0.3.4": {
     "ja": [
-      "CLIとdaemonの関係性および動作を整理"
+      "ブックマーク関連操作コマンドを整備"
     ],
     "en": [
-      "Clarify CLI ↔ daemon roles and behavior"
+      "Improve bookmark-related commands"
     ]
   }
 }
