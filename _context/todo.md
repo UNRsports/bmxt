@@ -1255,6 +1255,88 @@ tab -list | browse
 
 ---
 
+### 22. Multi-peer `close`（コマンド正本 · exec ワンショット · picker は行組み立て）
+
+**前提:** §7 / §19（コマンドが絶対ベース · picker は行組み立てのみ）· §13–§15（POSIX / NonInteractive）· §6 / §10（Family `tabs_ops`）。plan `close_multi-peer_command`。
+
+**目標:** Chrome / Firefox など複数 peer を跨ぎ、タブおよびタブグループを選んで **一括 close をワンショット**で実行できる。入口・出口とも **`bmxt exec` / MCP `bmxt_run` で完結する共有文法が正本**。Interactive picker は同じ行を組み立てる補助に限定する（`| browse` 無しでも exec 可能）。
+
+**現状ギャップ**
+
+| ある | ない / 壊れている |
+|------|------------------|
+| `SyncTabsOp::CloseTabs` · pipe `tab -list \| close` の peer 別配送 | `close` に `--device` が無い（`close <chromeTabId>` が `first_remote`＝Firefox へ誤送） |
+| 拡張 `HostEffect::CloseGroup`（local `tabs.query({groupId})`） | wire に group close 無し · CLI は `CloseGroup` / `CloseWindow` 未配線（`host effect not supported`） |
+| URL picker の peer 複数マーク先例 · `tab -activate … --device` | tab picker は複数選択なし · group 行非選択 · close 行組み立て未接続 |
+
+**製品方針（決定済み）**
+
+| 項目 | 内容 |
+|------|------|
+| 正本コマンド | `close --device <peerA> --tab <t…> --group <g…> --device <peerB> --tab <t…> --group <g…>` |
+| スコープ | `--device <id>` がブロック開始。以降の `--tab` / `--group` / `--window` はその peer。`--device` 繰り返しで複数 peer ワンショット |
+| legacy | `close <tabId>` / 既存 `--window` / `--group`（device なし）は互換維持（CLI は `first_remote`、拡張はローカル） |
+| misuse | `--device` なしの `--tab` は曖昧のため usage + exit 2 |
+| HostEffect | `CloseTab` / `CloseGroup` / `CloseWindow` に `device_id`（空＝legacy）。1 bundle・複数 effects |
+| Wire | 既存 `CloseTabs` / `CloseWindows` + **`SyncTabsOp::CloseGroup`**（peer 側で query→remove。CLI が一覧展開に依存しない） |
+| CLI adapter | device 付きは **`tabs_ops_on` のみ**（`first_remote` 推測禁止 · activate と同原則）。1 peer 失敗で中断・非0 |
+| picker | Interactive のみ。peer 複数マーク → tab/group 複数マーク → **canonical 行を `run_line`**（直接 RPC 禁止） |
+| 入口例（補助） | `close \| browse` または `close --device \| browse`。browse 無しでも exec 可能 |
+| MCP | 正本は `bmxt_run` / `exec`。型付き `tab_close` は後続可（assembler のみ） |
+
+**アーキテクチャ（要約）**
+
+```
+bmxt exec -- 'close --device A --tab 1 2 --group 9 --device B --tab 10'
+  → bmxt-core close.rs
+  → DispatchBundle effects（peer 別）
+  → CLI: tabs_ops_on(A|B, CloseTabs|CloseGroup|CloseWindows)
+  → 拡張 tabs_ops 受信
+
+Interactive:
+  close | browse
+    → peer 複数マーク → tab/group 複数マーク
+    → build 同じ canonical 行 → run_line（RPC しない）
+```
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `shared/crates/bmxt-core/src/cmd/close.rs` · manifest / codegen / i18n | `--device` ブロック文法 · usage EN+JA |
+| `shared/crates/bmxt-core` HostEffect · handlers | `device_id` 付き Close* |
+| `shared/crates/bmxt-sync-wire` · 拡張 `tabs_ops` 適用 | `CloseGroup` · CloseWindows 配線 |
+| `hosts/cli/src/adapter.rs` | `tabs_ops_on` · CloseGroup/Window 未対応解消 |
+| `hosts/cli/src/picker/` | peer→tab/group マーク → 行組み立て |
+| `_context/cli-peer/CONTRACT.md` · README | 文法 · picker 補助 · exec 正本 |
+
+**実装チェック（段階）**
+
+- [ ] **22.0 契約:** CONTRACT / README に multi-peer `close` 正本 · picker 補助 · legacy を追記
+- [ ] **22.1 文法:** `close.rs` ブロックパーサ · legacy 互換 · codegen · i18n · Rust unit（単一/複数 peer · tab+group 混在 · misuse）
+- [ ] **22.2 Effect / wire:** HostEffect `device_id` · `SyncTabsOp::CloseGroup` · 拡張 tabs_ops 受信（query→remove）
+- [ ] **22.3 CLI adapter:** device 付き CloseTabs/Group/Windows → `tabs_ops_on` · 要約 stdout · 失敗は非0
+- [ ] **22.4 拡張ホスト:** 同一文法・effect（`device_id` 空＝ローカル）
+- [ ] **22.5 picker 補助:** peer 複数 → tab/group 複数マーク → canonical 行 `run_line`（直接 RPC なし）
+- [ ] **22.6 検証:** `bmxt exec` で Firefox+Chrome 跨ぎ close · group close · `cargo test` / verify ゲート
+
+**手元スモーク**
+
+- [ ] `bmxt exec -- 'close --device <chrome> --tab <id>'` が Chrome のみ閉じ、Firefox に誤送しない
+- [ ] 同一行で `--device A … --device B …` が両 peer を閉じる
+- [ ] `--group <id> --device <peer>` が当該グループのメンバタブを閉じる
+- [ ] legacy `close <tabId>` が従来どおり（CLI first_remote / 拡張ローカル）
+- [ ] Interactive `close | browse` が組み立てる行が exec と同じ canonical 形
+- [ ] MCP `bmxt_run` で上記 exec 行が通る
+
+**スコープ外（本節）**
+
+- MCP 型付き `tab_close` の必須化（後続可）
+- pipe 左辺の「選択済みだけ」新 IR（コマンド行で足りる）
+- window 一括の専用ウィザード優先（`--window` は同じブロック文法に載せるが、補助 UI 優先は tab/group）
+
+**参照:** plan `close_multi-peer_command` · §7 · §19 · `shared/crates/bmxt-core/src/cmd/close.rs` · `hosts/cli/src/adapter.rs` · `shared/crates/bmxt-sync-wire` · `_context/cli-peer/CONTRACT.md`
+
+---
+
 ## Archive（ポインタのみ）
 
 | 旧節 | 要約 |
