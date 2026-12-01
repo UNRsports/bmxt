@@ -562,9 +562,11 @@ impl<'a> CliHostAdapter<'a> {
             HostEffect::ExitPane => Ok(()),
             HostEffect::OpenWelcomePage => {
                 let locale = resolve_cli_locale(None);
+                let version = env!("CARGO_PKG_VERSION");
                 let url = format!(
-                    "https://unrsports.github.io/bmxt/welcome.html?lang={locale}"
+                    "https://unrsports.github.io/bmxt/welcome.html?lang={locale}&v={version}"
                 );
+                self.out(format!("cli.version\t{version}"));
                 self.out(url.clone());
                 if self.mode.allows_interactive_ui() {
                     let _ = std::process::Command::new("xdg-open").arg(&url).spawn();
@@ -572,6 +574,7 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(())
             }
             HostEffect::ProbeCapabilities => {
+                self.out(format!("cli.version\t{}", env!("CARGO_PKG_VERSION")));
                 self.out(format!("cli.deviceId\t{}", self.cfg.device_id));
                 self.out(format!("cli.displayName\t{}", self.cfg.display_name));
                 self.out(format!(
