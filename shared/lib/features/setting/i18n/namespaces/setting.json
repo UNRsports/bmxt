@@ -847,6 +847,10 @@
     "ja": "setting: 未知または無効なキーです: {key}",
     "en": "setting: unknown or invalid key: {key}"
   },
+  "setting.sync.disconnectedPeers": {
+    "ja": "sync: 既存の peer 接続を切断しました（{count}）",
+    "en": "sync: disconnected existing peer link(s) ({count})"
+  },
   "setting.cui.setApplied": {
     "ja": "setting: 保存しました ({key}={value})",
     "en": "setting: saved ({key}={value})"

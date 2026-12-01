@@ -107,6 +107,12 @@ pub async fn list_connected() -> Result<Vec<(String, String)>> {
         .collect())
 }
 
+/** EN: Tear down all daemon hub peers; keep door listener (`setting sync off`). */
+pub async fn disconnect_all_peers() -> Result<usize> {
+    let result = call("disconnect_all_peers", serde_json::json!({})).await?;
+    Ok(result.as_u64().unwrap_or(0) as usize)
+}
+
 pub async fn is_connected_to(remote_device_id: &str) -> Result<bool> {
     let result = call(
         "is_connected_to",
@@ -394,6 +400,10 @@ async fn dispatch_local_inner(
                 })
                 .collect();
             Ok(serde_json::to_value(rows)?)
+        }
+        "disconnect_all_peers" => {
+            let closed = hub.disconnect_all_peers().await;
+            Ok(serde_json::json!(closed))
         }
         "is_connected_to" => {
             let remote = params

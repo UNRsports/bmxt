@@ -15,6 +15,8 @@ import {
   getSyncConnectPending,
   setSyncConnectPending
 } from "../handshake/common/sync-connect-pending.ts"
+import { isSyncMasterEnabled } from "../sync-master-gate.ts"
+import { resetSyncLinkStatus } from "../link/sync-link-status.ts"
 import {
   formatRtcHandshakeCode,
   parseRtcHandshakeCode,
@@ -142,6 +144,11 @@ export type SyncService = {
    * JA: CLI localhost 待ち受けでの自動接続（Family 認証付き）。待ち受け停止・接続済みなら no-op。
    */
   tryLocalhostDoor(): Promise<{ ok: boolean; lines: string[]; skipped?: boolean }>
+  /**
+   * EN: Tear down all live peer sessions (e.g. `setting -set sync off`). Keeps the prompt / service alive.
+   * JA: 全 peer セッションを明示切断（例: `setting -set sync off`）。プロンプト／サービス自体は残す。
+   */
+  disconnectAllPeers(): Promise<{ closed: number }>
 }
 
 function line(text: string): string {
@@ -797,7 +804,62 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       return s.commandBus.subscribeTabsChanged(listener)
     },
 
+    async disconnectAllPeers(): Promise<{ closed: number }> {
+      clearSyncConnectPending()
+      clearSyncLinkConnecting()
+      const localId = (await loadOrCreateDeviceIdentity()).deviceId
+      const ids = new Set<string>()
+      for (const row of s.commandBus.listStates()) {
+        if (
+          row.deviceId !== localId &&
+          row.deviceId !== "pending-offer" &&
+          (row.state === "connected" ||
+            row.state === "signaling" ||
+            row.state === "queued")
+        ) {
+          ids.add(row.deviceId)
+        }
+      }
+      for (const remoteId of s.peerHost.listBoundRemoteDeviceIds()) {
+        if (remoteId !== localId && remoteId !== "pending-offer") {
+          ids.add(remoteId)
+        }
+      }
+      let closed = 0
+      for (const remoteId of ids) {
+        try {
+          await s.commandBus.disconnect(remoteId)
+          closed += 1
+        } catch {
+          try {
+            await s.peerHost.closeSession(remoteId)
+            closed += 1
+          } catch {
+            /* EN: Best-effort teardown. */
+          }
+        }
+      }
+      // EN: Catch any leftover bound sessions the bus map did not list.
+      for (const remoteId of s.peerHost.listBoundRemoteDeviceIds()) {
+        if (remoteId === localId || remoteId === "pending-offer") {
+          continue
+        }
+        try {
+          await s.peerHost.closeSession(remoteId)
+        } catch {
+          /* EN: Best-effort. */
+        }
+      }
+      clearReachableSyncPeersCache()
+      resetSyncLinkStatus()
+      await refreshSyncLinkStatusFromBus()
+      return { closed }
+    },
+
     async tryLocalhostDoor(): Promise<{ ok: boolean; lines: string[]; skipped?: boolean }> {
+      if (!isSyncMasterEnabled()) {
+        return { ok: false, skipped: true, lines: [line("sync.door.syncOff")] }
+      }
       const membership = await loadFamilyMembership()
       if (membership === null) {
         return { ok: false, skipped: true, lines: [line("sync.door.noFamily")] }

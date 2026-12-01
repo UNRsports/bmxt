@@ -379,6 +379,33 @@ impl BusClient {
         }
     }
 
+    /**
+     * EN: Drop all peer WebRTC sessions but keep the hub / door listener alive
+     *     (`setting -set sync off`). Unlike `close_all`, does not set shutting_down.
+     * JA: peer WebRTC だけ切る（door / hub は残す）。`close_all` と違い shutting_down は立てない。
+     */
+    pub async fn disconnect_all_peers(&self) -> usize {
+        if self.is_daemon_proxy() {
+            return hub_rpc::disconnect_all_peers().await.unwrap_or(0);
+        }
+        let sessions: Vec<(String, Arc<PeerSession>)> = {
+            let mut guard = self.inner.lock().await;
+            let rows: Vec<(String, Arc<PeerSession>)> = guard.by_remote.drain().collect();
+            for (id, session) in &rows {
+                guard.connected.remove(id);
+                guard.offer_busy_until.remove(id);
+                guard.display_by_remote.remove(id);
+                guard.remote_by_session.remove(&session.session_id);
+            }
+            rows
+        };
+        let closed = sessions.len();
+        for (_id, session) in sessions {
+            session.close().await;
+        }
+        closed
+    }
+
     pub async fn list_connected(&self) -> Vec<(String, String)> {
         if self.is_daemon_proxy() {
             return hub_rpc::list_connected().await.unwrap_or_default();

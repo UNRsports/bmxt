@@ -87,6 +87,7 @@ import {
   applySettingSaveCui,
   applySettingSetCui
 } from "../../setting/setting-cui-apply"
+import type { UiSettings } from "../../setting/settings.ts"
 import {
   runSettingBgImportCui,
   runSettingExportCui,
@@ -665,6 +666,20 @@ async function applySettingCancelSegment(ctx: CommandDispatchContext): Promise<S
   return segmentSuccess(result.lines)
 }
 
+async function maybeDisconnectPeersAfterSyncOff(
+  prevSyncOn: boolean,
+  next: UiSettings | undefined,
+  locale: CommandDispatchContext["locale"]
+): Promise<string[]> {
+  if (!prevSyncOn || next === undefined || next.sync !== false) {
+    return []
+  }
+  const { closed } = await getSyncService().disconnectAllPeers()
+  return [
+    tSetting("setting.sync.disconnectedPeers", locale, { count: String(closed) })
+  ]
+}
+
 function applySettingSet(
   ctx: CommandDispatchContext,
   key: string,
@@ -672,6 +687,7 @@ function applySettingSet(
 ): boolean {
   finishCommand(ctx)
   void (async () => {
+    const prevSyncOn = ctx.deps.uiSettings.sync !== false
     const result = await applySettingSetCui(
       ctx.deps.settingListPickerRef.current,
       ctx.deps.uiSettings,
@@ -685,7 +701,14 @@ function applySettingSet(
     if (result.ok && result.nextDraft) {
       ctx.deps.setSettingListPicker(ctx.deps.sessionId, result.nextDraft)
     }
-    await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, ...result.lines])
+    const disconnectLines = result.ok
+      ? await maybeDisconnectPeersAfterSyncOff(prevSyncOn, result.settings, ctx.locale)
+      : []
+    await ctx.deps.appendLogLines([
+      `> ${ctx.trimmed}`,
+      ...result.lines,
+      ...disconnectLines
+    ])
     ctx.deps.focusPrompt()
   })()
   return true
@@ -696,6 +719,7 @@ async function applySettingSetSegment(
   key: string,
   value: string
 ): Promise<SegmentOutcome> {
+  const prevSyncOn = ctx.deps.uiSettings.sync !== false
   const result = await applySettingSetCui(
     ctx.deps.settingListPickerRef.current,
     ctx.deps.uiSettings,
@@ -712,7 +736,12 @@ async function applySettingSetSegment(
   if (result.nextDraft) {
     ctx.deps.setSettingListPicker(ctx.deps.sessionId, result.nextDraft)
   }
-  return segmentSuccess(result.lines)
+  const disconnectLines = await maybeDisconnectPeersAfterSyncOff(
+    prevSyncOn,
+    result.settings,
+    ctx.locale
+  )
+  return segmentSuccess([...result.lines, ...disconnectLines])
 }
 
 function applySettingOpDraft(ctx: CommandDispatchContext, result: SettingCuiOpResult): void {

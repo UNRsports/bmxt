@@ -38,6 +38,7 @@ Process separation: **one connection host** keeps Family WebRTC + the door; **fr
    - Keys: `setting -set sync on|off` · `setting -set sync-auto-reconnect on|off` (defaults **on** / **on**; missing fields normalize to on).
    - **Grammar stays:** all `sync -*` first/second tokens remain completable and runnable as commands (not removed when sync is off).
    - **`sync off` wins:** any `sync -*` that would perform Family/door/mesh work (e.g. `-setup` / `-pair` / `-offer` / `-answer` / `-accept` / `-connect` / `-ping` / `-members` / `-status` mutating paths as applicable) **must not proceed**. Emit a clear EN+JA guidance msg (stderr / terminal log) that sync is currently **OFF** and the user must `setting -set sync on` to use it — then exit **misuse (2)** or equivalent non-success without side effects.
+   - **Live apply:** turning `sync` **off** must **immediately tear down** that host’s live peer sessions (extension: all RTC peers; CLI/daemon hub: `disconnect_all_peers` without stopping the door). Mesh / door auto-reconnect stay gated until `sync` is on again.
    - **`sync-auto-reconnect off`:** disables background door retry only; manual `sync -*` still subject to the `sync` master switch above.
    - Stores remain **per host** (extension `bmxt_ui_settings_v1` vs CLI `bmxt-cli-ui-settings`); values are not auto-mirrored across hosts.
 5. REPL `quit` / `exit` while attached tears down **only** the controller process; daemon peers stay up.

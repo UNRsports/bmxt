@@ -792,6 +792,21 @@ impl<'a> CliHostAdapter<'a> {
                     ui_settings_host::apply_set_and_save(self.setting_draft, &key, &value)?;
                 self.io.extend_stdout(stdout);
                 self.io.extend_stderr(stderr);
+                if ok {
+                    let k = key.trim().to_ascii_lowercase();
+                    let v = value.trim().to_ascii_lowercase();
+                    let sync_off =
+                        k == "sync" && matches!(v.as_str(), "off" | "false" | "0");
+                    if sync_off {
+                        if let Some(client) = self.client {
+                            let closed = client.disconnect_all_peers().await;
+                            self.out(t_cli(
+                                "setting.sync.disconnectedPeers",
+                                &[("count", &closed.to_string())],
+                            ));
+                        }
+                    }
+                }
                 Ok(RunOutcome::status(if ok {
                     EXIT_SUCCESS
                 } else {

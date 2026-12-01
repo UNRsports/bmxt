@@ -71,6 +71,7 @@ import {
   startLocalhostDoorReconnect,
   stopLocalhostDoorReconnect
 } from "../sync/handshake/localhost/start-localhost-door-reconnect.ts"
+import { setSyncMasterEnabled } from "../sync/sync-master-gate.ts"
 import { SyncLinkStatusBar } from "../sync/link/sync-link-status-bar"
 import { useSyncLinkStatus } from "../sync/link/use-sync-link-status"
 import { SyncWizardPanel } from "../sync/wizard"
@@ -295,8 +296,10 @@ export function BmxtShell({
     startSyncTunnelHold(async () => {
       await getSyncService().status()
     }, uiSettings.syncHoldIntervalMs)
+    const syncOn = uiSettings.sync !== false
+    setSyncMasterEnabled(syncOn)
     setLocalhostDoorReconnectGates({
-      sync: uiSettings.sync !== false,
+      sync: syncOn,
       syncAutoReconnect: uiSettings.syncAutoReconnect !== false
     })
     // EN: Family-authenticated auto-reconnect via CLI localhost listener (clipboard/file remain fallback).
@@ -312,10 +315,16 @@ export function BmxtShell({
     setLocalhostDoorRetryMs(uiSettings.cliDoorRetryMs)
   }, [uiSettings.syncHoldIntervalMs, uiSettings.cliDoorRetryMs])
   useEffect(() => {
+    const syncOn = uiSettings.sync !== false
+    setSyncMasterEnabled(syncOn)
     setLocalhostDoorReconnectGates({
-      sync: uiSettings.sync !== false,
+      sync: syncOn,
       syncAutoReconnect: uiSettings.syncAutoReconnect !== false
     })
+    // EN: `setting sync off` must tear down live peers immediately (§11.3c live apply).
+    if (!syncOn) {
+      void getSyncService().disconnectAllPeers()
+    }
   }, [uiSettings.sync, uiSettings.syncAutoReconnect])
   // EN: After install/update, print browser API capability report once when the prompt opens.
   // JA: install/update 後、プロンプト初回オープンでブラウザ API 能力レポートを一度表示する。

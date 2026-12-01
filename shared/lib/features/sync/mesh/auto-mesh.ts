@@ -15,6 +15,7 @@ import type { PeerHostStabilizer } from "../stabilizers/peer-host.ts"
 import type { SyncBusCommand, SyncDeviceId } from "../types.ts"
 import { peersToAnnounce, peersToOfferMesh } from "./mesh-plan.ts"
 import { refreshSyncLinkStatusFromBus } from "../link/sync-link-bridge.ts"
+import { isSyncMasterEnabled } from "../sync-master-gate.ts"
 
 const MAX_MESH_PEERS = 32
 const MAX_SDP_CHARS = 32_000
@@ -189,6 +190,9 @@ export function installAutoMesh(deps: AutoMeshDeps): void {
     remoteDisplayName: string
     relayDeviceId: SyncDeviceId
   }): Promise<void> {
+    if (!isSyncMasterEnabled()) {
+      return
+    }
     const device = await loadOrCreateDeviceIdentity()
     const membership = await loadFamilyMembership()
     if (membership === null) {
@@ -231,6 +235,9 @@ export function installAutoMesh(deps: AutoMeshDeps): void {
   }
 
   async function handleMeshPeers(command: Extract<SyncBusCommand, { type: "mesh_peers" }>): Promise<void> {
+    if (!isSyncMasterEnabled()) {
+      return
+    }
     const device = await loadOrCreateDeviceIdentity()
     const introducer = command.from
     const announced = command.peers.slice(0, MAX_MESH_PEERS)
@@ -258,6 +265,9 @@ export function installAutoMesh(deps: AutoMeshDeps): void {
   async function handleMeshSignal(
     command: Extract<SyncBusCommand, { type: "mesh_signal" }>
   ): Promise<void> {
+    if (!isSyncMasterEnabled()) {
+      return
+    }
     if (!validateMeshSignalShape(command)) {
       return
     }
