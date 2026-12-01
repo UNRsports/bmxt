@@ -1,12 +1,14 @@
 //! EN: CLI Interactive pickers (ratatui) — independent dir mirroring extension `features/picker/`.
 //! JA: CLI Interactive picker。拡張 `features/picker/` に倣う独立ディレクトリ。
 
+mod close_wizard;
 mod oneshot;
 mod peer;
 mod tab;
 mod terminal;
 mod url;
 
+pub use close_wizard::run_close_wizard;
 pub use oneshot::pick_labeled_once;
 pub use peer::pick_peer;
 pub use tab::{pick_tab_once, run_tab_picker, PeerTabRow, PickerRefresh};

@@ -28,7 +28,7 @@ pub const COMMANDS: &[CmdMeta] = &[
     CmdMeta {
         name: "close",
         aliases: &["c"],
-        usage_primary: "close | close <tabId> | close --window <id…> | close --group <id> | … | close",
+        usage_primary: "close | close <tabId> | close --device <id> --tab <id…> [--group <id…>] [--window <id…>] | close --window <id…> | close --group <id…> | … | close",
     },
     CmdMeta {
         name: "dom",

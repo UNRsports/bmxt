@@ -57,8 +57,32 @@ describe("plainLabelPartsForTabPickerRow", () => {
     })
     assert.deepEqual(plainLabelPartsForTabPickerRow(rows[2]!), {
       key: "tabs.list.plain.tabActive",
-      vars: { tabId: "9", title: "Tab" },
+      vars: { tabId: "9", groupId: "none", title: "Tab" },
       url: "https://example.com"
+    })
+  })
+
+  it("includes numeric groupId on tab rows", () => {
+    const row: TabPickerRow = {
+      kind: "tab",
+      tabId: 42,
+      windowId: 1,
+      groupId: 7,
+      groupColor: "blue",
+      title: "Grouped",
+      url: "https://example.com/g",
+      faviconSrc: null,
+      active: false,
+      deviceId: null,
+      remote: false,
+      peerTabId: null,
+      peerWindowId: null,
+      peerGroupId: null
+    }
+    assert.deepEqual(plainLabelPartsForTabPickerRow(row), {
+      key: "tabs.list.plain.tab",
+      vars: { tabId: "42", groupId: "7", title: "Grouped" },
+      url: "https://example.com/g"
     })
   })
 })

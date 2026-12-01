@@ -24,8 +24,8 @@
     "en": "error: invalid reload argument (active tab: `reload`; multiple: `tab -list | reload`)"
   },
   "cmd.close.usage": {
-    "ja": "usage: close | close <tabId> | close --window <id…> | close --group <id>  — 操作先タブを閉じる（y/n）。複数タブは `tab -list | close`",
-    "en": "usage: close | close <tabId> | close --window <id…> | close --group <id>  — close target tab (y/n). Multiple: `tab -list | close`"
+    "ja": "usage: close | close <tabId> | close --device <id> --tab <id…> [--group <id…>] [--window <id…>] | close --window <id…> | close --group <id…>  — 操作先タブを閉じる（y/n）。複数 peer は `--device` を繰り返す。パイプ: `tab -list | close`",
+    "en": "usage: close | close <tabId> | close --device <id> --tab <id…> [--group <id…>] [--window <id…>] | close --window <id…> | close --group <id…>  — close target tab (y/n). Repeat `--device` for multi-peer. Pipe: `tab -list | close`"
   },
   "cmd.common.availableOptions": {
     "ja": "{command}: 利用可能なオプション",
@@ -1330,6 +1330,46 @@
   "cmd.cli.picker.peerTitle": {
     "ja": "BMXt peer 選択",
     "en": "BMXt peer picker"
+  },
+  "cmd.cli.closeWizard.peerTitle": {
+    "ja": "close: peer 複数選択",
+    "en": "close: multi-select peers"
+  },
+  "cmd.cli.closeWizard.peerHelp": {
+    "ja": "↑↓ 移動 · Space で peer マーク · Enter で次へ · q/Esc キャンセル",
+    "en": "↑↓ move · Space mark peers · Enter next · q/Esc cancel"
+  },
+  "cmd.cli.closeWizard.peersMarked": {
+    "ja": "peer マーク {count} 台 · Enter でタブ選択へ",
+    "en": "{count} peer(s) marked · Enter → tab/group pick"
+  },
+  "cmd.cli.closeWizard.targetTitle": {
+    "ja": "close: タブ / グループ選択",
+    "en": "close: select tabs / groups"
+  },
+  "cmd.cli.closeWizard.targetHelp": {
+    "ja": "↑↓ 移動 · Space でタブ/グループマーク · Enter で close 実行 · q/Esc キャンセル",
+    "en": "↑↓ move · Space mark tabs/groups · Enter run close · q/Esc cancel"
+  },
+  "cmd.cli.closeWizard.targetsMarked": {
+    "ja": "マーク {count} 件 · Enter で close 行を実行",
+    "en": "{count} marked · Enter runs close line"
+  },
+  "cmd.cli.closeWizard.noneSelected": {
+    "ja": "行を選ぶか Space でマークしてください",
+    "en": "highlight a row or Space-mark items first"
+  },
+  "cmd.cli.closeWizard.notSelectable": {
+    "ja": "タブまたはグループ行をマークしてください（Window 行は選べません）",
+    "en": "Mark a tab or group row (window rows are not selectable)"
+  },
+  "cmd.cli.close.needDevice": {
+    "ja": "error: close に peer 指定が必要です（`close --device <id> --tab <id…>`）",
+    "en": "error: close needs a peer (`close --device <id> --tab <id…>`)"
+  },
+  "cmd.cli.close.ok": {
+    "ja": "ok: closed on {device}",
+    "en": "ok: closed on {device}"
   },
   "cmd.cli.picker.tabOneshotTitle": {
     "ja": "BMXt タブ選択",

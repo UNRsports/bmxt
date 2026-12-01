@@ -10,10 +10,12 @@ export type HostEffect =
   | { device_id: string; device_scope: string; folder_id: string; kind: "bookmark_list" }
   | { device_id: string; device_scope: string; kind: "tabs_list"; show_url: string }
   | { device_id: string; focus: string; kind: "tabs_activate"; tab_id: number }
+  | { device_id: string; group_id: number; kind: "close_group" }
+  | { device_id: string; kind: "close_tab"; tab_id: number }
+  | { device_id: string; kind: "close_window"; window_ids: number[] }
   | { dup_mode: string; kind: "bookmark_create"; parent_id: string; title: string; url: string }
   | { end_ms: string; kind: "history_delete_range"; start_ms: string }
   | { flavor: string; kind: "dom_list"; pattern: string; pickerMode: string; showTag: string }
-  | { group_id: number; kind: "close_group" }
   | { group_id: number; kind: "group_add"; tab_ids: number[] }
   | { group_id: number; kind: "group_rename"; title: string }
   | { group_id: number; kind: "group_ungroup" }
@@ -25,8 +27,6 @@ export type HostEffect =
   | { kind: "clear_log" }
   | { kind: "close_current_tab" }
   | { kind: "close_current_window" }
-  | { kind: "close_tab"; tab_id: number }
-  | { kind: "close_window"; window_ids: number[] }
   | { kind: "exit_pane" }
   | { kind: "history_delete_url"; urls: string }
   | { kind: "navigate_current_tab"; url: string }

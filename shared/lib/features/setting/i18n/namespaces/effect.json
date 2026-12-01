@@ -7,6 +7,14 @@
     "ja": "タブ {tabId} を閉じました",
     "en": "closed tab {tabId}"
   },
+  "effect.closeTab.remoteDone": {
+    "ja": "遠隔タブ {tabId} を閉じました（peer={device}）",
+    "en": "closed remote tab {tabId} (peer={device})"
+  },
+  "effect.closeTab.remoteFailed": {
+    "ja": "遠隔タブ {tabId} を閉じられません（peer={device}）: {reason}",
+    "en": "failed to close remote tab {tabId} (peer={device}): {reason}"
+  },
   "effect.groupNew.done": {
     "ja": "グループ {groupId} を作成しました",
     "en": "created group {groupId}"
@@ -395,6 +403,14 @@
     "ja": "閉じるウィンドウがありません",
     "en": "no windows to close"
   },
+  "effect.closeWindow.remoteDone": {
+    "ja": "遠隔ウィンドウ {count} 件を閉じました（peer={device}）",
+    "en": "closed {count} remote window(s) (peer={device})"
+  },
+  "effect.closeWindow.remoteFailed": {
+    "ja": "遠隔ウィンドウを閉じられません（peer={device}）: {reason}",
+    "en": "failed to close remote window(s) (peer={device}): {reason}"
+  },
   "effect.closeGroup.done": {
     "ja": "グループ {groupId} のタブ {count} 件を閉じました",
     "en": "closed {count} tab(s) in group {groupId}"
@@ -410,6 +426,14 @@
   "effect.closeGroup.failed": {
     "ja": "グループ {groupId} の削除に失敗: {reason}",
     "en": "failed to close group {groupId}: {reason}"
+  },
+  "effect.closeGroup.remoteDone": {
+    "ja": "遠隔グループ {groupId} を閉じました（peer={device}）",
+    "en": "closed remote group {groupId} (peer={device})"
+  },
+  "effect.closeGroup.remoteFailed": {
+    "ja": "遠隔グループ {groupId} を閉じられません（peer={device}）: {reason}",
+    "en": "failed to close remote group {groupId} (peer={device}): {reason}"
   },
   "effect.groupUngroup.done": {
     "ja": "グループ {groupId} を解除しました",

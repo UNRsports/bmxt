@@ -1,6 +1,7 @@
 import type { HostEffect } from "../../effect-types"
 import type { DispatchHostContext } from "../../dispatch-context"
 import { effectT } from "../effect-i18n"
+import { runRemoteTabsOp } from "../../../tabs/run-remote-tabs-op.ts"
 
 type E = Extract<HostEffect, { kind: "close_group" }>
 
@@ -11,6 +12,28 @@ export async function applyCloseGroupEffect(
   const groupId = e.group_id
   if (!Number.isInteger(groupId) || groupId < 0) {
     return [effectT(ctx, "effect.closeGroup.invalid", { groupId: String(groupId) })]
+  }
+  const deviceId = e.device_id.trim()
+  if (deviceId.length > 0) {
+    const result = await runRemoteTabsOp(deviceId, {
+      kind: "close_group",
+      groupId
+    })
+    if (!result.ok) {
+      return [
+        effectT(ctx, "effect.closeGroup.remoteFailed", {
+          groupId: String(groupId),
+          device: deviceId,
+          reason: result.detail ?? "failed"
+        })
+      ]
+    }
+    return [
+      effectT(ctx, "effect.closeGroup.remoteDone", {
+        groupId: String(groupId),
+        device: deviceId
+      })
+    ]
   }
   try {
     const tabs = await chrome.tabs.query({ groupId })

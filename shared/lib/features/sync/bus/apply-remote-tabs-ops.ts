@@ -102,6 +102,20 @@ export async function applyRemoteTabsOps(op: SyncTabsOp): Promise<{ ok: boolean;
       await Promise.all(windowIds.map((wid) => chrome.windows.remove(wid)))
       return { ok: true, detail: null }
     }
+    if (op.kind === "close_group") {
+      if (!Number.isInteger(op.groupId) || op.groupId < 0) {
+        return { ok: false, detail: "bad_group" }
+      }
+      const tabs = await chrome.tabs.query({ groupId: op.groupId })
+      const tabIds = tabs
+        .map((t) => t.id)
+        .filter((id): id is number => typeof id === "number" && id >= 0)
+      if (tabIds.length === 0) {
+        return { ok: false, detail: "empty_group" }
+      }
+      await chrome.tabs.remove(tabIds)
+      return { ok: true, detail: `closed=${tabIds.length}` }
+    }
     if (op.kind === "reload") {
       const tabIds = sanitizeIds(op.tabIds)
       if (tabIds.length === 0) {

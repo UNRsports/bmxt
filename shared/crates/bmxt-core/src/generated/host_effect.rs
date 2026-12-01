@@ -42,14 +42,17 @@ pub enum HostEffect {
     CloseCurrentWindow,
     #[serde(rename = "close_group")]
     CloseGroup {
+    device_id: String,
     group_id: i64,
     },
     #[serde(rename = "close_tab")]
     CloseTab {
+    device_id: String,
     tab_id: i64,
     },
     #[serde(rename = "close_window")]
     CloseWindow {
+    device_id: String,
     window_ids: Vec<i64>,
     },
     #[serde(rename = "dom_list")]

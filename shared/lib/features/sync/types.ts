@@ -499,6 +499,10 @@ export type SyncTabsOp =
       windowIds: number[]
     }
   | {
+      kind: "close_group"
+      groupId: number
+    }
+  | {
       kind: "reload"
       tabIds: number[]
     }

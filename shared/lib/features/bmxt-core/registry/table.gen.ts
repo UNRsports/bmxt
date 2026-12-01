@@ -19,7 +19,7 @@ export const COMMANDS: readonly CmdMeta[] = [
   {
     name: "close",
     aliases: ["c"] as const,
-    usagePrimary: "close | close <tabId> | close --window <id…> | close --group <id> | … | close"
+    usagePrimary: "close | close <tabId> | close --device <id> --tab <id…> [--group <id…>] [--window <id…>] | close --window <id…> | close --group <id…> | … | close"
   },
   {
     name: "dom",

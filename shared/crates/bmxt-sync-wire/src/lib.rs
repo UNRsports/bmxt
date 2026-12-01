@@ -378,6 +378,11 @@ pub enum SyncTabsOp {
         #[serde(rename = "windowIds")]
         window_ids: Vec<i64>,
     },
+    #[serde(rename = "close_group")]
+    CloseGroup {
+        #[serde(rename = "groupId")]
+        group_id: i64,
+    },
     #[serde(rename = "reload")]
     Reload {
         #[serde(rename = "tabIds")]

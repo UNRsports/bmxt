@@ -399,20 +399,18 @@ impl<'a> CliHostAdapter<'a> {
                 self.out(format!("opened: {opened:?}"));
                 Ok(())
             }
-            HostEffect::CloseTab { tab_id } => {
-                self.require_client()?
-                    .tabs_ops(
-                        &self.cfg.device_id,
-                        SyncTabsOp::CloseTabs {
-                            tab_ids: vec![tab_id],
-                        },
-                    )
-                    .await?;
-                self.out("ok");
-                Ok(())
+            HostEffect::CloseTab { tab_id, device_id } => {
+                self.apply_close_tabs_on(&device_id, vec![tab_id]).await
             }
+            HostEffect::CloseGroup { group_id, device_id } => {
+                self.apply_close_group_on(&device_id, group_id).await
+            }
+            HostEffect::CloseWindow {
+                window_ids,
+                device_id,
+            } => self.apply_close_windows_on(&device_id, window_ids).await,
             HostEffect::CloseCurrentTab | HostEffect::CloseCurrentWindow => Err(anyhow!(
-                "close current tab/window needs a browser host — use `tab -list | close` or `close <tabId>`"
+                "close current tab/window needs a browser host — use `tab -list | close` or `close --device <id> --tab <id>`"
             )),
             HostEffect::TabReload { tab_ids } => {
                 self.require_client()?
@@ -733,6 +731,9 @@ impl<'a> CliHostAdapter<'a> {
                     self.err(t_cli("cmd.cli.setting.browseUnsupported", &[]));
                     return Ok(RunOutcome::status(EXIT_MISUSE));
                 }
+                if list_id == "close" {
+                    return self.run_close_wizard_ui().await;
+                }
                 let device_id = self
                     .resolve_source_device_id(&device_scope, &device_id)
                     .await?;
@@ -1018,6 +1019,169 @@ impl<'a> CliHostAdapter<'a> {
                 report_search_progress(&label, &p);
             })
             .await
+    }
+
+    /**
+     * EN: Resolve peer for close ops. Empty device_id → first_remote (legacy `close <tabId>`).
+     * JA: close 用 peer 解決。空 device_id は first_remote（legacy）。
+     */
+    async fn resolve_close_remote(&self, device_id: &str) -> Result<String> {
+        let client = self.require_client()?;
+        let trimmed = device_id.trim();
+        if trimmed.is_empty() {
+            client
+                .list_connected()
+                .await
+                .into_iter()
+                .next()
+                .map(|(id, _)| id)
+                .ok_or_else(|| anyhow!("no connected peers"))
+        } else {
+            client.resolve_remote_id(trimmed).await
+        }
+    }
+
+    async fn apply_close_tabs_on(&mut self, device_id: &str, tab_ids: Vec<i64>) -> Result<()> {
+        if tab_ids.is_empty() {
+            return Err(anyhow!("close: no tab ids"));
+        }
+        let remote = self.resolve_close_remote(device_id).await?;
+        self.require_client()?
+            .tabs_ops_on(
+                &self.cfg.device_id,
+                &remote,
+                SyncTabsOp::CloseTabs { tab_ids },
+            )
+            .await?;
+        self.out(t_cli("cmd.cli.close.ok", &[("device", remote.as_str())]));
+        Ok(())
+    }
+
+    async fn apply_close_group_on(&mut self, device_id: &str, group_id: i64) -> Result<()> {
+        if group_id < 0 {
+            return Err(anyhow!("close: bad group id"));
+        }
+        let remote = self.resolve_close_remote(device_id).await?;
+        let client = self.require_client()?;
+        // EN: Prefer wire CloseGroup; on older peers fall back to inventory expand → CloseTabs.
+        // JA: まず wire CloseGroup。未対応 peer は一覧展開 → CloseTabs。
+        match client
+            .tabs_ops_on(
+                &self.cfg.device_id,
+                &remote,
+                SyncTabsOp::CloseGroup { group_id },
+            )
+            .await
+        {
+            Ok(()) => {
+                self.out(t_cli("cmd.cli.close.ok", &[("device", remote.as_str())]));
+                return Ok(());
+            }
+            Err(err) => {
+                let detail = format!("{err:#}");
+                if !detail.contains("unknown_op") && !detail.contains("empty_group") {
+                    return Err(err);
+                }
+            }
+        }
+        let bundles = client.tabs_all(&self.cfg.device_id, false).await?;
+        let mut tab_ids: Vec<i64> = Vec::new();
+        for (id, _name, rows) in bundles {
+            if id != remote {
+                continue;
+            }
+            for row in rows {
+                if let SyncRemoteTabRow::Tab {
+                    tab_id,
+                    group_id: Some(gid),
+                    ..
+                } = row
+                {
+                    if gid == group_id {
+                        tab_ids.push(tab_id);
+                    }
+                }
+            }
+        }
+        if tab_ids.is_empty() {
+            return Err(anyhow!("close: group {group_id} has no tabs on {remote}"));
+        }
+        client
+            .tabs_ops_on(
+                &self.cfg.device_id,
+                &remote,
+                SyncTabsOp::CloseTabs { tab_ids },
+            )
+            .await?;
+        self.out(t_cli("cmd.cli.close.ok", &[("device", remote.as_str())]));
+        Ok(())
+    }
+
+    async fn apply_close_windows_on(
+        &mut self,
+        device_id: &str,
+        window_ids: Vec<i64>,
+    ) -> Result<()> {
+        if window_ids.is_empty() {
+            return Err(anyhow!("close: no window ids"));
+        }
+        let remote = self.resolve_close_remote(device_id).await?;
+        self.require_client()?
+            .tabs_ops_on(
+                &self.cfg.device_id,
+                &remote,
+                SyncTabsOp::CloseWindows { window_ids },
+            )
+            .await?;
+        self.out(t_cli("cmd.cli.close.ok", &[("device", remote.as_str())]));
+        Ok(())
+    }
+
+    /**
+     * EN: Interactive close wizard — assemble canonical line then `run_line` (no direct RPC).
+     * JA: Interactive close ウィザード。canonical 行を組み立てて `run_line`（直接 RPC 禁止）。
+     */
+    async fn run_close_wizard_ui(&mut self) -> Result<RunOutcome> {
+        let client = self.require_client()?;
+        let peers = client.list_connected().await;
+        let bundles = client.tabs_all(&self.cfg.device_id, true).await?;
+        let mut all_rows: Vec<picker::PeerTabRow> = Vec::new();
+        for (id, name, rows) in bundles {
+            push_peer_section(&mut all_rows, &id, &name, rows);
+        }
+        let built = tokio::task::block_in_place(|| {
+            picker::run_close_wizard(&peers, |peer_ids| {
+                let wanted: std::collections::HashSet<&str> =
+                    peer_ids.iter().map(String::as_str).collect();
+                Ok(all_rows
+                    .iter()
+                    .filter(|row| wanted.contains(row.peer_device_id.as_str()))
+                    .cloned()
+                    .collect())
+            })
+        })?;
+        let Some(line) = built else {
+            self.out(t_cli("cmd.cli.picker.cancelled", &[]));
+            return Ok(RunOutcome::status(EXIT_SUCCESS));
+        };
+        self.out(format!("# {line}"));
+        // EN: Assembled close line must be Effects only — apply directly (no apply_bundle recursion).
+        // JA: 組み立て close 行は Effects のみ想定。直接 apply_effect（apply_bundle 再帰回避）。
+        let bundle = run_line(&line);
+        let exit_status = bundle.exit_status();
+        match bundle {
+            DispatchBundle::Effects { effects, .. } => {
+                for effect in effects {
+                    self.apply_effect(effect).await?;
+                }
+                Ok(RunOutcome::status(exit_status))
+            }
+            other => {
+                let _ = other;
+                self.err("error: close wizard expected effects plan");
+                Ok(RunOutcome::status(EXIT_MISUSE))
+            }
+        }
     }
 
     async fn apply_bookmarks_ops(&mut self, op: SyncBookmarksOp) -> Result<()> {
@@ -1846,19 +2010,24 @@ fn format_row(row: &SyncRemoteTabRow, show_url: bool) -> String {
         SyncRemoteTabRow::Tab {
             tab_id,
             window_id,
+            group_id,
             title,
             url,
             active,
             ..
         } => {
+            let group_token = match group_id {
+                Some(gid) => format!("group={gid}"),
+                None => "group=-".to_string(),
+            };
             if show_url {
                 format!(
-                    "    tab {tab_id} win={window_id} {} {title} {url}",
+                    "    tab {tab_id} win={window_id} {group_token} {} {title} {url}",
                     if *active { "*" } else { " " }
                 )
             } else {
                 format!(
-                    "    tab {tab_id} win={window_id} {} {title}",
+                    "    tab {tab_id} win={window_id} {group_token} {} {title}",
                     if *active { "*" } else { " " }
                 )
             }
@@ -1872,6 +2041,8 @@ fn effect_kind(effect: &HostEffect) -> &'static str {
         HostEffect::CloseCurrentTab => "close_current_tab",
         HostEffect::CloseCurrentWindow => "close_current_window",
         HostEffect::CloseTab { .. } => "close_tab",
+        HostEffect::CloseGroup { .. } => "close_group",
+        HostEffect::CloseWindow { .. } => "close_window",
         HostEffect::DomList { .. } => "dom_list",
         HostEffect::ProbeCapabilities => "probe_capabilities",
         HostEffect::ExitPane => "exit_pane",

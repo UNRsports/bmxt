@@ -23,7 +23,7 @@
       "aliases": [
         "c"
       ],
-      "usagePrimary": "close | close <tabId> | close --window <id…> | close --group <id> | … | close",
+      "usagePrimary": "close | close <tabId> | close --device <id> --tab <id…> [--group <id…>] [--window <id…>] | close --window <id…> | close --group <id…> | … | close",
       "subcommands": []
     },
     {
@@ -643,7 +643,8 @@
       "rustVariant": "CloseTab",
       "shape": "record",
       "fields": {
-        "tab_id": "i32"
+        "tab_id": "i32",
+        "device_id": "string"
       },
       "tsHandlerFile": "close-tab",
       "tsHandlerExport": "applyCloseTabEffect"
@@ -1015,7 +1016,8 @@
       "rustVariant": "CloseWindow",
       "shape": "record",
       "fields": {
-        "window_ids": "vec_i32"
+        "window_ids": "vec_i32",
+        "device_id": "string"
       },
       "tsHandlerFile": "close-window",
       "tsHandlerExport": "applyCloseWindowEffect"
@@ -1025,7 +1027,8 @@
       "rustVariant": "CloseGroup",
       "shape": "record",
       "fields": {
-        "group_id": "i32"
+        "group_id": "i32",
+        "device_id": "string"
       },
       "tsHandlerFile": "close-group",
       "tsHandlerExport": "applyCloseGroupEffect"

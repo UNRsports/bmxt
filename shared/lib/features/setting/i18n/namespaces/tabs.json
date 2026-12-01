@@ -544,12 +544,12 @@
     "en": "none"
   },
   "tabs.list.plain.tab": {
-    "ja": "タブ id={tabId} \"{title}\"",
-    "en": "tab id={tabId} \"{title}\""
+    "ja": "タブ id={tabId} group={groupId} \"{title}\"",
+    "en": "tab id={tabId} group={groupId} \"{title}\""
   },
   "tabs.list.plain.tabActive": {
-    "ja": "タブ id={tabId} アクティブ \"{title}\"",
-    "en": "tab id={tabId} active \"{title}\""
+    "ja": "タブ id={tabId} group={groupId} アクティブ \"{title}\"",
+    "en": "tab id={tabId} group={groupId} active \"{title}\""
   },
   "tabs.list.plain.urlDetail": {
     "ja": "url={url}",
