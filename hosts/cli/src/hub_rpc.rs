@@ -317,15 +317,17 @@ pub async fn search_query(
     dispatch_line: String,
     remote_filter: Option<Vec<String>>,
 ) -> Result<Vec<PeerTaggedSearchHit>> {
-    let result = call(
-        "search_query",
-        serde_json::json!({
-            "from": from,
-            "dispatchLine": dispatch_line,
-            "remoteFilter": remote_filter,
-        }),
-    )
-    .await?;
+    // EN: Omit null `remoteFilter` — hub dispatch treats missing as "all peers".
+    //     Sending JSON null used to decode as Vec and fail ("null, expected a sequence").
+    // JA: `remoteFilter` の null は送らない（欠落＝全 peer）。null を Vec と読むと失敗していた。
+    let mut params = serde_json::json!({
+        "from": from,
+        "dispatchLine": dispatch_line,
+    });
+    if let Some(filter) = remote_filter {
+        params["remoteFilter"] = serde_json::to_value(filter)?;
+    }
+    let result = call("search_query", params).await?;
     let rows: Vec<TaggedHitRow> = serde_json::from_value(result).context("search_query decode")?;
     Ok(rows
         .into_iter()
@@ -568,11 +570,14 @@ async fn dispatch_local_inner(
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .to_string();
-            let remote_filter: Option<Vec<String>> = params
-                .get("remoteFilter")
-                .cloned()
-                .map(serde_json::from_value)
-                .transpose()?;
+            // EN: Missing or JSON null → all connected peers (`None`).
+            //     Do not `from_value::<Vec<_>>(Null)` (that is the "null, expected a sequence" bug).
+            // JA: 欠落／JSON null は全接続 peer（`None`）。
+            //     `Vec` へ null を読むと「null, expected a sequence」になる。
+            let remote_filter: Option<Vec<String>> = match params.get("remoteFilter") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(value) => Some(serde_json::from_value(value.clone())?),
+            };
             let hits = hub
                 .search_query_with_progress(from, dispatch_line, remote_filter, |_| {})
                 .await?;
