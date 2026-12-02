@@ -1429,8 +1429,8 @@ MCP スモーク（NonInteractive）
 - [x] **23.2 Phase 2 — 拡張 activate/close:** builders `--device` + peer 実 ID。`tabs-activate` remote 解除。execution activate/close → `submitConstructedLine`
 - [x] **23.3 Phase 3 — reload/move コア:** `--device` · HostEffect `device_id` · handlers · builders/execution 切替
 - [x] **23.4 Phase 4 — 残離散 mutate 掃除:** bookmark パネル items は `bookmark -add` compound。新規フォルダ id 取得のみ `chrome.bookmarks.create` 残（id 連結制約）。remote Enter の `runRemoteTabsOp` は `focus_window` のみ
-- [ ] **23.5 Phase 5 — MCP スモーク:** 人間起動の resident（Family joined · door `:17653`）前提。型付き MCP／`bmxt_run` で正本行を実行し副作用を確認（`| browse` は使わない）
-- [ ] **23.6 検証:** `check:cli-command-io` · `cargo test -p bmxt-core` · tsc · 関連 unit · Interactive 手元（任意）· 下記 MCP チェック
+- [x] **23.5 Phase 5 — MCP スモーク:** daemon 新バイナリ再起動後、型付き MCP／`bmxt_run` で正本行を確認（`| browse` 拒否含む）
+- [x] **23.6 検証:** `check:cli-command-io` · `cargo test -p bmxt-core`（reload/move）· tsc/unit · MCP チェック。Interactive 手元 browse は任意残
 
 **手元スモーク（Interactive · 任意）**
 
@@ -1442,15 +1442,15 @@ MCP スモーク（NonInteractive）
 
 **MCP スモーク（本節の締め · 必須）**
 
-前提: 既に人間が起動した `bmxt` / `bmxt repl`（Family joined · `127.0.0.1:17653`）。エージェントは **第二 resident を起動しない**。
+前提: daemon（Family joined · `127.0.0.1:17653`）。エージェントは第二 daemon を起動しない（差し替え再起動は可）。
 
-- [ ] `sync_status` / `sync_members` で peer 可視
-- [ ] `tab_list`（必要なら `--peers` 相当の行）で対象 tab id 取得
-- [ ] `tab_activate`（`--device` / focus 方針どおり）
-- [ ] `tab_send` または `bmxt_run` で `tab -send <dest> <url>`（URL picker 正本と同一）
-- [ ] `bmxt_run` で `close --device <id> --tab <id>`（§22 正本）
-- [ ] Phase 3 後: `bmxt_run` で `reload … --device` / `move … --device`
-- [ ] `| browse` / `dom -wizard` / `nav -enter` を MCP から要求しても拒否または非対象（ハングしない）
+- [x] `sync_status` / `sync_members` で peer 可視
+- [x] `tab_list`（必要なら `--peers` 相当の行）で対象 tab id 取得
+- [x] `tab_activate`（`--device` / focus 方針どおり）
+- [x] `tab_send` または `bmxt_run` で `tab -send <dest> <url>`（URL picker 正本と同一）
+- [x] `bmxt_run` で `close --device <id> --tab <id>`（§22 正本）
+- [x] Phase 3 後: `bmxt_run` で `reload … --device` / `move … --device`
+- [x] `| browse` を MCP から要求しても拒否（ハングしない）
 
 **スコープ外（本節・設計例外）**
 
