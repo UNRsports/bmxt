@@ -496,6 +496,101 @@ export function buildDomJumpCommandLine(
   return parts.join(" ")
 }
 
+function formatDomPath(path: readonly number[]): string | null {
+  if (path.length === 0 || path.length > 128) {
+    return null
+  }
+  for (const seg of path) {
+    if (!Number.isInteger(seg)) {
+      return null
+    }
+  }
+  return path.join(".")
+}
+
+/** EN: `nav -click --tab <id> --path <dotted> [--device <id>]`. */
+export function buildNavClickCommandLine(
+  tabId: number,
+  path: readonly number[],
+  opts?: { deviceId?: string }
+): string | null {
+  if (tabId < 0) {
+    return null
+  }
+  const dotted = formatDomPath(path)
+  if (dotted === null) {
+    return null
+  }
+  const parts = ["nav", "-click", "--tab", String(tabId), "--path", dotted]
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    parts.push("--device", deviceId)
+  }
+  return parts.join(" ")
+}
+
+/** EN: `nav -move --tab <id> --path <dotted> [--device <id>]`. */
+export function buildNavMoveCommandLine(
+  tabId: number,
+  path: readonly number[],
+  opts?: { deviceId?: string }
+): string | null {
+  if (tabId < 0) {
+    return null
+  }
+  const dotted = formatDomPath(path)
+  if (dotted === null) {
+    return null
+  }
+  const parts = ["nav", "-move", "--tab", String(tabId), "--path", dotted]
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    parts.push("--device", deviceId)
+  }
+  return parts.join(" ")
+}
+
+/** EN: `nav -type --tab <id> --path <dotted> --text <…> [--device <id>]`. */
+export function buildNavTypeCommandLine(
+  tabId: number,
+  path: readonly number[],
+  text: string,
+  opts?: { deviceId?: string }
+): string | null {
+  if (tabId < 0) {
+    return null
+  }
+  const dotted = formatDomPath(path)
+  const trimmed = text.trim()
+  if (dotted === null || trimmed.length === 0 || trimmed.length > 8000) {
+    return null
+  }
+  const parts = [
+    "nav",
+    "-type",
+    "--tab",
+    String(tabId),
+    "--path",
+    dotted,
+    "--text",
+    shellQuote(trimmed)
+  ]
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    parts.push("--device", deviceId)
+  }
+  return parts.join(" ")
+}
+
 /** EN: Compat alias — settings commit on apply; this only closes the column. */
 export function buildSettingSaveCommandLine(): string {
   return "setting -exit -list"

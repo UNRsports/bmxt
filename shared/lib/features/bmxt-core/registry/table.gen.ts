@@ -64,7 +64,7 @@ export const COMMANDS: readonly CmdMeta[] = [
   {
     name: "nav",
     aliases: [] as const,
-    usagePrimary: "nav -enter | nav -exit | nav -windowclose"
+    usagePrimary: "nav -enter | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>]"
   },
   {
     name: "translate",

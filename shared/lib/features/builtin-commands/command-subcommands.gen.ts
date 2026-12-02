@@ -53,7 +53,10 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
   "nav": [
     { head: "-enter", trailingTokens: [] as const, tail: "none" },
     { head: "-exit", trailingTokens: [] as const, tail: "none" },
-    { head: "-windowclose", trailingTokens: [] as const, tail: "none" }
+    { head: "-windowclose", trailingTokens: [] as const, tail: "none" },
+    { head: "-click", trailingTokens: [] as const, tail: "rest" },
+    { head: "-move", trailingTokens: [] as const, tail: "rest" },
+    { head: "-type", trailingTokens: [] as const, tail: "rest" }
   ] as const,
   "translate": [
     { head: "-on", trailingTokens: [] as const, tail: "none" },
@@ -221,7 +224,7 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
     }
     case "nav": {
       const lower = token.toLowerCase()
-      return lower === "-enter" || lower === "-exit" || lower === "-windowclose"
+      return lower === "-enter" || lower === "-exit" || lower === "-windowclose" || lower === "-click" || lower === "-move" || lower === "-type"
     }
     case "translate": {
       const lower = token.toLowerCase()

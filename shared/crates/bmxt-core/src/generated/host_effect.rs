@@ -106,6 +106,25 @@ pub enum HostEffect {
     HistoryDeleteUrl {
     urls: String,
     },
+    #[serde(rename = "nav_click")]
+    NavClick {
+    device_id: String,
+    path: String,
+    tab_id: i64,
+    },
+    #[serde(rename = "nav_move")]
+    NavMove {
+    device_id: String,
+    path: String,
+    tab_id: i64,
+    },
+    #[serde(rename = "nav_type")]
+    NavType {
+    device_id: String,
+    path: String,
+    tab_id: i64,
+    text: String,
+    },
     #[serde(rename = "navigate_current_tab")]
     NavigateCurrentTab {
     url: String,

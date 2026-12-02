@@ -28,6 +28,7 @@ import type { SyncStabilizers } from "../stabilizers"
 import type {
   SyncBookmarksOp,
   SyncDiscoveryRecord,
+  SyncNavControlOp,
   SyncRemoteSearchHit,
   SyncRemoteTabRow,
   SyncRosterMember,
@@ -116,6 +117,11 @@ export type SyncService = {
   bookmarksOps(
     deviceId: string,
     op: SyncBookmarksOp
+  ): Promise<{ ok: boolean; detail: string | null }>
+  navControl(
+    deviceId: string,
+    tabId: number,
+    op: SyncNavControlOp
   ): Promise<{ ok: boolean; detail: string | null }>
   ping(deviceId: string): Promise<{ ok: boolean; lines: string[] }>
   /**
@@ -707,6 +713,16 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
         return { ok: false, detail: `not_connected:${state}` }
       }
       return s.commandBus.bookmarksOps(deviceId, op)
+    },
+
+    async navControl(deviceId: string, tabId: number, op: SyncNavControlOp) {
+      await ensurePeerDocument()
+      await s.peerHost.ensureReady()
+      const state = await s.commandBus.connect(deviceId)
+      if (state !== "connected") {
+        return { ok: false, detail: `not_connected:${state}` }
+      }
+      return s.commandBus.navControl(deviceId, tabId, op)
     },
 
     async ping(deviceId: string) {

@@ -531,5 +531,48 @@
       "ty": "effects"
     },
     "line": "new-window --device peer_a 1 2"
+  },
+  {
+    "line": "nav -click --tab 3 --path 0.1.2 --device peer_a",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "nav_click",
+          "tab_id": 3,
+          "path": "0.1.2",
+          "device_id": "peer_a"
+        }
+      ]
+    }
+  },
+  {
+    "line": "nav -move --tab 3 --path 0.1",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "nav_move",
+          "tab_id": 3,
+          "path": "0.1",
+          "device_id": ""
+        }
+      ]
+    }
+  },
+  {
+    "line": "nav -type --tab 3 --path 0.2 --text hello",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "nav_type",
+          "tab_id": 3,
+          "path": "0.2",
+          "text": "hello",
+          "device_id": ""
+        }
+      ]
+    }
   }
 ]

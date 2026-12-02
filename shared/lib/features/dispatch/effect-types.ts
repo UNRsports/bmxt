@@ -16,6 +16,9 @@ export type HostEffect =
   | { device_id: string; group_ids: number[]; kind: "tabs_new_window"; tab_ids: number[] }
   | { device_id: string; kind: "close_tab"; tab_id: number }
   | { device_id: string; kind: "close_window"; window_ids: number[] }
+  | { device_id: string; kind: "nav_click"; path: string; tab_id: number }
+  | { device_id: string; kind: "nav_move"; path: string; tab_id: number }
+  | { device_id: string; kind: "nav_type"; path: string; tab_id: number; text: string }
   | { device_id: string; kind: "tab_reload"; tab_ids: number[] }
   | { device_id: string; kind: "window_focus"; window_id: number }
   | { dup_mode: string; entries: string; folder_parent_id: string; folder_title: string; kind: "bookmark_folder_add" }

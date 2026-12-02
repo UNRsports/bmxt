@@ -2018,5 +2018,9 @@
   "cmd.tabs.error.newUsage": {
     "ja": "usage: tab -new [--window <id>] [--device <id>]",
     "en": "usage: tab -new [--window <id>] [--device <id>]"
+  },
+  "cmd.nav.usage.line4": {
+    "ja": "       nav -click|-move|-type --tab <id> --path <dotted> [--device <id>] [--text …] — 要素 path への離散操作（座標はコマンドに出さない）",
+    "en": "       nav -click|-move|-type --tab <id> --path <dotted> [--device <id>] [--text …] — discrete path action (coords stay out of the command line)"
   }
 }

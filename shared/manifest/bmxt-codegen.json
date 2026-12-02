@@ -221,7 +221,7 @@
       "module": "nav",
       "canonicalName": "nav",
       "aliases": [],
-      "usagePrimary": "nav -enter | nav -exit | nav -windowclose",
+      "usagePrimary": "nav -enter | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>]",
       "subcommands": [
         {
           "head": "-enter",
@@ -234,6 +234,18 @@
         {
           "head": "-windowclose",
           "tail": "none"
+        },
+        {
+          "head": "-click",
+          "tail": "rest"
+        },
+        {
+          "head": "-move",
+          "tail": "rest"
+        },
+        {
+          "head": "-type",
+          "tail": "rest"
         }
       ]
     },
@@ -838,6 +850,43 @@
       },
       "tsHandlerFile": "bookmark-folder-add",
       "tsHandlerExport": "applyBookmarkFolderAddEffect"
+    },
+    {
+      "kind": "nav_click",
+      "rustVariant": "NavClick",
+      "shape": "record",
+      "fields": {
+        "tab_id": "i32",
+        "path": "string",
+        "device_id": "string"
+      },
+      "tsHandlerFile": "nav-click",
+      "tsHandlerExport": "applyNavClickEffect"
+    },
+    {
+      "kind": "nav_move",
+      "rustVariant": "NavMove",
+      "shape": "record",
+      "fields": {
+        "tab_id": "i32",
+        "path": "string",
+        "device_id": "string"
+      },
+      "tsHandlerFile": "nav-move",
+      "tsHandlerExport": "applyNavMoveEffect"
+    },
+    {
+      "kind": "nav_type",
+      "rustVariant": "NavType",
+      "shape": "record",
+      "fields": {
+        "tab_id": "i32",
+        "path": "string",
+        "text": "string",
+        "device_id": "string"
+      },
+      "tsHandlerFile": "nav-type",
+      "tsHandlerExport": "applyNavTypeEffect"
     },
     {
       "kind": "navigate_current_tab",

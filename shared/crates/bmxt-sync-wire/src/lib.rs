@@ -524,6 +524,20 @@ pub enum SyncNavControlOp {
     ApplyTyping { text: String },
     #[serde(rename = "clear_typing")]
     ClearTyping,
+    /// EN: Resolve child-index path on the peer page, then click (coords stay peer-local).
+    #[serde(rename = "click_path")]
+    ClickPath {
+        path: Vec<i64>,
+    },
+    #[serde(rename = "move_path")]
+    MovePath {
+        path: Vec<i64>,
+    },
+    #[serde(rename = "type_path")]
+    TypePath {
+        path: Vec<i64>,
+        text: String,
+    },
 }
 
 impl SyncBusCommand {

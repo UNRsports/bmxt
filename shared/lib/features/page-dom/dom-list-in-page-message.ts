@@ -13,6 +13,8 @@ export const DOM_CLEAR_HIGHLIGHT_CHANNEL = "bmxt-dom-clear-highlight" as const
 
 export const DOM_CLICK_LINK_PATH_CHANNEL = "bmxt-dom-click-link-path" as const
 
+export const DOM_NAV_PATH_CHANNEL = "bmxt-dom-nav-path" as const
+
 export type DomSemanticEntriesPayload = {
   entries?: Array<{ line?: string; path?: number[] }>
   truncated?: boolean
@@ -49,6 +51,17 @@ export type DomScrollToPathResponse = { ok: boolean }
 export type DomClearHighlightResponse = { ok: boolean }
 
 export type DomClickLinkPathResponse = { ok: boolean }
+
+export type DomNavPathAction = "click" | "move" | "type"
+
+export type DomNavPathRequest = {
+  channel: typeof DOM_NAV_PATH_CHANNEL
+  action: DomNavPathAction
+  path: number[]
+  text?: string
+}
+
+export type DomNavPathResponse = { ok: boolean; reason?: string }
 
 function isDomShowMode(value: unknown): value is DomShowMode {
   return value === "html" || value === "react"
@@ -117,4 +130,21 @@ export function isDomClickLinkPathRequest(raw: unknown): raw is DomClickLinkPath
   }
   const o = raw as DomClickLinkPathRequest
   return o.channel === DOM_CLICK_LINK_PATH_CHANNEL && isIntegerPath(o.path)
+}
+
+export function isDomNavPathRequest(raw: unknown): raw is DomNavPathRequest {
+  if (!raw || typeof raw !== "object") {
+    return false
+  }
+  const o = raw as DomNavPathRequest
+  if (o.channel !== DOM_NAV_PATH_CHANNEL || !isIntegerPath(o.path)) {
+    return false
+  }
+  if (o.action !== "click" && o.action !== "move" && o.action !== "type") {
+    return false
+  }
+  if (o.text !== undefined && typeof o.text !== "string") {
+    return false
+  }
+  return true
 }

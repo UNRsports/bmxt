@@ -25,6 +25,9 @@ import { applyGroupRenameEffect } from "./effects/group-rename"
 import { applyGroupUngroupEffect } from "./effects/group-ungroup"
 import { applyHistoryDeleteRangeEffect } from "./effects/history-delete-range"
 import { applyHistoryDeleteUrlEffect } from "./effects/history-delete-url"
+import { applyNavClickEffect } from "./effects/nav-click"
+import { applyNavMoveEffect } from "./effects/nav-move"
+import { applyNavTypeEffect } from "./effects/nav-type"
 import { applyNavigateCurrentTabEffect } from "./effects/navigate-current-tab"
 import { applyOpenUrlIntoGroupEffect } from "./effects/open-url-into-group"
 import { applyOpenUrlIntoWindowEffect } from "./effects/open-url-into-window"
@@ -97,6 +100,12 @@ export async function applyOne(
       return applyHistoryDeleteRangeEffect(ctx, e)
     case "history_delete_url":
       return applyHistoryDeleteUrlEffect(ctx, e)
+    case "nav_click":
+      return applyNavClickEffect(ctx, e)
+    case "nav_move":
+      return applyNavMoveEffect(ctx, e)
+    case "nav_type":
+      return applyNavTypeEffect(ctx, e)
     case "navigate_current_tab":
       return applyNavigateCurrentTabEffect(ctx, e)
     case "open_url_into_group":

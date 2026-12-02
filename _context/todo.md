@@ -1620,12 +1620,12 @@ picker（nav アダプタ・厚い）
 
 **実装チェック（段階）**
 
-- [ ] **25.0 契約:** 本節を todo に固定。CONTRACT に「nav IR = path のみ／座標は適用時／MCP は離散のみ」を追記
-- [ ] **25.1 文法:** `nav -click` / `-move` / `-type`（`--tab` · `--path` · optional `--device` · `-type` は `--text`）。codegen · Rust · i18n EN+JA · effects fixtures
-- [ ] **25.2 handler:** path → live element → action。失敗（無し／非表示）を effect i18n。local ＋ remote（wire）
-- [ ] **25.3 builders:** `buildNav*CommandLine`。dom／overlay 確定は submit のみ
-- [ ] **25.4 picker アダプタ:** 疑似カーソル ヒットテスト（A）→ path を行へ（B）。他 list_id アダプタより厚くてよいが出口不変条件は維持
-- [ ] **25.5 CLI／MCP:** 離散 `nav -*` を `run_line` 経由で適用。`-enter` は Interactive のみのまま
+- [x] **25.0 契約:** 本節を todo に固定。CONTRACT に「nav IR = path のみ／座標は適用時／MCP は離散のみ」を追記
+- [x] **25.1 文法:** `nav -click` / `-move` / `-type`（`--tab` · `--path` · optional `--device` · `-type` は `--text`）。codegen · Rust · i18n EN+JA · effects fixtures
+- [x] **25.2 handler:** path → live element → action。失敗（無し／非表示）を effect i18n。local ＋ remote（wire）
+- [x] **25.3 builders:** `buildNav*CommandLine`。dom／overlay 確定は submit のみ
+- [x] **25.4 picker アダプタ:** 疑似カーソル ヒットテスト（A）→ path を行へ（B）。他 list_id アダプタより厚くてよいが出口不変条件は維持
+- [x] **25.5 CLI／MCP:** 離散 `nav -*` を `run_line` 経由で適用。`-enter` は Interactive のみのまま
 - [ ] **25.6 検証:** unit（assemble）· `cargo test -p bmxt-core` · tsc · MCP／`bmxt_run`（`dom -list` → `nav -click`）。picker 感触は手元／薄い e2e
 
 **MCP／exec スモーク（必須）**
@@ -1633,7 +1633,7 @@ picker（nav アダプタ・厚い）
 - [ ] `dom -list --device <id> --tab <n> …` が path 付き行を返す
 - [ ] `nav -click … --path … --device …`（および `-move`／`-type` 対応分）が peer で要素操作相当を起こす
 - [ ] 欠落 path／非表示要素が明示失敗（ハングしない）
-- [ ] NonInteractive で `nav -enter` が拒否のまま
+- [x] NonInteractive で `nav -enter` が拒否のまま
 - [ ] 回帰: §17 `dom -list` · §23–24 の tabs／bookmark 正本行が壊れていない
 
 **スコープ外（本節）**

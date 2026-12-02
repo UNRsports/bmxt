@@ -559,6 +559,9 @@ export type SyncNavControlOp =
   | { kind: "jump_query"; query: string; preview: boolean }
   | { kind: "apply_typing"; text: string }
   | { kind: "clear_typing" }
+  | { kind: "click_path"; path: number[] }
+  | { kind: "move_path"; path: number[] }
+  | { kind: "type_path"; path: number[]; text: string }
 
 export type SyncInviteV1 = {
   version: 1

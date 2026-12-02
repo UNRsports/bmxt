@@ -582,5 +582,61 @@
   "effect.tabsNewWindow.remoteFailed": {
     "ja": "遠隔 new-window に失敗（peer={device}）: {reason}",
     "en": "remote new-window failed (peer={device}): {reason}"
+  },
+  "effect.navClick.done": {
+    "ja": "要素をクリックしました（tab={tabId} path={path}）",
+    "en": "clicked element (tab={tabId} path={path})"
+  },
+  "effect.navClick.failed": {
+    "ja": "error: クリック失敗（tab={tabId} path={path}）: {reason}",
+    "en": "error: click failed (tab={tabId} path={path}): {reason}"
+  },
+  "effect.navClick.remoteDone": {
+    "ja": "遠隔で要素をクリックしました（peer={device} path={path}）",
+    "en": "clicked remote element (peer={device} path={path})"
+  },
+  "effect.navClick.remoteFailed": {
+    "ja": "error: 遠隔クリック失敗（peer={device}）: {reason}",
+    "en": "error: remote click failed (peer={device}): {reason}"
+  },
+  "effect.navMove.done": {
+    "ja": "要素へ移動しました（tab={tabId} path={path}）",
+    "en": "moved to element (tab={tabId} path={path})"
+  },
+  "effect.navMove.failed": {
+    "ja": "error: 移動失敗（tab={tabId} path={path}）: {reason}",
+    "en": "error: move failed (tab={tabId} path={path}): {reason}"
+  },
+  "effect.navMove.remoteDone": {
+    "ja": "遠隔で要素へ移動しました（peer={device} path={path}）",
+    "en": "moved to remote element (peer={device} path={path})"
+  },
+  "effect.navMove.remoteFailed": {
+    "ja": "error: 遠隔移動失敗（peer={device}）: {reason}",
+    "en": "error: remote move failed (peer={device}): {reason}"
+  },
+  "effect.navType.done": {
+    "ja": "要素へ入力しました（tab={tabId} path={path}）",
+    "en": "typed into element (tab={tabId} path={path})"
+  },
+  "effect.navType.failed": {
+    "ja": "error: 入力失敗（tab={tabId} path={path}）: {reason}",
+    "en": "error: type failed (tab={tabId} path={path}): {reason}"
+  },
+  "effect.navType.remoteDone": {
+    "ja": "遠隔で要素へ入力しました（peer={device} path={path}）",
+    "en": "typed into remote element (peer={device} path={path})"
+  },
+  "effect.navType.remoteFailed": {
+    "ja": "error: 遠隔入力失敗（peer={device}）: {reason}",
+    "en": "error: remote type failed (peer={device}): {reason}"
+  },
+  "effect.navPath.invalid": {
+    "ja": "error: 無効な path です: {path}",
+    "en": "error: invalid path: {path}"
+  },
+  "effect.navPath.invalidTab": {
+    "ja": "error: 無効な tabId です: {tabId}",
+    "en": "error: invalid tabId: {tabId}"
   }
 }

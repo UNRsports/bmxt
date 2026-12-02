@@ -10,7 +10,9 @@ use bmxt_core::compound::{
 use bmxt_core::ir::{DispatchBundle, HostEffect, UiAction};
 use bmxt_core::pipe_consumer::{classify_pipe_consumer, PipeConsumerClass};
 use bmxt_core::run_line;
-use bmxt_sync_wire::{BookmarkImportItem, SyncBookmarksOp, SyncRemoteTabRow, SyncTabsOp};
+use bmxt_sync_wire::{
+    BookmarkImportItem, SyncBookmarksOp, SyncNavControlOp, SyncRemoteTabRow, SyncTabsOp,
+};
 
 use bmxt_ui_settings::UiSettings;
 
@@ -786,6 +788,31 @@ impl<'a> CliHostAdapter<'a> {
                 })
                 .await
             }
+            HostEffect::NavClick {
+                tab_id,
+                path,
+                device_id,
+            } => {
+                self.apply_nav_path_action("click_path", tab_id, &path, &device_id, "")
+                    .await
+            }
+            HostEffect::NavMove {
+                tab_id,
+                path,
+                device_id,
+            } => {
+                self.apply_nav_path_action("move_path", tab_id, &path, &device_id, "")
+                    .await
+            }
+            HostEffect::NavType {
+                tab_id,
+                path,
+                text,
+                device_id,
+            } => {
+                self.apply_nav_path_action("type_path", tab_id, &path, &device_id, &text)
+                    .await
+            }
             HostEffect::HistoryDeleteUrl { .. }
             | HostEffect::HistoryDeleteRange { .. } => Err(anyhow!(
                 "history delete is not supported on CLI (peer history delete is out of scope)"
@@ -1485,6 +1512,47 @@ impl<'a> CliHostAdapter<'a> {
     }
 
     /**
+     * EN: Discrete path nav via peer `nav_control` (`click_path` / `move_path` / `type_path`).
+     * JA: 離散 path nav を peer `nav_control` で実行。
+     */
+    async fn apply_nav_path_action(
+        &mut self,
+        kind: &str,
+        tab_id: i64,
+        path_raw: &str,
+        device_id: &str,
+        text: &str,
+    ) -> Result<()> {
+        if tab_id < 0 {
+            return Err(anyhow!("nav path action: bad tab id"));
+        }
+        let path = parse_dom_path_segments(path_raw)
+            .ok_or_else(|| anyhow!("nav path action: bad path"))?;
+        let device = device_id.trim();
+        if device.is_empty() {
+            return Err(anyhow!(
+                "nav -click|-move|-type without --device needs a browser host — pass --device <id>"
+            ));
+        }
+        let client = self.require_client()?;
+        let remote = client.resolve_remote_id(device).await?;
+        let op = match kind {
+            "click_path" => SyncNavControlOp::ClickPath { path },
+            "move_path" => SyncNavControlOp::MovePath { path },
+            "type_path" => SyncNavControlOp::TypePath {
+                path,
+                text: text.to_string(),
+            },
+            _ => return Err(anyhow!("nav path action: unknown kind")),
+        };
+        client
+            .nav_control_on(&self.cfg.device_id, &remote, tab_id, op)
+            .await?;
+        self.out("ok");
+        Ok(())
+    }
+
+    /**
      * EN: `bookmark -send` / SyncBookmarkSend — open_tabs and/or bookmarks_import.
      * JA: `bookmark -send` / SyncBookmarkSend。open_tabs および／または bookmarks_import。
      */
@@ -2049,6 +2117,31 @@ fn split_ids(raw: &str) -> Vec<String> {
         .collect()
 }
 
+fn parse_dom_path_segments(raw: &str) -> Option<Vec<i64>> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 512 {
+        return None;
+    }
+    let mut out = Vec::new();
+    for part in trimmed.split('.') {
+        if part.is_empty() {
+            return None;
+        }
+        let Ok(n) = part.parse::<i64>() else {
+            return None;
+        };
+        out.push(n);
+        if out.len() > 128 {
+            return None;
+        }
+    }
+    if out.is_empty() {
+        None
+    } else {
+        Some(out)
+    }
+}
+
 fn nonempty_opt(raw: String) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -2425,6 +2518,9 @@ fn effect_kind(effect: &HostEffect) -> &'static str {
         HostEffect::HistoryDeleteUrl { .. } => "history_delete_url",
         HostEffect::TabsNewBlank { .. } => "tabs_new_blank",
         HostEffect::WindowFocus { .. } => "window_focus",
+        HostEffect::NavClick { .. } => "nav_click",
+        HostEffect::NavMove { .. } => "nav_move",
+        HostEffect::NavType { .. } => "nav_type",
         _ => "other_host_effect",
     }
 }

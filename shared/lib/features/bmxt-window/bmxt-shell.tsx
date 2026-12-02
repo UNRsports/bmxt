@@ -711,6 +711,12 @@ export function BmxtShell({
     }
   }, [line])
 
+  const submitLineRef = useRef<() => void>(() => {})
+  const submitConstructedLineRef = useRef<(line: string) => void>(() => {})
+  const submitConstructedLineEarly = useCallback((nextLine: string) => {
+    submitConstructedLineRef.current(nextLine)
+  }, [])
+
   const promptFootSignature = useMemo(
     () =>
       [
@@ -803,7 +809,8 @@ export function BmxtShell({
       }
     },
     uiLocale: uiSettings.locale,
-    hostTabId: null
+    hostTabId: null,
+    submitConstructedLine: submitConstructedLineEarly
   })
 
   const navTextSelDone = navTextSelPhase === "done"
@@ -935,12 +942,6 @@ export function BmxtShell({
     tabsPickerOpen: tabPicker !== null,
     enableFirstRunAutoStart: hostKind === "popup"
   })
-
-  const submitLineRef = useRef<() => void>(() => {})
-  const submitConstructedLineRef = useRef<(line: string) => void>(() => {})
-  const submitConstructedLineEarly = useCallback((nextLine: string) => {
-    submitConstructedLineRef.current(nextLine)
-  }, [])
 
   const {
     searchLoadingProgressLines,
