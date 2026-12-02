@@ -1546,13 +1546,106 @@ MCP スモーク（NonInteractive）
 
 **スコープ外（本節）**
 
-- **nav／dom 全体**（別フェーズ）
+- **nav／dom 全体** → **§25**
 - **Alt preview**（非確定観測。コマンド正本の対象外）
 - **FSA／ファイル chooser**（ジェスチャ必須。コマンドが chooser を起動するところまでが上限）
 - headless picker／browse の MCP 解禁（別議論。本節はコマンド面の完遂）
 - 拡張 picker の見た目・レイアウト再設計
 
 **参照:** §7 · §23 · `use-tab-picker-execution.ts` · `use-tab-picker-bookmark.ts` · `focus-picker-entry` · `shared/manifest/bmxt-codegen.json` · `bmxt-sync-wire` · `_context/cli-peer/CONTRACT.md`
+
+---
+
+### 25. nav／dom コマンド正本（要素参照 IR · MCP 離散 · picker ウィザード）
+
+**前提:** §7 · §17（CLI `dom -list` / Interactive `nav -enter`）· §19 · §23–**§24 完了**（nav／dom 以外の確定 mutate は行組み立て化済み）。  
+**依頼範囲（決定済み）:** `dom` で要素を取り、`nav` でその要素に疑似マウス相当の操作を行う。**ユーザ／MCP とも同じ型付きコマンド**で実現する。picker は共有コア＋厚いアダプタだが、出口は他コマンドと同じ行組み立てのみ。
+
+**目標（不変条件）**
+
+1. **nav 指定子は要素参照のみ**（`--tab` + `--path`［＋必要なら `--device`］）。**座標はコマンド行に載せない**
+2. 座標の取得・比較は **handler（適用時 live resolve）** と **picker UI（疑似カーソル下ヒットテスト）** に閉じる。非表示／消滅は明示失敗
+3. **MCP／NonInteractive** はワンショット離散のみ（`nav -click` / `-move` / `-type` 等）。`nav -enter` キーループは Interactive 専用のまま拒否
+4. picker（ユーザ）は A: 座標獲得（UI 状態）→ B: 確定で **path を行へ埋める** を繰り返すウィザード。確定副作用は `submitConstructedLine` / `run_line` のみ
+5. 工程の正本: **① `dom -list` で要素取得 → ② ①の path に基づき nav 離散操作**（適用時に座標解決）
+
+**現状ギャップ（§24 直後）**
+
+| 面 | 状態 | 本節での扱い |
+|----|------|----------------|
+| `dom -list`（拡張／CLI peer） | path 付き取得・jump 行組み立てあり | **維持・正本の①**。MCP 出口を nav と接続 |
+| `jump --path` | 閲覧／スクロール寄り | **維持**（閲覧）。操作は nav 離散へ |
+| `nav` コア文法 | `-enter` / `-exit` / `-windowclose` のみ | **離散 `-click` / `-move` / `-type` を追加** |
+| Interactive `nav -enter` | キー転送・overlay | **残す**（自由探索）。確定操作は可能な限り離散行へ寄せる。MCP では使わない |
+| MCP nav | キーループ拒否のみ | **離散 oneshot で操作可能に** |
+| picker × nav | overlay 直操作が中心 | **厚いアダプタ**: ヒットテスト→path→submit |
+
+**製品方針（決定済み）**
+
+| 項目 | 内容 |
+|------|------|
+| nav IR | **path／ノードのみ**。座標フラグは設けない（両対応は工程複雑化＋サイズ変化で誤操作しやすいため却下） |
+| 座標 | ①要素取得のあと、handler／picker が live に解決。コマンド正本には出さない |
+| MCP | `dom -list --device --tab` → path 選択 → `nav -click\|-move\|-type … --path` |
+| ユーザ（コマンド） | 同じ離散行をプロンプト／CLI で実行 |
+| ユーザ（picker） | 疑似カーソル下の要素と live 座標を比較しながら操作し、確定時に **要素 path をコマンドへ入れ込む** |
+| `nav -enter` | Interactive 専用 HUD。NonInteractive／MCP は現状どおり拒否 |
+
+**アーキテクチャ（要約）**
+
+```
+dom -list
+  → path inventory（stdout / ListResult / picker 行）
+
+nav -click|-move|-type --tab … --path … [--device …]
+  → run_line / submitConstructedLine
+  → HostEffect
+  → handler: path → live element → rect → action
+      （欠落・非表示は effect i18n で失敗）
+
+picker（nav アダプタ・厚い）
+  A: ヒットテストで live 座標／path 候補（UI のみ）
+  B: buildNav*CommandLine → submitConstructedLine
+  （A/B 繰り返し）
+```
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `shared/manifest/bmxt-codegen.json` · `cmd/nav.rs` · `cmd/dom.rs` | 離散 nav 文法 · HostEffect |
+| `handlers/effects/*` · path resolve（`dom-scroll-to-path` 系流用） | 適用時座標解決 · ローカル／remote |
+| `bmxt-sync-wire` · `nav_control` 拡張 | peer 上で path 解決＋操作 |
+| `build-picker-command-line.ts` · nav picker アダプタ | ヒットテスト→行 |
+| `hosts/cli` · MCP | 離散 `nav -*` の NonInteractive 出口 |
+| `_context/cli-peer/CONTRACT.md` · 本節 | IR＝path のみ／座標は適用時 |
+
+**実装チェック（段階）**
+
+- [ ] **25.0 契約:** 本節を todo に固定。CONTRACT に「nav IR = path のみ／座標は適用時／MCP は離散のみ」を追記
+- [ ] **25.1 文法:** `nav -click` / `-move` / `-type`（`--tab` · `--path` · optional `--device` · `-type` は `--text`）。codegen · Rust · i18n EN+JA · effects fixtures
+- [ ] **25.2 handler:** path → live element → action。失敗（無し／非表示）を effect i18n。local ＋ remote（wire）
+- [ ] **25.3 builders:** `buildNav*CommandLine`。dom／overlay 確定は submit のみ
+- [ ] **25.4 picker アダプタ:** 疑似カーソル ヒットテスト（A）→ path を行へ（B）。他 list_id アダプタより厚くてよいが出口不変条件は維持
+- [ ] **25.5 CLI／MCP:** 離散 `nav -*` を `run_line` 経由で適用。`-enter` は Interactive のみのまま
+- [ ] **25.6 検証:** unit（assemble）· `cargo test -p bmxt-core` · tsc · MCP／`bmxt_run`（`dom -list` → `nav -click`）。picker 感触は手元／薄い e2e
+
+**MCP／exec スモーク（必須）**
+
+- [ ] `dom -list --device <id> --tab <n> …` が path 付き行を返す
+- [ ] `nav -click … --path … --device …`（および `-move`／`-type` 対応分）が peer で要素操作相当を起こす
+- [ ] 欠落 path／非表示要素が明示失敗（ハングしない）
+- [ ] NonInteractive で `nav -enter` が拒否のまま
+- [ ] 回帰: §17 `dom -list` · §23–24 の tabs／bookmark 正本行が壊れていない
+
+**スコープ外（本節）**
+
+- コマンド行への **生座標**フラグ（`--x` / `--y` 等）
+- MCP／`bmxt exec` での **`nav -enter` キーループ**
+- CLI **端末内**へのページオーバーレイ描画（§17 どおり peer 上 overlay のみ）
+- **Alt preview** · **FSA／chooser**（非確定／ジェスチャ上限）
+- dom picker の見た目再設計 · `dom --with` フル UX 移植
+- picker 汎用 assemble 行列ハーネスの本実装（後続。本節は nav／dom 正本化が先）
+
+**参照:** plan `nav-dom_command_canon` · §7 · §17 · §23–24 · `cmd/nav.rs` · `cmd/jump.rs` · `shared/lib/features/dom/` · `shared/lib/features/nav/` · `build-picker-command-line.ts` · `_context/cli-peer/CONTRACT.md`
 
 ---
 
