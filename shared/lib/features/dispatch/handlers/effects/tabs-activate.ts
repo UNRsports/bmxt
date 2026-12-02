@@ -1,6 +1,7 @@
 import type { HostEffect } from "../../effect-types"
 import type { DispatchHostContext } from "../../dispatch-context"
 import { effectT } from "../effect-i18n"
+import { runRemoteTabsOp } from "../../../tabs/run-remote-tabs-op.ts"
 
 type E = Extract<HostEffect, { kind: "tabs_activate" }>
 
@@ -12,11 +13,32 @@ export async function applyTabsActivateEffect(
   if (!Number.isInteger(tabId) || tabId < 0) {
     return [effectT(ctx, "effect.tabsActivate.invalid", { tabId: String(tabId) })]
   }
-  // EN: Cross-device activate must run in the UI peer bus — not this SW-local path.
-  if (e.device_id.trim().length > 0) {
-    return [effectT(ctx, "effect.tabsActivate.remoteRefused", { tabId: String(tabId) })]
-  }
+  const deviceId = e.device_id.trim()
   const focusWindow = e.focus === "true"
+  if (deviceId.length > 0) {
+    const result = await runRemoteTabsOp(deviceId, {
+      kind: "activate",
+      tabId,
+      // EN: Peer resolves window via tabs.get; -1 is a placeholder (CLI parity).
+      windowId: -1,
+      focusWindow
+    })
+    if (!result.ok) {
+      return [
+        effectT(ctx, "effect.tabsActivate.remoteFailed", {
+          tabId: String(tabId),
+          device: deviceId,
+          reason: result.detail ?? "failed"
+        })
+      ]
+    }
+    return [
+      effectT(ctx, "effect.tabsActivate.remoteDone", {
+        tabId: String(tabId),
+        device: deviceId
+      })
+    ]
+  }
   try {
     const tab = await chrome.tabs.get(tabId)
     await chrome.tabs.update(tabId, { active: true })

@@ -165,6 +165,7 @@ pub enum HostEffect {
     },
     #[serde(rename = "tab_reload")]
     TabReload {
+    device_id: String,
     tab_ids: Vec<i64>,
     },
     #[serde(rename = "tabs_activate")]
@@ -182,6 +183,7 @@ pub enum HostEffect {
     #[serde(rename = "tabs_move")]
     TabsMove {
     before_tab_id: i64,
+    device_id: String,
     group_id: i64,
     group_ids: Vec<i64>,
     tab_ids: Vec<i64>,

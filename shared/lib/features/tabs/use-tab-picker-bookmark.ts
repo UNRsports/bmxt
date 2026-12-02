@@ -7,6 +7,7 @@
 
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react"
 import { findBookmarksByUrl, listBookmarkFolders, sanitizeBookmarkParentId } from "../bookmark/folders"
+import { buildBookmarkAddCompoundCommandLine } from "../picker/build-picker-command-line.ts"
 import { pickerStopEvent } from "../side-picker/interaction/picker-key-event"
 import type { UiLocale } from "../setting/locale"
 import { tTabs } from "../setting/i18n/ns/tabs"
@@ -53,6 +54,8 @@ export type TabPickerBookmarkParams = {
   dispatch: TabPickerEngineDispatch
   clearMarkedViaReducer: () => void
   onAppendLog?: (lines: string[]) => void | Promise<void>
+  /** EN: Typed-line submission; bookmark create goes through `bookmark -add` / `-folder`. */
+  submitConstructedLine?: (line: string) => void
 }
 
 export type TabPickerBookmarkApi = {
@@ -94,7 +97,8 @@ export function useTabPickerBookmark(p: TabPickerBookmarkParams): TabPickerBookm
     inputRef,
     dispatch,
     clearMarkedViaReducer,
-    onAppendLog
+    onAppendLog,
+    submitConstructedLine
   } = p
 
   /** EN: Guards overlapping async dup-check / create calls (state updates are async). */
@@ -340,8 +344,11 @@ export function useTabPickerBookmark(p: TabPickerBookmarkParams): TabPickerBookm
           showError(tTabs("tabs.picker.bookmark.error.folderName", locale))
           return
         }
+        // EN: Need the created folder id for subsequent -add lines; folder create stays host-local.
+        // JA: 後続 -add に folder id が必要なため、フォルダ作成のみホスト直（行連結不可）。
         try {
-          // EN: No parentId → Chrome places the folder under its default parent.
+          // EN: Folder id is required for subsequent `bookmark -add --parent` (cannot chain via submit alone).
+          // JA: 後続 `bookmark -add --parent` に folder id が必要（submit だけでは連結不可）。
           const createdFolder = await chrome.bookmarks.create({ title: folderName })
           parentId = createdFolder.id
           folderLabel = folderName
@@ -364,6 +371,38 @@ export function useTabPickerBookmark(p: TabPickerBookmarkParams): TabPickerBookm
         }
         parentId = safeId
         folderLabel = folder.label
+      }
+
+      const dupMode = skipDuplicates ? ("skip" as const) : ("force" as const)
+      if (submitConstructedLine) {
+        const line = buildBookmarkAddCompoundCommandLine(toCreate, parentId, { dupMode })
+        if (line === null) {
+          showError(tTabs("tabs.picker.bookmark.failed", locale, { message: "bad args" }))
+          return
+        }
+        finishLines.push(
+          tTabs("tabs.picker.bookmark.done", locale, {
+            count: String(toCreate.length),
+            folder: folderLabel
+          })
+        )
+        if (skippedDupCount > 0) {
+          finishLines.push(
+            tTabs("tabs.picker.bookmark.skippedDup", locale, { count: String(skippedDupCount) })
+          )
+        }
+        if (panel.skippedInvalidCount > 0) {
+          finishLines.push(
+            tTabs("tabs.picker.bookmark.skippedInvalid", locale, {
+              count: String(panel.skippedInvalidCount)
+            })
+          )
+        }
+        closeBookmarkPanel()
+        clearMarkedViaReducer()
+        appendLog(finishLines)
+        submitConstructedLine(line)
+        return
       }
 
       let createdCount = 0
@@ -407,7 +446,15 @@ export function useTabPickerBookmark(p: TabPickerBookmarkParams): TabPickerBookm
       clearMarkedViaReducer()
       appendLog(finishLines)
     },
-    [appendLog, clearMarkedViaReducer, closeBookmarkPanel, locale, showError, updatePanel]
+    [
+      appendLog,
+      clearMarkedViaReducer,
+      closeBookmarkPanel,
+      locale,
+      showError,
+      submitConstructedLine,
+      updatePanel
+    ]
   )
 
   /** EN: itemEdit → validate → duplicate check → (dupConfirm | create). */

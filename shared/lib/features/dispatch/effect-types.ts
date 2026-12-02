@@ -4,7 +4,7 @@
  */
 
 export type HostEffect =
-  | { before_tab_id: number; group_id: number; group_ids: number[]; kind: "tabs_move"; tab_ids: number[]; window_id: number }
+  | { before_tab_id: number; device_id: string; group_id: number; group_ids: number[]; kind: "tabs_move"; tab_ids: number[]; window_id: number }
   | { color: string; kind: "group_new"; tab_ids: number[]; title: string }
   | { device_id: string; device_scope: string; dispatch_line: string; kind: "search_list"; peer_dispatch_line: string }
   | { device_id: string; device_scope: string; folder_id: string; kind: "bookmark_list" }
@@ -13,6 +13,7 @@ export type HostEffect =
   | { device_id: string; group_id: number; kind: "close_group" }
   | { device_id: string; kind: "close_tab"; tab_id: number }
   | { device_id: string; kind: "close_window"; window_ids: number[] }
+  | { device_id: string; kind: "tab_reload"; tab_ids: number[] }
   | { dup_mode: string; kind: "bookmark_create"; parent_id: string; title: string; url: string }
   | { end_ms: string; kind: "history_delete_range"; start_ms: string }
   | { flavor: string; kind: "dom_list"; pattern: string; pickerMode: string; showTag: string }
@@ -44,7 +45,6 @@ export type HostEffect =
   | { kind: "session_prev" }
   | { kind: "tab_go_back"; tab_ids: number[] }
   | { kind: "tab_go_forward"; tab_ids: number[] }
-  | { kind: "tab_reload"; tab_ids: number[] }
   | { kind: "tabs_move_url"; url: string }
   | { kind: "tabs_nu" }
 

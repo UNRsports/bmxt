@@ -552,7 +552,8 @@ export function useTabPickerController({
     inputRef,
     dispatch,
     clearMarkedViaReducer,
-    onAppendLog
+    onAppendLog,
+    submitConstructedLine
   })
 
   const {

@@ -425,9 +425,66 @@ impl<'a> CliHostAdapter<'a> {
             HostEffect::CloseCurrentTab | HostEffect::CloseCurrentWindow => Err(anyhow!(
                 "close current tab/window needs a browser host — use `tab -list | close` or `close --device <id> --tab <id>`"
             )),
-            HostEffect::TabReload { tab_ids } => {
-                self.require_client()?
-                    .tabs_ops(&self.cfg.device_id, SyncTabsOp::Reload { tab_ids })
+            HostEffect::TabReload {
+                tab_ids,
+                device_id,
+            } => {
+                let device = device_id.trim();
+                let client = self.require_client()?;
+                if device.is_empty() {
+                    client
+                        .tabs_ops(&self.cfg.device_id, SyncTabsOp::Reload { tab_ids })
+                        .await?;
+                } else {
+                    let remote = client.resolve_remote_id(device).await?;
+                    client
+                        .tabs_ops_on(
+                            &self.cfg.device_id,
+                            &remote,
+                            SyncTabsOp::Reload { tab_ids },
+                        )
+                        .await?;
+                }
+                self.out("ok");
+                Ok(())
+            }
+            HostEffect::TabsMove {
+                tab_ids,
+                window_id,
+                group_id,
+                before_tab_id,
+                device_id,
+                ..
+            } => {
+                let device = device_id.trim();
+                if device.is_empty() {
+                    return Err(anyhow!(
+                        "move without --device needs a browser host — use `move --device <id> …`"
+                    ));
+                }
+                let client = self.require_client()?;
+                let remote = client.resolve_remote_id(device).await?;
+                let ungroup = group_id == 0;
+                let dest_group = if group_id > 0 { Some(group_id) } else { None };
+                let before = if before_tab_id >= 0 {
+                    Some(before_tab_id)
+                } else {
+                    None
+                };
+                client
+                    .tabs_ops_on(
+                        &self.cfg.device_id,
+                        &remote,
+                        SyncTabsOp::Move {
+                            tab_ids,
+                            window_id,
+                            index: -1,
+                            before_tab_id: before,
+                            group_id: if ungroup { None } else { dest_group },
+                            ungroup,
+                            group_after: !ungroup && dest_group.is_some(),
+                        },
+                    )
                     .await?;
                 self.out("ok");
                 Ok(())
@@ -1402,6 +1459,8 @@ impl<'a> CliHostAdapter<'a> {
                 }
             })
             .collect();
+        // EN: Command-base — Enter builds `tab -send …` and applies via core run_line.
+        // JA: コマンド正本。Enter は行を組み立てて core run_line 経由で適用する。
         tokio::task::block_in_place(|| {
             let handle = tokio::runtime::Handle::current();
             picker::run_url_picker(rows, open_peers, |dest_peer_ids, sels| {
@@ -1411,15 +1470,9 @@ impl<'a> CliHostAdapter<'a> {
                 }
                 handle.block_on(async {
                     for dest in dest_peer_ids {
-                        client
-                            .open_tabs_on(
-                                &self_device_id,
-                                dest,
-                                urls.clone(),
-                                None,
-                                None,
-                            )
-                            .await?;
+                        let line = build_cli_tab_send_line(dest, &urls);
+                        let bundle = run_line(&line);
+                        apply_sync_open_bundle(&client, &self_device_id, &bundle).await?;
                     }
                     Ok(())
                 })
@@ -1967,6 +2020,62 @@ fn build_cli_tab_activate_line(device_id: &str, tab_id: i64, focus: bool) -> Str
     } else {
         format!("tab -activate {tab_id} --device {device_id}")
     }
+}
+
+/**
+ * EN: Assemble `tab -send <device> <url…>` (http(s) only; mirrors open_payload token rules).
+ * JA: `tab -send <device> <url…>` を組み立てる（http(s) のみ。open_payload のトークン規則に合わせる）。
+ */
+fn build_cli_tab_send_line(device_id: &str, urls: &[String]) -> String {
+    const MAX_URLS: usize = 20;
+    let mut parts: Vec<&str> = Vec::with_capacity(2 + urls.len().min(MAX_URLS));
+    parts.push("tab");
+    parts.push("-send");
+    parts.push(device_id);
+    for url in urls.iter().take(MAX_URLS) {
+        let trimmed = url.trim();
+        if trimmed.is_empty() || trimmed.contains(char::is_whitespace) {
+            continue;
+        }
+        let lower = trimmed.to_ascii_lowercase();
+        if !lower.starts_with("http://") && !lower.starts_with("https://") {
+            continue;
+        }
+        parts.push(trimmed);
+    }
+    parts.join(" ")
+}
+
+/**
+ * EN: Apply `tab -send` / SyncOpen bundle from core parse (picker must not bypass grammar).
+ * JA: core が解釈した `tab -send` / SyncOpen bundle を適用（picker は文法を迂回しない）。
+ */
+async fn apply_sync_open_bundle(
+    client: &crate::bus::BusClient,
+    self_device_id: &str,
+    bundle: &DispatchBundle,
+) -> Result<()> {
+    let DispatchBundle::Ui { action, .. } = bundle else {
+        return Err(anyhow!("tab -send: expected SyncOpen ui bundle"));
+    };
+    let UiAction::SyncOpen { device_id, payload } = action else {
+        return Err(anyhow!("tab -send: expected SyncOpen action"));
+    };
+    let parsed = parse_open_payload(payload);
+    if parsed.urls.is_empty() {
+        return Err(anyhow!(t_cli("cmd.sync.open.noUrls", &[])));
+    }
+    let remote = client.resolve_remote_id(device_id).await?;
+    let (_opened, _detail) = client
+        .open_tabs_on(
+            self_device_id,
+            &remote,
+            parsed.urls,
+            parsed.group_title,
+            None,
+        )
+        .await?;
+    Ok(())
 }
 
 /**

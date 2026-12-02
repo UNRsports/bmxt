@@ -149,15 +149,23 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
 
     if (plan.kind === "activateTab") {
       const row = rows.find((r) => r.kind === "tab" && r.tabId === plan.tabId)
-      if (row && row.kind === "tab" && row.remote && row.deviceId && row.peerTabId !== null && row.peerWindowId !== null) {
-        await runRemoteTabsOp(row.deviceId, {
-          kind: "activate",
-          tabId: row.peerTabId,
-          windowId: row.peerWindowId,
-          focusWindow: true
+      if (
+        row &&
+        row.kind === "tab" &&
+        row.remote &&
+        row.deviceId &&
+        row.peerTabId !== null &&
+        submitLine
+      ) {
+        const line = buildTabActivateCommandLine(row.peerTabId, {
+          deviceId: row.deviceId,
+          focus: true
         })
-        setActiveTabId(row.tabId)
-        return
+        if (line !== null) {
+          setActiveTabId(row.tabId)
+          submitLine(line)
+          return
+        }
       }
       if (submitLine) {
         const line = buildTabActivateCommandLine(plan.tabId)
@@ -189,16 +197,26 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
     const classified = classifyPickerSelection(rows, selectedTabIds, markedWindowIds)
     try {
       if (classified.kind === "remote") {
-        if (markedKind === "window" && classified.peerWindowIds.length > 0) {
-          await runRemoteTabsOp(classified.deviceId, {
-            kind: "close_windows",
-            windowIds: classified.peerWindowIds
+        if (!submitLine) {
+          await onAppendLog?.([tTabs("tabs.picker.error.executeFailed", locale)])
+        } else if (markedKind === "window" && classified.peerWindowIds.length > 0) {
+          const line = buildCloseWindowsCommandLine(classified.peerWindowIds, {
+            deviceId: classified.deviceId
           })
+          if (line !== null) {
+            clearMarkedViaReducer()
+            submitLine(line)
+            return
+          }
         } else if (classified.peerTabIds.length > 0) {
-          await runRemoteTabsOp(classified.deviceId, {
-            kind: "close_tabs",
-            tabIds: classified.peerTabIds
+          const line = buildTabCloseCommandLine(classified.peerTabIds, {
+            deviceId: classified.deviceId
           })
+          if (line !== null) {
+            clearMarkedViaReducer()
+            submitLine(line)
+            return
+          }
         }
       } else if (classified.kind === "local") {
         if (!submitLine) {
@@ -306,17 +324,26 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
     const slotForMove = { ...slot, beforeTabId }
     try {
       if (classified.kind === "remote") {
-        const op = buildRemoteMoveOpFromSlot(rows, classified.peerTabIds, slotForMove)
-        if (op === null) {
-          await onAppendLog?.([tTabs("tabs.picker.remote.moveTargetMismatch", locale)])
+        if (!submitLine) {
+          await onAppendLog?.([tTabs("tabs.picker.error.executeFailed", locale)])
         } else {
-          const result = await runRemoteTabsOp(classified.deviceId, op)
-          if (!result.ok) {
-            await onAppendLog?.([
-              tTabs("tabs.picker.remote.opFailed", locale, {
-                detail: result.detail ?? ""
-              })
-            ])
+          const op = buildRemoteMoveOpFromSlot(rows, classified.peerTabIds, slotForMove)
+          if (op === null || op.kind !== "move") {
+            await onAppendLog?.([tTabs("tabs.picker.remote.moveTargetMismatch", locale)])
+          } else {
+            const line = buildTabMoveCommandLine(op.tabIds, {
+              windowId: op.windowId,
+              groupId: op.groupId !== null ? op.groupId : undefined,
+              ungroup: op.ungroup,
+              beforeTabId: op.beforeTabId !== null ? op.beforeTabId : undefined,
+              deviceId: classified.deviceId
+            })
+            if (line !== null) {
+              clearMarkedViaReducer()
+              submitLine(line)
+              return
+            }
+            await onAppendLog?.([tTabs("tabs.picker.error.executeFailed", locale)])
           }
         }
       } else if (classified.kind === "local") {
@@ -671,6 +698,11 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
           return
         }
         if (classified.kind === "remote") {
+          if (!submitLine) {
+            await onAppendLog?.([tTabs("tabs.picker.error.executeFailed", locale)])
+            setBulkSubMode(null)
+            return
+          }
           if (intent === "executeMove" && moveSlot !== null) {
             const remoteBefore = resolveBeforeTabIdOutsideMovers(
               rows,
@@ -681,34 +713,57 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
               ...moveSlot,
               beforeTabId: remoteBefore
             })
-            if (op === null) {
+            if (op === null || op.kind !== "move") {
               await onAppendLog?.([tTabs("tabs.picker.remote.moveTargetMismatch", locale)])
               setBulkSubMode(null)
               return
             }
-            const result = await runRemoteTabsOp(classified.deviceId, op)
-            if (!result.ok) {
-              await onAppendLog?.([
-                tTabs("tabs.picker.remote.opFailed", locale, { detail: result.detail ?? "" })
-              ])
+            const line = buildTabMoveCommandLine(op.tabIds, {
+              windowId: op.windowId,
+              groupId: op.groupId !== null ? op.groupId : undefined,
+              ungroup: op.ungroup,
+              beforeTabId: op.beforeTabId !== null ? op.beforeTabId : undefined,
+              deviceId: classified.deviceId
+            })
+            if (line !== null) {
+              clearMarkedViaReducer()
+              setBulkSubMode(null)
+              submitLine(line)
+              return
             }
+            await onAppendLog?.([tTabs("tabs.picker.error.executeFailed", locale)])
           } else if (intent === "executeClose") {
             if (execMarkedKind === "window" && classified.peerWindowIds.length > 0) {
-              await runRemoteTabsOp(classified.deviceId, {
-                kind: "close_windows",
-                windowIds: classified.peerWindowIds
+              const line = buildCloseWindowsCommandLine(classified.peerWindowIds, {
+                deviceId: classified.deviceId
               })
+              if (line !== null) {
+                clearMarkedViaReducer()
+                setBulkSubMode(null)
+                submitLine(line)
+                return
+              }
             } else if (classified.peerTabIds.length > 0) {
-              await runRemoteTabsOp(classified.deviceId, {
-                kind: "close_tabs",
-                tabIds: classified.peerTabIds
+              const line = buildTabCloseCommandLine(classified.peerTabIds, {
+                deviceId: classified.deviceId
               })
+              if (line !== null) {
+                clearMarkedViaReducer()
+                setBulkSubMode(null)
+                submitLine(line)
+                return
+              }
             }
           } else if (intent === "executeReload" && classified.peerTabIds.length > 0) {
-            await runRemoteTabsOp(classified.deviceId, {
-              kind: "reload",
-              tabIds: classified.peerTabIds
+            const line = buildTabReloadCommandLine(classified.peerTabIds, {
+              deviceId: classified.deviceId
             })
+            if (line !== null) {
+              clearMarkedViaReducer()
+              setBulkSubMode(null)
+              submitLine(line)
+              return
+            }
           } else if (intent === "executeGroup" || intent === "executeNewWindow") {
             await onAppendLog?.([tTabs("tabs.picker.remote.opUnsupported", locale)])
             setBulkSubMode(null)

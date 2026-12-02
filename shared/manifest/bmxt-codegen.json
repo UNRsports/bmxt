@@ -753,7 +753,8 @@
         "window_id": "i32",
         "group_id": "i32",
         "before_tab_id": "i32",
-        "group_ids": "vec_i32"
+        "group_ids": "vec_i32",
+        "device_id": "string"
       },
       "tsHandlerFile": "tabs-move",
       "tsHandlerExport": "applyTabsMoveEffect"
@@ -815,7 +816,8 @@
       "rustVariant": "TabReload",
       "shape": "record",
       "fields": {
-        "tab_ids": "vec_i32"
+        "tab_ids": "vec_i32",
+        "device_id": "string"
       },
       "tsHandlerFile": "tab-reload",
       "tsHandlerExport": "applyTabReloadEffect"

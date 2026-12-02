@@ -87,6 +87,14 @@
     "ja": "error: 移動するタブがありません",
     "en": "error: no tabs to move"
   },
+  "effect.tabsMove.remoteDone": {
+    "ja": "遠隔で {count} タブを移動しました（peer={device}）",
+    "en": "moved {count} remote tab(s) (peer={device})"
+  },
+  "effect.tabsMove.remoteFailed": {
+    "ja": "遠隔タブを移動できません（peer={device}）: {reason}",
+    "en": "failed to move remote tab(s) (peer={device}): {reason}"
+  },
   "effect.tabsNewWindow.done": {
     "ja": "{count} タブを新しいウィンドウ {windowId} へ移しました",
     "en": "moved {count} tab(s) into new window {windowId}"
@@ -226,6 +234,14 @@
   "effect.tabReload.noTarget": {
     "ja": "リロードの対象タブがありません（通常ウィンドウでページを開いてください）",
     "en": "no target tab for reload (focus a normal window with a page)"
+  },
+  "effect.tabReload.remoteDone": {
+    "ja": "遠隔タブ {count} 件を再読み込みしました（peer={device}）",
+    "en": "reloaded {count} remote tab(s) (peer={device})"
+  },
+  "effect.tabReload.remoteFailed": {
+    "ja": "遠隔タブを再読み込みできません（peer={device}）: {reason}",
+    "en": "failed to reload remote tab(s) (peer={device}): {reason}"
   },
   "effect.closeCurrentTab.done": {
     "ja": "{tab}",
@@ -387,9 +403,13 @@
     "ja": "タブ {tabId} の前面化に失敗: {reason}",
     "en": "failed to activate tab {tabId}: {reason}"
   },
-  "effect.tabsActivate.remoteRefused": {
-    "ja": "他デバイスの tab -activate は UI の peer 経路で実行してください（tabId={tabId}）",
-    "en": "cross-device tab -activate must run via the UI peer path (tabId={tabId})"
+  "effect.tabsActivate.remoteDone": {
+    "ja": "遠隔タブ {tabId} を前面化しました（peer={device}）",
+    "en": "activated remote tab {tabId} (peer={device})"
+  },
+  "effect.tabsActivate.remoteFailed": {
+    "ja": "遠隔タブ {tabId} を前面化できません（peer={device}）: {reason}",
+    "en": "failed to activate remote tab {tabId} (peer={device}): {reason}"
   },
   "effect.closeWindow.done": {
     "ja": "ウィンドウ {windowId} を閉じました",

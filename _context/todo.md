@@ -1424,11 +1424,11 @@ MCP スモーク（NonInteractive）
 
 **実装チェック（段階）**
 
-- [x] **23.0 契約:** 本節を todo に固定（依頼範囲: nav／dom 除外 · 両ホスト · MCP 締め）。CONTRACT §19 URL ギャップ誘導は実装時更新
-- [ ] **23.1 Phase 1 — CLI URL:** `run_url_picker_and_open` の `open_tabs_on` を廃止。dest ごと `tab -send …` → `run_line`（§19.7 完了）。`search \| browse` も同経路
-- [ ] **23.2 Phase 2 — 拡張 activate/close:** builders に `--device` + peer 実 ID。`tabs-activate` remote 解除。execution の activate/close remote を `submitConstructedLine` 化。unit 追加
-- [ ] **23.3 Phase 3 — reload/move コア:** codegen · `reload`/`move` に `--device` · HostEffect `device_id` · handlers remote 分岐 · builders/execution 切替 · 直叩き削除
-- [ ] **23.4 Phase 4 — 残離散 mutate 掃除:** 拡張 bookmark パネル等の `chrome.*` Enter 直叩きをコマンド行へ。grep で nav／dom／下記例外以外に Enter 直叩きが残らないことを確認
+- [x] **23.0 契約:** 本節を todo に固定（依頼範囲: nav／dom 除外 · 両ホスト · MCP 締め）。CONTRACT §19/§23 更新済み
+- [x] **23.1 Phase 1 — CLI URL:** `run_url_picker_and_open` → dest ごと `tab -send …` → `run_line`（§19.7）。`search \| browse` 同経路
+- [x] **23.2 Phase 2 — 拡張 activate/close:** builders `--device` + peer 実 ID。`tabs-activate` remote 解除。execution activate/close → `submitConstructedLine`
+- [x] **23.3 Phase 3 — reload/move コア:** `--device` · HostEffect `device_id` · handlers · builders/execution 切替
+- [x] **23.4 Phase 4 — 残離散 mutate 掃除:** bookmark パネル items は `bookmark -add` compound。新規フォルダ id 取得のみ `chrome.bookmarks.create` 残（id 連結制約）。remote Enter の `runRemoteTabsOp` は `focus_window` のみ
 - [ ] **23.5 Phase 5 — MCP スモーク:** 人間起動の resident（Family joined · door `:17653`）前提。型付き MCP／`bmxt_run` で正本行を実行し副作用を確認（`| browse` は使わない）
 - [ ] **23.6 検証:** `check:cli-command-io` · `cargo test -p bmxt-core` · tsc · 関連 unit · Interactive 手元（任意）· 下記 MCP チェック
 
