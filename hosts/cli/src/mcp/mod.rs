@@ -91,6 +91,9 @@ struct DomListParams {
     html: bool,
     #[serde(default)]
     react: bool,
+    /// EN: Scroll + re-capture until DOM fingerprint stable (lazy-load observe).
+    #[serde(default)]
+    scroll_scan: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -259,7 +262,7 @@ impl BmxtMcpServer {
 
     #[tool(
         name = "dom_list",
-        description = "Read-only CLI-host: `dom -list --device <id> --tab <n>` with optional --viewport / --html / --react. Requires connected peer."
+        description = "Read-only CLI-host: `dom -list --device <id> --tab <n>` with optional --viewport / --html / --react / --scroll-scan (lazy-load observe). Requires connected peer."
     )]
     async fn dom_list(
         &self,
@@ -271,6 +274,7 @@ impl BmxtMcpServer {
             params.viewport,
             params.html,
             params.react,
+            params.scroll_scan,
         ))
         .await)
     }

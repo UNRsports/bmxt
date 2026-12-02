@@ -22,6 +22,11 @@ pub struct DomCapturePlan {
     pub flavor: String,
     pub show_tag: bool,
     pub pattern: String,
+    /** EN: Lazy-load observe (scroll + fingerprint stable). */
+    pub scroll_scan: bool,
+    pub scroll_step_vh: Option<u32>,
+    pub scroll_max: Option<u32>,
+    pub scroll_stable: Option<u32>,
 }
 
 /**
@@ -68,6 +73,10 @@ pub fn parse_cli_dom_list_line(line: &str) -> Result<DomCapturePlan> {
     let mut scope = "document".to_string();
     let mut flavor = "--html".to_string();
     let mut show_tag = false;
+    let mut scroll_scan = false;
+    let mut scroll_step_vh: Option<u32> = None;
+    let mut scroll_max: Option<u32> = None;
+    let mut scroll_stable: Option<u32> = None;
     let mut pattern_parts: Vec<String> = Vec::new();
     let mut i = 2usize;
     while i < parts.len() {
@@ -117,6 +126,41 @@ pub fn parse_cli_dom_list_line(line: &str) -> Result<DomCapturePlan> {
             i += 1;
             continue;
         }
+        if token == "--scroll-scan" {
+            scroll_scan = true;
+            i += 1;
+            continue;
+        }
+        if token == "--scroll-step-vh" {
+            let Some(raw) = parts.get(i + 1) else {
+                return Err(anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])));
+            };
+            let n = parse_u32_arg(raw)
+                .ok_or_else(|| anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])))?;
+            scroll_step_vh = Some(n);
+            i += 2;
+            continue;
+        }
+        if token == "--scroll-max" {
+            let Some(raw) = parts.get(i + 1) else {
+                return Err(anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])));
+            };
+            let n = parse_u32_arg(raw)
+                .ok_or_else(|| anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])))?;
+            scroll_max = Some(n);
+            i += 2;
+            continue;
+        }
+        if token == "--scroll-stable" {
+            let Some(raw) = parts.get(i + 1) else {
+                return Err(anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])));
+            };
+            let n = parse_u32_arg(raw)
+                .ok_or_else(|| anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])))?;
+            scroll_stable = Some(n);
+            i += 2;
+            continue;
+        }
         if token.starts_with("--") {
             return Err(anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])));
         }
@@ -138,7 +182,22 @@ pub fn parse_cli_dom_list_line(line: &str) -> Result<DomCapturePlan> {
         flavor,
         show_tag,
         pattern: pattern_parts.join(" "),
+        scroll_scan,
+        scroll_step_vh,
+        scroll_max,
+        scroll_stable,
     })
+}
+
+fn parse_u32_arg(raw: &str) -> Option<u32> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 8 {
+        return None;
+    }
+    let Ok(n) = trimmed.parse::<u32>() else {
+        return None;
+    };
+    Some(n)
 }
 
 fn sanitize_device_id(raw: &str) -> Option<String> {
@@ -236,6 +295,10 @@ pub async fn run_dom_wizard(client: &BusClient, self_device_id: &str) -> Result<
         flavor,
         show_tag: false,
         pattern: String::new(),
+        scroll_scan: false,
+        scroll_step_vh: None,
+        scroll_max: None,
+        scroll_stable: None,
     })
 }
 
@@ -353,6 +416,20 @@ fn key_to_nav_op(code: &KeyCode, modifiers: KeyModifiers) -> Option<SyncNavContr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parse_scroll_scan_flags() {
+        let plan = parse_cli_dom_list_line(
+            "dom -list --device abc123 --tab 9 --html --scroll-scan --scroll-max 4 --scroll-step-vh 80 --scroll-stable 2",
+        )
+        .expect("parse");
+        assert!(plan.scroll_scan);
+        assert_eq!(plan.scroll_max, Some(4));
+        assert_eq!(plan.scroll_step_vh, Some(80));
+        assert_eq!(plan.scroll_stable, Some(2));
+        assert_eq!(plan.flavor, "--html");
+        assert_eq!(plan.tab_id, 9);
+    }
 
     #[test]
     fn arrows_map_to_pixel_free_move() {

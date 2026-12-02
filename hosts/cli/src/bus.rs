@@ -839,10 +839,26 @@ impl BusClient {
         flavor: &str,
         show_tag: bool,
         pattern: &str,
+        scroll_scan: bool,
+        scroll_step_vh: Option<u32>,
+        scroll_max: Option<u32>,
+        scroll_stable: Option<u32>,
     ) -> Result<Vec<String>> {
         if self.is_daemon_proxy() {
-            return hub_rpc::dom_list_on(from, remote, tab_id, scope, flavor, show_tag, pattern)
-                .await;
+            return hub_rpc::dom_list_on(
+                from,
+                remote,
+                tab_id,
+                scope,
+                flavor,
+                show_tag,
+                pattern,
+                scroll_scan,
+                scroll_step_vh,
+                scroll_max,
+                scroll_stable,
+            )
+            .await;
         }
         let remote = remote.trim();
         if remote.is_empty() {
@@ -878,6 +894,10 @@ impl BusClient {
             flavor: flavor.to_string(),
             show_tag,
             pattern: pattern.to_string(),
+            scroll_scan,
+            scroll_step_vh,
+            scroll_max,
+            scroll_stable,
         };
         if let Err(err) = session.send_command(&cmd).await {
             let mut guard = self.inner.lock().await;

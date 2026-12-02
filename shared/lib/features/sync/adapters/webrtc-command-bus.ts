@@ -633,7 +633,11 @@ export function createWebrtcCommandBusStabilizer(
         scope: command.scope,
         flavor: command.flavor,
         showTag: command.showTag === true,
-        pattern: command.pattern
+        pattern: command.pattern,
+        scrollScan: command.scrollScan === true,
+        scrollStepVh: command.scrollStepVh,
+        scrollMax: command.scrollMax,
+        scrollStable: command.scrollStable
       })
       const device = await loadOrCreateDeviceIdentity()
       const chunks = packRemoteDomLinesIntoChunks(result.lines)
@@ -1136,7 +1140,11 @@ export function createWebrtcCommandBusStabilizer(
         scope: req.scope,
         flavor: req.flavor,
         showTag: req.showTag,
-        pattern: req.pattern
+        pattern: req.pattern,
+        scrollScan: req.scrollScan === true,
+        scrollStepVh: req.scrollStepVh ?? null,
+        scrollMax: req.scrollMax ?? null,
+        scrollStable: req.scrollStable ?? null
       }
       const resultPromise = new Promise<{
         ok: boolean

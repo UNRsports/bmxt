@@ -84,8 +84,8 @@
     "en": "       dom -setting -page-active --auto | --manual — page jump preview on highlight"
   },
   "cmd.dom.usage.listDetail": {
-    "ja": "-list はプレーン出力。列 UI は `dom -list … | browse`。`--normal`（ツリー全体）| `--with`（ビューポート連動・既定は表示テキスト、`--tag` でタグ/HTML）。flavor: --html (default) | --react。",
-    "en": "-list prints plain output. Open the column with `dom -list … | browse`. `--normal` (full tree) | `--with` (viewport-sync; visible text by default, `--tag` for tag/HTML). flavor: --html (default) | --react."
+    "ja": "-list はプレーン出力。列 UI は `dom -list … | browse`。`--normal`（ツリー全体）| `--with`（ビューポート連動・既定は表示テキスト、`--tag` でタグ/HTML）。flavor: --html (default) | --react。CLI peer: `--device` `--tab` と任意 `--scroll-scan`（遅延ロード観測）。",
+    "en": "-list prints plain output. Open the column with `dom -list … | browse`. `--normal` (full tree) | `--with` (viewport-sync; visible text by default, `--tag` for tag/HTML). flavor: --html (default) | --react. CLI peer: `--device` `--tab` plus optional `--scroll-scan` (lazy-load observe)."
   },
   "cmd.dom.usage.patternDetail": {
     "ja": "<pattern> は出力行に対する大文字小文字無視の部分一致フィルタ（正規表現なし）。",
@@ -1616,8 +1616,12 @@
     "en": "Invalid number. Enter a number from the list."
   },
   "cmd.cli.dom.needDeviceTabOrWizard": {
-    "ja": "`dom -list` には `--device <id> --tab <tabId>` が必要です。対話は `dom -wizard` を使ってください。",
-    "en": "`dom -list` needs `--device <id> --tab <tabId>`. For interactive pick use `dom -wizard`."
+    "ja": "`dom -list` には `--device <id> --tab <tabId>` が必要です（任意: `--scroll-scan` · `--scroll-max` · `--scroll-step-vh` · `--scroll-stable`）。対話は `dom -wizard` を使ってください。",
+    "en": "`dom -list` needs `--device <id> --tab <tabId>` (optional: `--scroll-scan` · `--scroll-max` · `--scroll-step-vh` · `--scroll-stable`). For interactive pick use `dom -wizard`."
+  },
+  "cmd.cli.dom.scrollScanSummary": {
+    "ja": "scroll-scan: 遅延ロード観測（fingerprint 安定または上限で停止）",
+    "en": "scroll-scan: lazy-load observe (stop on stable fingerprint or cap)"
   },
   "cmd.cli.dom.noTabs": {
     "ja": "そのピアにタブがありません。",

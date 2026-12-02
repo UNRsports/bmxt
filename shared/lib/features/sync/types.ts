@@ -377,6 +377,11 @@ export type SyncBusCommand =
       flavor: string
       showTag: boolean
       pattern: string
+      /** EN: Lazy-load observe via scroll + fingerprint stability (optional; default false). */
+      scrollScan?: boolean
+      scrollStepVh?: number | null
+      scrollMax?: number | null
+      scrollStable?: number | null
     }
   | {
       type: "dom_list_result"

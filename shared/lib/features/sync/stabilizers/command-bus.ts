@@ -60,6 +60,10 @@ export type CommandBusStabilizer = {
       flavor: string
       showTag: boolean
       pattern: string
+      scrollScan?: boolean
+      scrollStepVh?: number | null
+      scrollMax?: number | null
+      scrollStable?: number | null
     }
   ): Promise<{ ok: boolean; detail: string | null; lines: string[] }>
   navControl(

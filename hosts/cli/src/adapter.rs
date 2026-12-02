@@ -902,6 +902,10 @@ impl<'a> CliHostAdapter<'a> {
                 &plan.flavor,
                 plan.show_tag,
                 &plan.pattern,
+                plan.scroll_scan,
+                plan.scroll_step_vh,
+                plan.scroll_max,
+                plan.scroll_stable,
             )
             .await?;
         for line in lines {
@@ -929,6 +933,10 @@ impl<'a> CliHostAdapter<'a> {
                 &plan.flavor,
                 plan.show_tag,
                 &plan.pattern,
+                plan.scroll_scan,
+                plan.scroll_step_vh,
+                plan.scroll_max,
+                plan.scroll_stable,
             )
             .await?;
         for line in lines {

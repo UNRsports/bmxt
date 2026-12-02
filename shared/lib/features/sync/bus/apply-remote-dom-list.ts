@@ -1,12 +1,19 @@
 /**
  * EN: Handle peer `dom_list` — capture DOM lines for a tab (document or viewport).
- *     Size limiting for the wire is done by chunk packing on the command bus.
- * JA: peer `dom_list` — タブの DOM 行を取得。wire 向け分割は command bus 側。
+ *     Optional `--scroll-scan` observes lazy-load via scroll + fingerprint stability.
+ * JA: peer `dom_list` — タブの DOM 行を取得。任意の `--scroll-scan` はスクロール＋
+ *     fingerprint 安定で遅延ロードを観測する。wire 向け分割は command bus 側。
  */
 
 import { captureDomListForTab } from "../../dom/dom-list-capture.ts"
 import { captureDomViewportForTab } from "../../dom/dom-viewport-capture.ts"
 import type { DomListFlavor } from "../../dom/dom-picker-mode.ts"
+import {
+  formatDomScrollScanMetaLine,
+  runDomScrollScanLoop,
+  sanitizeDomScrollScanOptions,
+  type DomScrollScanOptions
+} from "../../dom/dom-scroll-scan.ts"
 import { DEFAULT_UI_LOCALE } from "../../setting/locale.ts"
 
 const MAX_DOM_LIST_LINES = 4_000
@@ -17,10 +24,48 @@ export type RemoteDomListRequest = {
   flavor: string
   showTag: boolean
   pattern: string
+  scrollScan?: boolean
+  scrollStepVh?: number | null
+  scrollMax?: number | null
+  scrollStable?: number | null
 }
 
 function normalizeFlavor(raw: string): DomListFlavor {
   return raw.trim() === "--react" ? "--react" : "--html"
+}
+
+async function captureOnce(
+  tab: chrome.tabs.Tab,
+  flavor: DomListFlavor,
+  scope: "document" | "viewport",
+  pattern: string,
+  showTag: boolean
+): Promise<string[]> {
+  const locale = DEFAULT_UI_LOCALE
+  if (scope === "viewport") {
+    const capture = await captureDomViewportForTab(tab, flavor, pattern, locale, showTag)
+    return capture.lines
+  }
+  const capture = await captureDomListForTab(
+    tab,
+    flavor,
+    pattern,
+    locale,
+    "normal",
+    showTag
+  )
+  return capture.lines
+}
+
+function prependScanMeta(lines: string[], metaLine: string): string[] {
+  if (lines.length === 0) {
+    return [metaLine]
+  }
+  // EN: Insert after the first header line so title/url stay readable.
+  // JA: 先頭ヘッダの直後に入れ、title/url の可読性を保つ。
+  const out = [...lines]
+  out.splice(1, 0, metaLine)
+  return out
 }
 
 export async function applyRemoteDomList(req: RemoteDomListRequest): Promise<{
@@ -41,37 +86,40 @@ export async function applyRemoteDomList(req: RemoteDomListRequest): Promise<{
 
   const flavor = normalizeFlavor(req.flavor)
   const scope = req.scope.trim().toLowerCase() === "viewport" ? "viewport" : "document"
-  const locale = DEFAULT_UI_LOCALE
+  const scanOpts: DomScrollScanOptions = sanitizeDomScrollScanOptions({
+    enabled: req.scrollScan === true,
+    stepVh: req.scrollStepVh,
+    maxSteps: req.scrollMax,
+    stableNeed: req.scrollStable
+  })
 
   try {
     let lines: string[]
-    if (scope === "viewport") {
+    let detail: string | null = null
+
+    if (scanOpts.enabled) {
+      const tabId = tab.id
+      if (tabId === undefined) {
+        return { ok: false, detail: "tab id missing", lines: [] }
+      }
+      const scanned = await runDomScrollScanLoop(tabId, scanOpts, () =>
+        captureOnce(tab, flavor, scope, req.pattern, req.showTag)
+      )
+      lines = prependScanMeta(scanned.lines, formatDomScrollScanMetaLine(scanned.meta))
+      detail = `scroll_scan=${scanned.meta.reason};steps=${scanned.meta.steps}`
+    } else if (scope === "viewport") {
       // EN: Same rows as extension `dom -list --with` (header includes that label).
       // JA: 拡張の `dom -list --with` と同じ行（ヘッダにその表示名が入る）。
-      const capture = await captureDomViewportForTab(
-        tab,
-        flavor,
-        req.pattern,
-        locale,
-        req.showTag
-      )
-      lines = capture.lines
+      lines = await captureOnce(tab, flavor, scope, req.pattern, req.showTag)
     } else {
       // EN: Full-page tree like extension `dom -list --normal` (not flat --with store).
       // JA: 拡張の `dom -list --normal` と同じツリー（--with 用 flat ではない）。
-      const capture = await captureDomListForTab(
-        tab,
-        flavor,
-        req.pattern,
-        locale,
-        "normal",
-        req.showTag
-      )
-      lines = capture.lines
+      lines = await captureOnce(tab, flavor, scope, req.pattern, req.showTag)
     }
-    let detail: string | null = null
+
     if (lines.length > MAX_DOM_LIST_LINES) {
-      detail = `truncated to ${MAX_DOM_LIST_LINES} lines`
+      const trunc = `truncated to ${MAX_DOM_LIST_LINES} lines`
+      detail = detail !== null ? `${detail};${trunc}` : trunc
       lines = lines.slice(0, MAX_DOM_LIST_LINES)
     }
     return { ok: true, detail, lines }

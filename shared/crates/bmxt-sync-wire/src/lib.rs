@@ -195,6 +195,15 @@ pub enum SyncBusCommand {
         #[serde(rename = "showTag")]
         show_tag: bool,
         pattern: String,
+        /** EN: Lazy-load observe: scroll + re-capture until fingerprint stable. */
+        #[serde(default, rename = "scrollScan")]
+        scroll_scan: bool,
+        #[serde(default, rename = "scrollStepVh")]
+        scroll_step_vh: Option<u32>,
+        #[serde(default, rename = "scrollMax")]
+        scroll_max: Option<u32>,
+        #[serde(default, rename = "scrollStable")]
+        scroll_stable: Option<u32>,
     },
     #[serde(rename = "dom_list_result")]
     DomListResult {

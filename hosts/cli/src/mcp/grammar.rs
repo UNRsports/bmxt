@@ -115,7 +115,7 @@ pub fn line_search_list(
 }
 
 /**
- * EN: CLI-host `dom -list --device <id> --tab <n>` plus optional flavor / viewport.
+ * EN: CLI-host `dom -list --device <id> --tab <n>` plus optional flavor / viewport / scroll-scan.
  */
 pub fn line_dom_list(
     device: &str,
@@ -123,6 +123,7 @@ pub fn line_dom_list(
     viewport: bool,
     html: bool,
     react: bool,
+    scroll_scan: bool,
 ) -> Result<String, String> {
     let device_id = require_token("device", device)?;
     let mut parts = vec![
@@ -139,6 +140,7 @@ pub fn line_dom_list(
     } else if html {
         parts.push("--html".to_string());
     }
+    push_flag(&mut parts, scroll_scan, "--scroll-scan");
     Ok(parts.join(" "))
 }
 
@@ -251,10 +253,15 @@ mod tests {
 
     #[test]
     fn dom_list_assembles_cli_flags() {
-        let line = line_dom_list("peer1", 3, true, false, true).unwrap();
+        let line = line_dom_list("peer1", 3, true, false, true, false).unwrap();
         assert_eq!(
             line,
             "dom -list --device peer1 --tab 3 --viewport --react"
+        );
+        let scanned = line_dom_list("peer1", 3, false, true, false, true).unwrap();
+        assert_eq!(
+            scanned,
+            "dom -list --device peer1 --tab 3 --html --scroll-scan"
         );
     }
 }

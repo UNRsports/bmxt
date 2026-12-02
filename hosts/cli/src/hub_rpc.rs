@@ -267,6 +267,10 @@ pub async fn dom_list_on(
     flavor: &str,
     show_tag: bool,
     pattern: &str,
+    scroll_scan: bool,
+    scroll_step_vh: Option<u32>,
+    scroll_max: Option<u32>,
+    scroll_stable: Option<u32>,
 ) -> Result<Vec<String>> {
     let result = call(
         "dom_list_on",
@@ -278,6 +282,10 @@ pub async fn dom_list_on(
             "flavor": flavor,
             "showTag": show_tag,
             "pattern": pattern,
+            "scrollScan": scroll_scan,
+            "scrollStepVh": scroll_step_vh,
+            "scrollMax": scroll_max,
+            "scrollStable": scroll_stable,
         }),
     )
     .await?;
@@ -542,8 +550,36 @@ async fn dispatch_local_inner(
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
             let pattern = params.get("pattern").and_then(|v| v.as_str()).unwrap_or("");
+            let scroll_scan = params
+                .get("scrollScan")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let scroll_step_vh = params
+                .get("scrollStepVh")
+                .and_then(|v| v.as_u64())
+                .and_then(|n| u32::try_from(n).ok());
+            let scroll_max = params
+                .get("scrollMax")
+                .and_then(|v| v.as_u64())
+                .and_then(|n| u32::try_from(n).ok());
+            let scroll_stable = params
+                .get("scrollStable")
+                .and_then(|v| v.as_u64())
+                .and_then(|n| u32::try_from(n).ok());
             let lines = hub
-                .dom_list_on(from, remote, tab_id, scope, flavor, show_tag, pattern)
+                .dom_list_on(
+                    from,
+                    remote,
+                    tab_id,
+                    scope,
+                    flavor,
+                    show_tag,
+                    pattern,
+                    scroll_scan,
+                    scroll_step_vh,
+                    scroll_max,
+                    scroll_stable,
+                )
                 .await?;
             Ok(serde_json::to_value(lines)?)
         }
