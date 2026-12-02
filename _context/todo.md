@@ -1452,17 +1452,107 @@ MCP スモーク（NonInteractive）
 - [x] Phase 3 後: `bmxt_run` で `reload … --device` / `move … --device`
 - [x] `| browse` を MCP から要求しても拒否（ハングしない）
 
-**スコープ外（本節・設計例外）**
+**スコープ外（本節）**
 
-- **nav／dom 全体**（拡張表示 · CLI `nav -enter` キー転送 · `dom -wizard`。§17–18）
-- **Alt preview**（非確定の観測 UX。タブストリップ仮フォーカス）
-- **FSA／ファイル chooser**（コマンドが chooser を起動するところまでが上限。§7）
-- 空白 URL 新タブの **`tabs.create`**（§7 既存例外）
-- remote **`focus_window`**（型付きコマンド無し。連続フォーカスは nav に近い例外）
-- remote **group / new-window**（製品的 unsupported · 本節で新コマンドを起こさない）
+- **nav／dom 全体**（§17–18）— 本節でも除外のまま
+- §23 時点の残例外（`focus_window` · blank URL · bookmark 新規フォルダ id · remote group/new-window 等）→ **§24 でやり切る**
+- **Alt preview** · **FSA／chooser ジェスチャ上限** → 確定副作用ではない／OS 制約。§24 でも本番コマンド化の対象外（下記）
 - 拡張 picker UI の再設計（見た目・レイアウト変更はしない）
 
 **参照:** plan `command-base_picker_exits` · §7 · §15（NonInteractive）· §19 · §22 · `hosts/cli/src/adapter.rs` · `hosts/cli/src/mcp/` · `shared/lib/features/picker/build-picker-command-line.ts` · `shared/lib/features/tabs/use-tab-picker-execution.ts` · `_context/cli-peer/CONTRACT.md`
+
+---
+
+### 24. コマンド正本の残分完遂（nav／dom 以外）
+
+**前提:** §7 · §19 · §22 · **§23 完了**（URL browse · remote activate/close/reload/move · MCP 出口スモーク）。  
+**依頼範囲（決定済み）:** **nav／dom 以外**について、確定副作用のコマンド正規化を **やり切る**。拡張＋CLI とも Enter／wizard 出口は型付き行 → `run_line` / `submitConstructedLine` のみ。残る `chrome.*` / `runRemoteTabsOp` の直叩きを確定 mutate から排除する。
+
+**目標（不変条件）**
+
+1. nav／dom を除き、picker／パネルの **確定 Enter** は行組み立てのみ（handler 内の effect 適用は可）
+2. 足りない文法は **先にコマンド面を用意**してから直叩きを消す（§7 進行順）
+3. remote は peer 実 ID + `--device`（synthetic 負 id 禁止）
+4. 検証は unit（assemble）＋ MCP／`bmxt_run`（出口）。Interactive `| browse` は任意
+
+**現状ギャップ（§23 直後）**
+
+| 面 | 状態 | 本節での扱い |
+|----|------|----------------|
+| remote **`focus_window`** | Enter → `runRemoteTabsOp` 直。型付きコマンド無し | **正規化**（新コマンド） |
+| ローカル window／group 確定フォーカス | `executePickerFocusPlan` → `chrome.*` | **正規化**（既存 activate／新 window コマンドへ寄せる） |
+| 空白 URL 新タブ | `chrome.tabs.create` フォールバック | **正規化**（正本コマンドへ） |
+| bookmark **新規フォルダ** id 取得 | picker 内 `chrome.bookmarks.create` | **正規化**（フォルダ＋ items を一行／連結可能なコマンド面へ） |
+| bookmark パネル items（既存 parent） | `bookmark -add` compound ✓ | 維持。フォールバックの `chrome.bookmarks.create` ループを削除 |
+| remote **group** / **new-window** | unsupported ログのみ | **正規化**（`--device` + effect `device_id`） |
+| **Alt preview** | 非確定の観測 | **対象外**（コマンド化しない） |
+| **FSA／chooser** | ジェスチャ必須 | **対象外**（コマンド→chooser 起動までが上限のまま） |
+| **nav／dom** | キー転送・CLI wizard | **対象外**（次節候補） |
+
+**製品方針（決定済み）**
+
+| 項目 | 内容 |
+|------|------|
+| `focus_window` | 正本: **`window -focus <windowId> [--device <id>]`**（仮名。manifest で確定）。HostEffect + wire `SyncTabsOp::FocusWindow`。拡張 Enter / CLI 必要なら同形 |
+| ローカル focus 計画 | window／group 行の確定も可能な限り `tab -activate` / `window -focus` 行へ。`executePickerFocusPlan` の chrome 直叩きは撤去 |
+| 空白 URL 新タブ | 正本コマンドを用意（例: `tab -new [--window <id>]` または既存 `open`／空 URL 許可の拡張）。picker は行 submit のみ。`chrome.tabs.create` フォールバック削除 |
+| bookmark 新規フォルダ＋追加 | **単一コマンドまたは厳密な複合**で id を picker 外に閉じる。例: `bookmark -folder <title> && …` では id が戻らないため、**`bookmark -add … --parent-new <title>`** または **folder+items を一 effect で処理するサブコマンド**を新設。picker はその一行（群）だけ submit |
+| remote group / new-window | `group *` / `new-window` に `--device` と HostEffect `device_id`。handlers は `runRemoteTabsOp`。picker builders + execution 切替。wire／peer 未対応なら先に sync-wire を拡張 |
+| 完了定義 | nav／dom／Alt preview／FSA を除き、grep で picker Enter 経路に `chrome.tabs.create` / `chrome.bookmarks.create` / `runRemoteTabsOp` / `executePickerFocusPlan` が残らない |
+
+**アーキテクチャ（要約）**
+
+```
+残 mutate Enter
+  → build*CommandLine（peer 実 ID · --device）
+  → submitConstructedLine / run_line
+  → HostEffect / UiAction
+  → handler 内のみ runRemoteTabsOp / chrome.*
+
+新文法（本節）
+  window -focus <wid> [--device]
+  blank-new-tab 相当
+  bookmark 一括（folder+items または --parent-new）
+  group / new-window --device …
+```
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `shared/manifest/bmxt-codegen.json` · `cmd/*.rs` | 新／拡張文法 · HostEffect |
+| `bmxt-sync-wire` · `apply-remote-tabs-ops.ts` | FocusWindow · remote group/new-window |
+| `build-picker-command-line.ts` · `use-tab-picker-execution.ts` · `use-tab-picker-bookmark.ts` | 直叩き削除 · 行組み立て |
+| `handlers/effects/*` | device 付き適用 |
+| `hosts/cli/src/adapter.rs` · MCP | 同文法の CLI／スモーク |
+| `_context/cli-peer/CONTRACT.md` · 本節 | 残ギャップ解消の記録 |
+
+**実装チェック（段階）**
+
+- [ ] **24.0 契約:** 本節を todo に固定。§23 スコープ外から残 mutate を移管。CONTRACT に残ギャップと完了定義を追記
+- [ ] **24.1 `window -focus`:** manifest · Rust · codegen · effect · wire · 拡張 remote Enter を行へ。`runRemoteTabsOp(focus_window)` 直叩き削除
+- [ ] **24.2 ローカル focus 計画:** `executePickerFocusPlan` 依存をコマンド行へ置換（または effect 経由のみに縮小して picker から削除）
+- [ ] **24.3 空白 URL 新タブ:** 正本コマンド追加／拡張 · picker フォールバック `tabs.create` 削除 · unit
+- [ ] **24.4 bookmark フォルダ＋ items:** id を picker 外に閉じるコマンド面 · パネルは submit のみ · `chrome.bookmarks.create` 削除
+- [ ] **24.5 remote group / new-window:** `--device` · effect · wire · builders · execution · unsupported 分岐削除
+- [ ] **24.6 掃除 grep:** 上記直叩きが picker Enter 経路に残っていないこと。nav／dom／preview／FSA は除外リストで明示
+- [ ] **24.7 検証:** codegen · `cargo test -p bmxt-core` · tsc · assemble unit · `check:cli-command-io` · MCP／`bmxt_run` で新正本行
+
+**MCP／exec スモーク（必須）**
+
+- [ ] `window -focus … --device`（または確定名）が peer で窓フォーカス相当を起こす
+- [ ] 空白 URL 新タブ正本行が peer／ローカル方針どおり開く
+- [ ] bookmark 新コマンドでフォルダ＋ URL がコマンド経路のみで作成される
+- [ ] `group … --device` / `new-window … --device`（対応分）
+- [ ] 回帰: §23 の activate / send / close / reload / move が壊れていない
+
+**スコープ外（本節）**
+
+- **nav／dom 全体**（別フェーズ）
+- **Alt preview**（非確定観測。コマンド正本の対象外）
+- **FSA／ファイル chooser**（ジェスチャ必須。コマンドが chooser を起動するところまでが上限）
+- headless picker／browse の MCP 解禁（別議論。本節はコマンド面の完遂）
+- 拡張 picker の見た目・レイアウト再設計
+
+**参照:** §7 · §23 · `use-tab-picker-execution.ts` · `use-tab-picker-bookmark.ts` · `focus-picker-entry` · `shared/manifest/bmxt-codegen.json` · `bmxt-sync-wire` · `_context/cli-peer/CONTRACT.md`
 
 ---
 
