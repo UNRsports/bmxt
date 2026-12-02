@@ -1,6 +1,7 @@
 //! Pipe RHS consumer classification (host-blind SoT).
 //! EN: Token grammar for `|` right-hand stages lives here; TS only paints / applies effects.
 
+use crate::cmd::helpers::sanitize_device_id;
 use crate::generated::resolve_canonical;
 use serde::Serialize;
 
@@ -137,10 +138,13 @@ fn parse_tab_send(parts: &[String]) -> Option<PipeConsumerClass> {
     if normalize_token(&parts[1]) != "-send" {
         return None;
     }
-    let device_id = parts[2].trim().to_string();
-    if device_id.is_empty() || device_id.starts_with('-') {
+    // EN: Same Family id rules as `--device` (single leading `-` ok; `--flags` are not ids).
+    // JA: `--device` と同じ Family id 規則（先頭単一 `-` 可。`--` フラグは id にしない）。
+    let raw_id = parts[2].trim();
+    if raw_id.starts_with("--") {
         return None;
     }
+    let device_id = sanitize_device_id(raw_id)?;
     let mut close_after = false;
     if parts.len() == 4 {
         if parts[3] != "--close" {
@@ -377,10 +381,13 @@ fn parse_bookmark_send(parts: &[String]) -> Option<PipeConsumerClass> {
     if parts.len() < 3 || normalize_token(&parts[0]) != "bookmark" || parts[1] != "-send" {
         return None;
     }
-    let device_id = parts[2].trim().to_string();
-    if device_id.is_empty() || device_id.starts_with('-') {
+    // EN: Same Family id rules as `--device` (single leading `-` ok; `--flags` are not ids).
+    // JA: `--device` と同じ Family id 規則（先頭単一 `-` 可。`--` フラグは id にしない）。
+    let raw_id = parts[2].trim();
+    if raw_id.starts_with("--") {
         return None;
     }
+    let device_id = sanitize_device_id(raw_id)?;
     let mut mode = "open".to_string();
     let mut parent_id: Option<String> = None;
     let mut group_title: Option<String> = None;
@@ -521,6 +528,32 @@ mod tests {
         assert_eq!(
             classify_pipe_consumer("tab -send peer1 https://example.com"),
             None
+        );
+        // EN: base64url Family ids may start with a single `-` (same as `--device`).
+        assert_eq!(
+            classify_pipe_consumer("tab -send -tDtGd8UJLYBejru2OhRgw"),
+            Some(PipeConsumerClass::TabSend {
+                device_id: "-tDtGd8UJLYBejru2OhRgw".to_string(),
+                close_after: false,
+            })
+        );
+        assert_eq!(
+            classify_pipe_consumer("tab -send -tDtGd8UJLYBejru2OhRgw --close"),
+            Some(PipeConsumerClass::TabSend {
+                device_id: "-tDtGd8UJLYBejru2OhRgw".to_string(),
+                close_after: true,
+            })
+        );
+        // EN: `--close` alone is not a device id; double-dash flags stay rejected as ids.
+        assert_eq!(classify_pipe_consumer("tab -send --close"), None);
+        assert_eq!(
+            classify_pipe_consumer("bookmark -send -tDtGd8UJLYBejru2OhRgw --open"),
+            Some(PipeConsumerClass::BookmarkSend {
+                device_id: "-tDtGd8UJLYBejru2OhRgw".to_string(),
+                mode: "open".to_string(),
+                parent_id: None,
+                group_title: None,
+            })
         );
     }
 

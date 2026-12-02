@@ -39,6 +39,21 @@ describe("parseTabSendPipeConsumer", () => {
     assert.equal(parseTabSendPipeConsumer("tab -send peer1 https://example.com"), null)
     assert.equal(parseTabSendPipeConsumer("tab -send"), null)
   })
+
+  it("accepts Family device id with a single leading dash", () => {
+    assert.deepEqual(parseTabSendPipeConsumer("tab -send -tDtGd8UJLYBejru2OhRgw"), {
+      deviceId: "-tDtGd8UJLYBejru2OhRgw",
+      closeAfter: false
+    })
+    assert.deepEqual(
+      parseTabSendPipeConsumer("tab -send -tDtGd8UJLYBejru2OhRgw --close"),
+      {
+        deviceId: "-tDtGd8UJLYBejru2OhRgw",
+        closeAfter: true
+      }
+    )
+    assert.equal(parseTabSendPipeConsumer("tab -send --close"), null)
+  })
 })
 
 describe("parseOpenPayload", () => {

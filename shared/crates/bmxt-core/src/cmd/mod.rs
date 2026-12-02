@@ -37,7 +37,7 @@ pub mod new_window;
 
 pub mod window_cmd;
 
-mod helpers;
+pub(crate) mod helpers;
 
 pub fn run_command(canonical: &str, args: &[String]) -> DispatchBundle {
     if let Some(bundle) = help_cmd::try_section_help(canonical, args) {

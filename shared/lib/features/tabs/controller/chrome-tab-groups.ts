@@ -1,6 +1,6 @@
-import { BMXT_WINDOW_ID_KEY } from "../../extension-storage/keys"
-import { tTabs } from "../../setting/i18n/ns/tabs"
-import type { UiLocale } from "../../setting/locale"
+import { BMXT_WINDOW_ID_KEY } from "../../extension-storage/keys.ts"
+import { tTabs } from "../../setting/i18n/ns/tabs.ts"
+import type { UiLocale } from "../../setting/locale.ts"
 
 const GROUPING_NOT_SUPPORTED_MESSAGE = "Grouping is not supported by tabs in this window."
 

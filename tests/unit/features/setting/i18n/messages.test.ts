@@ -45,8 +45,8 @@ describe("formatMessage", () => {
 describe("namespace message catalogs", () => {
   const messages = loadNamespaceMessages()
 
-  it("loads 1346 keys across namespace JSON files", () => {
-    assert.equal(Object.keys(messages).length, 1423)
+  it("loads 1424 keys across namespace JSON files", () => {
+    assert.equal(Object.keys(messages).length, 1424)
   })
 
 
