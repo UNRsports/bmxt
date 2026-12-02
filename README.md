@@ -19,7 +19,7 @@
   - [BMXt process lifecycle (`clear` / window close / `exit`)](#bmxt-process-lifecycle)
   - [Terminal session state (UI source of truth)](#terminal-session-state)
   - [`aboutbmxt`](#aboutbmxt)
-  - [Nav mode (`nav -enter` / `nav -exit`)](#nav-mode)
+  - [Nav mode (`nav -enter` / path ops)](#nav-mode)
   - [`translate` (`translate -on` / `translate -off` / `translate -setting`)](#translate)
   - [`setting` (`setting -list` / `setting -set` / `setting -exit -list`)](#setting)
   - [`session` (terminal sessions)](#session)
@@ -259,7 +259,7 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `tab -nowurl` | Print current tab URL |
 | `tab help` | Show the `tab` manual section |
 | `dom` | Print usage and restore the prompt to `dom ` (trailing space) so you can enter `-list` |
-| `dom -list [--normal\|--with] [--html\|--react] [--tag] [<pattern>]` | List DOM nodes from the active tab as plain lines (default **`--normal --html`**); optional case-insensitive substring filter; scriptable **https** only |
+| `dom -list [--normal\|--with] [--html\|--react] [--tag] [<pattern>]` | List DOM nodes from the active tab as plain lines (default **`--normal --html`**); optional case-insensitive substring filter; scriptable **https** only. **Inventory** for later **`nav -click\|-move\|-type --path`** |
 | `dom -list … | browse` | Open a read-only DOM picker column (same picker chrome as `search -list … | browse`); mode **`--normal`** or **`--with`**; flavor **`--html`** or **`--react`** |
 | `dom -exit -list` | Close DOM list picker column in this session |
 | `search` | Print usage and restore the prompt to `search ` for `-list` |
@@ -273,8 +273,9 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `history -list [<pattern>] [--device <id>\|--peers]` | Local: date-tree list (`open_plain_list`); `| browse` opens history picker. Peers: `search -list --history` path |
 | `history -delete` / `-delete-range` | Delete history by URL(s) or time range (`--from` / `--to` ISO or epoch ms); pipe: `… \| history -delete` |
 | `history -backup` / `-restore [--as-bookmarks]` | ZIP export; restore cannot rewrite Chrome history DB — loads list or creates bookmarks |
-| `nav` | Print usage and restore the prompt to `nav ` (trailing space) for `-enter`, `-exit`, or `-windowclose` |
-| `nav -enter` | Arm **nav mode** in this BMXt pane (see **[Nav mode](#nav-mode)**); does not show the page overlay until you press **Alt** (detail bar or prompt) |
+| `nav` | Print usage and restore the prompt to `nav ` (trailing space) for `-enter`, `-exit`, `-windowclose`, or path ops |
+| `nav -enter` | Arm **Interactive** nav mode / HUD (see **[Nav mode](#nav-mode)**); does not show the page overlay until you press **Alt** |
+| `nav -click\|-move\|-type --tab <id> --path <dotted> [--device <id>]` | **Discrete** path ops (no HUD). `-type` needs `--text`. MCP / NonInteractive use these — not `nav -enter` |
 | `nav -exit` | Disarm nav mode (turn Alt overlay **off** first) |
 | `back` | History back on the **target** active tab (immediate). Batch: `tab -list \| back` |
 | `forward` | History forward on the target active tab (immediate). Batch: `tab -list \| forward` |
@@ -416,14 +417,17 @@ While a BMXt window is open, **the extension page owns terminal session state**.
 
 ### `dom`
 
+**Role:** **`dom` owns inventory** (capture element trees / paths, including optional lazy-load observe on the CLI). **`nav` owns operate** on a chosen path. Do not mix HUD exploration into `dom`.
+
 - Bare `dom` + **Enter** prints the usage block and restores the prompt to **`dom `** so you can type `-list` (same continuation pattern as other first commands with manifest `subcommands`).
 - **`dom -list`** + **Enter** (plain, default **`--normal --html`**) runs via **`RUN_CMD`** → **`dom_list`** effect → **`ListResult`** plain lines in the session log (full output + scroll; summary footer). **Scriptable https** only (declared required **`host_permissions`**; if site access was turned off under `chrome://extensions`, re-enable it).
 - **`dom -list … | browse`** + **Enter** opens the DOM picker column (UI path). Bare **`dom -list … | browse`** may show the **`--normal` / `--with` / `--html` / `--react` option menu** before the column opens; see **[How columns open](#picker-ui)**.
 - **`dom -list [--normal|--with] [--html|--react] [--tag] [<pattern>]`** (with or (plain; use **`<list> | browse`** for the column)) resolve the **active tab of the last-focused normal browser window**, inject a read-only helper via `chrome.scripting`, and produce DOM rows. **`chrome://`**, the Chrome Web Store, `chrome-extension://`, etc. are rejected with error lines.
 - **`--normal`** (default when omitted) — full DOM tree; **`↑`/`↓`** (or **`j`/`k`**) focus jumpable element rows; the target tab scrolls to the highlighted node (debounced). **`Alt+↑`/`↓`** preview page jump when **`--manual`** page-active is set.
 - **`--with`** — **`↑`/`↓`** (or **`j`/`k`**) scroll the page; viewport-visible elements are shown in a flat list; **`Alt+↑`/`↓`** move element highlight inside the picker. **`→`** opens a feature menu (links, tags, etc.).
-- **`--html`** (default flavor) vs **`--react`** only changes how nodes are labeled in the picker UI.
+- **`--html`** (default flavor) vs **`--react`** only changes how nodes are labeled (same walk / same paths).
 - Any tokens after the optional flavor flag are joined into a single **substring** filter on the printed lines (ASCII case fold); **not** a regular expression. ASCII `"…"` / `'…'` around the pattern are stripped once.
+- **CLI / MCP peer oneshot** (not extension picker grammar): **`dom -list --device <id> --tab <n> […]`**. Optional **`--scroll-scan`** observes **lazy-load**: peer scrolls by **`--scroll-step-vh`** (default **100**), re-captures after a short settle, stops when the capture fingerprint is unchanged **`--scroll-stable`** times in a row (default **2**), or hits **`--scroll-max`** (default **8**). Stdout includes a **`scroll-scan:`** meta line (`reason=stable_diff|max_steps|scroll_failed`). Infinite-scroll pages typically stop on **`max_steps`**. Then use reconstructed paths with **`nav -click|-move|-type`**.
 
 <a id="search-command"></a>
 
@@ -507,17 +511,38 @@ Saved snapshots are searchable with **`search -list --snapshot`** (included in *
 
 <a id="nav-mode"></a>
 
-### Nav mode (`nav -enter` / `nav -exit`)
+### Nav mode (`nav -enter` / path ops)
+
+BMXt splits **Interactive HUD** from **discrete path ops**:
+
+| Surface | What it is | Who uses it |
+|---------|------------|-------------|
+| **`nav -enter`** | Page **pseudo-cursor HUD** (spatial snap / free-move / Enter click) | Human in the extension or CLI Interactive key loop |
+| **`nav -click\|-move\|-type --tab … --path … [--device …]`** | Oneshot path → element → action (live coords stay in-page; **no HUD**) | Extension prompt, CLI `exec`, **MCP** |
+
+**Inventory first:** acquire paths with **`dom -list`** (optionally **`--scroll-scan`** on CLI for lazy-load), then operate with discrete **`nav`**. Coordinates are never command tokens.
+
+#### Interactive HUD (`nav -enter`)
 
 **Nav mode** drives a **virtual pointer overlay** on the **active tab of the last-focused normal browser window** (same target resolution as **`dom -list`**). It is **not** a side picker column; state lives in the BMXt window UI and a **tmux-style status strip** under the prompt shows **`nav`**, **ON/OFF**, and the **target tab title**.
 
-**Commands (second token required)**
+**Commands (HUD)**
 
 | Input | Effect |
 |-------|--------|
-| Bare `nav` + **Enter** | Prints usage and restores the prompt to **`nav `** (continuation; Tab completes **`-enter`** / **`-exit`** only — no short aliases). |
-| **`nav -enter`** | **Arms** nav in this session pane. Uses the extension’s declared https **`host_permissions`** (same family as `dom -list`). The page overlay is **not** shown yet. |
+| Bare `nav` + **Enter** | Prints usage and restores the prompt to **`nav `** (continuation). |
+| **`nav -enter`** | **Arms** nav in this session pane. Uses the extension’s declared https **`host_permissions`** (same family as `dom -list`). The page overlay is **not** shown yet. **Interactive only** — NonInteractive / MCP refuse the key loop. |
 | **`nav -exit`** | **Disarms** nav (clears per-tab position memory and removes overlays). Fails with an error if the overlay is still **ON** — press **Alt** to turn it **OFF** first. |
+
+#### Discrete path ops (MCP / oneshot)
+
+| Input | Effect |
+|-------|--------|
+| **`nav -click --tab <id> --path <dotted> [--device <id>]`** | Resolve path → scroll into view → click |
+| **`nav -move --tab <id> --path <dotted> [--device <id>]`** | Resolve path → scroll into view (no click) |
+| **`nav -type --tab <id> --path <dotted> --text <…> [--device <id>]`** | Resolve path → type into editable |
+
+Peer ops use `nav_control` **`click_path` / `move_path` / `type_path`** (no overlay). Prefer **`bmxt_run`** on MCP when assembling long lines.
 
 **After `nav -enter` — Alt toggles overlay ON/OFF**
 
@@ -831,7 +856,7 @@ Persistence while the BMXt window is open is **in the UI page** (React): **`useT
 | **Source peer (`--device`)** | **`--device <id>`** lists that peer only (oneshot stdout). Bare **`--device`** (no id) is a valid plan: plain run → exit **2**; Interactive **`… --device \| browse`** → numbered connected-peer pick (auto-select when only one peer), then the existing URL/tab picker. Same for **`tab`** / **`bookmark`** / **`history`** / **`search -list`**. |
 | **Destination peer (open / send)** | Flat URL browse (`bookmark` / `history` / peer `search`): **Space** marks URLs → **Enter** → destination-peer list → **Tab** marks one or more peers → **Enter** opens on all marked (or the highlighted peer if none marked). **Source and destination are independent** (list from browser A, open/send to browser B). Typed CUI still uses **`tab -send <deviceId>`** / **`bookmark -send <deviceId> [--open\|--save\|--both]`** (and pipes). CLI **`--close`** is skipped (no local tabs). |
 | **Tab picker / `--focus`** | `tab -list --peers \| browse` opens a ratatui picker under **`hosts/cli/src/picker/`**. Pickers **assemble** typed lines (`tab -activate <tabId> --device <peerId> [--focus]`) and run them through **`run_line` / `DispatchBundle`** — no direct `tabs_ops` from Enter. One-time **y/N** before browse can add **`--focus`** (bring the peer browser window forward); oneshot `tab -activate … --focus` does the same. **Enter** activates on the owning peer (ids are per-browser); picker **stays open** until **q** / **Esc**. Open picker **follows Family `tabs_changed`** (same `first: "tab"` rule as the extension) and re-fetches the list while preserving selection when possible. |
-| **`aboutbmxt` / `dom` / `nav` (CLI)** | Shared grammar: **`aboutbmxt`** / **`aboutbmxt -system`** (welcome URL · CLI self-diag + peer **`probe_capabilities`**). **CLI-host only** (not shared extension grammar): oneshot **`dom -list --device <id> --tab <n> […]`** → stdout via **`dom_list`**; Interactive **`dom -wizard`** / **`nav -enter`** use peer→tab one-shot pickers, then drive the peer page overlay with **`nav_control`** (arrows = 24px free-move · Alt+arrows = 72px · Enter = `click` · **keeps terminal focus**; avoid Shift+arrows — many terminals steal them for scrollback). **`nav -exit`** disarms. Extension `dom` / `nav` display & local logic stay unchanged. |
+| **`aboutbmxt` / `dom` / `nav` (CLI)** | Shared grammar: **`aboutbmxt`** / **`aboutbmxt -system`**; discrete **`nav -click\|-move\|-type --tab … --path … [--device …]`** (NonInteractive / MCP). **CLI-host only**: oneshot **`dom -list --device <id> --tab <n> […]`** → stdout via **`dom_list`**; optional **`--scroll-scan`** / **`--scroll-step-vh`** / **`--scroll-max`** / **`--scroll-stable`** for lazy-load observe (peer scrolls + re-capture until fingerprint stable or cap). Interactive **`dom -wizard`** / **`nav -enter`** drive the peer **HUD** via **`nav_control`** (arrows = 24px free-move · Alt+arrows = 72px · Enter = `click` · **keeps terminal focus**; avoid Shift+arrows). **`nav -exit`** disarms. After replacing the `bmxt` binary, restart **`bmxt daemon`** (or legacy resident) so door parse picks up new flags. |
 | **Mesh** | First peer via localhost listener or manual connection setup; additional Family peers join over in-band mesh (CLI acts as introducer; tab ops are not hub-relayed). |
 | **Build** | `cargo build -p bmxt-cli` → `target/debug/bmxt` (release: `cargo build --release -p bmxt-cli`). Package version lives in **[`hosts/cli/Cargo.toml`](hosts/cli/Cargo.toml)** (`version = "…"`) — the **workspace root** [`Cargo.toml`](Cargo.toml) has **no** package version. |
 | **Prebuilt** | GitHub Releases tagged **`cli-v*`** — see **[BMXtCLI GitHub Releases](#bmxt-cli-releases)** (binaries + `SHA256SUMS.txt` + Release body from [`hosts/cli/release-notes.json`](hosts/cli/release-notes.json)). |
@@ -866,6 +891,8 @@ Model: **one resident process + many oneshot clients** — same idea as **`docke
 ./path/to/bmxt exec -- 'history -list --device <id>'
 ./path/to/bmxt exec -- 'tab -send <deviceId> https://example.com --group MyGroup'
 ./path/to/bmxt exec -- 'bookmark -send <deviceId> --save https://example.com'
+./path/to/bmxt exec -- 'dom -list --device <id> --tab <n> --html --scroll-scan'
+./path/to/bmxt exec -- 'nav -click --device <id> --tab <n> --path 0.1.2'
 ./path/to/bmxt exec -- 'help'
 echo $?   # Profile exit: 0 success · 1 failure · 2 misuse · 127 unknown
 ```
@@ -915,8 +942,10 @@ echo $?   # Profile exit: 0 success · 1 failure · 2 misuse · 127 unknown
 | `bmxt_run` | Escape hatch | raw `{ "line": "…" }` |
 | `bmxt_help` | Read | `help` |
 | `sync_status` / `sync_members` / `setting_list` | Read | `sync -status` · `sync -members` · `setting -list` |
-| `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | Read | list commands + optional `--peers` / `--device` / query / CLI `dom` flags |
+| `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | Read | list commands + optional `--peers` / `--device` / query / CLI `dom` flags (`dom_list` supports **`scroll_scan`** → `--scroll-scan`) |
 | `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | Mutating | activate / send / bare URL / bookmark send |
+
+**`dom` vs `nav` for agents:** use **`dom_list`** / **`bmxt_run`** `dom -list …` (optionally **`scroll_scan: true`**) to **inventory** paths; use **`bmxt_run`** with **`nav -click|-move|-type --tab … --path … [--device …]`** to **operate**. Do **not** expect MCP to drive Interactive **`nav -enter`** HUD. After upgrading `bmxt`, restart the **daemon** and toggle MCP off/on so both door parse and tool schemas refresh.
 
 Typed tool string args must be **single tokens** (no whitespace / `|`). For pipes, compounds, or spaced arguments, use **`bmxt_run`**. Tool results include `exitStatus` plus stdout/stderr; nonzero Profile exit → MCP `isError`. Never launch a second resident from the agent. `bmxt mcp` does **not** manage the daemon (`bmxt daemon -start` / `-close` stay human / ops). To see Cursor-spawned `mcp` processes beside the daemon, use **`bmxt system -list`** (the listing command itself is not shown).
 
@@ -1870,7 +1899,7 @@ This project is licensed under [Apache License 2.0](./LICENSE).
   - [BMXt プロセスのライフサイクル（`clear` / ウィンドウ閉じ / `exit`）](#bmxt-process-lifecycle-ja)
   - [ターミナルセッション状態（UI が正本）](#terminal-session-state-ja)
   - [`aboutbmxt`](#aboutbmxt-ja)
-  - [Nav モード（`nav -enter` / `nav -exit`）](#nav-mode-ja)
+  - [Nav モード（`nav -enter` / path ops）](#nav-mode-ja)
   - [`translate`（`translate -on` / `translate -off` / `translate -setting`）](#translate-ja)
   - [`setting`（`setting -list` / `setting -set` / `setting -exit -list`）](#setting-ja)
   - [`session`（ターミナルセッション）](#session-ja)
@@ -2104,7 +2133,7 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `tab -nowurl` | 現在タブの URL を表示。 |
 | `tab help` | `tab` のマニュアル節を表示 |
 | `dom` | 利用案内を表示し、続けて `dom `（末尾スペース付き）へ入力復元（`-list` など第二トークン入力用） |
-| `dom -list [--normal\|--with] [--html\|--react] [--tag] [<pattern>]` | アクティブタブの DOM をプレーン一覧（既定 **`--normal --html`**）。任意の部分一致フィルタ。scriptable な **https** のみ |
+| `dom -list [--normal\|--with] [--html\|--react] [--tag] [<pattern>]` | アクティブタブの DOM をプレーン一覧（既定 **`--normal --html`**）。任意の部分一致フィルタ。scriptable な **https** のみ。後続の **`nav -click\|-move\|-type --path`** 向け **インベントリ** |
 | `dom -list … | browse` | DOM 読み取り専用ピッカー列（`search -list … | browse` と同系 UI）。mode **`--normal`**／**`--with`**、flavor **`--html`**／**`--react`** |
 | `dom -exit -list` | 当該セッションの DOM ピッカー列を閉じる |
 | `search` | 利用案内を表示し、続けて `search ` へ入力復元（`-list`） |
@@ -2118,8 +2147,9 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `history -list [<pattern>] [--device <id>\|--peers]` | ローカル: 日付ツリー一覧（`open_plain_list`）。`| browse` で history picker。ピア: `search -list --history` 経路 |
 | `history -delete` / `-delete-range` | URL 列または時間範囲（`--from` / `--to` ISO または epoch ms）で履歴削除。パイプ: `… \| history -delete` |
 | `history -backup` / `-restore [--as-bookmarks]` | ZIP エクスポート。復元は Chrome 履歴 DB を書き換えられない — 一覧読込またはブックマーク作成 |
-| `nav` | 利用案内を表示し、続けて `nav `（末尾スペース付き）へ入力復元（`-enter` / `-exit` / `-windowclose` 用） |
-| `nav -enter` | 当該 BMXt ペインで **nav モード**を起動（**[Nav モード](#nav-mode-ja)**）。ページ上のオーバーレイは **Alt**（詳細バーまたはプロンプト）を押すまで表示しない |
+| `nav` | 利用案内を表示し、続けて `nav `（末尾スペース付き）へ入力復元（`-enter` / `-exit` / `-windowclose` / path ops 用） |
+| `nav -enter` | **Interactive** nav モード / HUD を武装（**[Nav モード](#nav-mode-ja)**）。ページ上のオーバーレイは **Alt** を押すまで表示しない |
+| `nav -click\|-move\|-type --tab <id> --path <dotted> [--device <id>]` | **離散** path 操作（HUD なし）。`-type` は `--text` 必須。MCP / NonInteractive はこちら — `nav -enter` ではない |
 | `nav -exit` | nav モードを終了（先に Alt でオーバーレイ **OFF**） |
 | `back` | 操作先アクティブタブの履歴バック（即時）。一括: `tab -list \| back` |
 | `forward` | 操作先アクティブタブの履歴を進む（即時）。一括: `tab -list \| forward` |
@@ -2259,7 +2289,18 @@ BMXt ウィンドウが開いている間、**拡張 UI ページがターミナ
 
 <a id="nav-mode-ja"></a>
 
-### Nav モード（`nav -enter` / `nav -exit`）
+### Nav モード（`nav -enter` / path ops）
+
+**`nav` には二系統ある:**
+
+| 系統 | 用途 | 主な利用者 |
+|------|------|------------|
+| **`nav -enter`** | ページ上の **疑似カーソル HUD**（空間スナップ / 自由移動 / Enter クリック） | 拡張または CLI Interactive のキーループ |
+| **`nav -click\|-move\|-type --tab … --path … [--device …]`** | ワンショット path → 要素 → 操作（座標はページ内完結 · **HUD なし**） | 拡張プロンプト · CLI `exec` · **MCP** |
+
+**先にインベントリ:** path は **`dom -list`** で取得する（遅延ロードは CLI の **`--scroll-scan`**）。その後に離散 **`nav`** で操作する。座標をコマンドトークンにはしない。
+
+#### Interactive HUD（`nav -enter`）
 
 **Nav モード**は、**直前にフォーカスした通常ウィンドウのアクティブタブ**上に **仮想ポインタのオーバーレイ**を出し、キーで操作します（タブ解決は **`dom -list`** と同系）。横並びのピッカー列ではなく、BMXt ウィンドウ UI 内の状態と、プロンプト下の **tmux 風ステータス帯**（**`nav`**・**ON/OFF**・対象タブ名）で状態を示します。
 
@@ -2267,9 +2308,19 @@ BMXt ウィンドウが開いている間、**拡張 UI ページがターミナ
 
 | 入力 | 動作 |
 |------|------|
-| 単独 `nav` + **Enter** | 利用案内を表示し、プロンプトを **`nav `** に復元（continuation）。Tab 補完は **`-enter`** / **`-exit`** のみ（短縮別名なし）。 |
-| **`nav -enter`** | 当該セッションペインで nav を **起動（armed）**。宣言済みの必須 https **`host_permissions`** を使う（`dom -list` と同系）。この時点ではページ上にオーバーレイは出ない。 |
+| 単独 `nav` + **Enter** | 利用案内を表示し、プロンプトを **`nav `** に復元（continuation）。 |
+| **`nav -enter`** | 当該セッションペインで nav を **起動（armed）**。宣言済みの必須 https **`host_permissions`** を使う（`dom -list` と同系）。この時点ではページ上にオーバーレイは出ない。**Interactive のみ** — NonInteractive / MCP はキーループを拒否する。 |
 | **`nav -exit`** | nav を **完全終了**（タブごとの位置記憶を消し、オーバーレイを除去）。オーバーレイがまだ **ON** のときはエラー — 先に **Alt** で **OFF** にする。 |
+
+#### 離散 path ops（MCP / ワンショット）
+
+| 入力 | 動作 |
+|------|------|
+| **`nav -click --tab <id> --path <dotted> [--device <id>]`** | path 解決 → 表示領域へスクロール → click |
+| **`nav -move --tab <id> --path <dotted> [--device <id>]`** | path 解決 → 表示領域へスクロール（click なし） |
+| **`nav -type --tab <id> --path <dotted> --text <…> [--device <id>]`** | path 解決 → 編集可能要素へ入力 |
+
+peer 操作は `nav_control` の **`click_path` / `move_path` / `type_path`**（オーバーレイなし）。長い行は MCP では **`bmxt_run`** を優先。
 
 **`nav -enter` 後 — Alt でオーバーレイ ON/OFF**
 
@@ -2582,7 +2633,7 @@ BMXt ウィンドウが開いている間の保持は **UI ページ**（React�
 | **取得元ピア（`--device`）** | **`--device <id>`** はその1台のみ一覧（ワンショット stdout）。ID なしの裸 **`--device`** はプランとして有効: 単独実行 → exit **2**；Interactive の **`… --device \| browse`** → 接続 peer を番号選択（1台なら自動）→ 既存の URL/タブ picker。**`tab`** / **`bookmark`** / **`history`** / **`search -list`** で同じ。 |
 | **送信先ピア（open / send）** | flat URL browse（`bookmark` / `history` / peer `search`）: **Space** で URL マーク → **Enter** → 送信先ピア一覧 → **Tab** で1台以上マーク → **Enter** で開く（未マーク時はハイライト peer）。**取得元と送信先は独立**（ブラウザ A から一覧し B へ開く／送る）。typed CUI は従来どおり **`tab -send <deviceId>`** / **`bookmark -send <deviceId> [--open\|--save\|--both]`**（パイプ可）。CLI の **`--close`** はローカルタブがないため無視。 |
 | **タブ picker / `--focus`** | `tab -list --peers \| browse` で **`hosts/cli/src/picker/`** 配下の ratatui picker。picker は typed 行（`tab -activate <tabId> --device <peerId> [--focus]`）を**組み立て**、**`run_line` / `DispatchBundle`** 経由で実行（Enter から直接 `tabs_ops` しない）。browse 開始時の **y/N** で **`--focus`**（peer ブラウザ前面化）を付けられる。oneshot `tab -activate … --focus` も同様。**Enter** で所有 peer へ activate（tab id はブラウザごと）。**q** / **Esc** まで開いたまま。開中は Family **`tabs_changed`**（拡張と同じ `first: "tab"`）で一覧を再取得し、可能なら選択位置を維持。 |
-| **`aboutbmxt` / `dom` / `nav`（CLI）** | 共有文法: **`aboutbmxt`** / **`aboutbmxt -system`**（welcome URL · CLI 自己診断 + peer **`probe_capabilities`**）。**CLI host 専用**（拡張の共有文法には載せない）: ワンショット **`dom -list --device <id> --tab <n> […]`** → **`dom_list`** 経由で stdout。Interactive の **`dom -wizard`** / **`nav -enter`** は peer→tab ワンショット picker のあと、peer ページオーバーレイを **`nav_control`** で駆動（矢印=24px 移動 · Alt+矢印=72px · Enter=`click` · **端末フォーカス維持** · Shift+矢印は端末スクロールのため非使用）。**`nav -exit`** で解除。拡張側の `dom` / `nav` 表示・ローカル仕様は変えない。 |
+| **`aboutbmxt` / `dom` / `nav`（CLI）** | 共有文法: **`aboutbmxt`** / **`aboutbmxt -system`**；離散 **`nav -click\|-move\|-type --tab … --path … [--device …]`**（NonInteractive / MCP）。**CLI host 専用**: ワンショット **`dom -list --device <id> --tab <n> […]`** → **`dom_list`** 経由で stdout；任意の **`--scroll-scan`** / **`--scroll-step-vh`** / **`--scroll-max`** / **`--scroll-stable`** で遅延ロード観察（peer がスクロール＋再キャプチャし、指紋が安定するか上限まで）。Interactive の **`dom -wizard`** / **`nav -enter`** は peer **HUD** を **`nav_control`** で駆動（矢印=24px 移動 · Alt+矢印=72px · Enter=`click` · **端末フォーカス維持** · Shift+矢印は非使用）。**`nav -exit`** で解除。`bmxt` バイナリ差し替え後は **`bmxt daemon`**（または従来常駐）を再起動し、door の parse に新フラグを載せる。 |
 | **メッシュ** | 最初の peer は待ち受けまたは手動握手。以降は in-band メッシュ（CLI は紹介役。タブ操作のハブ中継はしない）。 |
 | **ビルド** | `cargo build -p bmxt-cli` → `target/debug/bmxt`（release: `cargo build --release -p bmxt-cli`）。パッケージ version は **[`hosts/cli/Cargo.toml`](hosts/cli/Cargo.toml)** の `version = "…"` のみ。ワークスペースルート [`Cargo.toml`](Cargo.toml) にパッケージ version は **無い**。 |
 | **プレビルド** | GitHub Releases の **`cli-v*`** — **[BMXtCLI GitHub Releases](#bmxt-cli-releases-ja)**（バイナリ + `SHA256SUMS.txt` + [`hosts/cli/release-notes.json`](hosts/cli/release-notes.json) 由来の Release 本文）。 |
@@ -2617,6 +2668,8 @@ BMXt ウィンドウが開いている間の保持は **UI ページ**（React�
 ./path/to/bmxt exec -- 'history -list --device <id>'
 ./path/to/bmxt exec -- 'tab -send <deviceId> https://example.com --group MyGroup'
 ./path/to/bmxt exec -- 'bookmark -send <deviceId> --save https://example.com'
+./path/to/bmxt exec -- 'dom -list --device <id> --tab <n> --html --scroll-scan'
+./path/to/bmxt exec -- 'nav -click --device <id> --tab <n> --path 0.1.2'
 ./path/to/bmxt exec -- 'help'
 echo $?   # Profile exit: 0 成功 · 1 失敗 · 2 misuse · 127 不明コマンド
 ```
@@ -2666,8 +2719,10 @@ echo $?   # Profile exit: 0 成功 · 1 失敗 · 2 misuse · 127 不明コマ�
 | `bmxt_run` | 退避口 | 生 `{ "line": "…" }` |
 | `bmxt_help` | 読み取り | `help` |
 | `sync_status` / `sync_members` / `setting_list` | 読み取り | `sync -status` · `sync -members` · `setting -list` |
-| `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | 読み取り | list + 任意 `--peers` / `--device` / query / CLI `dom` フラグ |
+| `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | 読み取り | list + 任意 `--peers` / `--device` / query / CLI `dom` フラグ（`dom_list` は **`scroll_scan`** → `--scroll-scan`） |
 | `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | 変更 | activate / send / 裸 URL / bookmark send |
+
+**エージェント向け `dom` と `nav`:** **`dom_list`** / **`bmxt_run`** の `dom -list …`（任意で **`scroll_scan: true`**）で path を **インベントリ**し、**`bmxt_run`** の **`nav -click|-move|-type --tab … --path … [--device …]`** で **操作**する。MCP から Interactive の **`nav -enter`** HUD は駆動しない。`bmxt` 更新後は **daemon** 再起動と MCP オフ→オンで door parse とツールスキーマを両方更新する。
 
 型付きツールの文字列引数は **単一トークン**（空白 / `|` 不可）。パイプ・複合・空白入り引数は **`bmxt_run`**。結果に `exitStatus` と stdout/stderr を含め、Profile の非ゼロ exit は MCP `isError`。エージェントから常駐の二重起動は禁止。`bmxt mcp` は daemon を管理しない（`bmxt daemon -start` / `-close` は人／運用側）。Cursor が起動した `mcp` と daemon を並べて見るには **`bmxt system -list`**（一覧コマンド自身は表示しない）。
 
@@ -2913,6 +2968,7 @@ UI の一行ヒントは **`lib/features/side-picker/interaction/picker-headline
 
 ### `dom`
 
+**役割:** **`dom` はインベントリ**（要素ツリー／path の取得。CLI では任意で遅延ロード観察）。**`nav` は操作**（選んだ path への click / move / type）。HUD 探索を `dom` に混ぜない。
 
 - **`dom` 単体 + Enter** で利用案内を表示し、プロンプトを **`dom `** に戻して第二トークン入力を待つ（manifest の `subcommands` がある第一コマンドと同じ continuation）。
 - **`dom -list`** + **Enter**（プレーン、既定 **`--normal --html`**）は **`RUN_CMD`** → **`dom_list`** effect → **`ListResult`** プレーン行をログに出力（フル出力＋スクロール、末尾サマリー）。scriptable な **https** のみ（必須 **`host_permissions`**。`chrome://extensions` でサイトアクセスをオフにしている場合は再有効化）。
@@ -2922,6 +2978,7 @@ UI の一行ヒントは **`lib/features/side-picker/interaction/picker-headline
 - **`--with`** — **`↑`/`↓`**（または **`j`/`k`**）でページスクロール；ビューポート内要素をフラット表示；**`Alt+↑`/`↓`** でピッカー内の要素ハイライト。**`→`** で機能メニュー（リンク等）。
 - **`--html`**（既定 flavor）と **`--react`** はピッカー上のノード表示ラベルの違いのみ。
 - flavor の後ろのトークンはすべて連結され、出力行に対する**部分一致**フィルタになる（大文字小文字は ASCII 範囲で折りたたみ）。**正規表現ではない**。パターンを ASCII の `"` / `'` で1重に囲んだ場合は外側を1回だけ除去する。
+- **CLI / MCP peer ワンショット**（拡張ピッカー文法ではない）: **`dom -list --device <id> --tab <n> […]`**。任意の **`--scroll-scan`** で **遅延ロード**を観察する: peer が **`--scroll-step-vh`**（既定 **100**）ずつスクロールし、短い settle のあと再キャプチャ、指紋が連続 **`--scroll-stable`** 回（既定 **2**）変わらないか **`--scroll-max`**（既定 **8**）に達したら停止。stdout に **`scroll-scan:`** メタ行（`reason=stable_diff|max_steps|scroll_failed`）。無限スクロール頁は多くの場合 **`max_steps`** で止まる。得た path は **`nav -click|-move|-type`** で操作する。
 
 ### `search`
 
