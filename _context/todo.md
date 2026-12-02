@@ -1102,10 +1102,10 @@ tab -list | browse        → picker::tab live（既存意味）
 
 | 面 | 状態 |
 |----|------|
-| 拡張 picker | Enter → `build*CommandLine` → `submitConstructedLine`（構文ウィザード）✓ |
-| CLI `tab -list \| browse` | Enter → **`tabs_ops Activate` 直叩き**（ウィンドウ focus 常時）✗ |
-| CLI URL picker | Enter → **`open_tabs` 直叩き**（同原則の後続） |
-| `tab -activate` | `<tabId>` のみ。CLI peer 向け `--device` / フォーカス制御なし |
+| 拡張 local picker | Enter → `build*CommandLine` → `submitConstructedLine` ✓ |
+| CLI `tab -list \| browse` | Enter → `tab -activate … --device` → `run_line` ✓（19.4） |
+| `tab -activate` | `--device` / `--focus` あり ✓（19.1–19.3） |
+| CLI URL picker · 拡張 remote 直叩き | **§23** で解消 |
 
 **製品方針（決定済み）**
 
@@ -1117,7 +1117,7 @@ tab -list | browse        → picker::tab live（既存意味）
 | CLI picker | 開始時 **一度** y/N（既定 N）→ Enter は行組み立て → `run_line`（RPC しない） |
 | CLI oneshot | 既定はウィンドウ非フォーカス。`--focus` であり |
 | 拡張 picker | `buildTabActivateCommandLine` に `--focus` を付けて **現行の前面化 UX を維持** |
-| URL picker 行組み立て化 | **本節で原則を約束 · 実装は tab 完了後の後続可** |
+| URL / remote 出口の残り | **§23**（原則は本節 · 実装は §23） |
 
 **アーキテクチャ（要約）**
 
@@ -1145,7 +1145,7 @@ tab -list | browse
 - [x] **19.4 CLI picker:** 直接 RPC 削除 · y/N 確認 · 行組み立て → `run_line`
 - [x] **19.5 拡張 builder:** `tab -activate <id> --focus`
 - [x] **19.6 検証:** codegen · `cargo check/test` · tsc · i18n · 手元スモーク
-- [ ] **19.7（後続可）:** URL picker も行組み立て（`tab -send` / open 系）へ
+- [ ] **19.7:** URL picker 行組み立て → **§23 Phase 1** へ移管
 
 **手元スモーク**
 
@@ -1157,7 +1157,7 @@ tab -list | browse
 
 **スコープ外（本節）**
 
-- URL / bookmark picker の完全行組み立て化（19.7）
+- URL / bookmark / history picker · 拡張 remote 直叩きの残り → **§23**
 - nav / dom wizard の「コマンド行化」（§17–18 の CLI host 専用入口は維持可）
 - 拡張側 picker UI の再設計
 
@@ -1350,6 +1350,119 @@ Interactive:
 - window 一括の専用ウィザード優先（`--window` は同じブロック文法に載せるが、補助 UI 優先は tab/group）
 
 **参照:** plan `close_multi-peer_command` · §7 · §19 · `shared/crates/bmxt-core/src/cmd/close.rs` · `hosts/cli/src/adapter.rs` · `shared/crates/bmxt-sync-wire` · `_context/cli-peer/CONTRACT.md`
+
+---
+
+### 23. コマンド正本の徹底（nav／dom 以外 · 拡張＋CLI · MCP スモーク）
+
+**前提:** §7（拡張 picker = 行組み立て）· §19（CLI コマンド正本 · picker はウィザード）· §22（`close --device`）· plan `command-base_picker_exits`。  
+**依頼範囲（決定済み）:** **nav／dom 以外**の確定副作用を、拡張機能と CLI の両方で **コマンド経路のみ**で動かす。最後に **CLI を MCP 経由でスモーク**する。
+
+**目標（不変条件）:**
+
+1. 確定副作用は必ず型付き行 → `run_line` / `submitConstructedLine` → `DispatchBundle` → host effect／peer RPC
+2. picker / wizard は行を組み立てるだけ。`open_tabs_on` / `runRemoteTabsOp` / `chrome.*` の **Enter 直叩きは禁止**（handler 内の effect 適用は可）
+3. remote 行は **peer 実 ID + `--device`**（picker の負の synthetic id は出さない）
+4. MCP／`exec` は Interactive `| browse` を踏まない。スモークは **picker が組むのと同じ行**を型付き MCP／`bmxt_run` で実行して副作用を確認する
+
+**現状ギャップ**
+
+| 面 | 状態 |
+|----|------|
+| CLI `tab -list \| browse` | Enter → `tab -activate … --device` → `run_line` ✓（§19.4） |
+| CLI close wizard | 行組み立て → `run_line` ✓（§22.5） |
+| CLI URL picker（`bookmark`/`history`/`search \| browse`） | Enter → **`open_tabs_on` 直叩き** ✗ |
+| 拡張 local tab / bookmark / history / search / setting / session | ほぼ `build*CommandLine` → `submitConstructedLine` ✓ |
+| 拡張 remote activate / close | Enter → **`runRemoteTabsOp` 直叩き** ✗（activate handler は `remoteRefused`） |
+| 拡張 remote reload / move | `runRemoteTabsOp` 直叩き ✗（コアに `device_id` 無し） |
+| 拡張 tab bookmark パネル等 | 一部 **`chrome.bookmarks.create` 直** ✗（コマンド行へ寄せる） |
+| remote group / new-window | 製品的 unsupported（本節ではコマンド新設しない） |
+
+**製品方針（決定済み）**
+
+| 項目 | 内容 |
+|------|------|
+| 対象ホスト | **拡張 + CLI とも**同じコマンド面が正。picker 差は組み立て UI のみ |
+| 明示除外 | **nav／dom**（CLI `nav -enter` · `dom -wizard` · 拡張 nav/dom 表示ロジックは触らない） |
+| CLI URL Enter | dest ごと **`tab -send <dest> <url…>`** → `run_line` → 既存 `SyncOpen` / `apply_sync_open`（`open` / `bookmark -send` は使わない） |
+| 拡張 remote activate | `tab -activate <peerTabId> --device <id> [--focus]` → `submitConstructedLine`。`tabs-activate.ts` は close と同様に非空 `device_id` → `runRemoteTabsOp` |
+| 拡張 remote close | `close --device <id> --tab …` / `--window …`（peer 実 ID）→ `submitConstructedLine`（§22 文法流用） |
+| remote reload / move | `reload` / `move` に `--device` と HostEffect `device_id` を追加してから行組み立て化 |
+| その他離散 mutate | bookmark パネル作成など、残る Enter 直叩きを既存コマンド（`bookmark -add` 等）へ寄せる。無ければ先にコマンド面を用意（§7 進行順） |
+| URL 上限 | `open_payload` の既存上限（20）に合わせる。超分は既存失敗経路 |
+| MCP スモーク | 正本化後の行を MCP で実行（下記 23.5）。`| browse` 自体は MCP 対象外 |
+
+**アーキテクチャ（要約）**
+
+```
+bookmark|history|search -list | browse
+  → URL picker（dest 複数マーク可）
+  → build: tab -send <dest> <url…>   （peer ごと 1 行）
+  → adapter.run_line → UiAction::SyncOpen → open_tabs_on
+
+拡張 remote tab Enter
+  → build: tab -activate <peerTabId> --device <id> --focus
+       または close --device <id> --tab| --window …
+       または reload|move … --device <id>（Phase 3）
+  → submitConstructedLine → HostEffect → runRemoteTabsOp（handler 内）
+
+MCP スモーク（NonInteractive）
+  → tab_send / tab_activate / bmxt_run('close --device …') 等
+  → 同じ DispatchBundle 経路（browse UI は起動しない）
+```
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `hosts/cli/src/adapter.rs` | `run_url_picker_and_open` を行組み立て化 |
+| `shared/lib/features/picker/build-picker-command-line.ts` | `--device` / peer 実 ID 行 |
+| `shared/lib/features/tabs/use-tab-picker-execution.ts` | remote 直叩き削除 → `submitConstructedLine` |
+| `shared/lib/features/dispatch/handlers/effects/tabs-activate.ts` | remote 拒否解除 → `runRemoteTabsOp` |
+| `shared/manifest/bmxt-codegen.json` · `cmd/reload.rs` · `cmd/move_cmd.rs` | Phase 3: `--device` · effect `device_id` |
+| `handlers/effects/tab-reload.ts` · `tabs-move.ts` | Phase 3: 非空 device → remote |
+| `hosts/cli/src/mcp/` · resident door | Phase 5: 型付き／`bmxt_run` スモーク |
+| `_context/cli-peer/CONTRACT.md` · 本節 | ギャップ解消の記録 |
+
+**実装チェック（段階）**
+
+- [x] **23.0 契約:** 本節を todo に固定（依頼範囲: nav／dom 除外 · 両ホスト · MCP 締め）。CONTRACT §19 URL ギャップ誘導は実装時更新
+- [ ] **23.1 Phase 1 — CLI URL:** `run_url_picker_and_open` の `open_tabs_on` を廃止。dest ごと `tab -send …` → `run_line`（§19.7 完了）。`search \| browse` も同経路
+- [ ] **23.2 Phase 2 — 拡張 activate/close:** builders に `--device` + peer 実 ID。`tabs-activate` remote 解除。execution の activate/close remote を `submitConstructedLine` 化。unit 追加
+- [ ] **23.3 Phase 3 — reload/move コア:** codegen · `reload`/`move` に `--device` · HostEffect `device_id` · handlers remote 分岐 · builders/execution 切替 · 直叩き削除
+- [ ] **23.4 Phase 4 — 残離散 mutate 掃除:** 拡張 bookmark パネル等の `chrome.*` Enter 直叩きをコマンド行へ。grep で nav／dom／下記例外以外に Enter 直叩きが残らないことを確認
+- [ ] **23.5 Phase 5 — MCP スモーク:** 人間起動の resident（Family joined · door `:17653`）前提。型付き MCP／`bmxt_run` で正本行を実行し副作用を確認（`| browse` は使わない）
+- [ ] **23.6 検証:** `check:cli-command-io` · `cargo test -p bmxt-core` · tsc · 関連 unit · Interactive 手元（任意）· 下記 MCP チェック
+
+**手元スモーク（Interactive · 任意）**
+
+- [ ] `bookmark -list --peers | browse` → Enter で選択 peer に URL が開く · ログ／履歴に `tab -send …` が残る
+- [ ] `history -list --peers | browse` / `search -list … | browse` 同上
+- [ ] 複数 dest マークで dest 数ぶん `tab -send` が走る
+- [ ] 拡張 remote 行: activate / close が typed 行経由で peer に届く（local 行は回帰なし）
+- [ ] Phase 3 後: remote reload / move も typed 行経由
+
+**MCP スモーク（本節の締め · 必須）**
+
+前提: 既に人間が起動した `bmxt` / `bmxt repl`（Family joined · `127.0.0.1:17653`）。エージェントは **第二 resident を起動しない**。
+
+- [ ] `sync_status` / `sync_members` で peer 可視
+- [ ] `tab_list`（必要なら `--peers` 相当の行）で対象 tab id 取得
+- [ ] `tab_activate`（`--device` / focus 方針どおり）
+- [ ] `tab_send` または `bmxt_run` で `tab -send <dest> <url>`（URL picker 正本と同一）
+- [ ] `bmxt_run` で `close --device <id> --tab <id>`（§22 正本）
+- [ ] Phase 3 後: `bmxt_run` で `reload … --device` / `move … --device`
+- [ ] `| browse` / `dom -wizard` / `nav -enter` を MCP から要求しても拒否または非対象（ハングしない）
+
+**スコープ外（本節・設計例外）**
+
+- **nav／dom 全体**（拡張表示 · CLI `nav -enter` キー転送 · `dom -wizard`。§17–18）
+- **Alt preview**（非確定の観測 UX。タブストリップ仮フォーカス）
+- **FSA／ファイル chooser**（コマンドが chooser を起動するところまでが上限。§7）
+- 空白 URL 新タブの **`tabs.create`**（§7 既存例外）
+- remote **`focus_window`**（型付きコマンド無し。連続フォーカスは nav に近い例外）
+- remote **group / new-window**（製品的 unsupported · 本節で新コマンドを起こさない）
+- 拡張 picker UI の再設計（見た目・レイアウト変更はしない）
+
+**参照:** plan `command-base_picker_exits` · §7 · §15（NonInteractive）· §19 · §22 · `hosts/cli/src/adapter.rs` · `hosts/cli/src/mcp/` · `shared/lib/features/picker/build-picker-command-line.ts` · `shared/lib/features/tabs/use-tab-picker-execution.ts` · `_context/cli-peer/CONTRACT.md`
 
 ---
 
