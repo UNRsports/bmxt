@@ -393,6 +393,34 @@ pub enum SyncTabsOp {
         #[serde(rename = "windowId")]
         window_id: i64,
     },
+    #[serde(rename = "create_tab")]
+    CreateTab {
+        #[serde(rename = "windowId")]
+        window_id: Option<i64>,
+        url: Option<String>,
+        active: bool,
+    },
+    #[serde(rename = "group_add")]
+    GroupAdd {
+        #[serde(rename = "groupId")]
+        group_id: i64,
+        #[serde(rename = "tabIds")]
+        tab_ids: Vec<i64>,
+    },
+    #[serde(rename = "group_new")]
+    GroupNew {
+        #[serde(rename = "tabIds")]
+        tab_ids: Vec<i64>,
+        title: String,
+        color: String,
+    },
+    #[serde(rename = "new_window")]
+    NewWindow {
+        #[serde(rename = "tabIds")]
+        tab_ids: Vec<i64>,
+        #[serde(rename = "groupIds")]
+        group_ids: Vec<i64>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -435,6 +463,18 @@ pub enum SyncBookmarksOp {
         parent_id: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         index: Option<i64>,
+    },
+    /// EN: Create a folder then add entries (url + optional title) in one peer op.
+    #[serde(rename = "folder_add")]
+    FolderAdd {
+        title: String,
+        #[serde(rename = "parentId")]
+        parent_id: Option<String>,
+        /// EN: `force` | `skip` | empty (default refuse-on-dup semantics on peer).
+        #[serde(rename = "dupMode", default)]
+        dup_mode: String,
+        /// EN: Lines of `url` or `url\\ttitle`.
+        entries: Vec<BookmarkImportItem>,
     },
 }
 

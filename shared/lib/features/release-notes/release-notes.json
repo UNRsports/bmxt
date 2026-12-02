@@ -1,7 +1,8 @@
 {
   "0.96.3": {
     "ja": [
-      "ローカルWebRTCハブへの自動再接続機能と、ローカルsync機能のON/OFF切り替え機能を実装"
+      "ローカルWebRTCハブへの自動再接続機能と、ローカルsync機能のON/OFF切り替え機能を実装",
+      "全体処理を見直し、コマンド正規化を徹底"
     ],
     "en": [
       "Implemented automatic reconnection to the local WebRTC hub and ON/OFF switching of the local sync feature"

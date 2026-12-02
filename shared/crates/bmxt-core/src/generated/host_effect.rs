@@ -18,6 +18,13 @@ pub enum HostEffect {
     parent_id: String,
     title: String,
     },
+    #[serde(rename = "bookmark_folder_add")]
+    BookmarkFolderAdd {
+    dup_mode: String,
+    entries: String,
+    folder_parent_id: String,
+    folder_title: String,
+    },
     #[serde(rename = "bookmark_list")]
     BookmarkList {
     device_id: String,
@@ -70,12 +77,14 @@ pub enum HostEffect {
     ExitPane,
     #[serde(rename = "group_add")]
     GroupAdd {
+    device_id: String,
     group_id: i64,
     tab_ids: Vec<i64>,
     },
     #[serde(rename = "group_new")]
     GroupNew {
     color: String,
+    device_id: String,
     tab_ids: Vec<i64>,
     title: String,
     },
@@ -193,11 +202,23 @@ pub enum HostEffect {
     TabsMoveUrl {
     url: String,
     },
+    #[serde(rename = "tabs_new_blank")]
+    TabsNewBlank {
+    device_id: String,
+    focus: String,
+    window_id: i64,
+    },
     #[serde(rename = "tabs_new_window")]
     TabsNewWindow {
+    device_id: String,
     group_ids: Vec<i64>,
     tab_ids: Vec<i64>,
     },
     #[serde(rename = "tabs_nu")]
     TabsNu,
+    #[serde(rename = "window_focus")]
+    WindowFocus {
+    device_id: String,
+    window_id: i64,
+    },
 }

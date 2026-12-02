@@ -1,179 +1,535 @@
 [
-  { "line": "", "expect": { "ty": "lines", "lines": [] } },
-  { "line": "clear", "expect": { "ty": "effects", "effects": [{ "kind": "clear_log" }] } },
-  { "line": "exit", "expect": { "ty": "effects", "effects": [{ "kind": "exit_pane" }] } },
-  { "line": "aboutbmxt", "expect": { "ty": "effects", "effects": [{ "kind": "open_welcome_page" }] } },
-  { "line": "close 42", "expect": { "ty": "effects", "effects": [{ "kind": "close_tab", "tab_id": 42 }] } },
-  { "line": "c 7", "expect": { "ty": "effects", "effects": [{ "kind": "close_tab", "tab_id": 7 }] } },
   {
-    "line": "https://example.com",
-    "expect": { "ty": "effects", "effects": [{ "kind": "open_url_new_tab", "url": "https://example.com" }] }
-  },
-  {
-    "line": "https://example.com .",
-    "expect": { "ty": "effects", "effects": [{ "kind": "navigate_current_tab", "url": "https://example.com" }] }
-  },
-  {
-    "line": "https://example.com -nw",
-    "expect": { "ty": "effects", "effects": [{ "kind": "open_url_new_window", "url": "https://example.com" }] }
-  },
-  {
-    "line": "tab -list",
     "expect": {
-      "ty": "ui",
+      "lines": [],
+      "ty": "lines"
+    },
+    "line": ""
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "kind": "clear_log"
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "clear"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "kind": "exit_pane"
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "exit"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "kind": "open_welcome_page"
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "aboutbmxt"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "device_id": "",
+          "kind": "close_tab",
+          "tab_id": 42
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "close 42"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "device_id": "",
+          "kind": "close_tab",
+          "tab_id": 7
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "c 7"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "kind": "open_url_new_tab",
+          "url": "https://example.com"
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "https://example.com"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "kind": "navigate_current_tab",
+          "url": "https://example.com"
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "https://example.com ."
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "kind": "open_url_new_window",
+          "url": "https://example.com"
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "https://example.com -nw"
+  },
+  {
+    "expect": {
       "action": {
+        "device_id": "",
+        "device_scope": "local",
         "kind": "open_plain_list",
-        "list_id": "tabs",
         "line": "tab -list",
-        "show_url": "false",
-        "device_scope": "local",
-        "device_id": ""
-      }
-    }
+        "list_id": "tabs",
+        "show_url": "false"
+      },
+      "ty": "ui"
+    },
+    "line": "tab -list"
   },
   {
-    "line": "tab -list -url",
     "expect": {
-      "ty": "ui",
       "action": {
+        "device_id": "",
+        "device_scope": "local",
         "kind": "open_plain_list",
-        "list_id": "tabs",
         "line": "tab -list -url",
-        "show_url": "true",
-        "device_scope": "local",
-        "device_id": ""
-      }
-    }
+        "list_id": "tabs",
+        "show_url": "true"
+      },
+      "ty": "ui"
+    },
+    "line": "tab -list -url"
   },
   {
-    "line": "tab -list --peers",
     "expect": {
-      "ty": "ui",
       "action": {
-        "kind": "open_plain_list",
-        "list_id": "tabs",
-        "line": "tab -list --peers",
-        "show_url": "false",
+        "device_id": "",
         "device_scope": "peers",
-        "device_id": ""
-      }
-    }
-  },
-  {
-    "line": "tab -list --device peerDev1 -url",
-    "expect": {
-      "ty": "ui",
-      "action": {
         "kind": "open_plain_list",
+        "line": "tab -list --peers",
         "list_id": "tabs",
-        "line": "tab -list --device peerDev1 -url",
-        "show_url": "true",
+        "show_url": "false"
+      },
+      "ty": "ui"
+    },
+    "line": "tab -list --peers"
+  },
+  {
+    "expect": {
+      "action": {
+        "device_id": "peerDev1",
         "device_scope": "device",
-        "device_id": "peerDev1"
-      }
-    }
-  },
-  { "line": "tab -nowurl", "expect": { "ty": "effects", "effects": [{ "kind": "tabs_nu" }] } },
-  {
-    "line": "tab -moveurl https://example.com/path",
-    "expect": { "ty": "effects", "effects": [{ "kind": "tabs_move_url", "url": "https://example.com/path" }] }
-  },
-  { "line": "back", "expect": { "ty": "effects", "effects": [{ "kind": "tab_go_back", "tab_ids": [] }] } },
-  { "line": "forward", "expect": { "ty": "effects", "effects": [{ "kind": "tab_go_forward", "tab_ids": [] }] } },
-  {
-    "line": "reload",
-    "expect": { "ty": "effects", "effects": [{ "kind": "tab_reload", "tab_ids": [] }] }
+        "kind": "open_plain_list",
+        "line": "tab -list --device peerDev1 -url",
+        "list_id": "tabs",
+        "show_url": "true"
+      },
+      "ty": "ui"
+    },
+    "line": "tab -list --device peerDev1 -url"
   },
   {
-    "line": "reload 12 34",
-    "expect": { "ty": "effects", "effects": [{ "kind": "tab_reload", "tab_ids": [12, 34] }] }
-  },
-  {
-    "line": "back 12",
-    "expect": { "ty": "effects", "effects": [{ "kind": "tab_go_back", "tab_ids": [12] }] }
-  },
-  {
-    "line": "forward 7",
-    "expect": { "ty": "effects", "effects": [{ "kind": "tab_go_forward", "tab_ids": [7] }] }
-  },
-  {
-    "line": "close --confirmed",
-    "expect": { "ty": "effects", "effects": [{ "kind": "close_current_tab" }] }
-  },
-  {
-    "line": "nav -windowclose --confirmed",
-    "expect": { "ty": "effects", "effects": [{ "kind": "close_current_window" }] }
-  },
-  {
-    "line": "search -list",
     "expect": {
-      "ty": "effects",
       "effects": [
         {
-          "kind": "search_list",
+          "kind": "tabs_nu"
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "tab -nowurl"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "kind": "tabs_move_url",
+          "url": "https://example.com/path"
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "tab -moveurl https://example.com/path"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "kind": "tab_go_back",
+          "tab_ids": []
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "back"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "kind": "tab_go_forward",
+          "tab_ids": []
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "forward"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "device_id": "",
+          "kind": "tab_reload",
+          "tab_ids": []
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "reload"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "device_id": "",
+          "kind": "tab_reload",
+          "tab_ids": [
+            12,
+            34
+          ]
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "reload 12 34"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "kind": "tab_go_back",
+          "tab_ids": [
+            12
+          ]
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "back 12"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "kind": "tab_go_forward",
+          "tab_ids": [
+            7
+          ]
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "forward 7"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "kind": "close_current_tab"
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "close --confirmed"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "kind": "close_current_window"
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "nav -windowclose --confirmed"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "device_id": "",
+          "device_scope": "local",
           "dispatch_line": "search -list --all",
-          "peer_dispatch_line": "search -list --all",
-          "device_scope": "local",
-          "device_id": ""
-        }
-      ]
-    }
-  },
-  {
-    "line": "search -list --page foo",
-    "expect": {
-      "ty": "effects",
-      "effects": [
-        {
           "kind": "search_list",
-          "dispatch_line": "search -list --page foo",
-          "peer_dispatch_line": "search -list --page foo",
-          "device_scope": "local",
-          "device_id": ""
+          "peer_dispatch_line": "search -list --all"
         }
-      ]
-    }
+      ],
+      "ty": "effects"
+    },
+    "line": "search -list"
   },
   {
-    "line": "dom -list",
     "expect": {
-      "ty": "effects",
       "effects": [
         {
-          "kind": "dom_list",
+          "device_id": "",
+          "device_scope": "local",
+          "dispatch_line": "search -list --page foo",
+          "kind": "search_list",
+          "peer_dispatch_line": "search -list --page foo"
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "search -list --page foo"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
           "flavor": "--html",
+          "kind": "dom_list",
           "pattern": "",
           "pickerMode": "normal",
           "showTag": "false"
         }
-      ]
-    }
+      ],
+      "ty": "effects"
+    },
+    "line": "dom -list"
   },
   {
-    "line": "dom -list --with --react --tag pat",
     "expect": {
-      "ty": "effects",
       "effects": [
         {
-          "kind": "dom_list",
           "flavor": "--react",
+          "kind": "dom_list",
           "pattern": "pat",
           "pickerMode": "with",
           "showTag": "true"
         }
-      ]
-    }
+      ],
+      "ty": "effects"
+    },
+    "line": "dom -list --with --react --tag pat"
   },
-  { "line": "group new 1 2 3", "expect": { "ty": "effects", "effects": [{ "kind": "group_new", "tab_ids": [1, 2, 3], "title": "", "color": "" }] } },
-  { "line": "session -next", "expect": { "ty": "effects", "effects": [{ "kind": "session_next" }] } },
-  { "line": "session -prev", "expect": { "ty": "effects", "effects": [{ "kind": "session_prev" }] } },
-  { "line": "session -new work", "expect": { "ty": "effects", "effects": [{ "kind": "session_new", "name": "work" }] } },
   {
-    "line": "unknowncmd",
     "expect": {
-      "ty": "msgs",
+      "effects": [
+        {
+          "color": "",
+          "device_id": "",
+          "kind": "group_new",
+          "tab_ids": [
+            1,
+            2,
+            3
+          ],
+          "title": ""
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "group new 1 2 3"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "kind": "session_next"
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "session -next"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "kind": "session_prev"
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "session -prev"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "kind": "session_new",
+          "name": "work"
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "session -new work"
+  },
+  {
+    "expect": {
       "exitStatus": 127,
-      "msgs": [{ "key": "cmd.error.unknownCommand", "params": { "cmdToken": "unknowncmd" } }]
-    }
+      "msgs": [
+        {
+          "key": "cmd.error.unknownCommand",
+          "params": {
+            "cmdToken": "unknowncmd"
+          }
+        }
+      ],
+      "ty": "msgs"
+    },
+    "line": "unknowncmd"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "device_id": "peer_a",
+          "kind": "window_focus",
+          "window_id": 9
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "window -focus 9 --device peer_a"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "device_id": "",
+          "kind": "window_focus",
+          "window_id": 3
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "window -focus 3"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "device_id": "",
+          "focus": "true",
+          "kind": "tabs_new_blank",
+          "window_id": 5
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "tab -new --window 5"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "device_id": "peer_a",
+          "focus": "true",
+          "kind": "tabs_new_blank",
+          "window_id": -1
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "tab -new --device peer_a"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "dup_mode": "force",
+          "entries": "https://example.com\tEx",
+          "folder_parent_id": "",
+          "folder_title": "MyFolder",
+          "kind": "bookmark_folder_add"
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "bookmark -folder-add MyFolder --force --entry https://example.com Ex"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "color": "blue",
+          "device_id": "peer_a",
+          "kind": "group_new",
+          "tab_ids": [
+            1,
+            2
+          ],
+          "title": "Work"
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "group new 1 2 --device peer_a --title Work --color blue"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "device_id": "peer_a",
+          "group_id": 9,
+          "kind": "group_add",
+          "tab_ids": [
+            1,
+            2
+          ]
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "group add 9 1 2 --device peer_a"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "device_id": "peer_a",
+          "group_ids": [],
+          "kind": "tabs_new_window",
+          "tab_ids": [
+            1,
+            2
+          ]
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "new-window --device peer_a 1 2"
   }
 ]

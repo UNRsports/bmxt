@@ -107,7 +107,7 @@
       "module": "group",
       "canonicalName": "group",
       "aliases": [],
-      "usagePrimary": "group new [tabId…] [--title …] [--color …] | group add <groupId> <tabId…> | group rename <groupId> <title> | group ungroup <groupId>",
+      "usagePrimary": "group new [tabId…] [--title …] [--color …] [--device <id>] | group add <groupId> <tabId…> [--device <id>] | group rename <groupId> <title> | group ungroup <groupId>",
       "subcommands": [
         {
           "head": "new",
@@ -158,7 +158,7 @@
       "module": "tabs",
       "canonicalName": "tab",
       "aliases": [],
-      "usagePrimary": "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab help",
+      "usagePrimary": "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -new [--window <id>] [--device <id>] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab help",
       "subcommands": [
         {
           "head": "-list",
@@ -188,6 +188,14 @@
           "trailingTokens": [
             "--device",
             "--focus"
+          ],
+          "tail": "rest"
+        },
+        {
+          "head": "-new",
+          "trailingTokens": [
+            "--window",
+            "--device"
           ],
           "tail": "rest"
         },
@@ -478,7 +486,7 @@
       "module": "bookmark",
       "canonicalName": "bookmark",
       "aliases": [],
-      "usagePrimary": "bookmark -list [--folder <id>] [--device <id>|--peers] | bookmark -add <url> [--title …] [--parent <id>] [--force|--skip-dup] | bookmark -folder <title> [--parent <id>] | bookmark -remove <id…> | bookmark -move <id…> --parent <id> [--index n] | bookmark -send <deviceId> [--open|--save|--both] [--parent <id>] [--group <title>] | bookmark -backup | bookmark -restore | bookmark help",
+      "usagePrimary": "bookmark -list [--folder <id>] [--device <id>|--peers] | bookmark -add <url> [--title …] [--parent <id>] [--force|--skip-dup] | bookmark -folder <title> [--parent <id>] | bookmark -folder-add <folderTitle> [--parent <id>] [--force|--skip-dup] --entry <url> [title]… | bookmark -remove <id…> | bookmark -move <id…> --parent <id> [--index n] | bookmark -send <deviceId> [--open|--save|--both] [--parent <id>] [--group <title>] | bookmark -backup | bookmark -restore | bookmark help",
       "subcommands": [
         {
           "head": "-list",
@@ -501,6 +509,10 @@
         },
         {
           "head": "-folder",
+          "tail": "rest"
+        },
+        {
+          "head": "-folder-add",
           "tail": "rest"
         },
         {
@@ -600,17 +612,24 @@
       "module": "new_window",
       "canonicalName": "new-window",
       "aliases": [],
-      "usagePrimary": "new-window [--as-group <gid>…] <tabId…> | … | new-window [--as-group <gid>…]",
+      "usagePrimary": "new-window [--as-group <gid>…] [--device <id>] <tabId…> | … | new-window [--as-group <gid>…] [--device <id>]",
       "subcommands": []
     },
     {
       "module": "window_cmd",
       "canonicalName": "window",
       "aliases": [],
-      "usagePrimary": "window rename <windowId> <name>",
+      "usagePrimary": "window rename <windowId> <name> | window -focus <windowId> [--device <id>]",
       "subcommands": [
         {
           "head": "rename",
+          "tail": "rest"
+        },
+        {
+          "head": "-focus",
+          "trailingTokens": [
+            "--device"
+          ],
           "tail": "rest"
         }
       ]
@@ -716,7 +735,8 @@
       "fields": {
         "tab_ids": "vec_i32",
         "title": "string",
-        "color": "string"
+        "color": "string",
+        "device_id": "string"
       },
       "tsHandlerFile": "group-new",
       "tsHandlerExport": "applyGroupNewEffect"
@@ -765,7 +785,8 @@
       "shape": "record",
       "fields": {
         "tab_ids": "vec_i32",
-        "group_ids": "vec_i32"
+        "group_ids": "vec_i32",
+        "device_id": "string"
       },
       "tsHandlerFile": "tabs-new-window",
       "tsHandlerExport": "applyTabsNewWindowEffect"
@@ -776,10 +797,47 @@
       "shape": "record",
       "fields": {
         "group_id": "i32",
-        "tab_ids": "vec_i32"
+        "tab_ids": "vec_i32",
+        "device_id": "string"
       },
       "tsHandlerFile": "group-add",
       "tsHandlerExport": "applyGroupAddEffect"
+    },
+    {
+      "kind": "window_focus",
+      "rustVariant": "WindowFocus",
+      "shape": "record",
+      "fields": {
+        "window_id": "i32",
+        "device_id": "string"
+      },
+      "tsHandlerFile": "window-focus",
+      "tsHandlerExport": "applyWindowFocusEffect"
+    },
+    {
+      "kind": "tabs_new_blank",
+      "rustVariant": "TabsNewBlank",
+      "shape": "record",
+      "fields": {
+        "window_id": "i32",
+        "device_id": "string",
+        "focus": "string"
+      },
+      "tsHandlerFile": "tabs-new-blank",
+      "tsHandlerExport": "applyTabsNewBlankEffect"
+    },
+    {
+      "kind": "bookmark_folder_add",
+      "rustVariant": "BookmarkFolderAdd",
+      "shape": "record",
+      "fields": {
+        "folder_title": "string",
+        "folder_parent_id": "string",
+        "dup_mode": "string",
+        "entries": "string"
+      },
+      "tsHandlerFile": "bookmark-folder-add",
+      "tsHandlerExport": "applyBookmarkFolderAddEffect"
     },
     {
       "kind": "navigate_current_tab",

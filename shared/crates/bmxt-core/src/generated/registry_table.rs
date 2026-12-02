@@ -48,7 +48,7 @@ pub const COMMANDS: &[CmdMeta] = &[
     CmdMeta {
         name: "group",
         aliases: &[],
-        usage_primary: "group new [tabId…] [--title …] [--color …] | group add <groupId> <tabId…> | group rename <groupId> <title> | group ungroup <groupId>",
+        usage_primary: "group new [tabId…] [--title …] [--color …] [--device <id>] | group add <groupId> <tabId…> [--device <id>] | group rename <groupId> <title> | group ungroup <groupId>",
     },
     CmdMeta {
         name: "help",
@@ -68,7 +68,7 @@ pub const COMMANDS: &[CmdMeta] = &[
     CmdMeta {
         name: "tab",
         aliases: &[],
-        usage_primary: "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab help",
+        usage_primary: "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -new [--window <id>] [--device <id>] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab help",
     },
     CmdMeta {
         name: "nav",
@@ -118,7 +118,7 @@ pub const COMMANDS: &[CmdMeta] = &[
     CmdMeta {
         name: "bookmark",
         aliases: &[],
-        usage_primary: "bookmark -list [--folder <id>] [--device <id>|--peers] | bookmark -add <url> [--title …] [--parent <id>] [--force|--skip-dup] | bookmark -folder <title> [--parent <id>] | bookmark -remove <id…> | bookmark -move <id…> --parent <id> [--index n] | bookmark -send <deviceId> [--open|--save|--both] [--parent <id>] [--group <title>] | bookmark -backup | bookmark -restore | bookmark help",
+        usage_primary: "bookmark -list [--folder <id>] [--device <id>|--peers] | bookmark -add <url> [--title …] [--parent <id>] [--force|--skip-dup] | bookmark -folder <title> [--parent <id>] | bookmark -folder-add <folderTitle> [--parent <id>] [--force|--skip-dup] --entry <url> [title]… | bookmark -remove <id…> | bookmark -move <id…> --parent <id> [--index n] | bookmark -send <deviceId> [--open|--save|--both] [--parent <id>] [--group <title>] | bookmark -backup | bookmark -restore | bookmark help",
     },
     CmdMeta {
         name: "history",
@@ -143,12 +143,12 @@ pub const COMMANDS: &[CmdMeta] = &[
     CmdMeta {
         name: "new-window",
         aliases: &[],
-        usage_primary: "new-window [--as-group <gid>…] <tabId…> | … | new-window [--as-group <gid>…]",
+        usage_primary: "new-window [--as-group <gid>…] [--device <id>] <tabId…> | … | new-window [--as-group <gid>…] [--device <id>]",
     },
     CmdMeta {
         name: "window",
         aliases: &[],
-        usage_primary: "window rename <windowId> <name>",
+        usage_primary: "window rename <windowId> <name> | window -focus <windowId> [--device <id>]",
     },
 ];
 
@@ -221,6 +221,10 @@ static BRANCHES_TAB: &[SubcommandBranch] = &[
     SubcommandBranch {
         head: "-activate",
         trailing_tokens: &["--device", "--focus"],
+    },
+    SubcommandBranch {
+        head: "-new",
+        trailing_tokens: &["--window", "--device"],
     },
     SubcommandBranch {
         head: "-moveurl",
@@ -462,6 +466,10 @@ static BRANCHES_BOOKMARK: &[SubcommandBranch] = &[
         trailing_tokens: &[],
     },
     SubcommandBranch {
+        head: "-folder-add",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
         head: "-remove",
         trailing_tokens: &[],
     },
@@ -519,6 +527,10 @@ static BRANCHES_WINDOW: &[SubcommandBranch] = &[
         head: "rename",
         trailing_tokens: &[],
     },
+    SubcommandBranch {
+        head: "-focus",
+        trailing_tokens: &["--device"],
+    },
 ];
 
 pub fn all_command_metas() -> &'static [CmdMeta] {
@@ -553,7 +565,7 @@ pub fn is_second_token(canonical: &str, token: &str) -> bool {
         "help" => false,
         "forward" => false,
         "reload" => false,
-        "tab" => matches!(lower.as_str(), "-list" | "-exit" | "-setting" | "-activate" | "-moveurl" | "-nowurl" | "-send" | "help"),
+        "tab" => matches!(lower.as_str(), "-list" | "-exit" | "-setting" | "-activate" | "-new" | "-moveurl" | "-nowurl" | "-send" | "help"),
         "nav" => matches!(lower.as_str(), "-enter" | "-exit" | "-windowclose"),
         "translate" => matches!(lower.as_str(), "-on" | "-off" | "-setting" | "help"),
         "aboutbmxt" => matches!(lower.as_str(), "-system"),
@@ -563,13 +575,13 @@ pub fn is_second_token(canonical: &str, token: &str) -> bool {
         "setting" => matches!(lower.as_str(), "-list" | "-set" | "-export" | "-import" | "-bg-import" | "-reset-default" | "-storage" | "-pick-dir" | "-reload" | "-snapshot-storage" | "-snapshot-pick-dir" | "-sync-guide" | "-save" | "-cancel" | "-exit" | "help"),
         "tutorial" => matches!(lower.as_str(), "-start" | "-skip" | "help"),
         "sync" => matches!(lower.as_str(), "-setup" | "-status" | "-pair" | "-members" | "-connect" | "-setname" | "-offer" | "-answer" | "-accept" | "-ping" | "help"),
-        "bookmark" => matches!(lower.as_str(), "-list" | "-add" | "-folder" | "-remove" | "-move" | "-send" | "-backup" | "-restore" | "help"),
+        "bookmark" => matches!(lower.as_str(), "-list" | "-add" | "-folder" | "-folder-add" | "-remove" | "-move" | "-send" | "-backup" | "-restore" | "help"),
         "history" => matches!(lower.as_str(), "-list" | "-delete" | "-delete-range" | "-backup" | "-restore" | "help"),
         "open" => false,
         "jump" => false,
         "move" => false,
         "new-window" => false,
-        "window" => matches!(lower.as_str(), "rename"),
+        "window" => matches!(lower.as_str(), "rename" | "-focus"),
         _ => false,
     }
 }

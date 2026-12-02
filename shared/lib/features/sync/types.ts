@@ -468,6 +468,14 @@ export type SyncBookmarksOp =
       parentId: string
       index: number | null
     }
+  | {
+      kind: "folder_add"
+      title: string
+      parentId: string | null
+      /** EN: `force` | `skip` | empty. */
+      dupMode: string
+      entries: { url: string; title: string }[]
+    }
 
 /** EN: Peer-local tab mutations requested over the command bus. */
 export type SyncTabsOp =
@@ -509,6 +517,28 @@ export type SyncTabsOp =
   | {
       kind: "focus_window"
       windowId: number
+    }
+  | {
+      kind: "create_tab"
+      windowId: number | null
+      url: string | null
+      active: boolean
+    }
+  | {
+      kind: "group_add"
+      groupId: number
+      tabIds: number[]
+    }
+  | {
+      kind: "group_new"
+      tabIds: number[]
+      title: string
+      color: string
+    }
+  | {
+      kind: "new_window"
+      tabIds: number[]
+      groupIds: number[]
     }
 
 /** EN: Peer nav overlay control ops (CLI remote drive). */

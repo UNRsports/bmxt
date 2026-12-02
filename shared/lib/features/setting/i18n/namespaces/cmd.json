@@ -104,12 +104,12 @@
     "en": "Interactive: in BMXt type  group new  and Enter (no tab ids)."
   },
   "cmd.group.usage.line": {
-    "ja": "usage: group new [tabId…] [--title …] [--color …] | group add <groupId> <tabId…> | group rename <groupId> <title> | group ungroup <groupId>",
-    "en": "usage: group new [tabId…] [--title …] [--color …] | group add <groupId> <tabId…> | group rename <groupId> <title> | group ungroup <groupId>"
+    "ja": "usage: group new [tabId…] [--title …] [--color …] [--device <id>] | group add <groupId> <tabId…> [--device <id>] | group rename <groupId> <title> | group ungroup <groupId>",
+    "en": "usage: group new [tabId…] [--title …] [--color …] [--device <id>] | group add <groupId> <tabId…> [--device <id>] | group rename <groupId> <title> | group ungroup <groupId>"
   },
   "cmd.group.usage.nonInteractive": {
-    "ja": "Non-interactive: group new <tabId>… [--title …] [--color …] | group add <groupId> <tabId…> | group rename <groupId> <title> | group ungroup <groupId>",
-    "en": "Non-interactive: group new <tabId>… [--title …] [--color …] | group add <groupId> <tabId…> | group rename <groupId> <title> | group ungroup <groupId>"
+    "ja": "Non-interactive: group new <tabId>… [--title …] [--color …] [--device <id>] | group add <groupId> <tabId…> [--device <id>] | group rename <groupId> <title> | group ungroup <groupId>",
+    "en": "Non-interactive: group new <tabId>… [--title …] [--color …] [--device <id>] | group add <groupId> <tabId…> [--device <id>] | group rename <groupId> <title> | group ungroup <groupId>"
   },
   "cmd.move.usage.line1": {
     "ja": "usage: move --window <windowId> [--before-tab <tabId>] [--as-group <groupId>…] [tabId…] | move --group <groupId> --window <windowId> [--before-tab <tabId>] [tabId…]",
@@ -128,8 +128,8 @@
     "en": "  As a pipe consumer, moves every page.open tab id from stdin. `--as-group` moves each tab group as a unit (one group at a time)."
   },
   "cmd.newWindow.usage.line1": {
-    "ja": "usage: new-window [--as-group <groupId>…] <tabId> [tabId…] | … | new-window [--as-group …]",
-    "en": "usage: new-window [--as-group <groupId>…] <tabId> [tabId…] | … | new-window [--as-group …]"
+    "ja": "usage: new-window [--device <id>] [--as-group <groupId>…] <tabId> [tabId…] | … | new-window [--device <id>] [--as-group …]",
+    "en": "usage: new-window [--device <id>] [--as-group <groupId>…] <tabId> [tabId…] | … | new-window [--device <id>] [--as-group …]"
   },
   "cmd.newWindow.usage.line2": {
     "ja": "  例: new-window --as-group 10 --as-group 11 12 34 · #t:12 #t:34 | new-window --as-group 10",
@@ -1936,8 +1936,8 @@
     "en": "  bookmark -add <url> [--title …] [--parent <id>] [--force|--skip-dup]"
   },
   "cmd.bookmark.usage.line3": {
-    "ja": "  bookmark -folder <title> [--parent <id>] | bookmark -remove <id…> | bookmark -move <id…> --parent <id> [--index n]",
-    "en": "  bookmark -folder <title> [--parent <id>] | bookmark -remove <id…> | bookmark -move <id…> --parent <id> [--index n]"
+    "ja": "  bookmark -folder <title> [--parent <id>] | bookmark -folder-add <title> [--parent id] [--force|--skip-dup] --entry <url> [title]…",
+    "en": "  bookmark -folder <title> [--parent <id>] | bookmark -folder-add <title> [--parent id] [--force|--skip-dup] --entry <url> [title]…"
   },
   "cmd.bookmark.usage.line4": {
     "ja": "  bookmark -send <deviceId> [--open|--save|--both] [--parent <id>] [--group <title>] <url…>",
@@ -2008,7 +2008,15 @@
     "en": "activated tab {tabId} on {device}"
   },
   "cmd.window.usage.line": {
-    "ja": "usage: window rename <windowId> <name>",
-    "en": "usage: window rename <windowId> <name>"
+    "ja": "usage: window rename <windowId> <name> | window -focus <windowId> [--device <id>]",
+    "en": "usage: window rename <windowId> <name> | window -focus <windowId> [--device <id>]"
+  },
+  "cmd.tabs.usage.line8": {
+    "ja": "        tab -new [--window <id>] [--device <id>] — 空白タブを開く",
+    "en": "        tab -new [--window <id>] [--device <id>] — open a blank tab"
+  },
+  "cmd.tabs.error.newUsage": {
+    "ja": "usage: tab -new [--window <id>] [--device <id>]",
+    "en": "usage: tab -new [--window <id>] [--device <id>]"
   }
 }

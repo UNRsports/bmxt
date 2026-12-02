@@ -612,6 +612,180 @@ impl<'a> CliHostAdapter<'a> {
                 })
                 .await
             }
+            HostEffect::WindowFocus {
+                window_id,
+                device_id,
+            } => {
+                let device = device_id.trim();
+                let client = self.require_client()?;
+                if device.is_empty() {
+                    return Err(anyhow!(
+                        "window -focus without --device needs a browser host — use `window -focus <id> --device <id>`"
+                    ));
+                }
+                let remote = client.resolve_remote_id(device).await?;
+                client
+                    .tabs_ops_on(
+                        &self.cfg.device_id,
+                        &remote,
+                        SyncTabsOp::FocusWindow {
+                            window_id,
+                        },
+                    )
+                    .await?;
+                self.out("ok");
+                Ok(())
+            }
+            HostEffect::TabsNewBlank {
+                window_id,
+                device_id,
+                focus,
+            } => {
+                let device = device_id.trim();
+                let client = self.require_client()?;
+                let window = if window_id >= 0 {
+                    Some(window_id)
+                } else {
+                    None
+                };
+                let active = focus == "true";
+                let op = SyncTabsOp::CreateTab {
+                    window_id: window,
+                    url: None,
+                    active,
+                };
+                if device.is_empty() {
+                    client.tabs_ops(&self.cfg.device_id, op).await?;
+                } else {
+                    let remote = client.resolve_remote_id(device).await?;
+                    client
+                        .tabs_ops_on(&self.cfg.device_id, &remote, op)
+                        .await?;
+                }
+                self.out("ok");
+                Ok(())
+            }
+            HostEffect::GroupAdd {
+                group_id,
+                tab_ids,
+                device_id,
+            } => {
+                let device = device_id.trim();
+                if device.is_empty() {
+                    return Err(anyhow!(
+                        "group add without --device needs a browser host — use `group add … --device <id>`"
+                    ));
+                }
+                let client = self.require_client()?;
+                let remote = client.resolve_remote_id(device).await?;
+                client
+                    .tabs_ops_on(
+                        &self.cfg.device_id,
+                        &remote,
+                        SyncTabsOp::GroupAdd {
+                            group_id,
+                            tab_ids,
+                        },
+                    )
+                    .await?;
+                self.out("ok");
+                Ok(())
+            }
+            HostEffect::GroupNew {
+                tab_ids,
+                title,
+                color,
+                device_id,
+            } => {
+                let device = device_id.trim();
+                if device.is_empty() {
+                    return Err(anyhow!(
+                        "group new without --device needs a browser host — use `group new … --device <id>`"
+                    ));
+                }
+                let client = self.require_client()?;
+                let remote = client.resolve_remote_id(device).await?;
+                client
+                    .tabs_ops_on(
+                        &self.cfg.device_id,
+                        &remote,
+                        SyncTabsOp::GroupNew {
+                            tab_ids,
+                            title,
+                            color,
+                        },
+                    )
+                    .await?;
+                self.out("ok");
+                Ok(())
+            }
+            HostEffect::TabsNewWindow {
+                tab_ids,
+                group_ids,
+                device_id,
+            } => {
+                let device = device_id.trim();
+                if device.is_empty() {
+                    return Err(anyhow!(
+                        "new-window without --device needs a browser host — use `new-window --device <id> …`"
+                    ));
+                }
+                let client = self.require_client()?;
+                let remote = client.resolve_remote_id(device).await?;
+                client
+                    .tabs_ops_on(
+                        &self.cfg.device_id,
+                        &remote,
+                        SyncTabsOp::NewWindow {
+                            tab_ids,
+                            group_ids,
+                        },
+                    )
+                    .await?;
+                self.out("ok");
+                Ok(())
+            }
+            HostEffect::BookmarkFolderAdd {
+                folder_title,
+                folder_parent_id,
+                dup_mode,
+                entries,
+            } => {
+                let title = folder_title.trim();
+                if title.is_empty() {
+                    return Err(anyhow!("bookmark -folder-add: empty folder title"));
+                }
+                let mut items: Vec<BookmarkImportItem> = Vec::new();
+                for line in entries.lines() {
+                    let trimmed = line.trim_end();
+                    if trimmed.is_empty() {
+                        continue;
+                    }
+                    let (url, item_title) = match trimmed.split_once('\t') {
+                        Some((u, t)) => (u.trim(), t.trim()),
+                        None => (trimmed.trim(), ""),
+                    };
+                    if url.is_empty() {
+                        return Err(anyhow!("bookmark -folder-add: empty url"));
+                    }
+                    items.push(BookmarkImportItem {
+                        url: url.to_string(),
+                        title: item_title.to_string(),
+                    });
+                }
+                if items.is_empty() {
+                    return Err(anyhow!("bookmark -folder-add: no entries"));
+                }
+                let parent = nonempty_opt(folder_parent_id);
+                let mode = dup_mode.trim().to_ascii_lowercase();
+                self.apply_bookmarks_ops(SyncBookmarksOp::FolderAdd {
+                    title: title.to_string(),
+                    parent_id: parent,
+                    dup_mode: mode,
+                    entries: items,
+                })
+                .await
+            }
             HostEffect::HistoryDeleteUrl { .. }
             | HostEffect::HistoryDeleteRange { .. } => Err(anyhow!(
                 "history delete is not supported on CLI (peer history delete is out of scope)"
@@ -2243,11 +2417,14 @@ fn effect_kind(effect: &HostEffect) -> &'static str {
         HostEffect::TabsNu => "tabs_nu",
         HostEffect::BookmarkCreate { .. } => "bookmark_create",
         HostEffect::BookmarkCreateFolder { .. } => "bookmark_create_folder",
+        HostEffect::BookmarkFolderAdd { .. } => "bookmark_folder_add",
         HostEffect::BookmarkList { .. } => "bookmark_list",
         HostEffect::BookmarkMove { .. } => "bookmark_move",
         HostEffect::BookmarkRemove { .. } => "bookmark_remove",
         HostEffect::HistoryDeleteRange { .. } => "history_delete_range",
         HostEffect::HistoryDeleteUrl { .. } => "history_delete_url",
+        HostEffect::TabsNewBlank { .. } => "tabs_new_blank",
+        HostEffect::WindowFocus { .. } => "window_focus",
         _ => "other_host_effect",
     }
 }

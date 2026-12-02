@@ -1527,22 +1527,22 @@ MCP スモーク（NonInteractive）
 
 **実装チェック（段階）**
 
-- [ ] **24.0 契約:** 本節を todo に固定。§23 スコープ外から残 mutate を移管。CONTRACT に残ギャップと完了定義を追記
-- [ ] **24.1 `window -focus`:** manifest · Rust · codegen · effect · wire · 拡張 remote Enter を行へ。`runRemoteTabsOp(focus_window)` 直叩き削除
-- [ ] **24.2 ローカル focus 計画:** `executePickerFocusPlan` 依存をコマンド行へ置換（または effect 経由のみに縮小して picker から削除）
-- [ ] **24.3 空白 URL 新タブ:** 正本コマンド追加／拡張 · picker フォールバック `tabs.create` 削除 · unit
-- [ ] **24.4 bookmark フォルダ＋ items:** id を picker 外に閉じるコマンド面 · パネルは submit のみ · `chrome.bookmarks.create` 削除
-- [ ] **24.5 remote group / new-window:** `--device` · effect · wire · builders · execution · unsupported 分岐削除
-- [ ] **24.6 掃除 grep:** 上記直叩きが picker Enter 経路に残っていないこと。nav／dom／preview／FSA は除外リストで明示
-- [ ] **24.7 検証:** codegen · `cargo test -p bmxt-core` · tsc · assemble unit · `check:cli-command-io` · MCP／`bmxt_run` で新正本行
+- [x] **24.0 契約:** 本節を todo に固定。§23 スコープ外から残 mutate を移管。CONTRACT に残ギャップと完了定義を追記
+- [x] **24.1 `window -focus`:** manifest · Rust · codegen · effect · wire · 拡張 remote Enter を行へ。`runRemoteTabsOp(focus_window)` 直叩き削除
+- [x] **24.2 ローカル focus 計画:** `executePickerFocusPlan` 依存をコマンド行へ置換（または effect 経由のみに縮小して picker から削除）
+- [x] **24.3 空白 URL 新タブ:** 正本コマンド追加／拡張 · picker フォールバック `tabs.create` 削除 · unit
+- [x] **24.4 bookmark フォルダ＋ items:** id を picker 外に閉じるコマンド面 · パネルは submit のみ · `chrome.bookmarks.create` 削除
+- [x] **24.5 remote group / new-window:** `--device` · effect · wire · builders · execution · unsupported 分岐削除
+- [x] **24.6 掃除 grep:** 上記直叩きが picker Enter 経路に残っていないこと。nav／dom／preview／FSA は除外リストで明示
+- [x] **24.7 検証:** codegen · `cargo test -p bmxt-core` · tsc · assemble unit · `check:cli-command-io` · MCP／`bmxt_run` で新正本行
 
 **MCP／exec スモーク（必須）**
 
-- [ ] `window -focus … --device`（または確定名）が peer で窓フォーカス相当を起こす
-- [ ] 空白 URL 新タブ正本行が peer／ローカル方針どおり開く
-- [ ] bookmark 新コマンドでフォルダ＋ URL がコマンド経路のみで作成される
-- [ ] `group … --device` / `new-window … --device`（対応分）
-- [ ] 回帰: §23 の activate / send / close / reload / move が壊れていない
+- [x] `window -focus … --device`（または確定名）が peer で窓フォーカス相当を起こす
+- [x] 空白 URL 新タブ正本行が peer／ローカル方針どおり開く（拡張リロード後に再スモーク）
+- [x] bookmark 新コマンドでフォルダ＋ URL がコマンド経路のみで作成される（拡張リロード後に再スモーク）
+- [x] `group … --device` / `new-window … --device`（対応分・拡張リロード後に再スモーク）
+- [x] 回帰: §23 の activate / send / close / reload / move が壊れていない
 
 **スコープ外（本節）**
 

@@ -490,5 +490,97 @@
   "effect.groupNew.metaFailed": {
     "ja": "グループ {groupId} は作成しましたがタイトル／色の設定に失敗しました",
     "en": "created group {groupId} but failed to set title/color"
+  },
+  "effect.windowFocus.invalid": {
+    "ja": "error: 無効なウィンドウ ID です: {windowId}",
+    "en": "error: invalid window id: {windowId}"
+  },
+  "effect.windowFocus.done": {
+    "ja": "ウィンドウ {windowId} をフォーカスしました",
+    "en": "focused window {windowId}"
+  },
+  "effect.windowFocus.failed": {
+    "ja": "ウィンドウ {windowId} のフォーカスに失敗: {reason}",
+    "en": "failed to focus window {windowId}: {reason}"
+  },
+  "effect.windowFocus.remoteDone": {
+    "ja": "遠隔ウィンドウ {windowId} をフォーカスしました（peer={device}）",
+    "en": "focused remote window {windowId} (peer={device})"
+  },
+  "effect.windowFocus.remoteFailed": {
+    "ja": "遠隔ウィンドウ {windowId} をフォーカスできません（peer={device}）: {reason}",
+    "en": "failed to focus remote window {windowId} (peer={device}): {reason}"
+  },
+  "effect.tabsNewBlank.done": {
+    "ja": "空白タブ {tabId} を開きました（window={windowId}）",
+    "en": "opened blank tab {tabId} (window={windowId})"
+  },
+  "effect.tabsNewBlank.failed": {
+    "ja": "空白タブを開けませんでした: {reason}",
+    "en": "failed to open blank tab: {reason}"
+  },
+  "effect.tabsNewBlank.remoteDone": {
+    "ja": "遠隔デバイスに空白タブを開きました（peer={device}）",
+    "en": "opened blank tab on remote (peer={device})"
+  },
+  "effect.tabsNewBlank.remoteFailed": {
+    "ja": "遠隔空白タブを開けません（peer={device}）: {reason}",
+    "en": "failed to open remote blank tab (peer={device}): {reason}"
+  },
+  "effect.bookmarkFolderAdd.rejectedTitle": {
+    "ja": "error: フォルダタイトルが空です",
+    "en": "error: folder title is empty"
+  },
+  "effect.bookmarkFolderAdd.rejectedEntries": {
+    "ja": "error: ブックマークエントリが無効です",
+    "en": "error: bookmark entries are invalid"
+  },
+  "effect.bookmarkFolderAdd.rejectedDupMode": {
+    "ja": "error: 無効な重複モード: {mode}",
+    "en": "error: invalid dup mode: {mode}"
+  },
+  "effect.bookmarkFolderAdd.rejectedParent": {
+    "ja": "error: 無効な parentId: {parentId}",
+    "en": "error: invalid parentId: {parentId}"
+  },
+  "effect.bookmarkFolderAdd.folderOk": {
+    "ja": "フォルダ作成: {id} — {title}",
+    "en": "created folder: {id} — {title}"
+  },
+  "effect.bookmarkFolderAdd.folderFailed": {
+    "ja": "error: フォルダ作成に失敗しました — {message}",
+    "en": "error: folder create failed — {message}"
+  },
+  "effect.bookmarkFolderAdd.itemFailed": {
+    "ja": "error: ブックマーク追加に失敗しました — {message}",
+    "en": "error: bookmark item create failed — {message}"
+  },
+  "effect.bookmarkFolderAdd.done": {
+    "ja": "フォルダ「{folder}」に {created} 件追加（スキップ {skipped}）",
+    "en": "added {created} bookmark(s) to folder \"{folder}\" (skipped {skipped})"
+  },
+  "effect.groupAdd.remoteDone": {
+    "ja": "遠隔グループ {groupId} に {count} タブを追加しました（peer={device}）",
+    "en": "added {count} remote tab(s) to group {groupId} (peer={device})"
+  },
+  "effect.groupAdd.remoteFailed": {
+    "ja": "遠隔グループ追加に失敗（peer={device}）: {reason}",
+    "en": "remote group add failed (peer={device}): {reason}"
+  },
+  "effect.groupNew.remoteDone": {
+    "ja": "遠隔で {count} タブのグループを作成しました（peer={device}）",
+    "en": "created remote group from {count} tab(s) (peer={device})"
+  },
+  "effect.groupNew.remoteFailed": {
+    "ja": "遠隔グループ作成に失敗（peer={device}）: {reason}",
+    "en": "remote group create failed (peer={device}): {reason}"
+  },
+  "effect.tabsNewWindow.remoteDone": {
+    "ja": "遠隔で新ウィンドウへ移動しました（peer={device}, count={count}）",
+    "en": "moved to new remote window (peer={device}, count={count})"
+  },
+  "effect.tabsNewWindow.remoteFailed": {
+    "ja": "遠隔 new-window に失敗（peer={device}）: {reason}",
+    "en": "remote new-window failed (peer={device}): {reason}"
   }
 }

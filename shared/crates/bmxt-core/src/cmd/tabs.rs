@@ -12,6 +12,7 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.tabs.usage.line5",
     "cmd.tabs.usage.line6",
     "cmd.tabs.usage.line7",
+    "cmd.tabs.usage.line8",
 ];
 
 /** EN: Host fills this param from live UI state before expand-msgs. */
@@ -26,6 +27,7 @@ fn norm_tabs_flag(arg: &str) -> Option<&'static str> {
         "-exit" => Some("-exit"),
         "-setting" => Some("-setting"),
         "-activate" => Some("-activate"),
+        "-new" => Some("-new"),
         "-moveurl" => Some("-moveurl"),
         "-nowurl" => Some("-nowurl"),
         "-send" => Some("-send"),
@@ -106,6 +108,47 @@ struct TabsActivatePlan {
     tab_id: i64,
     device_id: String,
     focus: bool,
+}
+
+/// EN: Parsed `tab -new [--window <id>] [--device <id>]`.
+///     `window_id == -1` means browser default window.
+fn parse_tabs_new_args(args: &[String]) -> Result<(i64, String), ()> {
+    let mut window_id: i64 = -1;
+    let mut device_id = String::new();
+    let mut i = 2usize;
+    while i < args.len() {
+        let token = normalize_token(&args[i]);
+        if token == "--window" {
+            let Some(raw) = args.get(i + 1) else {
+                return Err(());
+            };
+            let Ok(id) = raw.parse::<i64>() else {
+                return Err(());
+            };
+            if id < 0 {
+                return Err(());
+            }
+            window_id = id;
+            i += 2;
+            continue;
+        }
+        if token == "--device" {
+            let Some(raw) = args.get(i + 1) else {
+                return Err(());
+            };
+            let Some(id) = sanitize_device_id(raw) else {
+                return Err(());
+            };
+            if !device_id.is_empty() {
+                return Err(());
+            }
+            device_id = id;
+            i += 2;
+            continue;
+        }
+        return Err(());
+    }
+    Ok((window_id, device_id))
 }
 
 fn parse_tabs_activate_args(args: &[String]) -> Result<TabsActivatePlan, ()> {
@@ -251,7 +294,15 @@ pub fn run(args: &[String]) -> DispatchBundle {
                 },
             }]),
             Err(()) => usage_msgs(msg_key("cmd.tabs.error.activateUsage")),
-        }
+        },
+        "-new" => match parse_tabs_new_args(args) {
+            Ok((window_id, device_id)) => effects(vec![HostEffect::TabsNewBlank {
+                window_id,
+                device_id,
+                focus: "true".to_string(),
+            }]),
+            Err(()) => usage_msgs(msg_key("cmd.tabs.error.newUsage")),
+        },
         "-nowurl" => {
             if args.len() > 2 {
                 return usage_msgs(msg_key("cmd.tabs.error.tooManyArgs"));

@@ -131,8 +131,74 @@ export async function applyRemoteTabsOps(op: SyncTabsOp): Promise<{ ok: boolean;
       await chrome.windows.update(op.windowId, { focused: true })
       return { ok: true, detail: null }
     }
+    if (op.kind === "create_tab") {
+      const props: chrome.tabs.CreateProperties = { active: op.active === true }
+      if (op.windowId !== null && Number.isInteger(op.windowId) && op.windowId >= 0) {
+        props.windowId = op.windowId
+      }
+      if (typeof op.url === "string" && op.url.trim().length > 0) {
+        props.url = op.url.trim()
+      }
+      const tab = await chrome.tabs.create(props)
+      if (tab.id === undefined) {
+        return { ok: false, detail: "create_failed" }
+      }
+      if (op.active === true && typeof tab.windowId === "number") {
+        await chrome.windows.update(tab.windowId, { focused: true })
+      }
+      return { ok: true, detail: `tabId=${tab.id}` }
+    }
+    if (op.kind === "group_add") {
+      const tabIds = sanitizeIds(op.tabIds)
+      if (tabIds.length === 0 || !Number.isInteger(op.groupId) || op.groupId < 0) {
+        return { ok: false, detail: "bad_group_add" }
+      }
+      await chrome.tabs.group({ groupId: op.groupId, tabIds })
+      return { ok: true, detail: null }
+    }
+    if (op.kind === "group_new") {
+      const tabIds = sanitizeIds(op.tabIds)
+      if (tabIds.length === 0) {
+        return { ok: false, detail: "no_tabs" }
+      }
+      const groupId = await chrome.tabs.group({ tabIds })
+      const update: chrome.tabGroups.UpdateProperties = {}
+      const title = typeof op.title === "string" ? op.title.trim() : ""
+      const color = typeof op.color === "string" ? op.color.trim() : ""
+      if (title.length > 0) {
+        update.title = title
+      }
+      if (color.length > 0) {
+        update.color = color as chrome.tabGroups.UpdateProperties["color"]
+      }
+      if (Object.keys(update).length > 0) {
+        await chrome.tabGroups.update(groupId, update)
+      }
+      return { ok: true, detail: `groupId=${groupId}` }
+    }
+    if (op.kind === "new_window") {
+      const tabIds = sanitizeIds(op.tabIds)
+      const groupIds = sanitizeIds(op.groupIds)
+      if (tabIds.length === 0 && groupIds.length === 0) {
+        return { ok: false, detail: "no_tabs" }
+      }
+      const created = await chrome.windows.create({ focused: true })
+      const newWinId = created.id
+      if (newWinId === undefined) {
+        return { ok: false, detail: "window_create_failed" }
+      }
+      if (groupIds.length > 0) {
+        for (const gid of groupIds) {
+          await chrome.tabGroups.move(gid, { windowId: newWinId, index: -1 })
+        }
+      }
+      if (tabIds.length > 0) {
+        await chrome.tabs.move(tabIds, { windowId: newWinId, index: -1 })
+      }
+      return { ok: true, detail: `windowId=${newWinId}` }
+    }
     const _exhaustive: never = op
-    return { ok: false, detail: `unknown_op:${String(_exhaustive)}` }
+    return { ok: false, detail: `unknown_op:${JSON.stringify(_exhaustive)}` }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     return { ok: false, detail: message.slice(0, 200) }

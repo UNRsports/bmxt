@@ -20,7 +20,6 @@ import { NEW_GROUP_COLORS, NEW_GROUP_LIST_SENTINEL } from "./tab-picker-overlay-
 import type { BulkSubMode, GroupChoice, SelectKind } from "./tab-picker-overlay-types"
 import { implicitWindowIdFromPickerHi } from "./tab-picker-bulk-window"
 import { resolvePickerExecutionTabIds } from "./picker-selected-tab-ids"
-import { executePickerFocusPlan } from "../side-picker/model/focus-picker-entry"
 import { pickerEntryAtVisibleHi } from "../side-picker/model/from-tab-row"
 import { normalizePickerOpenUrl } from "../side-picker/model/normalize-picker-open-url"
 import {
@@ -31,7 +30,6 @@ import {
   resolveBeforeTabIdOutsideMovers,
   resolveMoveInsertSlot
 } from "./resolve-move-insert-slot.ts"
-import { runRemoteTabsOp } from "./run-remote-tabs-op.ts"
 import { resolveFamilySendDestination } from "./resolve-family-send-dest.ts"
 import {
   buildCloseWindowsCommandLine,
@@ -41,8 +39,10 @@ import {
   buildTabCloseCommandLine,
   buildTabGroupAddCommandLine,
   buildTabMoveCommandLine,
+  buildTabNewBlankCommandLine,
   buildTabNewWindowCommandLine,
-  buildTabReloadCommandLine
+  buildTabReloadCommandLine,
+  buildWindowFocusCommandLine
 } from "../picker/build-picker-command-line.ts"
 import { chromeTabGroupIdsFromMarkedGroupKeys } from "./tab-picker-keyboard"
 import { isMoveHeaderDestMode } from "./move-dest-navigable"
@@ -147,6 +147,11 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
           : { windowId: plan.windowId, groupId: plan.groupId })
     })
 
+    if (!submitLine) {
+      await onAppendLog?.([tTabs("tabs.picker.error.executeFailed", locale)])
+      return
+    }
+
     if (plan.kind === "activateTab") {
       const row = rows.find((r) => r.kind === "tab" && r.tabId === plan.tabId)
       if (
@@ -154,8 +159,7 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
         row.kind === "tab" &&
         row.remote &&
         row.deviceId &&
-        row.peerTabId !== null &&
-        submitLine
+        row.peerTabId !== null
       ) {
         const line = buildTabActivateCommandLine(row.peerTabId, {
           deviceId: row.deviceId,
@@ -167,31 +171,61 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
           return
         }
       }
-      if (submitLine) {
-        const line = buildTabActivateCommandLine(plan.tabId)
-        if (line !== null) {
-          setActiveTabId(plan.tabId)
-          submitLine(line)
-          return
-        }
+      const line = buildTabActivateCommandLine(plan.tabId, { focus: true })
+      if (line !== null) {
+        setActiveTabId(plan.tabId)
+        submitLine(line)
       }
+      return
     }
+
     if (plan.kind === "focusWindow") {
       const row = rows.find((r) => r.kind === "window" && r.windowId === plan.windowId)
       if (row && row.kind === "window" && row.remote && row.deviceId && row.peerWindowId !== null) {
-        await runRemoteTabsOp(row.deviceId, {
-          kind: "focus_window",
-          windowId: row.peerWindowId
+        const line = buildWindowFocusCommandLine(row.peerWindowId, {
+          deviceId: row.deviceId
         })
+        if (line !== null) {
+          submitLine(line)
+        }
         return
       }
+      const line = buildWindowFocusCommandLine(plan.windowId)
+      if (line !== null) {
+        submitLine(line)
+      }
+      return
     }
 
-    const activeId = await executePickerFocusPlan(plan)
-    if (activeId !== null) {
-      setActiveTabId(activeId)
+    if (plan.kind === "activateFromGroup") {
+      const member = rows.find(
+        (r) =>
+          r.kind === "tab" &&
+          r.windowId === plan.windowId &&
+          (plan.groupId === null
+            ? r.groupId === null || r.groupId < 0
+            : r.groupId === plan.groupId)
+      )
+      if (member && member.kind === "tab") {
+        if (member.remote && member.deviceId && member.peerTabId !== null) {
+          const line = buildTabActivateCommandLine(member.peerTabId, {
+            deviceId: member.deviceId,
+            focus: true
+          })
+          if (line !== null) {
+            setActiveTabId(member.tabId)
+            submitLine(line)
+          }
+          return
+        }
+        const line = buildTabActivateCommandLine(member.tabId, { focus: true })
+        if (line !== null) {
+          setActiveTabId(member.tabId)
+          submitLine(line)
+        }
+      }
     }
-  }, [hi, rows, setActiveTabId, submitLine, visibleRowIndices])
+  }, [hi, locale, onAppendLog, rows, setActiveTabId, submitLine, visibleRowIndices])
 
   const executeBulkClose = useCallback(async () => {
     const classified = classifyPickerSelection(rows, selectedTabIds, markedWindowIds)
@@ -427,7 +461,27 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
       await onAppendLog?.([tTabs("tabs.picker.error.executeFailed", locale)])
       return
     }
-    const line = buildTabGroupAddCommandLine(selectedTabIds, resolved.groupId)
+    const classified = classifyPickerSelection(rows, selectedTabIds)
+    let line: string | null = null
+    if (classified.kind === "remote") {
+      let peerGroupId = resolved.groupId
+      for (const row of rows) {
+        if (
+          row.kind === "group" &&
+          row.groupId === resolved.groupId &&
+          row.remote &&
+          row.peerGroupId !== null
+        ) {
+          peerGroupId = row.peerGroupId
+          break
+        }
+      }
+      line = buildTabGroupAddCommandLine(classified.peerTabIds, peerGroupId, {
+        deviceId: classified.deviceId
+      })
+    } else if (classified.kind === "local") {
+      line = buildTabGroupAddCommandLine(classified.tabIds, resolved.groupId)
+    }
     if (line === null) {
       await onAppendLog?.([tTabs("tabs.picker.error.executeFailed", locale)])
       return
@@ -442,6 +496,7 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
     locale,
     newGroupTabIdsRef,
     onAppendLog,
+    rows,
     selectedTabIds,
     setGroupNewPhase,
     setNewGroupColorIndex,
@@ -457,13 +512,21 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
       await onAppendLog?.([tTabs("tabs.picker.error.executeFailed", locale)])
       return
     }
-    const asGroupIds =
-      markedKind === "group"
-        ? chromeTabGroupIdsFromMarkedGroupKeys(markedGroupKeys)
-        : []
-    const line = buildTabNewWindowCommandLine(selectedTabIds, {
-      asGroupIds: asGroupIds.length > 0 ? asGroupIds : undefined
-    })
+    const classified = classifyPickerSelection(rows, selectedTabIds)
+    let line: string | null = null
+    if (classified.kind === "remote") {
+      line = buildTabNewWindowCommandLine(classified.peerTabIds, {
+        deviceId: classified.deviceId
+      })
+    } else if (classified.kind === "local") {
+      const asGroupIds =
+        markedKind === "group"
+          ? chromeTabGroupIdsFromMarkedGroupKeys(markedGroupKeys)
+          : []
+      line = buildTabNewWindowCommandLine(classified.tabIds, {
+        asGroupIds: asGroupIds.length > 0 ? asGroupIds : undefined
+      })
+    }
     if (line === null) {
       await onAppendLog?.([tTabs("tabs.picker.error.executeFailed", locale)])
       return
@@ -476,6 +539,7 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
     markedGroupKeys,
     markedKind,
     onAppendLog,
+    rows,
     selectedTabIds,
     submitLine
   ])
@@ -493,10 +557,25 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
       await onAppendLog?.([tTabs("tabs.picker.error.executeFailed", locale)])
       return
     }
-    const line = buildGroupNewCommandLine(tabIds, {
-      title: newGroupTitle,
-      color
-    })
+    const classified = classifyPickerSelection(rows, tabIds)
+    let line: string | null = null
+    if (classified.kind === "remote") {
+      line = buildGroupNewCommandLine(classified.peerTabIds, {
+        title: newGroupTitle,
+        color,
+        deviceId: classified.deviceId
+      })
+    } else if (classified.kind === "local") {
+      line = buildGroupNewCommandLine(classified.tabIds, {
+        title: newGroupTitle,
+        color
+      })
+    } else if (classified.kind === "empty") {
+      line = buildGroupNewCommandLine(tabIds, {
+        title: newGroupTitle,
+        color
+      })
+    }
     if (line === null) {
       await onAppendLog?.([tTabs("tabs.picker.error.executeFailed", locale)])
       return
@@ -518,13 +597,20 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
     newGroupTabIdsRef,
     newGroupTitle,
     onAppendLog,
+    rows,
     setGroupNewPhase,
     submitLine
   ])
 
   const executeOpenNewTabFromUrl = useCallback(
     (windowId: number, urlRaw: string) => {
-      if (submitLine) {
+      if (!submitLine) {
+        void onAppendLog?.([tTabs("tabs.picker.error.executeFailed", locale)])
+        onNewTabUrlPanelDone?.()
+        return
+      }
+      const url = normalizePickerOpenUrl(urlRaw)
+      if (url !== undefined) {
         const line = buildOpenIntoWindowCommandLine(windowId, urlRaw)
         if (line !== null) {
           onNewTabUrlPanelDone?.()
@@ -532,77 +618,16 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
           return
         }
       }
-      const url = normalizePickerOpenUrl(urlRaw)
-      // tabs.create の index は 0 以上のみ（-1 は無効）。末尾追加は index を省略する。
-      const props: chrome.tabs.CreateProperties = { windowId }
-      if (url !== undefined) {
-        props.url = url
-      }
-
-      const finish = (tabId: number) => {
-        chrome.tabs.update(tabId, { active: true }, () => void chrome.runtime.lastError)
-        setActiveTabId(tabId)
-        chrome.windows.update(windowId, { focused: true }, () => void chrome.runtime.lastError)
-        onPickerHighlightCreatedTab?.(tabId)
+      const blankLine = buildTabNewBlankCommandLine({ windowId })
+      if (blankLine !== null) {
         onNewTabUrlPanelDone?.()
-        void onRefreshRows?.()
+        submitLine(blankLine)
+        return
       }
-
-      const abortLogged = (lines: string[]) => {
-        void onAppendLog?.(lines)
-        onNewTabUrlPanelDone?.()
-        void onRefreshRows?.()
-      }
-
-      chrome.tabs.create(props, (tab) => {
-        const err = chrome.runtime.lastError
-        if (!err && tab?.id !== undefined) {
-          finish(tab.id)
-          return
-        }
-
-        const primaryReason =
-          err?.message ?? tTabs("tabs.picker.error.createNoResponse", locale)
-        logBmxtKey("picker", "tabs.create(windowId) fallback", { primaryReason })
-
-        const fallbackCreate: chrome.tabs.CreateProperties =
-          url !== undefined ? { url, active: false } : { active: false }
-        chrome.tabs.create(fallbackCreate, (tab2) => {
-          const err2 = chrome.runtime.lastError
-          if (err2 || tab2?.id === undefined) {
-            abortLogged([
-              tTabs("tabs.picker.error.newTabPrimary", locale, { message: primaryReason }),
-              err2?.message
-                ? tTabs("tabs.picker.error.newTabFallbackLine", locale, { message: err2.message })
-                : tTabs("tabs.picker.error.newTabFallbackFailed", locale)
-            ])
-            return
-          }
-          chrome.tabs.move(tab2.id, { windowId, index: -1 }, (moved) => {
-            const err3 = chrome.runtime.lastError
-            if (err3 || moved?.id === undefined) {
-              abortLogged([
-                tTabs("tabs.picker.error.newTabPrimary", locale, { message: primaryReason }),
-                tTabs("tabs.picker.error.newTabMoveFailed", locale, {
-                  message: err3?.message ?? "unknown"
-                })
-              ])
-              return
-            }
-            finish(moved.id)
-          })
-        })
-      })
+      void onAppendLog?.([tTabs("tabs.picker.error.executeFailed", locale)])
+      onNewTabUrlPanelDone?.()
     },
-    [
-      locale,
-      onAppendLog,
-      onNewTabUrlPanelDone,
-      onPickerHighlightCreatedTab,
-      onRefreshRows,
-      setActiveTabId,
-      submitLine
-    ]
+    [locale, onAppendLog, onNewTabUrlPanelDone, submitLine]
   )
 
   const runExecutionIntentForSnapshot = useCallback(
@@ -764,10 +789,49 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
               submitLine(line)
               return
             }
-          } else if (intent === "executeGroup" || intent === "executeNewWindow") {
-            await onAppendLog?.([tTabs("tabs.picker.remote.opUnsupported", locale)])
-            setBulkSubMode(null)
-            return
+          } else if (intent === "executeNewWindow" && classified.peerTabIds.length > 0) {
+            const line = buildTabNewWindowCommandLine(classified.peerTabIds, {
+              deviceId: classified.deviceId
+            })
+            if (line !== null) {
+              clearMarkedViaReducer()
+              setBulkSubMode(null)
+              submitLine(line)
+              return
+            }
+          } else if (intent === "executeGroup") {
+            if (ctx.groupTarget?.createNew) {
+              ctx.onOpenCreateNewMeta?.()
+              return
+            }
+            if (
+              ctx.groupTarget &&
+              !ctx.groupTarget.createNew &&
+              ctx.groupTarget.groupId !== null
+            ) {
+              let peerGroupId = ctx.groupTarget.groupId
+              for (const row of rows) {
+                if (
+                  row.kind === "group" &&
+                  row.groupId === ctx.groupTarget.groupId &&
+                  row.remote &&
+                  row.peerGroupId !== null
+                ) {
+                  peerGroupId = row.peerGroupId
+                  break
+                }
+              }
+              const line = buildTabGroupAddCommandLine(classified.peerTabIds, peerGroupId, {
+                deviceId: classified.deviceId
+              })
+              if (line !== null) {
+                clearMarkedViaReducer()
+                setBulkSubMode(null)
+                setGroupNewPhase("tabs")
+                submitLine(line)
+                return
+              }
+            }
           }
         } else if (classified.kind === "local" && submitLine) {
           if (

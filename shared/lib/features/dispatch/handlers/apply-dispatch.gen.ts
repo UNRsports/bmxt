@@ -7,6 +7,7 @@ import type { HostEffect } from "../effect-types"
 import type { DispatchHostContext } from "../dispatch-context"
 import { applyBookmarkCreateEffect } from "./effects/bookmark-create"
 import { applyBookmarkCreateFolderEffect } from "./effects/bookmark-create-folder"
+import { applyBookmarkFolderAddEffect } from "./effects/bookmark-folder-add"
 import { applyBookmarkListEffect } from "./effects/bookmark-list"
 import { applyBookmarkMoveEffect } from "./effects/bookmark-move"
 import { applyBookmarkRemoveEffect } from "./effects/bookmark-remove"
@@ -46,8 +47,10 @@ import { applyTabsActivateEffect } from "./effects/tabs-activate"
 import { applyTabsListEffect } from "./effects/tabs-list"
 import { applyTabsMoveEffect } from "./effects/tabs-move"
 import { applyTabsMoveUrlEffect } from "./effects/tabs-move-url"
+import { applyTabsNewBlankEffect } from "./effects/tabs-new-blank"
 import { applyTabsNewWindowEffect } from "./effects/tabs-new-window"
 import { applyTabsNuEffect } from "./effects/tabs-nu"
+import { applyWindowFocusEffect } from "./effects/window-focus"
 
 export async function applyOne(
   ctx: DispatchHostContext,
@@ -58,6 +61,8 @@ export async function applyOne(
       return applyBookmarkCreateEffect(ctx, e)
     case "bookmark_create_folder":
       return applyBookmarkCreateFolderEffect(ctx, e)
+    case "bookmark_folder_add":
+      return applyBookmarkFolderAddEffect(ctx, e)
     case "bookmark_list":
       return applyBookmarkListEffect(ctx, e)
     case "bookmark_move":
@@ -136,10 +141,14 @@ export async function applyOne(
       return applyTabsMoveEffect(ctx, e)
     case "tabs_move_url":
       return applyTabsMoveUrlEffect(ctx, e)
+    case "tabs_new_blank":
+      return applyTabsNewBlankEffect(ctx, e)
     case "tabs_new_window":
       return applyTabsNewWindowEffect(ctx, e)
     case "tabs_nu":
       return applyTabsNuEffect(ctx, e)
+    case "window_focus":
+      return applyWindowFocusEffect(ctx, e)
     default: {
       const _x: never = e
       return [`internal: unknown effect ${JSON.stringify(_x)}`]

@@ -145,25 +145,83 @@ export function buildTabMoveCommandLine(
  */
 export function buildTabNewWindowCommandLine(
   tabIds: readonly number[],
-  opts?: { asGroupIds?: readonly number[] }
+  opts?: { asGroupIds?: readonly number[]; deviceId?: string }
 ): string | null {
+  const ids = tabIds.filter((id) => id >= 0)
   const asGroups = formatAsGroupFlags(opts?.asGroupIds)
-  if (tabIds.length === 0 && asGroups.length === 0) {
+  if (ids.length === 0 && asGroups.length === 0) {
     return null
   }
-  const chips =
-    tabIds.length > 0 ? `${tabIds.map((id) => `#t:${id}`).join(" ")} | ` : ""
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    const idTail = ids.length > 0 ? ` ${ids.join(" ")}` : ""
+    return `new-window --device ${deviceId}${asGroups}${idTail}`
+  }
+  const chips = ids.length > 0 ? `${ids.map((id) => `#t:${id}`).join(" ")} | ` : ""
   return `${chips}new-window${asGroups}`
 }
 
 export function buildTabGroupAddCommandLine(
   tabIds: readonly number[],
-  groupId: number
+  groupId: number,
+  opts?: { deviceId?: string }
 ): string | null {
-  if (tabIds.length === 0 || groupId < 0) {
+  const ids = tabIds.filter((id) => id >= 0)
+  if (ids.length === 0 || groupId < 0) {
     return null
   }
-  return `group add ${groupId} ${tabIds.join(" ")}`
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    return `group add ${groupId} ${ids.join(" ")} --device ${deviceId}`
+  }
+  return `group add ${groupId} ${ids.join(" ")}`
+}
+
+/** EN: `window -focus <windowId> [--device <id>]`. */
+export function buildWindowFocusCommandLine(
+  windowId: number,
+  opts?: { deviceId?: string }
+): string | null {
+  if (windowId < 0) {
+    return null
+  }
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    return `window -focus ${windowId} --device ${deviceId}`
+  }
+  return `window -focus ${windowId}`
+}
+
+/** EN: `tab -new [--window <id>] [--device <id>]` — blank tab. */
+export function buildTabNewBlankCommandLine(opts?: {
+  windowId?: number
+  deviceId?: string
+}): string | null {
+  const parts = ["tab", "-new"]
+  const windowId = opts?.windowId
+  if (windowId !== undefined) {
+    if (windowId < 0) {
+      return null
+    }
+    parts.push("--window", String(windowId))
+  }
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    parts.push("--device", deviceId)
+  }
+  return parts.join(" ")
 }
 
 /** EN: `#t:… | reload` (local) or `reload --device <id> <peerTabId…>` (remote). */
@@ -308,12 +366,13 @@ export function buildGroupRenameCommandLine(groupId: number, title: string): str
  */
 export function buildGroupNewCommandLine(
   tabIds: readonly number[],
-  opts?: { title?: string; color?: string }
+  opts?: { title?: string; color?: string; deviceId?: string }
 ): string | null {
-  if (tabIds.length === 0) {
+  const ids = tabIds.filter((id) => id >= 0)
+  if (ids.length === 0) {
     return null
   }
-  const parts = ["group", "new", ...tabIds.map(String)]
+  const parts = ["group", "new", ...ids.map(String)]
   const title = opts?.title?.trim() ?? ""
   if (title.length > 0) {
     parts.push("--title", shellQuote(title))
@@ -321,6 +380,52 @@ export function buildGroupNewCommandLine(
   const color = opts?.color?.trim() ?? ""
   if (color.length > 0) {
     parts.push("--color", color)
+  }
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    parts.push("--device", deviceId)
+  }
+  return parts.join(" ")
+}
+
+/**
+ * EN: `bookmark -folder-add <folderTitle> [--force|--skip-dup] --entry <url> [title]…`
+ */
+export function buildBookmarkFolderAddCommandLine(
+  folderTitle: string,
+  items: readonly { url: string; title: string }[],
+  opts?: { parentId?: string; dupMode?: "force" | "skip" }
+): string | null {
+  const title = folderTitle.trim()
+  if (title.length === 0 || items.length === 0 || items.length > MAX_PICKER_BULK_ARGS) {
+    return null
+  }
+  const parts = ["bookmark", "-folder-add", shellQuote(title)]
+  const parentId = opts?.parentId?.trim() ?? ""
+  if (parentId.length > 0) {
+    if (!BOOKMARK_ID_PATTERN.test(parentId)) {
+      return null
+    }
+    parts.push("--parent", parentId)
+  }
+  if (opts?.dupMode === "force") {
+    parts.push("--force")
+  } else if (opts?.dupMode === "skip") {
+    parts.push("--skip-dup")
+  }
+  for (const item of items) {
+    const url = normalizePickerOpenUrl(item.url)
+    if (url === undefined) {
+      return null
+    }
+    parts.push("--entry", shellQuote(url))
+    const itemTitle = item.title.trim()
+    if (itemTitle.length > 0) {
+      parts.push(shellQuote(itemTitle))
+    }
   }
   return parts.join(" ")
 }
