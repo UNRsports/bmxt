@@ -1,5 +1,11 @@
 import type { SyncTabsOp } from "../types.ts"
+import {
+  callChromeTabGroupsUpdate,
+  groupTabsResilient
+} from "../../tabs/controller/chrome-tab-groups.ts"
 import { moveTabsContiguous } from "../../tabs/controller/move-tabs-contiguous.ts"
+import { DEFAULT_UI_LOCALE } from "../../setting/locale.ts"
+import { resolveMirrorBrowserWindowId } from "../../tabs/resolve-mirror-browser-window.ts"
 
 const MAX_IDS = 200
 
@@ -135,6 +141,13 @@ export async function applyRemoteTabsOps(op: SyncTabsOp): Promise<{ ok: boolean;
       const props: chrome.tabs.CreateProperties = { active: op.active === true }
       if (op.windowId !== null && Number.isInteger(op.windowId) && op.windowId >= 0) {
         props.windowId = op.windowId
+      } else {
+        // EN: Peer handlers run in bmxt.html — bare create would target that popup.
+        // JA: peer 処理は bmxt.html 上。window 省略の create は端末 popup に落ちる。
+        const mirrorId = await resolveMirrorBrowserWindowId()
+        if (mirrorId !== undefined) {
+          props.windowId = mirrorId
+        }
       }
       if (typeof op.url === "string" && op.url.trim().length > 0) {
         props.url = op.url.trim()
@@ -161,7 +174,11 @@ export async function applyRemoteTabsOps(op: SyncTabsOp): Promise<{ ok: boolean;
       if (tabIds.length === 0) {
         return { ok: false, detail: "no_tabs" }
       }
-      const groupId = await chrome.tabs.group({ tabIds })
+      // EN: Do not call tabs.group({ tabIds }) alone — in the prompt window that makes
+      //     "current window" = BMXt popup (Firefox moves tabs there; Chrome errors).
+      // JA: tabIds だけの tabs.group は禁止。プロンプト窓では current=BMXt popup になり
+      //     Firefox はタブを吸い寄せ、Chrome は grouping not supported になる。
+      const groupId = await groupTabsResilient(tabIds, DEFAULT_UI_LOCALE)
       const update: chrome.tabGroups.UpdateProperties = {}
       const title = typeof op.title === "string" ? op.title.trim() : ""
       const color = typeof op.color === "string" ? op.color.trim() : ""
@@ -172,7 +189,7 @@ export async function applyRemoteTabsOps(op: SyncTabsOp): Promise<{ ok: boolean;
         update.color = color as chrome.tabGroups.UpdateProperties["color"]
       }
       if (Object.keys(update).length > 0) {
-        await chrome.tabGroups.update(groupId, update)
+        await callChromeTabGroupsUpdate(groupId, update)
       }
       return { ok: true, detail: `groupId=${groupId}` }
     }

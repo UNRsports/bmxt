@@ -84,9 +84,10 @@ fn parse_tabs_list_args(args: &[String]) -> Result<TabsListPlan, ()> {
             // EN: Bare `--device` (no id) is a valid plan; host picks via `| browse` or misuse on plain.
             // JA: ID なし `--device` は合法 plan。plain はホストが misuse、`| browse` で番号選択。
             device_scope = "device".to_string();
-            let next = args.get(i + 1).map(|s| s.trim()).unwrap_or("");
-            if !next.is_empty() && !next.starts_with('-') {
-                device_id = next.to_string();
+            if let Some(id) =
+                helpers::optional_device_id_after_device_flag(args.get(i + 1).map(String::as_str))
+            {
+                device_id = id;
                 i += 2;
             } else {
                 device_id = String::new();
@@ -442,5 +443,58 @@ mod tests {
             "-list".into(),
             "--foo".into()
         ])));
+    }
+
+    #[test]
+    fn list_accepts_device_id_with_leading_dash() {
+        match run(&[
+            "tab".into(),
+            "-list".into(),
+            "-url".into(),
+            "--device".into(),
+            "-tDtGd8UJlYbEjru2OhRgw".into(),
+        ]) {
+            DispatchBundle::Ui {
+                action:
+                    UiAction::OpenPlainList {
+                        device_scope,
+                        device_id,
+                        show_url,
+                        ..
+                    },
+                ..
+            } => {
+                assert_eq!(device_scope, "device");
+                assert_eq!(device_id, "-tDtGd8UJlYbEjru2OhRgw");
+                assert_eq!(show_url, "true");
+            }
+            other => panic!("expected OpenPlainList, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn list_bare_device_then_url_keeps_empty_id() {
+        match run(&[
+            "tab".into(),
+            "-list".into(),
+            "--device".into(),
+            "-url".into(),
+        ]) {
+            DispatchBundle::Ui {
+                action:
+                    UiAction::OpenPlainList {
+                        device_scope,
+                        device_id,
+                        show_url,
+                        ..
+                    },
+                ..
+            } => {
+                assert_eq!(device_scope, "device");
+                assert!(device_id.is_empty());
+                assert_eq!(show_url, "true");
+            }
+            other => panic!("expected OpenPlainList, got {other:?}"),
+        }
     }
 }

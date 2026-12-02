@@ -1626,15 +1626,15 @@ picker（nav アダプタ・厚い）
 - [x] **25.3 builders:** `buildNav*CommandLine`。dom／overlay 確定は submit のみ
 - [x] **25.4 picker アダプタ:** 疑似カーソル ヒットテスト（A）→ path を行へ（B）。他 list_id アダプタより厚くてよいが出口不変条件は維持
 - [x] **25.5 CLI／MCP:** 離散 `nav -*` を `run_line` 経由で適用。`-enter` は Interactive のみのまま
-- [ ] **25.6 検証:** unit（assemble）· `cargo test -p bmxt-core` · tsc · MCP／`bmxt_run`（`dom -list` → `nav -click`）。picker 感触は手元／薄い e2e
+- [x] **25.6 検証:** unit（assemble）· `cargo test -p bmxt-core` · tsc · MCP／`bmxt_run`（`dom -list` → `nav -click`）。picker 感触は手元／薄い e2e
 
 **MCP／exec スモーク（必須）**
 
-- [ ] `dom -list --device <id> --tab <n> …` が path 付き行を返す
-- [ ] `nav -click … --path … --device …`（および `-move`／`-type` 対応分）が peer で要素操作相当を起こす
-- [ ] 欠落 path／非表示要素が明示失敗（ハングしない）
+- [x] `dom -list --device <id> --tab <n> …` が path 付き行を返す
+- [x] `nav -click … --path … --device …`（および `-move`／`-type` 対応分）が peer で要素操作相当を起こす
+- [x] 欠落 path／非表示要素が明示失敗（ハングしない）
 - [x] NonInteractive で `nav -enter` が拒否のまま
-- [ ] 回帰: §17 `dom -list` · §23–24 の tabs／bookmark 正本行が壊れていない
+- [x] 回帰: §17 `dom -list` · §23–24 の tabs／bookmark 正本行が壊れていない
 
 **スコープ外（本節）**
 

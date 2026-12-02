@@ -84,7 +84,9 @@ fn parse_device_scope(args: &[String], start: usize) -> Option<(String, String, 
             // EN: Bare `--device` (no id) is a valid plan; host picks via `| browse` or misuse on plain.
             // JA: ID なし `--device` は合法 plan。plain はホストが misuse、`| browse` で番号選択。
             device_scope = "device".to_string();
-            if let Some(id) = args.get(i + 1).and_then(|s| sanitize_id(s)) {
+            if let Some(id) =
+                helpers::optional_device_id_after_device_flag(args.get(i + 1).map(String::as_str))
+            {
                 device_id = id;
                 i += 2;
             } else {
