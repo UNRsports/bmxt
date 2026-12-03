@@ -58,8 +58,8 @@ importers:
         specifier: 6.0.3
         version: 6.0.3
       webxdriver:
-        specifier: github:UNRsports/webxdriver#9bbc413
-        version: https://codeload.github.com/UNRsports/webxdriver/tar.gz/9bbc413(selenium-webdriver@4.33.0)
+        specifier: github:UNRsports/webxdriver#v0.1.0
+        version: https://codeload.github.com/UNRsports/webxdriver/tar.gz/098f8c6b3f7a6570fa13ee468688721e8963f11c(selenium-webdriver@4.33.0)
       wxt:
         specifier: 0.20.7
         version: 0.20.7(@types/node@20.11.5)(jiti@2.7.0)(rollup@4.62.2)
@@ -1847,9 +1847,9 @@ packages:
   webpack-virtual-modules@0.6.2:
     resolution: {integrity: sha512-66/V2i5hQanC51vBQKPH4aI8NMAcBW59FVBs+rC7eGHupMyfn34q7rZIE+ETlJ+XTevqfUhVVBgSUNSW2flEUQ==}
 
-  webxdriver@https://codeload.github.com/UNRsports/webxdriver/tar.gz/9bbc413:
-    resolution: {tarball: https://codeload.github.com/UNRsports/webxdriver/tar.gz/9bbc413}
-    version: 0.0.0
+  webxdriver@https://codeload.github.com/UNRsports/webxdriver/tar.gz/098f8c6b3f7a6570fa13ee468688721e8963f11c:
+    resolution: {tarball: https://codeload.github.com/UNRsports/webxdriver/tar.gz/098f8c6b3f7a6570fa13ee468688721e8963f11c}
+    version: 0.1.0
     engines: {node: '>=20'}
     peerDependencies:
       selenium-webdriver: ^4.33.0
@@ -3646,7 +3646,7 @@ snapshots:
 
   webpack-virtual-modules@0.6.2: {}
 
-  webxdriver@https://codeload.github.com/UNRsports/webxdriver/tar.gz/9bbc413(selenium-webdriver@4.33.0):
+  webxdriver@https://codeload.github.com/UNRsports/webxdriver/tar.gz/098f8c6b3f7a6570fa13ee468688721e8963f11c(selenium-webdriver@4.33.0):
     dependencies:
       selenium-webdriver: 4.33.0
 

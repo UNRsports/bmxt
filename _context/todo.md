@@ -110,10 +110,12 @@ Living checklist. Completed historical phases are summarized under **Archive** (
 | 公開コア | `launchExtensionSession` · origin 解決 · `openExtensionPage` / reload · CFT 固定 · Firefox chrome-context · プロファイル／リトライ · peer `selenium-webdriver` |
 | BMXt に残す | `.bmxt-*` プロンプト／チュートリアル／ログ assert · `BMXT_E2E_*` · `.output/{chrome,firefox}-mv3` パス |
 | BMXt 側 | `tests/e2e/harness.ts` が webxdriver + `openBmxtPage` 等 |
-| 残 | npm `0.1.0` 公開（当面は GitHub 依存）· fixture e2e · BMXt verify 受け入れ確認 |
+| 配布 | webxdriver `0.1.0`（GitHub タグ `v0.1.0`。npm registry はメンテナ publish 待ち）· fixture e2e + CI 済み |
 
 - [x] ライフサイクル層を独立リポ（webxdriver）へ切り出し／public
 - [x] BMXt `harness.ts` を薄くして webxdriver を消費
+- [x] webxdriver fixture e2e + CI（`tests/e2e/`）
+- [x] BMXt を `github:UNRsports/webxdriver#v0.1.0` で受け入れ（npm 切替は registry 公開後）
 
 ### 6. ローカル同期（同一 PC → 同一 LAN · Family · コマンドバス）
 
