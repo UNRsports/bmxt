@@ -2029,6 +2029,7 @@ WebRTC up
 - [x] **31.6** CLI: 空の `mesh_peers`（door remesh 促し）にも **兄弟一覧を reply announce**。`attach_peer` でも必ず announce（星型でブラウザ側 advertise が空になる穴）
 - [x] **31.7** `commandBus.onCommand` を fan-out（`command-handler-fanout.ts`）。auto-mesh と peer-compat 共存
 - [x] **31.8** `startDirectedOffer`: 非 live セッションを busy 判定前に close（stuck connecting の永続ブロック防止）
+- [x] **31.9** 堅牢性: 購読者契約 unit · directed offer 上限付き再試行ログ · `sync -status` の roster/live 分離 · CLI mesh hop ログ · `pnpm run test:e2e:family-mesh`（verify は door 空き時のみ）
 
 **手元確認**
 
@@ -2036,7 +2037,7 @@ WebRTC up
 - [x] MCP `sync -ping` 両ブラウザ ok · `tab -list --peers` ok（星の回帰なし）
 - [x] プロンプト `reload` / daemon 差し替え後に再 mesh（§31.7 込みビルド）
 
-**スコープ外:** STUN/TURN、SW peer 宿主、roster members 数のズレ
+**スコープ外:** STUN/TURN、SW peer 宿主
 
 **参照:** plan `fix_family_mesh_remesh` · `mesh_remesh_root_cause` · `auto-mesh.ts` · `command-handler-fanout.ts` · `door.rs` · `bus.rs` · §6 · §11
 

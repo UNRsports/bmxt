@@ -15,6 +15,11 @@ import type { PeerHostStabilizer } from "../stabilizers/peer-host.ts"
 import type { SyncBusCommand, SyncDeviceId } from "../types.ts"
 import { peersToAnnounce, peersToOfferMesh } from "./mesh-plan.ts"
 import { isBusyMeshPeer, isLiveMeshPeer } from "./mesh-live.ts"
+import {
+  MESH_OFFER_MAX_ATTEMPTS,
+  MESH_OFFER_RETRY_MS,
+  shouldScheduleOfferRetry
+} from "./mesh-offer-retry.ts"
 import { refreshSyncLinkStatusFromBus } from "../link/sync-link-bridge.ts"
 import { isSyncMasterEnabled } from "../sync-master-gate.ts"
 
@@ -90,6 +95,9 @@ export function installAutoMesh(deps: AutoMeshDeps): void {
   const relayByRemote = new Map<SyncDeviceId, SyncDeviceId>()
   /** EN: remotes we already started a directed offer for (until connected / timeout) */
   const offerBusyUntil = new Map<SyncDeviceId, number>()
+  /** EN: directed-offer attempt counts (cleared when the peer becomes live) */
+  const offerAttempts = new Map<SyncDeviceId, number>()
+  const offerRetryTimers = new Map<SyncDeviceId, ReturnType<typeof setTimeout>>()
   let lastConnectedKey = ""
   let remeshTimer: ReturnType<typeof setTimeout> | null = null
   let remeshRunning = false
@@ -99,6 +107,53 @@ export function installAutoMesh(deps: AutoMeshDeps): void {
       connectionState: deps.peerHost.getConnectionState(remoteId),
       channelOpen: deps.peerHost.isChannelOpen(remoteId)
     })
+  }
+
+  function clearOfferRetryTimer(remoteId: SyncDeviceId): void {
+    const timer = offerRetryTimers.get(remoteId)
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      offerRetryTimers.delete(remoteId)
+    }
+  }
+
+  function noteOfferEdgeLive(remoteId: SyncDeviceId): void {
+    offerAttempts.delete(remoteId)
+    offerBusyUntil.delete(remoteId)
+    clearOfferRetryTimer(remoteId)
+  }
+
+  function scheduleOfferRetry(args: {
+    remoteDeviceId: SyncDeviceId
+    remoteDisplayName: string
+    relayDeviceId: SyncDeviceId
+    reason: string
+  }): void {
+    const attempts = offerAttempts.get(args.remoteDeviceId) ?? 0
+    if (!shouldScheduleOfferRetry(attempts)) {
+      console.warn(
+        `[bmxt mesh] directed offer gave up → ${args.remoteDeviceId} after ${attempts} attempts (${args.reason})`
+      )
+      return
+    }
+    clearOfferRetryTimer(args.remoteDeviceId)
+    console.warn(
+      `[bmxt mesh] directed offer retry in ${MESH_OFFER_RETRY_MS}ms → ${args.remoteDeviceId} ` +
+        `(next ${attempts + 1}/${MESH_OFFER_MAX_ATTEMPTS}; ${args.reason})`
+    )
+    const timer = setTimeout(() => {
+      offerRetryTimers.delete(args.remoteDeviceId)
+      if (peerLive(args.remoteDeviceId)) {
+        noteOfferEdgeLive(args.remoteDeviceId)
+        return
+      }
+      void startDirectedOffer({
+        remoteDeviceId: args.remoteDeviceId,
+        remoteDisplayName: args.remoteDisplayName,
+        relayDeviceId: args.relayDeviceId
+      })
+    }, MESH_OFFER_RETRY_MS)
+    offerRetryTimers.set(args.remoteDeviceId, timer)
   }
 
   function peerBusy(remoteId: SyncDeviceId): boolean {
@@ -229,6 +284,7 @@ export function installAutoMesh(deps: AutoMeshDeps): void {
       return
     }
     if (peerLive(args.remoteDeviceId)) {
+      noteOfferEdgeLive(args.remoteDeviceId)
       return
     }
     // EN: Drop non-live prior session BEFORE busy check — stuck connecting/checking
@@ -242,15 +298,27 @@ export function installAutoMesh(deps: AutoMeshDeps): void {
     if (busySet(device.deviceId).has(args.remoteDeviceId)) {
       return
     }
+    const attempt = (offerAttempts.get(args.remoteDeviceId) ?? 0) + 1
+    offerAttempts.set(args.remoteDeviceId, attempt)
     offerBusyUntil.set(args.remoteDeviceId, Date.now() + MESH_OFFER_BUSY_TTL_MS)
     relayByRemote.set(args.remoteDeviceId, args.relayDeviceId)
     await rememberPeer(args.remoteDeviceId, args.remoteDisplayName)
+    console.info(
+      `[bmxt mesh] directed offer start → ${args.remoteDeviceId} via ${args.relayDeviceId} ` +
+        `(${attempt}/${MESH_OFFER_MAX_ATTEMPTS})`
+    )
     let bundle: { sessionId: string; sdp: string; ice: string[] }
     try {
       bundle = await deps.peerHost.createDirectedOfferHandshake(args.remoteDeviceId)
     } catch (err) {
       offerBusyUntil.delete(args.remoteDeviceId)
       console.warn(`[bmxt mesh] directed offer create failed → ${args.remoteDeviceId}`, err)
+      scheduleOfferRetry({
+        remoteDeviceId: args.remoteDeviceId,
+        remoteDisplayName: args.remoteDisplayName,
+        relayDeviceId: args.relayDeviceId,
+        reason: "create-failed"
+      })
       return
     }
     const signal: SyncBusCommand = {
@@ -273,6 +341,12 @@ export function installAutoMesh(deps: AutoMeshDeps): void {
       console.warn(
         `[bmxt mesh] directed offer send failed → ${args.remoteDeviceId} via ${args.relayDeviceId}`
       )
+      scheduleOfferRetry({
+        remoteDeviceId: args.remoteDeviceId,
+        remoteDisplayName: args.remoteDisplayName,
+        relayDeviceId: args.relayDeviceId,
+        reason: "send-failed"
+      })
     }
   }
 
@@ -408,6 +482,7 @@ export function installAutoMesh(deps: AutoMeshDeps): void {
       return
     }
     offerBusyUntil.delete(command.originDeviceId)
+    noteOfferEdgeLive(command.originDeviceId)
     deps.commandBus.discardState("pending-offer")
     await deps.commandBus.connect(command.originDeviceId)
     await rememberPeer(command.originDeviceId, command.originDisplayName)
@@ -484,6 +559,7 @@ export function installAutoMesh(deps: AutoMeshDeps): void {
     })
     if (newcomers.length > 0) {
       for (const newbie of newcomers) {
+        noteOfferEdgeLive(newbie)
         await announceToNeighbor(newbie)
       }
       for (const existing of connected) {

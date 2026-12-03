@@ -28,11 +28,16 @@ import {
   type MeshHome
 } from "./helpers/family-mesh.ts"
 
-const peerEnabled = process.env.BMXT_E2E_PICKER_PEER === "1"
+const meshE2eEnabled =
+  process.env.BMXT_E2E_FAMILY_MESH === "1" || process.env.BMXT_E2E_PICKER_PEER === "1"
 
 describe(
   "family mesh (seed inject + door)",
-  { skip: peerEnabled ? false : "set BMXT_E2E_PICKER_PEER=1 for Family mesh e2e" },
+  {
+    skip: meshE2eEnabled
+      ? false
+      : "set BMXT_E2E_FAMILY_MESH=1 (or BMXT_E2E_PICKER_PEER=1) for Family mesh e2e"
+  },
   () => {
     let mesh: MeshHome | undefined
     let sessionA: BmxtSession | undefined

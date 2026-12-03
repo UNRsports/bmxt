@@ -6,6 +6,7 @@ import { formatCompatLines } from "../compat/format-compat-lines.ts"
 import { localExtensionProductVersion } from "../compat/local-product-version.ts"
 import { getPeerCompat } from "../compat/peer-compat-store.ts"
 import type { SyncStatusSnapshot } from "../types"
+import { countLiveSyncPeers } from "./count-live-peers.ts"
 
 export function formatSyncStatusLines(status: SyncStatusSnapshot, locale: UiLocale): string[] {
   const lines: string[] = []
@@ -28,6 +29,11 @@ export function formatSyncStatusLines(status: SyncStatusSnapshot, locale: UiLoca
   lines.push(
     tCmd("cmd.sync.status.membersCount", locale, {
       count: String(status.members.length)
+    })
+  )
+  lines.push(
+    tCmd("cmd.sync.status.livePeersCount", locale, {
+      count: String(countLiveSyncPeers(status.connections))
     })
   )
   lines.push(

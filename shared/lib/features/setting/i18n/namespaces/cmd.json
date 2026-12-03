@@ -908,8 +908,12 @@
     "en": "family: (none — create with `sync -pair`)"
   },
   "cmd.sync.status.membersCount": {
-    "ja": "members: {count}",
-    "en": "members: {count}"
+    "ja": "roster: {count}（ローカル名簿・接続数ではない）",
+    "en": "roster: {count} (local Family book — not live edges)"
+  },
+  "cmd.sync.status.livePeersCount": {
+    "ja": "live: {count}",
+    "en": "live: {count}"
   },
   "cmd.sync.status.connectionsEmpty": {
     "ja": "connections: （なし — `sync -connect <deviceId>`）",

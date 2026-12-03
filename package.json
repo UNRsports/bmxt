@@ -41,6 +41,7 @@
     "test:e2e:chrome": "BMXT_E2E_BROWSER=chrome node --experimental-strip-types --test-timeout=180000 --test-concurrency=1 --test \"tests/e2e/**/*.test.ts\"",
     "test:e2e:firefox": "BMXT_E2E_BROWSER=firefox node --experimental-strip-types --test-timeout=180000 --test-concurrency=1 --test \"tests/e2e/**/*.test.ts\"",
     "test:e2e:all": "pnpm run test:e2e:chrome && pnpm run test:e2e:firefox",
+    "test:e2e:family-mesh": "BMXT_E2E_BROWSER=chrome BMXT_E2E_FAMILY_MESH=1 node --experimental-strip-types --test-timeout=300000 --test-concurrency=1 --test \"tests/e2e/family-mesh.test.ts\"",
     "test:e2e:picker-peer": "BMXT_E2E_BROWSER=chrome BMXT_E2E_PICKER_PEER=1 node --experimental-strip-types --test-timeout=300000 --test-concurrency=1 --test \"tests/e2e/family-mesh.test.ts\" \"tests/e2e/picker-peer.test.ts\"",
     "test": "node --experimental-strip-types --test \"tests/unit/**/*.test.ts\" \"tests/unit/**/*.test.mjs\" \"tests/property/**/*.test.ts\"",
     "benchmark:launch": "node scripts/benchmark-launch-perf.mjs"

@@ -2118,9 +2118,21 @@ async fn handle_mesh_signal(
         };
         let guard = inner.lock().await;
         if !guard.connected.contains(&target_device_id) {
+            crate::repl_log::line(&format!(
+                "mesh: hop dropped {role} origin={origin_device_id} → {target_device_id} (target not live)"
+            ));
             return;
         }
-        let _ = send_to(&guard, &target_device_id, &hop).await;
+        let hop_ok = send_to(&guard, &target_device_id, &hop).await;
+        if hop_ok {
+            crate::repl_log::line(&format!(
+                "mesh: hop {role} origin={origin_device_id} → {target_device_id} via {via_remote}"
+            ));
+        } else {
+            crate::repl_log::line(&format!(
+                "mesh: hop failed {role} origin={origin_device_id} → {target_device_id} via {via_remote}"
+            ));
+        }
         return;
     }
 
