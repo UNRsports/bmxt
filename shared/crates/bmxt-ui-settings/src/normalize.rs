@@ -64,6 +64,8 @@ fn normalize_appearance(raw: Option<&UiAppearanceFile>) -> UiAppearanceFile {
             layer: normalize_layer(Some(&a.layer)),
             search_hit_highlight_bg: a.search_hit_highlight_bg.clone(),
             search_jump_highlight_bg: a.search_jump_highlight_bg.clone(),
+            sync_link_bg: a.sync_link_bg.clone(),
+            sync_link_fg: a.sync_link_fg.clone(),
             edit_picker: a.edit_picker,
             picker: normalize_layer(Some(&a.picker)),
         },

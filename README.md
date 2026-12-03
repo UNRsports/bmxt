@@ -687,7 +687,7 @@ UI locale and **terminal + picker appearance** are edited in a dedicated **setti
 | **`edit-picker`**, **`ime-candidate-help`**, **`prompt-fire`** | **`on`** / **`off`** |
 | **`search-legend`** | **`text`** / **`emoji`** / **`text_emoji`** |
 | **`host-ui`** | **`auto`** / **`desktop`** / **`mobile`** / **`default`** |
-| **`fg`**, **`bg-color`**, **`picker-fg`**, **`picker-bg-color`**, **`search-hit-highlight`**, **`search-jump-highlight`** | Hex color, or **`default`** / **`reset`** to clear |
+| **`fg`**, **`bg-color`**, **`picker-fg`**, **`picker-bg-color`**, **`search-hit-highlight`**, **`search-jump-highlight`**, **`sync-link-bg`**, **`sync-link-fg`** | Hex color, or **`default`** / **`reset`** to clear |
 | **`size`**, **`picker-size`** | e.g. **`14px`**, or clear tokens |
 | **`font`**, **`picker-font`** | Font family string, or clear tokens |
 | **`bg-image`**, **`picker-bg-image`** | Clear only (**`default`** / **`reset`**); import uses **`-bg-import`** |
@@ -2466,7 +2466,7 @@ UI 表示言語と **ターミナル＋ピッカー列の外観**は、専用の
 | **`edit-picker`**, **`ime-candidate-help`**, **`prompt-fire`** | **`on`** / **`off`** |
 | **`search-legend`** | **`text`** / **`emoji`** / **`text_emoji`** |
 | **`host-ui`** | **`auto`** / **`desktop`** / **`mobile`** / **`default`** |
-| **`fg`**, **`bg-color`**, **`picker-fg`**, **`picker-bg-color`**, **`search-hit-highlight`**, **`search-jump-highlight`** | hex 色、または **`default`** / **`reset`** でクリア |
+| **`fg`**, **`bg-color`**, **`picker-fg`**, **`picker-bg-color`**, **`search-hit-highlight`**, **`search-jump-highlight`**, **`sync-link-bg`**, **`sync-link-fg`** | hex 色、または **`default`** / **`reset`** でクリア |
 | **`size`**, **`picker-size`** | 例 **`14px`**、またはクリア用トークン |
 | **`font`**, **`picker-font`** | フォント名、またはクリア用トークン |
 | **`bg-image`**, **`picker-bg-image`** | クリアのみ（**`default`** / **`reset`**）。取込は **`-bg-import`** |

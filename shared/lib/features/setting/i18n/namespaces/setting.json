@@ -171,6 +171,14 @@
     "ja": "ジャンプ先強調色: {value}",
     "en": "search jump highlight: {value}"
   },
+  "setting.picker.detail.syncLinkBg": {
+    "ja": "sync 接続帯の背景色: {value}",
+    "en": "sync link belt background: {value}"
+  },
+  "setting.picker.detail.syncLinkFg": {
+    "ja": "sync 接続帯の文字色: {value}",
+    "en": "sync link belt text: {value}"
+  },
   "setting.picker.editAria.bgColor": {
     "ja": "背景色 (hex)",
     "en": "Background color (hex)"
@@ -206,6 +214,14 @@
   "setting.picker.editAria.searchJumpHighlight": {
     "ja": "ジャンプ先強調色 (hex)",
     "en": "Search jump highlight (hex)"
+  },
+  "setting.picker.editAria.syncLinkBg": {
+    "ja": "sync 接続帯の背景色 (hex)",
+    "en": "Sync link belt background (hex)"
+  },
+  "setting.picker.editAria.syncLinkFg": {
+    "ja": "sync 接続帯の文字色 (hex)",
+    "en": "Sync link belt text (hex)"
   },
   "setting.picker.editPickerOff": {
     "ja": "オフ — ピッカーは全体設定に従う",
@@ -346,6 +362,14 @@
   "setting.picker.headline.searchJumpHighlight": {
     "ja": "setting -list · search-jump-highlight（ジャンプ先強調） · → 編集 · ← 一覧",
     "en": "setting -list · search-jump-highlight · → edit · ← list"
+  },
+  "setting.picker.headline.syncLinkBg": {
+    "ja": "setting -list · sync-link-bg（接続帯の背景色） · → 編集 · ← 一覧",
+    "en": "setting -list · sync-link-bg · → edit · ← list"
+  },
+  "setting.picker.headline.syncLinkFg": {
+    "ja": "setting -list · sync-link-fg（接続帯の文字色） · → 編集 · ← 一覧",
+    "en": "setting -list · sync-link-fg · → edit · ← list"
   },
   "setting.picker.hint": {
     "ja": "設定ピッカー — →/Enter で進む・確定 · ← で戻る · Esc → プロンプト",
@@ -546,6 +570,14 @@
   "setting.picker.main.searchJumpHighlight": {
     "ja": "search-jump-highlight（ジャンプ先強調）: {value}",
     "en": "search-jump-highlight: {value}"
+  },
+  "setting.picker.main.syncLinkBg": {
+    "ja": "sync-link-bg（接続帯の背景色）: {value}",
+    "en": "sync-link-bg: {value}"
+  },
+  "setting.picker.main.syncLinkFg": {
+    "ja": "sync-link-fg（接続帯の文字色）: {value}",
+    "en": "sync-link-fg: {value}"
   },
   "setting.picker.main.size": {
     "ja": "size（サイズ）: {value}",

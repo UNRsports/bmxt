@@ -137,8 +137,12 @@ export function buildSettingEditCommandLine(
               ? "search-hit-highlight"
               : field === "search-jump-highlight"
                 ? "search-jump-highlight"
-                : field === "picker-font"
-                  ? "picker-font"
-                  : "font"
+                : field === "sync-link-bg"
+                  ? "sync-link-bg"
+                  : field === "sync-link-fg"
+                    ? "sync-link-fg"
+                    : field === "picker-font"
+                      ? "picker-font"
+                      : "font"
   return `setting -set ${key} ${shellQuote(value.trim())}`
 }

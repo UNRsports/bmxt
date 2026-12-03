@@ -37,6 +37,8 @@ export const SETTING_SET_KEY_TOKENS = [
   "font",
   "search-hit-highlight",
   "search-jump-highlight",
+  "sync-link-bg",
+  "sync-link-fg",
   "picker-fg",
   "picker-bg-color",
   "picker-size",
@@ -95,6 +97,8 @@ export function settingSetValueCandidates(key: string): readonly string[] | null
     k === "font" ||
     k === "search-hit-highlight" ||
     k === "search-jump-highlight" ||
+    k === "sync-link-bg" ||
+    k === "sync-link-fg" ||
     k === "picker-fg" ||
     k === "picker-bg-color" ||
     k === "picker-size" ||
@@ -238,6 +242,14 @@ export function settingSetPatchFromArgs(
     return searchJumpHighlightBg === undefined
       ? null
       : { appearance: { searchJumpHighlightBg } }
+  }
+  if (k === "sync-link-bg") {
+    const syncLinkBg = parseOptionalHex(v)
+    return syncLinkBg === undefined ? null : { appearance: { syncLinkBg } }
+  }
+  if (k === "sync-link-fg") {
+    const syncLinkFg = parseOptionalHex(v)
+    return syncLinkFg === undefined ? null : { appearance: { syncLinkFg } }
   }
   if (k === "picker-fg") {
     const fg = parseOptionalHex(v)

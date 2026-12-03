@@ -25,6 +25,8 @@ pub const SETTING_SET_KEY_TOKENS: &[&str] = &[
     "font",
     "search-hit-highlight",
     "search-jump-highlight",
+    "sync-link-bg",
+    "sync-link-fg",
     "picker-fg",
     "picker-bg-color",
     "picker-size",
@@ -56,8 +58,8 @@ pub fn setting_set_value_candidates(key: &str) -> Option<&'static [&'static str]
         "host-ui" => Some(SETTING_SET_HOST_UI_VALUE_TOKENS),
         "sync-hold-ms" | "cli-door-retry-ms" => Some(SETTING_SET_TIMING_VALUE_TOKENS),
         "fg" | "bg-color" | "size" | "font" | "search-hit-highlight" | "search-jump-highlight"
-        | "picker-fg" | "picker-bg-color" | "picker-size" | "picker-font" | "bg-image"
-        | "picker-bg-image" => Some(SETTING_SET_CLEAR_VALUE_TOKENS),
+        | "sync-link-bg" | "sync-link-fg" | "picker-fg" | "picker-bg-color" | "picker-size"
+        | "picker-font" | "bg-image" | "picker-bg-image" => Some(SETTING_SET_CLEAR_VALUE_TOKENS),
         _ => None,
     }
 }
@@ -78,6 +80,8 @@ pub struct SettingSetPatch {
     pub font_family: Option<OptionalString>,
     pub search_hit_highlight_bg: Option<OptionalString>,
     pub search_jump_highlight_bg: Option<OptionalString>,
+    pub sync_link_bg: Option<OptionalString>,
+    pub sync_link_fg: Option<OptionalString>,
     pub picker_fg: Option<OptionalString>,
     pub picker_bg_color: Option<OptionalString>,
     pub picker_font_size: Option<OptionalString>,
@@ -263,6 +267,14 @@ pub fn setting_set_patch_from_args(key: &str, value: &str) -> Option<SettingSetP
             patch.search_jump_highlight_bg = Some(parse_optional_hex(v)?);
             Some(patch)
         }
+        "sync-link-bg" => {
+            patch.sync_link_bg = Some(parse_optional_hex(v)?);
+            Some(patch)
+        }
+        "sync-link-fg" => {
+            patch.sync_link_fg = Some(parse_optional_hex(v)?);
+            Some(patch)
+        }
         "picker-fg" => {
             patch.picker_fg = Some(parse_optional_hex(v)?);
             Some(patch)
@@ -325,6 +337,12 @@ pub fn apply_setting_set_patch(settings: &mut UiSettings, patch: &SettingSetPatc
     }
     if let Some(v) = &patch.search_jump_highlight_bg {
         apply_optional(&mut settings.appearance.search_jump_highlight_bg, v);
+    }
+    if let Some(v) = &patch.sync_link_bg {
+        apply_optional(&mut settings.appearance.sync_link_bg, v);
+    }
+    if let Some(v) = &patch.sync_link_fg {
+        apply_optional(&mut settings.appearance.sync_link_fg, v);
     }
     if let Some(v) = &patch.picker_fg {
         apply_optional(&mut settings.appearance.picker.fg, v);

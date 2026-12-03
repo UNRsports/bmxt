@@ -5,6 +5,7 @@ import {
   DEFAULT_TERMINAL_FONT_SIZE,
   resolvePickerAppearance,
   resolveSearchHighlightAppearance,
+  resolveSyncLinkAppearance,
   resolveTerminalAppearance,
   type UiAppearance
 } from "./appearance"
@@ -58,6 +59,8 @@ export type SettingPickerRowId =
   | "bg-color-picker"
   | "search-hit-highlight"
   | "search-jump-highlight"
+  | "sync-link-bg"
+  | "sync-link-fg"
   | "size"
   | "size-picker"
   | "font"
@@ -303,6 +306,32 @@ function buildSearchHighlightDetailRows(
   ]
 }
 
+function buildSyncLinkDetailRows(
+  view: "syncLinkBg" | "syncLinkFg",
+  locale: UiLocale,
+  appearance: UiAppearance
+): SettingPickerRow[] {
+  const resolved = resolveSyncLinkAppearance(appearance)
+  if (view === "syncLinkBg") {
+    return [
+      {
+        id: "sync-link-bg",
+        line: tSetting("setting.picker.detail.syncLinkBg", locale, {
+          value: displayOrDefault(appearance.syncLinkBg, resolved.bg, locale)
+        })
+      }
+    ]
+  }
+  return [
+    {
+      id: "sync-link-fg",
+      line: tSetting("setting.picker.detail.syncLinkFg", locale, {
+        value: displayOrDefault(appearance.syncLinkFg, resolved.fg, locale)
+      })
+    }
+  ]
+}
+
 function buildPickerDetailRows(
   view: "fgPicker" | "bgColorPicker" | "fontPicker",
   locale: UiLocale,
@@ -397,6 +426,7 @@ export function buildSettingPickerRows(
   const resolvedGlobal = resolveTerminalAppearance(appearance)
   const resolvedPicker = resolvePickerAppearance(appearance)
   const resolvedSearchHl = resolveSearchHighlightAppearance(appearance)
+  const resolvedSyncLink = resolveSyncLinkAppearance(appearance)
 
   if (view === "language") {
     return listUiLocaleSettingTokens().map((token) => ({
@@ -560,6 +590,10 @@ export function buildSettingPickerRows(
     return buildSearchHighlightDetailRows(view, locale, appearance)
   }
 
+  if (view === "syncLinkBg" || view === "syncLinkFg") {
+    return buildSyncLinkDetailRows(view, locale, appearance)
+  }
+
   if (view === "fgPicker" || view === "bgColorPicker" || view === "fontPicker") {
     return buildPickerDetailRows(view, locale, appearance)
   }
@@ -672,6 +706,20 @@ export function buildSettingPickerRows(
     id: "search-jump-highlight",
     line: tSetting("setting.picker.main.searchJumpHighlight", locale, {
       value: displayOrDefault(appearance.searchJumpHighlightBg, resolvedSearchHl.jumpBg, locale)
+    })
+  })
+
+  rows.push({
+    id: "sync-link-bg",
+    line: tSetting("setting.picker.main.syncLinkBg", locale, {
+      value: displayOrDefault(appearance.syncLinkBg, resolvedSyncLink.bg, locale)
+    })
+  })
+
+  rows.push({
+    id: "sync-link-fg",
+    line: tSetting("setting.picker.main.syncLinkFg", locale, {
+      value: displayOrDefault(appearance.syncLinkFg, resolvedSyncLink.fg, locale)
     })
   })
 
@@ -817,6 +865,8 @@ export function settingPickerHeadline(
     bgColor: "setting.picker.headline.bgColor",
     searchHitHighlight: "setting.picker.headline.searchHitHighlight",
     searchJumpHighlight: "setting.picker.headline.searchJumpHighlight",
+    syncLinkBg: "setting.picker.headline.syncLinkBg",
+    syncLinkFg: "setting.picker.headline.syncLinkFg",
     font: "setting.picker.headline.font",
     fgPicker: "setting.picker.headline.fgPicker",
     bgColorPicker: "setting.picker.headline.bgColorPicker",
@@ -845,6 +895,12 @@ export function settingPickerEditAriaLabel(
   }
   if (view === "searchJumpHighlight") {
     return tSetting("setting.picker.editAria.searchJumpHighlight", locale)
+  }
+  if (view === "syncLinkBg") {
+    return tSetting("setting.picker.editAria.syncLinkBg", locale)
+  }
+  if (view === "syncLinkFg") {
+    return tSetting("setting.picker.editAria.syncLinkFg", locale)
   }
   if (view === "font" || view === "fontPicker") {
     return tSetting(

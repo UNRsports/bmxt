@@ -1632,7 +1632,6 @@ export function BmxtShell({
           appendLogLines={appendLogLines}
           focusPrompt={focusPrompt}
         />
-        <SyncLinkStatusBar locale={uiSettings.locale} />
         {showExtraKeys ? (
           <ExtraKeysBar
             locale={uiSettings.locale}
@@ -1750,6 +1749,7 @@ export function BmxtShell({
             }
             focusPromptNow()
           }}>
+          <SyncLinkStatusBar locale={uiSettings.locale} />
           <div ref={scrollRef} className={shellScrollClassName} tabIndex={-1}>
             {shellContent}
           </div>

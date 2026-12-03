@@ -2,6 +2,8 @@ export {
   APPEARANCE_FLAG_TOKENS,
   BG_IMAGE_ALLOWED_MIME_TYPES,
   BG_IMAGE_MAX_BYTES,
+  DEFAULT_SYNC_LINK_BG,
+  DEFAULT_SYNC_LINK_FG,
   DEFAULT_TERMINAL_BG,
   DEFAULT_TERMINAL_FG,
   DEFAULT_TERMINAL_FONT_FAMILY,
@@ -14,10 +16,12 @@ export {
   parseStoredOptionalHexColor,
   resolvePickerAppearance,
   resolveSearchHighlightAppearance,
+  resolveSyncLinkAppearance,
   resolveTerminalAppearance,
   type AppearanceFlagToken,
   type ResolvedTerminalAppearance,
   type ResolvedSearchHighlightAppearance,
+  type ResolvedSyncLinkAppearance,
   type UiAppearance,
   type UiAppearanceLayer
 } from "./appearance"

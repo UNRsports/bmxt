@@ -26,6 +26,8 @@ export type SettingListPickerView =
   | "bgColor"
   | "searchHitHighlight"
   | "searchJumpHighlight"
+  | "syncLinkBg"
+  | "syncLinkFg"
   | "font"
   | "fgPicker"
   | "bgColorPicker"
@@ -60,6 +62,8 @@ export const DEFAULT_SETTING_LIST_PICKER_NAV: Pick<
 export type SettingAppearancePatch = Partial<UiAppearanceLayer> & {
   searchHitHighlightBg?: string | null
   searchJumpHighlightBg?: string | null
+  syncLinkBg?: string | null
+  syncLinkFg?: string | null
 }
 
 export type SettingDraftPatch = {
@@ -155,13 +159,25 @@ export function applySettingDraftPatchToSettings(
     nextAppearance.editPicker = patch.editPicker
   }
   if (patch.appearance) {
-    const { searchHitHighlightBg, searchJumpHighlightBg, ...layer } = patch.appearance
+    const {
+      searchHitHighlightBg,
+      searchJumpHighlightBg,
+      syncLinkBg,
+      syncLinkFg,
+      ...layer
+    } = patch.appearance
     Object.assign(nextAppearance, layer)
     if (searchHitHighlightBg !== undefined) {
       nextAppearance.searchHitHighlightBg = searchHitHighlightBg
     }
     if (searchJumpHighlightBg !== undefined) {
       nextAppearance.searchJumpHighlightBg = searchJumpHighlightBg
+    }
+    if (syncLinkBg !== undefined) {
+      nextAppearance.syncLinkBg = syncLinkBg
+    }
+    if (syncLinkFg !== undefined) {
+      nextAppearance.syncLinkFg = syncLinkFg
     }
   }
   if (patch.picker) {

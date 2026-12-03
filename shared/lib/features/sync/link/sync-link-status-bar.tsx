@@ -8,8 +8,8 @@ export type SyncLinkStatusBarProps = {
 }
 
 /**
- * EN: Vim-like always-on strip listing WebRTC-connected peer browser names.
- * JA: WebRTC 接続中のブラウザ名を常時出す vim 風ステータス行。
+ * EN: Fixed top belt listing WebRTC-connected peer browser names.
+ * JA: WebRTC 接続中のピア名をターミナル最上段の帯で常時表示する。
  */
 export function SyncLinkStatusBar(props: SyncLinkStatusBarProps): ReactNode {
   const status = useSyncLinkStatus()

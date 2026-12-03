@@ -37,6 +37,10 @@ export type UiAppearance = UiAppearanceLayer & {
   searchHitHighlightBg: string | null
   /** EN: In-page jump-target highlight (search picker detail). */
   searchJumpHighlightBg: string | null
+  /** EN: WebRTC sync-link status belt background. */
+  syncLinkBg: string | null
+  /** EN: WebRTC sync-link status belt foreground. */
+  syncLinkFg: string | null
 }
 
 export const DEFAULT_UI_APPEARANCE_LAYER: UiAppearanceLayer = {
@@ -52,7 +56,9 @@ export const DEFAULT_UI_APPEARANCE: UiAppearance = {
   editPicker: false,
   picker: { ...DEFAULT_UI_APPEARANCE_LAYER },
   searchHitHighlightBg: null,
-  searchJumpHighlightBg: null
+  searchJumpHighlightBg: null,
+  syncLinkBg: null,
+  syncLinkFg: null
 }
 
 export const DEFAULT_TERMINAL_FG = "#c9d1d9"
@@ -60,6 +66,10 @@ export const DEFAULT_TERMINAL_BG = "#0d1117"
 export const DEFAULT_TERMINAL_FONT_SIZE = "12px"
 export const DEFAULT_TERMINAL_FONT_FAMILY =
   "ui-monospace, SFMono-Regular, Menlo, Monaco, monospace"
+/** EN: Default sync-link status belt background (ModeStatusBar-adjacent). */
+export const DEFAULT_SYNC_LINK_BG = "#161b22"
+/** EN: Default sync-link status belt foreground. */
+export const DEFAULT_SYNC_LINK_FG = "#c9d1d9"
 
 /** EN: Max encoded background image size (bytes) without `unlimitedStorage`. */
 export const BG_IMAGE_MAX_BYTES = 512 * 1024
@@ -117,7 +127,9 @@ export function normalizeUiAppearance(raw: Partial<UiAppearance> | null | undefi
     editPicker: raw.editPicker === true,
     picker: parseAppearanceLayer(raw.picker),
     searchHitHighlightBg: parseStoredOptionalHexColor(raw.searchHitHighlightBg),
-    searchJumpHighlightBg: parseStoredOptionalHexColor(raw.searchJumpHighlightBg)
+    searchJumpHighlightBg: parseStoredOptionalHexColor(raw.searchJumpHighlightBg),
+    syncLinkBg: parseStoredOptionalHexColor(raw.syncLinkBg),
+    syncLinkFg: parseStoredOptionalHexColor(raw.syncLinkFg)
   }
 }
 
@@ -163,6 +175,21 @@ export function resolveSearchHighlightAppearance(
     jumpBg:
       appearance.searchJumpHighlightBg ?? DEFAULT_SEARCH_JUMP_HIGHLIGHT_BG,
     fg: DEFAULT_SEARCH_HIGHLIGHT_FG
+  }
+}
+
+export type ResolvedSyncLinkAppearance = {
+  bg: string
+  fg: string
+}
+
+/** EN: Resolved WebRTC sync-link status belt colors. */
+export function resolveSyncLinkAppearance(
+  appearance: UiAppearance
+): ResolvedSyncLinkAppearance {
+  return {
+    bg: appearance.syncLinkBg ?? DEFAULT_SYNC_LINK_BG,
+    fg: appearance.syncLinkFg ?? DEFAULT_SYNC_LINK_FG
   }
 }
 

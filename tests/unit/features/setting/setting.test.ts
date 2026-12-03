@@ -49,6 +49,8 @@ function testAppearance(patch: Partial<UiAppearance> | null = null): UiAppearanc
     editPicker: patch?.editPicker ?? false,
     searchHitHighlightBg: patch?.searchHitHighlightBg ?? null,
     searchJumpHighlightBg: patch?.searchJumpHighlightBg ?? null,
+    syncLinkBg: patch?.syncLinkBg ?? null,
+    syncLinkFg: patch?.syncLinkFg ?? null,
     picker: {
       fg: patch?.picker?.fg ?? null,
       bgColor: patch?.picker?.bgColor ?? null,
@@ -124,6 +126,8 @@ describe("parseSettingsExportJson search highlight colors", () => {
         bgImageFile: null,
         searchHitHighlightBg: "#ffc9dd",
         searchJumpHighlightBg: '#fff;}body{background:red}/*',
+        syncLinkBg: "#1f6feb",
+        syncLinkFg: "not-a-color",
         editPicker: false,
         picker: {
           fg: null,
@@ -137,6 +141,8 @@ describe("parseSettingsExportJson search highlight colors", () => {
     const settings = parseSettingsExportJson(json, new Map())
     assert.equal(settings.appearance.searchHitHighlightBg, "#ffc9dd")
     assert.equal(settings.appearance.searchJumpHighlightBg, null)
+    assert.equal(settings.appearance.syncLinkBg, "#1f6feb")
+    assert.equal(settings.appearance.syncLinkFg, null)
   })
 
   it("rejects invalid highlight colors on storage-shaped normalize path", () => {
@@ -151,6 +157,8 @@ describe("parseSettingsExportJson search highlight colors", () => {
         bgImageFile: null,
         searchHitHighlightBg: "red",
         searchJumpHighlightBg: "#abc",
+        syncLinkBg: "#abc",
+        syncLinkFg: "red",
         editPicker: false,
         picker: {
           fg: null,
@@ -164,6 +172,8 @@ describe("parseSettingsExportJson search highlight colors", () => {
     const settings = parseSettingsExportJson(json, new Map())
     assert.equal(settings.appearance.searchHitHighlightBg, null)
     assert.equal(settings.appearance.searchJumpHighlightBg, "#aabbcc")
+    assert.equal(settings.appearance.syncLinkBg, "#aabbcc")
+    assert.equal(settings.appearance.syncLinkFg, null)
   })
 })
 
@@ -315,6 +325,12 @@ describe("setting list picker draft", () => {
     assert.deepEqual(settingSetPatchFromArgs("picker-fg", "#112233"), {
       picker: { fg: "#112233" }
     })
+    assert.deepEqual(settingSetPatchFromArgs("sync-link-bg", "#1f6feb"), {
+      appearance: { syncLinkBg: "#1f6feb" }
+    })
+    assert.deepEqual(settingSetPatchFromArgs("sync-link-fg", "default"), {
+      appearance: { syncLinkFg: null }
+    })
     assert.equal(settingSetPatchFromArgs("fg", "red"), null)
     assert.equal(settingSetPatchFromArgs("size", "99"), null)
   })
@@ -323,11 +339,18 @@ describe("setting list picker draft", () => {
       appearance: testAppearance({ fg: "#111111" })
     })
     const next = applySettingDraftPatchToSettings(committed, {
-      appearance: { fg: "#abcdef", searchHitHighlightBg: "#ffc9dd" }
+      appearance: {
+        fg: "#abcdef",
+        searchHitHighlightBg: "#ffc9dd",
+        syncLinkBg: "#161b22",
+        syncLinkFg: "#ffffff"
+      }
     })
     assert.equal(committed.appearance.fg, "#111111")
     assert.equal(next.appearance.fg, "#abcdef")
     assert.equal(next.appearance.searchHitHighlightBg, "#ffc9dd")
+    assert.equal(next.appearance.syncLinkBg, "#161b22")
+    assert.equal(next.appearance.syncLinkFg, "#ffffff")
   })
   it("maps search-legend to searchLegend view", () => {
     assert.equal(settingMainRowTargetView("search-legend"), "searchLegend")

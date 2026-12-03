@@ -49,6 +49,8 @@ type SettingsExportAppearanceV2 = {
   bgImageFile: string | null
   searchHitHighlightBg: string | null
   searchJumpHighlightBg: string | null
+  syncLinkBg: string | null
+  syncLinkFg: string | null
   editPicker: boolean
   picker: {
     fg: string | null
@@ -180,6 +182,8 @@ export function buildSettingsExportJson(settings: UiSettings): SettingsExportJso
       bgImageFile: bgImageFileName(appearance.bgImageDataUrl, BG_IMAGE_BUNDLE_NAME),
       searchHitHighlightBg: appearance.searchHitHighlightBg,
       searchJumpHighlightBg: appearance.searchJumpHighlightBg,
+      syncLinkBg: appearance.syncLinkBg,
+      syncLinkFg: appearance.syncLinkFg,
       editPicker: appearance.editPicker,
       picker: {
         fg: appearance.picker.fg,
@@ -274,14 +278,19 @@ function parseLayerFromExport(
   return { fg, bgColor, fontSize, fontFamily, bgImageDataUrl }
 }
 
-function parseSearchHighlightColorsFromExport(
+function parseOptionalAppearanceColorsFromExport(
   raw: Record<string, unknown>
-): Pick<UiAppearance, "searchHitHighlightBg" | "searchJumpHighlightBg"> {
+): Pick<
+  UiAppearance,
+  "searchHitHighlightBg" | "searchJumpHighlightBg" | "syncLinkBg" | "syncLinkFg"
+> {
   return {
     searchHitHighlightBg:
       typeof raw.searchHitHighlightBg === "string" ? raw.searchHitHighlightBg : null,
     searchJumpHighlightBg:
-      typeof raw.searchJumpHighlightBg === "string" ? raw.searchJumpHighlightBg : null
+      typeof raw.searchJumpHighlightBg === "string" ? raw.searchJumpHighlightBg : null,
+    syncLinkBg: typeof raw.syncLinkBg === "string" ? raw.syncLinkBg : null,
+    syncLinkFg: typeof raw.syncLinkFg === "string" ? raw.syncLinkFg : null
   }
 }
 
@@ -292,7 +301,7 @@ function parseAppearanceFromExportV1(
   const layer = parseLayerFromExport(raw, files, "bgImageFile")
   return normalizeUiAppearance({
     ...layer,
-    ...parseSearchHighlightColorsFromExport(raw)
+    ...parseOptionalAppearanceColorsFromExport(raw)
   })
 }
 
@@ -307,7 +316,7 @@ function parseAppearanceFromExportV2(
     : { ...DEFAULT_UI_APPEARANCE_LAYER }
   return normalizeUiAppearance({
     ...global,
-    ...parseSearchHighlightColorsFromExport(raw as unknown as Record<string, unknown>),
+    ...parseOptionalAppearanceColorsFromExport(raw as unknown as Record<string, unknown>),
     editPicker: raw.editPicker === true,
     picker
   })

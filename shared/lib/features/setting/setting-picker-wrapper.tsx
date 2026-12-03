@@ -2,6 +2,7 @@ import { useCallback, useMemo, type MutableRefObject } from "react"
 import {
   resolvePickerAppearance,
   resolveSearchHighlightAppearance,
+  resolveSyncLinkAppearance,
   resolveTerminalAppearance
 } from "./appearance"
 import { SettingPickerBody } from "./setting-picker-body"
@@ -112,6 +113,13 @@ export function SettingPickerWrapper({
     }
     if (state.view === "searchJumpHighlight") {
       return appearance.searchJumpHighlightBg ?? searchHl.jumpBg
+    }
+    const syncLink = resolveSyncLinkAppearance(appearance)
+    if (state.view === "syncLinkBg") {
+      return appearance.syncLinkBg ?? syncLink.bg
+    }
+    if (state.view === "syncLinkFg") {
+      return appearance.syncLinkFg ?? syncLink.fg
     }
     if (state.view === "font" || state.view === "fontPicker") {
       return layerValues.fontFamily ?? resolved.fontFamily

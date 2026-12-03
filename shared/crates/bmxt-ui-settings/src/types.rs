@@ -44,6 +44,10 @@ pub struct UiAppearanceFile {
     #[serde(default)]
     pub search_jump_highlight_bg: Option<String>,
     #[serde(default)]
+    pub sync_link_bg: Option<String>,
+    #[serde(default)]
+    pub sync_link_fg: Option<String>,
+    #[serde(default)]
     pub edit_picker: bool,
     #[serde(default)]
     pub picker: AppearanceLayerFile,
@@ -55,6 +59,8 @@ impl Default for UiAppearanceFile {
             layer: AppearanceLayerFile::default(),
             search_hit_highlight_bg: None,
             search_jump_highlight_bg: None,
+            sync_link_bg: None,
+            sync_link_fg: None,
             edit_picker: false,
             picker: AppearanceLayerFile::default(),
         }

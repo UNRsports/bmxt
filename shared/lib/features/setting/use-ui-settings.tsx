@@ -53,6 +53,8 @@ const INITIAL: UiSettings = {
     editPicker: false,
     searchHitHighlightBg: null,
     searchJumpHighlightBg: null,
+    syncLinkBg: null,
+    syncLinkFg: null,
     picker: {
       fg: null,
       bgColor: null,

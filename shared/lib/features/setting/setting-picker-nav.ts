@@ -38,6 +38,10 @@ export function settingMainRowTargetView(rowId: SettingPickerRowId): SettingList
       return "searchHitHighlight"
     case "search-jump-highlight":
       return "searchJumpHighlight"
+    case "sync-link-bg":
+      return "syncLinkBg"
+    case "sync-link-fg":
+      return "syncLinkFg"
     case "bg-color-picker":
       return "bgColorPicker"
     case "size":
@@ -101,6 +105,8 @@ export function isSettingGlobalDetailView(view: SettingListPickerView): boolean 
     view === "bgColor" ||
     view === "searchHitHighlight" ||
     view === "searchJumpHighlight" ||
+    view === "syncLinkBg" ||
+    view === "syncLinkFg" ||
     view === "font" ||
     view === "syncDeviceName"
   )
