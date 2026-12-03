@@ -29,6 +29,7 @@ import {
   buildTabsChangedSignal,
   listTabsChangedAnnounceTargets
 } from "../bus/tabs-changed-announce.ts"
+import { createCommandHandlerFanout } from "../bus/command-handler-fanout.ts"
 import type { FamilySignalFirstCommand } from "../bus/family-signal-first.ts"
 import {
   SYNC_REMOTE_QUERY_TIMEOUT_MS,
@@ -182,7 +183,7 @@ export function createWebrtcCommandBusStabilizer(
   const states = new Map<SyncDeviceId, SyncConnectionState>()
   const stateListeners = new Set<() => void>()
   const tabsChangedListeners = new Set<(signal: TabsChangedSignal) => void>()
-  let commandHandler: ((command: SyncBusCommand) => void | Promise<void>) | null = null
+  const commandFanout = createCommandHandlerFanout()
   const pending = new Map<string, PendingWaiter>()
 
   function notifyStates(): void {
@@ -809,9 +810,9 @@ export function createWebrtcCommandBusStabilizer(
         notifyTabsChanged(signal)
       }
     }
-    if (commandHandler) {
-      await commandHandler(command)
-    }
+    // EN: Fan-out so auto-mesh and peer-compat (and future subscribers) all see inbound commands.
+    // JA: fan-out。auto-mesh と peer-compat（将来の購読者）が受信コマンドを共有できるようにする。
+    await commandFanout.dispatch(command)
   }
 
   peerHost.setHandlers({
@@ -1249,7 +1250,7 @@ export function createWebrtcCommandBusStabilizer(
     },
 
     onCommand(handler) {
-      commandHandler = handler
+      return commandFanout.onCommand(handler)
     }
   }
 }

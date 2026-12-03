@@ -90,5 +90,9 @@ export type CommandBusStabilizer = {
   subscribeTabsChanged(listener: (signal: TabsChangedSignal) => void): () => void
   /** EN: Drain FSA command queue for this device (peer wake). */
   drainQueue(): Promise<number>
-  onCommand(handler: (command: SyncBusCommand) => void | Promise<void>): void
+  /**
+   * EN: Subscribe to every inbound bus command (fan-out; does not replace prior handlers).
+   * JA: 受信バスコマンドを購読（fan-out。既存ハンドラは上書きしない）。
+   */
+  onCommand(handler: (command: SyncBusCommand) => void | Promise<void>): () => void
 }

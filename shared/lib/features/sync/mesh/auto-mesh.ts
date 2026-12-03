@@ -231,14 +231,16 @@ export function installAutoMesh(deps: AutoMeshDeps): void {
     if (peerLive(args.remoteDeviceId)) {
       return
     }
-    if (busySet(device.deviceId).has(args.remoteDeviceId)) {
-      return
-    }
-    // EN: Drop non-live prior session so directed offer is not blocked by a zombie PC.
-    // JA: 非生存の旧セッションを捨て、ゾンビ PC で directed offer が止まらないようにする。
+    // EN: Drop non-live prior session BEFORE busy check — stuck connecting/checking
+    //     would otherwise block remesh forever via peerBusy.
+    // JA: busy 判定の前に非生存セッションを破棄。connecting/checking 残留だと
+    //     peerBusy で remesh が永続ブロックされる。
     if (deps.peerHost.listBoundRemoteDeviceIds().includes(args.remoteDeviceId)) {
       await deps.peerHost.closeSession(args.remoteDeviceId)
       deps.commandBus.discardState(args.remoteDeviceId)
+    }
+    if (busySet(device.deviceId).has(args.remoteDeviceId)) {
+      return
     }
     offerBusyUntil.set(args.remoteDeviceId, Date.now() + MESH_OFFER_BUSY_TTL_MS)
     relayByRemote.set(args.remoteDeviceId, args.relayDeviceId)
