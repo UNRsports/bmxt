@@ -1,89 +1,16 @@
 /**
- * EN: Format compat verdict into bilingual status / log lines.
- * JA: 互換判定を二言語の status / ログ行へ整形する。
+ * EN: Format compat verdict via machine tokens → expandSyncLogLines (prompt key SoT).
+ * JA: 互換判定を機械トークン経由で expandSyncLogLines に渡す（prompt key SoT）。
  */
 
-import { tCmd } from "../../setting/i18n/ns/cmd.ts"
 import type { UiLocale } from "../../setting/locale.ts"
+import { expandSyncLogLines } from "../facade/expand-sync-log.ts"
 import { BMXT_WIRE_PROTOCOL } from "./constants.ts"
 import type { CompatVerdict } from "./types.ts"
 
 /**
- * EN: Human-readable compat lines for a named peer (empty when ok and quietOk false).
- * JA: 名前付き peer 向け互換行（quietOk かつ ok のとき空）。
- */
-export function formatCompatLines(
-  verdict: CompatVerdict,
-  locale: UiLocale,
-  options?: {
-    peerLabel?: string
-    /** EN: When true, emit a short ok line; default false for door connect noise control. */
-    includeOk?: boolean
-  }
-): string[] {
-  const peerLabel = (options?.peerLabel ?? "").trim()
-  const includeOk = options?.includeOk === true
-  const lines: string[] = []
-
-  if (verdict.ok) {
-    if (includeOk) {
-      lines.push(
-        tCmd("cmd.sync.compat.ok", locale, {
-          wire: String(verdict.peerWireProtocol ?? BMXT_WIRE_PROTOCOL),
-          version: verdict.peerProductVersion ?? "?",
-          peer: peerLabel.length > 0 ? peerLabel : "-"
-        })
-      )
-    }
-    return lines
-  }
-
-  if (verdict.legacyPeer) {
-    lines.push(
-      tCmd("cmd.sync.compat.warn.legacy", locale, {
-        peer: peerLabel.length > 0 ? peerLabel : "-"
-      })
-    )
-  }
-
-  if (verdict.wireMismatch) {
-    lines.push(
-      tCmd("cmd.sync.compat.warn.wire", locale, {
-        local: String(BMXT_WIRE_PROTOCOL),
-        peerWire: String(verdict.peerWireProtocol ?? "?"),
-        peer: peerLabel.length > 0 ? peerLabel : "-"
-      })
-    )
-  }
-
-  if (verdict.missingFeatures.length > 0) {
-    lines.push(
-      tCmd("cmd.sync.compat.warn.features", locale, {
-        features: verdict.missingFeatures.join(", "),
-        peer: peerLabel.length > 0 ? peerLabel : "-"
-      })
-    )
-  }
-
-  if (
-    !verdict.legacyPeer &&
-    !verdict.wireMismatch &&
-    verdict.missingFeatures.length === 0
-  ) {
-    // EN: Unexpected non-ok shape — still surface a generic warn.
-    lines.push(
-      tCmd("cmd.sync.compat.warn.generic", locale, {
-        peer: peerLabel.length > 0 ? peerLabel : "-"
-      })
-    )
-  }
-
-  return lines
-}
-
-/**
- * EN: Machine tokens for expandSyncLogToken (door connect path).
- * JA: expandSyncLogToken 用の機械トークン（door 接続経路）。
+ * EN: Machine tokens for expandSyncLogToken (door connect / status paths).
+ * JA: expandSyncLogToken 用の機械トークン（door 接続／status 経路）。
  */
 export function compatVerdictToLogTokens(
   verdict: CompatVerdict,
@@ -113,5 +40,32 @@ export function compatVerdictToLogTokens(
       `sync.compat.warn.features:${verdict.missingFeatures.join(",")}|${label}`
     )
   }
+  if (
+    !verdict.legacyPeer &&
+    !verdict.wireMismatch &&
+    verdict.missingFeatures.length === 0
+  ) {
+    tokens.push(`sync.compat.warn.generic:${label}`)
+  }
   return tokens
+}
+
+/**
+ * EN: Human-readable compat lines for a named peer (empty when ok and includeOk false).
+ * JA: 名前付き peer 向け互換行（includeOk なしで ok のとき空）。
+ */
+export function formatCompatLines(
+  verdict: CompatVerdict,
+  locale: UiLocale,
+  options?: {
+    peerLabel?: string
+    /** EN: When true, emit a short ok line; default false for door connect noise control. */
+    includeOk?: boolean
+  }
+): string[] {
+  const peerLabel = (options?.peerLabel ?? "").trim()
+  const tokens = compatVerdictToLogTokens(verdict, peerLabel, {
+    includeOk: options?.includeOk === true
+  })
+  return expandSyncLogLines(tokens, locale)
 }

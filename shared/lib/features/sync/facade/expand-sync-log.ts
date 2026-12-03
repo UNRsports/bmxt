@@ -148,6 +148,11 @@ export function expandSyncLogToken(token: string, locale: UiLocale): string {
       peer: peer.length > 0 ? peer : "-"
     })
   }
+  if (token.startsWith("sync.compat.warn.generic:")) {
+    return tCmd("cmd.sync.compat.warn.generic", locale, {
+      peer: token.slice("sync.compat.warn.generic:".length)
+    })
+  }
   if (token === "sync.rtc.pingDeferred") {
     return tCmd("cmd.sync.rtc.pingDeferred", locale)
   }
