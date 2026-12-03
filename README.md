@@ -213,15 +213,17 @@ pnpm install --frozen-lockfile
 pnpm run build
 ```
 
-**Node.js version** — use **`.nvmrc`** (recommended Node for this repo). **`packageManager`** in **`package.json`** pins the pnpm version via Corepack. On first clone, run **`corepack enable`** once so the pinned pnpm version is available.
+**Node.js version** — **`.nvmrc`** is **24** (LTS). **`package.json` → `engines.node`** requires **`>=24`** (contract, not a soft hint). Keep **`@types/node`** on the matching **24.x exact** pin. **`packageManager`** pins pnpm via Corepack. On first clone, run **`corepack enable`** once.
 
-**CI** (**.github/workflows/ci.yml`**) runs **`pnpm install --frozen-lockfile`**, **`pnpm exec wxt prepare`**, **`pnpm audit --audit-level=critical`**, then **`pnpm run verify`**. **`pnpm audit fix --force`** must **not** be used without review.
+**CI** (**.github/workflows/ci.yml`**) runs **`pnpm install --frozen-lockfile`**, **`pnpm exec wxt prepare`**, **`pnpm audit --audit-level=critical`**, then **`pnpm run verify`**. Pull requests also run **`.github/workflows/dependency-review.yml`** (`dependency-review-action`, fail on **critical** only). **`pnpm audit fix --force`** must **not** be used without review.
+
+**Dependency updates** — **`.github/dependabot.yml`** opens weekly PRs for **npm** and **github-actions**. Prefer those reviewed PRs over ad-hoc bumps. Do **not** add commercial SCA (Snyk / Socket / Mend, etc.); GitHub-native review + lockfile discipline is the supply-chain baseline.
 
 **Known residual audit items** — **`pnpm audit`** may report **high** (and **moderate**) issues in WXT’s build-time toolchain (Vite, esbuild, etc.). These are **not shipped** in the extension bundle; CI gates on **critical** only. Do not “fix” them with **`pnpm audit fix --force`**.
 
 **Local verification (match CI):** **`pnpm run verify`** (same gate as GitHub Actions after install / `wxt prepare` / audit).
 
-**After any dependency change**, run **`pnpm install --frozen-lockfile`**, **`pnpm run build`**, **`pnpm test`**, and **`pnpm audit --audit-level=critical`**, and commit **`package.json`** and **`pnpm-lock.yaml`** together.
+**After any dependency change**, run **`pnpm install --frozen-lockfile`**, **`pnpm run build`**, **`pnpm test`**, and **`pnpm audit --audit-level=critical`**, and commit **`package.json`** and **`pnpm-lock.yaml`** together (exact versions only; no **`^`** / **`~`** on direct deps).
 
 <a id="command-line-token-model"></a>
 
@@ -2087,15 +2089,17 @@ pnpm install --frozen-lockfile
 pnpm run build
 ```
 
-**Node.js 版** — **`.nvmrc`** を参照。**`packageManager`** で pnpm 版を固定する。初回 clone 時は **`corepack enable`** を一度実行する。
+**Node.js 版** — **`.nvmrc` は 24（LTS）**。**`package.json` → `engines.node`** は **`>=24`**（推奨ではなく契約）。**`@types/node`** も対応する **24.x の exact** ピンに揃える。**`packageManager`** で pnpm 版を固定する。初回 clone 時は **`corepack enable`** を一度実行する。
 
-**CI**（**.github/workflows/ci.yml`**）は **`pnpm install --frozen-lockfile`**、**`pnpm exec wxt prepare`**、**`pnpm audit --audit-level=critical`**、続けて **`pnpm run verify`** を実行する。**`pnpm audit fix --force`** は **使わない**（unsafe dependency bumpsを提案し、危険）。
+**CI**（**.github/workflows/ci.yml`**）は **`pnpm install --frozen-lockfile`**、**`pnpm exec wxt prepare`**、**`pnpm audit --audit-level=critical`**、続けて **`pnpm run verify`** を実行する。PR では **`.github/workflows/dependency-review.yml`**（`dependency-review-action`、**critical** のみ fail）も動く。**`pnpm audit fix --force`** は **使わない**。
+
+**依存の更新** — **`.github/dependabot.yml`** が **npm** と **github-actions** の週次 PR を開く。場当たりの版上げより、その PR をレビューして取り込む。商用 SCA（Snyk / Socket / Mend 等）は **導入しない**。サプライチェーンの基線は lockfile 規律 + GitHub ネイティブのレビュー。
 
 **残る audit（high / moderate）** — WXT のビルド専用ツールチェーンに **high** が残ることがある。いずれも **拡張機能バンドルには同梱されない**。CI は **critical** のみで fail する。**`pnpm audit fix --force`** は安易に使わない。
 
 **ローカル検証（CI と同一）:** **`pnpm run verify`**（GitHub Actions の install / `wxt prepare` / audit 以降と同じゲート）。
 
-**依存関係を変更したら** **`pnpm install --frozen-lockfile`** → **`pnpm run build`** → **`pnpm test`** → **`pnpm audit --audit-level=critical`** を実行し、**`package.json`** と **`pnpm-lock.yaml`** を **セットでコミット**する。
+**依存関係を変更したら** **`pnpm install --frozen-lockfile`** → **`pnpm run build`** → **`pnpm test`** → **`pnpm audit --audit-level=critical`** を実行し、**`package.json`** と **`pnpm-lock.yaml`** を **セットでコミット**する（直接依存は exact のみ。**`^`** / **`~`** は付けない）。
 
 <a id="command-line-token-model-ja"></a>
 

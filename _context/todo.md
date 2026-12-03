@@ -1964,9 +1964,9 @@ WebRTC up
 | `packageManager`（Corepack） | ピン済み |
 | CI `pnpm audit --audit-level=critical` | critical のみゲート（README 明記） |
 | WXT/selenium 系 high 残差 | 拡張バンドル非同梱として許容 |
-| `engines.node` | 未宣言 |
-| `@types/node` | **20.11.5**（実行 24 と不一致） |
-| Dependabot / PR dependency-review | なし |
+| `engines.node` | **`>=24`**（契約化済み） |
+| `@types/node` | **24.19.4** exact（実行 24 と整合） |
+| Dependabot / PR dependency-review | **追加済み**（`.github/dependabot.yml` · `dependency-review.yml`） |
 | 商用 SCA（Snyk / Socket / Mend 等） | なし（**当面入れない**） |
 
 **決定済み方針**
@@ -1981,12 +1981,12 @@ WebRTC up
 
 **やる（小さスコープ）**
 
-- [ ] **30.1 `engines`:** `package.json` に `"engines": { "node": ">=24" }`（`.nvmrc` と契約化）
-- [ ] **30.2 型整合:** `@types/node` を **24 系**へ更新 · `pnpm-lock.yaml` 同コミット
-- [ ] **30.3 Dependabot:** `.github/dependabot.yml` — `npm` + `github-actions`（週次程度）
-- [ ] **30.4 PR review:** `dependency-review-action`（**critical** のみ失敗 · CI audit 方針と揃える）
-- [ ] **30.5 README:** EN/JA の pnpm/Node 節に engines・types・「商用 SCA 当面なし / GitHub ネイティブ優先」を短記
-- [ ] **30.6 検証:** `pnpm audit --audit-level=critical` green · `pnpm run verify`
+- [x] **30.1 `engines`:** `package.json` に `"engines": { "node": ">=24" }`（`.nvmrc` と契約化）
+- [x] **30.2 型整合:** `@types/node` **24.19.4** exact · `esbuild` **0.25.12** exact（`^` 撤去）· `pnpm-lock.yaml` 同更新
+- [x] **30.3 Dependabot:** `.github/dependabot.yml` — `npm` + `github-actions`（週次 · `versioning-strategy: increase`）
+- [x] **30.4 PR review:** `.github/workflows/dependency-review.yml`（`dependency-review-action@v4` · **critical** のみ失敗）
+- [x] **30.5 README:** EN/JA の pnpm/Node 節に engines・types・「商用 SCA 当面なし / GitHub ネイティブ優先」を短記
+- [x] **30.6 検証:** `pnpm audit --audit-level=critical` green · `pnpm run verify` ok
 
 **後回し（別判断・本節の外）**
 

@@ -1,0 +1,30 @@
+# EN: Fail PRs that introduce known critical advisories in the lockfile diff.
+#     Aligns with CI `pnpm audit --audit-level critical`. No commercial SCA.
+# JA: lockfile 差分に既知 critical が入る PR を落とす。
+#     CI の `pnpm audit --audit-level critical` と揃える。商用 SCA は使わない。
+name: Dependency Review
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: dependency-review-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dependency-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Dependency review
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: critical
+          # EN: Match README residual policy — high/moderate in build toolchain may remain.
+          # JA: README の残差方針に合わせ、high/moderate では落とさない。
