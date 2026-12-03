@@ -46,7 +46,7 @@ import {
 } from "../bus/remote-open-sanitize.ts"
 import { ensurePeerDocument } from "../peer/ensure-peer-document"
 import { installLocalInventoryAnnounce } from "../bus/local-inventory-announce.ts"
-import { installAutoMesh } from "../mesh/auto-mesh.ts"
+import { installAutoMesh, requestFamilyRemesh } from "../mesh/auto-mesh.ts"
 import { installPeerCompat } from "../compat/install-peer-compat.ts"
 import { evaluateCompat } from "../compat/evaluate-compat.ts"
 import { compatVerdictToLogTokens } from "../compat/format-compat-lines.ts"
@@ -959,6 +959,9 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       await s.peerHost.ensureReady()
       const busState = await s.commandBus.connect(hello.deviceId)
       if (busState === "connected") {
+        // EN: Door already up — still remesh so browser↔browser edges recover after CLI restart.
+        // JA: door 済みでも remesh。CLI 再起動後のブラウザ同士辺を復旧する。
+        requestFamilyRemesh("door-already")
         return {
           ok: true,
           skipped: true,
@@ -1037,6 +1040,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
         clearSyncLinkConnecting()
         return accepted
       }
+      requestFamilyRemesh("door-connected")
       return {
         ok: true,
         lines: [

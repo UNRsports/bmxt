@@ -149,6 +149,16 @@ pub async fn is_connected_to(remote_device_id: &str) -> Result<bool> {
     Ok(result.as_bool().unwrap_or(false))
 }
 
+/** EN: Drop one daemon hub peer (door re-handshake replace). */
+pub async fn drop_peer(remote_device_id: &str) -> Result<()> {
+    let _ = call(
+        "drop_peer",
+        serde_json::json!({ "remoteDeviceId": remote_device_id }),
+    )
+    .await?;
+    Ok(())
+}
+
 pub async fn resolve_remote_id(needle: &str) -> Result<String> {
     let result = call(
         "resolve_remote_id",
@@ -462,6 +472,14 @@ async fn dispatch_local_inner(
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
             Ok(serde_json::json!(hub.is_connected_to(remote).await))
+        }
+        "drop_peer" => {
+            let remote = params
+                .get("remoteDeviceId")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            hub.drop_peer(remote).await;
+            Ok(serde_json::Value::Null)
         }
         "resolve_remote_id" => {
             let needle = params

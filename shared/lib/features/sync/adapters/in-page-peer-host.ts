@@ -205,6 +205,10 @@ export function createInPagePeerHostStabilizer(): PeerHostStabilizer {
       return sessionForRemote(remoteDeviceId)?.getConnectionState() ?? "new"
     },
 
+    isChannelOpen(remoteDeviceId) {
+      return sessionForRemote(remoteDeviceId)?.isChannelOpen() ?? false
+    },
+
     listBoundRemoteDeviceIds() {
       return [...sessionIdByRemote.keys()].filter((id) => id !== "pending-offer")
     },

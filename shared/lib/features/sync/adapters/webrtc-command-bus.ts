@@ -820,6 +820,13 @@ export function createWebrtcCommandBusStabilizer(
     },
     onConnectionState: (deviceId, state) => {
       setMappedState(deviceId, mapPeerState(state))
+      // EN: Drop dead PCs so mesh remesh is not blocked by zombie "connected"/"connecting".
+      // JA: 死んだ PC を捨て、ゾンビ状態でメッシュ再結合が止まらないようにする。
+      if (state === "failed" || state === "closed") {
+        void peerHost.closeSession(deviceId).then(() => {
+          setMappedState(deviceId, "disconnected")
+        })
+      }
     }
   })
 

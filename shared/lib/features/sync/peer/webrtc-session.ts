@@ -49,8 +49,8 @@ export class WebrtcPeerSession {
       }
     }
     this.pc.onconnectionstatechange = () => {
-      // EN: Report only — never auto-close. Tunnel stays until explicit closeSession / window close.
-      // JA: 状態通知のみ。自動 close しない。明示切断またはプロンプト閉鎖まで堅持。
+      // EN: Report state. Host closes on failed/closed; transient disconnected keeps the PC.
+      // JA: 状態を報告。failed/closed は宿主が破棄。一時 disconnected では PC を残す。
       this.callbacks.onConnectionState(this.pc.connectionState)
     }
     this.pc.oniceconnectionstatechange = () => {
@@ -200,6 +200,10 @@ export class WebrtcPeerSession {
 
   getConnectionState(): string {
     return this.pc.connectionState
+  }
+
+  isChannelOpen(): boolean {
+    return this.channel !== null && this.channel.readyState === "open"
   }
 
   close(): void {

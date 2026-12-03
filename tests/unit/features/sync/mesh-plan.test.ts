@@ -34,6 +34,22 @@ describe("peersToOfferMesh", () => {
     })
     assert.equal(targets.length, 0)
   })
+
+  it("offers again when announced peer is not in the live/busy set (remesh)", () => {
+    const targets = peersToOfferMesh({
+      selfDeviceId: "aaa",
+      announced: [
+        { deviceId: "bbb", displayName: "B" },
+        { deviceId: "ccc", displayName: "C" }
+      ],
+      // EN: ccc already live; bbb missing after drop — remesh should offer bbb.
+      alreadyConnectedOrBusy: new Set(["ccc"])
+    })
+    assert.deepEqual(
+      targets.map((t) => t.deviceId),
+      ["bbb"]
+    )
+  })
 })
 
 describe("peersToAnnounce", () => {

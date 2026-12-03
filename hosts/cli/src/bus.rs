@@ -356,6 +356,10 @@ impl BusClient {
             drop(guard);
         }
         on_connected_set_changed(Arc::clone(&self.inner)).await;
+        // EN: Door attach always re-advertise siblings to this peer (not only on set growth).
+        // JA: door 接続のたびに、集合増加時以外でも兄弟一覧をこの peer へ再広告する。
+        announce_to_neighbor(Arc::clone(&self.inner), &remote).await;
+        send_peer_announce(Arc::clone(&self.inner), &remote).await;
     }
 
     pub async fn is_connected_to(&self, remote_device_id: &str) -> bool {
@@ -366,6 +370,38 @@ impl BusClient {
         }
         let guard = self.inner.lock().await;
         guard.connected.contains(remote_device_id.trim())
+    }
+
+    /**
+     * EN: Drop one peer session (door re-handshake replace). Triggers mesh set change.
+     * JA: 1 peer セッションを破棄（door 再握手の差し替え）。mesh 集合変更を起こす。
+     */
+    pub async fn drop_peer(&self, remote_device_id: &str) {
+        if self.is_daemon_proxy() {
+            let _ = hub_rpc::drop_peer(remote_device_id).await;
+            return;
+        }
+        let remote = remote_device_id.trim().to_string();
+        if remote.is_empty() {
+            return;
+        }
+        let session = {
+            let mut guard = self.inner.lock().await;
+            guard.connected.remove(&remote);
+            guard.offer_busy_until.remove(&remote);
+            guard.peer_compat.remove(&remote);
+            guard.display_by_remote.remove(&remote);
+            if let Some(session) = guard.by_remote.remove(&remote) {
+                guard.remote_by_session.remove(&session.session_id);
+                Some(session)
+            } else {
+                None
+            }
+        };
+        if let Some(session) = session {
+            session.close().await;
+        }
+        on_connected_set_changed(Arc::clone(&self.inner)).await;
     }
 
     pub async fn close_all(&self) {
@@ -1675,11 +1711,9 @@ fn busy_set(guard: &mut HubInner) -> HashSet<String> {
     let now = Instant::now();
     guard.offer_busy_until.retain(|_, until| *until > now);
     let mut set = guard.offer_busy_until.keys().cloned().collect::<HashSet<_>>();
+    // EN: Only live DataChannel peers block remesh — not every by_remote zombie.
+    // JA: 生存 DataChannel の peer だけ remesh を止める（by_remote ゾンビは含めない）。
     for id in &guard.connected {
-        set.insert(id.clone());
-    }
-    // EN: Also treat sessions that exist but are still connecting as busy.
-    for id in guard.by_remote.keys() {
         set.insert(id.clone());
     }
     set
@@ -1824,7 +1858,7 @@ fn log_compat_verdict(device_id: &str, label: &str, verdict: &CompatVerdict) {
 }
 
 async fn on_connected_set_changed(inner: Arc<Mutex<HubInner>>) {
-    let (newcomers, existing, key_changed) = {
+    let (newcomers, existing, dropped) = {
         let mut guard = inner.lock().await;
         let mut connected: Vec<String> = guard.connected.iter().cloned().collect();
         connected.sort();
@@ -1853,14 +1887,19 @@ async fn on_connected_set_changed(inner: Arc<Mutex<HubInner>>) {
             .filter(|id| !newcomers.contains(id))
             .cloned()
             .collect();
-        (newcomers, existing, true)
+        let dropped: Vec<String> = prev
+            .into_iter()
+            .filter(|id| !connected.contains(id))
+            .collect();
+        (newcomers, existing, dropped)
     };
-    if !key_changed || newcomers.is_empty() {
+    if newcomers.is_empty() && dropped.is_empty() {
         return;
     }
     crate::repl_log::line(&format!(
-        "mesh: connected set changed; newcomers={}",
-        newcomers.join(",")
+        "mesh: connected set changed; newcomers={} dropped={}",
+        newcomers.join(","),
+        dropped.join(",")
     ));
     tokio::time::sleep(Duration::from_millis(150)).await;
     for newbie in &newcomers {
@@ -1868,6 +1907,8 @@ async fn on_connected_set_changed(inner: Arc<Mutex<HubInner>>) {
         send_peer_announce(Arc::clone(&inner), newbie).await;
     }
     for peer in &existing {
+        // EN: Tell survivors about newcomers, or re-advertise after a drop.
+        // JA: 新規を残存へ知らせる／脱落後に残存同士で再広告する。
         announce_to_neighbor(Arc::clone(&inner), peer).await;
     }
 }
@@ -1920,6 +1961,16 @@ async fn handle_mesh_peers(
         )
         .await;
     }
+    // EN: Remesh nudge — even an empty mesh_peers from a browser means "tell me siblings".
+    //     Star topology: browsers only see CLI, so their announce payload is empty; the
+    //     introducer must reply with its live connected set so A↔B directed mesh can start.
+    // JA: remesh 促し。ブラウザは CLI しか見えないため mesh_peers が空になりがち。
+    //     導入役が自分の生存 connected を送り返し、A↔B directed mesh を起動させる。
+    crate::repl_log::line(&format!(
+        "mesh: reply announce → {introducer} (nudge; announced={})",
+        announced.len()
+    ));
+    announce_to_neighbor(Arc::clone(&inner), introducer).await;
 }
 
 async fn start_directed_offer(
@@ -2076,9 +2127,9 @@ async fn handle_mesh_signal(
     if role == "offer" {
         {
             let mut guard = inner.lock().await;
-            if busy_set(&mut guard).contains(&origin_device_id)
-                && guard.connected.contains(&origin_device_id)
-            {
+            // EN: Ignore inbound mesh offer only when we already have a live DC to origin.
+            // JA: origin への生存 DC があるときだけ inbound mesh offer を無視する。
+            if guard.connected.contains(&origin_device_id) {
                 return;
             }
             remember_peer(&mut guard, &origin_device_id, &origin_display_name).await;

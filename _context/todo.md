@@ -2005,6 +2005,38 @@ WebRTC up
 
 **参照:** plan `node_security_scope` · README「pnpm dependencies and security」· `.nvmrc` · `.npmrc` · `.github/workflows/ci.yml`
 
+### 31. Family mesh remesh（door 復旧後もブラウザ同士が見えない）
+
+**症状:** 両プロンプト `sync -status` が **CLI のみ connected**。daemon 再起動しても Chrome↔Firefox が互いに出ない。MCP の `tab -list --peers` は星型（CLI→各ブラウザ）では成功する。
+
+**根因**
+
+| 項目 | 内容 |
+|------|------|
+| 宿主 | WebRTC は `bmxt.html` のみ。door 自動再接続は **CLI 辺だけ** |
+| mesh | `mesh_peers` / `mesh_signal` は connected 増加時の一発。脱落・失敗後のリトライなし |
+| ゾンビ | PC `failed`/`closed` でもセッション残存 → busy / inbound offer 無視 |
+| door 409 | CLI が旧セッションを connected と見ると再握手拒否 |
+
+**実装（完了）**
+
+- [x] **31.1** live = PC connected **かつ** DataChannel open（`mesh-live.ts`）
+- [x] **31.2** `failed`/`closed` → `closeSession`（command-bus）
+- [x] **31.3** `requestFamilyRemesh` — door already / connected / peer drop からデバウンス再広告
+- [x] **31.4** CLI door: 409 廃止 → `drop_peer` 差し替え。`busy_set` は connected のみ。脱落時も残存へ announce
+- [x] **31.5** unit: `mesh-live` · remesh offer 対象
+- [x] **31.6** CLI: 空の `mesh_peers`（door remesh 促し）にも **兄弟一覧を reply announce**。`attach_peer` でも必ず announce（星型でブラウザ側 advertise が空になる穴）
+
+**手元確認**
+
+- [ ] 両プロンプト `sync -status` に **CLI + 相手ブラウザ** の connection 行
+- [ ] `sync -ping <相手deviceId>` ok
+- [ ] 片方プロンプト閉→開、または daemon 再起動後に再 mesh
+
+**スコープ外:** STUN/TURN、SW peer 宿主、roster members 数のズレ
+
+**参照:** plan `fix_family_mesh_remesh` · `auto-mesh.ts` · `door.rs` · `bus.rs` · §6 · §11
+
 ---
 
 ## Archive（ポインタのみ）

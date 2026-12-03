@@ -297,16 +297,18 @@ async fn handshake_offer(
         }
     };
 
+    // EN: Replace a stale/zombie session instead of 409 — browser door retry must remesh.
+    // JA: ゾンビセッションは 409 せず差し替え。ブラウザ door リトライで remesh できるようにする。
     if state
         .hub
         .is_connected_to(&accepted.remote_device_id)
         .await
     {
-        session.close().await;
-        return json_err(
-            StatusCode::CONFLICT,
-            format!("already connected to {}", accepted.remote_device_id),
-        );
+        crate::repl_log::line(&format!(
+            "door: replacing prior session for {}",
+            accepted.remote_device_id
+        ));
+        state.hub.drop_peer(&accepted.remote_device_id).await;
     }
 
     // EN: Return the sealed answer first so the browser can apply it; attach after DC opens.
