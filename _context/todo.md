@@ -1872,6 +1872,84 @@ e2e harness
 
 ---
 
+### 29. CLI ↔ 拡張 対応確認（wireProtocol + features · 警告のみ）
+
+**前提:** §10（CLI peer 契約）· §11（localhost door hello）· §17（`probe_capabilities` はブラウザ API 可否 — 本節の製品対応確認とは別）· CONTRACT「wire 破壊禁止」。plan `cli_ext_compat_check`。
+
+**背景:** CLI（`Cargo.toml` · `cli-v*`）と拡張（`package.json` · store）は **製品セマンバーが意図的に非連動**（例: CLI `0.3.x` / 拡張 `0.96.x`）。現状 door hello / bus は Family 認証と RPC のみで、相手のワイヤ版・機能集合を交換しない。密接な二者間で「必要機能を持つ組み合わせか」を **自動判定**したい。
+
+**目標（決定済み）**
+
+1. **判定軸 A+C:** `wireProtocol`（整数一致）+ 閉じた `features` 集合の差分。製品版文字列は診断表示のみ（一致要求しない）
+2. **不一致時は警告のみ** — handshake / DataChannel は継続。接続拒否・コマンド拒否は本節スコープ外
+3. **自動:** door `GET /v1/hello` 加算フィールドで拡張が CLI を知り、接続後 `peer_announce`（仮）で CLI が拡張を知る。接続直後ログ · `sync -status` · `aboutbmxt -system` に `compat.ok` / `compat.warn` を出す
+4. **意図的 NG unit:** 純関数評価 + fixture 注入（wire `999` · feature 欠落 · 旧 peer 欠落 · 未知トークン無視 · 一致ポジティブ）。旧バイナリ実物の multi-version E2E は初回スコープ外
+
+**誤作動リスク（方針上の前提）**
+
+| 事象 | 現行挙動 | 本節での扱い |
+|------|----------|----------------|
+| 未知 bus `type` | 拡張 no-op · CLI parse 破棄 | タイムアウト／失敗し得るが **サイレント誤操作になりにくい** |
+| 既知 type の破壊的意味変更 | 検知不能 | **必ず `wireProtocol` バンプ** + 警告文言で更新案内 |
+| feature 欠落のまま操作 | RPC 失敗／timeout | 警告で欠 feature を列挙（拒否ゲートは後続候補） |
+
+**アーキテクチャ（要約）**
+
+```
+door GET /v1/hello (sealed)
+  → additive: wireProtocol · cliVersion · features[]
+  → Extension: evaluateCompat → warn EN+JA · still handshake
+WebRTC up
+  → peer_announce (symmetric: wireProtocol · extensionVersion · features[])
+  → CLI: evaluateCompat → warn on connect / sync -status / aboutbmxt -system
+```
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `hosts/cli/src/door.rs` | hello body 加算 |
+| `shared/lib/features/sync/handshake/localhost/door-hello.ts` | 欠落＝旧 CLI を許容して読み取り |
+| `shared/lib/features/sync/…`（compat 評価） | 純関数 · TS unit の正本 |
+| `shared/crates/bmxt-sync-wire` · `types.ts` | `peer_announce` + feature 語彙 |
+| CLI hub/bus · extension command-bus | announce 送受信・保持 |
+| `_context/cli-peer/CONTRACT.md` | 互換ポリシー追記 |
+| `tests/unit/features/sync/compat-check.test.ts`（仮） | 意図的 NG / OK |
+| i18n（`bmxt-i18n`） | 警告 EN+JA |
+
+**Feature 初期語彙（閉じた列挙・例）**
+
+`tabs_list` · `tabs_ops` · `open_tabs` · `search_query` · `bookmarks_ops` · `bookmarks_import` · `dom_list` · `nav_control` · `probe_capabilities` · `mesh_peers`（wire 追加時に同リストへ追記）
+
+**実装チェック（段階）**
+
+- [ ] **29.0 契約:** 本節 + CONTRACT に A+C · 警告のみ · 加算フィールド方針を固定
+- [ ] **29.1 hello 加算:** CLI `DoorHelloBody` · 拡張 `unsealDoorHello`（欠落許容）· 接続前自動評価
+- [ ] **29.2 peer_announce:** TS+Rust wire · 双方向交換 · 接続後自動評価
+- [ ] **29.3 表示:** 接続ログ · `sync -status` · `aboutbmxt -system` · i18n
+- [ ] **29.4 意図的 NG unit:** wire 不一致 · feature 欠落 · 旧 peer · 未知トークン · 一致ポジティブ（接続継続 assert）
+- [ ] **29.5 検証:** unit 緑 · CONTRACT / README 短記 · `pnpm run verify` 影響範囲（generated / cargo / unit）
+
+**意図的 NG ケース（必須）**
+
+| ケース | 注入 | 期待 |
+|--------|------|------|
+| wire 不一致 | `wireProtocol: 999` | `compat.warn`（wire）· 接続継続 |
+| feature 欠落 | peer から例 `dom_list` を落とす | 欠落名を列挙 · 接続継続 |
+| 旧 peer | compat フィールド無し | ソフト warn（不明／旧）· 接続継続 |
+| 未知 feature | 将来トークンを広告 | allowlist 外は無視（warn にしない） |
+| 一致 | 現行定数どおり | `compat.ok` · warn 無し |
+
+**スコープ外（本節）**
+
+- 製品セマンバー一致 / min-peer-semver 範囲判定
+- 不一致時の接続拒否・コマンド拒否（将来 C 昇格候補）
+- MCP サーバ自己申告版（`0.2.0`）との連動
+- 旧バイナリ実物マトリクス E2E
+- `probe_capabilities`（ブラウザ API）へのセマンバー混入
+
+**参照:** plan `cli_ext_compat_check` · `_context/cli-peer/CONTRACT.md` · `hosts/cli/src/door.rs` · `door-hello.ts` · `bmxt-sync-wire` · `sync/types.ts` · §10 · §11 · §17
+
+---
+
 ## Archive（ポインタのみ）
 
 | 旧節 | 要約 |
