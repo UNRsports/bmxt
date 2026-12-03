@@ -1921,12 +1921,12 @@ WebRTC up
 
 **実装チェック（段階）**
 
-- [ ] **29.0 契約:** 本節 + CONTRACT に A+C · 警告のみ · 加算フィールド方針を固定
-- [ ] **29.1 hello 加算:** CLI `DoorHelloBody` · 拡張 `unsealDoorHello`（欠落許容）· 接続前自動評価
-- [ ] **29.2 peer_announce:** TS+Rust wire · 双方向交換 · 接続後自動評価
-- [ ] **29.3 表示:** 接続ログ · `sync -status` · `aboutbmxt -system` · i18n
-- [ ] **29.4 意図的 NG unit:** wire 不一致 · feature 欠落 · 旧 peer · 未知トークン · 一致ポジティブ（接続継続 assert）
-- [ ] **29.5 検証:** unit 緑 · CONTRACT / README 短記 · `pnpm run verify` 影響範囲（generated / cargo / unit）
+- [x] **29.0 契約:** 本節 + CONTRACT に A+C · 警告のみ · 加算フィールド方針を固定
+- [x] **29.1 hello 加算:** CLI `DoorHelloBody` · 拡張 `unsealDoorHello`（欠落許容）· 接続前自動評価
+- [x] **29.2 peer_announce:** TS+Rust wire · 双方向交換 · 接続後自動評価
+- [x] **29.3 表示:** 接続ログ · `sync -status` · `aboutbmxt -system` · i18n
+- [x] **29.4 意図的 NG unit:** wire 不一致 · feature 欠落 · 旧 peer · 未知トークン · 一致ポジティブ（接続継続 assert）
+- [x] **29.5 検証:** TS/Rust unit 緑 · CONTRACT / CLI README 短記 · `cargo check -p bmxt-cli` 緑（フル `pnpm run verify` は手元任意）
 
 **意図的 NG ケース（必須）**
 

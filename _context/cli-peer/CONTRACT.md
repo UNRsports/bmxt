@@ -170,6 +170,25 @@ Cursor / Claude Desktop style config:
 }
 ```
 
+## CLI ↔ extension compat (§29)
+
+Product semver tracks diverge by design (CLI `cli-v*` vs extension store). Compatibility is **not** product-semver equality.
+
+| Axis | Rule |
+|------|------|
+| **A. `wireProtocol`** | Integer; must match. Bump only on breaking `SyncBusCommand` semantics |
+| **C. `features`** | Closed string vocabulary (keep TS `BMXT_COMPAT_FEATURES` ↔ Rust `BMXT_COMPAT_FEATURES` in sync). Missing expected tokens → warn |
+| Product version | Advertised for diagnostics only (`cliVersion` / `productVersion`) |
+
+**Exchange**
+
+1. Door `GET /v1/hello` sealed body — **additive** fields `wireProtocol`, `cliVersion`, `features` (hello schema `v` stays `1`; legacy CLI omitting fields remains connectable)
+2. Bus `peer_announce` — symmetric advert after DataChannel open (clipboard handshake path included)
+
+**Mismatch policy:** **warn only** — handshake / DataChannel **continue**. Surface on connect logs, `sync -status`, `aboutbmxt -system`. Command refusal is out of scope for §29.
+
+**Intentional NG tests:** pure `evaluateCompat` / `evaluate_compat` with fixture adverts (wire `999`, missing feature, legacy omit, unknown token ignore, matching OK). Multi-version binary E2E is out of scope.
+
 ## Fixtures
 
 Committed under `_context/cli-peer/fixtures/` and mirrored for Rust tests under `shared/crates/bmxt-family/tests/fixtures/`.

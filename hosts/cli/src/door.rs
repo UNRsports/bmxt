@@ -113,6 +113,12 @@ struct DoorHelloBody {
     device_id: String,
     display_name: String,
     port: u16,
+    /// EN: §29 wire protocol (independent of hello body schema `v`).
+    wire_protocol: u32,
+    /// EN: CLI product semver (diagnostics only).
+    cli_version: String,
+    /// EN: Closed feature vocabulary this CLI build advertises.
+    features: Vec<&'static str>,
 }
 
 #[derive(Debug, Serialize)]
@@ -243,6 +249,9 @@ async fn hello(State(state): State<DoorState>) -> Response {
         device_id: state.cfg.device_id.clone(),
         display_name: state.cfg.display_name.clone(),
         port: DOOR_PORT,
+        wire_protocol: bmxt_sync_wire::BMXT_WIRE_PROTOCOL,
+        cli_version: env!("CARGO_PKG_VERSION").to_string(),
+        features: bmxt_sync_wire::BMXT_COMPAT_FEATURES.to_vec(),
     };
     let now = chrono::Utc::now().timestamp_millis();
     let envelope = match seal_json_payload(

@@ -119,6 +119,64 @@ impl<'a> CliHostAdapter<'a> {
         Ok(Some(RunOutcome::status(EXIT_MISUSE)))
     }
 
+    /**
+     * EN: Emit §29 compat ok/warn lines for a peer (warn-only; always continues).
+     * JA: peer 向け §29 互換 ok/warn 行を出す（警告のみ・常に継続）。
+     */
+    fn emit_compat_lines(&mut self, peer_label: &str, verdict: &bmxt_sync_wire::CompatVerdict) {
+        let peer = if peer_label.trim().is_empty() {
+            "-"
+        } else {
+            peer_label.trim()
+        };
+        if verdict.ok {
+            self.out(t_cli(
+                "cmd.sync.compat.ok",
+                &[
+                    (
+                        "wire",
+                        &verdict
+                            .peer_wire_protocol
+                            .unwrap_or(bmxt_sync_wire::BMXT_WIRE_PROTOCOL)
+                            .to_string(),
+                    ),
+                    (
+                        "version",
+                        verdict.peer_product_version.as_deref().unwrap_or("?"),
+                    ),
+                    ("peer", peer),
+                ],
+            ));
+            return;
+        }
+        if verdict.legacy_peer {
+            self.out(t_cli("cmd.sync.compat.warn.legacy", &[("peer", peer)]));
+        }
+        if verdict.wire_mismatch {
+            self.out(t_cli(
+                "cmd.sync.compat.warn.wire",
+                &[
+                    ("local", &bmxt_sync_wire::BMXT_WIRE_PROTOCOL.to_string()),
+                    (
+                        "peerWire",
+                        &verdict
+                            .peer_wire_protocol
+                            .map(|w| w.to_string())
+                            .unwrap_or_else(|| "?".into()),
+                    ),
+                    ("peer", peer),
+                ],
+            ));
+        }
+        if !verdict.missing_features.is_empty() {
+            let features = verdict.missing_features.join(", ");
+            self.out(t_cli(
+                "cmd.sync.compat.warn.features",
+                &[("features", features.as_str()), ("peer", peer)],
+            ));
+        }
+    }
+
     fn refuse_bare_device(&mut self) -> RunOutcome {
         self.err(t_cli("cmd.cli.device.needIdOrBrowse", &[]));
         RunOutcome::status(EXIT_MISUSE)
@@ -830,6 +888,10 @@ impl<'a> CliHostAdapter<'a> {
             }
             HostEffect::ProbeCapabilities => {
                 self.out(format!("cli.version\t{}", env!("CARGO_PKG_VERSION")));
+                self.out(format!(
+                    "cli.wireProtocol\t{}",
+                    bmxt_sync_wire::BMXT_WIRE_PROTOCOL
+                ));
                 self.out(format!("cli.deviceId\t{}", self.cfg.device_id));
                 self.out(format!("cli.displayName\t{}", self.cfg.display_name));
                 self.out(format!(
@@ -846,6 +908,12 @@ impl<'a> CliHostAdapter<'a> {
                     } else {
                         name.as_str()
                     };
+                    if let Some(advert) = client.peer_compat_for(&id).await {
+                        let verdict = bmxt_sync_wire::evaluate_compat(&advert);
+                        self.emit_compat_lines(label, &verdict);
+                    } else {
+                        self.out(t_cli("cmd.sync.compat.pending", &[("peer", label)]));
+                    }
                     match client
                         .probe_capabilities_on(&self.cfg.device_id, &id, &locale)
                         .await
@@ -1106,6 +1174,11 @@ impl<'a> CliHostAdapter<'a> {
                     "familyId:    {}",
                     self.cfg.family_id.as_deref().unwrap_or("(none)")
                 ));
+                self.out(format!(
+                    "wireProtocol: {}",
+                    bmxt_sync_wire::BMXT_WIRE_PROTOCOL
+                ));
+                self.out(format!("cli.version:  {}", env!("CARGO_PKG_VERSION")));
                 match self.client {
                     None => {
                         self.out("peers:       (not connected — sync -offer / sync -accept)");
@@ -1118,6 +1191,15 @@ impl<'a> CliHostAdapter<'a> {
                             self.out("peers:");
                             for (id, name) in peers {
                                 self.out(format!("  {name}\t{id}"));
+                                if let Some(advert) = client.peer_compat_for(&id).await {
+                                    let verdict = bmxt_sync_wire::evaluate_compat(&advert);
+                                    self.emit_compat_lines(&name, &verdict);
+                                } else {
+                                    self.out(t_cli(
+                                        "cmd.sync.compat.pending",
+                                        &[("peer", name.as_str())],
+                                    ));
+                                }
                             }
                         }
                     }

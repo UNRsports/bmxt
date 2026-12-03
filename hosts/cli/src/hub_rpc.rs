@@ -107,6 +107,33 @@ pub async fn list_connected() -> Result<Vec<(String, String)>> {
         .collect())
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CompatAdvertRow {
+    wire_protocol: Option<u32>,
+    product_version: Option<String>,
+    features: Option<Vec<String>>,
+}
+
+/** EN: §29 peer compat advert remembered on the daemon hub. */
+pub async fn peer_compat_for(remote_device_id: &str) -> Result<Option<bmxt_sync_wire::CompatAdvert>> {
+    let result = call(
+        "peer_compat_for",
+        serde_json::json!({ "remoteDeviceId": remote_device_id }),
+    )
+    .await?;
+    if result.is_null() {
+        return Ok(None);
+    }
+    let row: CompatAdvertRow =
+        serde_json::from_value(result).context("peer_compat_for decode")?;
+    Ok(Some(bmxt_sync_wire::CompatAdvert {
+        wire_protocol: row.wire_protocol,
+        product_version: row.product_version,
+        features: row.features,
+    }))
+}
+
 /** EN: Tear down all daemon hub peers; keep door listener (`setting sync off`). */
 pub async fn disconnect_all_peers() -> Result<usize> {
     let result = call("disconnect_all_peers", serde_json::json!({})).await?;
@@ -410,6 +437,20 @@ async fn dispatch_local_inner(
                 })
                 .collect();
             Ok(serde_json::to_value(rows)?)
+        }
+        "peer_compat_for" => {
+            let remote = params
+                .get("remoteDeviceId")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            match hub.peer_compat_for(remote).await {
+                Some(advert) => Ok(serde_json::to_value(CompatAdvertRow {
+                    wire_protocol: advert.wire_protocol,
+                    product_version: advert.product_version,
+                    features: advert.features,
+                })?),
+                None => Ok(serde_json::Value::Null),
+            }
         }
         "disconnect_all_peers" => {
             let closed = hub.disconnect_all_peers().await;

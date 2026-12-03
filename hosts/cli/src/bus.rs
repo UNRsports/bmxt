@@ -10,7 +10,9 @@ use anyhow::{anyhow, Result};
 use base64::Engine;
 use bmxt_peer_rtc::{PeerSession, PeerSessionEvent};
 use bmxt_sync_wire::{
-    BookmarkImportItem, MeshPeerEntry, SyncBookmarksOp, SyncBusCommand, SyncNavControlOp,
+    evaluate_compat, normalize_peer_features, BookmarkImportItem, CompatAdvert, CompatVerdict,
+    MeshPeerEntry, SyncBookmarksOp, SyncBusCommand, SyncNavControlOp, BMXT_COMPAT_FEATURES,
+    BMXT_WIRE_PROTOCOL,
     SyncRemoteTabRow, SyncTabsOp, SYNC_REMOTE_QUERY_TIMEOUT_MS,
 };
 use rand::RngCore;
@@ -145,6 +147,8 @@ struct HubInner {
     tabs_changed_pending: Vec<TabsChangedNotice>,
     /** EN: True after `close_all` — do not claim the listener is still running. */
     shutting_down: bool,
+    /** EN: §29 peer_announce / remembered compat adverts by remote device id. */
+    peer_compat: HashMap<String, CompatAdvert>,
 }
 
 /** EN: Stop handle for daemon-proxy tabs_changed poller. */
@@ -191,6 +195,7 @@ impl BusClient {
             tabs_changed_gen: 0,
             tabs_changed_pending: Vec::new(),
             shutting_down: false,
+            peer_compat: HashMap::new(),
         }));
         let client = Self {
             inner: Arc::clone(&inner),
@@ -228,6 +233,7 @@ impl BusClient {
             tabs_changed_gen: 0,
             tabs_changed_pending: Vec::new(),
             shutting_down: false,
+            peer_compat: HashMap::new(),
         }));
         let proxy = Arc::new(DaemonProxyState {
             stop: AtomicBool::new(false),
@@ -372,6 +378,7 @@ impl BusClient {
             let mut guard = self.inner.lock().await;
             // EN: Exit/quit path — closed events must not print "listener keeps running".
             guard.shutting_down = true;
+            guard.peer_compat.clear();
             guard.by_remote.values().cloned().collect()
         };
         for session in sessions {
@@ -395,6 +402,7 @@ impl BusClient {
                 guard.connected.remove(id);
                 guard.offer_busy_until.remove(id);
                 guard.display_by_remote.remove(id);
+                guard.peer_compat.remove(id);
                 guard.remote_by_session.remove(&session.session_id);
             }
             rows
@@ -404,6 +412,18 @@ impl BusClient {
             session.close().await;
         }
         closed
+    }
+
+    /**
+     * EN: §29 remembered peer compat advert (from peer_announce), if any.
+     * JA: §29 で記憶した peer 互換広告（peer_announce 由来）。
+     */
+    pub async fn peer_compat_for(&self, remote_id: &str) -> Option<CompatAdvert> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::peer_compat_for(remote_id).await.ok().flatten();
+        }
+        let guard = self.inner.lock().await;
+        guard.peer_compat.get(remote_id.trim()).cloned()
     }
 
     pub async fn list_connected(&self) -> Vec<(String, String)> {
@@ -1212,6 +1232,7 @@ async fn dispatch_loop(
                         changed = guard.connected.remove(&tagged.via_remote);
                         if state == "failed" || state == "closed" {
                             guard.offer_busy_until.remove(&tagged.via_remote);
+                            guard.peer_compat.remove(&tagged.via_remote);
                             if let Some(session) = guard.by_remote.remove(&tagged.via_remote) {
                                 guard.remote_by_session.remove(&session.session_id);
                                 drop_session = Some(session);
@@ -1441,6 +1462,16 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
         }
         SyncBusCommand::MeshSignal { .. } => {
             handle_mesh_signal(inner, via_remote, cmd).await;
+        }
+        SyncBusCommand::PeerAnnounce {
+            from,
+            wire_protocol,
+            product_version,
+            features,
+            ..
+        } => {
+            handle_peer_announce(inner, via_remote, from, wire_protocol, product_version, features)
+                .await;
         }
         SyncBusCommand::TabsChanged { from, first, .. } => {
             let notice = TabsChangedNotice {
@@ -1691,6 +1722,107 @@ async fn announce_to_neighbor(inner: Arc<Mutex<HubInner>>, neighbor_id: &str) {
     let _ = send_to(&guard, neighbor_id, &command).await;
 }
 
+async fn send_peer_announce(inner: Arc<Mutex<HubInner>>, neighbor_id: &str) {
+    let command = {
+        let guard = inner.lock().await;
+        SyncBusCommand::PeerAnnounce {
+            id: new_id("peer-announce"),
+            from: guard.self_id.clone(),
+            wire_protocol: BMXT_WIRE_PROTOCOL,
+            product_version: env!("CARGO_PKG_VERSION").to_string(),
+            features: BMXT_COMPAT_FEATURES
+                .iter()
+                .map(|s| (*s).to_string())
+                .collect(),
+        }
+    };
+    let guard = inner.lock().await;
+    let _ = send_to(&guard, neighbor_id, &command).await;
+}
+
+async fn handle_peer_announce(
+    inner: Arc<Mutex<HubInner>>,
+    via_remote: &str,
+    from: String,
+    wire_protocol: u32,
+    product_version: String,
+    features: Vec<String>,
+) {
+    let device_id = if from.trim().len() >= 8 {
+        from.trim().to_string()
+    } else {
+        via_remote.trim().to_string()
+    };
+    if device_id.len() < 8 {
+        return;
+    }
+    let advert = CompatAdvert {
+        wire_protocol: Some(wire_protocol),
+        product_version: {
+            let trimmed = product_version.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            }
+        },
+        features: Some(normalize_peer_features(&features)),
+    };
+    let verdict = evaluate_compat(&advert);
+    {
+        let mut guard = inner.lock().await;
+        guard.peer_compat.insert(device_id.clone(), advert);
+        let label = guard
+            .display_by_remote
+            .get(&device_id)
+            .cloned()
+            .unwrap_or_else(|| device_id.clone());
+        remember_peer(&mut guard, &device_id, &label).await;
+        drop(guard);
+        log_compat_verdict(&device_id, &label, &verdict);
+    }
+}
+
+fn log_compat_verdict(device_id: &str, label: &str, verdict: &CompatVerdict) {
+    let peer = if label.trim().is_empty() {
+        device_id
+    } else {
+        label
+    };
+    if verdict.ok {
+        return;
+    }
+    if verdict.legacy_peer {
+        crate::repl_log::line(&t_cli(
+            "cmd.sync.compat.warn.legacy",
+            &[("peer", peer)],
+        ));
+    }
+    if verdict.wire_mismatch {
+        crate::repl_log::line(&t_cli(
+            "cmd.sync.compat.warn.wire",
+            &[
+                ("local", &BMXT_WIRE_PROTOCOL.to_string()),
+                (
+                    "peerWire",
+                    &verdict
+                        .peer_wire_protocol
+                        .map(|w| w.to_string())
+                        .unwrap_or_else(|| "?".into()),
+                ),
+                ("peer", peer),
+            ],
+        ));
+    }
+    if !verdict.missing_features.is_empty() {
+        let features = verdict.missing_features.join(", ");
+        crate::repl_log::line(&t_cli(
+            "cmd.sync.compat.warn.features",
+            &[("features", features.as_str()), ("peer", peer)],
+        ));
+    }
+}
+
 async fn on_connected_set_changed(inner: Arc<Mutex<HubInner>>) {
     let (newcomers, existing, key_changed) = {
         let mut guard = inner.lock().await;
@@ -1733,6 +1865,7 @@ async fn on_connected_set_changed(inner: Arc<Mutex<HubInner>>) {
     tokio::time::sleep(Duration::from_millis(150)).await;
     for newbie in &newcomers {
         announce_to_neighbor(Arc::clone(&inner), newbie).await;
+        send_peer_announce(Arc::clone(&inner), newbie).await;
     }
     for peer in &existing {
         announce_to_neighbor(Arc::clone(&inner), peer).await;

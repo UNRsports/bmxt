@@ -47,6 +47,14 @@ import {
 import { ensurePeerDocument } from "../peer/ensure-peer-document"
 import { installLocalInventoryAnnounce } from "../bus/local-inventory-announce.ts"
 import { installAutoMesh } from "../mesh/auto-mesh.ts"
+import { installPeerCompat } from "../compat/install-peer-compat.ts"
+import { evaluateCompat } from "../compat/evaluate-compat.ts"
+import { compatVerdictToLogTokens } from "../compat/format-compat-lines.ts"
+import { rememberPeerCompat } from "../compat/peer-compat-store.ts"
+import {
+  compatAdvertFromDoorHello,
+  unsealDoorHello
+} from "../handshake/localhost/door-hello.ts"
 import { loadLocalRoster, upsertLocalRosterMember } from "../adapters/local-roster-store"
 import {
   clearSyncLinkConnecting,
@@ -56,7 +64,6 @@ import {
   waitForSyncLinkConnected
 } from "../link/sync-link-bridge.ts"
 import { doorFetch } from "../handshake/localhost/door-fetch.ts"
-import { unsealDoorHello } from "../handshake/localhost/door-hello.ts"
 
 export type SyncConnectSession = {
   kind: "handshake"
@@ -192,6 +199,10 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
     discovery: s.discovery
   })
   installLocalInventoryAnnounce({
+    commandBus: s.commandBus
+  })
+  installPeerCompat({
+    peerHost: s.peerHost,
     commandBus: s.commandBus
   })
 
@@ -938,6 +949,12 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       if (hello.deviceId === device.deviceId) {
         return { ok: false, skipped: true, lines: [line("sync.door.self")] }
       }
+      const doorAdvert = compatAdvertFromDoorHello(hello)
+      rememberPeerCompat(hello.deviceId, doorAdvert)
+      const doorCompatTokens = compatVerdictToLogTokens(
+        evaluateCompat(doorAdvert),
+        hello.displayName
+      )
       await ensurePeerDocument()
       await s.peerHost.ensureReady()
       const busState = await s.commandBus.connect(hello.deviceId)
@@ -945,7 +962,10 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
         return {
           ok: true,
           skipped: true,
-          lines: [line(`sync.door.already:${hello.displayName}`)]
+          lines: [
+            line(`sync.door.already:${hello.displayName}`),
+            ...doorCompatTokens.map(line)
+          ]
         }
       }
       await s.peerHost.closeSession(hello.deviceId)
@@ -1019,7 +1039,11 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       }
       return {
         ok: true,
-        lines: [line(`sync.door.connected:${hello.displayName}`), ...accepted.lines]
+        lines: [
+          line(`sync.door.connected:${hello.displayName}`),
+          ...doorCompatTokens.map(line),
+          ...accepted.lines
+        ]
       }
     },
 

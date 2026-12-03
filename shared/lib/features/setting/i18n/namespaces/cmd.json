@@ -927,6 +927,34 @@
     "ja": "transport: WebRTC DataChannel（プロンプト窓宿主・host ICE のみ・コピペ握手）。窓を閉じる／明示再握手まで維持。FSA 作業ディレクトリは使いません。",
     "en": "transport: WebRTC DataChannel (prompt-window host · host ICE only · copy-paste handshake). Held until the window closes or you re-handshake. No FSA workdir."
   },
+  "cmd.sync.compat.local": {
+    "ja": "compat: 本地 wireProtocol={wire} version={version}",
+    "en": "compat: local wireProtocol={wire} version={version}"
+  },
+  "cmd.sync.compat.ok": {
+    "ja": "compat: OK — peer={peer} wireProtocol={wire} version={version}（接続は継続）",
+    "en": "compat: OK — peer={peer} wireProtocol={wire} version={version} (connection continues)"
+  },
+  "cmd.sync.compat.pending": {
+    "ja": "compat: peer={peer} の機能広告待ち（peer_announce 未受信・接続は継続）",
+    "en": "compat: waiting for peer={peer} feature advert (no peer_announce yet; connection continues)"
+  },
+  "cmd.sync.compat.warn.legacy": {
+    "ja": "compat: 警告 — peer={peer} が旧ビルドの可能性（wireProtocol/features なし）。接続は継続します。双方の更新を推奨します。",
+    "en": "compat: warn — peer={peer} may be a legacy build (no wireProtocol/features). Connection continues; updating both sides is recommended."
+  },
+  "cmd.sync.compat.warn.wire": {
+    "ja": "compat: 警告 — wireProtocol 不一致（本地={local} / peer={peerWire} · peer={peer}）。接続は継続しますが、破壊的変更の可能性があります。更新してください。",
+    "en": "compat: warn — wireProtocol mismatch (local={local} / peer={peerWire} · peer={peer}). Connection continues but breaking changes are possible; please update."
+  },
+  "cmd.sync.compat.warn.features": {
+    "ja": "compat: 警告 — peer={peer} に不足機能: {features}。接続は継続しますが該当コマンドは失敗し得ます。",
+    "en": "compat: warn — peer={peer} missing features: {features}. Connection continues; affected commands may fail."
+  },
+  "cmd.sync.compat.warn.generic": {
+    "ja": "compat: 警告 — peer={peer} との互換を確認できません。接続は継続します。",
+    "en": "compat: warn — could not confirm compatibility with peer={peer}. Connection continues."
+  },
   "cmd.sync.pair.created": {
     "ja": "Family 招待を用意しました。Copy でクリップボードへ載せ、相手はプロンプト／`sync -setup` の参加へ貼ってください。",
     "en": "Family invite ready. Copy it to the clipboard; the peer pastes at their prompt or sync -setup join step."

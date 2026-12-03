@@ -449,6 +449,19 @@ export type SyncBusCommand =
       sdp: string
       ice: string[]
     }
+  | {
+      /**
+       * EN: Advertise wire protocol + feature set for CLI↔extension compat (§29).
+       * JA: CLI↔拡張互換用にワイヤ版と機能集合を広告する（§29）。
+       */
+      type: "peer_announce"
+      id: string
+      from: SyncDeviceId
+      wireProtocol: number
+      /** EN: Product semver for diagnostics only. */
+      productVersion: string
+      features: string[]
+    }
 
 /** EN: Peer-local bookmark mutations requested over the command bus. */
 export type SyncBookmarksOp =

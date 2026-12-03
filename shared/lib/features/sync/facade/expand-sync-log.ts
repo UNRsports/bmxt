@@ -117,6 +117,37 @@ export function expandSyncLogToken(token: string, locale: UiLocale): string {
       name: token.slice("sync.door.connected:".length)
     })
   }
+  if (token.startsWith("sync.compat.ok:")) {
+    const [wire, version, peer] = token.slice("sync.compat.ok:".length).split("|")
+    return tCmd("cmd.sync.compat.ok", locale, {
+      wire: wire ?? "?",
+      version: version ?? "?",
+      peer: peer ?? "-"
+    })
+  }
+  if (token.startsWith("sync.compat.warn.legacy:")) {
+    return tCmd("cmd.sync.compat.warn.legacy", locale, {
+      peer: token.slice("sync.compat.warn.legacy:".length)
+    })
+  }
+  if (token.startsWith("sync.compat.warn.wire:")) {
+    const [local, peerWire, peer] = token.slice("sync.compat.warn.wire:".length).split("|")
+    return tCmd("cmd.sync.compat.warn.wire", locale, {
+      local: local ?? "?",
+      peerWire: peerWire ?? "?",
+      peer: peer ?? "-"
+    })
+  }
+  if (token.startsWith("sync.compat.warn.features:")) {
+    const rest = token.slice("sync.compat.warn.features:".length)
+    const split = rest.lastIndexOf("|")
+    const features = split >= 0 ? rest.slice(0, split) : rest
+    const peer = split >= 0 ? rest.slice(split + 1) : "-"
+    return tCmd("cmd.sync.compat.warn.features", locale, {
+      features: features.length > 0 ? features : "?",
+      peer: peer.length > 0 ? peer : "-"
+    })
+  }
   if (token === "sync.rtc.pingDeferred") {
     return tCmd("cmd.sync.rtc.pingDeferred", locale)
   }

@@ -1,6 +1,12 @@
 //! EN: Closed SyncBusCommand wire types (extension `types.ts` SoT).
 //! JA: 閉じた SyncBusCommand ワイヤ型（拡張 `types.ts` が正本）。
 
+mod compat;
+
+pub use compat::{
+    evaluate_compat, local_compat_advert, normalize_peer_features, CompatAdvert, CompatVerdict,
+};
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -9,6 +15,30 @@ pub const WIRE_SOFT_CAP_BYTES: usize = 180_000;
 pub const SYNC_REMOTE_QUERY_TIMEOUT_MS: u64 = 20_000;
 pub const INBOUND_MESSAGE_MAX_CHARS: usize = 200_000;
 pub const DATA_CHANNEL_LABEL: &str = "bmxt-sync";
+
+/**
+ * EN: Integer wire protocol for CLI↔extension compat (§29). Bump only on breaking bus semantics.
+ * JA: CLI↔拡張互換用ワイヤ版（§29）。バス意味の破壊時のみ上げる。
+ */
+pub const BMXT_WIRE_PROTOCOL: u32 = 1;
+
+/**
+ * EN: Closed feature vocabulary advertised by this build (keep in sync with TS `BMXT_COMPAT_FEATURES`).
+ * JA: 本ビルドが広告する閉じた機能語彙（TS `BMXT_COMPAT_FEATURES` と同期）。
+ */
+pub const BMXT_COMPAT_FEATURES: &[&str] = &[
+    "tabs_list",
+    "tabs_ops",
+    "open_tabs",
+    "search_query",
+    "bookmarks_ops",
+    "bookmarks_import",
+    "dom_list",
+    "nav_control",
+    "probe_capabilities",
+    "mesh_peers",
+    "peer_announce",
+];
 
 #[derive(Debug, Error)]
 pub enum WireError {
@@ -269,6 +299,17 @@ pub enum SyncBusCommand {
         session_id: String,
         sdp: String,
         ice: Vec<String>,
+    },
+    /** EN: Advertise wire protocol + features for CLI↔extension compat (§29). */
+    #[serde(rename = "peer_announce")]
+    PeerAnnounce {
+        id: String,
+        from: String,
+        #[serde(rename = "wireProtocol")]
+        wire_protocol: u32,
+        #[serde(rename = "productVersion")]
+        product_version: String,
+        features: Vec<String>,
     },
 }
 
@@ -598,7 +639,8 @@ impl SyncBusCommand {
             | SyncBusCommand::NavControl { id, from, .. }
             | SyncBusCommand::NavControlResult { id, from, .. }
             | SyncBusCommand::MeshPeers { id, from, .. }
-            | SyncBusCommand::MeshSignal { id, from, .. } => {
+            | SyncBusCommand::MeshSignal { id, from, .. }
+            | SyncBusCommand::PeerAnnounce { id, from, .. } => {
                 if id.is_empty() || from.is_empty() {
                     return Err(WireError::Invalid);
                 }
@@ -633,7 +675,8 @@ impl SyncBusCommand {
             | SyncBusCommand::NavControl { id, .. }
             | SyncBusCommand::NavControlResult { id, .. }
             | SyncBusCommand::MeshPeers { id, .. }
-            | SyncBusCommand::MeshSignal { id, .. } => id,
+            | SyncBusCommand::MeshSignal { id, .. }
+            | SyncBusCommand::PeerAnnounce { id, .. } => id,
         }
     }
 }
