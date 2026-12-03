@@ -1754,7 +1754,96 @@ picker-peer.test.ts
 - picker 見た目・レイアウト再設計
 - CLI ratatui picker の e2e（§18・別ホスト）
 
-**参照:** §5 · §7 · §23–25 · `tests/e2e/harness.ts` · `tests/e2e/command-matrix.ts` · `shared/lib/features/side-picker/` · `shared/lib/features/picker/build-picker-command-line.ts` · `tabs_picker/reducer.rs` · `scripts/cli-peer/` · plan `cli_dom_nav_ui_test`
+**参照:** §5 · §7 · §23–25 · `tests/e2e/harness.ts` · `tests/e2e/command-matrix.ts` · `shared/lib/features/side-picker/` · `shared/lib/features/picker/build-picker-command-line.ts` · `tabs_picker/reducer.rs` · `scripts/cli-peer/` · plan `cli_dom_nav_ui_test` · **peer 実 mesh → §27**
+
+---
+
+### 27. 自動 Family → メッシュ e2e（seed 注入 · door · peer 操作 · picker）
+
+**前提:** §5（webXdriver）· §11（localhost door · 初回 Family は人手想定／以降 auto re-handshake）· §21（daemon）· §26（ローカル picker e2e · peer scaffold）· commit `60827a6`（プロンプト窓での `device_id` HostEffect 適用）。plan `automated_family_mesh_e2e`。
+
+**依頼範囲（決定済み）:** 拡張＋CLI の **実 WebRTC mesh** を、**LLM／MCP に頼らず**自動 e2e でカバーする。人手コピペ SDP を正本にしない。Family「作成／加入」はテストが **seed を用意（storage／CLI config 注入）**し、接続は **daemon door**（`tryLocalhostDoor`）で確立する。
+
+**目標（不変条件）**
+
+1. **MCP／LLM は任意探索のみ** — CI／回帰の正本はスクリプト化された Family＋door＋コマンド行アサート
+2. **正本トポロジ:** 一時 `HOME` の `bmxt daemon` + webxdriver Chrome（1〜2）· 同一 `familyId`／`seed` · 別 `deviceId`
+3. **接続:** `bmxt daemon -start` → BMXt プロンプト open → door（`GET /v1/hello` · `POST /v1/handshake/offer`）→ DataChannel。第二 Chrome は auto-mesh 可
+4. **操作アサート:** `sync -ping` · `--device` 付き tab activate／close／reload（**60827a6 経路**）· §26.6 picker `--peers` 複数 mark
+5. **ゲート:** 当面 `BMXT_E2E_PICKER_PEER=1`／`test:e2e:picker-peer`（`skip_ci_heavy`）。安定後に verify 昇格を別判断
+6. cli-peer の JSON（`scripts/cli-peer/` · `_context/cli-peer/fixtures/`）は **crypto／wire unit 用** — ライブ SDP オーケストレータではない
+
+**現状ギャップ**
+
+| 面 | 状態 | 本節での扱い |
+|----|------|----------------|
+| §26 ローカル picker e2e | 緑（Chrome／Firefox） | **維持**。mesh 非依存 |
+| `picker-peer.test.ts` | dual profile scaffold · 既定 skip | **本節で Family＋door を載せる** |
+| Family storage 注入ヘルパー | 無し（tutorial storage パターンのみ） | **新設**（`bmxt_sync_family_v1` 等） |
+| CLI config 隔離 | 既定 `~/.config/bmxt/` | e2e は一時 `HOME` |
+| door 自動再握手 | 製品実装あり（§11） | e2e が daemon＋prompt を起動して利用 |
+| コピペ offer／answer UI | Interactive | **e2e 正本にしない**（任意フォールバック可） |
+
+**製品／テスト方針（決定済み）**
+
+| 項目 | 内容 |
+|------|------|
+| Family「作成」の意味 | UI ウィザード完走ではなく、**既知 seed を両 peer に配布**（create/join 相当） |
+| 接続正本 | localhost door（host ICE · 同一マシン） |
+| 60827a6 | プロンプトから `--device` 行 → プロンプト窓 `applyHostEffects` → 被操作 peer 副作用 |
+| picker | door 接続後に §26.6 シナリオを同一ハーネスで実行 |
+| unit | 振り分けは `prompt-webrtc-effects` 等を維持（接続不要） |
+
+**アーキテクチャ（要約）**
+
+```
+e2e harness
+  → 一時 HOME: CLI config (familyId + seedB64) + bmxt daemon :17653
+  → Chrome A/B: inject bmxt_sync_family_v1 (+ distinct deviceId)
+  → open BMXt prompt → tryLocalhostDoor → DataChannel
+  → sync -ping / tab -activate --device / close --device
+  → tab -list --peers | browse → multi-mark remote ops（§26.6）
+```
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `tests/e2e/helpers/family-mesh.ts`（仮） | seed 生成・CLI config 書込・storage 注入・daemon ライフサイクル |
+| `tests/e2e/harness.ts` | `profileSegment` · tutorial 注入と同型の storage script |
+| `tests/e2e/picker-peer.test.ts` · `family-mesh.test.ts`（仮） | door 接続 · `--device` · picker peer |
+| `hosts/cli` door／daemon · `tryLocalhostDoor` | 製品接続経路 |
+| `shared/lib/features/sync/device/family-membership.ts` | membership 形の参照 |
+| `package.json` `test:e2e:picker-peer` | opt-in ゲート |
+| `_context/cli-peer/CONTRACT.md` · §11 | door／NonInteractive 制約 |
+
+**実装チェック（段階）**
+
+- [ ] **27.0 契約:** 本節を todo に固定。seed 注入＋door 正本・MCP 非正本を `tests/README.md` に短く反映
+- [ ] **27.1 harness:** 一時 `HOME` · CLI seed／config · Chrome `bmxt_sync_family_v1` 注入 · daemon start／stop
+- [ ] **27.2 door 接続 e2e:** daemon + Chrome A → connected（`sync -status`／ping 相当）
+- [ ] **27.3 peer 操作 e2e（60827a6）:** プロンプト `tab -activate … --device`／`close --device …` → 被操作側副作用
+- [ ] **27.4 picker peer（§26.6 吸収）:** `--peers`／`--device` browse · 複数 mark remote close／reload · mixedDevices
+- [ ] **27.5（任意）** 第二 Chrome auto-mesh · door 再起動リトライ
+- [ ] **27.6 検証:** opt-in script 緑。既定 `verify` は壊さない（peer 既定 skip 維持）。ローカル picker §26 退行なし
+
+**e2e シナリオ一覧（必須核）**
+
+| ID | 層 | 期待の核 |
+|----|----|----------|
+| `mesh-seed-door-connect` | door | A↔daemon（＋任意 B）DataChannel up |
+| `mesh-ping` | sync | `sync -ping`／members が対向を示す |
+| `mesh-prompt-activate-device` | 60827a6 | `--device` activate が B で効く |
+| `mesh-prompt-close-device` | 60827a6 | `close --device …` が B で効く |
+| `mesh-peers-browse-mark-close` | picker | `--peers` 複数 mark → remote close（`#t:` なし） |
+
+**スコープ外（本節）**
+
+- MCP／LLM を mesh 検証の必須経路にすること
+- UI コピペ offer／answer を CI 正本にすること（任意フォールバックのみ）
+- 初回からの `pnpm run verify` 必須化（安定後に別判断）
+- 公開 STUN／TURN · 異ホスト mesh
+- cli-peer crypto fixture をライブ SDP に流用すること
+
+**参照:** §5 · §11 · §21 · §26 · CONTRACT door／daemon · `tryLocalhostDoor` · `family-membership.ts` · `prompt-webrtc-apply.ts` · `tests/e2e/picker-peer.test.ts` · plan `automated_family_mesh_e2e`
 
 ---
 
