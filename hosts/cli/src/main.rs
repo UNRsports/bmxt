@@ -11,6 +11,7 @@ mod hub_rpc;
 mod system_cmd;
 mod handshake;
 mod handshake_delivery;
+mod hub_label;
 mod mcp;
 mod mesh_plan;
 mod msgs;
@@ -236,7 +237,11 @@ async fn ensure_hub(cfg: &CliConfig, seed: Option<Arc<BusClient>>) -> Result<Hub
         let door_listening = if daemon_owns_door {
             false
         } else if cfg.family_id.is_some() && cfg.seed_b64.is_some() {
-            door::try_spawn_door(cfg.clone(), Arc::clone(&hub)).await
+            door::try_spawn_door(
+                cfg.for_hub_role(hub_label::HubConnectionRole::DirectCli),
+                Arc::clone(&hub),
+            )
+            .await
         } else {
             false
         };
@@ -275,15 +280,18 @@ async fn ensure_hub(cfg: &CliConfig, seed: Option<Arc<BusClient>>) -> Result<Hub
         });
     }
     let (family_id, _) = cfg.require_family()?;
+    // EN: Direct CLI door owner — advertise CLI-terminal@… on the hub.
+    // JA: CLI 直結の door 所有者。ハブ上では CLI-terminal@… を広告する。
+    let hub_cfg = cfg.for_hub_role(hub_label::HubConnectionRole::DirectCli);
     let hub = Arc::new(
         BusClient::create_hub(
-            cfg.device_id.clone(),
-            cfg.display_name.clone(),
+            hub_cfg.device_id.clone(),
+            hub_cfg.display_name.clone(),
             family_id.to_string(),
         )
         .await,
     );
-    let door_listening = door::try_spawn_door(cfg.clone(), Arc::clone(&hub)).await;
+    let door_listening = door::try_spawn_door(hub_cfg, Arc::clone(&hub)).await;
     Ok(HubBoot {
         hub: Some(hub),
         door_listening,
@@ -593,7 +601,12 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
                     // EN: Adapter may still return a fresh hub from older paths — prefer shared.
                     if hub.is_none() && !daemon::is_daemon_process_alive() {
                         let arc = Arc::new(c);
-                        if door::try_spawn_door(cfg.clone(), Arc::clone(&arc)).await {
+                        if door::try_spawn_door(
+                            cfg.for_hub_role(hub_label::HubConnectionRole::DirectCli),
+                            Arc::clone(&arc),
+                        )
+                        .await
+                        {
                             door_listening = true;
                         }
                         hub = Some(arc);

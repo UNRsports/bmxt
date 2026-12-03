@@ -7,13 +7,15 @@ use bmxt_peer_rtc::{PeerSession, PeerSessionEvent};
 use crate::bus::BusClient;
 use crate::config::CliConfig;
 use crate::handshake;
+use crate::hub_label::HubConnectionRole;
 use crate::paste;
 
 pub async fn connect_as_offer(cfg: &mut CliConfig, to: String) -> Result<BusClient> {
     let (family_id, _) = cfg.require_family()?;
+    let hub_cfg = cfg.for_hub_role(HubConnectionRole::DirectCli);
     let hub = BusClient::create_hub(
-        cfg.device_id.clone(),
-        cfg.display_name.clone(),
+        hub_cfg.device_id.clone(),
+        hub_cfg.display_name.clone(),
         family_id.to_string(),
     )
     .await;
@@ -27,14 +29,15 @@ pub async fn connect_as_offer_onto(
     to: String,
 ) -> Result<()> {
     cfg.require_family()?;
+    let hub_cfg = cfg.for_hub_role(HubConnectionRole::DirectCli);
     let (session, mut events) = PeerSession::create(to, None).await?;
-    let (code, _) = handshake::make_offer_code(cfg, &session).await?;
+    let (code, _) = handshake::make_offer_code(&hub_cfg, &session).await?;
     crate::handshake_delivery::deliver_outbound_code(cfg, "offer", &code)?;
     let answer = paste::read_handshake_paste(&crate::msgs::t_cli(
         "cmd.cli.handshake.pasteAnswerPrompt",
         &[],
     ))?;
-    let applied = handshake::apply_answer_code(cfg, &session, &answer).await?;
+    let applied = handshake::apply_answer_code(&hub_cfg, &session, &answer).await?;
     let early = wait_connected_brief(&session, &mut events, 60).await?;
     println!(
         "Connected to {} ({}).",
@@ -53,9 +56,10 @@ pub async fn connect_as_offer_onto(
 
 pub async fn connect_as_answer(cfg: &mut CliConfig, offer_code: &str) -> Result<BusClient> {
     let (family_id, _) = cfg.require_family()?;
+    let hub_cfg = cfg.for_hub_role(HubConnectionRole::DirectCli);
     let hub = BusClient::create_hub(
-        cfg.device_id.clone(),
-        cfg.display_name.clone(),
+        hub_cfg.device_id.clone(),
+        hub_cfg.display_name.clone(),
         family_id.to_string(),
     )
     .await;
@@ -69,8 +73,9 @@ pub async fn connect_as_answer_onto(
     offer_code: &str,
 ) -> Result<()> {
     cfg.require_family()?;
+    let hub_cfg = cfg.for_hub_role(HubConnectionRole::DirectCli);
     let (session, mut events) = PeerSession::create("offer-origin".into(), None).await?;
-    let accepted = handshake::accept_offer_code(cfg, &session, offer_code).await?;
+    let accepted = handshake::accept_offer_code(&hub_cfg, &session, offer_code).await?;
     crate::handshake_delivery::deliver_outbound_code(cfg, "answer", &accepted.answer_code)?;
     let early = wait_connected_brief(&session, &mut events, 60).await?;
     println!(

@@ -240,15 +240,18 @@ async fn run_foreground(cfg: &CliConfig) -> Result<()> {
     }
     let shutdown = door::enable_daemon_shutdown();
     let (family_id, _) = cfg.require_family()?;
+    // EN: Advertise daemon-terminal@… on the hub so extensions can tell door ownership.
+    // JA: 拡張が door 所有者を判別できるよう、ハブ上では daemon-terminal@… を広告する。
+    let hub_cfg = cfg.for_hub_role(crate::hub_label::HubConnectionRole::Daemon);
     let hub = Arc::new(
         BusClient::create_hub(
-            cfg.device_id.clone(),
-            cfg.display_name.clone(),
+            hub_cfg.device_id.clone(),
+            hub_cfg.display_name.clone(),
             family_id.to_string(),
         )
         .await,
     );
-    if !door::try_spawn_door(cfg.clone(), Arc::clone(&hub)).await {
+    if !door::try_spawn_door(hub_cfg, Arc::clone(&hub)).await {
         return Err(anyhow!(t_cli(
             "cmd.cli.daemon.bindFailed",
             &[("port", &DOOR_PORT.to_string())]
