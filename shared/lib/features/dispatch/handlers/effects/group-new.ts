@@ -2,6 +2,7 @@ import {
   callChromeTabGroupsUpdate,
   groupTabsResilient
 } from "../../../tabs/controller/chrome-tab-groups"
+import { chromeTabGroupMessages } from "../../../tabs/controller/chrome-tab-groups-messages"
 import { NEW_GROUP_COLORS } from "../../../tabs/tab-picker-overlay-constants"
 import { getRunLocale } from "../../../setting/i18n/run-locale"
 import type { HostEffect } from "../../effect-types"
@@ -47,7 +48,7 @@ export async function applyGroupNewEffect(
     ]
   }
   const locale = ctx.uiLocale ?? getRunLocale()
-  const groupId = await groupTabsResilient(tabIds, locale)
+  const groupId = await groupTabsResilient(tabIds, chromeTabGroupMessages(locale))
   const update: chrome.tabGroups.UpdateProperties = {}
   if (title.length > 0) {
     update.title = title

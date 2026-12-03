@@ -1,4 +1,5 @@
 import { groupTabsResilient } from "../../tabs/controller/chrome-tab-groups.ts"
+import { chromeTabGroupMessages } from "../../tabs/controller/chrome-tab-groups-messages.ts"
 import type { UiLocale } from "../../setting/locale.ts"
 import { resolveMirrorBrowserWindowId } from "../../tabs/resolve-mirror-browser-window.ts"
 import type { NewGroupPaletteColor } from "../../tabs/tab-picker-overlay-constants.ts"
@@ -81,7 +82,10 @@ export async function applyRemoteOpenTabs(options: {
   const color = sanitizeGroupColor(options.groupColor ?? null)
   if ((title !== null || color !== null) && tabIds.length >= 1) {
     try {
-      const groupId = await groupTabsResilient(tabIds, options.locale)
+      const groupId = await groupTabsResilient(
+        tabIds,
+        chromeTabGroupMessages(options.locale)
+      )
       const update: chrome.tabGroups.UpdateProperties = {}
       if (title !== null) {
         update.title = title

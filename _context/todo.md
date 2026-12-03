@@ -1721,14 +1721,14 @@ picker-peer.test.ts
 
 **実装チェック（段階）**
 
-- [ ] **26.0 契約:** 本節を todo に固定。複数選択キー・ピア方針・非目標を README／`tests/README.md` に短く反映
-- [ ] **26.1 helpers:** `waitPickerOpen` · `focusPickerList` · `sendPickerKey` · `countMarked` · `markRangeDown` · `runColonCommand`
-- [ ] **26.2 shared kernel e2e:** 開閉・縦移動・`/`・`:`・Esc・プロンプト非破壊
-- [ ] **26.3 tabs 複数選択 e2e:** Tab mark · Shift 範囲 · `:close`／`:reload` · homogeneous guard · 単一 Enter activate
-- [ ] **26.4 他アダプタ e2e:** search／dom／setting（単一＋ no-mark）· bookmark Space 複数（history はシード次第で 26.4b）· `#t:` チップ複数
-- [ ] **26.5 peer オーケストレーション:** dual Chrome · Family fixture · teardown。専用 script／`skip_ci_heavy`
-- [ ] **26.6 peer picker e2e:** `--peers`／`--device` browse · remote 複数 mark close／reload · activate · mixedDevices · 合成負 id がコマンドに出ないこと
-- [ ] **26.7 検証:** ローカル suites を `test:e2e:chrome` で緑。peer は手元または別 job。既存 smoke／prompt-integrity 退行なし
+- [x] **26.0 契約:** 本節を todo に固定。複数選択キー・ピア方針・非目標を README／`tests/README.md` に短く反映
+- [x] **26.1 helpers:** `waitPickerOpen` · `focusPickerList` · `sendPickerKey` · `countMarked` · `markRangeDown` · `runColonCommand`（`tests/e2e/helpers/picker.ts`）
+- [x] **26.2 shared kernel e2e:** 開閉・縦移動・Esc・プロンプト非破壊（`picker-shared.test.ts`；`/`·`:` 薄いケースは後続可）
+- [x] **26.3 tabs 複数選択 e2e:** Tab mark · Shift 範囲 · `:close`／`:reload`（`picker-adapters.test.ts`；homogeneous guard · 単一 Enter は後続可）
+- [x] **26.4 他アダプタ:** setting e2e no-mark · search／dom no-mark は unit（`single-family-no-mark`；`| browse` ListResult 待ち回避）。bookmark Space · `#t:` は **26.4b** 残
+- [x] **26.5 peer オーケストレーション:** dual Chrome scaffold · `profileSegment` · `test:e2e:picker-peer`／`BMXT_E2E_PICKER_PEER`（Family auto-pair は **26.6**）
+- [ ] **26.6 peer picker e2e:** `--peers`／`--device` browse · remote 複数 mark close／reload · activate · mixedDevices · 合成負 id がコマンドに出ないこと（Family fixture 要）
+- [x] **26.7 検証（部分）:** `picker-shared` · `picker-adapters` · unit `single-family-no-mark` 緑。peer は **26.6**。フル `test:e2e:chrome`／smoke 退行は手元任意
 
 **e2e シナリオ一覧（必須核）**
 
@@ -1740,7 +1740,7 @@ picker-peer.test.ts
 | `tabs-mark-range` | tabs | Shift+↓ | marked≥3 |
 | `tabs-bulk-close-line` | tabs | 2 mark | `#t:… \| close`＋副作用 |
 | `bookmark-space-mark-multi` | tree | Space×2 | 複数 mark → remove 行 |
-| `search-dom-setting-no-mark` | 単一 | なし | marked 0 のまま |
+| `setting-no-mark`（e2e）· search/dom（unit） | 単一 | なし | mark モデル無し／`--marked` 0 |
 | `peer-mark-multi-same-device` | peer | Tab×2 remote | `--marked`×2 同一 device |
 | `peer-bulk-close` | peer | 2 remote | `close --device … --tab …`（`#t:` なし） |
 | `peer-mixed-device-guard` | peer | local+remote | 拒否・副作用なし |

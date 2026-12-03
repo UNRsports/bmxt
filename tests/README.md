@@ -31,6 +31,7 @@ pnpm test                 # JS/TS unit + property (glob under tests/)
 pnpm run test:e2e:chrome  # WebDriver Chrome headless (requires pnpm run build:chrome)
 pnpm run test:e2e:firefox # WebDriver Firefox headless (requires pnpm run build:firefox)
 pnpm run test:e2e:all     # Chrome then Firefox
+pnpm run test:e2e:picker-peer  # dual-session Family peer picker (opt-in; BMXT_E2E_PICKER_PEER=1)
 cargo test -p bmxt-core   # Rust (crates/bmxt-core — not under tests/)
 pnpm run verify           # full CI gate (includes Chrome + Firefox e2e)
 ```
@@ -50,7 +51,22 @@ pnpm run verify           # full CI gate (includes Chrome + Firefox e2e)
 - Scripts use **`--test-concurrency=1`** so suites do not launch browsers in parallel
 - Each suite keeps **one** browser session (Firefox Marionette is unstable under per-test relaunch)
 - Drivers are fetched by **Selenium Manager** (no separate `test:e2e:install`)
-- Suites: command smoke (`commands-smoke.test.ts` + `command-matrix.ts`), prompt integrity (`prompt-integrity.test.ts`), CJK caret (`prompt-cjk.test.ts`)
+- Suites: command smoke (`commands-smoke.test.ts` + `command-matrix.ts`), prompt integrity (`prompt-integrity.test.ts`), CJK caret (`prompt-cjk.test.ts`), **picker detail** (`picker-shared.test.ts` · `picker-adapters.test.ts` · opt-in `picker-peer.test.ts`) — todo **§26**
+
+### Picker e2e contract (todo §26) / picker e2e 契約
+
+| Topic | Contract |
+|-------|----------|
+| Multi-select (tabs) | **`Tab`** toggles mark; **`Shift+↑/↓`** range — **not** Space |
+| Multi-select (bookmark/history tree) | **`Space`** marks (homogeneous kinds) |
+| search / dom / setting | Highlight only — **no mark model**. E2E representative: **setting**. search/dom no-mark = **unit** (`tests/unit/features/picker/single-family-no-mark.test.ts`) because `\| browse` waits on `ListResult` |
+| Focus | `.bmxt-tab-picker-filter-ime` is `pointer-events: none` — script focus + keydown dispatch (Tab-safe) |
+| Selectors | `--hi` / `--marked` · remote rows via title `[deviceName]` (no `data-remote`) |
+| Close column | Prefer `*-exit -list` (Esc may only move focus) |
+| Peer | Dual Chrome + Family; enable with **`BMXT_E2E_PICKER_PEER=1`** / `pnpm run test:e2e:picker-peer` (not in default verify yet) |
+| Helpers | **`tests/e2e/helpers/picker.ts`** |
+
+Do **not** drive the extension picker via CLI `dom`/`nav` or Playwright.
 
 ## Adding tests / テスト追加
 
@@ -59,6 +75,7 @@ pnpm run verify           # full CI gate (includes Chrome + Firefox e2e)
 - **E2E:** add `tests/e2e/<name>.test.ts` using **`harness.ts`** (runs on both browsers via the scripts above).
 - **E2E command smoke:** add a row to `tests/e2e/command-matrix.ts` (`id`, `line`, `assert`, optional `tags` / `expectContains`). Assertions: `usage` | `log_ok` | `log_or_empty` | `picker` | `cleared` | `help_text`. Prefer locale-stable substrings (`usage:`, `error:`). Tag `needs_https` when content scripts / page tabs are required. Do **not** explode into full flag/compound combinatorics.
 - **E2E prompt integrity:** add cases to `tests/e2e/prompt-integrity.test.ts` for UI breakage classes (wipe, busy, picker, history, focus) — not command matrices. Reuse `tests/e2e/helpers/` and `harness.ts`.
+- **E2E picker detail (§26):** extend `picker-shared.test.ts` / `picker-adapters.test.ts` / `helpers/picker.ts`. Peer cases stay behind `BMXT_E2E_PICKER_PEER` until Family auto-pair is wired.
 - **Rust:** add `#[cfg(test)]` modules under `crates/bmxt-core/src/`, or integration files under `crates/bmxt-core/tests/` — **not** under this directory.
 
 Do **not** put `*.test.ts` next to production files under `lib/`.

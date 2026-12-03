@@ -50,12 +50,28 @@ function requireExtensionBuild(browser: E2eBrowser): string {
   return extensionPath
 }
 
+export type LaunchBmxtSessionOptions = {
+  browser?: E2eBrowser
+  /**
+   * EN: Extra path segment under `.output/e2e-profiles/` for dual-session peer tests.
+   * JA: dual-session peer 用に `.output/e2e-profiles/` 配下の追加セグメント。
+   */
+  profileSegment?: string
+}
+
 /** EN: Launch headless browser with the unpacked host build loaded (via webXdriver). */
 export async function launchBmxtSession(
-  browser: E2eBrowser = resolveE2eBrowser()
+  browserOrOpts: E2eBrowser | LaunchBmxtSessionOptions = resolveE2eBrowser()
 ): Promise<BmxtSession> {
+  const opts: LaunchBmxtSessionOptions =
+    typeof browserOrOpts === "string" ? { browser: browserOrOpts } : browserOrOpts
+  const browser = opts.browser ?? resolveE2eBrowser()
   const extensionPath = requireExtensionBuild(browser)
   const chromeVersion = process.env.BMXT_E2E_CHROME_VERSION?.trim()
+  const profileBase =
+    opts.profileSegment !== undefined && opts.profileSegment.length > 0
+      ? join(root, ".output", "e2e-profiles", opts.profileSegment)
+      : join(root, ".output", "e2e-profiles")
   const options: {
     browser: E2eBrowser
     extensionPath: string
@@ -64,7 +80,7 @@ export async function launchBmxtSession(
   } = {
     browser,
     extensionPath,
-    profileBaseDir: join(root, ".output", "e2e-profiles")
+    profileBaseDir: profileBase
   }
   if (chromeVersion) {
     options.chromeVersion = chromeVersion

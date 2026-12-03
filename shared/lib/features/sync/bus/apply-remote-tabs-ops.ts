@@ -1,6 +1,10 @@
 import type { SyncTabsOp } from "../types.ts"
+import {
+  callChromeTabGroupsUpdate,
+  CHROME_TAB_GROUP_MACHINE_MESSAGES,
+  groupTabsResilient
+} from "../../tabs/controller/chrome-tab-groups.ts"
 import { moveTabsContiguous } from "../../tabs/controller/move-tabs-contiguous.ts"
-import { DEFAULT_UI_LOCALE } from "../../setting/locale.ts"
 import { resolveMirrorBrowserWindowId } from "../../tabs/resolve-mirror-browser-window.ts"
 
 const MAX_IDS = 200
@@ -174,12 +178,9 @@ export async function applyRemoteTabsOps(op: SyncTabsOp): Promise<{ ok: boolean;
       //     "current window" = BMXt popup (Firefox moves tabs there; Chrome errors).
       // JA: tabIds だけの tabs.group は禁止。プロンプト窓では current=BMXt popup になり
       //     Firefox はタブを吸い寄せ、Chrome は grouping not supported になる。
-      // EN: Dynamic import keeps Node unit tests for arg validation free of i18n JSON ESM attrs.
-      // JA: 動的 import で、引数検証 unit が i18n JSON の ESM import attribute に依存しない。
-      const { callChromeTabGroupsUpdate, groupTabsResilient } = await import(
-        "../../tabs/controller/chrome-tab-groups.ts"
-      )
-      const groupId = await groupTabsResilient(tabIds, DEFAULT_UI_LOCALE)
+      // EN: Machine messages only — static import stays free of tabs.json (Node unit-safe).
+      // JA: 機械向けメッセージのみ。静的 import でも tabs.json を引かない（Node unit 安全）。
+      const groupId = await groupTabsResilient(tabIds, CHROME_TAB_GROUP_MACHINE_MESSAGES)
       const update: chrome.tabGroups.UpdateProperties = {}
       const title = typeof op.title === "string" ? op.title.trim() : ""
       const color = typeof op.color === "string" ? op.color.trim() : ""

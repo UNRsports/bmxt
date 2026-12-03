@@ -6,6 +6,7 @@ import {
   groupTabsResilient,
   relocateTabsToGroupableWindow
 } from "./chrome-tab-groups"
+import { chromeTabGroupMessages } from "./chrome-tab-groups-messages"
 
 type NewGroupCreateParams = {
   tabIds: number[]
@@ -79,7 +80,11 @@ async function resolveTabsForGroupCreate(
   const windowType = win?.type ?? null
   let effectiveTabIds = tabIds
   if (windowType !== "normal") {
-    const relocated = await relocateTabsToGroupableWindow(tabIds, locale, sourceWindowId)
+    const relocated = await relocateTabsToGroupableWindow(
+      tabIds,
+      chromeTabGroupMessages(locale),
+      sourceWindowId
+    )
     effectiveTabIds = relocated.tabIds
   }
 
@@ -187,7 +192,7 @@ export async function executeCreateGroupInPlaceAction(
 
     const groupId = await groupTabsResilient(
       resolved.tabIds,
-      locale,
+      chromeTabGroupMessages(locale),
       resolved.sourceWindowId
     )
     await applyGroupMetadata(groupId, trimmedTitle, color)
@@ -226,7 +231,11 @@ export async function executeCreateNewGroupAction(
     const { tabIds, sameWindow, windowType, sourceWindowId } = resolved
     const resolvedTabCount = tabIds.length
 
-    const groupId = await groupTabsResilient(tabIds, locale, sourceWindowId)
+    const groupId = await groupTabsResilient(
+      tabIds,
+      chromeTabGroupMessages(locale),
+      sourceWindowId
+    )
     await applyGroupMetadata(groupId, trimmedTitle, color)
 
     const groupedTabs = await chrome.tabs.query({ groupId })
