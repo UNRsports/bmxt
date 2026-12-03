@@ -201,6 +201,20 @@ export async function openBmxtPage(session: BmxtSession): Promise<void> {
 }
 
 /**
+ * EN: Reload the BMXt shell and wait for the prompt (Family storage inject → door loop).
+ * JA: BMXt シェルを再読込しプロンプト待ち（Family storage 注入 → door ループ）。
+ */
+export async function reloadBmxtPage(session: BmxtSession): Promise<void> {
+  const pageUrl = `${session.extensionOrigin}/bmxt.html`
+  try {
+    await reloadBmxtShell(session, pageUrl)
+  } catch {
+    await navigateToBmxtShell(session, pageUrl)
+  }
+  await clickTutorialSkipIfPresent(session.driver)
+}
+
+/**
  * EN: Close tab/side pickers. Filter IME is `pointer-events: none` (not WebDriver-clickable);
  *     focus via script then Escape, or dispatch window keydown for capture listeners.
  * JA: 列ピッカーを閉じる。filter IME は pointer-events:none のため script で focus→Esc、

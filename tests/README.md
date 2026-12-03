@@ -31,7 +31,7 @@ pnpm test                 # JS/TS unit + property (glob under tests/)
 pnpm run test:e2e:chrome  # WebDriver Chrome headless (requires pnpm run build:chrome)
 pnpm run test:e2e:firefox # WebDriver Firefox headless (requires pnpm run build:firefox)
 pnpm run test:e2e:all     # Chrome then Firefox
-pnpm run test:e2e:picker-peer  # dual-session Family peer picker (opt-in; BMXT_E2E_PICKER_PEER=1)
+pnpm run test:e2e:picker-peer  # Family mesh + peer picker (opt-in; BMXT_E2E_PICKER_PEER=1; needs free :17653 + bmxt)
 cargo test -p bmxt-core   # Rust (crates/bmxt-core — not under tests/)
 pnpm run verify           # full CI gate (includes Chrome + Firefox e2e)
 ```
@@ -51,7 +51,7 @@ pnpm run verify           # full CI gate (includes Chrome + Firefox e2e)
 - Scripts use **`--test-concurrency=1`** so suites do not launch browsers in parallel
 - Each suite keeps **one** browser session (Firefox Marionette is unstable under per-test relaunch)
 - Drivers are fetched by **Selenium Manager** (no separate `test:e2e:install`)
-- Suites: command smoke (`commands-smoke.test.ts` + `command-matrix.ts`), prompt integrity (`prompt-integrity.test.ts`), CJK caret (`prompt-cjk.test.ts`), **picker detail** (`picker-shared.test.ts` · `picker-adapters.test.ts` · opt-in `picker-peer.test.ts`) — todo **§26**
+- Suites: command smoke (`commands-smoke.test.ts` + `command-matrix.ts`), prompt integrity (`prompt-integrity.test.ts`), CJK caret (`prompt-cjk.test.ts`), **picker detail** (`picker-shared.test.ts` · `picker-adapters.test.ts` · opt-in `family-mesh.test.ts` / `picker-peer.test.ts`) — todo **§26–§27**
 
 ### Picker e2e contract (todo §26) / picker e2e 契約
 
@@ -64,7 +64,19 @@ pnpm run verify           # full CI gate (includes Chrome + Firefox e2e)
 | Selectors | `--hi` / `--marked` · remote rows via title `[deviceName]` (no `data-remote`) |
 | Close column | Prefer `*-exit -list` (Esc may only move focus) |
 | Peer | Dual Chrome + Family; enable with **`BMXT_E2E_PICKER_PEER=1`** / `pnpm run test:e2e:picker-peer` (not in default verify yet) |
-| Helpers | **`tests/e2e/helpers/picker.ts`** |
+| Helpers | **`tests/e2e/helpers/picker.ts`** · **`tests/e2e/helpers/family-mesh.ts`** |
+
+### Family mesh e2e contract (todo §27) / Family mesh e2e 契約
+
+| Topic | Contract |
+|-------|----------|
+| Family “create” | **Seed inject** into Chrome `bmxt_sync_family_v1` + CLI `~/.config/bmxt/config.json` under a temporary **`HOME`** — not the UI wizard |
+| Connect path | **localhost door** (`127.0.0.1:17653`) via product `tryLocalhostDoor` — not clipboard SDP; **MCP/LLM not required** |
+| Topology | Isolated-HOME `bmxt daemon` + dual Chrome (A/B), same `familyId`/`seed`, distinct `deviceId` |
+| Asserts | `sync -status` / `sync -ping` · prompt `--device` activate/close · `--peers` picker mark/close |
+| Gate | Opt-in only (`BMXT_E2E_PICKER_PEER=1`); door must be **free**; `BMXT_E2E_BMXT_BIN` optional (PATH `bmxt` preferred over stale `target/release`) |
+| Build | Requires a **current** `pnpm run build:chrome` (commit `60827a6` prompt-window `--device` HostEffect routing) |
+| Crypto fixtures | `scripts/cli-peer/` / `_context/cli-peer/fixtures/` stay **unit/wire** — not live SDP orchestration |
 
 Do **not** drive the extension picker via CLI `dom`/`nav` or Playwright.
 
@@ -75,7 +87,8 @@ Do **not** drive the extension picker via CLI `dom`/`nav` or Playwright.
 - **E2E:** add `tests/e2e/<name>.test.ts` using **`harness.ts`** (runs on both browsers via the scripts above).
 - **E2E command smoke:** add a row to `tests/e2e/command-matrix.ts` (`id`, `line`, `assert`, optional `tags` / `expectContains`). Assertions: `usage` | `log_ok` | `log_or_empty` | `picker` | `cleared` | `help_text`. Prefer locale-stable substrings (`usage:`, `error:`). Tag `needs_https` when content scripts / page tabs are required. Do **not** explode into full flag/compound combinatorics.
 - **E2E prompt integrity:** add cases to `tests/e2e/prompt-integrity.test.ts` for UI breakage classes (wipe, busy, picker, history, focus) — not command matrices. Reuse `tests/e2e/helpers/` and `harness.ts`.
-- **E2E picker detail (§26):** extend `picker-shared.test.ts` / `picker-adapters.test.ts` / `helpers/picker.ts`. Peer cases stay behind `BMXT_E2E_PICKER_PEER` until Family auto-pair is wired.
+- **E2E picker detail (§26):** extend `picker-shared.test.ts` / `picker-adapters.test.ts` / `helpers/picker.ts`.
+- **E2E Family mesh (§27):** extend `helpers/family-mesh.ts`, `family-mesh.test.ts`, `picker-peer.test.ts` behind `BMXT_E2E_PICKER_PEER` (seed inject + door; not MCP).
 - **Rust:** add `#[cfg(test)]` modules under `crates/bmxt-core/src/`, or integration files under `crates/bmxt-core/tests/` — **not** under this directory.
 
 Do **not** put `*.test.ts` next to production files under `lib/`.

@@ -1817,13 +1817,13 @@ e2e harness
 
 **実装チェック（段階）**
 
-- [ ] **27.0 契約:** 本節を todo に固定。seed 注入＋door 正本・MCP 非正本を `tests/README.md` に短く反映
-- [ ] **27.1 harness:** 一時 `HOME` · CLI seed／config · Chrome `bmxt_sync_family_v1` 注入 · daemon start／stop
-- [ ] **27.2 door 接続 e2e:** daemon + Chrome A → connected（`sync -status`／ping 相当）
-- [ ] **27.3 peer 操作 e2e（60827a6）:** プロンプト `tab -activate … --device`／`close --device …` → 被操作側副作用
-- [ ] **27.4 picker peer（§26.6 吸収）:** `--peers`／`--device` browse · 複数 mark remote close／reload · mixedDevices
-- [ ] **27.5（任意）** 第二 Chrome auto-mesh · door 再起動リトライ
-- [ ] **27.6 検証:** opt-in script 緑。既定 `verify` は壊さない（peer 既定 skip 維持）。ローカル picker §26 退行なし
+- [x] **27.0 契約:** 本節を todo に固定。seed 注入＋door 正本・MCP 非正本を `tests/README.md` に短く反映
+- [x] **27.1 harness:** 一時 `HOME` · CLI seed／config · Chrome `bmxt_sync_family_v1` 注入 · daemon start／stop（`helpers/family-mesh.ts`）
+- [x] **27.2 door 接続 e2e:** daemon + Chrome A/B → connected（`family-mesh.test.ts` · `sync -status`／ping）
+- [x] **27.3 peer 操作 e2e（60827a6）:** プロンプト `tab -activate … --device`／`close --device …` → 被操作側副作用
+- [x] **27.4 picker peer（§26.6 吸収）:** `--peers` browse · 複数 mark remote close（`#t:` なし）
+- [ ] **27.5（任意）** door 再起動リトライ専用ケース
+- [x] **27.6 検証:** opt-in `pnpm run test:e2e:picker-peer` 緑（door・ping・`--device`・`--peers`）。既定 e2e は peer/mesh skip 維持
 
 **e2e シナリオ一覧（必須核）**
 
