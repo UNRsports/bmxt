@@ -1373,8 +1373,8 @@ Interactive:
 | CLI close wizard | 行組み立て → `run_line` ✓（§22.5） |
 | CLI URL picker（`bookmark`/`history`/`search \| browse`） | Enter → **`open_tabs_on` 直叩き** ✗ |
 | 拡張 local tab / bookmark / history / search / setting / session | ほぼ `build*CommandLine` → `submitConstructedLine` ✓ |
-| 拡張 remote activate / close | Enter → **`runRemoteTabsOp` 直叩き** ✗（activate handler は `remoteRefused`） |
-| 拡張 remote reload / move | `runRemoteTabsOp` 直叩き ✗（コアに `device_id` 無し） |
+| 拡張 remote activate / close | Enter → typed 行 → HostEffect。**適用はプロンプト窓**（SW に RTCPeerConnection 無し · `prompt-webrtc-effects`）✓ |
+| 拡張 remote reload / move | typed 行 + `device_id` → 同上プロンプト窓適用 ✓ |
 | 拡張 tab bookmark パネル等 | 一部 **`chrome.bookmarks.create` 直** ✗（コマンド行へ寄せる） |
 | remote group / new-window | 製品的 unsupported（本節ではコマンド新設しない） |
 
