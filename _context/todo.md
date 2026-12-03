@@ -1950,6 +1950,61 @@ WebRTC up
 
 **参照:** plan `cli_ext_compat_check` · `_context/cli-peer/CONTRACT.md` · `hosts/cli/src/door.rs` · `door-hello.ts` · `bmxt-sync-wire` · `sync/types.ts` · §10 · §11 · §17
 
+### 30. パッケージ更新／サプライチェーン（Node · pnpm · GitHub ネイティブ）
+
+**背景:** Node 実行環境はすでに **`.nvmrc` = 24**（LTS）・CI も `node-version-file` 参照。製品セキュリティの本命は拡張ランタイム（CSP 等）であり、Node/pnpm は **ビルド・テスト・codegen**。依存の信頼は「スキャナ増設」より **lockfile 規律 + 変更レビュー** で上げる。
+
+**現状（方針どおり）**
+
+| 項目 | 状態 |
+|------|------|
+| `.nvmrc` / CI Node | 24 |
+| `pnpm-lock.yaml` + `--frozen-lockfile` | 正本 |
+| `.npmrc` `save-exact=true` | あり |
+| `packageManager`（Corepack） | ピン済み |
+| CI `pnpm audit --audit-level=critical` | critical のみゲート（README 明記） |
+| WXT/selenium 系 high 残差 | 拡張バンドル非同梱として許容 |
+| `engines.node` | 未宣言 |
+| `@types/node` | **20.11.5**（実行 24 と不一致） |
+| Dependabot / PR dependency-review | なし |
+| 商用 SCA（Snyk / Socket / Mend 等） | なし（**当面入れない**） |
+
+**決定済み方針**
+
+| 項目 | 内容 |
+|------|------|
+| Node | **24 LTS 維持**。25+（非 LTS）へ上げない |
+| audit | **critical ゲート維持**。`high` 化や `audit fix --force` はしない |
+| 外部ツール | **商用 SCA は導入しない**。追加ベンダー自体がサプライチェーン面になる |
+| 更新経路 | **GitHub ネイティブのみ**（Dependabot + PR dependency-review） |
+| 第一党の厚い防御 | lockfile / exact / frozen / Corepack を崩さない |
+
+**やる（小さスコープ）**
+
+- [ ] **30.1 `engines`:** `package.json` に `"engines": { "node": ">=24" }`（`.nvmrc` と契約化）
+- [ ] **30.2 型整合:** `@types/node` を **24 系**へ更新 · `pnpm-lock.yaml` 同コミット
+- [ ] **30.3 Dependabot:** `.github/dependabot.yml` — `npm` + `github-actions`（週次程度）
+- [ ] **30.4 PR review:** `dependency-review-action`（**critical** のみ失敗 · CI audit 方針と揃える）
+- [ ] **30.5 README:** EN/JA の pnpm/Node 節に engines・types・「商用 SCA 当面なし / GitHub ネイティブ優先」を短記
+- [ ] **30.6 検証:** `pnpm audit --audit-level=critical` green · `pnpm run verify`
+
+**後回し（別判断・本節の外）**
+
+- pnpm `minimumReleaseAge`（新規 publish の時間差 · `.npmrc`）
+- 限定 `pnpm.overrides`（既存 `shell-quote` と同型 · 1 パッケージずつ verify）
+- GitHub Actions の commit SHA ピン（Dependabot actions 更新とセット）
+- WXT / selenium ツリーの high ゼロ化
+- 商用 SCA の評価 PoC（第一党制御のあとでも足りない場合のみ）
+
+**スコープ外**
+
+- Node 非 LTS 追従
+- audit high ゼロ / `audit fix --force`
+- `ignore-scripts=true` 全面（`postinstall` → `wxt prepare` を壊す）
+- 拡張 CSP・メッセージ検証の再設計（別レイヤ）
+
+**参照:** plan `node_security_scope` · README「pnpm dependencies and security」· `.nvmrc` · `.npmrc` · `.github/workflows/ci.yml`
+
 ---
 
 ## Archive（ポインタのみ）
