@@ -61,7 +61,7 @@ Same grammar as the extension (`bmxt-core`):
    - `tab -activate <tabId> --device <id> [--focus]` (oneshot; `--focus` brings the peer browser window forward)
    - `history -list --device <id>` (oneshot list) · `history -list --device | browse` (number-pick **source** peer, then URL picker; same for `bookmark` / `tab` / `search -list`)
    - `aboutbmxt` / `aboutbmxt -system` (welcome URL · CLI self-diag + peer `probe_capabilities`)
-   - **CLI-only** (not shared extension grammar): oneshot `dom -list --device <id> --tab <n> […]` (optional `--scroll-scan` / `--scroll-step-vh` / `--scroll-max` / `--scroll-stable` for lazy-load observe) · Interactive `dom -wizard` / `nav -enter` (ratatui peer→tab pickers under `hosts/cli/src/picker/`)
+   - Shared grammar: oneshot `dom -list --device <id> --tab <n> […]` (optional `--scroll-scan` / `--scroll-step-vh` / `--scroll-max` / `--scroll-stable` for lazy-load observe). **CLI-only Interactive:** `dom -wizard` / `nav -enter` (ratatui peer→tab pickers under `hosts/cli/src/picker/`; wizard assembles the typed `dom -list` line)
    - Discrete path ops (shared grammar · NonInteractive / MCP): `nav -click|-move|-type --tab <n> --path <dotted> [--device <id>]` (`-type` needs `--text`)
    - `nav -enter` (Interactive HUD: peer→tab pickers → arrows=24px free-move · Alt+arrows=72px · Enter=`click` · **keeps terminal focus**; avoid Shift+arrows — terminal scrollback) · `nav -exit`
    - After replacing the `bmxt` binary, restart **`bmxt daemon`** (or legacy resident) so door parse picks up new flags
@@ -265,7 +265,7 @@ cargo test -p bmxt-family -p bmxt-sync-wire
    - `tab -activate <tabId> --device <id> [--focus]`（ワンショット。`--focus` で peer ブラウザを前面化）
    - `history -list --device <id>`（ワンショット一覧）· `history -list --device | browse`（番号で**取得元**ピア選択→URL picker。`bookmark` / `tab` / `search -list` も同様）
    - `aboutbmxt` / `aboutbmxt -system`（welcome URL · CLI 自己診断 + peer `probe_capabilities`）
-   - **CLI 専用**（拡張の共有文法には載せない）: ワンショット `dom -list --device <id> --tab <n> …`（任意 `--scroll-scan` / `--scroll-step-vh` / `--scroll-max` / `--scroll-stable` で遅延ロード観察）· Interactive `dom -wizard` / `nav -enter`（ratatui peer→tab picker · `hosts/cli/src/picker/`）
+   - 共有文法: ワンショット `dom -list --device <id> --tab <n> …`（任意 `--scroll-scan` / `--scroll-step-vh` / `--scroll-max` / `--scroll-stable` で遅延ロード観察）。**CLI 専用 Interactive:** `dom -wizard` / `nav -enter`（ratatui peer→tab picker · `hosts/cli/src/picker/`；wizard は型付き `dom -list` 行を組み立てる）
    - 離散 path ops（共有文法 · NonInteractive / MCP）: `nav -click|-move|-type --tab <n> --path <dotted> [--device <id>]`（`-type` は `--text` 必須）
    - `nav -enter`（Interactive HUD: peer→tab picker → 矢印=24px 移動 · Alt+矢印=72px · Enter=`click` · **端末フォーカス維持** · Shift+矢印は端末スクロールのため非使用）· `nav -exit`
    - `bmxt` バイナリ差し替え後は **`bmxt daemon`**（または従来常駐）を再起動し、door parse に新フラグを載せる

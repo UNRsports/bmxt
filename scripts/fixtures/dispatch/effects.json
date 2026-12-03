@@ -317,11 +317,18 @@
     "expect": {
       "effects": [
         {
+          "device_id": "",
           "flavor": "--html",
           "kind": "dom_list",
           "pattern": "",
           "pickerMode": "normal",
-          "showTag": "false"
+          "scope": "document",
+          "scroll_max": 8,
+          "scroll_scan": "false",
+          "scroll_stable": 2,
+          "scroll_step_vh": 100,
+          "showTag": "false",
+          "tab_id": -1
         }
       ],
       "ty": "effects"
@@ -332,11 +339,18 @@
     "expect": {
       "effects": [
         {
+          "device_id": "",
           "flavor": "--react",
           "kind": "dom_list",
           "pattern": "pat",
           "pickerMode": "with",
-          "showTag": "true"
+          "scope": "document",
+          "scroll_max": 8,
+          "scroll_scan": "false",
+          "scroll_stable": 2,
+          "scroll_step_vh": 100,
+          "showTag": "true",
+          "tab_id": -1
         }
       ],
       "ty": "effects"

@@ -123,6 +123,24 @@ export type SyncService = {
     tabId: number,
     op: SyncNavControlOp
   ): Promise<{ ok: boolean; detail: string | null }>
+  /**
+   * EN: Peer DOM inventory (`dom -list --device --tab` [+ `--scroll-scan`]).
+   * JA: peer の DOM 一覧（`dom -list --device --tab`［+ `--scroll-scan`]）。
+   */
+  domList(
+    deviceId: string,
+    req: {
+      tabId: number
+      scope: string
+      flavor: string
+      showTag: boolean
+      pattern: string
+      scrollScan?: boolean
+      scrollStepVh?: number | null
+      scrollMax?: number | null
+      scrollStable?: number | null
+    }
+  ): Promise<{ ok: boolean; detail: string | null; lines: string[] }>
   ping(deviceId: string): Promise<{ ok: boolean; lines: string[] }>
   /**
    * EN: Roster/discovery peers that currently have a DataChannel and answer ping.
@@ -723,6 +741,16 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
         return { ok: false, detail: `not_connected:${state}` }
       }
       return s.commandBus.navControl(deviceId, tabId, op)
+    },
+
+    async domList(deviceId, req) {
+      await ensurePeerDocument()
+      await s.peerHost.ensureReady()
+      const state = await s.commandBus.connect(deviceId)
+      if (state !== "connected") {
+        return { ok: false, detail: `not_connected:${state}`, lines: [] }
+      }
+      return s.commandBus.domList(deviceId, req)
     },
 
     async ping(deviceId: string) {

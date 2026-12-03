@@ -206,13 +206,10 @@ impl<'a> CliHostAdapter<'a> {
         }
         if segments.len() == 1 {
             let line = segments[0].as_str();
-            // EN: `dom -wizard` / peer `dom -list` are CLI-host only (not shared core grammar).
-            // JA: `dom -wizard` / peer `dom -list` は CLI host 専用（共有コア文法ではない）。
+            // EN: `dom -wizard` stays Interactive CLI-only; assembled line re-enters `run_line`.
+            // JA: `dom -wizard` は Interactive の CLI 専用。組み立て行は `run_line` に再入場。
             if dom_nav_host::is_cli_dom_wizard_line(line) {
                 return self.run_cli_dom_wizard().await;
-            }
-            if dom_nav_host::is_cli_dom_list_line(line) {
-                return self.run_cli_dom_list(line).await;
             }
             return self.apply_bundle(run_line(line)).await;
         }
@@ -866,10 +863,62 @@ impl<'a> CliHostAdapter<'a> {
                 }
                 Ok(())
             }
-            HostEffect::DomList { .. } => Err(anyhow!(t_cli(
-                "cmd.cli.dom.needDeviceTabOrWizard",
-                &[]
-            ))),
+            HostEffect::DomList {
+                flavor,
+                pattern,
+                picker_mode: _,
+                show_tag,
+                device_id,
+                tab_id,
+                scope,
+                scroll_scan,
+                scroll_step_vh,
+                scroll_max,
+                scroll_stable,
+            } => {
+                let device_id = device_id.trim();
+                if device_id.is_empty() || tab_id < 0 {
+                    return Err(anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])));
+                }
+                let client = self.require_client()?;
+                let remote = client.resolve_remote_id(device_id).await?;
+                let show_tag_bool = show_tag == "true";
+                let scroll = scroll_scan == "true";
+                let step = if scroll {
+                    Some(u32::try_from(scroll_step_vh).unwrap_or(100))
+                } else {
+                    None
+                };
+                let max_steps = if scroll {
+                    Some(u32::try_from(scroll_max).unwrap_or(8))
+                } else {
+                    None
+                };
+                let stable = if scroll {
+                    Some(u32::try_from(scroll_stable).unwrap_or(2))
+                } else {
+                    None
+                };
+                let lines = client
+                    .dom_list_on(
+                        &self.cfg.device_id,
+                        &remote,
+                        tab_id,
+                        &scope,
+                        &flavor,
+                        show_tag_bool,
+                        &pattern,
+                        scroll,
+                        step,
+                        max_steps,
+                        stable,
+                    )
+                    .await?;
+                for line in lines {
+                    self.out(line);
+                }
+                Ok(())
+            }
             other => Err(anyhow!(
                 "host effect not supported on CLI: {}",
                 effect_kind(&other)
@@ -893,56 +942,10 @@ impl<'a> CliHostAdapter<'a> {
                 ("tabId", &plan.tab_id.to_string()),
             ],
         ));
-        let lines = client
-            .dom_list_on(
-                &self.cfg.device_id,
-                &plan.remote_id,
-                plan.tab_id,
-                &plan.scope,
-                &plan.flavor,
-                plan.show_tag,
-                &plan.pattern,
-                plan.scroll_scan,
-                plan.scroll_step_vh,
-                plan.scroll_max,
-                plan.scroll_stable,
-            )
-            .await?;
-        for line in lines {
-            self.out(line);
-        }
-        Ok(RunOutcome::status(EXIT_SUCCESS))
-    }
-
-    async fn run_cli_dom_list(&mut self, line: &str) -> Result<RunOutcome> {
-        let plan = match dom_nav_host::parse_cli_dom_list_line(line) {
-            Ok(p) => p,
-            Err(err) => {
-                self.err(format!("{err:#}"));
-                return Ok(RunOutcome::status(EXIT_MISUSE));
-            }
-        };
-        let client = self.require_client()?;
-        let remote = client.resolve_remote_id(&plan.remote_id).await?;
-        let lines = client
-            .dom_list_on(
-                &self.cfg.device_id,
-                &remote,
-                plan.tab_id,
-                &plan.scope,
-                &plan.flavor,
-                plan.show_tag,
-                &plan.pattern,
-                plan.scroll_scan,
-                plan.scroll_step_vh,
-                plan.scroll_max,
-                plan.scroll_stable,
-            )
-            .await?;
-        for line in lines {
-            self.out(line);
-        }
-        Ok(RunOutcome::status(EXIT_SUCCESS))
+        let line = dom_nav_host::format_dom_list_command_line(&plan);
+        // EN: Box the recursive async call (wizard → run_line) to keep the future sized.
+        // JA: wizard → run_line の再帰 async は Box で未来サイズを有限にする。
+        Box::pin(self.run_line(&line)).await
     }
 
     async fn apply_ui(&mut self, action: UiAction) -> Result<RunOutcome> {

@@ -1,10 +1,12 @@
-//! EN: CLI-only `dom -list` / `dom -wizard` and `nav -enter` key-forward loop.
-//! JA: CLI 専用の `dom -list` / `dom -wizard` と `nav -enter` キー転送。
+//! EN: CLI Interactive `dom -wizard` and `nav -enter` key-forward loop.
+//! JA: CLI Interactive の `dom -wizard` と `nav -enter` キー転送。
 //!
-//! EN: These entry points stay in the CLI host — they are not shared bmxt-core grammar.
-//! JA: 入口は CLI host に閉じる（共有 bmxt-core 文法には載せない）。
+//! EN: Peer `dom -list --device/--tab/--scroll-scan` is shared bmxt-core grammar.
+//!     Wizard only assembles that line and re-enters `run_line`.
+//! JA: peer の `dom -list --device/--tab/--scroll-scan` は共有 bmxt-core 文法。
+//!     wizard はその行を組み立てて `run_line` に再入場するだけ。
 
-use anyhow::{anyhow, Result};
+use anyhow::Result;
 use bmxt_sync_wire::{SyncNavControlOp, SyncRemoteTabRow};
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
@@ -12,8 +14,6 @@ use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
 use crate::bus::BusClient;
 use crate::msgs::t_cli;
 use crate::picker::{self, PeerTabRow};
-
-const MAX_ID_LEN: usize = 64;
 
 pub struct DomCapturePlan {
     pub remote_id: String,
@@ -41,191 +41,47 @@ pub fn is_cli_dom_wizard_line(line: &str) -> bool {
 }
 
 /**
- * EN: True when the line is CLI-owned `dom -list` (peer capture; not extension picker grammar).
- * JA: CLI 専用 `dom -list`（peer 取得。拡張ピッカー文法ではない）かどうか。
+ * EN: Build shared-grammar `dom -list --device … --tab …` from a wizard plan.
+ * JA: wizard 計画から共有文法の `dom -list --device … --tab …` を組み立てる。
  */
-pub fn is_cli_dom_list_line(line: &str) -> bool {
-    let parts: Vec<&str> = line.split_whitespace().collect();
-    parts.len() >= 2
-        && parts[0].eq_ignore_ascii_case("dom")
-        && parts[1].eq_ignore_ascii_case("-list")
-}
-
-/**
- * EN: Parse CLI `dom -list --device <id> --tab <n> …` (host-local; not bmxt-core).
- * JA: CLI の `dom -list --device <id> --tab <n> …` を解釈（host 局所。bmxt-core ではない）。
- */
-pub fn parse_cli_dom_list_line(line: &str) -> Result<DomCapturePlan> {
-    let parts: Vec<String> = line
-        .split_whitespace()
-        .filter(|p| !p.is_empty())
-        .map(|p| p.to_string())
-        .collect();
-    if parts.len() < 2
-        || !parts[0].eq_ignore_ascii_case("dom")
-        || !parts[1].eq_ignore_ascii_case("-list")
-    {
-        return Err(anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])));
+pub fn format_dom_list_command_line(plan: &DomCapturePlan) -> String {
+    let mut parts = vec![
+        "dom".to_string(),
+        "-list".to_string(),
+        "--device".to_string(),
+        plan.remote_id.clone(),
+        "--tab".to_string(),
+        plan.tab_id.to_string(),
+    ];
+    if plan.scope == "viewport" {
+        parts.push("--viewport".to_string());
     }
-
-    let mut device_id = String::new();
-    let mut tab_id = String::new();
-    let mut scope = "document".to_string();
-    let mut flavor = "--html".to_string();
-    let mut show_tag = false;
-    let mut scroll_scan = false;
-    let mut scroll_step_vh: Option<u32> = None;
-    let mut scroll_max: Option<u32> = None;
-    let mut scroll_stable: Option<u32> = None;
-    let mut pattern_parts: Vec<String> = Vec::new();
-    let mut i = 2usize;
-    while i < parts.len() {
-        let token = parts[i].to_ascii_lowercase();
-        if token == "--device" {
-            let Some(raw) = parts.get(i + 1) else {
-                return Err(anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])));
-            };
-            let id = sanitize_device_id(raw)
-                .ok_or_else(|| anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])))?;
-            device_id = id;
-            i += 2;
-            continue;
-        }
-        if token == "--tab" {
-            let Some(raw) = parts.get(i + 1) else {
-                return Err(anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])));
-            };
-            let id = sanitize_tab_id(raw)
-                .ok_or_else(|| anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])))?;
-            tab_id = id;
-            i += 2;
-            continue;
-        }
-        if token == "--document" {
-            scope = "document".to_string();
-            i += 1;
-            continue;
-        }
-        if token == "--viewport" {
-            scope = "viewport".to_string();
-            i += 1;
-            continue;
-        }
-        if token == "--html" || token == "--react" {
-            flavor = token;
-            i += 1;
-            continue;
-        }
-        if token == "--tag" {
-            show_tag = true;
-            i += 1;
-            continue;
-        }
-        if token == "--normal" || token == "--with" {
-            // EN: Extension picker modes are ignored on CLI oneshot (stdout dump only).
-            i += 1;
-            continue;
-        }
-        if token == "--scroll-scan" {
-            scroll_scan = true;
-            i += 1;
-            continue;
-        }
-        if token == "--scroll-step-vh" {
-            let Some(raw) = parts.get(i + 1) else {
-                return Err(anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])));
-            };
-            let n = parse_u32_arg(raw)
-                .ok_or_else(|| anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])))?;
-            scroll_step_vh = Some(n);
-            i += 2;
-            continue;
-        }
-        if token == "--scroll-max" {
-            let Some(raw) = parts.get(i + 1) else {
-                return Err(anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])));
-            };
-            let n = parse_u32_arg(raw)
-                .ok_or_else(|| anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])))?;
-            scroll_max = Some(n);
-            i += 2;
-            continue;
-        }
-        if token == "--scroll-stable" {
-            let Some(raw) = parts.get(i + 1) else {
-                return Err(anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])));
-            };
-            let n = parse_u32_arg(raw)
-                .ok_or_else(|| anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])))?;
-            scroll_stable = Some(n);
-            i += 2;
-            continue;
-        }
-        if token.starts_with("--") {
-            return Err(anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])));
-        }
-        pattern_parts.push(parts[i].clone());
-        i += 1;
+    parts.push(plan.flavor.clone());
+    if plan.show_tag {
+        // EN: Core keeps `--tag` only with `--with`.
+        // JA: コアは `--with` 付きのときだけ `--tag` を残す。
+        parts.push("--with".to_string());
+        parts.push("--tag".to_string());
     }
-
-    if device_id.is_empty() || tab_id.is_empty() {
-        return Err(anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])));
+    if plan.scroll_scan {
+        parts.push("--scroll-scan".to_string());
+        if let Some(n) = plan.scroll_step_vh {
+            parts.push("--scroll-step-vh".to_string());
+            parts.push(n.to_string());
+        }
+        if let Some(n) = plan.scroll_max {
+            parts.push("--scroll-max".to_string());
+            parts.push(n.to_string());
+        }
+        if let Some(n) = plan.scroll_stable {
+            parts.push("--scroll-stable".to_string());
+            parts.push(n.to_string());
+        }
     }
-    let tab_id_n: i64 = tab_id
-        .parse()
-        .map_err(|_| anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])))?;
-
-    Ok(DomCapturePlan {
-        remote_id: device_id,
-        tab_id: tab_id_n,
-        scope,
-        flavor,
-        show_tag,
-        pattern: pattern_parts.join(" "),
-        scroll_scan,
-        scroll_step_vh,
-        scroll_max,
-        scroll_stable,
-    })
-}
-
-fn parse_u32_arg(raw: &str) -> Option<u32> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > 8 {
-        return None;
+    if !plan.pattern.is_empty() {
+        parts.push(plan.pattern.clone());
     }
-    let Ok(n) = trimmed.parse::<u32>() else {
-        return None;
-    };
-    Some(n)
-}
-
-fn sanitize_device_id(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_ID_LEN {
-        return None;
-    }
-    if !trimmed
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-    {
-        return None;
-    }
-    Some(trimmed.to_string())
-}
-
-fn sanitize_tab_id(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    let Ok(n) = trimmed.parse::<i64>() else {
-        return None;
-    };
-    if n < 0 {
-        return None;
-    }
-    Some(n.to_string())
+    parts.join(" ")
 }
 
 fn peer_tab_rows_for(
@@ -413,22 +269,49 @@ fn key_to_nav_op(code: &KeyCode, modifiers: KeyModifiers) -> Option<SyncNavContr
     })
 }
 
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn parse_scroll_scan_flags() {
-        let plan = parse_cli_dom_list_line(
-            "dom -list --device abc123 --tab 9 --html --scroll-scan --scroll-max 4 --scroll-step-vh 80 --scroll-stable 2",
-        )
-        .expect("parse");
-        assert!(plan.scroll_scan);
-        assert_eq!(plan.scroll_max, Some(4));
-        assert_eq!(plan.scroll_step_vh, Some(80));
-        assert_eq!(plan.scroll_stable, Some(2));
-        assert_eq!(plan.flavor, "--html");
-        assert_eq!(plan.tab_id, 9);
+    fn format_scroll_scan_line() {
+        let plan = DomCapturePlan {
+            remote_id: "abc123".into(),
+            tab_id: 9,
+            scope: "document".into(),
+            flavor: "--html".into(),
+            show_tag: false,
+            pattern: String::new(),
+            scroll_scan: true,
+            scroll_step_vh: Some(80),
+            scroll_max: Some(4),
+            scroll_stable: Some(2),
+        };
+        assert_eq!(
+            format_dom_list_command_line(&plan),
+            "dom -list --device abc123 --tab 9 --html --scroll-scan --scroll-step-vh 80 --scroll-max 4 --scroll-stable 2"
+        );
+    }
+
+    #[test]
+    fn format_viewport_flavor() {
+        let plan = DomCapturePlan {
+            remote_id: "peer1".into(),
+            tab_id: 3,
+            scope: "viewport".into(),
+            flavor: "--react".into(),
+            show_tag: false,
+            pattern: String::new(),
+            scroll_scan: false,
+            scroll_step_vh: None,
+            scroll_max: None,
+            scroll_stable: None,
+        };
+        assert_eq!(
+            format_dom_list_command_line(&plan),
+            "dom -list --device peer1 --tab 3 --viewport --react"
+        );
     }
 
     #[test]

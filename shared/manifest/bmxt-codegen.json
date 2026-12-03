@@ -30,16 +30,24 @@
       "module": "dom",
       "canonicalName": "dom",
       "aliases": [],
-      "usagePrimary": "dom -list [--normal|--with] [--html|--react] [--tag] [<pattern>] | dom -exit -list | dom -setting -page-active | dom help",
+      "usagePrimary": "dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>] | dom -exit -list | dom -setting -page-active | dom help",
       "subcommands": [
         {
           "head": "-list",
           "trailingTokens": [
             "--normal",
             "--with",
+            "--document",
+            "--viewport",
             "--html",
             "--react",
-            "--tag"
+            "--tag",
+            "--device",
+            "--tab",
+            "--scroll-scan",
+            "--scroll-step-vh",
+            "--scroll-max",
+            "--scroll-stable"
           ],
           "tail": "rest"
         },
@@ -688,7 +696,14 @@
         "flavor": "string",
         "pattern": "string",
         "pickerMode": "string",
-        "showTag": "string"
+        "showTag": "string",
+        "device_id": "string",
+        "tab_id": "i32",
+        "scope": "string",
+        "scroll_scan": "string",
+        "scroll_step_vh": "i32",
+        "scroll_max": "i32",
+        "scroll_stable": "i32"
       },
       "tsHandlerFile": "dom-list",
       "tsHandlerExport": "applyDomListEffect"

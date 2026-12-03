@@ -9,6 +9,7 @@ export type HostEffect =
   | { device_id: string; device_scope: string; dispatch_line: string; kind: "search_list"; peer_dispatch_line: string }
   | { device_id: string; device_scope: string; folder_id: string; kind: "bookmark_list" }
   | { device_id: string; device_scope: string; kind: "tabs_list"; show_url: string }
+  | { device_id: string; flavor: string; kind: "dom_list"; pattern: string; pickerMode: string; scope: string; scroll_max: number; scroll_scan: string; scroll_stable: number; scroll_step_vh: number; showTag: string; tab_id: number }
   | { device_id: string; focus: string; kind: "tabs_activate"; tab_id: number }
   | { device_id: string; focus: string; kind: "tabs_new_blank"; window_id: number }
   | { device_id: string; group_id: number; kind: "close_group" }
@@ -24,7 +25,6 @@ export type HostEffect =
   | { dup_mode: string; entries: string; folder_parent_id: string; folder_title: string; kind: "bookmark_folder_add" }
   | { dup_mode: string; kind: "bookmark_create"; parent_id: string; title: string; url: string }
   | { end_ms: string; kind: "history_delete_range"; start_ms: string }
-  | { flavor: string; kind: "dom_list"; pattern: string; pickerMode: string; showTag: string }
   | { group_id: number; kind: "group_rename"; title: string }
   | { group_id: number; kind: "group_ungroup" }
   | { group_id: number; kind: "open_url_into_group"; url: string; window_id: number }

@@ -262,7 +262,7 @@ impl BmxtMcpServer {
 
     #[tool(
         name = "dom_list",
-        description = "Read-only CLI-host: `dom -list --device <id> --tab <n>` with optional --viewport / --html / --react / --scroll-scan (lazy-load observe). Requires connected peer."
+        description = "Read-only shared grammar: `dom -list --device <id> --tab <n>` with optional --viewport / --html / --react / --scroll-scan (lazy-load observe). Requires connected peer."
     )]
     async fn dom_list(
         &self,

@@ -104,7 +104,7 @@
     "en": "Alt+↑↓ to preview page element · Enter to jump · dom -setting -page-active to switch"
   },
   "dom.usage": {
-    "ja": "usage: dom -list [--normal|--with] [--html|--react] [<pattern>] | CLI: --device --tab [--scroll-scan …] | dom -exit -list | dom -setting -page-active --auto | --manual",
-    "en": "usage: dom -list [--normal|--with] [--html|--react] [<pattern>] | CLI: --device --tab [--scroll-scan …] | dom -exit -list | dom -setting -page-active --auto | --manual"
+    "ja": "usage: dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>] | dom -exit -list | dom -setting -page-active --auto | --manual",
+    "en": "usage: dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>] | dom -exit -list | dom -setting -page-active --auto | --manual"
   }
 }

@@ -33,7 +33,7 @@ pub const COMMANDS: &[CmdMeta] = &[
     CmdMeta {
         name: "dom",
         aliases: &[],
-        usage_primary: "dom -list [--normal|--with] [--html|--react] [--tag] [<pattern>] | dom -exit -list | dom -setting -page-active | dom help",
+        usage_primary: "dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>] | dom -exit -list | dom -setting -page-active | dom help",
     },
     CmdMeta {
         name: "exit",
@@ -155,7 +155,7 @@ pub const COMMANDS: &[CmdMeta] = &[
 static BRANCHES_DOM: &[SubcommandBranch] = &[
     SubcommandBranch {
         head: "-list",
-        trailing_tokens: &["--normal", "--with", "--html", "--react", "--tag"],
+        trailing_tokens: &["--normal", "--with", "--document", "--viewport", "--html", "--react", "--tag", "--device", "--tab", "--scroll-scan", "--scroll-step-vh", "--scroll-max", "--scroll-stable"],
     },
     SubcommandBranch {
         head: "-exit",

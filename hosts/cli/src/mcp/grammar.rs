@@ -115,7 +115,7 @@ pub fn line_search_list(
 }
 
 /**
- * EN: CLI-host `dom -list --device <id> --tab <n>` plus optional flavor / viewport / scroll-scan.
+ * EN: Shared-grammar `dom -list --device <id> --tab <n>` plus optional flavor / viewport / scroll-scan.
  */
 pub fn line_dom_list(
     device: &str,

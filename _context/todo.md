@@ -1847,6 +1847,31 @@ e2e harness
 
 ---
 
+### 28. `dom -list` peer flags → bmxt-core（CLI 横取り撤廃）
+
+**前提:** §17（CLI peer `dom_list` RPC · scroll-scan）· §25（離散 nav）· MCP 経由での CLI 動作調整。
+
+**目標:** `dom -list --device/--tab/--document|--viewport/--scroll-scan…` を **共有 bmxt-core 文法**にし、CLI host の行横取りを撤廃。拡張プロンプトからも同じ型付き行で peer inventory / local scroll-scan できる。
+
+| 項目 | 内容 |
+|------|------|
+| IR | `HostEffect::DomList` に `device_id` · `tab_id` · `scope` · `scroll_scan` · step/max/stable |
+| CLI | `is_cli_dom_list_line` 削除 · effect → `dom_list_on`。`dom -wizard` は行組み立て → `run_line` のみ |
+| 拡張 | `applyDomListEffect`: 空 device = local（±scroll-scan）· 非空 = peer `domList`（prompt WebRTC） |
+| 非目標 | 候補メニュー自動オープンの拡張移植（CLI 独自のまま） |
+
+**実装チェック**
+
+- [x] **28.1** manifest / `cmd/dom.rs` / codegen / fixtures
+- [x] **28.2** 拡張 apply + `SyncService.domList` + i18n
+- [x] **28.3** CLI intercept 撤廃 · wizard → `run_line`
+- [x] **28.4** CONTRACT / README / 本節
+- [x] **28.5** `build:wasm` · `check:generated` · `check:cli-command-io` · cargo/unit（MCP 手元は任意残）
+
+**参照:** plan `dom_core_parity` · `_context/cli-peer/CONTRACT.md` · `hosts/cli/src/adapter.rs` · `shared/crates/bmxt-core/src/cmd/dom.rs`
+
+---
+
 ## Archive（ポインタのみ）
 
 | 旧節 | 要約 |

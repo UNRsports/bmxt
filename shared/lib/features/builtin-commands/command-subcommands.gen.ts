@@ -19,7 +19,7 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
   "back": [] as const,
   "close": [] as const,
   "dom": [
-    { head: "-list", trailingTokens: ["--normal","--with","--html","--react","--tag"] as const, tail: "rest" },
+    { head: "-list", trailingTokens: ["--normal","--with","--document","--viewport","--html","--react","--tag","--device","--tab","--scroll-scan","--scroll-step-vh","--scroll-max","--scroll-stable"] as const, tail: "rest" },
     { head: "-exit", trailingTokens: ["-list"] as const, tail: "none" },
     { head: "-setting", trailingTokens: ["-page-active"] as const, tail: "none" },
     { head: "help", trailingTokens: [] as const, tail: "none" }

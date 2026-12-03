@@ -599,6 +599,22 @@
     "ja": "error: 遠隔クリック失敗（peer={device}）: {reason}",
     "en": "error: remote click failed (peer={device}): {reason}"
   },
+  "effect.domList.needTab": {
+    "ja": "error: peer DOM 一覧には `--tab <n>` が必要です（peer={device}）",
+    "en": "error: peer DOM list requires `--tab <n>` (peer={device})"
+  },
+  "effect.domList.remoteFailed": {
+    "ja": "error: 遠隔 DOM 一覧に失敗（peer={device} tab={tabId}）: {reason}",
+    "en": "error: remote DOM list failed (peer={device} tab={tabId}): {reason}"
+  },
+  "effect.domList.noLocalTab": {
+    "ja": "error: DOM 一覧の対象タブがありません",
+    "en": "error: no target tab for DOM list"
+  },
+  "effect.domList.localFailed": {
+    "ja": "error: DOM 一覧に失敗（tab={tabId}）: {reason}",
+    "en": "error: DOM list failed (tab={tabId}): {reason}"
+  },
   "effect.navMove.done": {
     "ja": "要素へ移動しました（tab={tabId} path={path}）",
     "en": "moved to element (tab={tabId} path={path})"

@@ -24,7 +24,7 @@ export const COMMANDS: readonly CmdMeta[] = [
   {
     name: "dom",
     aliases: [] as const,
-    usagePrimary: "dom -list [--normal|--with] [--html|--react] [--tag] [<pattern>] | dom -exit -list | dom -setting -page-active | dom help"
+    usagePrimary: "dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>] | dom -exit -list | dom -setting -page-active | dom help"
   },
   {
     name: "exit",

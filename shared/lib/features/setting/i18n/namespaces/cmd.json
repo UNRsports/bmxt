@@ -40,8 +40,8 @@
     "en": "error: unknown dom option (internal): {option}"
   },
   "cmd.dom.error.listUsage": {
-    "ja": "error: usage: dom -list [--normal|--with] [--html|--react] [--tag] [<pattern>]",
-    "en": "error: usage: dom -list [--normal|--with] [--html|--react] [--tag] [<pattern>]"
+    "ja": "error: usage: dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>]",
+    "en": "error: usage: dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>]"
   },
   "cmd.dom.error.unknownOption": {
     "ja": "error: 不明な dom オプション: {option}",
@@ -84,8 +84,8 @@
     "en": "       dom -setting -page-active --auto | --manual — page jump preview on highlight"
   },
   "cmd.dom.usage.listDetail": {
-    "ja": "-list はプレーン出力。列 UI は `dom -list … | browse`。`--normal`（ツリー全体）| `--with`（ビューポート連動・既定は表示テキスト、`--tag` でタグ/HTML）。flavor: --html (default) | --react。CLI peer: `--device` `--tab` と任意 `--scroll-scan`（遅延ロード観測）。",
-    "en": "-list prints plain output. Open the column with `dom -list … | browse`. `--normal` (full tree) | `--with` (viewport-sync; visible text by default, `--tag` for tag/HTML). flavor: --html (default) | --react. CLI peer: `--device` `--tab` plus optional `--scroll-scan` (lazy-load observe)."
+    "ja": "-list はプレーン出力。列 UI は `dom -list … | browse`。`--normal`（ツリー全体）| `--with`（ビューポート連動・既定は表示テキスト、`--tag` でタグ/HTML）。`--document`/`--viewport` は取得範囲。flavor: --html (default) | --react。peer: `--device` `--tab`。任意 `--scroll-scan`（遅延ロード観測）。",
+    "en": "-list prints plain output. Open the column with `dom -list … | browse`. `--normal` (full tree) | `--with` (viewport-sync; visible text by default, `--tag` for tag/HTML). `--document`/`--viewport` set capture scope. flavor: --html (default) | --react. Peer: `--device` `--tab`. Optional `--scroll-scan` (lazy-load observe)."
   },
   "cmd.dom.usage.patternDetail": {
     "ja": "<pattern> は出力行に対する大文字小文字無視の部分一致フィルタ（正規表現なし）。",

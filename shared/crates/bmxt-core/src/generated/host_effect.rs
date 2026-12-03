@@ -64,14 +64,21 @@ pub enum HostEffect {
     },
     #[serde(rename = "dom_list")]
     DomList {
+    device_id: String,
     flavor: String,
     pattern: String,
 
     #[serde(rename = "pickerMode")]
     picker_mode: String,
+    scope: String,
+    scroll_max: i64,
+    scroll_scan: String,
+    scroll_stable: i64,
+    scroll_step_vh: i64,
 
     #[serde(rename = "showTag")]
     show_tag: String,
+    tab_id: i64,
     },
     #[serde(rename = "exit_pane")]
     ExitPane,
