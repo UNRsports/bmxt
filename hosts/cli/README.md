@@ -176,6 +176,8 @@ bmxt mcp
 
 **`dom` vs `nav` for agents:** inventory with **`dom_list`** (optionally **`scroll_scan: true`**), then operate with **`bmxt_run`** `nav -click|-move|-type --tab … --path …`. Do **not** expect MCP to drive Interactive **`nav -enter`** HUD. After upgrading `bmxt`, restart the **daemon** and toggle MCP off/on so door parse and tool schemas refresh.
 
+**Google Search (soft):** do **not** open SERP URLs (`google.*/search?q=…`) via `open_url` / `tab_send` / `bmxt_run`. Reuse or open only the homepage, then **`dom_list` → `nav -type` → `nav -click`**.
+
 Do **not** start a second `bmxt` / `bmxt repl` from the agent. `bmxt mcp` does **not** bind `:17653`.
 
 Example MCP config:
@@ -373,6 +375,8 @@ bmxt mcp
 | `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | 変更（peer 操作） |
 
 **エージェント向け `dom` と `nav`:** **`dom_list`**（任意で **`scroll_scan: true`**）で path をインベントリし、**`bmxt_run`** の `nav -click|-move|-type --tab … --path …` で操作する。MCP から Interactive の **`nav -enter`** HUD は駆動しない。`bmxt` 更新後は **daemon** 再起動と MCP オフ→オンで door parse とツールスキーマを両方更新する。
+
+**Google 検索（ソフト）:** SERP URL（`google.*/search?q=…`）を `open_url` / `tab_send` / `bmxt_run` で直開きしない。ホームページ再利用／オープン後に **`dom_list` → `nav -type` → `nav -click`**。
 
 エージェントから **2 本目**の `bmxt` / `bmxt repl` を起動しないこと。`bmxt mcp` は `:17653` を bind **しない**。
 

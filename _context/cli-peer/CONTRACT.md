@@ -154,6 +154,7 @@ Facade over the same `/v1/exec` IPC. Does **not** add a second command registry;
 | Tool errors | Door unreachable → MCP tool `isError` + resident-missing text. Grammar `exitStatus ≠ 0` → MCP tool `isError` with `exitStatus` / stdout / stderr in the text body |
 | Escape hatch | `bmxt_run` `{ "line": "<grammar>" }` — pipes, compounds, whitespace-heavy args |
 | Typed tools | Assemble closed grammar only (e.g. `tab_list`, `sync_status`, `tab_send`, `open_url`, …). Tokens with whitespace/`\|` are rejected; use `bmxt_run` |
+| Soft agent guidance | Server `instructions` + tool descriptions: do **not** open Google SERP URLs via `open_url` / `tab_send` / bare `bmxt_run`; use homepage (if needed) → `dom_list` → `nav -type` → `nav -click` (guidance only; not server-enforced) |
 | Out of scope | Streamable HTTP MCP on the door (optional later); Interactive UI; embedding MCP inside the extension; second resident / dual door bind |
 
 Cursor / Claude Desktop style config:
