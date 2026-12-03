@@ -1649,6 +1649,115 @@ picker（nav アダプタ・厚い）
 
 ---
 
+### 26. 拡張 picker 詳細動作 e2e（共有シェル · アダプタ · 複数選択 · Family peer）
+
+**前提:** §5（webXdriver ハーネス）· §7（picker = コマンド構築 UI）· §23–25（確定副作用は行組み立て／submit のみ）。plan `cli_dom_nav_ui_test`（picker e2e 方針）。
+
+**依頼範囲（決定済み）:** 既存 **webxdriver + Selenium** e2e で拡張機能 picker の詳細動作を機械検証する。CLI `dom`/`nav` や Playwright 再導入は使わない。複数選択の退行を各アダプタ／ピア経路で固定する。
+
+**目標（不変条件）**
+
+1. **手段は既存 e2e のみ**（`tests/e2e/` · `harness.ts` · `--test-concurrency=1`）。Playwright 禁止
+2. **複数選択の正本キー:** tabs = **`Tab` トグル** / **`Shift+↑↓` 範囲**（Space ではない）。bookmark／history tree = **`Space` マーク**。search／dom／setting は単一ハイライトのみ（mark が増えないことを明示ケースで固定）
+3. **確定副作用は組み立て行のみ**（`#t:… | close` · `close --device … --tab …` 等）。picker から `chrome.*` 直呼び退行を検出できるアサート
+4. **ピア:** dual browser（操作側 A + 被操作 B）の Family mesh。初期は `skip_ci_heavy`／専用 script。安定後に verify 昇格を検討
+5. filter IME は `pointer-events: none` — **キー／script focus** のみ（既存 `dismissOpenPickers` 流儀）
+
+**現状ギャップ（§25 直後）**
+
+| 面 | 状態 | 本節での扱い |
+|----|------|----------------|
+| `tab -list \| browse` smoke | 列 open のみ（`command-matrix` `picker` assert） | **維持**。詳細は本節へ |
+| subcmd picker | Tab／↓／Esc（`prompt-integrity`） | **維持**。side picker 本体は別 |
+| tabs mark／`:close`／range | e2e なし | **本節必須**（複数選択） |
+| search／dom／setting browse | e2e なし（または行テキストのみ） | 単一＋「mark 増えない」 |
+| bookmark／history Space mark | e2e なし | Space 複数 → bulk 行 |
+| `--peers`／`--device` picker | e2e なし | dual-session + 複数 mark remote |
+
+**製品／テスト方針（決定済み）**
+
+| 項目 | 内容 |
+|------|------|
+| 共有シェル | `PickerListShell` 開閉・縦移動・`/`・`:`・Esc（入口 `tab -list \| browse`） |
+| tabs 複数選択 | Tab×N · Shift+↓ 範囲 · `:close`／`:reload` → `#t:A #t:B \| …` · 異 kind 混在ガード |
+| tree 複数選択 | Space×N → `bookmark -remove`／`history -delete` 複数 id／url |
+| 単一のみ family | search／dom／setting — Enter 1 件；Space/Tab で `--marked` が増えない |
+| プロンプト隣接 | `#t:` チップ複数 → `\| reload`（`.bmxt-prompt-chip`） |
+| Family peer | A: `tab -list --peers\|--device \| browse` · remote 複数 mark → `close --device … --tab id…`（`#t:` 禁止）· mixed local/remote 拒否 |
+| セレクタ | `.bmxt-tab-picker-row--hi`／`--marked` · remote はタイトル `[deviceName]`（専用 `data-remote` 無し） |
+| ゲート | ローカル picker e2e は `test:e2e:chrome` へ段階投入。peer は `test:e2e:picker-peer`（仮）＋ `skip_ci_heavy` から |
+
+**アーキテクチャ（要約）**
+
+```
+tests/e2e/helpers/picker.ts
+  → focus hidden IME · wait --hi/--marked · Tab/Shift mark · :command
+
+picker-shared.test.ts
+  → 共有シェル（open/nav/search/colon/Esc）
+
+picker-adapters.test.ts（分割可）
+  → tabs 複数選択 + bulk
+  → bookmark/history Space 複数
+  → search/dom/setting 単一 + no-mark
+  → prompt #t: 複数チップ
+
+picker-peer.test.ts
+  → launchBmxtSession ×2（別 profileBaseDir）
+  → Family fixture pair
+  → --peers browse · multi-mark remote close/reload/activate
+  → mixedDevices guard
+```
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `tests/e2e/helpers/picker.ts` | 共有操作ヘルパー |
+| `tests/e2e/picker-shared.test.ts` | 共有シェル |
+| `tests/e2e/picker-adapters.test.ts`（または tabs/tree 分割） | アダプタ＋複数選択 |
+| `tests/e2e/picker-peer.test.ts` | Family dual-session |
+| `tests/e2e/harness.ts` · `webxdriver` | セッション／プロファイル |
+| `tests/README.md` · `package.json` | キー契約・`test:e2e:picker-peer` |
+| `shared/lib/features/side-picker/` · `picker/build-picker-command-line.ts` | 実装正本（テストは黒箱＋CSS／ログ） |
+
+**実装チェック（段階）**
+
+- [ ] **26.0 契約:** 本節を todo に固定。複数選択キー・ピア方針・非目標を README／`tests/README.md` に短く反映
+- [ ] **26.1 helpers:** `waitPickerOpen` · `focusPickerList` · `sendPickerKey` · `countMarked` · `markRangeDown` · `runColonCommand`
+- [ ] **26.2 shared kernel e2e:** 開閉・縦移動・`/`・`:`・Esc・プロンプト非破壊
+- [ ] **26.3 tabs 複数選択 e2e:** Tab mark · Shift 範囲 · `:close`／`:reload` · homogeneous guard · 単一 Enter activate
+- [ ] **26.4 他アダプタ e2e:** search／dom／setting（単一＋ no-mark）· bookmark Space 複数（history はシード次第で 26.4b）· `#t:` チップ複数
+- [ ] **26.5 peer オーケストレーション:** dual Chrome · Family fixture · teardown。専用 script／`skip_ci_heavy`
+- [ ] **26.6 peer picker e2e:** `--peers`／`--device` browse · remote 複数 mark close／reload · activate · mixedDevices · 合成負 id がコマンドに出ないこと
+- [ ] **26.7 検証:** ローカル suites を `test:e2e:chrome` で緑。peer は手元または別 job。既存 smoke／prompt-integrity 退行なし
+
+**e2e シナリオ一覧（必須核）**
+
+| ID | 層 | 複数選択 | 期待の核 |
+|----|----|----------|----------|
+| `shared-open-close` | 共有 | — | `.bmxt-tab-picker` open／close |
+| `shared-vertical-nav` | 共有 | — | `--hi` 移動 |
+| `tabs-mark-toggle` | tabs | Tab×2 | `--marked`×2 |
+| `tabs-mark-range` | tabs | Shift+↓ | marked≥3 |
+| `tabs-bulk-close-line` | tabs | 2 mark | `#t:… \| close`＋副作用 |
+| `bookmark-space-mark-multi` | tree | Space×2 | 複数 mark → remove 行 |
+| `search-dom-setting-no-mark` | 単一 | なし | marked 0 のまま |
+| `peer-mark-multi-same-device` | peer | Tab×2 remote | `--marked`×2 同一 device |
+| `peer-bulk-close` | peer | 2 remote | `close --device … --tab …`（`#t:` なし） |
+| `peer-mixed-device-guard` | peer | local+remote | 拒否・副作用なし |
+
+**スコープ外（本節）**
+
+- Playwright／CLI `dom`/`nav` による拡張 picker 操作
+- setting FSA・実ファイル chooser
+- Alt preview の完全網羅（任意の薄いケースは可）
+- peer シナリオの **初回からの** `pnpm run verify` 必須化（安定後に別判断）
+- picker 見た目・レイアウト再設計
+- CLI ratatui picker の e2e（§18・別ホスト）
+
+**参照:** §5 · §7 · §23–25 · `tests/e2e/harness.ts` · `tests/e2e/command-matrix.ts` · `shared/lib/features/side-picker/` · `shared/lib/features/picker/build-picker-command-line.ts` · `tabs_picker/reducer.rs` · `scripts/cli-peer/` · plan `cli_dom_nav_ui_test`
+
+---
+
 ## Archive（ポインタのみ）
 
 | 旧節 | 要約 |
