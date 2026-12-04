@@ -34,9 +34,10 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+    # EN: github-actions supports cooldown default-days only (not semver-*-days).
+    # JA: github-actions の cooldown は default-days のみ（semver-*-days は非対応）。
     cooldown:
       default-days: 3
-      semver-major-days: 14
     groups:
       # EN: All Actions bumps in one PR (CI / release workflows).
       # JA: Actions の版上げを 1 PR にまとめる（CI / release）。
