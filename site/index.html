@@ -275,7 +275,9 @@
             (<code>auto</code> / <code>desktop</code> / <code>mobile</code>; Android defaults to mobile layout),
             terminal and picker appearance (colors, fonts,
             sizes), optional <strong>prompt-fire</strong> typing/delete FX preference
-            (<code>on</code> / <code>off</code>), and optional background images you import
+            (<code>on</code> / <code>off</code>), optional <strong>sync-enabled</strong> preference for Family
+            local sync (<code>on</code> / <code>off</code>; changes apply immediately without restart), and
+            optional background images you import
             (<code>bmxt_ui_settings_v1</code>). Imported
             images are stored on your device as data URLs in this storage. Storage mode preference (internal
             extension storage vs. an external folder you pick where the browser provides the File System Access
@@ -490,7 +492,9 @@
             Optionally contact a <strong>localhost HTTP listener</strong> served by a BMXt CLI process on the
             <strong>same PC</strong> (<code>http://127.0.0.1:17653</code> / <code>http://localhost:17653</code>;
             loopback bind only) to complete a Family-authenticated hello and offer/answer exchange when you
-            open the BMXt prompt. That path uses the fixed loopback <strong>host_permissions</strong> and CSP
+            open the BMXt prompt, and may <strong>automatically reconnect</strong> to that local hub when the
+            listener is available again (subject to <strong>sync-enabled</strong>). That path uses the fixed
+            loopback <strong>host_permissions</strong> and CSP
             <code>connect-src</code> entries above; <code>fetch()</code> is limited to those origins and is
             not a general internet or general <code>http://</code> page grant. Responses that fail Family
             membership verification are ignored (unrelated localhost services are not accepted). Command
@@ -505,10 +509,13 @@
           </li>
           <li>
             Exchange <strong>command-bus payloads you initiate</strong> over that channel—for example ping,
-            remote tab/search/bookmark/history list results, tab open/send, bookmark send
+            remote tab/search/bookmark/history/dom list results, discrete remote <code>nav</code> /
+            <code>dom</code> control, tab open/send, bookmark send
             (<code>bookmark -send</code> with <code>--open</code> / <code>--save</code> /
             <code>--both</code>, which may open tabs and/or run <code>bookmarks_import</code> on the peer),
-            and picker ops on remote rows. Those payloads may include tab or bookmark titles, URLs, optional
+            picker ops on remote rows, and lightweight <strong>version / capability compatibility</strong>
+            adverts between peers (product version and wire-protocol features used only to warn about
+            mismatches; connection may continue). Those payloads may include tab or bookmark titles, URLs, optional
             portable favicon URLs, and related metadata already available to each peer’s extension instance.
             Traffic is peer-to-peer between the profiles you connect; BMXt does not operate a UNRsports sync
             relay for this feature.
@@ -790,7 +797,8 @@
             <strong>UI 設定</strong> — 表示言語、<strong>host-ui</strong>（PC／スマホ表示:
             <code>auto</code> / <code>desktop</code> / <code>mobile</code>。Android では mobile が既定）、
             ターミナル／ピッカー外観（色・フォント・サイズ）、任意の <strong>prompt-fire</strong>
-            （入力／削除エフェクトの <code>on</code> / <code>off</code>）、ユーザーが import
+            （入力／削除エフェクトの <code>on</code> / <code>off</code>）、任意の <strong>sync-enabled</strong>
+            （Family ローカル同期の <code>on</code> / <code>off</code>。再起動なしで即時反映）、ユーザーが import
             した背景画像（<code>bmxt_ui_settings_v1</code>）。import した画像は data URL として端末内 storage に保存。
             保存先モード（拡張機能内 storage か、File System Access API が使える環境—主に Chromium
             デスクトップ—で選んだ外部フォルダか；<code>bmxt_ui_settings_storage_v1</code>）。外部モード時は
@@ -985,7 +993,9 @@
             任意で、<strong>同一 PC</strong> 上の BMXt CLI が開いている
             <strong>localhost HTTP 待ち受け</strong>
             （<code>http://127.0.0.1:17653</code> / <code>http://localhost:17653</code>。loopback のみ bind）へ、
-            BMXt プロンプト起動時に Family 認証付きの hello および offer／answer による接続確立を行う。上記の
+            BMXt プロンプト起動時に Family 認証付きの hello および offer／answer による接続確立を行う。待ち受けが
+            再度利用可能になったときは、<strong>sync-enabled</strong> が有効な範囲でそのローカルハブへ
+            <strong>自動再接続</strong>することがある。上記の
             固定 loopback <strong>host_permissions</strong> と CSP <code>connect-src</code> のみを用い、
             <code>fetch()</code> はそれらのオリジンに限定する（一般インターネットや一般
             <code>http://</code> ページへの許可ではない）。Family 参加情報による認証に失敗した応答は無視する
@@ -1000,9 +1010,12 @@
           </li>
           <li>
             そのチャネル上で<strong>ユーザーが開始した</strong>コマンドバス・ペイロード（ping、遠隔の
-            tab／search／bookmark／history 一覧、タブ送信、<code>bookmark -send</code>
+            tab／search／bookmark／history／dom 一覧、離散的な遠隔 <code>nav</code>／<code>dom</code> 制御、
+            タブ送信、<code>bookmark -send</code>
             （<code>--open</code> / <code>--save</code> / <code>--both</code>。ピア側でタブ open および／または
-            <code>bookmarks_import</code>）、リモート行への picker 操作など）をやりとりする。ペイロードには各ピアの
+            <code>bookmarks_import</code>）、リモート行への picker 操作、ピア間の軽量な
+            <strong>バージョン／能力互換</strong>広告（製品バージョンと wire-protocol 機能。不一致の警告用で、
+            接続自体は継続し得る）など）をやりとりする。ペイロードには各ピアの
             拡張機能が既に扱えるタブ／ブックマークのタイトル・URL、任意の可搬ファビコン URL 等のメタデータが
             含まれることがあります。通信は接続したプロファイル同士のピアツーピアであり、UNRsports の同期リレーは
             運用しません。

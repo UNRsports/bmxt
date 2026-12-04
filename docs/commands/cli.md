@@ -1,0 +1,213 @@
+# cli
+
+<a id="terminal-cli-peer"></a>
+
+### Terminal CLI peer (`hosts/cli`)
+
+**Status (todo §10–§21):** A Rust-only Family peer binary **`bmxt`** under **[`hosts/cli/`](../../hosts/cli/README.md)** talks to the browser extension over the **same WebRTC DataChannel bus** (host ICE, `bmxt-rtc1.`). No native messaging / CDP. Shares the **BMXt POSIX Profile** I/O contract with the extension (todo §13); oneshot **`bmxt exec`** (todo §14); stdio **MCP facade** **`bmxt mcp`** (same `/v1/exec`); Profile gates when adding commands (todo §15); bookmark / history / cross-browser send parity (todo §16); peer **`aboutbmxt` / `dom` / `nav`** over RPC (todo §17); independent ratatui pickers (todo §18); command-base pickers + optional **`--focus`** (todo §19); main-screen candidate menu (todo §20); **connection-host daemon** + **`bmxt system` process inventory** (todo §21 — preferred door owner so REPL exit does not tear down the tunnel; MCP/client processes are listed separately from daemon lifecycle).
+
+| Topic | Current behavior |
+|-------|------------------|
+| **Daemon (preferred resident)** | `bmxt daemon -start` / `-close` only (aliases without `-` also accepted; **no** `-list` on daemon). Background **door + WebRTC hub** without REPL; pid under `~/.config/bmxt/daemon.pid` (config dir). Requires Family. **OS:** Linux / macOS / Windows. **`-close`** prefers loopback **`POST /v1/daemon/shutdown`** (enabled only on `bmxt daemon run`; 404 if a REPL owns the door); force-kill is fallback. While the daemon pid is alive, `bmxt` / `bmxt repl` **do not** bind `:17653` and **attach as an Interactive controller** (local pickers; peer I/O via `POST /v1/hub/rpc`); `bmxt exec` / `bmxt mcp` stay on `POST /v1/exec`; `quit` does not stop the daemon. |
+| **CLI ↔ daemon roles** | **Daemon** = connection host (door + WebRTC). **REPL** with daemon up = Interactive **controller** (UI local, peers via `/v1/hub/rpc`). **REPL** with no daemon = legacy collocated host (binds door). **`exec` / `mcp`** = NonInteractive clients (`/v1/exec` only). Clap top-level is host modes — grammar is REPL or `bmxt exec -- '…'`, not bare `bmxt tab …`. SoT: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md) · [`hosts/cli/README.md`](../../hosts/cli/README.md). |
+| **System (process inventory)** | `bmxt system -list` / `-close <pid>` (clap host only). **`-list`:** daemon status (pid-file + door up/down) then local processes whose argv0 basename is `bmxt` / `bmxt.exe`, with roles `daemon` / `mcp` / `exec` / `repl` / `daemon-ctl` / …; pid-file match marked `[daemon.pid]`. The invoking **`system -list` / `-close` process itself is omitted** (so an empty inventory means nothing leftover). **`-close <pid>`:** stops a **listed** BMXt process only (arbitrary PIDs refused; cannot close self). Daemon-role / pid-file target → HTTP shutdown first, then force-kill; other roles → TERM then force-kill (Windows: force path). |
+| **Direct start (legacy resident)** | `bmxt` or `bmxt repl` opens a REPL (**Interactive** · `CommandIo` → process FDs). With Family joined and **no live daemon pid**, CLI also serves the **localhost HTTP listener** on `http://127.0.0.1:17653/` (binds **127.0.0.1 only**, Family-authenticated `GET /v1/hello` · `POST /v1/handshake/offer` · `POST /v1/exec`; `POST /v1/daemon/shutdown` returns **404** on REPL-owned door). |
+| **One-shot (`exec`)** | With a resident **daemon or REPL** listening, `bmxt exec -- 'sync -status'` / `bmxt exec -- 'tab -list --peers'` runs **NonInteractive** on the resident (`POST /v1/exec`), prints **stdout/stderr**, and exits with the Profile status (LLM / scripts). No `| browse` / handshake ask / zenity. No resident → clear error, exit **1**, no hang. |
+| **MCP (`bmxt mcp`)** | Stdio MCP server (facade): MCP client launches `bmxt mcp`; each `tools/call` POSTs to the resident `/v1/exec`. Does **not** bind `:17653`. Typed tools + `bmxt_run` escape hatch — see **[Using BMXtCLI with MCP](#bmxt-cli-mcp)**. |
+| **Auto-connect** | Open the BMXt prompt in each browser — Family-authenticated connection setup to the CLI localhost listener retries in the background (todo §11). Unrelated localhost services that fail Family membership verification are ignored. Clipboard / file remain full fallbacks. |
+| **Prompt** | Family ready → **`BMXt>`** (accepting commands). Not in a Family → **`BMXt*>`**. |
+| **Connection logs** | Normal scrollback lines (`connection` / `datachannel` / `connected: …`). While `BMXt>` is waiting, async logs are **queued and drained above the prompt** (crossterm main-screen redraw; not rustyline). ICE `checking` noise is suppressed. |
+| **Peer drop vs exit** | Last peer tunnel closes while the REPL stays up → i18n “peer closed; listener keeps running” (`LANG=ja*` → Japanese). **`quit` / `exit` / EOF** ends the **`bmxt` process** (no “still listening” claim). |
+| **Connect (fallback)** | `bmxt sync-connect [--offer]`, or REPL `sync -offer` / `sync -accept` (Enter / `:pick` via `zenity` / `kdialog`). |
+| **Handshake files** | Offer/answer JSON under `~/.config/bmxt/`; OSC-8 `file://` when supported. Prefer `@path.json` over bare `bmxt-rtc1.` paste. |
+| **UI settings / i18n** | `~/.config/bmxt/bmxt-cli-ui-settings/settings.json` (export v2 layout). Locale: committed → env → `en`. REPL: `setting -list` / `-set` (immediate save); `-save` / `-cancel` close aliases (todo §12). `| browse` for settings is CLI-only unsupported. |
+| **Command grammar** | Same as the extension via **`bmxt-core`** (`default-features = false`, no WASM in the CLI link). Examples: `tab -list --peers \| browse`, `bookmark -list --device <id>`, `history -list --device \| browse`, `tab -send <deviceId> …`, `bookmark -send <deviceId> --open\|--save\|--both …`, `sync -ping <deviceId>`, `aboutbmxt` / `aboutbmxt -system`. |
+| **Line editor / Tab** | Main-screen line editor (**crossterm**; not rustyline). History (`↑↓`, `~/.config/bmxt/history`). **Ctrl+R** reverse incremental history search (same as the extension: type to filter · Ctrl+R/↓ older · ↑ newer · Enter accepts into the prompt without running · Esc cancels). **`setting -set prompt-fire on|off`** (immediate save, Tab-completable) toggles yellow text-cell particles from the caret on the **CLI-managed band only** (`BMXt>` row + overlays below; history above the prompt is left as-is). **Grey remainder hint** is visual only while the candidate menu is closed (**Right** moves the caret only — never commits, same as the extension). **Tab** opens a candidate **overlay** (empty line → all first tokens). **CLI-only:** typing a **non-empty partial token at EOL** also auto-opens when there are matches (e.g. `nav en` → `-enter`; empty typed stays Tab-only). **↑↓** / **Tab** move · **Enter** rewrites that same base `BMXt>` line and may offer the next tier (**does not run**) · **Esc** or **↑** at top dismisses until Tab · open **prefix** / open-while **contains** · replace span **reverse-video**. Prompt **Enter** (menu closed) runs the line. After a list producer `-list`, Tab offers **`\| browse`** (and other pipe consumers). After a typed **`\|`**, Tab completes bare consumer names (`browse`, `close`, …). |
+| **No local browser inventory** | CLI has no Chrome/Firefox APIs. Bare `bookmark -list` / `history -list` **fan out** to connected peers via **`search_query`** (flat hits). `bookmark -add` / `-folder` / `-remove` / `-move` go through peer **`bookmarks_ops`**. `history -delete*` is **unsupported** on CLI (peer history delete is out of scope). Backup/restore stay extension-only. |
+| **Source peer (`--device`)** | **`--device <id>`** lists that peer only (oneshot stdout). Bare **`--device`** (no id) is a valid plan: plain run → exit **2**; Interactive **`… --device \| browse`** → numbered connected-peer pick (auto-select when only one peer), then the existing URL/tab picker. Same for **`tab`** / **`bookmark`** / **`history`** / **`search -list`**. |
+| **Destination peer (open / send)** | Flat URL browse (`bookmark` / `history` / peer `search`): **Space** marks URLs → **Enter** → destination-peer list → **Tab** marks one or more peers → **Enter** opens on all marked (or the highlighted peer if none marked). **Source and destination are independent** (list from browser A, open/send to browser B). Typed CUI still uses **`tab -send <deviceId>`** / **`bookmark -send <deviceId> [--open\|--save\|--both]`** (and pipes). CLI **`--close`** is skipped (no local tabs). |
+| **Tab picker / `--focus`** | `tab -list --peers \| browse` opens a ratatui picker under **`hosts/cli/src/picker/`**. Pickers **assemble** typed lines (`tab -activate <tabId> --device <peerId> [--focus]`) and run them through **`run_line` / `DispatchBundle`** — no direct `tabs_ops` from Enter. One-time **y/N** before browse can add **`--focus`** (bring the peer browser window forward); oneshot `tab -activate … --focus` does the same. **Enter** activates on the owning peer (ids are per-browser); picker **stays open** until **q** / **Esc**. Open picker **follows Family `tabs_changed`** (same `first: "tab"` rule as the extension) and re-fetches the list while preserving selection when possible. |
+| **`aboutbmxt` / `dom` / `nav` (CLI)** | Shared grammar: **`aboutbmxt`** / **`aboutbmxt -system`**; discrete **`nav -click\|-move\|-type --tab … --path … [--device …]`** (NonInteractive / MCP); oneshot **`dom -list --device <id> --tab <n> […]`** → **`HostEffect::DomList`** / peer **`dom_list`**; optional **`--scroll-scan`** / **`--scroll-step-vh`** / **`--scroll-max`** / **`--scroll-stable`** for lazy-load observe. Interactive **CLI-only** **`dom -wizard`** (assembles typed `dom -list`) / **`nav -enter`** drive the peer **HUD** via **`nav_control`** (arrows = 24px free-move · Alt+arrows = 72px · Enter = `click` · **keeps terminal focus**; avoid Shift+arrows). **`nav -exit`** disarms. After replacing the `bmxt` binary, restart **`bmxt daemon`** (or legacy resident) so door parse picks up new flags. |
+| **Mesh** | First peer via localhost listener or manual connection setup; additional Family peers join over in-band mesh (CLI acts as introducer; tab ops are not hub-relayed). |
+| **Build** | `cargo build -p bmxt-cli` → `target/debug/bmxt` (release: `cargo build --release -p bmxt-cli`). Package version lives in **[`hosts/cli/Cargo.toml`](../../hosts/cli/Cargo.toml)** (`version = "…"`) — the **workspace root** [`Cargo.toml`](../../Cargo.toml) has **no** package version. |
+| **Prebuilt** | GitHub Releases tagged **`cli-v*`** — see **[BMXtCLI GitHub Releases](#bmxt-cli-releases)** (binaries + `SHA256SUMS.txt` + Release body from [`hosts/cli/release-notes.json`](../../hosts/cli/release-notes.json)). |
+
+**Cold start (same PC):** (1) join the same Family on CLI + browsers · (2) prefer **`bmxt daemon -start`** (or legacy `bmxt`) · (3) open each BMXt prompt window → Family-authenticated auto-reconnect · (4) open `bmxt` / `bmxt repl` → attaches to the daemon as a controller and can use peers immediately. Verify with **`bmxt system -list`**. Stop the daemon with **`bmxt daemon -close`** (or **`bmxt system -close <pid>`** for a specific listed process such as a leftover `mcp`); stop a legacy REPL with **`quit`** / **`exit`** (`quit` on an attached REPL does **not** stop the daemon).
+
+<a id="bmxt-cli-llm"></a>
+
+#### Using BMXtCLI with an LLM
+
+Model: **one resident process + many oneshot clients** — same idea as **`docker exec`** against a running container (not `docker run` every time).
+
+| Role | Command | Binds `:17653`? |
+|------|---------|-----------------|
+| **Resident (server)** | **`bmxt daemon -start`** (preferred · todo §21) or legacy `bmxt` / `bmxt repl` | Yes (when Family is joined) |
+| **LLM / script (client)** | `bmxt exec -- '<grammar line>'` | **No** — `POST /v1/exec` only |
+| **MCP client process** | `bmxt mcp` (stdio JSON-RPC; preferred for Cursor / Claude Desktop) | **No** — same door via tools |
+
+**Setup (human or bootstrap, not per LLM turn):**
+
+1. Join the same Family on CLI and browsers; open a BMXt prompt window so a peer can auto-connect.
+2. Start **one** resident: prefer `bmxt daemon -start` (check with `bmxt system -list`); or legacy `bmxt` / `bmxt repl`. Confirm the localhost listener is up (`http://127.0.0.1:17653/`).
+3. Point the agent at the `bmxt` binary (e.g. `target/release/bmxt` or a PATH install). Stop the daemon with `bmxt daemon -close` when finished (or `bmxt system -close <pid>` for a specific BMXt process).
+
+**Each LLM / tool turn** — run the **subcommand** `bmxt exec` as a normal oneshot shell command (do **not** start another `bmxt` / `bmxt repl`):
+
+```bash
+# Quote the grammar line so the shell does not treat `|` as a pipe.
+./path/to/bmxt exec -- 'sync -status'
+./path/to/bmxt exec -- 'tab -list --peers'
+./path/to/bmxt exec -- 'bookmark -list --device <id>'
+./path/to/bmxt exec -- 'history -list --device <id>'
+./path/to/bmxt exec -- 'tab -send <deviceId> https://example.com --group MyGroup'
+./path/to/bmxt exec -- 'bookmark -send <deviceId> --save https://example.com'
+./path/to/bmxt exec -- 'dom -list --device <id> --tab <n> --html --scroll-scan'
+./path/to/bmxt exec -- 'nav -click --device <id> --tab <n> --path 0.1.2'
+./path/to/bmxt exec -- 'help'
+echo $?   # Profile exit: 0 success · 1 failure · 2 misuse · 127 unknown
+```
+
+| Channel | Meaning for the agent |
+|---------|------------------------|
+| **stdout** | Command result lines only |
+| **stderr** | Diagnostics (usage, errors, “resident missing”) |
+| **exit** | Process status — same BMXt POSIX Profile as the extension |
+
+**Not the shell builtin `exec`:** Agents with `run_shell_command` (Gemini CLI, etc.) often refuse “exec” because they think it means attaching to an interactive TTY or replacing the shell process. **`bmxt exec` is unrelated** — it is a **CLI subcommand** that starts a **new short-lived process**, `POST`s `http://127.0.0.1:17653/v1/exec`, prints stdout/stderr, and exits. No stdin attach to the resident REPL is required. Always write the full argv (`bmxt exec -- '…'`), never bare shell `exec`.
+
+**Do not (common failure):**
+
+- Launch a **second** `bmxt` / `bmxt repl` from the agent — door bind fails with `Address already in use` (port **17653**), while the banner may still look “ready”.
+- Expect `| browse`, handshake ask, or zenity inside `bmxt exec` — NonInteractive refuses them (configure delivery / connection in the REPL first).
+- Assume cold-start self-contained peer bring-up inside one `bmxt exec` — that path is out of scope; keep the resident up.
+- Pass an unquoted `|` to the shell (`… | browse`) — bash looks for an external `browse` binary; quote the whole grammar line.
+
+**Tool-definition hint for agents (copy-paste):** “Resident `bmxt` is already listening on 127.0.0.1:17653. For each browser/Family action, run exactly one shell command of the form `./path/to/bmxt exec -- '<grammar line>'` via your normal shell tool. This is the BMXt oneshot client (HTTP POST), **not** the shell builtin `exec`, and it does **not** attach to the resident process stdin. Never start `bmxt` or `bmxt repl`. Never use bare `exec`.” Prefer MCP when available — see **[Using BMXtCLI with MCP](#bmxt-cli-mcp)**.
+
+**Out of scope for this host:** Painting `nav` / `dom` page overlays **inside the terminal** (peer overlay remote-control via `nav -enter` / `dom_*` RPC is in scope — todo §17); settings picker browse / FSA; peer history delete; CLI `bookmark|history -backup/-restore`; native messaging; public STUN/TURN on the default path; local CA / HTTPS CLI; true incremental chunk delivery over exec IPC; folder/date tree TUI on CLI (flat `search_query` only until todo §16.7); multi-daemon / multi-door (one door `:17653` for now · todo §21). Contract: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md) · checklist: `_context/todo.md` §11–§21.
+
+<a id="bmxt-cli-mcp"></a>
+
+#### Using BMXtCLI with MCP
+
+**Model Context Protocol** support is a **stdio facade** on the CLI host only (`bmxt mcp` → resident `POST /v1/exec`). No extension store update is required; ship a new `bmxt` binary. SoT: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md) (MCP section) · code: [`hosts/cli/src/mcp/`](../../hosts/cli/src/mcp/).
+
+**Setup:** same resident as the LLM/`exec` path — prefer **`bmxt daemon -start`** (Family joined, door on `127.0.0.1:17653`). Register the MCP server in the client (absolute path to `bmxt` recommended):
+
+```json
+{
+  "mcpServers": {
+    "bmxt": {
+      "command": "/path/to/bmxt",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+**Cursor:** put that JSON in **`~/.cursor/mcp.json`** (user-wide) or **`<project>/.cursor/mcp.json`** (this repo only). Then **Settings → MCP** and enable **bmxt**. Cursor launches `bmxt mcp` as a stdio subprocess; keep the daemon (or legacy REPL) running separately. After replacing the binary, toggle the MCP server off/on (or restart Cursor) so the new process is picked up.
+
+| Tool | Kind | Grammar (assembled) |
+|------|------|---------------------|
+| `bmxt_run` | Escape hatch | raw `{ "line": "…" }` |
+| `bmxt_help` | Read | `help` |
+| `sync_status` / `sync_members` / `setting_list` | Read | `sync -status` · `sync -members` · `setting -list` |
+| `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | Read | list commands + optional `--peers` / `--device` / query / CLI `dom` flags (`dom_list` supports **`scroll_scan`** → `--scroll-scan`) |
+| `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | Mutating | activate / send / bare URL / bookmark send |
+
+**`dom` vs `nav` for agents:** use **`dom_list`** / **`bmxt_run`** `dom -list …` (optionally **`scroll_scan: true`**) to **inventory** paths; use **`bmxt_run`** with **`nav -click|-move|-type --tab … --path … [--device …]`** to **operate**. Do **not** expect MCP to drive Interactive **`nav -enter`** HUD. After upgrading `bmxt`, restart the **daemon** and toggle MCP off/on so both door parse and tool schemas refresh.
+
+Typed tool string args must be **single tokens** (no whitespace / `|`). For pipes, compounds, or spaced arguments, use **`bmxt_run`**. Tool results include `exitStatus` plus stdout/stderr; nonzero Profile exit → MCP `isError`. Never launch a second resident from the agent. `bmxt mcp` does **not** manage the daemon (`bmxt daemon -start` / `-close` stay human / ops). To see Cursor-spawned `mcp` processes beside the daemon, use **`bmxt system -list`** (the listing command itself is not shown).
+
+<a id="bmxt-cli-releases"></a>
+
+#### BMXtCLI GitHub Releases (prebuilt binaries + checksums)
+
+Public maintainer / user manual for shipping and verifying the **`bmxt`** terminal peer. Binaries are **not** committed to git; they are attached only to [GitHub Releases](https://github.com/UNRsports/bmxt/releases). Workflow: [`.github/workflows/release-cli.yml`](../../.github/workflows/release-cli.yml).
+
+**Native per OS:** `bmxt` is a Rust native binary (ELF / Mach-O / PE). A Linux build does **not** run on macOS or Windows. Pick the asset that matches your OS and CPU.
+
+##### Release assets
+
+| Asset | Platform |
+|-------|----------|
+| `bmxt-linux-x86_64` | Linux x86_64 (glibc) |
+| `bmxt-macos-aarch64` | macOS Apple Silicon |
+| `bmxt-windows-x86_64.exe` | Windows x86_64 |
+| `SHA256SUMS.txt` | SHA-256 digests for every binary asset above |
+
+Example download URL (replace the version):
+
+`https://github.com/UNRsports/bmxt/releases/download/cli-v0.1.0/bmxt-linux-x86_64`
+
+There is no stable “latest binary” URL for a named asset; use the Releases page or a versioned URL. Out of scope for now: Linux aarch64, macOS Intel (Rosetta covers many Intel Macs), code signing / notarization.
+
+##### Download and install (users)
+
+1. Open the latest **`cli-v*`** release on [Releases](https://github.com/UNRsports/bmxt/releases).
+2. Download the matching binary **and** `SHA256SUMS.txt` from the **same** release.
+3. Verify the checksum (next subsection), then make the file executable and put it on `PATH` if you want:
+
+```bash
+# Linux / macOS (example)
+chmod +x bmxt-linux-x86_64
+mv bmxt-linux-x86_64 ~/.local/bin/bmxt   # or any directory on PATH
+bmxt --help
+```
+
+On Windows, rename `bmxt-windows-x86_64.exe` to `bmxt.exe` if you prefer, and place it on `PATH`.
+
+**Unsigned binaries:** builds are not Apple-notarized or Authenticode-signed. macOS Gatekeeper or Windows SmartScreen may warn on first run; allow the file only if you obtained it from this repository’s Releases and the checksum matches.
+
+##### Checksums (what and why)
+
+A **checksum** is a fingerprint of the file bytes (here **SHA-256**). The same file always yields the same digest; any change yields a different digest.
+
+`SHA256SUMS.txt` lets you confirm that the file you downloaded is **byte-identical** to the asset CI attached to that release (corruption or substitution). It does **not** by itself prove the publisher is trustworthy — download **both** the binary and `SHA256SUMS.txt` from the official Releases page for that tag.
+
+**Verify (Linux):**
+
+```bash
+sha256sum -c SHA256SUMS.txt --ignore-missing
+# or check one file:
+sha256sum bmxt-linux-x86_64
+# compare the printed digest to the matching line in SHA256SUMS.txt
+```
+
+**Verify (macOS):**
+
+```bash
+shasum -a 256 -c SHA256SUMS.txt --ignore-missing
+# or:
+shasum -a 256 bmxt-macos-aarch64
+```
+
+**Verify (Windows, PowerShell):**
+
+```powershell
+Get-FileHash .\bmxt-windows-x86_64.exe -Algorithm SHA256
+# Compare Hash to the matching line in SHA256SUMS.txt
+```
+
+##### Maintainer publish procedure
+
+Tags use the prefix **`cli-v*`** so CLI releases stay independent of extension store tags. The semver after `cli-v` must equal **`version`** in [`hosts/cli/Cargo.toml`](../../hosts/cli/Cargo.toml) (CI checks this). **Do not** look for a version in the workspace root [`Cargo.toml`](../../Cargo.toml) — that file is workspace members / profiles only.
+
+1. Bump `version` in **`hosts/cli/Cargo.toml`** only (e.g. `0.2.0` → `0.3.0`).
+2. Add a matching key to [`hosts/cli/release-notes.json`](../../hosts/cli/release-notes.json) (exact semver string → non-empty `ja` / `en` bullet arrays). On tag push, **Release BMXtCLI** reads that key, writes EN+JA into `release-body.md`, and passes it to `softprops/action-gh-release` as **`body_path`** (no manual copy-paste into the GitHub UI). Missing key / empty bullets / invalid JSON **fails** the release job.
+3. Commit on the branch you intend to ship from (usually `main`) — include the workflow / README changes that wire `release-notes.json` if not already on that branch.
+4. Create an annotated tag and push it:
+
+```bash
+git tag -a cli-v0.3.0 -m "BMXtCLI 0.3.0"
+git push origin cli-v0.3.0
+```
+
+5. GitHub Actions workflow **Release BMXtCLI** builds on `ubuntu-latest`, `macos-latest`, and `windows-latest`, then publishes / updates a Release for that tag with the three binaries, `SHA256SUMS.txt`, and the EN+JA body from `release-notes.json`.
+6. Spot-check the Release page: asset names, `SHA256SUMS.txt` lines, bilingual release-note bullets, and a quick `bmxt --help` / smoke on at least one OS.
+
+Do **not** commit `target/release/bmxt` (or platform copies) into the repository. Do **not** put store credentials (`SUBMIT_KEYS`) or signing secrets into this workflow. Notes are **not** embedded in the binary — only the GitHub Release body.
+
+Manual re-run: Actions → **Release BMXtCLI** → **Run workflow** (same tag / `workflow_dispatch` as configured in the YAML).
+

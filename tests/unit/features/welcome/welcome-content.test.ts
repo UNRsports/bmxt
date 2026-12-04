@@ -11,8 +11,8 @@ import {
 } from "../../../../shared/lib/features/welcome/welcome-image-paths.ts"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..")
-const docsRoot = join(root, "docs")
-const jsonPath = join(docsRoot, "welcome-content.json")
+const siteRoot = join(root, "site")
+const jsonPath = join(siteRoot, "welcome-content.json")
 
 type WelcomeContentEntry = {
   version: string
@@ -97,11 +97,11 @@ describe("welcome-content.json", () => {
     }
   })
 
-  it("references welcome assets under docs/", () => {
+  it("references welcome assets under site/", () => {
     for (const entry of entries) {
       for (const path of listWelcomeImagePaths(entry)) {
         assert.match(path, /^welcome\/[\w.-]+$/)
-        const assetPath = join(docsRoot, path)
+        const assetPath = join(siteRoot, path)
         assert.ok(
           existsSync(assetPath),
           `missing asset for ${entry.version}: ${path} → ${assetPath}`
