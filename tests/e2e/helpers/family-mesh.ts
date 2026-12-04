@@ -11,6 +11,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { WebDriver } from "selenium-webdriver"
 import {
+  isStaleElementError,
   reloadBmxtPage,
   runPromptLine,
   type BmxtSession
@@ -351,18 +352,27 @@ export async function waitSyncPeerConnected(
   const deadline = Date.now() + timeoutMs
   let lastJoin = ""
   while (Date.now() < deadline) {
-    await runPromptLine(driver, "clear")
-    await runPromptLine(driver, "sync -status")
-    const texts = await readOutLineTexts(driver)
-    lastJoin = texts.join(" | ")
-    const connected = texts.some(
-      (line) =>
-        line.includes(peerDeviceId) &&
-        line.includes("connected") &&
-        !line.includes("connecting")
-    )
-    if (connected) {
-      return
+    try {
+      await runPromptLine(driver, "clear")
+      await runPromptLine(driver, "sync -status")
+      const texts = await readOutLineTexts(driver)
+      lastJoin = texts.join(" | ")
+      const connected = texts.some(
+        (line) =>
+          line.includes(peerDeviceId) &&
+          line.includes("connected") &&
+          !line.includes("connecting")
+      )
+      if (connected) {
+        return
+      }
+    } catch (err) {
+      // EN: Hub-band remounts during door/mesh connect — keep polling until deadline.
+      // JA: door／mesh 接続中のハブ帯リマウントでは期限までポーリングを続ける。
+      if (!isStaleElementError(err)) {
+        throw err
+      }
+      lastJoin = `stale-element during sync -status poll: ${String(err)}`
     }
     await sleep(1_500)
   }
