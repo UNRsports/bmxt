@@ -68,7 +68,7 @@
     "linkedom": "0.18.5",
     "prettier": "3.2.4",
     "selenium-webdriver": "4.54.0",
-    "typescript": "6.0.3",
+    "typescript": "7.0.2",
     "webxdriver": "github:UNRsports/webxdriver#v0.1.0",
     "wxt": "0.20.7"
   }
