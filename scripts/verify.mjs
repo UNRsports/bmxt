@@ -66,7 +66,13 @@ runPnpm(["test"])
 runPnpm(["build:chrome"])
 runPnpm(["test:e2e:chrome"])
 if (await isFamilyMeshDoorFree()) {
-  runPnpm(["test:e2e:family-mesh"])
+  // EN: Family mesh e2e spawns `bmxt daemon`; CI has no PATH install — build debug bin first.
+  // JA: Family mesh e2e は `bmxt daemon` を spawn する。CI に PATH 導入はないため debug を先にビルド。
+  run("cargo", ["build", "-p", "bmxt-cli"])
+  const bmxtDebugBin = join(root, "target", "debug", "bmxt")
+  run("pnpm", ["run", "test:e2e:family-mesh"], {
+    env: { ...process.env, BMXT_E2E_BMXT_BIN: bmxtDebugBin }
+  })
 } else {
   console.log(
     `\n==> skip test:e2e:family-mesh (:${FAMILY_MESH_DOOR_PORT} in use — stop local bmxt daemon to run A↔B mesh e2e)`

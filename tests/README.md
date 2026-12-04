@@ -74,8 +74,8 @@ pnpm run verify           # full CI gate (includes Chrome + Firefox e2e)
 | Connect path | **localhost door** (`127.0.0.1:17653`) via product `tryLocalhostDoor` — not clipboard SDP; **MCP/LLM not required** |
 | Topology | Isolated-HOME `bmxt daemon` + dual Chrome (A/B), same `familyId`/`seed`, distinct `deviceId` |
 | Asserts | `sync -status` / `sync -ping` · prompt `--device` activate/close · `--peers` picker mark/close |
-| Gate | Opt-in only (`BMXT_E2E_PICKER_PEER=1`); door must be **free**; `BMXT_E2E_BMXT_BIN` optional (PATH `bmxt` preferred over stale `target/release`) |
-| Build | Requires a **current** `pnpm run build:chrome` (commit `60827a6` prompt-window `--device` HostEffect routing) |
+| Gate | Opt-in (`BMXT_E2E_FAMILY_MESH=1` / `BMXT_E2E_PICKER_PEER=1`); door must be **free**; `BMXT_E2E_BMXT_BIN` optional (PATH `bmxt` preferred over stale `target/release`) |
+| Build | Requires a **current** `pnpm run build:chrome` and a **`bmxt` binary** (`cargo build -p bmxt-cli`; `pnpm run verify` builds debug and sets `BMXT_E2E_BMXT_BIN` before mesh e2e) |
 | Crypto fixtures | `scripts/cli-peer/` / `_context/cli-peer/fixtures/` stay **unit/wire** — not live SDP orchestration |
 
 Do **not** drive the extension picker via CLI `dom`/`nav` or Playwright.

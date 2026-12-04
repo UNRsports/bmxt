@@ -215,7 +215,7 @@ pnpm run build
 
 **Node.js version** — **`.nvmrc`** is **24** (LTS). **`package.json` → `engines.node`** requires **`>=24`** (contract, not a soft hint). Keep **`@types/node`** on the matching **24.x exact** pin. **`packageManager`** pins pnpm via Corepack. On first clone, run **`corepack enable`** once.
 
-**CI** (**.github/workflows/ci.yml`**) runs **`pnpm install --frozen-lockfile`**, **`pnpm exec wxt prepare`**, **`pnpm audit --audit-level=critical`**, then **`pnpm run verify`**. Pull requests also run **`.github/workflows/dependency-review.yml`** (`dependency-review-action`, fail on **critical** only). **`pnpm audit fix --force`** must **not** be used without review.
+**CI** (**.github/workflows/ci.yml`**) runs **`pnpm install --frozen-lockfile`**, **`pnpm exec wxt prepare`**, **`pnpm audit --audit-level=critical`**, then **`pnpm run verify`**. Pull requests also run **`.github/workflows/dependency-review.yml`** (`dependency-review-action`, fail on **critical** only) when the repository is **public** (or private with GitHub Code Security); otherwise that workflow records a skip and **`pnpm audit`** remains the critical gate. **`pnpm audit fix --force`** must **not** be used without review.
 
 **Dependency updates** — **`.github/dependabot.yml`** opens weekly PRs for **npm** and **github-actions**. Prefer those reviewed PRs over ad-hoc bumps. Do **not** add commercial SCA (Snyk / Socket / Mend, etc.); GitHub-native review + lockfile discipline is the supply-chain baseline.
 
@@ -2091,7 +2091,7 @@ pnpm run build
 
 **Node.js 版** — **`.nvmrc` は 24（LTS）**。**`package.json` → `engines.node`** は **`>=24`**（推奨ではなく契約）。**`@types/node`** も対応する **24.x の exact** ピンに揃える。**`packageManager`** で pnpm 版を固定する。初回 clone 時は **`corepack enable`** を一度実行する。
 
-**CI**（**.github/workflows/ci.yml`**）は **`pnpm install --frozen-lockfile`**、**`pnpm exec wxt prepare`**、**`pnpm audit --audit-level=critical`**、続けて **`pnpm run verify`** を実行する。PR では **`.github/workflows/dependency-review.yml`**（`dependency-review-action`、**critical** のみ fail）も動く。**`pnpm audit fix --force`** は **使わない**。
+**CI**（**.github/workflows/ci.yml`**）は **`pnpm install --frozen-lockfile`**、**`pnpm exec wxt prepare`**、**`pnpm audit --audit-level=critical`**、続けて **`pnpm run verify`** を実行する。PR では **`.github/workflows/dependency-review.yml`**（`dependency-review-action`、**critical** のみ fail）を **公開リポジトリ**（または GitHub Code Security 付き private）で動かす。それ以外の private ではスキップ記録し、critical ゲートは **`pnpm audit`** が担う。**`pnpm audit fix --force`** は **使わない**。
 
 **依存の更新** — **`.github/dependabot.yml`** が **npm** と **github-actions** の週次 PR を開く。場当たりの版上げより、その PR をレビューして取り込む。商用 SCA（Snyk / Socket / Mend 等）は **導入しない**。サプライチェーンの基線は lockfile 規律 + GitHub ネイティブのレビュー。
 

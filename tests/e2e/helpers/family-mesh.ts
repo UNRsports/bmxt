@@ -119,7 +119,9 @@ export function resolveBmxtBin(): string {
   if (existsSync(release)) {
     return release
   }
-  return "bmxt"
+  throw new Error(
+    "bmxt binary not found (set BMXT_E2E_BMXT_BIN, install on PATH, or `cargo build -p bmxt-cli`)"
+  )
 }
 
 /**

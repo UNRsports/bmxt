@@ -1,7 +1,11 @@
 # EN: Fail PRs that introduce known critical advisories in the lockfile diff.
 #     Aligns with CI `pnpm audit --audit-level critical`. No commercial SCA.
+#     Requires a public repo, or a private repo with GitHub Code Security.
+#     Private repos without Code Security record a skip (pnpm audit still gates).
 # JA: lockfile 差分に既知 critical が入る PR を落とす。
 #     CI の `pnpm audit --audit-level critical` と揃える。商用 SCA は使わない。
+#     公開リポジトリ、または GitHub Code Security 付き private が必要。
+#     Code Security なしの private ではスキップ記録（pnpm audit がゲートを担う）。
 name: Dependency Review
 
 on:
@@ -20,9 +24,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # EN: Keep the job green on private repos so a required check does not block merges.
+      #     dependency-review-action needs Dependency graph + (for private) Code Security.
+      # JA: private ではジョブを成功のままにし、必須チェックでマージを止めない。
+      #     dependency-review-action は Dependency graph と（private なら）Code Security が必要。
+      - name: Skip on private repository without Code Security path
+        if: ${{ github.event.repository.private }}
+        run: |
+          echo "Dependency Review Action is unavailable on private repositories without GitHub Code Security."
+          echo "Supply-chain gate for this repo: CI pnpm audit --audit-level=critical (see .github/workflows/ci.yml)."
+
       - uses: actions/checkout@v5
+        if: ${{ !github.event.repository.private }}
 
       - name: Dependency review
+        if: ${{ !github.event.repository.private }}
         uses: actions/dependency-review-action@v4
         with:
           fail-on-severity: critical
