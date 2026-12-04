@@ -70,6 +70,6 @@
     "selenium-webdriver": "4.54.0",
     "typescript": "6.0.3",
     "webxdriver": "github:UNRsports/webxdriver#v0.1.0",
-    "wxt": "0.20.7"
+    "wxt": "0.21.5"
   }
 }
