@@ -75,6 +75,7 @@ pnpm run verify           # full CI gate (includes Chrome + Firefox e2e)
 | Topology | Isolated-HOME `bmxt daemon` + dual Chrome (A/B), same `familyId`/`seed`, distinct `deviceId` |
 | Asserts | `sync -status` / `sync -ping` · prompt `--device` activate/close · `--peers` picker mark/close |
 | Gate | Opt-in (`BMXT_E2E_FAMILY_MESH=1` / `BMXT_E2E_PICKER_PEER=1`); door must be **free**; `BMXT_E2E_BMXT_BIN` optional (PATH `bmxt` preferred over stale `target/release`) |
+| Env | Isolated `HOME` **and** `XDG_CONFIG_HOME=$HOME/.config` (CLI uses `dirs::config_dir`; HOME alone is not enough on CI) |
 | Build | Requires a **current** `pnpm run build:chrome` and a **`bmxt` binary** (`cargo build -p bmxt-cli`; `pnpm run verify` builds debug and sets `BMXT_E2E_BMXT_BIN` before mesh e2e) |
 | Crypto fixtures | `scripts/cli-peer/` / `_context/cli-peer/fixtures/` stay **unit/wire** — not live SDP orchestration |
 

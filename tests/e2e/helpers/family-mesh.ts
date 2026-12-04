@@ -158,6 +158,21 @@ export function disposeMeshHome(home: MeshHome): void {
   }
 }
 
+/**
+ * EN: Isolate CLI config for mesh e2e. `dirs::config_dir` prefers `XDG_CONFIG_HOME`
+ *     over `HOME/.config` — CI runners often set XDG_*, so HOME alone is not enough.
+ * JA: mesh e2e 用に CLI config を隔離。`dirs::config_dir` は `HOME/.config` より
+ *     `XDG_CONFIG_HOME` を優先する。CI は XDG_* を持つことがあり HOME だけでは足りない。
+ */
+function meshCliEnv(homeDir: string): NodeJS.ProcessEnv {
+  const xdgConfigHome = join(homeDir, ".config")
+  return {
+    ...process.env,
+    HOME: homeDir,
+    XDG_CONFIG_HOME: xdgConfigHome
+  }
+}
+
 async function runBmxt(
   homeDir: string,
   args: readonly string[],
@@ -166,7 +181,7 @@ async function runBmxt(
   const bin = resolveBmxtBin()
   return new Promise((resolve, reject) => {
     const child = spawn(bin, [...args], {
-      env: { ...process.env, HOME: homeDir },
+      env: meshCliEnv(homeDir),
       stdio: ["ignore", "pipe", "pipe"]
     })
     let stdout = ""
