@@ -47,8 +47,8 @@
     "benchmark:launch": "node scripts/benchmark-launch-perf.mjs"
   },
   "dependencies": {
-    "react": "18.2.0",
-    "react-dom": "18.2.0"
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "pnpm": {
     "overrides": {
@@ -59,7 +59,7 @@
     "@ianvs/prettier-plugin-sort-imports": "4.7.1",
     "@types/chrome": "0.0.258",
     "@types/node": "24.19.4",
-    "@types/react": "18.2.48",
+    "@types/react": "19.3.3",
     "@types/react-dom": "18.2.18",
     "@types/selenium-webdriver": "4.35.7",
     "@wxt-dev/module-react": "1.1.3",
