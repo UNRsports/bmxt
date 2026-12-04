@@ -64,7 +64,7 @@
     "@types/selenium-webdriver": "4.1.28",
     "@wxt-dev/module-react": "1.1.3",
     "esbuild": "0.25.12",
-    "fast-check": "4.10.2",
+    "fast-check": "4.11.0",
     "linkedom": "0.18.5",
     "prettier": "3.2.4",
     "selenium-webdriver": "4.33.0",
