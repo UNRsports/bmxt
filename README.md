@@ -217,7 +217,7 @@ pnpm run build
 
 **CI** (**.github/workflows/ci.yml`**) runs **`pnpm install --frozen-lockfile`**, **`pnpm exec wxt prepare`**, **`pnpm audit --audit-level=critical`**, then **`pnpm run verify`**. Pull requests also run **`.github/workflows/dependency-review.yml`** (`dependency-review-action`, fail on **critical** only) when the Dependency graph compare API is available (public repo with graph enabled, or private with GitHub Code Security); otherwise that workflow records a skip and **`pnpm audit`** remains the critical gate. **`pnpm audit fix --force`** must **not** be used without review.
 
-**Dependency updates** — **`.github/dependabot.yml`** opens weekly PRs for **npm** and **github-actions**. Prefer those reviewed PRs over ad-hoc bumps. Do **not** add commercial SCA (Snyk / Socket / Mend, etc.); GitHub-native review + lockfile discipline is the supply-chain baseline.
+**Dependency updates** — **`.github/dependabot.yml`** opens weekly PRs for **npm** and **github-actions**. **Minor/patch** bumps are **grouped** into bulk PRs (majors stay separate); **cooldown** defers brand-new releases for version updates. Prefer those reviewed PRs over ad-hoc bumps. Do **not** add commercial SCA (Snyk / Socket / Mend, etc.); GitHub-native review + lockfile discipline is the supply-chain baseline.
 
 **Known residual audit items** — **`pnpm audit`** may report **high** (and **moderate**) issues in WXT’s build-time toolchain (Vite, esbuild, etc.). These are **not shipped** in the extension bundle; CI gates on **critical** only. Do not “fix” them with **`pnpm audit fix --force`**.
 
@@ -2093,7 +2093,7 @@ pnpm run build
 
 **CI**（**.github/workflows/ci.yml`**）は **`pnpm install --frozen-lockfile`**、**`pnpm exec wxt prepare`**、**`pnpm audit --audit-level=critical`**、続けて **`pnpm run verify`** を実行する。PR では **`.github/workflows/dependency-review.yml`**（`dependency-review-action`、**critical** のみ fail）を、Dependency graph の compare API が使えるときだけ動かす（graph 有効な公開リポジトリ、または GitHub Code Security 付き private）。使えないときはスキップ記録し、critical ゲートは **`pnpm audit`** が担う。**`pnpm audit fix --force`** は **使わない**。
 
-**依存の更新** — **`.github/dependabot.yml`** が **npm** と **github-actions** の週次 PR を開く。場当たりの版上げより、その PR をレビューして取り込む。商用 SCA（Snyk / Socket / Mend 等）は **導入しない**。サプライチェーンの基線は lockfile 規律 + GitHub ネイティブのレビュー。
+**依存の更新** — **`.github/dependabot.yml`** が **npm** と **github-actions** の週次 PR を開く。**minor/patch はグループ化**して一括 PR（**major は個別**）。version update には **cooldown** で新しすぎる版を遅らせる。場当たりの版上げより、その PR をレビューして取り込む。商用 SCA（Snyk / Socket / Mend 等）は **導入しない**。サプライチェーンの基線は lockfile 規律 + GitHub ネイティブのレビュー。
 
 **残る audit（high / moderate）** — WXT のビルド専用ツールチェーンに **high** が残ることがある。いずれも **拡張機能バンドルには同梱されない**。CI は **critical** のみで fail する。**`pnpm audit fix --force`** は安易に使わない。
 

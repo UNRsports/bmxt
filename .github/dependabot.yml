@@ -1,18 +1,45 @@
 # EN: Weekly version bumps as reviewable PRs (exact pins via save-exact / lockfile).
+#     Group minor/patch into bulk PRs; leave majors ungrouped for careful review.
+#     Cooldown defers brand-new releases (version updates only; not security updates).
 # JA: 週次の版上げをレビュー可能な PR にする（save-exact / lockfile で exact 固定）。
+#     minor/patch は一括 PR。major は個別のまま慎重レビュー。
+#     cooldown は新しすぎる版の version update を遅らせる（security update には効かない）。
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 5
     # EN: Direct deps are exact-pinned (save-exact); bump package.json + lockfile together.
     # JA: 直接依存は exact ピン（save-exact）。package.json と lockfile をセットで上げる。
     versioning-strategy: increase
+    cooldown:
+      default-days: 3
+      semver-major-days: 14
+      semver-minor-days: 3
+      semver-patch-days: 3
+    groups:
+      # EN: One PR for all non-major bumps — review and fix diffs in bulk.
+      # JA: major 以外を 1 PR にまとめ、差分を一括レビュー／修正する。
+      npm-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 3
+      semver-major-days: 14
+    groups:
+      # EN: All Actions bumps in one PR (CI / release workflows).
+      # JA: Actions の版上げを 1 PR にまとめる（CI / release）。
+      github-actions:
+        patterns:
+          - "*"

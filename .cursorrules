@@ -75,3 +75,13 @@ First command → second command; no short aliases for first/second tiers; conti
 ## UI settings (summary)
 
 Internal `bmxt_ui_settings_v1`; optional external FSAAPI bundle; single zip/disk layout; backward compatibility required. Details: skill **`bmxt-ui-settings`**.
+
+## Git / GitHub（明示依頼のみ）
+
+ユーザーが **そのターンで明示的に依頼しない限り**、次を行わない（「修正して」「実装して」「続けて」だけでは不可）。
+
+- `git commit` / amend / `git push`（force 含む）
+- PR の作成・マージ・クローズ・コメント、Dependabot 操作、Actions 再実行など **GitHub 上の書き込み**
+- 共有状態を変える remote ブランチ操作
+
+ローカルのファイル編集・読み取り専用の git / GitHub 調査・依頼されたローカル検証は可。GitHub へ載せる必要があれば **先に確認して待つ**。詳細: `.cursor/rules/git-and-github-explicit-ask.mdc`。
