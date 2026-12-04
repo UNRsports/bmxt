@@ -64,7 +64,7 @@ After Reload, open BMXt with the toolbar button or **Alt+Shift+C** (user gesture
 
 ## Listing: Experimental badge, name, description, privacy policy
 
-These fields live in **Add-ons Developer Hub**, not in the XPI. Updating `docs/index.html` / GitHub Pages alone does **not** refresh the text AMO shows on `/privacy/` — AMO keeps its **own stored copy** (`has_privacy_policy: true` on the public API; the listing still showed float / experimental wording after the canonical policy moved on).
+These fields live in **Add-ons Developer Hub**, not in the XPI. Updating `site/index.html` / GitHub Pages alone does **not** refresh the text AMO shows on `/privacy/` — AMO keeps its **own stored copy** (`has_privacy_policy: true` on the public API; the listing still showed float / experimental wording after the canonical policy moved on).
 
 ### Clear the Experimental badge
 
@@ -80,7 +80,7 @@ These fields live in **Add-ons Developer Hub**, not in the XPI. Updating `docs/i
 
 ### Refresh the AMO privacy-policy copy
 
-Canonical HTML: **`docs/index.html`** → https://unrsports.github.io/bmxt/  
+Canonical HTML: **`site/index.html`** → https://unrsports.github.io/bmxt/  
 AMO paste (English body): **`store/amo-privacy-en.txt`** (current-spec text; no float / experimental wording).
 
 1. Confirm GitHub Pages matches the under-development disclaimer and Family sync / CLI sections.

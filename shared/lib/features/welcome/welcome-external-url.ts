@@ -1,6 +1,6 @@
 import type { UiLocale } from "../setting/locale"
 
-/** GitHub Pages base for docs/ (privacy policy and welcome). */
+/** GitHub Pages base for site/ (privacy policy and welcome). */
 export const WELCOME_PAGE_BASE_URL = "https://unrsports.github.io/bmxt/welcome.html"
 
 export const WELCOME_LANG_QUERY_PARAM = "lang"
