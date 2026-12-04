@@ -33,6 +33,8 @@ pub fn settings_from_file(file: SettingsFileV2) -> Result<UiSettings, StoreError
         extra_keys_as_str(&file.extra_keys_mode),
         file.ime_candidate_help,
         file.prompt_fire,
+        file.sync_enabled,
+        file.sync_auto_reconnect,
         file.search_legend_mode.as_deref(),
         file.appearance.as_ref(),
     ))
@@ -47,6 +49,8 @@ pub fn settings_to_file(settings: &UiSettings) -> SettingsFileV2 {
         extra_keys_mode: None,
         ime_candidate_help: Some(settings.ime_candidate_help),
         prompt_fire: Some(settings.prompt_fire),
+        sync_enabled: Some(settings.sync_enabled),
+        sync_auto_reconnect: Some(settings.sync_auto_reconnect),
         search_legend_mode: Some(settings.search_legend_mode.clone()),
         appearance: Some(settings.appearance.clone()),
     }
@@ -92,11 +96,19 @@ pub fn format_setting_list_lines(settings: &UiSettings) -> Vec<String> {
         "off"
     };
     let prompt_fire = if settings.prompt_fire { "on" } else { "off" };
+    let sync = if settings.sync_enabled { "on" } else { "off" };
+    let sync_auto_reconnect = if settings.sync_auto_reconnect {
+        "on"
+    } else {
+        "off"
+    };
     vec![
         format!("locale\t{}", settings.locale),
         format!("edit-picker\t{edit_picker}"),
         format!("ime-candidate-help\t{ime}"),
         format!("prompt-fire\t{prompt_fire}"),
+        format!("sync\t{sync}"),
+        format!("sync-auto-reconnect\t{sync_auto_reconnect}"),
         format!("search-legend\t{}", settings.search_legend_mode),
         format!("host-ui\t{}", settings.host_ui_mode),
     ]

@@ -10,7 +10,9 @@ use bmxt_core::compound::{
 use bmxt_core::ir::{DispatchBundle, HostEffect, UiAction};
 use bmxt_core::pipe_consumer::{classify_pipe_consumer, PipeConsumerClass};
 use bmxt_core::run_line;
-use bmxt_sync_wire::{BookmarkImportItem, SyncBookmarksOp, SyncRemoteTabRow, SyncTabsOp};
+use bmxt_sync_wire::{
+    BookmarkImportItem, SyncBookmarksOp, SyncNavControlOp, SyncRemoteTabRow, SyncTabsOp,
+};
 
 use bmxt_ui_settings::UiSettings;
 
@@ -104,6 +106,77 @@ impl<'a> CliHostAdapter<'a> {
         RunOutcome::status(EXIT_MISUSE)
     }
 
+    /**
+     * EN: Refuse `sync -*` when `setting sync` is off (§11.3c). Grammar stays; no side effects.
+     * JA: `setting sync` が off のとき `sync -*` を拒否（§11.3c）。文法は残し副作用なし。
+     */
+    fn refuse_if_sync_off(&mut self) -> Result<Option<RunOutcome>> {
+        let settings = ui_settings_host::load_committed()?;
+        if settings.sync_enabled {
+            return Ok(None);
+        }
+        self.err(t_cli("cmd.sync.error.syncOff", &[]));
+        Ok(Some(RunOutcome::status(EXIT_MISUSE)))
+    }
+
+    /**
+     * EN: Emit §29 compat ok/warn lines for a peer (warn-only; always continues).
+     * JA: peer 向け §29 互換 ok/warn 行を出す（警告のみ・常に継続）。
+     */
+    fn emit_compat_lines(&mut self, peer_label: &str, verdict: &bmxt_sync_wire::CompatVerdict) {
+        let peer = if peer_label.trim().is_empty() {
+            "-"
+        } else {
+            peer_label.trim()
+        };
+        if verdict.ok {
+            self.out(t_cli(
+                "cmd.sync.compat.ok",
+                &[
+                    (
+                        "wire",
+                        &verdict
+                            .peer_wire_protocol
+                            .unwrap_or(bmxt_sync_wire::BMXT_WIRE_PROTOCOL)
+                            .to_string(),
+                    ),
+                    (
+                        "version",
+                        verdict.peer_product_version.as_deref().unwrap_or("?"),
+                    ),
+                    ("peer", peer),
+                ],
+            ));
+            return;
+        }
+        if verdict.legacy_peer {
+            self.out(t_cli("cmd.sync.compat.warn.legacy", &[("peer", peer)]));
+        }
+        if verdict.wire_mismatch {
+            self.out(t_cli(
+                "cmd.sync.compat.warn.wire",
+                &[
+                    ("local", &bmxt_sync_wire::BMXT_WIRE_PROTOCOL.to_string()),
+                    (
+                        "peerWire",
+                        &verdict
+                            .peer_wire_protocol
+                            .map(|w| w.to_string())
+                            .unwrap_or_else(|| "?".into()),
+                    ),
+                    ("peer", peer),
+                ],
+            ));
+        }
+        if !verdict.missing_features.is_empty() {
+            let features = verdict.missing_features.join(", ");
+            self.out(t_cli(
+                "cmd.sync.compat.warn.features",
+                &[("features", features.as_str()), ("peer", peer)],
+            ));
+        }
+    }
+
     fn refuse_bare_device(&mut self) -> RunOutcome {
         self.err(t_cli("cmd.cli.device.needIdOrBrowse", &[]));
         RunOutcome::status(EXIT_MISUSE)
@@ -191,13 +264,10 @@ impl<'a> CliHostAdapter<'a> {
         }
         if segments.len() == 1 {
             let line = segments[0].as_str();
-            // EN: `dom -wizard` / peer `dom -list` are CLI-host only (not shared core grammar).
-            // JA: `dom -wizard` / peer `dom -list` は CLI host 専用（共有コア文法ではない）。
+            // EN: `dom -wizard` stays Interactive CLI-only; assembled line re-enters `run_line`.
+            // JA: `dom -wizard` は Interactive の CLI 専用。組み立て行は `run_line` に再入場。
             if dom_nav_host::is_cli_dom_wizard_line(line) {
                 return self.run_cli_dom_wizard().await;
-            }
-            if dom_nav_host::is_cli_dom_list_line(line) {
-                return self.run_cli_dom_list(line).await;
             }
             return self.apply_bundle(run_line(line)).await;
         }
@@ -399,24 +469,79 @@ impl<'a> CliHostAdapter<'a> {
                 self.out(format!("opened: {opened:?}"));
                 Ok(())
             }
-            HostEffect::CloseTab { tab_id } => {
-                self.require_client()?
-                    .tabs_ops(
-                        &self.cfg.device_id,
-                        SyncTabsOp::CloseTabs {
-                            tab_ids: vec![tab_id],
-                        },
-                    )
-                    .await?;
+            HostEffect::CloseTab { tab_id, device_id } => {
+                self.apply_close_tabs_on(&device_id, vec![tab_id]).await
+            }
+            HostEffect::CloseGroup { group_id, device_id } => {
+                self.apply_close_group_on(&device_id, group_id).await
+            }
+            HostEffect::CloseWindow {
+                window_ids,
+                device_id,
+            } => self.apply_close_windows_on(&device_id, window_ids).await,
+            HostEffect::CloseCurrentTab | HostEffect::CloseCurrentWindow => Err(anyhow!(
+                "close current tab/window needs a browser host — use `tab -list | close` or `close --device <id> --tab <id>`"
+            )),
+            HostEffect::TabReload {
+                tab_ids,
+                device_id,
+            } => {
+                let device = device_id.trim();
+                let client = self.require_client()?;
+                if device.is_empty() {
+                    client
+                        .tabs_ops(&self.cfg.device_id, SyncTabsOp::Reload { tab_ids })
+                        .await?;
+                } else {
+                    let remote = client.resolve_remote_id(device).await?;
+                    client
+                        .tabs_ops_on(
+                            &self.cfg.device_id,
+                            &remote,
+                            SyncTabsOp::Reload { tab_ids },
+                        )
+                        .await?;
+                }
                 self.out("ok");
                 Ok(())
             }
-            HostEffect::CloseCurrentTab | HostEffect::CloseCurrentWindow => Err(anyhow!(
-                "close current tab/window needs a browser host — use `tab -list | close` or `close <tabId>`"
-            )),
-            HostEffect::TabReload { tab_ids } => {
-                self.require_client()?
-                    .tabs_ops(&self.cfg.device_id, SyncTabsOp::Reload { tab_ids })
+            HostEffect::TabsMove {
+                tab_ids,
+                window_id,
+                group_id,
+                before_tab_id,
+                device_id,
+                ..
+            } => {
+                let device = device_id.trim();
+                if device.is_empty() {
+                    return Err(anyhow!(
+                        "move without --device needs a browser host — use `move --device <id> …`"
+                    ));
+                }
+                let client = self.require_client()?;
+                let remote = client.resolve_remote_id(device).await?;
+                let ungroup = group_id == 0;
+                let dest_group = if group_id > 0 { Some(group_id) } else { None };
+                let before = if before_tab_id >= 0 {
+                    Some(before_tab_id)
+                } else {
+                    None
+                };
+                client
+                    .tabs_ops_on(
+                        &self.cfg.device_id,
+                        &remote,
+                        SyncTabsOp::Move {
+                            tab_ids,
+                            window_id,
+                            index: -1,
+                            before_tab_id: before,
+                            group_id: if ungroup { None } else { dest_group },
+                            ungroup,
+                            group_after: !ungroup && dest_group.is_some(),
+                        },
+                    )
                     .await?;
                 self.out("ok");
                 Ok(())
@@ -544,6 +669,205 @@ impl<'a> CliHostAdapter<'a> {
                 })
                 .await
             }
+            HostEffect::WindowFocus {
+                window_id,
+                device_id,
+            } => {
+                let device = device_id.trim();
+                let client = self.require_client()?;
+                if device.is_empty() {
+                    return Err(anyhow!(
+                        "window -focus without --device needs a browser host — use `window -focus <id> --device <id>`"
+                    ));
+                }
+                let remote = client.resolve_remote_id(device).await?;
+                client
+                    .tabs_ops_on(
+                        &self.cfg.device_id,
+                        &remote,
+                        SyncTabsOp::FocusWindow {
+                            window_id,
+                        },
+                    )
+                    .await?;
+                self.out("ok");
+                Ok(())
+            }
+            HostEffect::TabsNewBlank {
+                window_id,
+                device_id,
+                focus,
+            } => {
+                let device = device_id.trim();
+                let client = self.require_client()?;
+                let window = if window_id >= 0 {
+                    Some(window_id)
+                } else {
+                    None
+                };
+                let active = focus == "true";
+                let op = SyncTabsOp::CreateTab {
+                    window_id: window,
+                    url: None,
+                    active,
+                };
+                if device.is_empty() {
+                    client.tabs_ops(&self.cfg.device_id, op).await?;
+                } else {
+                    let remote = client.resolve_remote_id(device).await?;
+                    client
+                        .tabs_ops_on(&self.cfg.device_id, &remote, op)
+                        .await?;
+                }
+                self.out("ok");
+                Ok(())
+            }
+            HostEffect::GroupAdd {
+                group_id,
+                tab_ids,
+                device_id,
+            } => {
+                let device = device_id.trim();
+                if device.is_empty() {
+                    return Err(anyhow!(
+                        "group add without --device needs a browser host — use `group add … --device <id>`"
+                    ));
+                }
+                let client = self.require_client()?;
+                let remote = client.resolve_remote_id(device).await?;
+                client
+                    .tabs_ops_on(
+                        &self.cfg.device_id,
+                        &remote,
+                        SyncTabsOp::GroupAdd {
+                            group_id,
+                            tab_ids,
+                        },
+                    )
+                    .await?;
+                self.out("ok");
+                Ok(())
+            }
+            HostEffect::GroupNew {
+                tab_ids,
+                title,
+                color,
+                device_id,
+            } => {
+                let device = device_id.trim();
+                if device.is_empty() {
+                    return Err(anyhow!(
+                        "group new without --device needs a browser host — use `group new … --device <id>`"
+                    ));
+                }
+                let client = self.require_client()?;
+                let remote = client.resolve_remote_id(device).await?;
+                client
+                    .tabs_ops_on(
+                        &self.cfg.device_id,
+                        &remote,
+                        SyncTabsOp::GroupNew {
+                            tab_ids,
+                            title,
+                            color,
+                        },
+                    )
+                    .await?;
+                self.out("ok");
+                Ok(())
+            }
+            HostEffect::TabsNewWindow {
+                tab_ids,
+                group_ids,
+                device_id,
+            } => {
+                let device = device_id.trim();
+                if device.is_empty() {
+                    return Err(anyhow!(
+                        "new-window without --device needs a browser host — use `new-window --device <id> …`"
+                    ));
+                }
+                let client = self.require_client()?;
+                let remote = client.resolve_remote_id(device).await?;
+                client
+                    .tabs_ops_on(
+                        &self.cfg.device_id,
+                        &remote,
+                        SyncTabsOp::NewWindow {
+                            tab_ids,
+                            group_ids,
+                        },
+                    )
+                    .await?;
+                self.out("ok");
+                Ok(())
+            }
+            HostEffect::BookmarkFolderAdd {
+                folder_title,
+                folder_parent_id,
+                dup_mode,
+                entries,
+            } => {
+                let title = folder_title.trim();
+                if title.is_empty() {
+                    return Err(anyhow!("bookmark -folder-add: empty folder title"));
+                }
+                let mut items: Vec<BookmarkImportItem> = Vec::new();
+                for line in entries.lines() {
+                    let trimmed = line.trim_end();
+                    if trimmed.is_empty() {
+                        continue;
+                    }
+                    let (url, item_title) = match trimmed.split_once('\t') {
+                        Some((u, t)) => (u.trim(), t.trim()),
+                        None => (trimmed.trim(), ""),
+                    };
+                    if url.is_empty() {
+                        return Err(anyhow!("bookmark -folder-add: empty url"));
+                    }
+                    items.push(BookmarkImportItem {
+                        url: url.to_string(),
+                        title: item_title.to_string(),
+                    });
+                }
+                if items.is_empty() {
+                    return Err(anyhow!("bookmark -folder-add: no entries"));
+                }
+                let parent = nonempty_opt(folder_parent_id);
+                let mode = dup_mode.trim().to_ascii_lowercase();
+                self.apply_bookmarks_ops(SyncBookmarksOp::FolderAdd {
+                    title: title.to_string(),
+                    parent_id: parent,
+                    dup_mode: mode,
+                    entries: items,
+                })
+                .await
+            }
+            HostEffect::NavClick {
+                tab_id,
+                path,
+                device_id,
+            } => {
+                self.apply_nav_path_action("click_path", tab_id, &path, &device_id, "")
+                    .await
+            }
+            HostEffect::NavMove {
+                tab_id,
+                path,
+                device_id,
+            } => {
+                self.apply_nav_path_action("move_path", tab_id, &path, &device_id, "")
+                    .await
+            }
+            HostEffect::NavType {
+                tab_id,
+                path,
+                text,
+                device_id,
+            } => {
+                self.apply_nav_path_action("type_path", tab_id, &path, &device_id, &text)
+                    .await
+            }
             HostEffect::HistoryDeleteUrl { .. }
             | HostEffect::HistoryDeleteRange { .. } => Err(anyhow!(
                 "history delete is not supported on CLI (peer history delete is out of scope)"
@@ -551,9 +875,11 @@ impl<'a> CliHostAdapter<'a> {
             HostEffect::ExitPane => Ok(()),
             HostEffect::OpenWelcomePage => {
                 let locale = resolve_cli_locale(None);
+                let version = env!("CARGO_PKG_VERSION");
                 let url = format!(
-                    "https://unrsports.github.io/bmxt/welcome.html?lang={locale}"
+                    "https://unrsports.github.io/bmxt/welcome.html?lang={locale}&v={version}"
                 );
+                self.out(format!("cli.version\t{version}"));
                 self.out(url.clone());
                 if self.mode.allows_interactive_ui() {
                     let _ = std::process::Command::new("xdg-open").arg(&url).spawn();
@@ -561,6 +887,11 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(())
             }
             HostEffect::ProbeCapabilities => {
+                self.out(format!("cli.version\t{}", env!("CARGO_PKG_VERSION")));
+                self.out(format!(
+                    "cli.wireProtocol\t{}",
+                    bmxt_sync_wire::BMXT_WIRE_PROTOCOL
+                ));
                 self.out(format!("cli.deviceId\t{}", self.cfg.device_id));
                 self.out(format!("cli.displayName\t{}", self.cfg.display_name));
                 self.out(format!(
@@ -577,6 +908,12 @@ impl<'a> CliHostAdapter<'a> {
                     } else {
                         name.as_str()
                     };
+                    if let Some(advert) = client.peer_compat_for(&id).await {
+                        let verdict = bmxt_sync_wire::evaluate_compat(&advert);
+                        self.emit_compat_lines(label, &verdict);
+                    } else {
+                        self.out(t_cli("cmd.sync.compat.pending", &[("peer", label)]));
+                    }
                     match client
                         .probe_capabilities_on(&self.cfg.device_id, &id, &locale)
                         .await
@@ -594,10 +931,62 @@ impl<'a> CliHostAdapter<'a> {
                 }
                 Ok(())
             }
-            HostEffect::DomList { .. } => Err(anyhow!(t_cli(
-                "cmd.cli.dom.needDeviceTabOrWizard",
-                &[]
-            ))),
+            HostEffect::DomList {
+                flavor,
+                pattern,
+                picker_mode: _,
+                show_tag,
+                device_id,
+                tab_id,
+                scope,
+                scroll_scan,
+                scroll_step_vh,
+                scroll_max,
+                scroll_stable,
+            } => {
+                let device_id = device_id.trim();
+                if device_id.is_empty() || tab_id < 0 {
+                    return Err(anyhow!(t_cli("cmd.cli.dom.needDeviceTabOrWizard", &[])));
+                }
+                let client = self.require_client()?;
+                let remote = client.resolve_remote_id(device_id).await?;
+                let show_tag_bool = show_tag == "true";
+                let scroll = scroll_scan == "true";
+                let step = if scroll {
+                    Some(u32::try_from(scroll_step_vh).unwrap_or(100))
+                } else {
+                    None
+                };
+                let max_steps = if scroll {
+                    Some(u32::try_from(scroll_max).unwrap_or(8))
+                } else {
+                    None
+                };
+                let stable = if scroll {
+                    Some(u32::try_from(scroll_stable).unwrap_or(2))
+                } else {
+                    None
+                };
+                let lines = client
+                    .dom_list_on(
+                        &self.cfg.device_id,
+                        &remote,
+                        tab_id,
+                        &scope,
+                        &flavor,
+                        show_tag_bool,
+                        &pattern,
+                        scroll,
+                        step,
+                        max_steps,
+                        stable,
+                    )
+                    .await?;
+                for line in lines {
+                    self.out(line);
+                }
+                Ok(())
+            }
             other => Err(anyhow!(
                 "host effect not supported on CLI: {}",
                 effect_kind(&other)
@@ -621,48 +1010,10 @@ impl<'a> CliHostAdapter<'a> {
                 ("tabId", &plan.tab_id.to_string()),
             ],
         ));
-        let lines = client
-            .dom_list_on(
-                &self.cfg.device_id,
-                &plan.remote_id,
-                plan.tab_id,
-                &plan.scope,
-                &plan.flavor,
-                plan.show_tag,
-                &plan.pattern,
-            )
-            .await?;
-        for line in lines {
-            self.out(line);
-        }
-        Ok(RunOutcome::status(EXIT_SUCCESS))
-    }
-
-    async fn run_cli_dom_list(&mut self, line: &str) -> Result<RunOutcome> {
-        let plan = match dom_nav_host::parse_cli_dom_list_line(line) {
-            Ok(p) => p,
-            Err(err) => {
-                self.err(format!("{err:#}"));
-                return Ok(RunOutcome::status(EXIT_MISUSE));
-            }
-        };
-        let client = self.require_client()?;
-        let remote = client.resolve_remote_id(&plan.remote_id).await?;
-        let lines = client
-            .dom_list_on(
-                &self.cfg.device_id,
-                &remote,
-                plan.tab_id,
-                &plan.scope,
-                &plan.flavor,
-                plan.show_tag,
-                &plan.pattern,
-            )
-            .await?;
-        for line in lines {
-            self.out(line);
-        }
-        Ok(RunOutcome::status(EXIT_SUCCESS))
+        let line = dom_nav_host::format_dom_list_command_line(&plan);
+        // EN: Box the recursive async call (wizard → run_line) to keep the future sized.
+        // JA: wizard → run_line の再帰 async は Box で未来サイズを有限にする。
+        Box::pin(self.run_line(&line)).await
     }
 
     async fn apply_ui(&mut self, action: UiAction) -> Result<RunOutcome> {
@@ -733,6 +1084,9 @@ impl<'a> CliHostAdapter<'a> {
                     self.err(t_cli("cmd.cli.setting.browseUnsupported", &[]));
                     return Ok(RunOutcome::status(EXIT_MISUSE));
                 }
+                if list_id == "close" {
+                    return self.run_close_wizard_ui().await;
+                }
                 let device_id = self
                     .resolve_source_device_id(&device_scope, &device_id)
                     .await?;
@@ -761,6 +1115,9 @@ impl<'a> CliHostAdapter<'a> {
                 mode,
                 payload,
             } => {
+                if let Some(out) = self.refuse_if_sync_off()? {
+                    return Ok(out);
+                }
                 self.apply_sync_bookmark_send(&device_id, &mode, &payload)
                     .await
             }
@@ -775,6 +1132,21 @@ impl<'a> CliHostAdapter<'a> {
                     ui_settings_host::apply_set_and_save(self.setting_draft, &key, &value)?;
                 self.io.extend_stdout(stdout);
                 self.io.extend_stderr(stderr);
+                if ok {
+                    let k = key.trim().to_ascii_lowercase();
+                    let v = value.trim().to_ascii_lowercase();
+                    let sync_off =
+                        k == "sync" && matches!(v.as_str(), "off" | "false" | "0");
+                    if sync_off {
+                        if let Some(client) = self.client {
+                            let closed = client.disconnect_all_peers().await;
+                            self.out(t_cli(
+                                "setting.sync.disconnectedPeers",
+                                &[("count", &closed.to_string())],
+                            ));
+                        }
+                    }
+                }
                 Ok(RunOutcome::status(if ok {
                     EXIT_SUCCESS
                 } else {
@@ -793,12 +1165,20 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(RunOutcome::status(EXIT_SUCCESS))
             }
             UiAction::SyncStatus => {
+                if let Some(out) = self.refuse_if_sync_off()? {
+                    return Ok(out);
+                }
                 self.out(format!("deviceId:    {}", self.cfg.device_id));
                 self.out(format!("displayName: {}", self.cfg.display_name));
                 self.out(format!(
                     "familyId:    {}",
                     self.cfg.family_id.as_deref().unwrap_or("(none)")
                 ));
+                self.out(format!(
+                    "wireProtocol: {}",
+                    bmxt_sync_wire::BMXT_WIRE_PROTOCOL
+                ));
+                self.out(format!("cli.version:  {}", env!("CARGO_PKG_VERSION")));
                 match self.client {
                     None => {
                         self.out("peers:       (not connected — sync -offer / sync -accept)");
@@ -811,6 +1191,15 @@ impl<'a> CliHostAdapter<'a> {
                             self.out("peers:");
                             for (id, name) in peers {
                                 self.out(format!("  {name}\t{id}"));
+                                if let Some(advert) = client.peer_compat_for(&id).await {
+                                    let verdict = bmxt_sync_wire::evaluate_compat(&advert);
+                                    self.emit_compat_lines(&name, &verdict);
+                                } else {
+                                    self.out(t_cli(
+                                        "cmd.sync.compat.pending",
+                                        &[("peer", name.as_str())],
+                                    ));
+                                }
                             }
                         }
                     }
@@ -818,6 +1207,9 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(RunOutcome::status(EXIT_SUCCESS))
             }
             UiAction::SyncMembers => {
+                if let Some(out) = self.refuse_if_sync_off()? {
+                    return Ok(out);
+                }
                 let Some(client) = self.client else {
                     self.out("(not connected)");
                     return Ok(RunOutcome::status(EXIT_SUCCESS));
@@ -829,6 +1221,9 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(RunOutcome::status(EXIT_SUCCESS))
             }
             UiAction::SyncPing { device_id } => {
+                if let Some(out) = self.refuse_if_sync_off()? {
+                    return Ok(out);
+                }
                 let client = self.require_client()?;
                 let remote = client.resolve_remote_id(&device_id).await.map_err(|err| {
                     anyhow!("{err:#} — run `sync -status` / `sync -members`")
@@ -838,9 +1233,15 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(RunOutcome::status(EXIT_SUCCESS))
             }
             UiAction::SyncOpen { device_id, payload } => {
+                if let Some(out) = self.refuse_if_sync_off()? {
+                    return Ok(out);
+                }
                 self.apply_sync_open(&device_id, &payload).await
             }
             UiAction::SyncSetup => {
+                if let Some(out) = self.refuse_if_sync_off()? {
+                    return Ok(out);
+                }
                 if !self.mode.allows_interactive_ui() {
                     return Ok(self.refuse_interactive("cmd.cli.exec.handshakeForbidden"));
                 }
@@ -851,6 +1252,9 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(RunOutcome::status(EXIT_SUCCESS))
             }
             UiAction::SyncPair { invite } => {
+                if let Some(out) = self.refuse_if_sync_off()? {
+                    return Ok(out);
+                }
                 if invite.trim().is_empty() {
                     if !self.mode.allows_interactive_ui() {
                         return Ok(self.refuse_interactive("cmd.cli.exec.handshakeForbidden"));
@@ -868,6 +1272,9 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(RunOutcome::status(EXIT_SUCCESS))
             }
             UiAction::SyncConnect { device_id } => {
+                if let Some(out) = self.refuse_if_sync_off()? {
+                    return Ok(out);
+                }
                 if self.client.is_none() {
                     self.err("not connected yet — run `sync -offer` or `sync -accept` (no device id needed for first peer)");
                     return Ok(RunOutcome::status(EXIT_MISUSE));
@@ -883,6 +1290,9 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(RunOutcome::status(EXIT_MISUSE))
             }
             UiAction::SyncOffer => {
+                if let Some(out) = self.refuse_if_sync_off()? {
+                    return Ok(out);
+                }
                 if !self.mode.allows_interactive_ui() {
                     return Ok(self.refuse_interactive("cmd.cli.exec.handshakeForbidden"));
                 }
@@ -898,6 +1308,9 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(RunOutcome::connected(client))
             }
             UiAction::SyncAnswer { code } | UiAction::SyncAccept { code } => {
+                if let Some(out) = self.refuse_if_sync_off()? {
+                    return Ok(out);
+                }
                 if !self.mode.allows_interactive_ui() {
                     return Ok(self.refuse_interactive("cmd.cli.exec.handshakeForbidden"));
                 }
@@ -1020,9 +1433,213 @@ impl<'a> CliHostAdapter<'a> {
             .await
     }
 
+    /**
+     * EN: Resolve peer for close ops. Empty device_id → first_remote (legacy `close <tabId>`).
+     * JA: close 用 peer 解決。空 device_id は first_remote（legacy）。
+     */
+    async fn resolve_close_remote(&self, device_id: &str) -> Result<String> {
+        let client = self.require_client()?;
+        let trimmed = device_id.trim();
+        if trimmed.is_empty() {
+            client
+                .list_connected()
+                .await
+                .into_iter()
+                .next()
+                .map(|(id, _)| id)
+                .ok_or_else(|| anyhow!("no connected peers"))
+        } else {
+            client.resolve_remote_id(trimmed).await
+        }
+    }
+
+    async fn apply_close_tabs_on(&mut self, device_id: &str, tab_ids: Vec<i64>) -> Result<()> {
+        if tab_ids.is_empty() {
+            return Err(anyhow!("close: no tab ids"));
+        }
+        let remote = self.resolve_close_remote(device_id).await?;
+        self.require_client()?
+            .tabs_ops_on(
+                &self.cfg.device_id,
+                &remote,
+                SyncTabsOp::CloseTabs { tab_ids },
+            )
+            .await?;
+        self.out(t_cli("cmd.cli.close.ok", &[("device", remote.as_str())]));
+        Ok(())
+    }
+
+    async fn apply_close_group_on(&mut self, device_id: &str, group_id: i64) -> Result<()> {
+        if group_id < 0 {
+            return Err(anyhow!("close: bad group id"));
+        }
+        let remote = self.resolve_close_remote(device_id).await?;
+        let client = self.require_client()?;
+        // EN: Prefer wire CloseGroup; on older peers fall back to inventory expand → CloseTabs.
+        // JA: まず wire CloseGroup。未対応 peer は一覧展開 → CloseTabs。
+        match client
+            .tabs_ops_on(
+                &self.cfg.device_id,
+                &remote,
+                SyncTabsOp::CloseGroup { group_id },
+            )
+            .await
+        {
+            Ok(()) => {
+                self.out(t_cli("cmd.cli.close.ok", &[("device", remote.as_str())]));
+                return Ok(());
+            }
+            Err(err) => {
+                let detail = format!("{err:#}");
+                if !detail.contains("unknown_op") && !detail.contains("empty_group") {
+                    return Err(err);
+                }
+            }
+        }
+        let bundles = client.tabs_all(&self.cfg.device_id, false).await?;
+        let mut tab_ids: Vec<i64> = Vec::new();
+        for (id, _name, rows) in bundles {
+            if id != remote {
+                continue;
+            }
+            for row in rows {
+                if let SyncRemoteTabRow::Tab {
+                    tab_id,
+                    group_id: Some(gid),
+                    ..
+                } = row
+                {
+                    if gid == group_id {
+                        tab_ids.push(tab_id);
+                    }
+                }
+            }
+        }
+        if tab_ids.is_empty() {
+            return Err(anyhow!("close: group {group_id} has no tabs on {remote}"));
+        }
+        client
+            .tabs_ops_on(
+                &self.cfg.device_id,
+                &remote,
+                SyncTabsOp::CloseTabs { tab_ids },
+            )
+            .await?;
+        self.out(t_cli("cmd.cli.close.ok", &[("device", remote.as_str())]));
+        Ok(())
+    }
+
+    async fn apply_close_windows_on(
+        &mut self,
+        device_id: &str,
+        window_ids: Vec<i64>,
+    ) -> Result<()> {
+        if window_ids.is_empty() {
+            return Err(anyhow!("close: no window ids"));
+        }
+        let remote = self.resolve_close_remote(device_id).await?;
+        self.require_client()?
+            .tabs_ops_on(
+                &self.cfg.device_id,
+                &remote,
+                SyncTabsOp::CloseWindows { window_ids },
+            )
+            .await?;
+        self.out(t_cli("cmd.cli.close.ok", &[("device", remote.as_str())]));
+        Ok(())
+    }
+
+    /**
+     * EN: Interactive close wizard — assemble canonical line then `run_line` (no direct RPC).
+     * JA: Interactive close ウィザード。canonical 行を組み立てて `run_line`（直接 RPC 禁止）。
+     */
+    async fn run_close_wizard_ui(&mut self) -> Result<RunOutcome> {
+        let client = self.require_client()?;
+        let peers = client.list_connected().await;
+        let bundles = client.tabs_all(&self.cfg.device_id, true).await?;
+        let mut all_rows: Vec<picker::PeerTabRow> = Vec::new();
+        for (id, name, rows) in bundles {
+            push_peer_section(&mut all_rows, &id, &name, rows);
+        }
+        let built = tokio::task::block_in_place(|| {
+            picker::run_close_wizard(&peers, |peer_ids| {
+                let wanted: std::collections::HashSet<&str> =
+                    peer_ids.iter().map(String::as_str).collect();
+                Ok(all_rows
+                    .iter()
+                    .filter(|row| wanted.contains(row.peer_device_id.as_str()))
+                    .cloned()
+                    .collect())
+            })
+        })?;
+        let Some(line) = built else {
+            self.out(t_cli("cmd.cli.picker.cancelled", &[]));
+            return Ok(RunOutcome::status(EXIT_SUCCESS));
+        };
+        self.out(format!("# {line}"));
+        // EN: Assembled close line must be Effects only — apply directly (no apply_bundle recursion).
+        // JA: 組み立て close 行は Effects のみ想定。直接 apply_effect（apply_bundle 再帰回避）。
+        let bundle = run_line(&line);
+        let exit_status = bundle.exit_status();
+        match bundle {
+            DispatchBundle::Effects { effects, .. } => {
+                for effect in effects {
+                    self.apply_effect(effect).await?;
+                }
+                Ok(RunOutcome::status(exit_status))
+            }
+            other => {
+                let _ = other;
+                self.err("error: close wizard expected effects plan");
+                Ok(RunOutcome::status(EXIT_MISUSE))
+            }
+        }
+    }
+
     async fn apply_bookmarks_ops(&mut self, op: SyncBookmarksOp) -> Result<()> {
         self.require_client()?
             .bookmarks_ops(&self.cfg.device_id, op)
+            .await?;
+        self.out("ok");
+        Ok(())
+    }
+
+    /**
+     * EN: Discrete path nav via peer `nav_control` (`click_path` / `move_path` / `type_path`).
+     * JA: 離散 path nav を peer `nav_control` で実行。
+     */
+    async fn apply_nav_path_action(
+        &mut self,
+        kind: &str,
+        tab_id: i64,
+        path_raw: &str,
+        device_id: &str,
+        text: &str,
+    ) -> Result<()> {
+        if tab_id < 0 {
+            return Err(anyhow!("nav path action: bad tab id"));
+        }
+        let path = parse_dom_path_segments(path_raw)
+            .ok_or_else(|| anyhow!("nav path action: bad path"))?;
+        let device = device_id.trim();
+        if device.is_empty() {
+            return Err(anyhow!(
+                "nav -click|-move|-type without --device needs a browser host — pass --device <id>"
+            ));
+        }
+        let client = self.require_client()?;
+        let remote = client.resolve_remote_id(device).await?;
+        let op = match kind {
+            "click_path" => SyncNavControlOp::ClickPath { path },
+            "move_path" => SyncNavControlOp::MovePath { path },
+            "type_path" => SyncNavControlOp::TypePath {
+                path,
+                text: text.to_string(),
+            },
+            _ => return Err(anyhow!("nav path action: unknown kind")),
+        };
+        client
+            .nav_control_on(&self.cfg.device_id, &remote, tab_id, op)
             .await?;
         self.out("ok");
         Ok(())
@@ -1177,6 +1794,8 @@ impl<'a> CliHostAdapter<'a> {
                 }
             })
             .collect();
+        // EN: Command-base — Enter builds `tab -send …` and applies via core run_line.
+        // JA: コマンド正本。Enter は行を組み立てて core run_line 経由で適用する。
         tokio::task::block_in_place(|| {
             let handle = tokio::runtime::Handle::current();
             picker::run_url_picker(rows, open_peers, |dest_peer_ids, sels| {
@@ -1186,15 +1805,9 @@ impl<'a> CliHostAdapter<'a> {
                 }
                 handle.block_on(async {
                     for dest in dest_peer_ids {
-                        client
-                            .open_tabs_on(
-                                &self_device_id,
-                                dest,
-                                urls.clone(),
-                                None,
-                                None,
-                            )
-                            .await?;
+                        let line = build_cli_tab_send_line(dest, &urls);
+                        let bundle = run_line(&line);
+                        apply_sync_open_bundle(&client, &self_device_id, &bundle).await?;
                     }
                     Ok(())
                 })
@@ -1597,6 +2210,31 @@ fn split_ids(raw: &str) -> Vec<String> {
         .collect()
 }
 
+fn parse_dom_path_segments(raw: &str) -> Option<Vec<i64>> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 512 {
+        return None;
+    }
+    let mut out = Vec::new();
+    for part in trimmed.split('.') {
+        if part.is_empty() {
+            return None;
+        }
+        let Ok(n) = part.parse::<i64>() else {
+            return None;
+        };
+        out.push(n);
+        if out.len() > 128 {
+            return None;
+        }
+    }
+    if out.is_empty() {
+        None
+    } else {
+        Some(out)
+    }
+}
+
 fn nonempty_opt(raw: String) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -1745,6 +2383,62 @@ fn build_cli_tab_activate_line(device_id: &str, tab_id: i64, focus: bool) -> Str
 }
 
 /**
+ * EN: Assemble `tab -send <device> <url…>` (http(s) only; mirrors open_payload token rules).
+ * JA: `tab -send <device> <url…>` を組み立てる（http(s) のみ。open_payload のトークン規則に合わせる）。
+ */
+fn build_cli_tab_send_line(device_id: &str, urls: &[String]) -> String {
+    const MAX_URLS: usize = 20;
+    let mut parts: Vec<&str> = Vec::with_capacity(2 + urls.len().min(MAX_URLS));
+    parts.push("tab");
+    parts.push("-send");
+    parts.push(device_id);
+    for url in urls.iter().take(MAX_URLS) {
+        let trimmed = url.trim();
+        if trimmed.is_empty() || trimmed.contains(char::is_whitespace) {
+            continue;
+        }
+        let lower = trimmed.to_ascii_lowercase();
+        if !lower.starts_with("http://") && !lower.starts_with("https://") {
+            continue;
+        }
+        parts.push(trimmed);
+    }
+    parts.join(" ")
+}
+
+/**
+ * EN: Apply `tab -send` / SyncOpen bundle from core parse (picker must not bypass grammar).
+ * JA: core が解釈した `tab -send` / SyncOpen bundle を適用（picker は文法を迂回しない）。
+ */
+async fn apply_sync_open_bundle(
+    client: &crate::bus::BusClient,
+    self_device_id: &str,
+    bundle: &DispatchBundle,
+) -> Result<()> {
+    let DispatchBundle::Ui { action, .. } = bundle else {
+        return Err(anyhow!("tab -send: expected SyncOpen ui bundle"));
+    };
+    let UiAction::SyncOpen { device_id, payload } = action else {
+        return Err(anyhow!("tab -send: expected SyncOpen action"));
+    };
+    let parsed = parse_open_payload(payload);
+    if parsed.urls.is_empty() {
+        return Err(anyhow!(t_cli("cmd.sync.open.noUrls", &[])));
+    }
+    let remote = client.resolve_remote_id(device_id).await?;
+    let (_opened, _detail) = client
+        .open_tabs_on(
+            self_device_id,
+            &remote,
+            parsed.urls,
+            parsed.group_title,
+            None,
+        )
+        .await?;
+    Ok(())
+}
+
+/**
  * EN: Apply `tab -activate` bundle from core parse (picker must not bypass grammar).
  * JA: core が解釈した `tab -activate` bundle を適用（picker は文法を迂回しない）。
  */
@@ -1846,19 +2540,24 @@ fn format_row(row: &SyncRemoteTabRow, show_url: bool) -> String {
         SyncRemoteTabRow::Tab {
             tab_id,
             window_id,
+            group_id,
             title,
             url,
             active,
             ..
         } => {
+            let group_token = match group_id {
+                Some(gid) => format!("group={gid}"),
+                None => "group=-".to_string(),
+            };
             if show_url {
                 format!(
-                    "    tab {tab_id} win={window_id} {} {title} {url}",
+                    "    tab {tab_id} win={window_id} {group_token} {} {title} {url}",
                     if *active { "*" } else { " " }
                 )
             } else {
                 format!(
-                    "    tab {tab_id} win={window_id} {} {title}",
+                    "    tab {tab_id} win={window_id} {group_token} {} {title}",
                     if *active { "*" } else { " " }
                 )
             }
@@ -1872,6 +2571,8 @@ fn effect_kind(effect: &HostEffect) -> &'static str {
         HostEffect::CloseCurrentTab => "close_current_tab",
         HostEffect::CloseCurrentWindow => "close_current_window",
         HostEffect::CloseTab { .. } => "close_tab",
+        HostEffect::CloseGroup { .. } => "close_group",
+        HostEffect::CloseWindow { .. } => "close_window",
         HostEffect::DomList { .. } => "dom_list",
         HostEffect::ProbeCapabilities => "probe_capabilities",
         HostEffect::ExitPane => "exit_pane",
@@ -1902,11 +2603,17 @@ fn effect_kind(effect: &HostEffect) -> &'static str {
         HostEffect::TabsNu => "tabs_nu",
         HostEffect::BookmarkCreate { .. } => "bookmark_create",
         HostEffect::BookmarkCreateFolder { .. } => "bookmark_create_folder",
+        HostEffect::BookmarkFolderAdd { .. } => "bookmark_folder_add",
         HostEffect::BookmarkList { .. } => "bookmark_list",
         HostEffect::BookmarkMove { .. } => "bookmark_move",
         HostEffect::BookmarkRemove { .. } => "bookmark_remove",
         HostEffect::HistoryDeleteRange { .. } => "history_delete_range",
         HostEffect::HistoryDeleteUrl { .. } => "history_delete_url",
+        HostEffect::TabsNewBlank { .. } => "tabs_new_blank",
+        HostEffect::WindowFocus { .. } => "window_focus",
+        HostEffect::NavClick { .. } => "nav_click",
+        HostEffect::NavMove { .. } => "nav_move",
+        HostEffect::NavType { .. } => "nav_type",
         _ => "other_host_effect",
     }
 }

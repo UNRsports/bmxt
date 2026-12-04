@@ -110,10 +110,12 @@ Living checklist. Completed historical phases are summarized under **Archive** (
 | 公開コア | `launchExtensionSession` · origin 解決 · `openExtensionPage` / reload · CFT 固定 · Firefox chrome-context · プロファイル／リトライ · peer `selenium-webdriver` |
 | BMXt に残す | `.bmxt-*` プロンプト／チュートリアル／ログ assert · `BMXT_E2E_*` · `.output/{chrome,firefox}-mv3` パス |
 | BMXt 側 | `tests/e2e/harness.ts` が webxdriver + `openBmxtPage` 等 |
-| 残 | npm `0.1.0` 公開（当面は GitHub 依存）· fixture e2e · BMXt verify 受け入れ確認 |
+| 配布 | webxdriver `0.1.0`（GitHub タグ `v0.1.0`。npm registry はメンテナ publish 待ち）· fixture e2e + CI 済み |
 
 - [x] ライフサイクル層を独立リポ（webxdriver）へ切り出し／public
 - [x] BMXt `harness.ts` を薄くして webxdriver を消費
+- [x] webxdriver fixture e2e + CI（`tests/e2e/`）
+- [x] BMXt を `github:UNRsports/webxdriver#v0.1.0` で受け入れ（npm 切替は registry 公開後）
 
 ### 6. ローカル同期（同一 PC → 同一 LAN · Family · コマンドバス）
 
@@ -565,16 +567,19 @@ BMXt 拡張プロンプト窓 (PeerHost · TS RTC · chrome.* 実行)
 | Native messaging | **引き続き不使用** |
 | フォールバック | `sync -setup` / `-connect` / `-offer` / `-answer` / `-accept` · clipboard · ファイルチケットは現状どおり |
 | 役割 | CLI = introducer（常設エントリ）。本線コマンドは WebRTC DataChannel。タブ操作のハブ中継はしない |
+| **切断後リトライ** | Family 参加済みかつ **プロンプト窓が生存中**かつ **`sync` on** かつ **`sync-auto-reconnect` on** のとき、door 不通・daemon `-close` / 再スタート後も **`cli-door-retry-ms` で継続リトライ**（成功後も止めない。既接続 no-op。窓閉鎖で終了） |
+| **`setting sync`** | `setting -set sync on\|off`（既定 **on**）。**off でも `sync -*` 文法は残す**が、実処理は拒否し案内 msgs（「現在 sync は OFF。試用するなら `setting -set sync on`」系・EN+JA）。手動コマンド削除はしない |
+| **`setting sync-auto-reconnect`** | `setting -set sync-auto-reconnect on\|off`（既定 **on**）。off は **背景 door リトライのみ停止**。手動 `sync -*` は `sync` マスタに従う |
 
 **コールドスタート（到達点）**
 
-1. CLI 起動（Family 参加済み）→ localhost 待ち受け開始  
+1. CLI / daemon 起動（Family 参加済み）→ localhost 待ち受け開始  
 2. 各ブラウザで BMXt プロンプト窓を開く  
 3. 拡張が hello を Family 認証 → offer を POST → answer を apply → DC 開通  
 4. mesh でブラウザ同士を自動直結  
+5. 以後、プロンプトを開いたまま daemon を落としても、door が戻れば **自動再握手**（手動で窓を開き直す必要なし）
 
 初回の Family／CLI 参加（シード・招待）は従来どおり手動。WebRTC はプロセスまたぎ保持不可のため「自動再握手」になる。
-
 **API（契約概要）**
 
 | メソッド | パス | 内容 |
@@ -588,9 +593,13 @@ BMXt 拡張プロンプト窓 (PeerHost · TS RTC · chrome.* 実行)
 - [x] **11.0** `_context/cli-peer/CONTRACT.md` · todo 本節 · 固定ポート定数の両側共有
 - [x] **11.1** CLI: loopback HTTP listener（hello + offer→answer）· `BusClient` 複数 peer attach · REPL 常時待ち受け
 - [x] **11.2** 拡張: host_permissions + `connect-src` ピンポイント · `handshake/localhost/` クライアント（Family 認証）
-- [x] **11.3** プロンプト起動時オートリトライ再接続 · 接続済みなら no-op · 失敗時は黙ってフォールバック可能
+- [x] **11.3** プロンプト起動時オートリトライ再接続 · 接続済みなら no-op · 失敗時は黙ってフォールバック可能（**初回成功で停止する旧挙動**）
+- [x] **11.3b 切断後リトライ継続（契約済）:** Family 参加 + プロンプト生存中 + `sync`/`sync-auto-reconnect` on なら成功後もループ継続。daemon `-close` / 再スタート後に door が戻れば再握手。`CONTRACT.md` invariant 3 · 間隔 `cli-door-retry-ms`
+- [x] **11.3c sync 設定ゲート（契約済）:** `setting -set sync on|off` · `sync-auto-reconnect on|off`（拡張+CLI・既定 on/on）。`sync off` 時も `sync -*` は残すが実処理は拒否＋案内 msgs（EN+JA）。`CONTRACT.md` invariant 4
 - [x] **11.4** i18n（EN+JA）· README / hosts/cli README · `check:no-fetch` allowlist
 - [ ] **手元:** CLI 起動 → Chrome/Firefox で BMXt 窓のみ → ping / mesh。コピペ経路も退行なし
+- [ ] **手元（11.3b）:** プロンプトを開いたまま `daemon -close` → `-start` → 手動で窓を開き直さずに peer が戻る
+- [ ] **手元（11.3c）:** `setting -set sync off` 後に `sync -setup` 等が案内のみで副作用なし · `sync on` で復帰
 
 **スコープ外**
 
@@ -1095,10 +1104,10 @@ tab -list | browse        → picker::tab live（既存意味）
 
 | 面 | 状態 |
 |----|------|
-| 拡張 picker | Enter → `build*CommandLine` → `submitConstructedLine`（構文ウィザード）✓ |
-| CLI `tab -list \| browse` | Enter → **`tabs_ops Activate` 直叩き**（ウィンドウ focus 常時）✗ |
-| CLI URL picker | Enter → **`open_tabs` 直叩き**（同原則の後続） |
-| `tab -activate` | `<tabId>` のみ。CLI peer 向け `--device` / フォーカス制御なし |
+| 拡張 local picker | Enter → `build*CommandLine` → `submitConstructedLine` ✓ |
+| CLI `tab -list \| browse` | Enter → `tab -activate … --device` → `run_line` ✓（19.4） |
+| `tab -activate` | `--device` / `--focus` あり ✓（19.1–19.3） |
+| CLI URL picker · 拡張 remote 直叩き | **§23** で解消 |
 
 **製品方針（決定済み）**
 
@@ -1110,7 +1119,7 @@ tab -list | browse        → picker::tab live（既存意味）
 | CLI picker | 開始時 **一度** y/N（既定 N）→ Enter は行組み立て → `run_line`（RPC しない） |
 | CLI oneshot | 既定はウィンドウ非フォーカス。`--focus` であり |
 | 拡張 picker | `buildTabActivateCommandLine` に `--focus` を付けて **現行の前面化 UX を維持** |
-| URL picker 行組み立て化 | **本節で原則を約束 · 実装は tab 完了後の後続可** |
+| URL / remote 出口の残り | **§23**（原則は本節 · 実装は §23） |
 
 **アーキテクチャ（要約）**
 
@@ -1138,7 +1147,7 @@ tab -list | browse
 - [x] **19.4 CLI picker:** 直接 RPC 削除 · y/N 確認 · 行組み立て → `run_line`
 - [x] **19.5 拡張 builder:** `tab -activate <id> --focus`
 - [x] **19.6 検証:** codegen · `cargo check/test` · tsc · i18n · 手元スモーク
-- [ ] **19.7（後続可）:** URL picker も行組み立て（`tab -send` / open 系）へ
+- [ ] **19.7:** URL picker 行組み立て → **§23 Phase 1** へ移管
 
 **手元スモーク**
 
@@ -1150,7 +1159,7 @@ tab -list | browse
 
 **スコープ外（本節）**
 
-- URL / bookmark picker の完全行組み立て化（19.7）
+- URL / bookmark / history picker · 拡張 remote 直叩きの残り → **§23**
 - nav / dom wizard の「コマンド行化」（§17–18 の CLI host 専用入口は維持可）
 - 拡張側 picker UI の再設計
 
@@ -1200,7 +1209,11 @@ tab -list | browse
 
 ### 21. BMXtCLI — 接続ホスト daemon 分離（loopback / WebRTC）
 
-**前提:** §10–§11（CLI peer · door）· §13–§14（POSIX / `bmxt exec` · `bmxt mcp`）。拡張はサーバを持てないため、いまは **REPL 同居プロセス**が door + WebRTC を持つ。そのため REPL の `exit` / `quit` でトンネルも消え、プロンプトを開き直さない限り自動復帰しない（localhost リトライは窓寿命中・初回成功で停止）。
+**前提:** §10–§11（CLI peer · door）· §13–§14（POSIX / `bmxt exec` · `bmxt mcp`）。拡張はサーバを持てないため door + WebRTC hub は **daemon（推奨）または legacy REPL 同居**が所有する。REPL `exit` / `quit` は controller のみ終了し、daemon 所有時は peer を落とさない。
+
+**拡張 door リトライ（決定済み · §11.3b）:** Family 参加済みかつ `sync` / `sync-auto-reconnect` が on なら、**プロンプト窓が開いている限り** daemon の状態に依存せず localhost door へ再接続を続ける。旧実装の「初回成功でリトライ停止」は廃止対象。実装は §11.3b（CONTRACT invariant 3）。
+
+**sync 設定ゲート（決定済み · §11.3c）:** `setting -set sync on|off` がマスタ。off でも **`sync -*` コマンド面は残す**が、実処理は行わず「現在 sync は OFF。試用するなら setting で ON」系の案内（EN+JA）。`sync-auto-reconnect` は背景リトライ専用。CONTRACT invariant 4。
 
 **目標:** **接続ホスト（daemon）** と **対話／クライアントフロント** をプロセス分離する。daemon が door `:17653` + Family WebRTC を保持し、REPL の `exit` や `bmxt exec` / `bmxt mcp` の出し入れではピア接続を落とさない。エージェント／MCP は daemon を管理せずクライアント専用。管理は **契約を知る CLI サブコマンド**（または OS プロセス管理）に閉じる。
 
@@ -1208,13 +1221,14 @@ tab -list | browse
 
 | 項目 | 内容 |
 |------|------|
-| 実装境界 | **`hosts/cli` のみ**（`bmxt-core` 文法・拡張 TS は必須変更にしない） |
+| 実装境界 | **`hosts/cli` のみ**（`bmxt-core` 文法・拡張 TS は必須変更にしない）※ **door リトライ継続のみ拡張 TS（§11.3b）** |
 | 管理コマンド | clap ホスト専用（`bmxt daemon -start` · `-close` · `-list`）。拡張プロンプト共有文法には載せない |
 | daemon の責務 | loopback door（既存 `/v1/hello` · `/v1/handshake/offer` · `/v1/exec`）+ WebRTC / Bus hub · Family 設定は `~/.config/bmxt/` |
 | クライアント | `bmxt exec` · `bmxt mcp` ·（段階的に）REPL attach — いずれも daemon の door / IPC へ。**`:17653` は daemon だけが bind** |
 | 二重起動 | 既に daemon が door を所有しているとき、二本目は bind 失敗にせず status を示して終了（または REPL のみ attach） |
 | 再ビルド | ディスク上の新バイナリ ≠ 動いている daemon。接続維持は **旧 daemon プロセスが生きている**ことに依存。daemon 自体の差し替えは切断を伴う |
-| スコープ外（当面） | 拡張の「切断後も door リトライ継続」（§11 ループ改善）· Streamable HTTP MCP on door（§14.6）· systemd 必須化 · コアへの `daemon` first コマンド |
+| 拡張再接続 | Family + プロンプト生存中は切断後も door リトライ継続（§11.3b / CONTRACT） |
+| スコープ外（当面） | Streamable HTTP MCP on door（§14.6）· systemd 必須化 · コアへの `daemon` first コマンド · プロンプト無し SW 常時 peer |
 
 **アーキテクチャ（要約）**
 
@@ -1222,7 +1236,7 @@ tab -list | browse
 人が一度: bmxt serve          → daemon（door + WebRTC）常駐
 フロント:  bmxt / bmxt repl   → Interactive（daemon へ委譲 or 段階的に同居廃止）
 エージェント: bmxt exec | bmxt mcp → POST /v1/exec（現状どおり・daemon 非管理）
-拡張:      既存 localhost 自動接続 → 同じ door 契約（daemon か REPL 同居かを問わない）
+拡張:      Family + プロンプト生存中は localhost door へ継続リトライ（daemon 再起動後も再握手 · §11.3b）
 ```
 
 | Path（想定） | 役割 |
@@ -1230,8 +1244,9 @@ tab -list | browse
 | `hosts/cli/src/main.rs` | clap `daemon -start` / `-close` / `-list` |
 | `hosts/cli/src/door.rs` · `bus.rs` · peer-rtc | daemon 本体（既存流用） |
 | pid / lock（`~/.config/bmxt/` 等） | 単一 daemon ・ stop 用 |
-| `_context/cli-peer/CONTRACT.md` | daemon ライフサイクル · bind 所有者 · stop 契約 |
+| `_context/cli-peer/CONTRACT.md` | daemon ライフサイクル · bind 所有者 · stop 契約 · **拡張切断後リトライ** |
 | `hosts/cli/README.md` · root README | serve / stop / エージェントは触るな |
+| `shared/.../start-localhost-door-reconnect.ts` | §11.3b 実装箇所（成功後もループ継続） |
 
 **実装チェック（段階）**
 
@@ -1241,7 +1256,9 @@ tab -list | browse
 - [ ] **21.3 クライアント互換:** 既存 `bmxt exec` / `bmxt mcp` が daemon 常駐に対して現状どおり動く（回帰スモーク）
 - [x] **21.4 REPL ドア競合回避 + Interactive attach:** daemon pid 生存中は REPL が door / 自前 WebRTC hub を持たず、Interactive TUI / `| browse` は本地、peer I/O は `POST /v1/hub/rpc`。手動 handshake は拒否。`exec` / `mcp` は `/v1/exec` のまま
 - [x] **21.5 ドキュメント:** `hosts/cli/README.md` · CONTRACT · root LLM 節（常駐 = `daemon -start`）初版
-- [ ] **21.6（任意）:** ユーザ systemd / launchd ユニット例 · 拡張側切断後リトライ（別節でも可） · hub-rpc search progress の細粒度ストリーム
+- [x] **21.6a 契約:** 切断後 door リトライ継続を CONTRACT / §11.3b に明記（本項）
+- [ ] **21.6b（任意）:** ユーザ systemd / launchd ユニット例 · hub-rpc search progress の細粒度ストリーム
+- [x] **21.6c:** §11.3b 実装（拡張 `start-localhost-door-reconnect` が成功後も継続）· 手元スモークは残タスク
 
 **手元スモーク**
 
@@ -1250,8 +1267,779 @@ tab -list | browse
 - [ ] REPL を `exit` しても（切り離し後）ブラウザ peer が落ちない · `exec` / `mcp` が継続利用できる
 - [ ] 二本目 `bmxt serve` が door 二重 bind で壊れない（明確な status / 終了）
 - [ ] `daemon stop` 後は `exec` が常駐なしエラーになり、拡張トンネルも切れる
+- [ ] プロンプトを開いたまま `daemon -close` → `-start` → 窓を開き直さずに peer 復帰（§11.3b）
 
 **参照:** §10 · §11 · §14 · `hosts/cli/src/door.rs` · `hosts/cli/src/mcp/` · `_context/cli-peer/CONTRACT.md` · README「Using BMXtCLI with an LLM / MCP」
+
+---
+
+### 22. Multi-peer `close`（コマンド正本 · exec ワンショット · picker は行組み立て）
+
+**前提:** §7 / §19（コマンドが絶対ベース · picker は行組み立てのみ）· §13–§15（POSIX / NonInteractive）· §6 / §10（Family `tabs_ops`）。plan `close_multi-peer_command`。
+
+**目標:** Chrome / Firefox など複数 peer を跨ぎ、タブおよびタブグループを選んで **一括 close をワンショット**で実行できる。入口・出口とも **`bmxt exec` / MCP `bmxt_run` で完結する共有文法が正本**。Interactive picker は同じ行を組み立てる補助に限定する（`| browse` 無しでも exec 可能）。
+
+**現状ギャップ**
+
+| ある | ない / 壊れている |
+|------|------------------|
+| `SyncTabsOp::CloseTabs` · pipe `tab -list \| close` の peer 別配送 | `close` に `--device` が無い（`close <chromeTabId>` が `first_remote`＝Firefox へ誤送） |
+| 拡張 `HostEffect::CloseGroup`（local `tabs.query({groupId})`） | wire に group close 無し · CLI は `CloseGroup` / `CloseWindow` 未配線（`host effect not supported`） |
+| URL picker の peer 複数マーク先例 · `tab -activate … --device` | tab picker は複数選択なし · group 行非選択 · close 行組み立て未接続 |
+
+**製品方針（決定済み）**
+
+| 項目 | 内容 |
+|------|------|
+| 正本コマンド | `close --device <peerA> --tab <t…> --group <g…> --device <peerB> --tab <t…> --group <g…>` |
+| スコープ | `--device <id>` がブロック開始。以降の `--tab` / `--group` / `--window` はその peer。`--device` 繰り返しで複数 peer ワンショット |
+| legacy | `close <tabId>` / 既存 `--window` / `--group`（device なし）は互換維持（CLI は `first_remote`、拡張はローカル） |
+| misuse | `--device` なしの `--tab` は曖昧のため usage + exit 2 |
+| HostEffect | `CloseTab` / `CloseGroup` / `CloseWindow` に `device_id`（空＝legacy）。1 bundle・複数 effects |
+| Wire | 既存 `CloseTabs` / `CloseWindows` + **`SyncTabsOp::CloseGroup`**（peer 側で query→remove。CLI が一覧展開に依存しない） |
+| CLI adapter | device 付きは **`tabs_ops_on` のみ**（`first_remote` 推測禁止 · activate と同原則）。1 peer 失敗で中断・非0 |
+| picker | Interactive のみ。peer 複数マーク → tab/group 複数マーク → **canonical 行を `run_line`**（直接 RPC 禁止） |
+| 入口例（補助） | `close \| browse` または `close --device \| browse`。browse 無しでも exec 可能 |
+| MCP | 正本は `bmxt_run` / `exec`。型付き `tab_close` は後続可（assembler のみ） |
+
+**アーキテクチャ（要約）**
+
+```
+bmxt exec -- 'close --device A --tab 1 2 --group 9 --device B --tab 10'
+  → bmxt-core close.rs
+  → DispatchBundle effects（peer 別）
+  → CLI: tabs_ops_on(A|B, CloseTabs|CloseGroup|CloseWindows)
+  → 拡張 tabs_ops 受信
+
+Interactive:
+  close | browse
+    → peer 複数マーク → tab/group 複数マーク
+    → build 同じ canonical 行 → run_line（RPC しない）
+```
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `shared/crates/bmxt-core/src/cmd/close.rs` · manifest / codegen / i18n | `--device` ブロック文法 · usage EN+JA |
+| `shared/crates/bmxt-core` HostEffect · handlers | `device_id` 付き Close* |
+| `shared/crates/bmxt-sync-wire` · 拡張 `tabs_ops` 適用 | `CloseGroup` · CloseWindows 配線 |
+| `hosts/cli/src/adapter.rs` | `tabs_ops_on` · CloseGroup/Window 未対応解消 |
+| `hosts/cli/src/picker/` | peer→tab/group マーク → 行組み立て |
+| `_context/cli-peer/CONTRACT.md` · README | 文法 · picker 補助 · exec 正本 |
+
+**実装チェック（段階）**
+
+- [ ] **22.0 契約:** CONTRACT / README に multi-peer `close` 正本 · picker 補助 · legacy を追記
+- [x] **22.1 文法:** `close.rs` ブロックパーサ · legacy 互換 · codegen · i18n · Rust unit（単一/複数 peer · tab+group 混在 · misuse）
+- [x] **22.2 Effect / wire:** HostEffect `device_id` · `SyncTabsOp::CloseGroup` · 拡張 tabs_ops 受信（query→remove）· CLI は未対応 peer 向け一覧展開フォールバック
+- [x] **22.3 CLI adapter:** device 付き CloseTabs/Group/Windows → `tabs_ops_on` · 要約 stdout · 失敗は非0
+- [x] **22.4 拡張ホスト:** 同一文法・effect（`device_id` 空＝ローカル · 非空は `runRemoteTabsOp`）
+- [x] **22.5 picker 補助:** peer 複数 → tab/group 複数マーク → canonical 行組み立て（`close_wizard` · assemble unit）。Interactive 手元は下記スモーク参照
+- [ ] **22.6 検証:** `bmxt exec` / MCP 跨ぎ close · group close · `cargo test -p bmxt-core close::` 済み。**フル `pnpm run verify` は未実行**
+
+**手元スモーク**
+
+- [x] `bmxt exec -- 'close --device <chrome> --tab <id>'` が Chrome のみ閉じ、Firefox に誤送しない
+- [x] 同一行で `--device A … --device B …` が両 peer を閉じる
+- [x] `--group <id> --device <peer>` が当該グループのメンバタブを閉じる
+- [x] legacy `close <tabId>` が従来どおり（CLI first_remote / 拡張ローカル）
+- [ ] Interactive `close | browse` / `close --device` ウィザードが組み立てる行が exec と同じ canonical 形
+- [x] MCP `bmxt_run` で上記 exec 行が通る
+
+**スコープ外（本節）**
+
+- MCP 型付き `tab_close` の必須化（後続可）
+- pipe 左辺の「選択済みだけ」新 IR（コマンド行で足りる）
+- window 一括の専用ウィザード優先（`--window` は同じブロック文法に載せるが、補助 UI 優先は tab/group）
+
+**参照:** plan `close_multi-peer_command` · §7 · §19 · `shared/crates/bmxt-core/src/cmd/close.rs` · `hosts/cli/src/adapter.rs` · `shared/crates/bmxt-sync-wire` · `_context/cli-peer/CONTRACT.md`
+
+---
+
+### 23. コマンド正本の徹底（nav／dom 以外 · 拡張＋CLI · MCP スモーク）
+
+**前提:** §7（拡張 picker = 行組み立て）· §19（CLI コマンド正本 · picker はウィザード）· §22（`close --device`）· plan `command-base_picker_exits`。  
+**依頼範囲（決定済み）:** **nav／dom 以外**の確定副作用を、拡張機能と CLI の両方で **コマンド経路のみ**で動かす。最後に **CLI を MCP 経由でスモーク**する。
+
+**目標（不変条件）:**
+
+1. 確定副作用は必ず型付き行 → `run_line` / `submitConstructedLine` → `DispatchBundle` → host effect／peer RPC
+2. picker / wizard は行を組み立てるだけ。`open_tabs_on` / `runRemoteTabsOp` / `chrome.*` の **Enter 直叩きは禁止**（handler 内の effect 適用は可）
+3. remote 行は **peer 実 ID + `--device`**（picker の負の synthetic id は出さない）
+4. MCP／`exec` は Interactive `| browse` を踏まない。スモークは **picker が組むのと同じ行**を型付き MCP／`bmxt_run` で実行して副作用を確認する
+
+**現状ギャップ**
+
+| 面 | 状態 |
+|----|------|
+| CLI `tab -list \| browse` | Enter → `tab -activate … --device` → `run_line` ✓（§19.4） |
+| CLI close wizard | 行組み立て → `run_line` ✓（§22.5） |
+| CLI URL picker（`bookmark`/`history`/`search \| browse`） | Enter → **`open_tabs_on` 直叩き** ✗ |
+| 拡張 local tab / bookmark / history / search / setting / session | ほぼ `build*CommandLine` → `submitConstructedLine` ✓ |
+| 拡張 remote activate / close | Enter → typed 行 → HostEffect。**適用はプロンプト窓**（SW に RTCPeerConnection 無し · `prompt-webrtc-effects`）✓ |
+| 拡張 remote reload / move | typed 行 + `device_id` → 同上プロンプト窓適用 ✓ |
+| 拡張 tab bookmark パネル等 | 一部 **`chrome.bookmarks.create` 直** ✗（コマンド行へ寄せる） |
+| remote group / new-window | 製品的 unsupported（本節ではコマンド新設しない） |
+
+**製品方針（決定済み）**
+
+| 項目 | 内容 |
+|------|------|
+| 対象ホスト | **拡張 + CLI とも**同じコマンド面が正。picker 差は組み立て UI のみ |
+| 明示除外 | **nav／dom**（CLI `nav -enter` · `dom -wizard` · 拡張 nav/dom 表示ロジックは触らない） |
+| CLI URL Enter | dest ごと **`tab -send <dest> <url…>`** → `run_line` → 既存 `SyncOpen` / `apply_sync_open`（`open` / `bookmark -send` は使わない） |
+| 拡張 remote activate | `tab -activate <peerTabId> --device <id> [--focus]` → `submitConstructedLine`。`tabs-activate.ts` は close と同様に非空 `device_id` → `runRemoteTabsOp` |
+| 拡張 remote close | `close --device <id> --tab …` / `--window …`（peer 実 ID）→ `submitConstructedLine`（§22 文法流用） |
+| remote reload / move | `reload` / `move` に `--device` と HostEffect `device_id` を追加してから行組み立て化 |
+| その他離散 mutate | bookmark パネル作成など、残る Enter 直叩きを既存コマンド（`bookmark -add` 等）へ寄せる。無ければ先にコマンド面を用意（§7 進行順） |
+| URL 上限 | `open_payload` の既存上限（20）に合わせる。超分は既存失敗経路 |
+| MCP スモーク | 正本化後の行を MCP で実行（下記 23.5）。`| browse` 自体は MCP 対象外 |
+
+**アーキテクチャ（要約）**
+
+```
+bookmark|history|search -list | browse
+  → URL picker（dest 複数マーク可）
+  → build: tab -send <dest> <url…>   （peer ごと 1 行）
+  → adapter.run_line → UiAction::SyncOpen → open_tabs_on
+
+拡張 remote tab Enter
+  → build: tab -activate <peerTabId> --device <id> --focus
+       または close --device <id> --tab| --window …
+       または reload|move … --device <id>（Phase 3）
+  → submitConstructedLine → HostEffect → runRemoteTabsOp（handler 内）
+
+MCP スモーク（NonInteractive）
+  → tab_send / tab_activate / bmxt_run('close --device …') 等
+  → 同じ DispatchBundle 経路（browse UI は起動しない）
+```
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `hosts/cli/src/adapter.rs` | `run_url_picker_and_open` を行組み立て化 |
+| `shared/lib/features/picker/build-picker-command-line.ts` | `--device` / peer 実 ID 行 |
+| `shared/lib/features/tabs/use-tab-picker-execution.ts` | remote 直叩き削除 → `submitConstructedLine` |
+| `shared/lib/features/dispatch/handlers/effects/tabs-activate.ts` | remote 拒否解除 → `runRemoteTabsOp` |
+| `shared/manifest/bmxt-codegen.json` · `cmd/reload.rs` · `cmd/move_cmd.rs` | Phase 3: `--device` · effect `device_id` |
+| `handlers/effects/tab-reload.ts` · `tabs-move.ts` | Phase 3: 非空 device → remote |
+| `hosts/cli/src/mcp/` · resident door | Phase 5: 型付き／`bmxt_run` スモーク |
+| `_context/cli-peer/CONTRACT.md` · 本節 | ギャップ解消の記録 |
+
+**実装チェック（段階）**
+
+- [x] **23.0 契約:** 本節を todo に固定（依頼範囲: nav／dom 除外 · 両ホスト · MCP 締め）。CONTRACT §19/§23 更新済み
+- [x] **23.1 Phase 1 — CLI URL:** `run_url_picker_and_open` → dest ごと `tab -send …` → `run_line`（§19.7）。`search \| browse` 同経路
+- [x] **23.2 Phase 2 — 拡張 activate/close:** builders `--device` + peer 実 ID。`tabs-activate` remote 解除。execution activate/close → `submitConstructedLine`
+- [x] **23.3 Phase 3 — reload/move コア:** `--device` · HostEffect `device_id` · handlers · builders/execution 切替
+- [x] **23.4 Phase 4 — 残離散 mutate 掃除:** bookmark パネル items は `bookmark -add` compound。新規フォルダ id 取得のみ `chrome.bookmarks.create` 残（id 連結制約）。remote Enter の `runRemoteTabsOp` は `focus_window` のみ
+- [x] **23.5 Phase 5 — MCP スモーク:** daemon 新バイナリ再起動後、型付き MCP／`bmxt_run` で正本行を確認（`| browse` 拒否含む）
+- [x] **23.6 検証:** `check:cli-command-io` · `cargo test -p bmxt-core`（reload/move）· tsc/unit · MCP チェック。Interactive 手元 browse は任意残
+
+**手元スモーク（Interactive · 任意）**
+
+- [ ] `bookmark -list --peers | browse` → Enter で選択 peer に URL が開く · ログ／履歴に `tab -send …` が残る
+- [ ] `history -list --peers | browse` / `search -list … | browse` 同上
+- [ ] 複数 dest マークで dest 数ぶん `tab -send` が走る
+- [ ] 拡張 remote 行: activate / close が typed 行経由で peer に届く（local 行は回帰なし）
+- [ ] Phase 3 後: remote reload / move も typed 行経由
+
+**MCP スモーク（本節の締め · 必須）**
+
+前提: daemon（Family joined · `127.0.0.1:17653`）。エージェントは第二 daemon を起動しない（差し替え再起動は可）。
+
+- [x] `sync_status` / `sync_members` で peer 可視
+- [x] `tab_list`（必要なら `--peers` 相当の行）で対象 tab id 取得
+- [x] `tab_activate`（`--device` / focus 方針どおり）
+- [x] `tab_send` または `bmxt_run` で `tab -send <dest> <url>`（URL picker 正本と同一）
+- [x] `bmxt_run` で `close --device <id> --tab <id>`（§22 正本）
+- [x] Phase 3 後: `bmxt_run` で `reload … --device` / `move … --device`
+- [x] `| browse` を MCP から要求しても拒否（ハングしない）
+
+**スコープ外（本節）**
+
+- **nav／dom 全体**（§17–18）— 本節でも除外のまま
+- §23 時点の残例外（`focus_window` · blank URL · bookmark 新規フォルダ id · remote group/new-window 等）→ **§24 でやり切る**
+- **Alt preview** · **FSA／chooser ジェスチャ上限** → 確定副作用ではない／OS 制約。§24 でも本番コマンド化の対象外（下記）
+- 拡張 picker UI の再設計（見た目・レイアウト変更はしない）
+
+**参照:** plan `command-base_picker_exits` · §7 · §15（NonInteractive）· §19 · §22 · `hosts/cli/src/adapter.rs` · `hosts/cli/src/mcp/` · `shared/lib/features/picker/build-picker-command-line.ts` · `shared/lib/features/tabs/use-tab-picker-execution.ts` · `_context/cli-peer/CONTRACT.md`
+
+---
+
+### 24. コマンド正本の残分完遂（nav／dom 以外）
+
+**前提:** §7 · §19 · §22 · **§23 完了**（URL browse · remote activate/close/reload/move · MCP 出口スモーク）。  
+**依頼範囲（決定済み）:** **nav／dom 以外**について、確定副作用のコマンド正規化を **やり切る**。拡張＋CLI とも Enter／wizard 出口は型付き行 → `run_line` / `submitConstructedLine` のみ。残る `chrome.*` / `runRemoteTabsOp` の直叩きを確定 mutate から排除する。
+
+**目標（不変条件）**
+
+1. nav／dom を除き、picker／パネルの **確定 Enter** は行組み立てのみ（handler 内の effect 適用は可）
+2. 足りない文法は **先にコマンド面を用意**してから直叩きを消す（§7 進行順）
+3. remote は peer 実 ID + `--device`（synthetic 負 id 禁止）
+4. 検証は unit（assemble）＋ MCP／`bmxt_run`（出口）。Interactive `| browse` は任意
+
+**現状ギャップ（§23 直後）**
+
+| 面 | 状態 | 本節での扱い |
+|----|------|----------------|
+| remote **`focus_window`** | Enter → `runRemoteTabsOp` 直。型付きコマンド無し | **正規化**（新コマンド） |
+| ローカル window／group 確定フォーカス | `executePickerFocusPlan` → `chrome.*` | **正規化**（既存 activate／新 window コマンドへ寄せる） |
+| 空白 URL 新タブ | `chrome.tabs.create` フォールバック | **正規化**（正本コマンドへ） |
+| bookmark **新規フォルダ** id 取得 | picker 内 `chrome.bookmarks.create` | **正規化**（フォルダ＋ items を一行／連結可能なコマンド面へ） |
+| bookmark パネル items（既存 parent） | `bookmark -add` compound ✓ | 維持。フォールバックの `chrome.bookmarks.create` ループを削除 |
+| remote **group** / **new-window** | unsupported ログのみ | **正規化**（`--device` + effect `device_id`） |
+| **Alt preview** | 非確定の観測 | **対象外**（コマンド化しない） |
+| **FSA／chooser** | ジェスチャ必須 | **対象外**（コマンド→chooser 起動までが上限のまま） |
+| **nav／dom** | キー転送・CLI wizard | **対象外**（次節候補） |
+
+**製品方針（決定済み）**
+
+| 項目 | 内容 |
+|------|------|
+| `focus_window` | 正本: **`window -focus <windowId> [--device <id>]`**（仮名。manifest で確定）。HostEffect + wire `SyncTabsOp::FocusWindow`。拡張 Enter / CLI 必要なら同形 |
+| ローカル focus 計画 | window／group 行の確定も可能な限り `tab -activate` / `window -focus` 行へ。`executePickerFocusPlan` の chrome 直叩きは撤去 |
+| 空白 URL 新タブ | 正本コマンドを用意（例: `tab -new [--window <id>]` または既存 `open`／空 URL 許可の拡張）。picker は行 submit のみ。`chrome.tabs.create` フォールバック削除 |
+| bookmark 新規フォルダ＋追加 | **単一コマンドまたは厳密な複合**で id を picker 外に閉じる。例: `bookmark -folder <title> && …` では id が戻らないため、**`bookmark -add … --parent-new <title>`** または **folder+items を一 effect で処理するサブコマンド**を新設。picker はその一行（群）だけ submit |
+| remote group / new-window | `group *` / `new-window` に `--device` と HostEffect `device_id`。handlers は `runRemoteTabsOp`。picker builders + execution 切替。wire／peer 未対応なら先に sync-wire を拡張 |
+| 完了定義 | nav／dom／Alt preview／FSA を除き、grep で picker Enter 経路に `chrome.tabs.create` / `chrome.bookmarks.create` / `runRemoteTabsOp` / `executePickerFocusPlan` が残らない |
+
+**アーキテクチャ（要約）**
+
+```
+残 mutate Enter
+  → build*CommandLine（peer 実 ID · --device）
+  → submitConstructedLine / run_line
+  → HostEffect / UiAction
+  → handler 内のみ runRemoteTabsOp / chrome.*
+
+新文法（本節）
+  window -focus <wid> [--device]
+  blank-new-tab 相当
+  bookmark 一括（folder+items または --parent-new）
+  group / new-window --device …
+```
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `shared/manifest/bmxt-codegen.json` · `cmd/*.rs` | 新／拡張文法 · HostEffect |
+| `bmxt-sync-wire` · `apply-remote-tabs-ops.ts` | FocusWindow · remote group/new-window |
+| `build-picker-command-line.ts` · `use-tab-picker-execution.ts` · `use-tab-picker-bookmark.ts` | 直叩き削除 · 行組み立て |
+| `handlers/effects/*` | device 付き適用 |
+| `hosts/cli/src/adapter.rs` · MCP | 同文法の CLI／スモーク |
+| `_context/cli-peer/CONTRACT.md` · 本節 | 残ギャップ解消の記録 |
+
+**実装チェック（段階）**
+
+- [x] **24.0 契約:** 本節を todo に固定。§23 スコープ外から残 mutate を移管。CONTRACT に残ギャップと完了定義を追記
+- [x] **24.1 `window -focus`:** manifest · Rust · codegen · effect · wire · 拡張 remote Enter を行へ。`runRemoteTabsOp(focus_window)` 直叩き削除
+- [x] **24.2 ローカル focus 計画:** `executePickerFocusPlan` 依存をコマンド行へ置換（または effect 経由のみに縮小して picker から削除）
+- [x] **24.3 空白 URL 新タブ:** 正本コマンド追加／拡張 · picker フォールバック `tabs.create` 削除 · unit
+- [x] **24.4 bookmark フォルダ＋ items:** id を picker 外に閉じるコマンド面 · パネルは submit のみ · `chrome.bookmarks.create` 削除
+- [x] **24.5 remote group / new-window:** `--device` · effect · wire · builders · execution · unsupported 分岐削除
+- [x] **24.6 掃除 grep:** 上記直叩きが picker Enter 経路に残っていないこと。nav／dom／preview／FSA は除外リストで明示
+- [x] **24.7 検証:** codegen · `cargo test -p bmxt-core` · tsc · assemble unit · `check:cli-command-io` · MCP／`bmxt_run` で新正本行
+
+**MCP／exec スモーク（必須）**
+
+- [x] `window -focus … --device`（または確定名）が peer で窓フォーカス相当を起こす
+- [x] 空白 URL 新タブ正本行が peer／ローカル方針どおり開く（拡張リロード後に再スモーク）
+- [x] bookmark 新コマンドでフォルダ＋ URL がコマンド経路のみで作成される（拡張リロード後に再スモーク）
+- [x] `group … --device` / `new-window … --device`（対応分・拡張リロード後に再スモーク）
+- [x] 回帰: §23 の activate / send / close / reload / move が壊れていない
+
+**スコープ外（本節）**
+
+- **nav／dom 全体** → **§25**
+- **Alt preview**（非確定観測。コマンド正本の対象外）
+- **FSA／ファイル chooser**（ジェスチャ必須。コマンドが chooser を起動するところまでが上限）
+- headless picker／browse の MCP 解禁（別議論。本節はコマンド面の完遂）
+- 拡張 picker の見た目・レイアウト再設計
+
+**参照:** §7 · §23 · `use-tab-picker-execution.ts` · `use-tab-picker-bookmark.ts` · `focus-picker-entry` · `shared/manifest/bmxt-codegen.json` · `bmxt-sync-wire` · `_context/cli-peer/CONTRACT.md`
+
+---
+
+### 25. nav／dom コマンド正本（要素参照 IR · MCP 離散 · picker ウィザード）
+
+**前提:** §7 · §17（CLI `dom -list` / Interactive `nav -enter`）· §19 · §23–**§24 完了**（nav／dom 以外の確定 mutate は行組み立て化済み）。  
+**依頼範囲（決定済み）:** `dom` で要素を取り、`nav` でその要素に疑似マウス相当の操作を行う。**ユーザ／MCP とも同じ型付きコマンド**で実現する。picker は共有コア＋厚いアダプタだが、出口は他コマンドと同じ行組み立てのみ。
+
+**目標（不変条件）**
+
+1. **nav 指定子は要素参照のみ**（`--tab` + `--path`［＋必要なら `--device`］）。**座標はコマンド行に載せない**
+2. 座標の取得・比較は **handler（適用時 live resolve）** と **picker UI（疑似カーソル下ヒットテスト）** に閉じる。非表示／消滅は明示失敗
+3. **MCP／NonInteractive** はワンショット離散のみ（`nav -click` / `-move` / `-type` 等）。`nav -enter` キーループは Interactive 専用のまま拒否
+4. picker（ユーザ）は A: 座標獲得（UI 状態）→ B: 確定で **path を行へ埋める** を繰り返すウィザード。確定副作用は `submitConstructedLine` / `run_line` のみ
+5. 工程の正本: **① `dom -list` で要素取得 → ② ①の path に基づき nav 離散操作**（適用時に座標解決）
+
+**現状ギャップ（§24 直後）**
+
+| 面 | 状態 | 本節での扱い |
+|----|------|----------------|
+| `dom -list`（拡張／CLI peer） | path 付き取得・jump 行組み立てあり | **維持・正本の①**。MCP 出口を nav と接続 |
+| `jump --path` | 閲覧／スクロール寄り | **維持**（閲覧）。操作は nav 離散へ |
+| `nav` コア文法 | `-enter` / `-exit` / `-windowclose` のみ | **離散 `-click` / `-move` / `-type` を追加** |
+| Interactive `nav -enter` | キー転送・overlay | **残す**（自由探索）。確定操作は可能な限り離散行へ寄せる。MCP では使わない |
+| MCP nav | キーループ拒否のみ | **離散 oneshot で操作可能に** |
+| picker × nav | overlay 直操作が中心 | **厚いアダプタ**: ヒットテスト→path→submit |
+
+**製品方針（決定済み）**
+
+| 項目 | 内容 |
+|------|------|
+| nav IR | **path／ノードのみ**。座標フラグは設けない（両対応は工程複雑化＋サイズ変化で誤操作しやすいため却下） |
+| 座標 | ①要素取得のあと、handler／picker が live に解決。コマンド正本には出さない |
+| MCP | `dom -list --device --tab` → path 選択 → `nav -click\|-move\|-type … --path` |
+| ユーザ（コマンド） | 同じ離散行をプロンプト／CLI で実行 |
+| ユーザ（picker） | 疑似カーソル下の要素と live 座標を比較しながら操作し、確定時に **要素 path をコマンドへ入れ込む** |
+| `nav -enter` | Interactive 専用 HUD。NonInteractive／MCP は現状どおり拒否 |
+
+**アーキテクチャ（要約）**
+
+```
+dom -list
+  → path inventory（stdout / ListResult / picker 行）
+
+nav -click|-move|-type --tab … --path … [--device …]
+  → run_line / submitConstructedLine
+  → HostEffect
+  → handler: path → live element → rect → action
+      （欠落・非表示は effect i18n で失敗）
+
+picker（nav アダプタ・厚い）
+  A: ヒットテストで live 座標／path 候補（UI のみ）
+  B: buildNav*CommandLine → submitConstructedLine
+  （A/B 繰り返し）
+```
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `shared/manifest/bmxt-codegen.json` · `cmd/nav.rs` · `cmd/dom.rs` | 離散 nav 文法 · HostEffect |
+| `handlers/effects/*` · path resolve（`dom-scroll-to-path` 系流用） | 適用時座標解決 · ローカル／remote |
+| `bmxt-sync-wire` · `nav_control` 拡張 | peer 上で path 解決＋操作 |
+| `build-picker-command-line.ts` · nav picker アダプタ | ヒットテスト→行 |
+| `hosts/cli` · MCP | 離散 `nav -*` の NonInteractive 出口 |
+| `_context/cli-peer/CONTRACT.md` · 本節 | IR＝path のみ／座標は適用時 |
+
+**実装チェック（段階）**
+
+- [x] **25.0 契約:** 本節を todo に固定。CONTRACT に「nav IR = path のみ／座標は適用時／MCP は離散のみ」を追記
+- [x] **25.1 文法:** `nav -click` / `-move` / `-type`（`--tab` · `--path` · optional `--device` · `-type` は `--text`）。codegen · Rust · i18n EN+JA · effects fixtures
+- [x] **25.2 handler:** path → live element → action。失敗（無し／非表示）を effect i18n。local ＋ remote（wire）
+- [x] **25.3 builders:** `buildNav*CommandLine`。dom／overlay 確定は submit のみ
+- [x] **25.4 picker アダプタ:** 疑似カーソル ヒットテスト（A）→ path を行へ（B）。他 list_id アダプタより厚くてよいが出口不変条件は維持
+- [x] **25.5 CLI／MCP:** 離散 `nav -*` を `run_line` 経由で適用。`-enter` は Interactive のみのまま
+- [x] **25.6 検証:** unit（assemble）· `cargo test -p bmxt-core` · tsc · MCP／`bmxt_run`（`dom -list` → `nav -click`）。picker 感触は手元／薄い e2e
+
+**MCP／exec スモーク（必須）**
+
+- [x] `dom -list --device <id> --tab <n> …` が path 付き行を返す
+- [x] `nav -click … --path … --device …`（および `-move`／`-type` 対応分）が peer で要素操作相当を起こす
+- [x] 欠落 path／非表示要素が明示失敗（ハングしない）
+- [x] NonInteractive で `nav -enter` が拒否のまま
+- [x] 回帰: §17 `dom -list` · §23–24 の tabs／bookmark 正本行が壊れていない
+
+**スコープ外（本節）**
+
+- コマンド行への **生座標**フラグ（`--x` / `--y` 等）
+- MCP／`bmxt exec` での **`nav -enter` キーループ**
+- CLI **端末内**へのページオーバーレイ描画（§17 どおり peer 上 overlay のみ）
+- **Alt preview** · **FSA／chooser**（非確定／ジェスチャ上限）
+- dom picker の見た目再設計 · `dom --with` フル UX 移植
+- picker 汎用 assemble 行列ハーネスの本実装（後続。本節は nav／dom 正本化が先）
+
+**参照:** plan `nav-dom_command_canon` · §7 · §17 · §23–24 · `cmd/nav.rs` · `cmd/jump.rs` · `shared/lib/features/dom/` · `shared/lib/features/nav/` · `build-picker-command-line.ts` · `_context/cli-peer/CONTRACT.md`
+
+---
+
+### 26. 拡張 picker 詳細動作 e2e（共有シェル · アダプタ · 複数選択 · Family peer）
+
+**前提:** §5（webXdriver ハーネス）· §7（picker = コマンド構築 UI）· §23–25（確定副作用は行組み立て／submit のみ）。plan `cli_dom_nav_ui_test`（picker e2e 方針）。
+
+**依頼範囲（決定済み）:** 既存 **webxdriver + Selenium** e2e で拡張機能 picker の詳細動作を機械検証する。CLI `dom`/`nav` や Playwright 再導入は使わない。複数選択の退行を各アダプタ／ピア経路で固定する。
+
+**目標（不変条件）**
+
+1. **手段は既存 e2e のみ**（`tests/e2e/` · `harness.ts` · `--test-concurrency=1`）。Playwright 禁止
+2. **複数選択の正本キー:** tabs = **`Tab` トグル** / **`Shift+↑↓` 範囲**（Space ではない）。bookmark／history tree = **`Space` マーク**。search／dom／setting は単一ハイライトのみ（mark が増えないことを明示ケースで固定）
+3. **確定副作用は組み立て行のみ**（`#t:… | close` · `close --device … --tab …` 等）。picker から `chrome.*` 直呼び退行を検出できるアサート
+4. **ピア:** dual browser（操作側 A + 被操作 B）の Family mesh。初期は `skip_ci_heavy`／専用 script。安定後に verify 昇格を検討
+5. filter IME は `pointer-events: none` — **キー／script focus** のみ（既存 `dismissOpenPickers` 流儀）
+
+**現状ギャップ（§25 直後）**
+
+| 面 | 状態 | 本節での扱い |
+|----|------|----------------|
+| `tab -list \| browse` smoke | 列 open のみ（`command-matrix` `picker` assert） | **維持**。詳細は本節へ |
+| subcmd picker | Tab／↓／Esc（`prompt-integrity`） | **維持**。side picker 本体は別 |
+| tabs mark／`:close`／range | e2e なし | **本節必須**（複数選択） |
+| search／dom／setting browse | e2e なし（または行テキストのみ） | 単一＋「mark 増えない」 |
+| bookmark／history Space mark | e2e なし | Space 複数 → bulk 行 |
+| `--peers`／`--device` picker | e2e なし | dual-session + 複数 mark remote |
+
+**製品／テスト方針（決定済み）**
+
+| 項目 | 内容 |
+|------|------|
+| 共有シェル | `PickerListShell` 開閉・縦移動・`/`・`:`・Esc（入口 `tab -list \| browse`） |
+| tabs 複数選択 | Tab×N · Shift+↓ 範囲 · `:close`／`:reload` → `#t:A #t:B \| …` · 異 kind 混在ガード |
+| tree 複数選択 | Space×N → `bookmark -remove`／`history -delete` 複数 id／url |
+| 単一のみ family | search／dom／setting — Enter 1 件；Space/Tab で `--marked` が増えない |
+| プロンプト隣接 | `#t:` チップ複数 → `\| reload`（`.bmxt-prompt-chip`） |
+| Family peer | A: `tab -list --peers\|--device \| browse` · remote 複数 mark → `close --device … --tab id…`（`#t:` 禁止）· mixed local/remote 拒否 |
+| セレクタ | `.bmxt-tab-picker-row--hi`／`--marked` · remote はタイトル `[deviceName]`（専用 `data-remote` 無し） |
+| ゲート | ローカル picker e2e は `test:e2e:chrome` へ段階投入。peer は `test:e2e:picker-peer`（仮）＋ `skip_ci_heavy` から |
+
+**アーキテクチャ（要約）**
+
+```
+tests/e2e/helpers/picker.ts
+  → focus hidden IME · wait --hi/--marked · Tab/Shift mark · :command
+
+picker-shared.test.ts
+  → 共有シェル（open/nav/search/colon/Esc）
+
+picker-adapters.test.ts（分割可）
+  → tabs 複数選択 + bulk
+  → bookmark/history Space 複数
+  → search/dom/setting 単一 + no-mark
+  → prompt #t: 複数チップ
+
+picker-peer.test.ts
+  → launchBmxtSession ×2（別 profileBaseDir）
+  → Family fixture pair
+  → --peers browse · multi-mark remote close/reload/activate
+  → mixedDevices guard
+```
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `tests/e2e/helpers/picker.ts` | 共有操作ヘルパー |
+| `tests/e2e/picker-shared.test.ts` | 共有シェル |
+| `tests/e2e/picker-adapters.test.ts`（または tabs/tree 分割） | アダプタ＋複数選択 |
+| `tests/e2e/picker-peer.test.ts` | Family dual-session |
+| `tests/e2e/harness.ts` · `webxdriver` | セッション／プロファイル |
+| `tests/README.md` · `package.json` | キー契約・`test:e2e:picker-peer` |
+| `shared/lib/features/side-picker/` · `picker/build-picker-command-line.ts` | 実装正本（テストは黒箱＋CSS／ログ） |
+
+**実装チェック（段階）**
+
+- [x] **26.0 契約:** 本節を todo に固定。複数選択キー・ピア方針・非目標を README／`tests/README.md` に短く反映
+- [x] **26.1 helpers:** `waitPickerOpen` · `focusPickerList` · `sendPickerKey` · `countMarked` · `markRangeDown` · `runColonCommand`（`tests/e2e/helpers/picker.ts`）
+- [x] **26.2 shared kernel e2e:** 開閉・縦移動・Esc・プロンプト非破壊（`picker-shared.test.ts`；`/`·`:` 薄いケースは後続可）
+- [x] **26.3 tabs 複数選択 e2e:** Tab mark · Shift 範囲 · `:close`／`:reload`（`picker-adapters.test.ts`；homogeneous guard · 単一 Enter は後続可）
+- [x] **26.4 他アダプタ:** setting e2e no-mark · search／dom no-mark は unit（`single-family-no-mark`；`| browse` ListResult 待ち回避）。bookmark Space · `#t:` は **26.4b** 残
+- [x] **26.5 peer オーケストレーション:** dual Chrome scaffold · `profileSegment` · `test:e2e:picker-peer`／`BMXT_E2E_PICKER_PEER`（Family auto-pair は **26.6**）
+- [ ] **26.6 peer picker e2e:** `--peers`／`--device` browse · remote 複数 mark close／reload · activate · mixedDevices · 合成負 id がコマンドに出ないこと（Family fixture 要）
+- [x] **26.7 検証（部分）:** `picker-shared` · `picker-adapters` · unit `single-family-no-mark` 緑。peer は **26.6**。フル `test:e2e:chrome`／smoke 退行は手元任意
+
+**e2e シナリオ一覧（必須核）**
+
+| ID | 層 | 複数選択 | 期待の核 |
+|----|----|----------|----------|
+| `shared-open-close` | 共有 | — | `.bmxt-tab-picker` open／close |
+| `shared-vertical-nav` | 共有 | — | `--hi` 移動 |
+| `tabs-mark-toggle` | tabs | Tab×2 | `--marked`×2 |
+| `tabs-mark-range` | tabs | Shift+↓ | marked≥3 |
+| `tabs-bulk-close-line` | tabs | 2 mark | `#t:… \| close`＋副作用 |
+| `bookmark-space-mark-multi` | tree | Space×2 | 複数 mark → remove 行 |
+| `setting-no-mark`（e2e）· search/dom（unit） | 単一 | なし | mark モデル無し／`--marked` 0 |
+| `peer-mark-multi-same-device` | peer | Tab×2 remote | `--marked`×2 同一 device |
+| `peer-bulk-close` | peer | 2 remote | `close --device … --tab …`（`#t:` なし） |
+| `peer-mixed-device-guard` | peer | local+remote | 拒否・副作用なし |
+
+**スコープ外（本節）**
+
+- Playwright／CLI `dom`/`nav` による拡張 picker 操作
+- setting FSA・実ファイル chooser
+- Alt preview の完全網羅（任意の薄いケースは可）
+- peer シナリオの **初回からの** `pnpm run verify` 必須化（安定後に別判断）
+- picker 見た目・レイアウト再設計
+- CLI ratatui picker の e2e（§18・別ホスト）
+
+**参照:** §5 · §7 · §23–25 · `tests/e2e/harness.ts` · `tests/e2e/command-matrix.ts` · `shared/lib/features/side-picker/` · `shared/lib/features/picker/build-picker-command-line.ts` · `tabs_picker/reducer.rs` · `scripts/cli-peer/` · plan `cli_dom_nav_ui_test` · **peer 実 mesh → §27**
+
+---
+
+### 27. 自動 Family → メッシュ e2e（seed 注入 · door · peer 操作 · picker）
+
+**前提:** §5（webXdriver）· §11（localhost door · 初回 Family は人手想定／以降 auto re-handshake）· §21（daemon）· §26（ローカル picker e2e · peer scaffold）· commit `60827a6`（プロンプト窓での `device_id` HostEffect 適用）。plan `automated_family_mesh_e2e`。
+
+**依頼範囲（決定済み）:** 拡張＋CLI の **実 WebRTC mesh** を、**LLM／MCP に頼らず**自動 e2e でカバーする。人手コピペ SDP を正本にしない。Family「作成／加入」はテストが **seed を用意（storage／CLI config 注入）**し、接続は **daemon door**（`tryLocalhostDoor`）で確立する。
+
+**目標（不変条件）**
+
+1. **MCP／LLM は任意探索のみ** — CI／回帰の正本はスクリプト化された Family＋door＋コマンド行アサート
+2. **正本トポロジ:** 一時 `HOME` の `bmxt daemon` + webxdriver Chrome（1〜2）· 同一 `familyId`／`seed` · 別 `deviceId`
+3. **接続:** `bmxt daemon -start` → BMXt プロンプト open → door（`GET /v1/hello` · `POST /v1/handshake/offer`）→ DataChannel。第二 Chrome は auto-mesh 可
+4. **操作アサート:** `sync -ping` · `--device` 付き tab activate／close／reload（**60827a6 経路**）· §26.6 picker `--peers` 複数 mark
+5. **ゲート:** 当面 `BMXT_E2E_PICKER_PEER=1`／`test:e2e:picker-peer`（`skip_ci_heavy`）。安定後に verify 昇格を別判断
+6. cli-peer の JSON（`scripts/cli-peer/` · `_context/cli-peer/fixtures/`）は **crypto／wire unit 用** — ライブ SDP オーケストレータではない
+
+**現状ギャップ**
+
+| 面 | 状態 | 本節での扱い |
+|----|------|----------------|
+| §26 ローカル picker e2e | 緑（Chrome／Firefox） | **維持**。mesh 非依存 |
+| `picker-peer.test.ts` | dual profile scaffold · 既定 skip | **本節で Family＋door を載せる** |
+| Family storage 注入ヘルパー | 無し（tutorial storage パターンのみ） | **新設**（`bmxt_sync_family_v1` 等） |
+| CLI config 隔離 | 既定 `~/.config/bmxt/` | e2e は一時 `HOME` |
+| door 自動再握手 | 製品実装あり（§11） | e2e が daemon＋prompt を起動して利用 |
+| コピペ offer／answer UI | Interactive | **e2e 正本にしない**（任意フォールバック可） |
+
+**製品／テスト方針（決定済み）**
+
+| 項目 | 内容 |
+|------|------|
+| Family「作成」の意味 | UI ウィザード完走ではなく、**既知 seed を両 peer に配布**（create/join 相当） |
+| 接続正本 | localhost door（host ICE · 同一マシン） |
+| 60827a6 | プロンプトから `--device` 行 → プロンプト窓 `applyHostEffects` → 被操作 peer 副作用 |
+| picker | door 接続後に §26.6 シナリオを同一ハーネスで実行 |
+| unit | 振り分けは `prompt-webrtc-effects` 等を維持（接続不要） |
+
+**アーキテクチャ（要約）**
+
+```
+e2e harness
+  → 一時 HOME: CLI config (familyId + seedB64) + bmxt daemon :17653
+  → Chrome A/B: inject bmxt_sync_family_v1 (+ distinct deviceId)
+  → open BMXt prompt → tryLocalhostDoor → DataChannel
+  → sync -ping / tab -activate --device / close --device
+  → tab -list --peers | browse → multi-mark remote ops（§26.6）
+```
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `tests/e2e/helpers/family-mesh.ts`（仮） | seed 生成・CLI config 書込・storage 注入・daemon ライフサイクル |
+| `tests/e2e/harness.ts` | `profileSegment` · tutorial 注入と同型の storage script |
+| `tests/e2e/picker-peer.test.ts` · `family-mesh.test.ts`（仮） | door 接続 · `--device` · picker peer |
+| `hosts/cli` door／daemon · `tryLocalhostDoor` | 製品接続経路 |
+| `shared/lib/features/sync/device/family-membership.ts` | membership 形の参照 |
+| `package.json` `test:e2e:picker-peer` | opt-in ゲート |
+| `_context/cli-peer/CONTRACT.md` · §11 | door／NonInteractive 制約 |
+
+**実装チェック（段階）**
+
+- [x] **27.0 契約:** 本節を todo に固定。seed 注入＋door 正本・MCP 非正本を `tests/README.md` に短く反映
+- [x] **27.1 harness:** 一時 `HOME` · CLI seed／config · Chrome `bmxt_sync_family_v1` 注入 · daemon start／stop（`helpers/family-mesh.ts`）
+- [x] **27.2 door 接続 e2e:** daemon + Chrome A/B → connected（`family-mesh.test.ts` · `sync -status`／ping）
+- [x] **27.3 peer 操作 e2e（60827a6）:** プロンプト `tab -activate … --device`／`close --device …` → 被操作側副作用
+- [x] **27.4 picker peer（§26.6 吸収）:** `--peers` browse · 複数 mark remote close（`#t:` なし）
+- [ ] **27.5（任意）** door 再起動リトライ専用ケース
+- [x] **27.6 検証:** opt-in `pnpm run test:e2e:picker-peer` 緑（door・ping・`--device`・`--peers`）。既定 e2e は peer/mesh skip 維持
+
+**e2e シナリオ一覧（必須核）**
+
+| ID | 層 | 期待の核 |
+|----|----|----------|
+| `mesh-seed-door-connect` | door | A↔daemon（＋任意 B）DataChannel up |
+| `mesh-ping` | sync | `sync -ping`／members が対向を示す |
+| `mesh-prompt-activate-device` | 60827a6 | `--device` activate が B で効く |
+| `mesh-prompt-close-device` | 60827a6 | `close --device …` が B で効く |
+| `mesh-peers-browse-mark-close` | picker | `--peers` 複数 mark → remote close（`#t:` なし） |
+
+**スコープ外（本節）**
+
+- MCP／LLM を mesh 検証の必須経路にすること
+- UI コピペ offer／answer を CI 正本にすること（任意フォールバックのみ）
+- 初回からの `pnpm run verify` 必須化（安定後に別判断）
+- 公開 STUN／TURN · 異ホスト mesh
+- cli-peer crypto fixture をライブ SDP に流用すること
+
+**参照:** §5 · §11 · §21 · §26 · CONTRACT door／daemon · `tryLocalhostDoor` · `family-membership.ts` · `prompt-webrtc-apply.ts` · `tests/e2e/picker-peer.test.ts` · plan `automated_family_mesh_e2e`
+
+---
+
+### 28. `dom -list` peer flags → bmxt-core（CLI 横取り撤廃）
+
+**前提:** §17（CLI peer `dom_list` RPC · scroll-scan）· §25（離散 nav）· MCP 経由での CLI 動作調整。
+
+**目標:** `dom -list --device/--tab/--document|--viewport/--scroll-scan…` を **共有 bmxt-core 文法**にし、CLI host の行横取りを撤廃。拡張プロンプトからも同じ型付き行で peer inventory / local scroll-scan できる。
+
+| 項目 | 内容 |
+|------|------|
+| IR | `HostEffect::DomList` に `device_id` · `tab_id` · `scope` · `scroll_scan` · step/max/stable |
+| CLI | `is_cli_dom_list_line` 削除 · effect → `dom_list_on`。`dom -wizard` は行組み立て → `run_line` のみ |
+| 拡張 | `applyDomListEffect`: 空 device = local（±scroll-scan）· 非空 = peer `domList`（prompt WebRTC） |
+| 非目標 | 候補メニュー自動オープンの拡張移植（CLI 独自のまま） |
+
+**実装チェック**
+
+- [x] **28.1** manifest / `cmd/dom.rs` / codegen / fixtures
+- [x] **28.2** 拡張 apply + `SyncService.domList` + i18n
+- [x] **28.3** CLI intercept 撤廃 · wizard → `run_line`
+- [x] **28.4** CONTRACT / README / 本節
+- [x] **28.5** `build:wasm` · `check:generated` · `check:cli-command-io` · cargo/unit（MCP 手元は任意残）
+
+**参照:** plan `dom_core_parity` · `_context/cli-peer/CONTRACT.md` · `hosts/cli/src/adapter.rs` · `shared/crates/bmxt-core/src/cmd/dom.rs`
+
+---
+
+### 29. CLI ↔ 拡張 対応確認（wireProtocol + features · 警告のみ）
+
+**前提:** §10（CLI peer 契約）· §11（localhost door hello）· §17（`probe_capabilities` はブラウザ API 可否 — 本節の製品対応確認とは別）· CONTRACT「wire 破壊禁止」。plan `cli_ext_compat_check`。
+
+**背景:** CLI（`Cargo.toml` · `cli-v*`）と拡張（`package.json` · store）は **製品セマンバーが意図的に非連動**（例: CLI `0.3.x` / 拡張 `0.96.x`）。現状 door hello / bus は Family 認証と RPC のみで、相手のワイヤ版・機能集合を交換しない。密接な二者間で「必要機能を持つ組み合わせか」を **自動判定**したい。
+
+**目標（決定済み）**
+
+1. **判定軸 A+C:** `wireProtocol`（整数一致）+ 閉じた `features` 集合の差分。製品版文字列は診断表示のみ（一致要求しない）
+2. **不一致時は警告のみ** — handshake / DataChannel は継続。接続拒否・コマンド拒否は本節スコープ外
+3. **自動:** door `GET /v1/hello` 加算フィールドで拡張が CLI を知り、接続後 `peer_announce`（仮）で CLI が拡張を知る。接続直後ログ · `sync -status` · `aboutbmxt -system` に `compat.ok` / `compat.warn` を出す
+4. **意図的 NG unit:** 純関数評価 + fixture 注入（wire `999` · feature 欠落 · 旧 peer 欠落 · 未知トークン無視 · 一致ポジティブ）。旧バイナリ実物の multi-version E2E は初回スコープ外
+
+**誤作動リスク（方針上の前提）**
+
+| 事象 | 現行挙動 | 本節での扱い |
+|------|----------|----------------|
+| 未知 bus `type` | 拡張 no-op · CLI parse 破棄 | タイムアウト／失敗し得るが **サイレント誤操作になりにくい** |
+| 既知 type の破壊的意味変更 | 検知不能 | **必ず `wireProtocol` バンプ** + 警告文言で更新案内 |
+| feature 欠落のまま操作 | RPC 失敗／timeout | 警告で欠 feature を列挙（拒否ゲートは後続候補） |
+
+**アーキテクチャ（要約）**
+
+```
+door GET /v1/hello (sealed)
+  → additive: wireProtocol · cliVersion · features[]
+  → Extension: evaluateCompat → warn EN+JA · still handshake
+WebRTC up
+  → peer_announce (symmetric: wireProtocol · extensionVersion · features[])
+  → CLI: evaluateCompat → warn on connect / sync -status / aboutbmxt -system
+```
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `hosts/cli/src/door.rs` | hello body 加算 |
+| `shared/lib/features/sync/handshake/localhost/door-hello.ts` | 欠落＝旧 CLI を許容して読み取り |
+| `shared/lib/features/sync/…`（compat 評価） | 純関数 · TS unit の正本 |
+| `shared/crates/bmxt-sync-wire` · `types.ts` | `peer_announce` + feature 語彙 |
+| CLI hub/bus · extension command-bus | announce 送受信・保持 |
+| `_context/cli-peer/CONTRACT.md` | 互換ポリシー追記 |
+| `tests/unit/features/sync/compat-check.test.ts`（仮） | 意図的 NG / OK |
+| i18n（`bmxt-i18n`） | 警告 EN+JA |
+
+**Feature 初期語彙（閉じた列挙・例）**
+
+`tabs_list` · `tabs_ops` · `open_tabs` · `search_query` · `bookmarks_ops` · `bookmarks_import` · `dom_list` · `nav_control` · `probe_capabilities` · `mesh_peers`（wire 追加時に同リストへ追記）
+
+**実装チェック（段階）**
+
+- [x] **29.0 契約:** 本節 + CONTRACT に A+C · 警告のみ · 加算フィールド方針を固定
+- [x] **29.1 hello 加算:** CLI `DoorHelloBody` · 拡張 `unsealDoorHello`（欠落許容）· 接続前自動評価
+- [x] **29.2 peer_announce:** TS+Rust wire · 双方向交換 · 接続後自動評価
+- [x] **29.3 表示:** 接続ログ · `sync -status` · `aboutbmxt -system` · i18n
+- [x] **29.4 意図的 NG unit:** wire 不一致 · feature 欠落 · 旧 peer · 未知トークン · 一致ポジティブ（接続継続 assert）
+- [x] **29.5 検証:** TS/Rust unit 緑 · CONTRACT / CLI README 短記 · `cargo check -p bmxt-cli` 緑（フル `pnpm run verify` は手元任意）
+
+**意図的 NG ケース（必須）**
+
+| ケース | 注入 | 期待 |
+|--------|------|------|
+| wire 不一致 | `wireProtocol: 999` | `compat.warn`（wire）· 接続継続 |
+| feature 欠落 | peer から例 `dom_list` を落とす | 欠落名を列挙 · 接続継続 |
+| 旧 peer | compat フィールド無し | ソフト warn（不明／旧）· 接続継続 |
+| 未知 feature | 将来トークンを広告 | allowlist 外は無視（warn にしない） |
+| 一致 | 現行定数どおり | `compat.ok` · warn 無し |
+
+**スコープ外（本節）**
+
+- 製品セマンバー一致 / min-peer-semver 範囲判定
+- 不一致時の接続拒否・コマンド拒否（将来 C 昇格候補）
+- MCP サーバ自己申告版（`0.2.0`）との連動
+- 旧バイナリ実物マトリクス E2E
+- `probe_capabilities`（ブラウザ API）へのセマンバー混入
+
+**参照:** plan `cli_ext_compat_check` · `_context/cli-peer/CONTRACT.md` · `hosts/cli/src/door.rs` · `door-hello.ts` · `bmxt-sync-wire` · `sync/types.ts` · §10 · §11 · §17
+
+### 30. パッケージ更新／サプライチェーン（Node · pnpm · GitHub ネイティブ）
+
+**背景:** Node 実行環境はすでに **`.nvmrc` = 24**（LTS）・CI も `node-version-file` 参照。製品セキュリティの本命は拡張ランタイム（CSP 等）であり、Node/pnpm は **ビルド・テスト・codegen**。依存の信頼は「スキャナ増設」より **lockfile 規律 + 変更レビュー** で上げる。
+
+**現状（方針どおり）**
+
+| 項目 | 状態 |
+|------|------|
+| `.nvmrc` / CI Node | 24 |
+| `pnpm-lock.yaml` + `--frozen-lockfile` | 正本 |
+| `.npmrc` `save-exact=true` | あり |
+| `packageManager`（Corepack） | ピン済み |
+| CI `pnpm audit --audit-level=critical` | critical のみゲート（README 明記） |
+| WXT/selenium 系 high 残差 | 拡張バンドル非同梱として許容 |
+| `engines.node` | **`>=24`**（契約化済み） |
+| `@types/node` | **24.19.4** exact（実行 24 と整合） |
+| Dependabot / PR dependency-review | **追加済み**（`.github/dependabot.yml` · `dependency-review.yml`） |
+| 商用 SCA（Snyk / Socket / Mend 等） | なし（**当面入れない**） |
+
+**決定済み方針**
+
+| 項目 | 内容 |
+|------|------|
+| Node | **24 LTS 維持**。25+（非 LTS）へ上げない |
+| audit | **critical ゲート維持**。`high` 化や `audit fix --force` はしない |
+| 外部ツール | **商用 SCA は導入しない**。追加ベンダー自体がサプライチェーン面になる |
+| 更新経路 | **GitHub ネイティブのみ**（Dependabot + PR dependency-review） |
+| 第一党の厚い防御 | lockfile / exact / frozen / Corepack を崩さない |
+
+**やる（小さスコープ）**
+
+- [x] **30.1 `engines`:** `package.json` に `"engines": { "node": ">=24" }`（`.nvmrc` と契約化）
+- [x] **30.2 型整合:** `@types/node` **24.19.4** exact · `esbuild` **0.25.12** exact（`^` 撤去）· `pnpm-lock.yaml` 同更新
+- [x] **30.3 Dependabot:** `.github/dependabot.yml` — `npm` + `github-actions`（週次 · `versioning-strategy: increase`）
+- [x] **30.4 PR review:** `.github/workflows/dependency-review.yml`（`dependency-review-action@v4` · **critical** のみ失敗）
+- [x] **30.5 README:** EN/JA の pnpm/Node 節に engines・types・「商用 SCA 当面なし / GitHub ネイティブ優先」を短記
+- [x] **30.6 検証:** `pnpm audit --audit-level=critical` green · `pnpm run verify` ok
+
+**後回し（別判断・本節の外）**
+
+- pnpm `minimumReleaseAge`（新規 publish の時間差 · `.npmrc`）
+- 限定 `pnpm.overrides`（既存 `shell-quote` と同型 · 1 パッケージずつ verify）
+- GitHub Actions の commit SHA ピン（Dependabot actions 更新とセット）
+- WXT / selenium ツリーの high ゼロ化
+- 商用 SCA の評価 PoC（第一党制御のあとでも足りない場合のみ）
+
+**スコープ外**
+
+- Node 非 LTS 追従
+- audit high ゼロ / `audit fix --force`
+- `ignore-scripts=true` 全面（`postinstall` → `wxt prepare` を壊す）
+- 拡張 CSP・メッセージ検証の再設計（別レイヤ）
+
+**参照:** plan `node_security_scope` · README「pnpm dependencies and security」· `.nvmrc` · `.npmrc` · `.github/workflows/ci.yml`
+
+### 31. Family mesh remesh（door 復旧後もブラウザ同士が見えない）
+
+**症状:** 両プロンプト `sync -status` が **CLI のみ connected**。daemon 再起動しても Chrome↔Firefox が互いに出ない。MCP の `tab -list --peers` は星型（CLI→各ブラウザ）では成功する。
+
+**根因**
+
+| 項目 | 内容 |
+|------|------|
+| 宿主 | WebRTC は `bmxt.html` のみ。door 自動再接続は **CLI 辺だけ** |
+| mesh | `mesh_peers` / `mesh_signal` は connected 増加時の一発。脱落・失敗後のリトライなし |
+| ゾンビ | PC `failed`/`closed` でもセッション残存 → busy / inbound offer 無視 |
+| door 409 | CLI が旧セッションを connected と見ると再握手拒否 |
+| onCommand 上書き | `installPeerCompat`（`8be004e`）が単一 `commandBus.onCommand` を上書きし、`installAutoMesh` の `mesh_peers` / `mesh_signal` が死ぬ |
+
+**実装（完了）**
+
+- [x] **31.1** live = PC connected **かつ** DataChannel open（`mesh-live.ts`）
+- [x] **31.2** `failed`/`closed` → `closeSession`（command-bus）
+- [x] **31.3** `requestFamilyRemesh` — door already / connected / peer drop からデバウンス再広告
+- [x] **31.4** CLI door: 409 廃止 → `drop_peer` 差し替え。`busy_set` は connected のみ。脱落時も残存へ announce
+- [x] **31.5** unit: `mesh-live` · remesh offer 対象
+- [x] **31.6** CLI: 空の `mesh_peers`（door remesh 促し）にも **兄弟一覧を reply announce**。`attach_peer` でも必ず announce（星型でブラウザ側 advertise が空になる穴）
+- [x] **31.7** `commandBus.onCommand` を fan-out（`command-handler-fanout.ts`）。auto-mesh と peer-compat 共存
+- [x] **31.8** `startDirectedOffer`: 非 live セッションを busy 判定前に close（stuck connecting の永続ブロック防止）
+- [x] **31.9** 堅牢性: 購読者契約 unit · directed offer 上限付き再試行ログ · `sync -status` の roster/live 分離 · CLI mesh hop ログ · `pnpm run test:e2e:family-mesh`（verify は door 空き時のみ）
+
+**手元確認**
+
+- [x] 両プロンプト `sync -status` に **CLI + 相手ブラウザ** の connection 行（daemon.log: 双方 `mesh_peers` nudge `announced=1`＝相手を live 接続として広告）
+- [x] MCP `sync -ping` 両ブラウザ ok · `tab -list --peers` ok（星の回帰なし）
+- [x] プロンプト `reload` / daemon 差し替え後に再 mesh（§31.7 込みビルド）
+
+**スコープ外:** STUN/TURN、SW peer 宿主
+
+**参照:** plan `fix_family_mesh_remesh` · `mesh_remesh_root_cause` · `auto-mesh.ts` · `command-handler-fanout.ts` · `door.rs` · `bus.rs` · §6 · §11
 
 ---
 

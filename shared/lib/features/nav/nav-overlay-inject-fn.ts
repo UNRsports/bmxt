@@ -43,6 +43,7 @@ export type NavInjectAction =
   | "menuInput"
   | "textSelMark"
   | "textSelCancel"
+  | "peekSelection"
 
 export type NavInjectTextSelPhase = "idle" | "start" | "end" | "done"
 export type NavInjectMenuVariant = "default" | "copy"
@@ -68,6 +69,8 @@ export type NavInjectResult =
       activatedKind?: string
       activatedKey?: string
       activateError?: string
+      /** EN: Child-index path under the pseudo cursor (for command-line assembly). */
+      selectedPath?: number[]
     }
   | { ok: false; reason?: string }
 
@@ -1602,6 +1605,18 @@ export function bmxtNavControlInjected(
       return { ok: false, reason: "unknown-menu-input" }
     }
 
+    if (action === "peekSelection") {
+      const path = sess.selectedPath
+      return {
+        ok: true,
+        x: sess.x,
+        y: sess.y,
+        targetLabel: currentTargetLabel(sess),
+        pageOrigin: pageOriginSafe(),
+        selectedPath: path != null ? [...path] : undefined
+      }
+    }
+
     if (action === "click") {
       const clickRes = clickSelectedSpatial(sess)
       return {
@@ -1615,7 +1630,8 @@ export function bmxtNavControlInjected(
         pageOrigin: pageOriginSafe(),
         activatedKind: clickRes.activatedKind,
         activatedKey: clickRes.activatedKey,
-        activateError: clickRes.activateError
+        activateError: clickRes.activateError,
+        selectedPath: sess.selectedPath != null ? [...sess.selectedPath] : undefined
       }
     }
 

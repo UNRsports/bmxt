@@ -56,9 +56,10 @@ fn parse_search_list_plan(args: &[String]) -> Option<SearchListPlan> {
             // EN: Bare `--device` (no id) is a valid plan; host picks via `| browse` or misuse on plain.
             // JA: ID なし `--device` は合法 plan。plain はホストが misuse、`| browse` で番号選択。
             device_scope = "device".to_string();
-            let next = args.get(i + 1).map(|s| s.trim()).unwrap_or("");
-            if !next.is_empty() && !next.starts_with('-') {
-                device_id = next.to_string();
+            if let Some(id) =
+                helpers::optional_device_id_after_device_flag(args.get(i + 1).map(String::as_str))
+            {
+                device_id = id;
                 i += 2;
             } else {
                 device_id = String::new();
@@ -175,6 +176,33 @@ mod tests {
                     assert!(device_id.is_empty());
                     assert!(dispatch_line.contains("foo"));
                     assert!(peer_dispatch_line.contains("foo"));
+                }
+                other => panic!("unexpected effect: {other:?}"),
+            },
+            other => panic!("expected effects, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn list_accepts_device_id_with_leading_dash() {
+        match run(&[
+            "search".into(),
+            "-list".into(),
+            "--device".into(),
+            "-tDtGd8UJlYbEjru2OhRgw".into(),
+            "foo".into(),
+        ]) {
+            DispatchBundle::Effects { effects, .. } => match &effects[0] {
+                HostEffect::SearchList {
+                    dispatch_line,
+                    device_scope,
+                    device_id,
+                    ..
+                } => {
+                    assert_eq!(device_scope, "device");
+                    assert_eq!(device_id, "-tDtGd8UJlYbEjru2OhRgw");
+                    assert!(dispatch_line.contains("--device -tDtGd8UJlYbEjru2OhRgw"));
+                    assert!(dispatch_line.contains("foo"));
                 }
                 other => panic!("unexpected effect: {other:?}"),
             },

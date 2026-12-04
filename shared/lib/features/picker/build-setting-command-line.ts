@@ -46,6 +46,14 @@ export function buildSettingPickerRowCommandLine(
       return "setting -set prompt-fire on"
     case "prompt-fire-off":
       return "setting -set prompt-fire off"
+    case "sync-enabled-on":
+      return "setting -set sync on"
+    case "sync-enabled-off":
+      return "setting -set sync off"
+    case "sync-auto-reconnect-on":
+      return "setting -set sync-auto-reconnect on"
+    case "sync-auto-reconnect-off":
+      return "setting -set sync-auto-reconnect off"
     case "search-legend-text":
       return "setting -set search-legend text"
     case "search-legend-emoji":
@@ -129,8 +137,12 @@ export function buildSettingEditCommandLine(
               ? "search-hit-highlight"
               : field === "search-jump-highlight"
                 ? "search-jump-highlight"
-                : field === "picker-font"
-                  ? "picker-font"
-                  : "font"
+                : field === "sync-link-bg"
+                  ? "sync-link-bg"
+                  : field === "sync-link-fg"
+                    ? "sync-link-fg"
+                    : field === "picker-font"
+                      ? "picker-font"
+                      : "font"
   return `setting -set ${key} ${shellQuote(value.trim())}`
 }

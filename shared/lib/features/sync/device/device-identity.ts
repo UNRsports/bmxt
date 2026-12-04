@@ -92,7 +92,17 @@ export async function loadOrCreateDeviceIdentity(): Promise<SyncDeviceIdentity> 
     return raw
   }
   const now = new Date().toISOString()
-  const deviceId = bytesToBase64Url(randomBytes(16))
+  // EN: Re-roll ids that start with `-` / `--` so `--device <id>` list parsers never
+  //     confuse them with flags. Existing stored ids are left unchanged.
+  // JA: `-` / `--` 始まりの id は再抽選し、`--device <id>` とフラグの取り違えを防ぐ。
+  //     既存ストレージの id は変更しない。
+  let deviceId = bytesToBase64Url(randomBytes(16))
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    if (!deviceId.startsWith("-")) {
+      break
+    }
+    deviceId = bytesToBase64Url(randomBytes(16))
+  }
   const browser = detectBrowser()
   const identity: SyncDeviceIdentity = {
     deviceId,

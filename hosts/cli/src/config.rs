@@ -6,6 +6,8 @@ use bmxt_family::{bytes_to_base64url, generate_family_seed};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 
+use crate::hub_label::{hub_connection_display_name, HubConnectionRole};
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CliConfig {
@@ -104,5 +106,15 @@ impl CliConfig {
             .as_deref()
             .ok_or_else(|| anyhow!("missing Family seed"))?;
         Ok((family_id, seed))
+    }
+
+    /**
+     * EN: Clone for hub/door/handshake advertising — does not persist the role prefix.
+     * JA: ハブ／door／握手広告用の複製。役割接頭辞は永続化しない。
+     */
+    pub fn for_hub_role(&self, role: HubConnectionRole) -> Self {
+        let mut cloned = self.clone();
+        cloned.display_name = hub_connection_display_name(&self.display_name, role);
+        cloned
     }
 }

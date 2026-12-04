@@ -5,6 +5,7 @@ import {
   moveTabGroupsAsUnits
 } from "../../../tabs/controller/move-tab-groups-as-units"
 import { effectT } from "../effect-i18n"
+import { runRemoteTabsOp } from "../../../tabs/run-remote-tabs-op.ts"
 
 type E = Extract<HostEffect, { kind: "tabs_new_window" }>
 
@@ -20,6 +21,28 @@ export async function applyTabsNewWindowEffect(
   const groupIds = sanitizeIds(e.group_ids ?? [])
   if (tabIds.length === 0 && groupIds.length === 0) {
     return [effectT(ctx, "effect.tabsNewWindow.noTabs")]
+  }
+  const deviceId = e.device_id.trim()
+  if (deviceId.length > 0) {
+    const result = await runRemoteTabsOp(deviceId, {
+      kind: "new_window",
+      tabIds,
+      groupIds
+    })
+    if (!result.ok) {
+      return [
+        effectT(ctx, "effect.tabsNewWindow.remoteFailed", {
+          device: deviceId,
+          reason: result.detail ?? "failed"
+        })
+      ]
+    }
+    return [
+      effectT(ctx, "effect.tabsNewWindow.remoteDone", {
+        device: deviceId,
+        count: String(tabIds.length + groupIds.length)
+      })
+    ]
   }
   try {
     if (groupIds.length > 0) {

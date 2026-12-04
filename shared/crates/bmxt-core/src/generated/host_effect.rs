@@ -18,6 +18,13 @@ pub enum HostEffect {
     parent_id: String,
     title: String,
     },
+    #[serde(rename = "bookmark_folder_add")]
+    BookmarkFolderAdd {
+    dup_mode: String,
+    entries: String,
+    folder_parent_id: String,
+    folder_title: String,
+    },
     #[serde(rename = "bookmark_list")]
     BookmarkList {
     device_id: String,
@@ -42,37 +49,49 @@ pub enum HostEffect {
     CloseCurrentWindow,
     #[serde(rename = "close_group")]
     CloseGroup {
+    device_id: String,
     group_id: i64,
     },
     #[serde(rename = "close_tab")]
     CloseTab {
+    device_id: String,
     tab_id: i64,
     },
     #[serde(rename = "close_window")]
     CloseWindow {
+    device_id: String,
     window_ids: Vec<i64>,
     },
     #[serde(rename = "dom_list")]
     DomList {
+    device_id: String,
     flavor: String,
     pattern: String,
 
     #[serde(rename = "pickerMode")]
     picker_mode: String,
+    scope: String,
+    scroll_max: i64,
+    scroll_scan: String,
+    scroll_stable: i64,
+    scroll_step_vh: i64,
 
     #[serde(rename = "showTag")]
     show_tag: String,
+    tab_id: i64,
     },
     #[serde(rename = "exit_pane")]
     ExitPane,
     #[serde(rename = "group_add")]
     GroupAdd {
+    device_id: String,
     group_id: i64,
     tab_ids: Vec<i64>,
     },
     #[serde(rename = "group_new")]
     GroupNew {
     color: String,
+    device_id: String,
     tab_ids: Vec<i64>,
     title: String,
     },
@@ -93,6 +112,25 @@ pub enum HostEffect {
     #[serde(rename = "history_delete_url")]
     HistoryDeleteUrl {
     urls: String,
+    },
+    #[serde(rename = "nav_click")]
+    NavClick {
+    device_id: String,
+    path: String,
+    tab_id: i64,
+    },
+    #[serde(rename = "nav_move")]
+    NavMove {
+    device_id: String,
+    path: String,
+    tab_id: i64,
+    },
+    #[serde(rename = "nav_type")]
+    NavType {
+    device_id: String,
+    path: String,
+    tab_id: i64,
+    text: String,
     },
     #[serde(rename = "navigate_current_tab")]
     NavigateCurrentTab {
@@ -162,6 +200,7 @@ pub enum HostEffect {
     },
     #[serde(rename = "tab_reload")]
     TabReload {
+    device_id: String,
     tab_ids: Vec<i64>,
     },
     #[serde(rename = "tabs_activate")]
@@ -179,6 +218,7 @@ pub enum HostEffect {
     #[serde(rename = "tabs_move")]
     TabsMove {
     before_tab_id: i64,
+    device_id: String,
     group_id: i64,
     group_ids: Vec<i64>,
     tab_ids: Vec<i64>,
@@ -188,11 +228,23 @@ pub enum HostEffect {
     TabsMoveUrl {
     url: String,
     },
+    #[serde(rename = "tabs_new_blank")]
+    TabsNewBlank {
+    device_id: String,
+    focus: String,
+    window_id: i64,
+    },
     #[serde(rename = "tabs_new_window")]
     TabsNewWindow {
+    device_id: String,
     group_ids: Vec<i64>,
     tab_ids: Vec<i64>,
     },
     #[serde(rename = "tabs_nu")]
     TabsNu,
+    #[serde(rename = "window_focus")]
+    WindowFocus {
+    device_id: String,
+    window_id: i64,
+    },
 }

@@ -6,7 +6,14 @@
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { By, Key, until, type WebDriver, type WebElement } from "selenium-webdriver"
+import {
+  By,
+  Key,
+  error as webdriverError,
+  until,
+  type WebDriver,
+  type WebElement
+} from "selenium-webdriver"
 import {
   launchExtensionSession,
   openExtensionPage,
@@ -50,12 +57,28 @@ function requireExtensionBuild(browser: E2eBrowser): string {
   return extensionPath
 }
 
+export type LaunchBmxtSessionOptions = {
+  browser?: E2eBrowser
+  /**
+   * EN: Extra path segment under `.output/e2e-profiles/` for dual-session peer tests.
+   * JA: dual-session peer 用に `.output/e2e-profiles/` 配下の追加セグメント。
+   */
+  profileSegment?: string
+}
+
 /** EN: Launch headless browser with the unpacked host build loaded (via webXdriver). */
 export async function launchBmxtSession(
-  browser: E2eBrowser = resolveE2eBrowser()
+  browserOrOpts: E2eBrowser | LaunchBmxtSessionOptions = resolveE2eBrowser()
 ): Promise<BmxtSession> {
+  const opts: LaunchBmxtSessionOptions =
+    typeof browserOrOpts === "string" ? { browser: browserOrOpts } : browserOrOpts
+  const browser = opts.browser ?? resolveE2eBrowser()
   const extensionPath = requireExtensionBuild(browser)
   const chromeVersion = process.env.BMXT_E2E_CHROME_VERSION?.trim()
+  const profileBase =
+    opts.profileSegment !== undefined && opts.profileSegment.length > 0
+      ? join(root, ".output", "e2e-profiles", opts.profileSegment)
+      : join(root, ".output", "e2e-profiles")
   const options: {
     browser: E2eBrowser
     extensionPath: string
@@ -64,7 +87,7 @@ export async function launchBmxtSession(
   } = {
     browser,
     extensionPath,
-    profileBaseDir: join(root, ".output", "e2e-profiles")
+    profileBaseDir: profileBase
   }
   if (chromeVersion) {
     options.chromeVersion = chromeVersion
@@ -185,6 +208,20 @@ export async function openBmxtPage(session: BmxtSession): Promise<void> {
 }
 
 /**
+ * EN: Reload the BMXt shell and wait for the prompt (Family storage inject → door loop).
+ * JA: BMXt シェルを再読込しプロンプト待ち（Family storage 注入 → door ループ）。
+ */
+export async function reloadBmxtPage(session: BmxtSession): Promise<void> {
+  const pageUrl = `${session.extensionOrigin}/bmxt.html`
+  try {
+    await reloadBmxtShell(session, pageUrl)
+  } catch {
+    await navigateToBmxtShell(session, pageUrl)
+  }
+  await clickTutorialSkipIfPresent(session.driver)
+}
+
+/**
  * EN: Close tab/side pickers. Filter IME is `pointer-events: none` (not WebDriver-clickable);
  *     focus via script then Escape, or dispatch window keydown for capture listeners.
  * JA: 列ピッカーを閉じる。filter IME は pointer-events:none のため script で focus→Esc、
@@ -245,14 +282,64 @@ export async function resetShellBetweenTests(driver: WebDriver): Promise<void> {
   }
 }
 
+/** EN: True when WebDriver lost a DOM node to React remount / navigation. */
+export function isStaleElementError(err: unknown): boolean {
+  if (err instanceof webdriverError.StaleElementReferenceError) {
+    return true
+  }
+  if (err && typeof err === "object") {
+    const named = err as { name?: string; message?: string }
+    if (named.name === "StaleElementReferenceError") {
+      return true
+    }
+    if (typeof named.message === "string" && named.message.includes("stale element reference")) {
+      return true
+    }
+  }
+  return false
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+}
+
+/**
+ * EN: Re-run a WebDriver action after React remounts the prompt (mesh reconnect, hub band).
+ * JA: mesh 再接続やハブ帯でプロンプトが差し替わったあとに WebDriver 操作をやり直す。
+ */
+export async function withStaleElementRetry<T>(
+  action: () => Promise<T>,
+  opts?: { attempts?: number; pauseMs?: number }
+): Promise<T> {
+  const attempts = opts?.attempts ?? 6
+  const pauseMs = opts?.pauseMs ?? 150
+  let lastErr: unknown
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      return await action()
+    } catch (err) {
+      lastErr = err
+      if (!isStaleElementError(err) || i === attempts - 1) {
+        throw err
+      }
+      await sleepMs(pauseMs)
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr))
+}
+
 export async function promptIme(driver: WebDriver): Promise<WebElement> {
   return driver.findElement(By.css(".bmxt-prompt-ime"))
 }
 
 export async function focusPrompt(driver: WebDriver): Promise<WebElement> {
-  const ime = await promptIme(driver)
-  await ime.click()
-  return ime
+  return withStaleElementRetry(async () => {
+    const ime = await promptIme(driver)
+    await ime.click()
+    return ime
+  })
 }
 
 async function setPromptValueViaInputEvent(driver: WebDriver, ime: WebElement, value: string): Promise<void> {
@@ -278,61 +365,81 @@ async function setPromptValueViaInputEvent(driver: WebDriver, ime: WebElement, v
 }
 
 export async function clearAndTypePrompt(driver: WebDriver, line: string): Promise<void> {
-  const ime = await focusPrompt(driver)
-  await setPromptValueViaInputEvent(driver, ime, "")
-  // EN: Character-by-character sendKeys exercises React onInput (same intent as Playwright type()).
-  for (const ch of line) {
-    await ime.sendKeys(ch)
-  }
-  await driver.wait(async () => (await ime.getAttribute("value")) === line, 15_000)
+  await withStaleElementRetry(async () => {
+    const ime = await focusPrompt(driver)
+    await setPromptValueViaInputEvent(driver, ime, "")
+    // EN: Character-by-character sendKeys exercises React onInput (same intent as Playwright type()).
+    for (const ch of line) {
+      await ime.sendKeys(ch)
+    }
+    // EN: Stale mid-wait must bubble so the outer retry re-finds `.bmxt-prompt-ime`.
+    await driver.wait(async () => (await ime.getAttribute("value")) === line, 15_000)
+  })
 }
 
 export async function promptValue(driver: WebDriver): Promise<string> {
-  const ime = await promptIme(driver)
-  return (await ime.getAttribute("value")) ?? ""
+  return withStaleElementRetry(async () => {
+    const ime = await promptIme(driver)
+    return (await ime.getAttribute("value")) ?? ""
+  })
 }
 
 export async function pressPromptKey(driver: WebDriver, key: string): Promise<void> {
-  const ime = await promptIme(driver)
-  await ime.sendKeys(key)
+  await withStaleElementRetry(async () => {
+    const ime = await promptIme(driver)
+    await ime.sendKeys(key)
+  })
 }
 
 export async function mirrorText(driver: WebDriver): Promise<string> {
-  const mirror = await driver.findElement(By.css(".bmxt-prompt-mirror"))
-  return mirror.getText()
+  return withStaleElementRetry(async () => {
+    const mirror = await driver.findElement(By.css(".bmxt-prompt-mirror"))
+    return mirror.getText()
+  })
 }
 
 /** EN: Dismiss token / session candidate menus so Enter submits the line. */
 export async function dismissPromptPickers(driver: WebDriver): Promise<void> {
-  const ime = await promptIme(driver)
-  for (let i = 0; i < 3; i += 1) {
-    const open = await driver.findElements(
-      By.css(".bmxt-subcmd-picker, .bmxt-session-candidate-panel, [id^='bmxt-session-candidate']")
-    )
-    if (open.length === 0) {
-      break
+  await withStaleElementRetry(async () => {
+    const ime = await promptIme(driver)
+    for (let i = 0; i < 3; i += 1) {
+      const open = await driver.findElements(
+        By.css(".bmxt-subcmd-picker, .bmxt-session-candidate-panel, [id^='bmxt-session-candidate']")
+      )
+      if (open.length === 0) {
+        break
+      }
+      await ime.sendKeys(Key.ESCAPE)
     }
-    await ime.sendKeys(Key.ESCAPE)
-  }
+  })
 }
 
 /** EN: Replace the controlled prompt line (React onInput), matching Playwright setPromptLine. */
 export async function setPromptLine(driver: WebDriver, line: string): Promise<void> {
-  await focusPrompt(driver)
-  await dismissPromptPickers(driver)
-  await clearAndTypePrompt(driver, line)
+  await withStaleElementRetry(async () => {
+    await focusPrompt(driver)
+    await dismissPromptPickers(driver)
+    await clearAndTypePrompt(driver, line)
+  })
 }
 
 /** EN: Wait until the prompt is not in the command-busy lock state. */
 export async function waitPromptIdle(driver: WebDriver, timeoutMs = 60_000): Promise<void> {
   await driver.wait(async () => {
-    const busy = await driver.findElements(By.css(".bmxt-prompt-line--busy"))
-    if (busy.length > 0) {
-      return false
+    try {
+      const busy = await driver.findElements(By.css(".bmxt-prompt-line--busy"))
+      if (busy.length > 0) {
+        return false
+      }
+      const ime = await promptIme(driver)
+      const className = (await ime.getAttribute("class")) ?? ""
+      return !className.includes("bmxt-prompt-ime--busy-lock")
+    } catch (err) {
+      if (isStaleElementError(err)) {
+        return false
+      }
+      throw err
     }
-    const ime = await promptIme(driver)
-    const className = (await ime.getAttribute("class")) ?? ""
-    return !className.includes("bmxt-prompt-ime--busy-lock")
   }, timeoutMs)
 }
 
@@ -341,10 +448,12 @@ export async function waitPromptIdle(driver: WebDriver, timeoutMs = 60_000): Pro
  * JA: 行をセットし候補を閉じてから Enter。busy 解除まで待つ。
  */
 export async function runPromptLine(driver: WebDriver, line: string): Promise<void> {
-  await setPromptLine(driver, line)
-  await dismissPromptPickers(driver)
-  await pressPromptKey(driver, Key.ENTER)
-  await waitPromptIdle(driver)
+  await withStaleElementRetry(async () => {
+    await setPromptLine(driver, line)
+    await dismissPromptPickers(driver)
+    await pressPromptKey(driver, Key.ENTER)
+    await waitPromptIdle(driver)
+  })
 }
 
 /** EN: Move caret left `steps` times without asserting line identity. */

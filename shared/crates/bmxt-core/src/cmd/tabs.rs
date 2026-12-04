@@ -12,6 +12,7 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.tabs.usage.line5",
     "cmd.tabs.usage.line6",
     "cmd.tabs.usage.line7",
+    "cmd.tabs.usage.line8",
 ];
 
 /** EN: Host fills this param from live UI state before expand-msgs. */
@@ -26,6 +27,7 @@ fn norm_tabs_flag(arg: &str) -> Option<&'static str> {
         "-exit" => Some("-exit"),
         "-setting" => Some("-setting"),
         "-activate" => Some("-activate"),
+        "-new" => Some("-new"),
         "-moveurl" => Some("-moveurl"),
         "-nowurl" => Some("-nowurl"),
         "-send" => Some("-send"),
@@ -82,9 +84,10 @@ fn parse_tabs_list_args(args: &[String]) -> Result<TabsListPlan, ()> {
             // EN: Bare `--device` (no id) is a valid plan; host picks via `| browse` or misuse on plain.
             // JA: ID なし `--device` は合法 plan。plain はホストが misuse、`| browse` で番号選択。
             device_scope = "device".to_string();
-            let next = args.get(i + 1).map(|s| s.trim()).unwrap_or("");
-            if !next.is_empty() && !next.starts_with('-') {
-                device_id = next.to_string();
+            if let Some(id) =
+                helpers::optional_device_id_after_device_flag(args.get(i + 1).map(String::as_str))
+            {
+                device_id = id;
                 i += 2;
             } else {
                 device_id = String::new();
@@ -106,6 +109,47 @@ struct TabsActivatePlan {
     tab_id: i64,
     device_id: String,
     focus: bool,
+}
+
+/// EN: Parsed `tab -new [--window <id>] [--device <id>]`.
+///     `window_id == -1` means browser default window.
+fn parse_tabs_new_args(args: &[String]) -> Result<(i64, String), ()> {
+    let mut window_id: i64 = -1;
+    let mut device_id = String::new();
+    let mut i = 2usize;
+    while i < args.len() {
+        let token = normalize_token(&args[i]);
+        if token == "--window" {
+            let Some(raw) = args.get(i + 1) else {
+                return Err(());
+            };
+            let Ok(id) = raw.parse::<i64>() else {
+                return Err(());
+            };
+            if id < 0 {
+                return Err(());
+            }
+            window_id = id;
+            i += 2;
+            continue;
+        }
+        if token == "--device" {
+            let Some(raw) = args.get(i + 1) else {
+                return Err(());
+            };
+            let Some(id) = sanitize_device_id(raw) else {
+                return Err(());
+            };
+            if !device_id.is_empty() {
+                return Err(());
+            }
+            device_id = id;
+            i += 2;
+            continue;
+        }
+        return Err(());
+    }
+    Ok((window_id, device_id))
 }
 
 fn parse_tabs_activate_args(args: &[String]) -> Result<TabsActivatePlan, ()> {
@@ -251,7 +295,15 @@ pub fn run(args: &[String]) -> DispatchBundle {
                 },
             }]),
             Err(()) => usage_msgs(msg_key("cmd.tabs.error.activateUsage")),
-        }
+        },
+        "-new" => match parse_tabs_new_args(args) {
+            Ok((window_id, device_id)) => effects(vec![HostEffect::TabsNewBlank {
+                window_id,
+                device_id,
+                focus: "true".to_string(),
+            }]),
+            Err(()) => usage_msgs(msg_key("cmd.tabs.error.newUsage")),
+        },
         "-nowurl" => {
             if args.len() > 2 {
                 return usage_msgs(msg_key("cmd.tabs.error.tooManyArgs"));
@@ -391,5 +443,58 @@ mod tests {
             "-list".into(),
             "--foo".into()
         ])));
+    }
+
+    #[test]
+    fn list_accepts_device_id_with_leading_dash() {
+        match run(&[
+            "tab".into(),
+            "-list".into(),
+            "-url".into(),
+            "--device".into(),
+            "-tDtGd8UJlYbEjru2OhRgw".into(),
+        ]) {
+            DispatchBundle::Ui {
+                action:
+                    UiAction::OpenPlainList {
+                        device_scope,
+                        device_id,
+                        show_url,
+                        ..
+                    },
+                ..
+            } => {
+                assert_eq!(device_scope, "device");
+                assert_eq!(device_id, "-tDtGd8UJlYbEjru2OhRgw");
+                assert_eq!(show_url, "true");
+            }
+            other => panic!("expected OpenPlainList, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn list_bare_device_then_url_keeps_empty_id() {
+        match run(&[
+            "tab".into(),
+            "-list".into(),
+            "--device".into(),
+            "-url".into(),
+        ]) {
+            DispatchBundle::Ui {
+                action:
+                    UiAction::OpenPlainList {
+                        device_scope,
+                        device_id,
+                        show_url,
+                        ..
+                    },
+                ..
+            } => {
+                assert_eq!(device_scope, "device");
+                assert!(device_id.is_empty());
+                assert_eq!(show_url, "true");
+            }
+            other => panic!("expected OpenPlainList, got {other:?}"),
+        }
     }
 }

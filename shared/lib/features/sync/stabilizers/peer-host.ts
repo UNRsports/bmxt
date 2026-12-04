@@ -53,11 +53,18 @@ export type PeerHostStabilizer = {
    */
   waitForSendBudget(remoteDeviceId: SyncDeviceId, timeoutMs?: number): Promise<boolean>
   getConnectionState(remoteDeviceId: SyncDeviceId): string
+  /**
+   * EN: True when the DataChannel to this remote is open (live mesh / bus send).
+   * JA: この remote 向け DataChannel が open のとき真（生存メッシュ／バス送信）。
+   */
+  isChannelOpen(remoteDeviceId: SyncDeviceId): boolean
   listBoundRemoteDeviceIds(): SyncDeviceId[]
   setHandlers(handlers: PeerHostSessionHandlers): void
   /**
-   * EN: Explicit tear-down only (user reconnect / disconnect). Never call on transient ICE blips.
-   * JA: 明示切断のみ（再握手・disconnect）。ICE の一時断では呼ばない。
+   * EN: Tear down a remote session (user reconnect / disconnect / failed|closed PC).
+   *     Do not call on transient ICE `disconnected` blips.
+   * JA: remote セッション破棄（再握手・disconnect・PC failed|closed）。
+   *     ICE の一時 `disconnected` では呼ばない。
    */
   closeSession(remoteDeviceId: SyncDeviceId): Promise<void>
 }

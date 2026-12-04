@@ -1,24 +1,11 @@
 {
-  "0.96.1": {
+  "0.96.3": {
     "ja": [
-      "searchコマンドの処理を改善",
-      "不要になったコードを削除",
-      "テキスト入力時にエフェクトが表示できる設定を追加",
-      "settingコマンドの実装を改善",
-      "システムチェック機能を実装",
-      "bookmarkおよびhistoryコマンドにpickerを実装",
-      "pickerの汎用化と動作範囲の見直し",
-      "その他、全体の細部修正"
+      "ローカルWebRTCハブへの自動再接続機能と、ローカルsync機能のON/OFF切り替え機能を実装",
+      "全体処理を見直し、コマンド正規化を徹底"
     ],
     "en": [
-      "Improved search command processing",
-      "Removed obsolete code",
-      "Added a setting to show effects while typing text",
-      "Improved the setting command implementation",
-      "Implemented a system check feature",
-      "Implemented pickers for the bookmark and history commands",
-      "Generalized the picker and reviewed its operating scope",
-      "Miscellaneous detail fixes across the board"
+      "Implemented automatic reconnection to the local WebRTC hub and ON/OFF switching of the local sync feature"
     ]
   }
 }

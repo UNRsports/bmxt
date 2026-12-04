@@ -5,9 +5,24 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.newWindow.usage.line2",
     "cmd.newWindow.usage.line3",
 ];
+const MAX_DEVICE_ID_LEN: usize = 64;
 
 fn usage() -> DispatchBundle {
     msgs(USAGE_KEYS.iter().map(|k| msg_key(k)).collect())
+}
+
+fn sanitize_device_id(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_LEN {
+        return None;
+    }
+    if !trimmed
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return None;
+    }
+    Some(trimmed.to_string())
 }
 
 fn parse_as_group_ids(args: &[String]) -> Vec<i64> {
@@ -28,12 +43,35 @@ fn parse_as_group_ids(args: &[String]) -> Vec<i64> {
     out
 }
 
+fn parse_device_id(args: &[String]) -> Result<String, ()> {
+    let mut found = String::new();
+    let mut i = 1usize;
+    while i < args.len() {
+        if args[i] == "--device" {
+            let Some(raw) = args.get(i + 1) else {
+                return Err(());
+            };
+            let Some(id) = sanitize_device_id(raw) else {
+                return Err(());
+            };
+            if !found.is_empty() {
+                return Err(());
+            }
+            found = id;
+            i += 2;
+            continue;
+        }
+        i += 1;
+    }
+    Ok(found)
+}
+
 fn parse_tab_ids(args: &[String]) -> Vec<i64> {
     let mut out = Vec::new();
     let mut i = 1;
     while i < args.len() {
         let token = args[i].as_str();
-        if token == "--as-group" {
+        if token == "--as-group" || token == "--device" {
             i += 2;
             continue;
         }
@@ -51,18 +89,26 @@ fn parse_tab_ids(args: &[String]) -> Vec<i64> {
     out
 }
 
-/// EN: `new-window [--as-group <gid>…] <tabId>…` or pipe `| new-window [--as-group …]`.
+/// EN: `new-window [--as-group <gid>…] [--device <id>] <tabId>…` or pipe `| new-window …`.
 /// JA: `--as-group` はタブグループを単位のまま新ウィンドウへ移す（逐次 tabGroups.move）。
 pub fn run(args: &[String]) -> DispatchBundle {
     if args.len() <= 1 {
         return usage();
     }
+    let device_id = match parse_device_id(args) {
+        Ok(id) => id,
+        Err(()) => return usage(),
+    };
     let group_ids = parse_as_group_ids(args);
     let tab_ids = parse_tab_ids(args);
     if tab_ids.is_empty() && group_ids.is_empty() {
         return usage();
     }
-    effects(vec![HostEffect::TabsNewWindow { tab_ids, group_ids }])
+    effects(vec![HostEffect::TabsNewWindow {
+        tab_ids,
+        group_ids,
+        device_id,
+    }])
 }
 
 #[cfg(test)]
@@ -74,9 +120,14 @@ mod tests {
         let bundle = run(&["new-window".into(), "1".into(), "2".into()]);
         match bundle {
             DispatchBundle::Effects { effects, .. } => match &effects[0] {
-                HostEffect::TabsNewWindow { tab_ids, group_ids } => {
+                HostEffect::TabsNewWindow {
+                    tab_ids,
+                    group_ids,
+                    device_id,
+                } => {
                     assert_eq!(tab_ids, &vec![1, 2]);
                     assert!(group_ids.is_empty());
+                    assert!(device_id.is_empty());
                 }
                 other => panic!("unexpected: {other:?}"),
             },
@@ -97,9 +148,14 @@ mod tests {
         ]);
         match bundle {
             DispatchBundle::Effects { effects, .. } => match &effects[0] {
-                HostEffect::TabsNewWindow { tab_ids, group_ids } => {
+                HostEffect::TabsNewWindow {
+                    tab_ids,
+                    group_ids,
+                    device_id,
+                } => {
                     assert_eq!(tab_ids, &vec![1, 2]);
                     assert_eq!(group_ids, &vec![10, 11]);
+                    assert!(device_id.is_empty());
                 }
                 other => panic!("unexpected: {other:?}"),
             },

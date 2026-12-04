@@ -40,9 +40,37 @@ describe("build-picker-command-line tab/window/group wizard lines", () => {
 
   it("builds activate / close window / close group", () => {
     assert.equal(buildTabActivateCommandLine(42), "tab -activate 42 --focus")
+    assert.equal(
+      buildTabActivateCommandLine(42, { deviceId: "peer_a", focus: true }),
+      "tab -activate 42 --device peer_a --focus"
+    )
+    assert.equal(
+      buildTabActivateCommandLine(42, { deviceId: "peer_a", focus: false }),
+      "tab -activate 42 --device peer_a"
+    )
 
     assert.equal(buildCloseWindowsCommandLine([4, 5]), "close --window 4 5")
+    assert.equal(
+      buildCloseWindowsCommandLine([4, 5], { deviceId: "peer_a" }),
+      "close --device peer_a --window 4 5"
+    )
     assert.equal(buildCloseGroupCommandLine(7), "close --group 7")
+    assert.equal(
+      buildTabCloseCommandLine([1, 2], { deviceId: "peer_a" }),
+      "close --device peer_a --tab 1 2"
+    )
+    assert.equal(
+      buildTabReloadCommandLine([9], { deviceId: "peer_a" }),
+      "reload --device peer_a 9"
+    )
+    assert.equal(
+      buildTabMoveCommandLine([12], {
+        windowId: 1,
+        beforeTabId: 50,
+        deviceId: "peer_a"
+      }),
+      "move --device peer_a --window 1 --before-tab 50 12"
+    )
   })
 
   it("builds group rename / ungroup / new with flags", () => {

@@ -9,7 +9,6 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.history.usage.line4",
 ];
 
-const MAX_ID_LEN: usize = 64;
 const MAX_URL_LEN: usize = 2048;
 const MAX_URLS_CSV: usize = 32_000;
 
@@ -19,20 +18,6 @@ fn msgs_from_keys(keys: &[&str]) -> DispatchBundle {
 
 fn usage() -> DispatchBundle {
     msgs_from_keys(USAGE_KEYS)
-}
-
-fn sanitize_device_id(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_ID_LEN {
-        return None;
-    }
-    if !trimmed
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-    {
-        return None;
-    }
-    Some(trimmed.to_string())
 }
 
 fn sanitize_url(raw: &str) -> Option<String> {
@@ -90,7 +75,9 @@ fn run_list(args: &[String]) -> DispatchBundle {
             // EN: Bare `--device` (no id) is a valid plan; host picks via `| browse` or misuse on plain.
             // JA: ID なし `--device` は合法 plan。plain はホストが misuse、`| browse` で番号選択。
             device_scope = "device".to_string();
-            if let Some(id) = args.get(i + 1).and_then(|s| sanitize_device_id(s)) {
+            if let Some(id) =
+                helpers::optional_device_id_after_device_flag(args.get(i + 1).map(String::as_str))
+            {
                 device_id = id;
                 i += 2;
             } else {

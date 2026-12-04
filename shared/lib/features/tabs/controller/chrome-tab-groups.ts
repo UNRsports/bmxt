@@ -1,8 +1,28 @@
-import { BMXT_WINDOW_ID_KEY } from "../../extension-storage/keys"
-import { tTabs } from "../../setting/i18n/ns/tabs"
-import type { UiLocale } from "../../setting/locale"
+/**
+ * EN: Chrome tabGroups helpers without i18n JSON imports (Node unit-safe).
+ *     Callers pass localized or machine-oriented error strings.
+ * JA: i18n JSON を引かない tabGroups ヘルパー（Node unit 安全）。
+ *     エラー文は呼び出し側が locale 付き／機械向けで渡す。
+ */
+
+import { BMXT_WINDOW_ID_KEY } from "../../extension-storage/keys.ts"
 
 const GROUPING_NOT_SUPPORTED_MESSAGE = "Grouping is not supported by tabs in this window."
+
+/** EN: User- or machine-facing strings for create-group failure paths. */
+export type ChromeTabGroupErrorMessages = {
+  windowOpenFailed: string
+  tabIdMissing: string
+}
+
+/**
+ * EN: Stable codes for peer/logs — keeps `apply-remote-tabs-ops` free of tabs.json.
+ * JA: ピア／ログ向け固定コード。`apply-remote-tabs-ops` が tabs.json に依存しない。
+ */
+export const CHROME_TAB_GROUP_MACHINE_MESSAGES: ChromeTabGroupErrorMessages = {
+  windowOpenFailed: "window_open_failed",
+  tabIdMissing: "tab_id_missing"
+}
 
 function readChromeLastError(): Error | null {
   const err = chrome.runtime.lastError
@@ -61,7 +81,7 @@ async function readBmxtWindowId(): Promise<number | undefined> {
 
 async function findGroupableTargetWindowId(
   sourceWindowId: number | undefined,
-  locale: UiLocale
+  messages: ChromeTabGroupErrorMessages
 ): Promise<number> {
   const bmxtWinId = await readBmxtWindowId()
   const normalWins = await chrome.windows.getAll({ windowTypes: ["normal"] })
@@ -88,7 +108,7 @@ async function findGroupableTargetWindowId(
   const created = await chrome.windows.create({ focused: true, type: "normal" })
   const wid = created.id
   if (wid === undefined) {
-    throw new Error(tTabs("tabs.picker.error.createGroup.windowOpenFailed", locale))
+    throw new Error(messages.windowOpenFailed)
   }
   return wid
 }
@@ -100,14 +120,14 @@ export type RelocatedTabs = {
 
 export async function relocateTabsToGroupableWindow(
   tabIds: number[],
-  locale: UiLocale,
+  messages: ChromeTabGroupErrorMessages,
   sourceWindowId?: number
 ): Promise<RelocatedTabs> {
-  const targetWinId = await findGroupableTargetWindowId(sourceWindowId, locale)
+  const targetWinId = await findGroupableTargetWindowId(sourceWindowId, messages)
   const moved = await chrome.tabs.move(tabIds, { windowId: targetWinId, index: -1 })
   const relocated = moved.map((tab) => tab.id).filter((id): id is number => id !== undefined)
   if (relocated.length !== tabIds.length) {
-    throw new Error(tTabs("tabs.picker.error.createGroup.tabIdMissing", locale))
+    throw new Error(messages.tabIdMissing)
   }
   return { tabIds: relocated, windowId: targetWinId }
 }
@@ -130,10 +150,10 @@ async function resolveTabWindowId(tabIds: number[]): Promise<number | undefined>
 
 export async function groupTabsResilient(
   tabIds: number[],
-  locale: UiLocale,
+  messages: ChromeTabGroupErrorMessages,
   sourceWindowId?: number
 ): Promise<number> {
-  let windowId = sourceWindowId ?? (await resolveTabWindowId(tabIds))
+  const windowId = sourceWindowId ?? (await resolveTabWindowId(tabIds))
 
   if (windowId !== undefined) {
     try {
@@ -145,6 +165,6 @@ export async function groupTabsResilient(
     }
   }
 
-  const relocated = await relocateTabsToGroupableWindow(tabIds, locale, sourceWindowId)
+  const relocated = await relocateTabsToGroupableWindow(tabIds, messages, sourceWindowId)
   return await callChromeTabsGroup(newGroupInWindowOptions(relocated.tabIds, relocated.windowId))
 }

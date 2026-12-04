@@ -8,6 +8,8 @@ import {
   unsealJsonPayload
 } from "../../crypto/family-crypto.ts"
 import type { SyncSealedEnvelope } from "../../types.ts"
+import { advertFromOptionalFields } from "../../compat/evaluate-compat.ts"
+import type { CompatAdvert } from "../../compat/types.ts"
 import { LOCALHOST_DOOR_PORT } from "./door-constants.ts"
 
 export type LocalhostDoorHello = {
@@ -17,6 +19,10 @@ export type LocalhostDoorHello = {
   deviceId: string
   displayName: string
   port: number
+  /** EN: §29 additive — absent on legacy CLI. */
+  wireProtocol?: number
+  cliVersion?: string
+  features?: string[]
 }
 
 export async function unsealDoorHello(
@@ -50,4 +56,16 @@ export async function unsealDoorHello(
     return null
   }
   return plain
+}
+
+/**
+ * EN: Extract §29 compat advert from a validated door hello (legacy → null fields).
+ * JA: 検証済み door hello から §29 互換広告を取り出す（旧 CLI は null 欄）。
+ */
+export function compatAdvertFromDoorHello(hello: LocalhostDoorHello): CompatAdvert {
+  return advertFromOptionalFields({
+    wireProtocol: hello.wireProtocol,
+    productVersion: hello.cliVersion,
+    features: hello.features
+  })
 }

@@ -17,6 +17,8 @@ export function buildSettingListResult(
     uiSettings.hostUiMode,
     uiSettings.imeCandidateHelp,
     uiSettings.promptFire,
+    uiSettings.sync !== false,
+    uiSettings.syncAutoReconnect !== false,
     uiSettings.searchLegendMode
   )
   const records: ListRecord[] = rows.map((row) => ({

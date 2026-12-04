@@ -51,8 +51,9 @@ Same grammar as the extension (`bmxt-core`):
 4. **Legacy direct start (no daemon):** `bmxt` or `bmxt repl` → when Family is joined, CLI opens a **localhost HTTP listener** on `http://127.0.0.1:17653/` (loopback only, Family-authenticated).
 5. **Fallback handshake** (clipboard / file; no daemon / legacy resident only): `sync -offer` / `sync -accept` (Enter/`:pick`), or `bmxt sync-connect [--offer]`. Prefer ticket files under `~/.config/bmxt/`. While attached to a daemon, REPL handshake is refused.
 6. With Family joined (or daemon-attached) the prompt is **`BMXt>`**. Unjoined Family uses `BMXt*>`. Extra browsers mesh automatically after the first CLI link on the door owner.
-7. Connection events print as normal log lines; while `BMXt>` is waiting, logs are queued and drained above the prompt so the caret redraws afterward.
-8. REPL uses the **same command grammar as the extension** (via `bmxt-core`), with a main-screen line editor (crossterm; not rustyline):
+7. **Compat (§29):** door hello + bus `peer_announce` exchange `wireProtocol` + closed `features` (product semver is diagnostics only). Mismatch → **warn only**; connection continues. See `sync -status` / `aboutbmxt -system` and `_context/cli-peer/CONTRACT.md`.
+8. Connection events print as normal log lines; while `BMXt>` is waiting, logs are queued and drained above the prompt so the caret redraws afterward.
+9. REPL uses the **same command grammar as the extension** (via `bmxt-core`), with a main-screen line editor (crossterm; not rustyline):
    - **↑↓** command history · **Ctrl+R** reverse incremental history search (extension parity: type to filter · Ctrl+R/↓ older · ↑ newer · Enter accepts into the prompt without running · Esc cancels) · **grey remainder hint** when the menu is closed (visual only; **Right** does **not** apply — caret move only, same as extension)
    - **Tab** opens a candidate **overlay** (empty line → all first tokens). **Typing a non-empty partial token at EOL** also auto-opens when there are matches (CLI-only; e.g. `nav en` → `-enter`). Empty typed stays Tab-only. **↑↓** / **Tab** move · **Enter** rewrites that same base line and may offer the next tier (does **not** run) · **Esc** or **↑** at top dismisses until Tab · open **prefix** / open-while **contains** · replace span **reverse-video**
    - Prompt **Enter** (menu closed) runs the line
@@ -61,8 +62,10 @@ Same grammar as the extension (`bmxt-core`):
    - `tab -activate <tabId> --device <id> [--focus]` (oneshot; `--focus` brings the peer browser window forward)
    - `history -list --device <id>` (oneshot list) · `history -list --device | browse` (number-pick **source** peer, then URL picker; same for `bookmark` / `tab` / `search -list`)
    - `aboutbmxt` / `aboutbmxt -system` (welcome URL · CLI self-diag + peer `probe_capabilities`)
-   - **CLI-only** (not shared extension grammar): `dom -list --device <id> --tab <n> […]` · Interactive `dom -wizard` / `nav -enter` (ratatui peer→tab pickers under `hosts/cli/src/picker/`)
-   - `nav -enter` (Interactive: peer→tab pickers → arrows=24px free-move · Alt+arrows=72px · Enter=`click` · **keeps terminal focus**; avoid Shift+arrows — terminal scrollback) · `nav -exit`
+   - Shared grammar: oneshot `dom -list --device <id> --tab <n> […]` (optional `--scroll-scan` / `--scroll-step-vh` / `--scroll-max` / `--scroll-stable` for lazy-load observe). **CLI-only Interactive:** `dom -wizard` / `nav -enter` (ratatui peer→tab pickers under `hosts/cli/src/picker/`; wizard assembles the typed `dom -list` line)
+   - Discrete path ops (shared grammar · NonInteractive / MCP): `nav -click|-move|-type --tab <n> --path <dotted> [--device <id>]` (`-type` needs `--text`)
+   - `nav -enter` (Interactive HUD: peer→tab pickers → arrows=24px free-move · Alt+arrows=72px · Enter=`click` · **keeps terminal focus**; avoid Shift+arrows — terminal scrollback) · `nav -exit`
+   - After replacing the `bmxt` binary, restart **`bmxt daemon`** (or legacy resident) so door parse picks up new flags
    - URL picker: Space-mark URLs → Enter → **Tab**-mark one or more **destination** peers → Enter open (source ≠ destination OK). Typed: `tab -send <id> …` / `bookmark -send <id> --open|--save|--both …`
    - **`quit` / `exit`** ends the `bmxt` process (peer drop while the REPL stays up only prints a “listener keeps running” notice)
    - `sync -setup` · `sync -pair [invite]` · `sync -status` · `sync -members` · `sync -ping <deviceId>`
@@ -111,6 +114,8 @@ bmxt
 bmxt exec -- 'sync -status'
 bmxt exec -- 'tab -list --peers'
 bmxt exec -- 'tab -send <deviceId> https://example.com --group MyGroup'
+bmxt exec -- 'dom -list --device <id> --tab <n> --html --scroll-scan'
+bmxt exec -- 'nav -click --device <id> --tab <n> --path 0.1.2'
 bmxt exec -- 'help'          # local grammar; no peer required once door is up
 # no resident → stderr + exit 1 (does not hang)
 # `--close` on CLI is skipped (no local browser tabs); remote open still runs
@@ -165,10 +170,14 @@ bmxt mcp
 
 | Tool (examples) | Role |
 |-----------------|------|
-| `bmxt_run` | Escape hatch — raw grammar line |
+| `bmxt_run` | Escape hatch — raw grammar line (use for `nav -click|-move|-type`, pipes, spaced args) |
 | `bmxt_help` / `sync_status` / `sync_members` / `setting_list` | Read-only local / status |
-| `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | Read-only peer lists |
+| `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | Read-only peer lists (`dom_list` supports **`scroll_scan`** → `--scroll-scan`) |
 | `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | Mutating peer actions |
+
+**`dom` vs `nav` for agents:** inventory with **`dom_list`** (optionally **`scroll_scan: true`**), then operate with **`bmxt_run`** `nav -click|-move|-type --tab … --path …`. Do **not** expect MCP to drive Interactive **`nav -enter`** HUD. After upgrading `bmxt`, restart the **daemon** and toggle MCP off/on so door parse and tool schemas refresh.
+
+**Google Search (soft):** do **not** open SERP URLs (`google.*/search?q=…`) via `open_url` / `tab_send` / `bmxt_run`. Reuse or open only the homepage, then **`dom_list` → `nav -type` → `nav -click`**.
 
 Do **not** start a second `bmxt` / `bmxt repl` from the agent. `bmxt mcp` does **not** bind `:17653`.
 
@@ -249,8 +258,9 @@ cargo test -p bmxt-family -p bmxt-sync-wire
 4. **従来の直接起動（daemon なし）:** `bmxt` / `bmxt repl` → Family 参加済みなら **localhost HTTP 待ち受け** `http://127.0.0.1:17653/`（loopback のみ・Family 認証付き）。
 5. **フォールバック握手**（コピペ／ファイル · daemon なし／従来常駐向け）: `sync -offer` / `sync -accept`（Enter / `:pick`）、または `bmxt sync-connect [--offer]`。daemon attach 中の REPL では handshake を拒否する。
 6. Family 参加済み（または daemon attach）ならプロンプトは **`BMXt>`**。未参加時は `BMXt*>`。追加ブラウザは door 所有者経由の mesh で自動直結。
-7. 接続イベントは通常のログ行として流す。`BMXt>` 待ち中はキュー経由でプロンプト上に出し、ログ後にプロンプトとキャレットを描き直す。
-8. REPL は拡張と **同じコマンド文法**（`bmxt-core`）+ メイン画面の行編集（crossterm · rustyline 不使用）:
+7. **互換（§29）:** door hello + bus `peer_announce` で `wireProtocol` と閉じた `features` を交換（製品セマンバーは診断表示のみ）。不一致は **警告のみ**で接続継続。`sync -status` / `aboutbmxt -system` · `_context/cli-peer/CONTRACT.md` 参照。
+8. 接続イベントは通常のログ行として流す。`BMXt>` 待ち中はキュー経由でプロンプト上に出し、ログ後にプロンプトとキャレットを描き直す。
+9. REPL は拡張と **同じコマンド文法**（`bmxt-core`）+ メイン画面の行編集（crossterm · rustyline 不使用）:
    - **↑↓** 履歴 · **Ctrl+R** 逆方向インクリメンタル履歴検索（拡張と同じ: 入力で絞込 · Ctrl+R/↓ で古い一致 · ↑ で新しい一致 · Enter でプロンプトへ挿入のみ · Esc で取消）· メニュー閉時の **灰色ヒント**（表示のみ。**Right は確定しない** · キャレット移動のみ＝拡張同期）
    - **Tab** で候補オーバーレイ（空行→第一全件 · ベース `BMXt>` は常に1行）。**CLI のみ:** 行末の非空部分トークン入力でも一致時に自動オープン。**↑↓** / **Tab** 移動 · **Enter** で同行列を書き換え＋次ティア再表示可（**実行しない**）· **Esc** / 先頭で **↑** で Tab まで抑制 · 開時 prefix / 開中 contains · 置換対象は反転
    - メニュー閉時の **Enter** で行を実行
@@ -258,7 +268,11 @@ cargo test -p bmxt-family -p bmxt-sync-wire
    - `tab -list` · `tab -list -url --peers` · `tab -list --peers | browse`（picker は `tab -activate … --device …` を組み立て [開始時 y/N で `--focus`]；↑↓ `/` Enter；q/Esc まで開いたまま；`tabs_changed` ライブ更新）
    - `tab -activate <tabId> --device <id> [--focus]`（ワンショット。`--focus` で peer ブラウザを前面化）
    - `history -list --device <id>`（ワンショット一覧）· `history -list --device | browse`（番号で**取得元**ピア選択→URL picker。`bookmark` / `tab` / `search -list` も同様）
-   - **CLI 専用**（拡張の共有文法には載せない）: `dom -list --device <id> --tab <n> …` · Interactive `dom -wizard` / `nav -enter`（peer→tab picker · 矢印=24px 移動 · Alt+矢印=大移動 · Enter=`click` · **端末フォーカス維持** · Shift+矢印は端末スクロールのため非使用）
+   - `aboutbmxt` / `aboutbmxt -system`（welcome URL · CLI 自己診断 + peer `probe_capabilities`）
+   - 共有文法: ワンショット `dom -list --device <id> --tab <n> …`（任意 `--scroll-scan` / `--scroll-step-vh` / `--scroll-max` / `--scroll-stable` で遅延ロード観察）。**CLI 専用 Interactive:** `dom -wizard` / `nav -enter`（ratatui peer→tab picker · `hosts/cli/src/picker/`；wizard は型付き `dom -list` 行を組み立てる）
+   - 離散 path ops（共有文法 · NonInteractive / MCP）: `nav -click|-move|-type --tab <n> --path <dotted> [--device <id>]`（`-type` は `--text` 必須）
+   - `nav -enter`（Interactive HUD: peer→tab picker → 矢印=24px 移動 · Alt+矢印=72px · Enter=`click` · **端末フォーカス維持** · Shift+矢印は端末スクロールのため非使用）· `nav -exit`
+   - `bmxt` バイナリ差し替え後は **`bmxt daemon`**（または従来常駐）を再起動し、door parse に新フラグを載せる
    - URL picker: Space で URL マーク → Enter → **Tab** で**送信先**ピアを1台以上マーク → Enter で開く（取得元≠送信先可）。typed: `tab -send <id> …` / `bookmark -send <id> --open|--save|--both …`
    - **`quit` / `exit`** で `bmxt` プロセス終了（REPL 継続中のピア切断時のみ「待ち受け継続」案内）
    - `sync -setup` · `sync -pair [invite]` · `sync -status` · `sync -members` · `sync -ping <deviceId>`
@@ -304,6 +318,8 @@ bmxt
 bmxt exec -- 'sync -status'
 bmxt exec -- 'tab -list --peers'
 bmxt exec -- 'tab -send <deviceId> https://example.com --group MyGroup'
+bmxt exec -- 'dom -list --device <id> --tab <n> --html --scroll-scan'
+bmxt exec -- 'nav -click --device <id> --tab <n> --path 0.1.2'
 ```
 
 IPC: `POST http://127.0.0.1:17653/v1/exec`。CLI の `--close` はローカルタブがないため無視（相手側 open は実行）。
@@ -355,10 +371,14 @@ bmxt mcp
 
 | ツール（例） | 役割 |
 |--------------|------|
-| `bmxt_run` | 退避口 — 生の文法行 |
+| `bmxt_run` | 退避口 — 生の文法行（`nav -click|-move|-type` · パイプ · 空白入り引数向け） |
 | `bmxt_help` / `sync_status` / `sync_members` / `setting_list` | 読み取り（ローカル／状態） |
-| `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | 読み取り（peer 一覧） |
+| `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | 読み取り（peer 一覧。`dom_list` は **`scroll_scan`** → `--scroll-scan`） |
 | `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | 変更（peer 操作） |
+
+**エージェント向け `dom` と `nav`:** **`dom_list`**（任意で **`scroll_scan: true`**）で path をインベントリし、**`bmxt_run`** の `nav -click|-move|-type --tab … --path …` で操作する。MCP から Interactive の **`nav -enter`** HUD は駆動しない。`bmxt` 更新後は **daemon** 再起動と MCP オフ→オンで door parse とツールスキーマを両方更新する。
+
+**Google 検索（ソフト）:** SERP URL（`google.*/search?q=…`）を `open_url` / `tab_send` / `bmxt_run` で直開きしない。ホームページ再利用／オープン後に **`dom_list` → `nav -type` → `nav -click`**。
 
 エージェントから **2 本目**の `bmxt` / `bmxt repl` を起動しないこと。`bmxt mcp` は `:17653` を bind **しない**。
 

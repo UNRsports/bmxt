@@ -4,29 +4,36 @@
  */
 
 export type HostEffect =
-  | { before_tab_id: number; group_id: number; group_ids: number[]; kind: "tabs_move"; tab_ids: number[]; window_id: number }
-  | { color: string; kind: "group_new"; tab_ids: number[]; title: string }
+  | { before_tab_id: number; device_id: string; group_id: number; group_ids: number[]; kind: "tabs_move"; tab_ids: number[]; window_id: number }
+  | { color: string; device_id: string; kind: "group_new"; tab_ids: number[]; title: string }
   | { device_id: string; device_scope: string; dispatch_line: string; kind: "search_list"; peer_dispatch_line: string }
   | { device_id: string; device_scope: string; folder_id: string; kind: "bookmark_list" }
   | { device_id: string; device_scope: string; kind: "tabs_list"; show_url: string }
+  | { device_id: string; flavor: string; kind: "dom_list"; pattern: string; pickerMode: string; scope: string; scroll_max: number; scroll_scan: string; scroll_stable: number; scroll_step_vh: number; showTag: string; tab_id: number }
   | { device_id: string; focus: string; kind: "tabs_activate"; tab_id: number }
+  | { device_id: string; focus: string; kind: "tabs_new_blank"; window_id: number }
+  | { device_id: string; group_id: number; kind: "close_group" }
+  | { device_id: string; group_id: number; kind: "group_add"; tab_ids: number[] }
+  | { device_id: string; group_ids: number[]; kind: "tabs_new_window"; tab_ids: number[] }
+  | { device_id: string; kind: "close_tab"; tab_id: number }
+  | { device_id: string; kind: "close_window"; window_ids: number[] }
+  | { device_id: string; kind: "nav_click"; path: string; tab_id: number }
+  | { device_id: string; kind: "nav_move"; path: string; tab_id: number }
+  | { device_id: string; kind: "nav_type"; path: string; tab_id: number; text: string }
+  | { device_id: string; kind: "tab_reload"; tab_ids: number[] }
+  | { device_id: string; kind: "window_focus"; window_id: number }
+  | { dup_mode: string; entries: string; folder_parent_id: string; folder_title: string; kind: "bookmark_folder_add" }
   | { dup_mode: string; kind: "bookmark_create"; parent_id: string; title: string; url: string }
   | { end_ms: string; kind: "history_delete_range"; start_ms: string }
-  | { flavor: string; kind: "dom_list"; pattern: string; pickerMode: string; showTag: string }
-  | { group_id: number; kind: "close_group" }
-  | { group_id: number; kind: "group_add"; tab_ids: number[] }
   | { group_id: number; kind: "group_rename"; title: string }
   | { group_id: number; kind: "group_ungroup" }
   | { group_id: number; kind: "open_url_into_group"; url: string; window_id: number }
-  | { group_ids: number[]; kind: "tabs_new_window"; tab_ids: number[] }
   | { ids: string; index: string; kind: "bookmark_move"; parent_id: string }
   | { ids: string; kind: "bookmark_remove" }
   | { kind: "bookmark_create_folder"; parent_id: string; title: string }
   | { kind: "clear_log" }
   | { kind: "close_current_tab" }
   | { kind: "close_current_window" }
-  | { kind: "close_tab"; tab_id: number }
-  | { kind: "close_window"; window_ids: number[] }
   | { kind: "exit_pane" }
   | { kind: "history_delete_url"; urls: string }
   | { kind: "navigate_current_tab"; url: string }
@@ -44,7 +51,6 @@ export type HostEffect =
   | { kind: "session_prev" }
   | { kind: "tab_go_back"; tab_ids: number[] }
   | { kind: "tab_go_forward"; tab_ids: number[] }
-  | { kind: "tab_reload"; tab_ids: number[] }
   | { kind: "tabs_move_url"; url: string }
   | { kind: "tabs_nu" }
 

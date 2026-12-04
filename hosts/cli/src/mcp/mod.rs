@@ -91,6 +91,9 @@ struct DomListParams {
     html: bool,
     #[serde(default)]
     react: bool,
+    /// EN: Scroll + re-capture until DOM fingerprint stable (lazy-load observe).
+    #[serde(default)]
+    scroll_scan: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -134,7 +137,7 @@ impl BmxtMcpServer {
 
     #[tool(
         name = "bmxt_run",
-        description = "Run one BMXt grammar line against the resident door (POST /v1/exec). Escape hatch for pipes/compounds and args with spaces. Prefer typed tools when possible. NonInteractive: no `| browse`, handshake ask, or TUI. Returns stdout, stderr, exitStatus (0/1/2/127)."
+        description = "Run one BMXt grammar line against the resident door (POST /v1/exec). Escape hatch for pipes/compounds, spaced args, and discrete nav (`nav -click|-move|-type --tab … --path …`). Prefer typed tools when possible. NonInteractive: no `| browse`, handshake ask, or TUI. Do NOT use a bare Google Search SERP URL (`google.*/search?q=…`); for Google queries use dom_list → `nav -type` → `nav -click` instead. Returns stdout, stderr, exitStatus (0/1/2/127)."
     )]
     async fn bmxt_run(
         &self,
@@ -259,7 +262,7 @@ impl BmxtMcpServer {
 
     #[tool(
         name = "dom_list",
-        description = "Read-only CLI-host: `dom -list --device <id> --tab <n>` with optional --viewport / --html / --react. Requires connected peer."
+        description = "Read-only shared grammar: `dom -list --device <id> --tab <n>` with optional --viewport / --html / --react / --scroll-scan (lazy-load observe). Requires connected peer. Use this first to acquire element paths before `bmxt_run` `nav -type` / `nav -click` (required for Google Search: find the search box path, do not open SERP URLs)."
     )]
     async fn dom_list(
         &self,
@@ -271,6 +274,7 @@ impl BmxtMcpServer {
             params.viewport,
             params.html,
             params.react,
+            params.scroll_scan,
         ))
         .await)
     }
@@ -293,7 +297,7 @@ impl BmxtMcpServer {
 
     #[tool(
         name = "tab_send",
-        description = "Mutating: `tab -send <device> <url> [--group <name>]`. Open URL on a destination peer. Tokens must not contain whitespace; use bmxt_run for complex payloads."
+        description = "Mutating: `tab -send <device> <url> [--group <name>]`. Open URL on a destination peer. Tokens must not contain whitespace; use bmxt_run for complex payloads. Forbidden for Google Search SERP URLs (`google.*/search?q=…`); open homepage only if needed, then dom_list → nav -type → nav -click."
     )]
     async fn tab_send(
         &self,
@@ -309,7 +313,7 @@ impl BmxtMcpServer {
 
     #[tool(
         name = "open_url",
-        description = "Mutating: bare `http(s)://…` grammar line (open via resident peer rules)."
+        description = "Mutating: bare `http(s)://…` grammar line (open via resident peer rules). Forbidden for Google Search: do not open `google.*/search?q=…` (or equivalent SERP deep links). For Google queries: reuse/activate a Google tab (or open only `https://www.google.com/`), then dom_list → bmxt_run `nav -type --tab … --path … --text …` → `nav -click` on submit."
     )]
     async fn open_url(
         &self,
@@ -320,7 +324,7 @@ impl BmxtMcpServer {
 
     #[tool(
         name = "bookmark_send",
-        description = "Mutating: `bookmark -send <device> --open|--save|--both <url>`. mode must be open, save, or both."
+        description = "Mutating: `bookmark -send <device> --open|--save|--both <url>`. mode must be open, save, or both. Do not `--open` Google Search SERP URLs (`google.*/search?q=…`); for Google queries use dom_list → nav -type → nav -click."
     )]
     async fn bookmark_send(
         &self,
@@ -338,7 +342,7 @@ impl BmxtMcpServer {
 #[tool_handler(
     name = "bmxt",
     version = "0.2.0",
-    instructions = "BMXt MCP facade over resident POST /v1/exec. Keep one human-started resident `bmxt` / `bmxt repl` (Family joined, door 127.0.0.1:17653). This process is a client only — never start a second resident. Prefer typed tools (tab_list, sync_status, tab_send, …). Use bmxt_run for pipes, compounds, or args with spaces. NonInteractive: no | browse, TUI, or handshake ask."
+    instructions = "BMXt MCP facade over resident POST /v1/exec. Keep one human-started resident `bmxt` / `bmxt repl` (Family joined, door 127.0.0.1:17653). This process is a client only — never start a second resident. Prefer typed tools (tab_list, sync_status, tab_send, …). Use bmxt_run for pipes, compounds, spaced args, and discrete nav. NonInteractive: no | browse, TUI, or handshake ask. Google Search soft rule: never open SERP URLs (`google.*/search?q=…`) via open_url, tab_send, bookmark_send --open, or bmxt_run bare URLs. Instead: activate/reuse a Google tab (homepage `https://www.google.com/` only if no tab exists) → dom_list to get the search-box path → bmxt_run `nav -type --tab <id> --path <dotted> --text <query>` → bmxt_run `nav -click` on the submit control."
 )]
 impl ServerHandler for BmxtMcpServer {}
 

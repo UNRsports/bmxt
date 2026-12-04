@@ -7,6 +7,10 @@
 
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react"
 import { findBookmarksByUrl, listBookmarkFolders, sanitizeBookmarkParentId } from "../bookmark/folders"
+import {
+  buildBookmarkAddCompoundCommandLine,
+  buildBookmarkFolderAddCommandLine
+} from "../picker/build-picker-command-line.ts"
 import { pickerStopEvent } from "../side-picker/interaction/picker-key-event"
 import type { UiLocale } from "../setting/locale"
 import { tTabs } from "../setting/i18n/ns/tabs"
@@ -53,6 +57,8 @@ export type TabPickerBookmarkParams = {
   dispatch: TabPickerEngineDispatch
   clearMarkedViaReducer: () => void
   onAppendLog?: (lines: string[]) => void | Promise<void>
+  /** EN: Typed-line submission; bookmark create goes through `bookmark -add` / `-folder`. */
+  submitConstructedLine?: (line: string) => void
 }
 
 export type TabPickerBookmarkApi = {
@@ -94,7 +100,8 @@ export function useTabPickerBookmark(p: TabPickerBookmarkParams): TabPickerBookm
     inputRef,
     dispatch,
     clearMarkedViaReducer,
-    onAppendLog
+    onAppendLog,
+    submitConstructedLine
   } = p
 
   /** EN: Guards overlapping async dup-check / create calls (state updates are async). */
@@ -332,25 +339,23 @@ export function useTabPickerBookmark(p: TabPickerBookmarkParams): TabPickerBookm
         return
       }
 
-      let parentId: string
+      if (!submitConstructedLine) {
+        showError(tTabs("tabs.picker.bookmark.failed", locale, { message: "no submit" }))
+        return
+      }
+
+      const dupMode = skipDuplicates ? ("skip" as const) : ("force" as const)
+      let line: string | null = null
       let folderLabel: string
+
       if (isNewBookmarkFolderSelected(panel)) {
         const folderName = validateNewBookmarkFolderName(panel.newFolderName)
         if (folderName === null) {
           showError(tTabs("tabs.picker.bookmark.error.folderName", locale))
           return
         }
-        try {
-          // EN: No parentId → Chrome places the folder under its default parent.
-          const createdFolder = await chrome.bookmarks.create({ title: folderName })
-          parentId = createdFolder.id
-          folderLabel = folderName
-        } catch (err) {
-          showError(
-            tTabs("tabs.picker.bookmark.error.createFolder", locale, { message: errorText(err) })
-          )
-          return
-        }
+        folderLabel = folderName
+        line = buildBookmarkFolderAddCommandLine(folderName, toCreate, { dupMode })
       } else {
         const folder = selectedBookmarkFolder(panel)
         if (folder === null) {
@@ -362,31 +367,20 @@ export function useTabPickerBookmark(p: TabPickerBookmarkParams): TabPickerBookm
           showError(tTabs("tabs.picker.bookmark.error.noFolder", locale))
           return
         }
-        parentId = safeId
         folderLabel = folder.label
+        line = buildBookmarkAddCompoundCommandLine(toCreate, safeId, { dupMode })
       }
 
-      let createdCount = 0
-      let firstFailure: string | null = null
-      for (const item of toCreate) {
-        try {
-          await chrome.bookmarks.create({ parentId, title: item.title, url: item.url })
-          createdCount += 1
-        } catch (err) {
-          if (firstFailure === null) {
-            firstFailure = errorText(err)
-          }
-        }
+      if (line === null) {
+        showError(tTabs("tabs.picker.bookmark.failed", locale, { message: "bad args" }))
+        return
       }
-
-      if (createdCount > 0) {
-        finishLines.push(
-          tTabs("tabs.picker.bookmark.done", locale, {
-            count: String(createdCount),
-            folder: folderLabel
-          })
-        )
-      }
+      finishLines.push(
+        tTabs("tabs.picker.bookmark.done", locale, {
+          count: String(toCreate.length),
+          folder: folderLabel
+        })
+      )
       if (skippedDupCount > 0) {
         finishLines.push(
           tTabs("tabs.picker.bookmark.skippedDup", locale, { count: String(skippedDupCount) })
@@ -399,15 +393,20 @@ export function useTabPickerBookmark(p: TabPickerBookmarkParams): TabPickerBookm
           })
         )
       }
-      if (firstFailure !== null) {
-        finishLines.push(tTabs("tabs.picker.bookmark.failed", locale, { message: firstFailure }))
-      }
-
       closeBookmarkPanel()
       clearMarkedViaReducer()
       appendLog(finishLines)
+      submitConstructedLine(line)
     },
-    [appendLog, clearMarkedViaReducer, closeBookmarkPanel, locale, showError, updatePanel]
+    [
+      appendLog,
+      clearMarkedViaReducer,
+      closeBookmarkPanel,
+      locale,
+      showError,
+      submitConstructedLine,
+      updatePanel
+    ]
   )
 
   /** EN: itemEdit → validate → duplicate check → (dupConfirm | create). */

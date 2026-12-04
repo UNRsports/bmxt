@@ -15,6 +15,8 @@ pub const SETTING_SET_KEY_TOKENS: &[&str] = &[
     "edit-picker",
     "ime-candidate-help",
     "prompt-fire",
+    "sync",
+    "sync-auto-reconnect",
     "search-legend",
     "host-ui",
     "fg",
@@ -23,6 +25,8 @@ pub const SETTING_SET_KEY_TOKENS: &[&str] = &[
     "font",
     "search-hit-highlight",
     "search-jump-highlight",
+    "sync-link-bg",
+    "sync-link-fg",
     "picker-fg",
     "picker-bg-color",
     "picker-size",
@@ -47,13 +51,15 @@ const SETTING_SET_TIMING_VALUE_TOKENS: &[&str] = &["default"];
 pub fn setting_set_value_candidates(key: &str) -> Option<&'static [&'static str]> {
     match key.trim().to_ascii_lowercase().as_str() {
         "locale" => Some(SETTING_SET_LOCALE_VALUE_TOKENS),
-        "edit-picker" | "ime-candidate-help" | "prompt-fire" => Some(SETTING_SET_BOOL_VALUE_TOKENS),
+        "edit-picker" | "ime-candidate-help" | "prompt-fire" | "sync" | "sync-auto-reconnect" => {
+            Some(SETTING_SET_BOOL_VALUE_TOKENS)
+        }
         "search-legend" => Some(SETTING_SET_SEARCH_LEGEND_VALUE_TOKENS),
         "host-ui" => Some(SETTING_SET_HOST_UI_VALUE_TOKENS),
         "sync-hold-ms" | "cli-door-retry-ms" => Some(SETTING_SET_TIMING_VALUE_TOKENS),
         "fg" | "bg-color" | "size" | "font" | "search-hit-highlight" | "search-jump-highlight"
-        | "picker-fg" | "picker-bg-color" | "picker-size" | "picker-font" | "bg-image"
-        | "picker-bg-image" => Some(SETTING_SET_CLEAR_VALUE_TOKENS),
+        | "sync-link-bg" | "sync-link-fg" | "picker-fg" | "picker-bg-color" | "picker-size"
+        | "picker-font" | "bg-image" | "picker-bg-image" => Some(SETTING_SET_CLEAR_VALUE_TOKENS),
         _ => None,
     }
 }
@@ -64,6 +70,8 @@ pub struct SettingSetPatch {
     pub edit_picker: Option<bool>,
     pub ime_candidate_help: Option<bool>,
     pub prompt_fire: Option<bool>,
+    pub sync_enabled: Option<bool>,
+    pub sync_auto_reconnect: Option<bool>,
     pub search_legend_mode: Option<SearchLegendMode>,
     pub host_ui_mode: Option<HostUiMode>,
     pub fg: Option<OptionalString>,
@@ -72,6 +80,8 @@ pub struct SettingSetPatch {
     pub font_family: Option<OptionalString>,
     pub search_hit_highlight_bg: Option<OptionalString>,
     pub search_jump_highlight_bg: Option<OptionalString>,
+    pub sync_link_bg: Option<OptionalString>,
+    pub sync_link_fg: Option<OptionalString>,
     pub picker_fg: Option<OptionalString>,
     pub picker_bg_color: Option<OptionalString>,
     pub picker_font_size: Option<OptionalString>,
@@ -210,6 +220,14 @@ pub fn setting_set_patch_from_args(key: &str, value: &str) -> Option<SettingSetP
             patch.prompt_fire = Some(parse_bool_token(v)?);
             Some(patch)
         }
+        "sync" => {
+            patch.sync_enabled = Some(parse_bool_token(v)?);
+            Some(patch)
+        }
+        "sync-auto-reconnect" => {
+            patch.sync_auto_reconnect = Some(parse_bool_token(v)?);
+            Some(patch)
+        }
         "search-legend" => {
             patch.search_legend_mode = Some(normalize_search_legend_mode(Some(v)));
             Some(patch)
@@ -249,6 +267,14 @@ pub fn setting_set_patch_from_args(key: &str, value: &str) -> Option<SettingSetP
             patch.search_jump_highlight_bg = Some(parse_optional_hex(v)?);
             Some(patch)
         }
+        "sync-link-bg" => {
+            patch.sync_link_bg = Some(parse_optional_hex(v)?);
+            Some(patch)
+        }
+        "sync-link-fg" => {
+            patch.sync_link_fg = Some(parse_optional_hex(v)?);
+            Some(patch)
+        }
         "picker-fg" => {
             patch.picker_fg = Some(parse_optional_hex(v)?);
             Some(patch)
@@ -282,6 +308,12 @@ pub fn apply_setting_set_patch(settings: &mut UiSettings, patch: &SettingSetPatc
     if let Some(fire) = patch.prompt_fire {
         settings.prompt_fire = fire;
     }
+    if let Some(sync) = patch.sync_enabled {
+        settings.sync_enabled = sync;
+    }
+    if let Some(auto) = patch.sync_auto_reconnect {
+        settings.sync_auto_reconnect = auto;
+    }
     if let Some(mode) = &patch.search_legend_mode {
         settings.search_legend_mode = mode.clone();
     }
@@ -305,6 +337,12 @@ pub fn apply_setting_set_patch(settings: &mut UiSettings, patch: &SettingSetPatc
     }
     if let Some(v) = &patch.search_jump_highlight_bg {
         apply_optional(&mut settings.appearance.search_jump_highlight_bg, v);
+    }
+    if let Some(v) = &patch.sync_link_bg {
+        apply_optional(&mut settings.appearance.sync_link_bg, v);
+    }
+    if let Some(v) = &patch.sync_link_fg {
+        apply_optional(&mut settings.appearance.sync_link_fg, v);
     }
     if let Some(v) = &patch.picker_fg {
         apply_optional(&mut settings.appearance.picker.fg, v);

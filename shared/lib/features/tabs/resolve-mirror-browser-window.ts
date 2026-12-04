@@ -1,7 +1,7 @@
 import {
   BMXT_WINDOW_ID_KEY,
   LAST_NORMAL_WINDOW_KEY
-} from "../extension-storage/keys"
+} from "../extension-storage/keys.ts"
 
 /**
  * BMXt を除く「いま追うべき」通常ウィンドウ ID（storage 値は呼び出し側で読み済み）。

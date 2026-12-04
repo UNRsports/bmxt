@@ -49,6 +49,8 @@ type SettingsExportAppearanceV2 = {
   bgImageFile: string | null
   searchHitHighlightBg: string | null
   searchJumpHighlightBg: string | null
+  syncLinkBg: string | null
+  syncLinkFg: string | null
   editPicker: boolean
   picker: {
     fg: string | null
@@ -70,6 +72,10 @@ export type SettingsExportJson = {
   imeCandidateHelp?: boolean
   /** EN: Optional; missing → false (prompt typing fire off). */
   promptFire?: boolean
+  /** EN: Optional; missing → true (Family sync master on). */
+  sync?: boolean
+  /** EN: Optional; missing → true (background door reconnect on). */
+  syncAutoReconnect?: boolean
   /** EN: Optional; missing → text (bracket text only). */
   searchLegendMode?: SearchLegendMode
   /** EN: Optional; missing → default sync hold interval. */
@@ -150,6 +156,8 @@ export function buildSettingsExportJson(settings: UiSettings): SettingsExportJso
     hostUiMode,
     imeCandidateHelp,
     promptFire,
+    sync,
+    syncAutoReconnect,
     searchLegendMode,
     syncHoldIntervalMs,
     cliDoorRetryMs
@@ -161,6 +169,8 @@ export function buildSettingsExportJson(settings: UiSettings): SettingsExportJso
     hostUiMode,
     imeCandidateHelp,
     promptFire,
+    sync,
+    syncAutoReconnect,
     searchLegendMode,
     syncHoldIntervalMs,
     cliDoorRetryMs,
@@ -172,6 +182,8 @@ export function buildSettingsExportJson(settings: UiSettings): SettingsExportJso
       bgImageFile: bgImageFileName(appearance.bgImageDataUrl, BG_IMAGE_BUNDLE_NAME),
       searchHitHighlightBg: appearance.searchHitHighlightBg,
       searchJumpHighlightBg: appearance.searchJumpHighlightBg,
+      syncLinkBg: appearance.syncLinkBg,
+      syncLinkFg: appearance.syncLinkFg,
       editPicker: appearance.editPicker,
       picker: {
         fg: appearance.picker.fg,
@@ -266,14 +278,19 @@ function parseLayerFromExport(
   return { fg, bgColor, fontSize, fontFamily, bgImageDataUrl }
 }
 
-function parseSearchHighlightColorsFromExport(
+function parseOptionalAppearanceColorsFromExport(
   raw: Record<string, unknown>
-): Pick<UiAppearance, "searchHitHighlightBg" | "searchJumpHighlightBg"> {
+): Pick<
+  UiAppearance,
+  "searchHitHighlightBg" | "searchJumpHighlightBg" | "syncLinkBg" | "syncLinkFg"
+> {
   return {
     searchHitHighlightBg:
       typeof raw.searchHitHighlightBg === "string" ? raw.searchHitHighlightBg : null,
     searchJumpHighlightBg:
-      typeof raw.searchJumpHighlightBg === "string" ? raw.searchJumpHighlightBg : null
+      typeof raw.searchJumpHighlightBg === "string" ? raw.searchJumpHighlightBg : null,
+    syncLinkBg: typeof raw.syncLinkBg === "string" ? raw.syncLinkBg : null,
+    syncLinkFg: typeof raw.syncLinkFg === "string" ? raw.syncLinkFg : null
   }
 }
 
@@ -284,7 +301,7 @@ function parseAppearanceFromExportV1(
   const layer = parseLayerFromExport(raw, files, "bgImageFile")
   return normalizeUiAppearance({
     ...layer,
-    ...parseSearchHighlightColorsFromExport(raw)
+    ...parseOptionalAppearanceColorsFromExport(raw)
   })
 }
 
@@ -299,7 +316,7 @@ function parseAppearanceFromExportV2(
     : { ...DEFAULT_UI_APPEARANCE_LAYER }
   return normalizeUiAppearance({
     ...global,
-    ...parseSearchHighlightColorsFromExport(raw as unknown as Record<string, unknown>),
+    ...parseOptionalAppearanceColorsFromExport(raw as unknown as Record<string, unknown>),
     editPicker: raw.editPicker === true,
     picker
   })
@@ -345,6 +362,8 @@ export function parseSettingsExportJson(
     ),
     imeCandidateHelp: o.imeCandidateHelp !== false,
     promptFire: o.promptFire === true,
+    sync: o.sync !== false,
+    syncAutoReconnect: o.syncAutoReconnect !== false,
     searchLegendMode: normalizeSearchLegendMode(o.searchLegendMode),
     syncHoldIntervalMs: normalizeSyncTimingMs(
       o.syncHoldIntervalMs,

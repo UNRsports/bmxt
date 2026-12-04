@@ -66,9 +66,12 @@ import {
   stopSyncTunnelHold
 } from "../sync/peer/hold-sync-tunnel"
 import {
+  setLocalhostDoorReconnectGates,
   setLocalhostDoorRetryMs,
-  startLocalhostDoorReconnect
+  startLocalhostDoorReconnect,
+  stopLocalhostDoorReconnect
 } from "../sync/handshake/localhost/start-localhost-door-reconnect.ts"
+import { setSyncMasterEnabled } from "../sync/sync-master-gate.ts"
 import { SyncLinkStatusBar } from "../sync/link/sync-link-status-bar"
 import { useSyncLinkStatus } from "../sync/link/use-sync-link-status"
 import { SyncWizardPanel } from "../sync/wizard"
@@ -293,16 +296,36 @@ export function BmxtShell({
     startSyncTunnelHold(async () => {
       await getSyncService().status()
     }, uiSettings.syncHoldIntervalMs)
+    const syncOn = uiSettings.sync !== false
+    setSyncMasterEnabled(syncOn)
+    setLocalhostDoorReconnectGates({
+      sync: syncOn,
+      syncAutoReconnect: uiSettings.syncAutoReconnect !== false
+    })
     // EN: Family-authenticated auto-reconnect via CLI localhost listener (clipboard/file remain fallback).
+    //     Loop continues after success until the prompt window closes (§11.3b).
     startLocalhostDoorReconnect(uiSettings.cliDoorRetryMs)
     return () => {
       stopSyncTunnelHold()
+      stopLocalhostDoorReconnect()
     }
   }, [])
   useEffect(() => {
     setSyncTunnelHoldIntervalMs(uiSettings.syncHoldIntervalMs)
     setLocalhostDoorRetryMs(uiSettings.cliDoorRetryMs)
   }, [uiSettings.syncHoldIntervalMs, uiSettings.cliDoorRetryMs])
+  useEffect(() => {
+    const syncOn = uiSettings.sync !== false
+    setSyncMasterEnabled(syncOn)
+    setLocalhostDoorReconnectGates({
+      sync: syncOn,
+      syncAutoReconnect: uiSettings.syncAutoReconnect !== false
+    })
+    // EN: `setting sync off` must tear down live peers immediately (§11.3c live apply).
+    if (!syncOn) {
+      void getSyncService().disconnectAllPeers()
+    }
+  }, [uiSettings.sync, uiSettings.syncAutoReconnect])
   // EN: After install/update, print browser API capability report once when the prompt opens.
   // JA: install/update 後、プロンプト初回オープンでブラウザ API 能力レポートを一度表示する。
   useEffect(() => {
@@ -688,6 +711,12 @@ export function BmxtShell({
     }
   }, [line])
 
+  const submitLineRef = useRef<() => void>(() => {})
+  const submitConstructedLineRef = useRef<(line: string) => void>(() => {})
+  const submitConstructedLineEarly = useCallback((nextLine: string) => {
+    submitConstructedLineRef.current(nextLine)
+  }, [])
+
   const promptFootSignature = useMemo(
     () =>
       [
@@ -780,7 +809,8 @@ export function BmxtShell({
       }
     },
     uiLocale: uiSettings.locale,
-    hostTabId: null
+    hostTabId: null,
+    submitConstructedLine: submitConstructedLineEarly
   })
 
   const navTextSelDone = navTextSelPhase === "done"
@@ -912,12 +942,6 @@ export function BmxtShell({
     tabsPickerOpen: tabPicker !== null,
     enableFirstRunAutoStart: hostKind === "popup"
   })
-
-  const submitLineRef = useRef<() => void>(() => {})
-  const submitConstructedLineRef = useRef<(line: string) => void>(() => {})
-  const submitConstructedLineEarly = useCallback((nextLine: string) => {
-    submitConstructedLineRef.current(nextLine)
-  }, [])
 
   const {
     searchLoadingProgressLines,
@@ -1608,7 +1632,6 @@ export function BmxtShell({
           appendLogLines={appendLogLines}
           focusPrompt={focusPrompt}
         />
-        <SyncLinkStatusBar locale={uiSettings.locale} />
         {showExtraKeys ? (
           <ExtraKeysBar
             locale={uiSettings.locale}
@@ -1726,6 +1749,7 @@ export function BmxtShell({
             }
             focusPromptNow()
           }}>
+          <SyncLinkStatusBar locale={uiSettings.locale} />
           <div ref={scrollRef} className={shellScrollClassName} tabIndex={-1}>
             {shellContent}
           </div>

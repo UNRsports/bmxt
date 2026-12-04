@@ -10,7 +10,9 @@ use anyhow::{anyhow, Result};
 use base64::Engine;
 use bmxt_peer_rtc::{PeerSession, PeerSessionEvent};
 use bmxt_sync_wire::{
-    BookmarkImportItem, MeshPeerEntry, SyncBookmarksOp, SyncBusCommand, SyncNavControlOp,
+    evaluate_compat, normalize_peer_features, BookmarkImportItem, CompatAdvert, CompatVerdict,
+    MeshPeerEntry, SyncBookmarksOp, SyncBusCommand, SyncNavControlOp, BMXT_COMPAT_FEATURES,
+    BMXT_WIRE_PROTOCOL,
     SyncRemoteTabRow, SyncTabsOp, SYNC_REMOTE_QUERY_TIMEOUT_MS,
 };
 use rand::RngCore;
@@ -145,6 +147,8 @@ struct HubInner {
     tabs_changed_pending: Vec<TabsChangedNotice>,
     /** EN: True after `close_all` — do not claim the listener is still running. */
     shutting_down: bool,
+    /** EN: §29 peer_announce / remembered compat adverts by remote device id. */
+    peer_compat: HashMap<String, CompatAdvert>,
 }
 
 /** EN: Stop handle for daemon-proxy tabs_changed poller. */
@@ -191,6 +195,7 @@ impl BusClient {
             tabs_changed_gen: 0,
             tabs_changed_pending: Vec::new(),
             shutting_down: false,
+            peer_compat: HashMap::new(),
         }));
         let client = Self {
             inner: Arc::clone(&inner),
@@ -228,6 +233,7 @@ impl BusClient {
             tabs_changed_gen: 0,
             tabs_changed_pending: Vec::new(),
             shutting_down: false,
+            peer_compat: HashMap::new(),
         }));
         let proxy = Arc::new(DaemonProxyState {
             stop: AtomicBool::new(false),
@@ -350,6 +356,10 @@ impl BusClient {
             drop(guard);
         }
         on_connected_set_changed(Arc::clone(&self.inner)).await;
+        // EN: Door attach always re-advertise siblings to this peer (not only on set growth).
+        // JA: door 接続のたびに、集合増加時以外でも兄弟一覧をこの peer へ再広告する。
+        announce_to_neighbor(Arc::clone(&self.inner), &remote).await;
+        send_peer_announce(Arc::clone(&self.inner), &remote).await;
     }
 
     pub async fn is_connected_to(&self, remote_device_id: &str) -> bool {
@@ -362,6 +372,38 @@ impl BusClient {
         guard.connected.contains(remote_device_id.trim())
     }
 
+    /**
+     * EN: Drop one peer session (door re-handshake replace). Triggers mesh set change.
+     * JA: 1 peer セッションを破棄（door 再握手の差し替え）。mesh 集合変更を起こす。
+     */
+    pub async fn drop_peer(&self, remote_device_id: &str) {
+        if self.is_daemon_proxy() {
+            let _ = hub_rpc::drop_peer(remote_device_id).await;
+            return;
+        }
+        let remote = remote_device_id.trim().to_string();
+        if remote.is_empty() {
+            return;
+        }
+        let session = {
+            let mut guard = self.inner.lock().await;
+            guard.connected.remove(&remote);
+            guard.offer_busy_until.remove(&remote);
+            guard.peer_compat.remove(&remote);
+            guard.display_by_remote.remove(&remote);
+            if let Some(session) = guard.by_remote.remove(&remote) {
+                guard.remote_by_session.remove(&session.session_id);
+                Some(session)
+            } else {
+                None
+            }
+        };
+        if let Some(session) = session {
+            session.close().await;
+        }
+        on_connected_set_changed(Arc::clone(&self.inner)).await;
+    }
+
     pub async fn close_all(&self) {
         if let Some(proxy) = &self.daemon_proxy {
             // EN: Controller quit must not tear down daemon / browser tunnels.
@@ -372,11 +414,52 @@ impl BusClient {
             let mut guard = self.inner.lock().await;
             // EN: Exit/quit path — closed events must not print "listener keeps running".
             guard.shutting_down = true;
+            guard.peer_compat.clear();
             guard.by_remote.values().cloned().collect()
         };
         for session in sessions {
             session.close().await;
         }
+    }
+
+    /**
+     * EN: Drop all peer WebRTC sessions but keep the hub / door listener alive
+     *     (`setting -set sync off`). Unlike `close_all`, does not set shutting_down.
+     * JA: peer WebRTC だけ切る（door / hub は残す）。`close_all` と違い shutting_down は立てない。
+     */
+    pub async fn disconnect_all_peers(&self) -> usize {
+        if self.is_daemon_proxy() {
+            return hub_rpc::disconnect_all_peers().await.unwrap_or(0);
+        }
+        let sessions: Vec<(String, Arc<PeerSession>)> = {
+            let mut guard = self.inner.lock().await;
+            let rows: Vec<(String, Arc<PeerSession>)> = guard.by_remote.drain().collect();
+            for (id, session) in &rows {
+                guard.connected.remove(id);
+                guard.offer_busy_until.remove(id);
+                guard.display_by_remote.remove(id);
+                guard.peer_compat.remove(id);
+                guard.remote_by_session.remove(&session.session_id);
+            }
+            rows
+        };
+        let closed = sessions.len();
+        for (_id, session) in sessions {
+            session.close().await;
+        }
+        closed
+    }
+
+    /**
+     * EN: §29 remembered peer compat advert (from peer_announce), if any.
+     * JA: §29 で記憶した peer 互換広告（peer_announce 由来）。
+     */
+    pub async fn peer_compat_for(&self, remote_id: &str) -> Option<CompatAdvert> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::peer_compat_for(remote_id).await.ok().flatten();
+        }
+        let guard = self.inner.lock().await;
+        guard.peer_compat.get(remote_id.trim()).cloned()
     }
 
     pub async fn list_connected(&self) -> Vec<(String, String)> {
@@ -812,10 +895,26 @@ impl BusClient {
         flavor: &str,
         show_tag: bool,
         pattern: &str,
+        scroll_scan: bool,
+        scroll_step_vh: Option<u32>,
+        scroll_max: Option<u32>,
+        scroll_stable: Option<u32>,
     ) -> Result<Vec<String>> {
         if self.is_daemon_proxy() {
-            return hub_rpc::dom_list_on(from, remote, tab_id, scope, flavor, show_tag, pattern)
-                .await;
+            return hub_rpc::dom_list_on(
+                from,
+                remote,
+                tab_id,
+                scope,
+                flavor,
+                show_tag,
+                pattern,
+                scroll_scan,
+                scroll_step_vh,
+                scroll_max,
+                scroll_stable,
+            )
+            .await;
         }
         let remote = remote.trim();
         if remote.is_empty() {
@@ -851,6 +950,10 @@ impl BusClient {
             flavor: flavor.to_string(),
             show_tag,
             pattern: pattern.to_string(),
+            scroll_scan,
+            scroll_step_vh,
+            scroll_max,
+            scroll_stable,
         };
         if let Err(err) = session.send_command(&cmd).await {
             let mut guard = self.inner.lock().await;
@@ -1165,6 +1268,7 @@ async fn dispatch_loop(
                         changed = guard.connected.remove(&tagged.via_remote);
                         if state == "failed" || state == "closed" {
                             guard.offer_busy_until.remove(&tagged.via_remote);
+                            guard.peer_compat.remove(&tagged.via_remote);
                             if let Some(session) = guard.by_remote.remove(&tagged.via_remote) {
                                 guard.remote_by_session.remove(&session.session_id);
                                 drop_session = Some(session);
@@ -1395,6 +1499,16 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
         SyncBusCommand::MeshSignal { .. } => {
             handle_mesh_signal(inner, via_remote, cmd).await;
         }
+        SyncBusCommand::PeerAnnounce {
+            from,
+            wire_protocol,
+            product_version,
+            features,
+            ..
+        } => {
+            handle_peer_announce(inner, via_remote, from, wire_protocol, product_version, features)
+                .await;
+        }
         SyncBusCommand::TabsChanged { from, first, .. } => {
             let notice = TabsChangedNotice {
                 from,
@@ -1597,11 +1711,9 @@ fn busy_set(guard: &mut HubInner) -> HashSet<String> {
     let now = Instant::now();
     guard.offer_busy_until.retain(|_, until| *until > now);
     let mut set = guard.offer_busy_until.keys().cloned().collect::<HashSet<_>>();
+    // EN: Only live DataChannel peers block remesh — not every by_remote zombie.
+    // JA: 生存 DataChannel の peer だけ remesh を止める（by_remote ゾンビは含めない）。
     for id in &guard.connected {
-        set.insert(id.clone());
-    }
-    // EN: Also treat sessions that exist but are still connecting as busy.
-    for id in guard.by_remote.keys() {
         set.insert(id.clone());
     }
     set
@@ -1644,8 +1756,109 @@ async fn announce_to_neighbor(inner: Arc<Mutex<HubInner>>, neighbor_id: &str) {
     let _ = send_to(&guard, neighbor_id, &command).await;
 }
 
+async fn send_peer_announce(inner: Arc<Mutex<HubInner>>, neighbor_id: &str) {
+    let command = {
+        let guard = inner.lock().await;
+        SyncBusCommand::PeerAnnounce {
+            id: new_id("peer-announce"),
+            from: guard.self_id.clone(),
+            wire_protocol: BMXT_WIRE_PROTOCOL,
+            product_version: env!("CARGO_PKG_VERSION").to_string(),
+            features: BMXT_COMPAT_FEATURES
+                .iter()
+                .map(|s| (*s).to_string())
+                .collect(),
+        }
+    };
+    let guard = inner.lock().await;
+    let _ = send_to(&guard, neighbor_id, &command).await;
+}
+
+async fn handle_peer_announce(
+    inner: Arc<Mutex<HubInner>>,
+    via_remote: &str,
+    from: String,
+    wire_protocol: u32,
+    product_version: String,
+    features: Vec<String>,
+) {
+    let device_id = if from.trim().len() >= 8 {
+        from.trim().to_string()
+    } else {
+        via_remote.trim().to_string()
+    };
+    if device_id.len() < 8 {
+        return;
+    }
+    let advert = CompatAdvert {
+        wire_protocol: Some(wire_protocol),
+        product_version: {
+            let trimmed = product_version.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            }
+        },
+        features: Some(normalize_peer_features(&features)),
+    };
+    let verdict = evaluate_compat(&advert);
+    {
+        let mut guard = inner.lock().await;
+        guard.peer_compat.insert(device_id.clone(), advert);
+        let label = guard
+            .display_by_remote
+            .get(&device_id)
+            .cloned()
+            .unwrap_or_else(|| device_id.clone());
+        remember_peer(&mut guard, &device_id, &label).await;
+        drop(guard);
+        log_compat_verdict(&device_id, &label, &verdict);
+    }
+}
+
+fn log_compat_verdict(device_id: &str, label: &str, verdict: &CompatVerdict) {
+    let peer = if label.trim().is_empty() {
+        device_id
+    } else {
+        label
+    };
+    if verdict.ok {
+        return;
+    }
+    if verdict.legacy_peer {
+        crate::repl_log::line(&t_cli(
+            "cmd.sync.compat.warn.legacy",
+            &[("peer", peer)],
+        ));
+    }
+    if verdict.wire_mismatch {
+        crate::repl_log::line(&t_cli(
+            "cmd.sync.compat.warn.wire",
+            &[
+                ("local", &BMXT_WIRE_PROTOCOL.to_string()),
+                (
+                    "peerWire",
+                    &verdict
+                        .peer_wire_protocol
+                        .map(|w| w.to_string())
+                        .unwrap_or_else(|| "?".into()),
+                ),
+                ("peer", peer),
+            ],
+        ));
+    }
+    if !verdict.missing_features.is_empty() {
+        let features = verdict.missing_features.join(", ");
+        crate::repl_log::line(&t_cli(
+            "cmd.sync.compat.warn.features",
+            &[("features", features.as_str()), ("peer", peer)],
+        ));
+    }
+}
+
 async fn on_connected_set_changed(inner: Arc<Mutex<HubInner>>) {
-    let (newcomers, existing, key_changed) = {
+    let (newcomers, existing, dropped) = {
         let mut guard = inner.lock().await;
         let mut connected: Vec<String> = guard.connected.iter().cloned().collect();
         connected.sort();
@@ -1674,20 +1887,28 @@ async fn on_connected_set_changed(inner: Arc<Mutex<HubInner>>) {
             .filter(|id| !newcomers.contains(id))
             .cloned()
             .collect();
-        (newcomers, existing, true)
+        let dropped: Vec<String> = prev
+            .into_iter()
+            .filter(|id| !connected.contains(id))
+            .collect();
+        (newcomers, existing, dropped)
     };
-    if !key_changed || newcomers.is_empty() {
+    if newcomers.is_empty() && dropped.is_empty() {
         return;
     }
     crate::repl_log::line(&format!(
-        "mesh: connected set changed; newcomers={}",
-        newcomers.join(",")
+        "mesh: connected set changed; newcomers={} dropped={}",
+        newcomers.join(","),
+        dropped.join(",")
     ));
     tokio::time::sleep(Duration::from_millis(150)).await;
     for newbie in &newcomers {
         announce_to_neighbor(Arc::clone(&inner), newbie).await;
+        send_peer_announce(Arc::clone(&inner), newbie).await;
     }
     for peer in &existing {
+        // EN: Tell survivors about newcomers, or re-advertise after a drop.
+        // JA: 新規を残存へ知らせる／脱落後に残存同士で再広告する。
         announce_to_neighbor(Arc::clone(&inner), peer).await;
     }
 }
@@ -1740,6 +1961,16 @@ async fn handle_mesh_peers(
         )
         .await;
     }
+    // EN: Remesh nudge — even an empty mesh_peers from a browser means "tell me siblings".
+    //     Star topology: browsers only see CLI, so their announce payload is empty; the
+    //     introducer must reply with its live connected set so A↔B directed mesh can start.
+    // JA: remesh 促し。ブラウザは CLI しか見えないため mesh_peers が空になりがち。
+    //     導入役が自分の生存 connected を送り返し、A↔B directed mesh を起動させる。
+    crate::repl_log::line(&format!(
+        "mesh: reply announce → {introducer} (nudge; announced={})",
+        announced.len()
+    ));
+    announce_to_neighbor(Arc::clone(&inner), introducer).await;
 }
 
 async fn start_directed_offer(
@@ -1887,18 +2118,30 @@ async fn handle_mesh_signal(
         };
         let guard = inner.lock().await;
         if !guard.connected.contains(&target_device_id) {
+            crate::repl_log::line(&format!(
+                "mesh: hop dropped {role} origin={origin_device_id} → {target_device_id} (target not live)"
+            ));
             return;
         }
-        let _ = send_to(&guard, &target_device_id, &hop).await;
+        let hop_ok = send_to(&guard, &target_device_id, &hop).await;
+        if hop_ok {
+            crate::repl_log::line(&format!(
+                "mesh: hop {role} origin={origin_device_id} → {target_device_id} via {via_remote}"
+            ));
+        } else {
+            crate::repl_log::line(&format!(
+                "mesh: hop failed {role} origin={origin_device_id} → {target_device_id} via {via_remote}"
+            ));
+        }
         return;
     }
 
     if role == "offer" {
         {
             let mut guard = inner.lock().await;
-            if busy_set(&mut guard).contains(&origin_device_id)
-                && guard.connected.contains(&origin_device_id)
-            {
+            // EN: Ignore inbound mesh offer only when we already have a live DC to origin.
+            // JA: origin への生存 DC があるときだけ inbound mesh offer を無視する。
+            if guard.connected.contains(&origin_device_id) {
                 return;
             }
             remember_peer(&mut guard, &origin_device_id, &origin_display_name).await;

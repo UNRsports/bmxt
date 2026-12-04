@@ -3,6 +3,57 @@ use crate::ir::{effects, msgs, ui, HostEffect, DispatchBundle, Msg, UiAction};
 const GROUP_COLORS: &[&str] = &[
     "grey", "blue", "red", "yellow", "green", "pink", "purple", "cyan", "orange",
 ];
+const MAX_DEVICE_ID_LEN: usize = 64;
+
+fn sanitize_device_id(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_LEN {
+        return None;
+    }
+    if !trimmed
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+fn take_device_flag(args: &[String], start: usize) -> Result<(String, Vec<i64>), ()> {
+    let mut device_id = String::new();
+    let mut tab_ids: Vec<i64> = Vec::new();
+    let mut i = start;
+    while i < args.len() {
+        let tok = args[i].as_str();
+        if tok == "--device" {
+            let Some(raw) = args.get(i + 1) else {
+                return Err(());
+            };
+            let Some(id) = sanitize_device_id(raw) else {
+                return Err(());
+            };
+            if !device_id.is_empty() {
+                return Err(());
+            }
+            device_id = id;
+            i += 2;
+            continue;
+        }
+        if tok.starts_with('-') {
+            return Err(());
+        }
+        match tok.parse::<i64>() {
+            Ok(id) if id >= 0 => {
+                if !tab_ids.contains(&id) {
+                    tab_ids.push(id);
+                }
+            }
+            _ => return Err(()),
+        }
+        i += 1;
+    }
+    Ok((device_id, tab_ids))
+}
 
 pub fn run(args: &[String]) -> DispatchBundle {
     let second = args
@@ -22,18 +73,17 @@ pub fn run(args: &[String]) -> DispatchBundle {
         let Some(gid) = group_id else {
             return usage();
         };
-        let tab_ids: Vec<i64> = args
-            .iter()
-            .skip(3)
-            .filter_map(|s| s.parse::<i64>().ok())
-            .filter(|n| *n >= 0)
-            .collect();
+        let (device_id, tab_ids) = match take_device_flag(args, 3) {
+            Ok(v) => v,
+            Err(()) => return usage(),
+        };
         if tab_ids.is_empty() {
             return usage();
         }
         return effects(vec![HostEffect::GroupAdd {
             group_id: gid,
             tab_ids,
+            device_id,
         }]);
     }
 
@@ -83,6 +133,7 @@ fn run_group_new(args: &[String]) -> DispatchBundle {
     let mut tab_ids: Vec<i64> = Vec::new();
     let mut title = String::new();
     let mut color = String::new();
+    let mut device_id = String::new();
     let mut i = 2usize;
     while i < args.len() {
         let tok = args[i].as_str();
@@ -106,6 +157,20 @@ fn run_group_new(args: &[String]) -> DispatchBundle {
             i += 2;
             continue;
         }
+        if tok == "--device" {
+            let Some(raw) = args.get(i + 1) else {
+                return usage();
+            };
+            let Some(id) = sanitize_device_id(raw) else {
+                return usage();
+            };
+            if !device_id.is_empty() {
+                return usage();
+            }
+            device_id = id;
+            i += 2;
+            continue;
+        }
         if tok.starts_with('-') {
             return usage();
         }
@@ -120,12 +185,16 @@ fn run_group_new(args: &[String]) -> DispatchBundle {
         i += 1;
     }
     if tab_ids.is_empty() {
+        if !device_id.is_empty() {
+            return usage();
+        }
         return ui(UiAction::GroupNewFromSelection);
     }
     effects(vec![HostEffect::GroupNew {
         tab_ids,
         title,
         color,
+        device_id,
     }])
 }
 
@@ -151,10 +220,12 @@ mod tests {
                     tab_ids,
                     title,
                     color,
+                    device_id,
                 } => {
                     assert_eq!(tab_ids, &vec![1, 2]);
                     assert_eq!(title, "Work");
                     assert_eq!(color, "blue");
+                    assert!(device_id.is_empty());
                 }
                 other => panic!("unexpected effect: {other:?}"),
             },

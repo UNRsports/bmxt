@@ -58,6 +58,7 @@ const APPEARANCE_RESET_PATCH: SettingDraftPatch = {
   imeCandidateHelp: true,
   promptFire: false,
   searchLegendMode: "text",
+  // EN: Appearance reset does not flip Family sync master / auto-reconnect gates.
   appearance: {
     fg: null,
     bgColor: null,
@@ -65,7 +66,9 @@ const APPEARANCE_RESET_PATCH: SettingDraftPatch = {
     fontFamily: null,
     bgImageDataUrl: null,
     searchHitHighlightBg: null,
-    searchJumpHighlightBg: null
+    searchJumpHighlightBg: null,
+    syncLinkBg: null,
+    syncLinkFg: null
   },
   picker: {
     fg: null,

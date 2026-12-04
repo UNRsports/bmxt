@@ -16,6 +16,21 @@ import {
   startNavOverlayOnTab,
   stopNavOverlayOnTab
 } from "../../nav/nav-tab-bridge.ts"
+import { runDomNavPathOnTab } from "../../page-dom/run-dom-in-page.ts"
+
+function sanitizePath(raw: readonly number[]): number[] | null {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 128) {
+    return null
+  }
+  const out: number[] = []
+  for (const seg of raw) {
+    if (!Number.isInteger(seg)) {
+      return null
+    }
+    out.push(seg)
+  }
+  return out
+}
 
 export async function applyRemoteNavControl(
   tabId: number,
@@ -58,6 +73,22 @@ export async function applyRemoteNavControl(
       case "clear_typing":
         result = await clearNavTypingOnTab(tabId)
         break
+      case "click_path":
+      case "move_path":
+      case "type_path": {
+        const path = sanitizePath(op.path)
+        if (path === null) {
+          return { ok: false, detail: "bad_path" }
+        }
+        const action =
+          op.kind === "click_path" ? "click" : op.kind === "move_path" ? "move" : "type"
+        const text = op.kind === "type_path" ? op.text : ""
+        const pathResult = await runDomNavPathOnTab(tabId, action, path, text)
+        if (pathResult.ok) {
+          return { ok: true, detail: null }
+        }
+        return { ok: false, detail: pathResult.reason ?? "path_action_failed" }
+      }
       default: {
         const _exhaustive: never = op
         void _exhaustive

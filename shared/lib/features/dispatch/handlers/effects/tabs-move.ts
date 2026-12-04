@@ -6,6 +6,7 @@ import {
   moveTabGroupsAsUnits
 } from "../../../tabs/controller/move-tab-groups-as-units"
 import { effectT } from "../effect-i18n"
+import { runRemoteTabsOp } from "../../../tabs/run-remote-tabs-op.ts"
 
 type E = Extract<HostEffect, { kind: "tabs_move" }>
 
@@ -49,11 +50,43 @@ export async function applyTabsMoveEffect(
   const groupId = e.group_id
   const beforeTabId = e.before_tab_id
   const sourceGroupIds = sanitizeIds(e.group_ids ?? [])
+  const deviceId = e.device_id.trim()
   if (tabIds.length === 0 && sourceGroupIds.length === 0) {
     return [effectT(ctx, "effect.tabsMove.noTabs")]
   }
   if (!Number.isFinite(windowId) || windowId < 0) {
     return [effectT(ctx, "effect.tabsMove.invalidWindow", { windowId: String(windowId) })]
+  }
+  if (deviceId.length > 0) {
+    if (tabIds.length === 0) {
+      return [effectT(ctx, "effect.tabsMove.noTabs")]
+    }
+    const ungroup = groupId === 0
+    const destGroupId = groupId > 0 ? groupId : null
+    const result = await runRemoteTabsOp(deviceId, {
+      kind: "move",
+      tabIds,
+      windowId,
+      index: -1,
+      beforeTabId: Number.isFinite(beforeTabId) && beforeTabId >= 0 ? beforeTabId : null,
+      groupId: ungroup ? null : destGroupId,
+      ungroup,
+      groupAfter: !ungroup && destGroupId !== null
+    })
+    if (!result.ok) {
+      return [
+        effectT(ctx, "effect.tabsMove.remoteFailed", {
+          device: deviceId,
+          reason: result.detail ?? "failed"
+        })
+      ]
+    }
+    return [
+      effectT(ctx, "effect.tabsMove.remoteDone", {
+        count: String(tabIds.length),
+        device: deviceId
+      })
+    ]
   }
   try {
     const useGroupUnits =

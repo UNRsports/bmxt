@@ -11,7 +11,7 @@ export type TabsListPlainLabelParts =
     }
   | {
       key: "tabs.list.plain.tab" | "tabs.list.plain.tabActive"
-      vars: { tabId: string; title: string }
+      vars: { tabId: string; groupId: string; title: string }
       url?: string
     }
 
@@ -48,6 +48,7 @@ export function plainLabelPartsForTabPickerRow(row: TabPickerRow): TabsListPlain
     key,
     vars: {
       tabId: String(row.tabId),
+      groupId: groupIdToken(row.groupId),
       title: row.title
     },
     url: row.url.length > 0 ? row.url : undefined

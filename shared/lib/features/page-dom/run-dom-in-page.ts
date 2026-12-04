@@ -7,12 +7,16 @@ import { isScriptablePageUrl } from "../url/is-scriptable-page-url.ts"
 import {
   DOM_CLEAR_HIGHLIGHT_CHANNEL,
   DOM_CLICK_LINK_PATH_CHANNEL,
+  DOM_NAV_PATH_CHANNEL,
   DOM_SCROLL_TO_PATH_CHANNEL,
   DOM_SEMANTIC_ENTRIES_CHANNEL,
   type DomClearHighlightRequest,
   type DomClearHighlightResponse,
   type DomClickLinkPathRequest,
   type DomClickLinkPathResponse,
+  type DomNavPathAction,
+  type DomNavPathRequest,
+  type DomNavPathResponse,
   type DomScrollToPathRequest,
   type DomScrollToPathResponse,
   type DomSemanticEntriesPayload,
@@ -120,4 +124,27 @@ export async function runDomClickLinkAtPathOnTab(
     request
   )
   return Boolean(result?.ok)
+}
+
+/** EN: Discrete nav path action (click / move / type) — content script only. */
+export async function runDomNavPathOnTab(
+  tabId: number,
+  action: DomNavPathAction,
+  path: readonly number[],
+  text = ""
+): Promise<DomNavPathResponse> {
+  if (!(await tabUrlOk(tabId))) {
+    return { ok: false, reason: "not_scriptable" }
+  }
+  const request: DomNavPathRequest = {
+    channel: DOM_NAV_PATH_CHANNEL,
+    action,
+    path: [...path],
+    ...(text.length > 0 ? { text } : {})
+  }
+  const result = await sendDomInPageMessage<DomNavPathRequest, DomNavPathResponse>(tabId, request)
+  if (result === null) {
+    return { ok: false, reason: "no_content_script" }
+  }
+  return result
 }

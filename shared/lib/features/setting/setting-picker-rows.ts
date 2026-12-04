@@ -5,6 +5,7 @@ import {
   DEFAULT_TERMINAL_FONT_SIZE,
   resolvePickerAppearance,
   resolveSearchHighlightAppearance,
+  resolveSyncLinkAppearance,
   resolveTerminalAppearance,
   type UiAppearance
 } from "./appearance"
@@ -38,6 +39,12 @@ export type SettingPickerRowId =
   | "prompt-fire"
   | "prompt-fire-on"
   | "prompt-fire-off"
+  | "sync-enabled"
+  | "sync-enabled-on"
+  | "sync-enabled-off"
+  | "sync-auto-reconnect"
+  | "sync-auto-reconnect-on"
+  | "sync-auto-reconnect-off"
   | "search-legend"
   | "search-legend-text"
   | "search-legend-emoji"
@@ -52,6 +59,8 @@ export type SettingPickerRowId =
   | "bg-color-picker"
   | "search-hit-highlight"
   | "search-jump-highlight"
+  | "sync-link-bg"
+  | "sync-link-fg"
   | "size"
   | "size-picker"
   | "font"
@@ -166,6 +175,8 @@ export function settingPickerInitialHi(
   hostUiMode: HostUiMode = "auto",
   imeCandidateHelp = true,
   promptFire = false,
+  syncEnabled = true,
+  syncAutoReconnect = true,
   searchLegendMode: SearchLegendMode = DEFAULT_SEARCH_LEGEND_MODE,
   _syncSummary?: SyncPickerSummary
 ): number {
@@ -180,6 +191,12 @@ export function settingPickerInitialHi(
   }
   if (view === "promptFire") {
     return promptFire ? 0 : 1
+  }
+  if (view === "syncEnabled") {
+    return syncEnabled ? 0 : 1
+  }
+  if (view === "syncAutoReconnect") {
+    return syncAutoReconnect ? 0 : 1
   }
   if (view === "searchLegend") {
     if (searchLegendMode === "emoji") {
@@ -289,6 +306,32 @@ function buildSearchHighlightDetailRows(
   ]
 }
 
+function buildSyncLinkDetailRows(
+  view: "syncLinkBg" | "syncLinkFg",
+  locale: UiLocale,
+  appearance: UiAppearance
+): SettingPickerRow[] {
+  const resolved = resolveSyncLinkAppearance(appearance)
+  if (view === "syncLinkBg") {
+    return [
+      {
+        id: "sync-link-bg",
+        line: tSetting("setting.picker.detail.syncLinkBg", locale, {
+          value: displayOrDefault(appearance.syncLinkBg, resolved.bg, locale)
+        })
+      }
+    ]
+  }
+  return [
+    {
+      id: "sync-link-fg",
+      line: tSetting("setting.picker.detail.syncLinkFg", locale, {
+        value: displayOrDefault(appearance.syncLinkFg, resolved.fg, locale)
+      })
+    }
+  ]
+}
+
 function buildPickerDetailRows(
   view: "fgPicker" | "bgColorPicker" | "fontPicker",
   locale: UiLocale,
@@ -375,12 +418,15 @@ export function buildSettingPickerRows(
   hostUiMode: HostUiMode = "auto",
   imeCandidateHelp = true,
   promptFire = false,
+  syncEnabled = true,
+  syncAutoReconnect = true,
   searchLegendMode: SearchLegendMode = DEFAULT_SEARCH_LEGEND_MODE,
   syncSummary?: SyncPickerSummary
 ): SettingPickerRow[] {
   const resolvedGlobal = resolveTerminalAppearance(appearance)
   const resolvedPicker = resolvePickerAppearance(appearance)
   const resolvedSearchHl = resolveSearchHighlightAppearance(appearance)
+  const resolvedSyncLink = resolveSyncLinkAppearance(appearance)
 
   if (view === "language") {
     return listUiLocaleSettingTokens().map((token) => ({
@@ -418,6 +464,32 @@ export function buildSettingPickerRows(
       {
         id: "prompt-fire-off",
         line: tSetting("setting.picker.promptFireOff", locale)
+      }
+    ]
+  }
+
+  if (view === "syncEnabled") {
+    return [
+      {
+        id: "sync-enabled-on",
+        line: tSetting("setting.picker.syncEnabledOn", locale)
+      },
+      {
+        id: "sync-enabled-off",
+        line: tSetting("setting.picker.syncEnabledOff", locale)
+      }
+    ]
+  }
+
+  if (view === "syncAutoReconnect") {
+    return [
+      {
+        id: "sync-auto-reconnect-on",
+        line: tSetting("setting.picker.syncAutoReconnectOn", locale)
+      },
+      {
+        id: "sync-auto-reconnect-off",
+        line: tSetting("setting.picker.syncAutoReconnectOff", locale)
       }
     ]
   }
@@ -518,6 +590,10 @@ export function buildSettingPickerRows(
     return buildSearchHighlightDetailRows(view, locale, appearance)
   }
 
+  if (view === "syncLinkBg" || view === "syncLinkFg") {
+    return buildSyncLinkDetailRows(view, locale, appearance)
+  }
+
   if (view === "fgPicker" || view === "bgColorPicker" || view === "fontPicker") {
     return buildPickerDetailRows(view, locale, appearance)
   }
@@ -568,6 +644,22 @@ export function buildSettingPickerRows(
       })
     },
     {
+      id: "sync-enabled",
+      line: tSetting("setting.picker.main.syncEnabled", locale, {
+        value: syncEnabled
+          ? tSetting("setting.picker.syncEnabledStateOn", locale)
+          : tSetting("setting.picker.syncEnabledStateOff", locale)
+      })
+    },
+    {
+      id: "sync-auto-reconnect",
+      line: tSetting("setting.picker.main.syncAutoReconnect", locale, {
+        value: syncAutoReconnect
+          ? tSetting("setting.picker.syncAutoReconnectStateOn", locale)
+          : tSetting("setting.picker.syncAutoReconnectStateOff", locale)
+      })
+    },
+    {
       id: "search-legend",
       line: tSetting("setting.picker.main.searchLegend", locale, {
         value: searchLegendModeStateLabel(searchLegendMode, locale)
@@ -614,6 +706,20 @@ export function buildSettingPickerRows(
     id: "search-jump-highlight",
     line: tSetting("setting.picker.main.searchJumpHighlight", locale, {
       value: displayOrDefault(appearance.searchJumpHighlightBg, resolvedSearchHl.jumpBg, locale)
+    })
+  })
+
+  rows.push({
+    id: "sync-link-bg",
+    line: tSetting("setting.picker.main.syncLinkBg", locale, {
+      value: displayOrDefault(appearance.syncLinkBg, resolvedSyncLink.bg, locale)
+    })
+  })
+
+  rows.push({
+    id: "sync-link-fg",
+    line: tSetting("setting.picker.main.syncLinkFg", locale, {
+      value: displayOrDefault(appearance.syncLinkFg, resolvedSyncLink.fg, locale)
     })
   })
 
@@ -743,6 +849,8 @@ export function settingPickerHeadline(
     editPicker: "setting.picker.headline.editPicker",
     imeCandidateHelp: "setting.picker.headline.imeCandidateHelp",
     promptFire: "setting.picker.headline.promptFire",
+    syncEnabled: "setting.picker.headline.syncEnabled",
+    syncAutoReconnect: "setting.picker.headline.syncAutoReconnect",
     searchLegend: "setting.picker.headline.searchLegend",
     hostUi: "setting.picker.headline.hostUi",
     storageMode: "setting.picker.headline.storageMode",
@@ -757,6 +865,8 @@ export function settingPickerHeadline(
     bgColor: "setting.picker.headline.bgColor",
     searchHitHighlight: "setting.picker.headline.searchHitHighlight",
     searchJumpHighlight: "setting.picker.headline.searchJumpHighlight",
+    syncLinkBg: "setting.picker.headline.syncLinkBg",
+    syncLinkFg: "setting.picker.headline.syncLinkFg",
     font: "setting.picker.headline.font",
     fgPicker: "setting.picker.headline.fgPicker",
     bgColorPicker: "setting.picker.headline.bgColorPicker",
@@ -785,6 +895,12 @@ export function settingPickerEditAriaLabel(
   }
   if (view === "searchJumpHighlight") {
     return tSetting("setting.picker.editAria.searchJumpHighlight", locale)
+  }
+  if (view === "syncLinkBg") {
+    return tSetting("setting.picker.editAria.syncLinkBg", locale)
+  }
+  if (view === "syncLinkFg") {
+    return tSetting("setting.picker.editAria.syncLinkFg", locale)
   }
   if (view === "font" || view === "fontPicker") {
     return tSetting(

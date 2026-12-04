@@ -113,6 +113,12 @@ struct DoorHelloBody {
     device_id: String,
     display_name: String,
     port: u16,
+    /// EN: §29 wire protocol (independent of hello body schema `v`).
+    wire_protocol: u32,
+    /// EN: CLI product semver (diagnostics only).
+    cli_version: String,
+    /// EN: Closed feature vocabulary this CLI build advertises.
+    features: Vec<&'static str>,
 }
 
 #[derive(Debug, Serialize)]
@@ -243,6 +249,9 @@ async fn hello(State(state): State<DoorState>) -> Response {
         device_id: state.cfg.device_id.clone(),
         display_name: state.cfg.display_name.clone(),
         port: DOOR_PORT,
+        wire_protocol: bmxt_sync_wire::BMXT_WIRE_PROTOCOL,
+        cli_version: env!("CARGO_PKG_VERSION").to_string(),
+        features: bmxt_sync_wire::BMXT_COMPAT_FEATURES.to_vec(),
     };
     let now = chrono::Utc::now().timestamp_millis();
     let envelope = match seal_json_payload(
@@ -288,16 +297,18 @@ async fn handshake_offer(
         }
     };
 
+    // EN: Replace a stale/zombie session instead of 409 — browser door retry must remesh.
+    // JA: ゾンビセッションは 409 せず差し替え。ブラウザ door リトライで remesh できるようにする。
     if state
         .hub
         .is_connected_to(&accepted.remote_device_id)
         .await
     {
-        session.close().await;
-        return json_err(
-            StatusCode::CONFLICT,
-            format!("already connected to {}", accepted.remote_device_id),
-        );
+        crate::repl_log::line(&format!(
+            "door: replacing prior session for {}",
+            accepted.remote_device_id
+        ));
+        state.hub.drop_peer(&accepted.remote_device_id).await;
     }
 
     // EN: Return the sealed answer first so the browser can apply it; attach after DC opens.

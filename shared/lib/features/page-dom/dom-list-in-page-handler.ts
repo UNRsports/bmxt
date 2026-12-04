@@ -2,6 +2,7 @@
 /** JA: 常駐 CS 内で dom -list のページ内リクエストを処理する。 */
 
 import { bmxtDomClickLinkAtPathInjected } from "./injected-dom-click-path.ts"
+import { bmxtDomNavPathInjected } from "./injected-dom-nav-path.ts"
 import { bmxtDomSemanticEntriesInjected } from "./injected-dom-semantic-entries.ts"
 import {
   bmxtDomClearHighlightInjected,
@@ -10,10 +11,12 @@ import {
 import {
   isDomClearHighlightRequest,
   isDomClickLinkPathRequest,
+  isDomNavPathRequest,
   isDomScrollToPathRequest,
   isDomSemanticEntriesRequest,
   type DomClearHighlightResponse,
   type DomClickLinkPathResponse,
+  type DomNavPathResponse,
   type DomScrollToPathResponse,
   type DomSemanticEntriesPayload
 } from "./dom-list-in-page-message.ts"
@@ -23,6 +26,7 @@ export type DomListInPageHandlerResult =
   | DomScrollToPathResponse
   | DomClearHighlightResponse
   | DomClickLinkPathResponse
+  | DomNavPathResponse
 
 /** EN: Returns a response when handled; `null` when the message is unrelated. */
 export function handleDomListInPageMessage(raw: unknown): DomListInPageHandlerResult | null {
@@ -46,6 +50,9 @@ export function handleDomListInPageMessage(raw: unknown): DomListInPageHandlerRe
   }
   if (isDomClickLinkPathRequest(raw)) {
     return bmxtDomClickLinkAtPathInjected(raw.path)
+  }
+  if (isDomNavPathRequest(raw)) {
+    return bmxtDomNavPathInjected(raw.action, raw.path, raw.text ?? "")
   }
   return null
 }

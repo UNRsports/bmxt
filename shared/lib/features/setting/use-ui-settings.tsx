@@ -39,6 +39,8 @@ const INITIAL: UiSettings = {
   hostUiMode: DEFAULT_HOST_UI_MODE,
   imeCandidateHelp: DEFAULT_IME_CANDIDATE_HELP,
   promptFire: DEFAULT_PROMPT_FIRE,
+  sync: true,
+  syncAutoReconnect: true,
   searchLegendMode: DEFAULT_SEARCH_LEGEND_MODE,
   syncHoldIntervalMs: DEFAULT_SYNC_HOLD_INTERVAL_MS,
   cliDoorRetryMs: DEFAULT_CLI_DOOR_RETRY_MS,
@@ -51,6 +53,8 @@ const INITIAL: UiSettings = {
     editPicker: false,
     searchHitHighlightBg: null,
     searchJumpHighlightBg: null,
+    syncLinkBg: null,
+    syncLinkFg: null,
     picker: {
       fg: null,
       bgColor: null,

@@ -2,11 +2,13 @@ import {
   callChromeTabGroupsUpdate,
   groupTabsResilient
 } from "../../../tabs/controller/chrome-tab-groups"
+import { chromeTabGroupMessages } from "../../../tabs/controller/chrome-tab-groups-messages"
 import { NEW_GROUP_COLORS } from "../../../tabs/tab-picker-overlay-constants"
 import { getRunLocale } from "../../../setting/i18n/run-locale"
 import type { HostEffect } from "../../effect-types"
 import type { DispatchHostContext } from "../../dispatch-context"
 import { effectT } from "../effect-i18n"
+import { runRemoteTabsOp } from "../../../tabs/run-remote-tabs-op.ts"
 
 type E = Extract<HostEffect, { kind: "group_new" }>
 
@@ -20,10 +22,33 @@ export async function applyGroupNewEffect(
   if (tabIds.length === 0) {
     return [effectT(ctx, "effect.groupNew.noTabs")]
   }
-  const locale = ctx.uiLocale ?? getRunLocale()
-  const groupId = await groupTabsResilient(tabIds, locale)
+  const deviceId = e.device_id.trim()
   const title = typeof e.title === "string" ? e.title.trim() : ""
   const colorRaw = typeof e.color === "string" ? e.color.trim() : ""
+  if (deviceId.length > 0) {
+    const result = await runRemoteTabsOp(deviceId, {
+      kind: "group_new",
+      tabIds,
+      title,
+      color: colorRaw
+    })
+    if (!result.ok) {
+      return [
+        effectT(ctx, "effect.groupNew.remoteFailed", {
+          device: deviceId,
+          reason: result.detail ?? "failed"
+        })
+      ]
+    }
+    return [
+      effectT(ctx, "effect.groupNew.remoteDone", {
+        device: deviceId,
+        count: String(tabIds.length)
+      })
+    ]
+  }
+  const locale = ctx.uiLocale ?? getRunLocale()
+  const groupId = await groupTabsResilient(tabIds, chromeTabGroupMessages(locale))
   const update: chrome.tabGroups.UpdateProperties = {}
   if (title.length > 0) {
     update.title = title

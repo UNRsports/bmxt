@@ -377,6 +377,11 @@ export type SyncBusCommand =
       flavor: string
       showTag: boolean
       pattern: string
+      /** EN: Lazy-load observe via scroll + fingerprint stability (optional; default false). */
+      scrollScan?: boolean
+      scrollStepVh?: number | null
+      scrollMax?: number | null
+      scrollStable?: number | null
     }
   | {
       type: "dom_list_result"
@@ -444,6 +449,19 @@ export type SyncBusCommand =
       sdp: string
       ice: string[]
     }
+  | {
+      /**
+       * EN: Advertise wire protocol + feature set for CLI↔extension compat (§29).
+       * JA: CLI↔拡張互換用にワイヤ版と機能集合を広告する（§29）。
+       */
+      type: "peer_announce"
+      id: string
+      from: SyncDeviceId
+      wireProtocol: number
+      /** EN: Product semver for diagnostics only. */
+      productVersion: string
+      features: string[]
+    }
 
 /** EN: Peer-local bookmark mutations requested over the command bus. */
 export type SyncBookmarksOp =
@@ -467,6 +485,14 @@ export type SyncBookmarksOp =
       bookmarkIds: string[]
       parentId: string
       index: number | null
+    }
+  | {
+      kind: "folder_add"
+      title: string
+      parentId: string | null
+      /** EN: `force` | `skip` | empty. */
+      dupMode: string
+      entries: { url: string; title: string }[]
     }
 
 /** EN: Peer-local tab mutations requested over the command bus. */
@@ -499,12 +525,38 @@ export type SyncTabsOp =
       windowIds: number[]
     }
   | {
+      kind: "close_group"
+      groupId: number
+    }
+  | {
       kind: "reload"
       tabIds: number[]
     }
   | {
       kind: "focus_window"
       windowId: number
+    }
+  | {
+      kind: "create_tab"
+      windowId: number | null
+      url: string | null
+      active: boolean
+    }
+  | {
+      kind: "group_add"
+      groupId: number
+      tabIds: number[]
+    }
+  | {
+      kind: "group_new"
+      tabIds: number[]
+      title: string
+      color: string
+    }
+  | {
+      kind: "new_window"
+      tabIds: number[]
+      groupIds: number[]
     }
 
 /** EN: Peer nav overlay control ops (CLI remote drive). */
@@ -525,6 +577,9 @@ export type SyncNavControlOp =
   | { kind: "jump_query"; query: string; preview: boolean }
   | { kind: "apply_typing"; text: string }
   | { kind: "clear_typing" }
+  | { kind: "click_path"; path: number[] }
+  | { kind: "move_path"; path: number[] }
+  | { kind: "type_path"; path: number[]; text: string }
 
 export type SyncInviteV1 = {
   version: 1

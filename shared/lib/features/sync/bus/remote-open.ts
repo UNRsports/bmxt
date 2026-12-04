@@ -1,5 +1,7 @@
 import { groupTabsResilient } from "../../tabs/controller/chrome-tab-groups.ts"
+import { chromeTabGroupMessages } from "../../tabs/controller/chrome-tab-groups-messages.ts"
 import type { UiLocale } from "../../setting/locale.ts"
+import { resolveMirrorBrowserWindowId } from "../../tabs/resolve-mirror-browser-window.ts"
 import type { NewGroupPaletteColor } from "../../tabs/tab-picker-overlay-constants.ts"
 import {
   sanitizeGroupColor,
@@ -18,13 +20,24 @@ async function createTab(url: string, windowId: number | null): Promise<chrome.t
     if (windowId !== null) {
       return await chrome.tabs.create({ url, windowId, active: false })
     }
+    // EN: Peer runs in bmxt.html — omit windowId and the tab may land in the prompt popup.
+    // JA: peer は bmxt.html 上。windowId 省略だと端末 popup にタブが付くことがある。
+    const mirrorId = await resolveMirrorBrowserWindowId()
+    if (mirrorId !== undefined) {
+      return await chrome.tabs.create({ url, windowId: mirrorId, active: false })
+    }
     return await chrome.tabs.create({ url, active: false })
   } catch {
     if (windowId === null) {
       return null
     }
-    // EN: Fall back when the peer window id is stale.
+    // EN: Fall back when the peer window id is stale — still prefer a normal mirror window.
+    // JA: 指定 window が古いときのフォールバック。通常ミラー窓を優先する。
     try {
+      const mirrorId = await resolveMirrorBrowserWindowId()
+      if (mirrorId !== undefined) {
+        return await chrome.tabs.create({ url, windowId: mirrorId, active: false })
+      }
       return await chrome.tabs.create({ url, active: false })
     } catch {
       return null
@@ -69,7 +82,10 @@ export async function applyRemoteOpenTabs(options: {
   const color = sanitizeGroupColor(options.groupColor ?? null)
   if ((title !== null || color !== null) && tabIds.length >= 1) {
     try {
-      const groupId = await groupTabsResilient(tabIds, options.locale)
+      const groupId = await groupTabsResilient(
+        tabIds,
+        chromeTabGroupMessages(options.locale)
+      )
       const update: chrome.tabGroups.UpdateProperties = {}
       if (title !== null) {
         update.title = title

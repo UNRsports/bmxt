@@ -23,6 +23,11 @@ function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`
 }
 
+/** EN: Device id token safe for typed command lines (matches bmxt-core sanitize_device_id). */
+function isSafeDeviceIdToken(deviceId: string): boolean {
+  return /^[A-Za-z0-9_-]+$/.test(deviceId) && deviceId.length <= 64
+}
+
 /** EN: `session -switch <name>` for list / switch picker Enter. */
 export function buildSessionSwitchSubmitLine(
   row: SessionListRow,
@@ -92,21 +97,37 @@ export function buildTabMoveCommandLine(
     beforeTabId?: number
     /** EN: Source Chrome tab group ids to move as units (window destination only). */
     asGroupIds?: readonly number[]
+    /** EN: Peer device id — uses peer real ids as bare args (no `#t:` pipe). */
+    deviceId?: string
   }
 ): string | null {
-  if ((tabIds.length === 0 && (opts.asGroupIds?.length ?? 0) === 0) || opts.windowId < 0) {
+  const ids = tabIds.filter((id) => id >= 0)
+  if ((ids.length === 0 && (opts.asGroupIds?.length ?? 0) === 0) || opts.windowId < 0) {
     return null
   }
-  const chips =
-    tabIds.length > 0
-      ? tabIds.map((id) => `#t:${id}`).join(" ")
-      : ""
+  const deviceId = opts.deviceId?.trim() ?? ""
+  if (deviceId.length > 0 && !isSafeDeviceIdToken(deviceId)) {
+    return null
+  }
   const before =
     opts.beforeTabId !== undefined &&
     Number.isFinite(opts.beforeTabId) &&
     opts.beforeTabId >= 0
       ? ` --before-tab ${opts.beforeTabId}`
       : ""
+  const deviceFlag = deviceId.length > 0 ? ` --device ${deviceId}` : ""
+  const idTail = ids.length > 0 ? ` ${ids.join(" ")}` : ""
+  if (deviceId.length > 0) {
+    // EN: Remote — no `#t:` chips; peer ids trail the flags.
+    if (opts.ungroup) {
+      return `move${deviceFlag} --ungroup --window ${opts.windowId}${before}${idTail}`
+    }
+    if (opts.groupId !== undefined && opts.groupId >= 0) {
+      return `move${deviceFlag} --group ${opts.groupId} --window ${opts.windowId}${before}${idTail}`
+    }
+    return `move${deviceFlag} --window ${opts.windowId}${before}${idTail}`
+  }
+  const chips = ids.length > 0 ? ids.map((id) => `#t:${id}`).join(" ") : ""
   const pipePrefix = chips.length > 0 ? `${chips} | ` : ""
   if (opts.ungroup) {
     return `${pipePrefix}move --ungroup --window ${opts.windowId}${before}`
@@ -124,41 +145,102 @@ export function buildTabMoveCommandLine(
  */
 export function buildTabNewWindowCommandLine(
   tabIds: readonly number[],
-  opts?: { asGroupIds?: readonly number[] }
+  opts?: { asGroupIds?: readonly number[]; deviceId?: string }
 ): string | null {
+  const ids = tabIds.filter((id) => id >= 0)
   const asGroups = formatAsGroupFlags(opts?.asGroupIds)
-  if (tabIds.length === 0 && asGroups.length === 0) {
+  if (ids.length === 0 && asGroups.length === 0) {
     return null
   }
-  const chips =
-    tabIds.length > 0 ? `${tabIds.map((id) => `#t:${id}`).join(" ")} | ` : ""
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    const idTail = ids.length > 0 ? ` ${ids.join(" ")}` : ""
+    return `new-window --device ${deviceId}${asGroups}${idTail}`
+  }
+  const chips = ids.length > 0 ? `${ids.map((id) => `#t:${id}`).join(" ")} | ` : ""
   return `${chips}new-window${asGroups}`
 }
 
 export function buildTabGroupAddCommandLine(
   tabIds: readonly number[],
-  groupId: number
+  groupId: number,
+  opts?: { deviceId?: string }
 ): string | null {
-  if (tabIds.length === 0 || groupId < 0) {
+  const ids = tabIds.filter((id) => id >= 0)
+  if (ids.length === 0 || groupId < 0) {
     return null
   }
-  return `group add ${groupId} ${tabIds.join(" ")}`
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    return `group add ${groupId} ${ids.join(" ")} --device ${deviceId}`
+  }
+  return `group add ${groupId} ${ids.join(" ")}`
 }
 
-/** EN: `#t:… | close` for bulk tab close via pipe consumer. */
-export function buildTabCloseCommandLine(tabIds: readonly number[]): string | null {
-  if (tabIds.length === 0) {
+/** EN: `window -focus <windowId> [--device <id>]`. */
+export function buildWindowFocusCommandLine(
+  windowId: number,
+  opts?: { deviceId?: string }
+): string | null {
+  if (windowId < 0) {
     return null
   }
-  return `${tabIds.map((id) => `#t:${id}`).join(" ")} | close`
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    return `window -focus ${windowId} --device ${deviceId}`
+  }
+  return `window -focus ${windowId}`
 }
 
-/** EN: `#t:… | reload` for bulk tab reload via pipe consumer. */
-export function buildTabReloadCommandLine(tabIds: readonly number[]): string | null {
-  if (tabIds.length === 0) {
+/** EN: `tab -new [--window <id>] [--device <id>]` — blank tab. */
+export function buildTabNewBlankCommandLine(opts?: {
+  windowId?: number
+  deviceId?: string
+}): string | null {
+  const parts = ["tab", "-new"]
+  const windowId = opts?.windowId
+  if (windowId !== undefined) {
+    if (windowId < 0) {
+      return null
+    }
+    parts.push("--window", String(windowId))
+  }
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    parts.push("--device", deviceId)
+  }
+  return parts.join(" ")
+}
+
+/** EN: `#t:… | reload` (local) or `reload --device <id> <peerTabId…>` (remote). */
+export function buildTabReloadCommandLine(
+  tabIds: readonly number[],
+  opts?: { deviceId?: string }
+): string | null {
+  const ids = tabIds.filter((id) => id >= 0)
+  if (ids.length === 0) {
     return null
   }
-  return `${tabIds.map((id) => `#t:${id}`).join(" ")} | reload`
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    return `reload --device ${deviceId} ${ids.join(" ")}`
+  }
+  return `${ids.map((id) => `#t:${id}`).join(" ")} | reload`
 }
 
 /**
@@ -179,29 +261,87 @@ export function buildOpenIntoWindowCommandLine(
   return `open --into-window ${windowId} ${shellQuote(url)}`
 }
 
-/** EN: `tab -activate <tabId> --focus` — local tab + window focus from picker Enter. */
-export function buildTabActivateCommandLine(tabId: number): string | null {
+/**
+ * EN: `tab -activate <tabId> [--device <id>] [--focus]`.
+ * Use peer real tab ids for remote rows (never picker synthetic negative ids).
+ */
+export function buildTabActivateCommandLine(
+  tabId: number,
+  opts?: { deviceId?: string; focus?: boolean }
+): string | null {
   if (tabId < 0) {
     return null
   }
-  return `tab -activate ${tabId} --focus`
+  const focus = opts?.focus !== false
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    return focus
+      ? `tab -activate ${tabId} --device ${deviceId} --focus`
+      : `tab -activate ${tabId} --device ${deviceId}`
+  }
+  return focus ? `tab -activate ${tabId} --focus` : `tab -activate ${tabId}`
 }
 
-/** EN: `close --window <id…>` for marked window close. */
-export function buildCloseWindowsCommandLine(windowIds: readonly number[]): string | null {
+/** EN: `close --window <id…>` or `close --device <id> --window <id…>`. */
+export function buildCloseWindowsCommandLine(
+  windowIds: readonly number[],
+  opts?: { deviceId?: string }
+): string | null {
   const ids = windowIds.filter((id) => id >= 0)
   if (ids.length === 0) {
     return null
   }
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    return `close --device ${deviceId} --window ${ids.join(" ")}`
+  }
   return `close --window ${ids.join(" ")}`
 }
 
-/** EN: `close --group <groupId>` — remove all tabs in the group. */
-export function buildCloseGroupCommandLine(groupId: number): string | null {
+/** EN: `close --group <groupId>` or `close --device <id> --group <groupId>`. */
+export function buildCloseGroupCommandLine(
+  groupId: number,
+  opts?: { deviceId?: string }
+): string | null {
   if (groupId < 0) {
     return null
   }
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    return `close --device ${deviceId} --group ${groupId}`
+  }
   return `close --group ${groupId}`
+}
+
+/**
+ * EN: `#t:… | close` (local) or `close --device <id> --tab <peerId…>` (remote).
+ * Remote must pass peer real tab ids via `opts.tabIds` + `deviceId`.
+ */
+export function buildTabCloseCommandLine(
+  tabIds: readonly number[],
+  opts?: { deviceId?: string }
+): string | null {
+  const ids = tabIds.filter((id) => id >= 0)
+  if (ids.length === 0) {
+    return null
+  }
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    return `close --device ${deviceId} --tab ${ids.join(" ")}`
+  }
+  return `${ids.map((id) => `#t:${id}`).join(" ")} | close`
 }
 
 /** EN: `group ungroup <groupId>`. */
@@ -226,12 +366,13 @@ export function buildGroupRenameCommandLine(groupId: number, title: string): str
  */
 export function buildGroupNewCommandLine(
   tabIds: readonly number[],
-  opts?: { title?: string; color?: string }
+  opts?: { title?: string; color?: string; deviceId?: string }
 ): string | null {
-  if (tabIds.length === 0) {
+  const ids = tabIds.filter((id) => id >= 0)
+  if (ids.length === 0) {
     return null
   }
-  const parts = ["group", "new", ...tabIds.map(String)]
+  const parts = ["group", "new", ...ids.map(String)]
   const title = opts?.title?.trim() ?? ""
   if (title.length > 0) {
     parts.push("--title", shellQuote(title))
@@ -239,6 +380,52 @@ export function buildGroupNewCommandLine(
   const color = opts?.color?.trim() ?? ""
   if (color.length > 0) {
     parts.push("--color", color)
+  }
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    parts.push("--device", deviceId)
+  }
+  return parts.join(" ")
+}
+
+/**
+ * EN: `bookmark -folder-add <folderTitle> [--force|--skip-dup] --entry <url> [title]…`
+ */
+export function buildBookmarkFolderAddCommandLine(
+  folderTitle: string,
+  items: readonly { url: string; title: string }[],
+  opts?: { parentId?: string; dupMode?: "force" | "skip" }
+): string | null {
+  const title = folderTitle.trim()
+  if (title.length === 0 || items.length === 0 || items.length > MAX_PICKER_BULK_ARGS) {
+    return null
+  }
+  const parts = ["bookmark", "-folder-add", shellQuote(title)]
+  const parentId = opts?.parentId?.trim() ?? ""
+  if (parentId.length > 0) {
+    if (!BOOKMARK_ID_PATTERN.test(parentId)) {
+      return null
+    }
+    parts.push("--parent", parentId)
+  }
+  if (opts?.dupMode === "force") {
+    parts.push("--force")
+  } else if (opts?.dupMode === "skip") {
+    parts.push("--skip-dup")
+  }
+  for (const item of items) {
+    const url = normalizePickerOpenUrl(item.url)
+    if (url === undefined) {
+      return null
+    }
+    parts.push("--entry", shellQuote(url))
+    const itemTitle = item.title.trim()
+    if (itemTitle.length > 0) {
+      parts.push(shellQuote(itemTitle))
+    }
   }
   return parts.join(" ")
 }
@@ -309,6 +496,101 @@ export function buildDomJumpCommandLine(
   return parts.join(" ")
 }
 
+function formatDomPath(path: readonly number[]): string | null {
+  if (path.length === 0 || path.length > 128) {
+    return null
+  }
+  for (const seg of path) {
+    if (!Number.isInteger(seg)) {
+      return null
+    }
+  }
+  return path.join(".")
+}
+
+/** EN: `nav -click --tab <id> --path <dotted> [--device <id>]`. */
+export function buildNavClickCommandLine(
+  tabId: number,
+  path: readonly number[],
+  opts?: { deviceId?: string }
+): string | null {
+  if (tabId < 0) {
+    return null
+  }
+  const dotted = formatDomPath(path)
+  if (dotted === null) {
+    return null
+  }
+  const parts = ["nav", "-click", "--tab", String(tabId), "--path", dotted]
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    parts.push("--device", deviceId)
+  }
+  return parts.join(" ")
+}
+
+/** EN: `nav -move --tab <id> --path <dotted> [--device <id>]`. */
+export function buildNavMoveCommandLine(
+  tabId: number,
+  path: readonly number[],
+  opts?: { deviceId?: string }
+): string | null {
+  if (tabId < 0) {
+    return null
+  }
+  const dotted = formatDomPath(path)
+  if (dotted === null) {
+    return null
+  }
+  const parts = ["nav", "-move", "--tab", String(tabId), "--path", dotted]
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    parts.push("--device", deviceId)
+  }
+  return parts.join(" ")
+}
+
+/** EN: `nav -type --tab <id> --path <dotted> --text <…> [--device <id>]`. */
+export function buildNavTypeCommandLine(
+  tabId: number,
+  path: readonly number[],
+  text: string,
+  opts?: { deviceId?: string }
+): string | null {
+  if (tabId < 0) {
+    return null
+  }
+  const dotted = formatDomPath(path)
+  const trimmed = text.trim()
+  if (dotted === null || trimmed.length === 0 || trimmed.length > 8000) {
+    return null
+  }
+  const parts = [
+    "nav",
+    "-type",
+    "--tab",
+    String(tabId),
+    "--path",
+    dotted,
+    "--text",
+    shellQuote(trimmed)
+  ]
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    parts.push("--device", deviceId)
+  }
+  return parts.join(" ")
+}
+
 /** EN: Compat alias — settings commit on apply; this only closes the column. */
 export function buildSettingSaveCommandLine(): string {
   return "setting -exit -list"
@@ -342,6 +624,91 @@ export function buildBookmarkRemoveCommandLine(ids: readonly string[]): string |
     checked.push(id)
   }
   return `bookmark -remove ${checked.join(" ")}`
+}
+
+/**
+ * EN: `bookmark -add <url> [--title …] [--parent <id>] [--force|--skip-dup]`.
+ * JA: ピッカーからのブックマーク追加行。
+ */
+export function buildBookmarkAddCommandLine(
+  urlRaw: string,
+  opts?: { title?: string; parentId?: string; dupMode?: "force" | "skip" }
+): string | null {
+  const url = normalizePickerOpenUrl(urlRaw)
+  if (url === undefined) {
+    return null
+  }
+  const parts = ["bookmark", "-add", shellQuote(url)]
+  const title = opts?.title?.trim() ?? ""
+  if (title.length > 0) {
+    parts.push("--title", shellQuote(title))
+  }
+  const parentId = opts?.parentId?.trim() ?? ""
+  if (parentId.length > 0) {
+    if (!BOOKMARK_ID_PATTERN.test(parentId)) {
+      return null
+    }
+    parts.push("--parent", parentId)
+  }
+  if (opts?.dupMode === "force") {
+    parts.push("--force")
+  } else if (opts?.dupMode === "skip") {
+    parts.push("--skip-dup")
+  }
+  return parts.join(" ")
+}
+
+/**
+ * EN: `bookmark -folder <title> [--parent <id>]`.
+ * JA: 新規フォルダ作成行。
+ */
+export function buildBookmarkFolderCommandLine(
+  titleRaw: string,
+  opts?: { parentId?: string }
+): string | null {
+  const title = titleRaw.trim()
+  if (title.length === 0) {
+    return null
+  }
+  const parts = ["bookmark", "-folder", shellQuote(title)]
+  const parentId = opts?.parentId?.trim() ?? ""
+  if (parentId.length > 0) {
+    if (!BOOKMARK_ID_PATTERN.test(parentId)) {
+      return null
+    }
+    parts.push("--parent", parentId)
+  }
+  return parts.join(" ")
+}
+
+/**
+ * EN: Join bookmark -add lines with `&&` (one submit for multi-item create).
+ * JA: 複数 `bookmark -add` を `&&` で連結（一回の submit）。
+ */
+export function buildBookmarkAddCompoundCommandLine(
+  items: readonly { url: string; title: string }[],
+  parentId: string,
+  opts?: { dupMode?: "force" | "skip" }
+): string | null {
+  if (items.length === 0 || items.length > MAX_PICKER_BULK_ARGS) {
+    return null
+  }
+  if (!BOOKMARK_ID_PATTERN.test(parentId)) {
+    return null
+  }
+  const lines: string[] = []
+  for (const item of items) {
+    const line = buildBookmarkAddCommandLine(item.url, {
+      title: item.title,
+      parentId,
+      dupMode: opts?.dupMode
+    })
+    if (line === null) {
+      return null
+    }
+    lines.push(line)
+  }
+  return lines.join(" && ")
 }
 
 /** EN: `open <url>` for a bookmark leaf (http(s) only). */

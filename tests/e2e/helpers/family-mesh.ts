@@ -1,0 +1,407 @@
+/**
+ * EN: Family mesh e2e helpers — isolated HOME CLI config, seed inject, daemon door (todo §27).
+ * JA: Family mesh e2e ヘルパー — 一時 HOME・seed 注入・daemon door（todo §27）。
+ */
+
+import { spawn } from "node:child_process"
+import { randomBytes } from "node:crypto"
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+import type { WebDriver } from "selenium-webdriver"
+import {
+  isStaleElementError,
+  reloadBmxtPage,
+  runPromptLine,
+  type BmxtSession
+} from "../harness.ts"
+import { readOutLineTexts } from "./log.ts"
+
+const root = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "..")
+
+const DOOR_HELLO_URL = "http://127.0.0.1:17653/v1/hello"
+const SYNC_FAMILY_KEY = "bmxt_sync_family_v1"
+const SYNC_DEVICE_KEY = "bmxt_sync_device_v1"
+const UI_SETTINGS_KEY = "bmxt_ui_settings_v1"
+
+/** EN: Fast door retry for e2e (product min clamp is 2000). */
+const E2E_CLI_DOOR_RETRY_MS = 2_000
+
+export type MeshFamilySeed = {
+  familyId: string
+  seedB64: string
+}
+
+export type MeshDeviceIdentity = {
+  deviceId: string
+  displayName: string
+  browser: "chrome" | "firefox" | "brave" | "unknown"
+  createdAt: string
+  updatedAt: string
+}
+
+export type MeshHome = {
+  homeDir: string
+  family: MeshFamilySeed
+  cliDevice: MeshDeviceIdentity
+}
+
+function b64url(buf: Buffer): string {
+  return buf
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "")
+}
+
+function isoNow(): string {
+  return new Date().toISOString()
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+}
+
+/** EN: 16-byte id / 32-byte seed as base64url (matches CLI + extension Family crypto). */
+export function generateMeshFamilySeed(): MeshFamilySeed {
+  return {
+    familyId: b64url(randomBytes(16)),
+    seedB64: b64url(randomBytes(32))
+  }
+}
+
+export function generateMeshDeviceIdentity(opts: {
+  displayNamePrefix: string
+  browser?: MeshDeviceIdentity["browser"]
+}): MeshDeviceIdentity {
+  let deviceId = b64url(randomBytes(16))
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    if (!deviceId.startsWith("-")) {
+      break
+    }
+    deviceId = b64url(randomBytes(16))
+  }
+  const short = deviceId.slice(0, 6)
+  const now = isoNow()
+  return {
+    deviceId,
+    displayName: `${opts.displayNamePrefix}@${short}`,
+    browser: opts.browser ?? "chrome",
+    createdAt: now,
+    updatedAt: now
+  }
+}
+
+/**
+ * EN: Prefer `BMXT_E2E_BMXT_BIN`, then PATH `bmxt`, then debug/release builds.
+ *     Do not prefer a stale `target/release/bmxt` over a newer PATH install.
+ * JA: `BMXT_E2E_BMXT_BIN` → PATH `bmxt` → debug/release。古い release を PATH より優先しない。
+ */
+export function resolveBmxtBin(): string {
+  const fromEnv = process.env.BMXT_E2E_BMXT_BIN?.trim()
+  if (fromEnv !== undefined && fromEnv.length > 0) {
+    return fromEnv
+  }
+  const pathDirs = (process.env.PATH ?? "").split(":").filter((p) => p.length > 0)
+  for (const dir of pathDirs) {
+    const candidate = join(dir, "bmxt")
+    if (existsSync(candidate)) {
+      return candidate
+    }
+  }
+  const debug = join(root, "target", "debug", "bmxt")
+  if (existsSync(debug)) {
+    return debug
+  }
+  const release = join(root, "target", "release", "bmxt")
+  if (existsSync(release)) {
+    return release
+  }
+  throw new Error(
+    "bmxt binary not found (set BMXT_E2E_BMXT_BIN, install on PATH, or `cargo build -p bmxt-cli`)"
+  )
+}
+
+/**
+ * EN: Create an isolated HOME with CLI `config.json` (Family joined) for daemon.
+ * JA: daemon 用に Family 済み `config.json` を持つ一時 HOME を作る。
+ */
+export function createMeshHome(seed?: MeshFamilySeed): MeshHome {
+  const family = seed ?? generateMeshFamilySeed()
+  const homeDir = mkdtempSync(join(tmpdir(), "bmxt-mesh-"))
+  const configDir = join(homeDir, ".config", "bmxt")
+  mkdirSync(configDir, { recursive: true })
+  const cliDevice = generateMeshDeviceIdentity({
+    displayNamePrefix: "terminal",
+    browser: "unknown"
+  })
+  const now = isoNow()
+  const cfg = {
+    deviceId: cliDevice.deviceId,
+    displayName: cliDevice.displayName,
+    familyId: family.familyId,
+    seedB64: family.seedB64,
+    createdAt: now,
+    updatedAt: now
+  }
+  writeFileSync(join(configDir, "config.json"), `${JSON.stringify(cfg, null, 2)}\n`, "utf8")
+  return { homeDir, family, cliDevice }
+}
+
+export function disposeMeshHome(home: MeshHome): void {
+  try {
+    rmSync(home.homeDir, { recursive: true, force: true })
+  } catch {
+    /* EN: Best-effort cleanup. */
+  }
+}
+
+/**
+ * EN: Isolate CLI config for mesh e2e. `dirs::config_dir` prefers `XDG_CONFIG_HOME`
+ *     over `HOME/.config` — CI runners often set XDG_*, so HOME alone is not enough.
+ * JA: mesh e2e 用に CLI config を隔離。`dirs::config_dir` は `HOME/.config` より
+ *     `XDG_CONFIG_HOME` を優先する。CI は XDG_* を持つことがあり HOME だけでは足りない。
+ */
+function meshCliEnv(homeDir: string): NodeJS.ProcessEnv {
+  const xdgConfigHome = join(homeDir, ".config")
+  return {
+    ...process.env,
+    HOME: homeDir,
+    XDG_CONFIG_HOME: xdgConfigHome
+  }
+}
+
+async function runBmxt(
+  homeDir: string,
+  args: readonly string[],
+  timeoutMs = 30_000
+): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  const bin = resolveBmxtBin()
+  return new Promise((resolve, reject) => {
+    const child = spawn(bin, [...args], {
+      env: meshCliEnv(homeDir),
+      stdio: ["ignore", "pipe", "pipe"]
+    })
+    let stdout = ""
+    let stderr = ""
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL")
+      reject(new Error(`bmxt ${args.join(" ")} timed out after ${timeoutMs}ms`))
+    }, timeoutMs)
+    child.stdout?.on("data", (chunk: Buffer) => {
+      stdout += chunk.toString("utf8")
+    })
+    child.stderr?.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString("utf8")
+    })
+    child.on("error", (err) => {
+      clearTimeout(timer)
+      reject(err)
+    })
+    child.on("close", (code) => {
+      clearTimeout(timer)
+      resolve({ code, stdout, stderr })
+    })
+  })
+}
+
+export async function isDoorReachable(timeoutMs = 1_500): Promise<boolean> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetch(DOOR_HELLO_URL, {
+      method: "GET",
+      signal: controller.signal
+    })
+    return res.ok
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export async function waitDoorHello(timeoutMs = 20_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (await isDoorReachable(800)) {
+      return
+    }
+    await sleep(200)
+  }
+  throw new Error(`door hello not reachable within ${timeoutMs}ms at ${DOOR_HELLO_URL}`)
+}
+
+/**
+ * EN: Start `bmxt daemon` under isolated HOME. Requires free :17653.
+ * JA: 一時 HOME で `bmxt daemon` を開始。:17653 が空いていること。
+ */
+export async function startMeshDaemon(home: MeshHome): Promise<void> {
+  if (await isDoorReachable()) {
+    throw new Error(
+      "localhost door :17653 is already in use — stop the other bmxt daemon/REPL before Family mesh e2e"
+    )
+  }
+  const bin = resolveBmxtBin()
+  const result = await runBmxt(home.homeDir, ["daemon", "-start"])
+  if (result.code !== 0) {
+    const detail = (result.stderr || result.stdout).trim()
+    if (detail.includes("unrecognized subcommand")) {
+      throw new Error(
+        `bmxt at ${bin} lacks \`daemon\` — rebuild/install a current CLI, or set BMXT_E2E_BMXT_BIN. ${detail}`
+      )
+    }
+    throw new Error(`bmxt daemon -start failed (bin=${bin}, code=${String(result.code)}): ${detail}`)
+  }
+  await waitDoorHello()
+}
+
+export async function stopMeshDaemon(home: MeshHome): Promise<void> {
+  try {
+    await runBmxt(home.homeDir, ["daemon", "-close"], 20_000)
+  } catch {
+    /* EN: Still try to clear a stuck door below. */
+  }
+  const deadline = Date.now() + 10_000
+  while (Date.now() < deadline) {
+    if (!(await isDoorReachable(500))) {
+      return
+    }
+    await sleep(200)
+  }
+}
+
+export type InjectFamilyMeshOptions = {
+  family: MeshFamilySeed
+  device: MeshDeviceIdentity
+  /** EN: Override door retry ms (default 2000 for faster e2e). */
+  cliDoorRetryMs?: number
+}
+
+/**
+ * EN: Write Family + device + short door-retry UiSettings into extension storage.
+ * JA: Family・device・短い door リトライ UiSettings を拡張 storage へ書く。
+ */
+export async function injectFamilyMeshState(
+  driver: WebDriver,
+  opts: InjectFamilyMeshOptions
+): Promise<void> {
+  const membership = {
+    familyId: opts.family.familyId,
+    seedB64: opts.family.seedB64,
+    createdAt: isoNow(),
+    joinedAt: isoNow()
+  }
+  const cliDoorRetryMs =
+    typeof opts.cliDoorRetryMs === "number" && Number.isFinite(opts.cliDoorRetryMs)
+      ? Math.round(opts.cliDoorRetryMs)
+      : E2E_CLI_DOOR_RETRY_MS
+  const payload = {
+    [SYNC_FAMILY_KEY]: membership,
+    [SYNC_DEVICE_KEY]: opts.device,
+    [UI_SETTINGS_KEY]: {
+      sync: true,
+      syncAutoReconnect: true,
+      cliDoorRetryMs
+    }
+  }
+  const result = await driver.executeAsyncScript(
+    `
+    const done = arguments[arguments.length - 1];
+    const payload = arguments[0];
+    chrome.storage.local
+      .set(payload)
+      .then(() => done(true))
+      .catch((err) => {
+        done({ __error: String(err && err.message ? err.message : err) });
+      });
+    `,
+    payload
+  )
+  if (result && typeof result === "object" && "__error" in (result as object)) {
+    throw new Error(
+      `injectFamilyMeshState failed: ${(result as { __error: string }).__error}`
+    )
+  }
+}
+
+/**
+ * EN: Inject Family state then reload so door reconnect loop sees membership.
+ * JA: Family を注入して再読込し、door 再接続ループが membership を見るようにする。
+ */
+export async function prepareMeshShell(
+  session: BmxtSession,
+  opts: InjectFamilyMeshOptions
+): Promise<void> {
+  await injectFamilyMeshState(session.driver, opts)
+  await reloadBmxtPage(session)
+}
+
+/**
+ * EN: Poll `sync -status` until a connection line shows peerDeviceId → connected.
+ * JA: `sync -status` をポーリングし peerDeviceId → connected が出るまで待つ。
+ */
+export async function waitSyncPeerConnected(
+  driver: WebDriver,
+  peerDeviceId: string,
+  timeoutMs = 120_000
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  let lastJoin = ""
+  while (Date.now() < deadline) {
+    try {
+      await runPromptLine(driver, "clear")
+      await runPromptLine(driver, "sync -status")
+      const texts = await readOutLineTexts(driver)
+      lastJoin = texts.join(" | ")
+      const connected = texts.some(
+        (line) =>
+          line.includes(peerDeviceId) &&
+          line.includes("connected") &&
+          !line.includes("connecting")
+      )
+      if (connected) {
+        return
+      }
+    } catch (err) {
+      // EN: Hub-band remounts during door/mesh connect — keep polling until deadline.
+      // JA: door／mesh 接続中のハブ帯リマウントでは期限までポーリングを続ける。
+      if (!isStaleElementError(err)) {
+        throw err
+      }
+      lastJoin = `stale-element during sync -status poll: ${String(err)}`
+    }
+    await sleep(1_500)
+  }
+  throw new Error(
+    `waitSyncPeerConnected timeout for ${peerDeviceId} (${timeoutMs}ms). last log: ${lastJoin}`
+  )
+}
+
+/**
+ * EN: Run `sync -ping <peerDeviceId>` and require locale-stable `ok=true` in the log.
+ * JA: `sync -ping` を実行し、ログに locale 安定な `ok=true` があることを要求。
+ */
+export async function expectSyncPingOk(
+  driver: WebDriver,
+  peerDeviceId: string,
+  timeoutMs = 30_000
+): Promise<void> {
+  await runPromptLine(driver, "clear")
+  await runPromptLine(driver, `sync -ping ${peerDeviceId}`)
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const texts = await readOutLineTexts(driver)
+    if (texts.some((line) => line.includes("ok=true"))) {
+      return
+    }
+    await sleep(500)
+  }
+  const texts = await readOutLineTexts(driver)
+  throw new Error(
+    `sync -ping ${peerDeviceId} did not report ok=true. log: ${texts.join(" | ")}`
+  )
+}

@@ -84,7 +84,9 @@ fn parse_device_scope(args: &[String], start: usize) -> Option<(String, String, 
             // EN: Bare `--device` (no id) is a valid plan; host picks via `| browse` or misuse on plain.
             // JA: ID なし `--device` は合法 plan。plain はホストが misuse、`| browse` で番号選択。
             device_scope = "device".to_string();
-            if let Some(id) = args.get(i + 1).and_then(|s| sanitize_id(s)) {
+            if let Some(id) =
+                helpers::optional_device_id_after_device_flag(args.get(i + 1).map(String::as_str))
+            {
                 device_id = id;
                 i += 2;
             } else {
@@ -246,6 +248,97 @@ fn run_folder(args: &[String]) -> DispatchBundle {
         return usage();
     };
     effects(vec![HostEffect::BookmarkCreateFolder { title, parent_id }])
+}
+
+/**
+ * EN: `bookmark -folder-add <folderTitle> [--parent id] [--force|--skip-dup] --entry <url> [title]…`
+ *     Creates one folder then bookmark items in a single HostEffect (picker id handoff).
+ * JA: フォルダを1つ作り、続けて items を同一 effect で追加（picker の id 引き渡し用）。
+ */
+fn run_folder_add(args: &[String]) -> DispatchBundle {
+    let mut folder_title: Option<String> = None;
+    let mut folder_parent_id = String::new();
+    let mut dup_mode = String::new();
+    let mut entries: Vec<String> = Vec::new();
+    let mut i = 2usize;
+    while i < args.len() {
+        let token = args[i].as_str();
+        if token == "--parent" {
+            let Some(id) = args.get(i + 1).and_then(|s| sanitize_id(s)) else {
+                return usage();
+            };
+            folder_parent_id = id;
+            i += 2;
+            continue;
+        }
+        if token == "--force" {
+            if !dup_mode.is_empty() {
+                return usage();
+            }
+            dup_mode = "force".to_string();
+            i += 1;
+            continue;
+        }
+        if token == "--skip-dup" {
+            if !dup_mode.is_empty() {
+                return usage();
+            }
+            dup_mode = "skip".to_string();
+            i += 1;
+            continue;
+        }
+        if token == "--entry" {
+            let Some(url_raw) = args.get(i + 1) else {
+                return usage();
+            };
+            let Some(url) = sanitize_url(url_raw) else {
+                return usage();
+            };
+            let mut title = String::new();
+            let mut next = i + 2;
+            if let Some(maybe_title) = args.get(next) {
+                let t = maybe_title.as_str();
+                if t != "--entry"
+                    && t != "--parent"
+                    && t != "--force"
+                    && t != "--skip-dup"
+                    && !t.starts_with('-')
+                    && sanitize_url(t).is_none()
+                {
+                    if let Some(safe) = sanitize_title(t) {
+                        title = safe;
+                        next += 1;
+                    }
+                }
+            }
+            entries.push(format!("{url}\t{title}"));
+            i = next;
+            continue;
+        }
+        if token.starts_with('-') {
+            return usage();
+        }
+        if folder_title.is_some() {
+            return usage();
+        }
+        let Some(t) = sanitize_title(token) else {
+            return usage();
+        };
+        folder_title = Some(t);
+        i += 1;
+    }
+    let Some(folder_title) = folder_title else {
+        return usage();
+    };
+    if entries.is_empty() {
+        return usage();
+    }
+    effects(vec![HostEffect::BookmarkFolderAdd {
+        folder_title,
+        folder_parent_id,
+        dup_mode,
+        entries: entries.join("\n"),
+    }])
 }
 
 fn collect_ids(args: &[String], start: usize, stop_flags: &[&str]) -> Option<(Vec<String>, usize)> {
@@ -418,6 +511,7 @@ pub fn run(args: &[String]) -> DispatchBundle {
         "-list" => run_list(args),
         "-add" => run_add(args),
         "-folder" => run_folder(args),
+        "-folder-add" => run_folder_add(args),
         "-remove" => run_remove(args),
         "-move" => run_move(args),
         "-send" => run_send(args),

@@ -24,6 +24,7 @@ import {
   applyNavTypingOnTab,
   clearNavTypingOnTab,
   clickNavOverlayOnTab,
+  peekNavSelectionOnTab,
   jumpQueryNavOverlayOnTab,
   moveNavOverlayOnTab,
   navMenuInputOnTab,
@@ -68,6 +69,11 @@ export type UseNavModeOptions = {
    * JA: オーバーレイ注入の優先タブ（省略時は通常の対象タブ解決）。
    */
   hostTabId?: number | null
+  /**
+   * EN: When set, Enter assembles `nav -click --path …` instead of overlay click direct.
+   * JA: 設定時、Enter は overlay 直クリックではなく `nav -click --path …` を組み立てる。
+   */
+  submitConstructedLine?: (line: string) => void
 }
 
 function overlayErrorLabel(reason: string | undefined, locale: UiLocale): string {
@@ -250,7 +256,8 @@ export function useNavMode({
   resolveTypingCommitText,
   translateAssistActive = false,
   uiLocale,
-  hostTabId = null
+  hostTabId = null,
+  submitConstructedLine
 }: UseNavModeOptions): {
   currentTabTitle: string | null
   overlayError: string | null
@@ -629,7 +636,22 @@ export function useNavMode({
     if (tabId === null) {
       return
     }
-    void clickNavOverlayOnTab(tabId).then((res) => {
+    void (async () => {
+      if (submitConstructedLine) {
+        const peek = await peekNavSelectionOnTab(tabId)
+        if (peek.ok && peek.selectedPath && peek.selectedPath.length > 0) {
+          const { buildNavClickCommandLine } = await import(
+            "../picker/build-picker-command-line.ts"
+          )
+          const line = buildNavClickCommandLine(tabId, peek.selectedPath)
+          if (line !== null) {
+            clearJumpMode()
+            submitConstructedLine(line)
+            return
+          }
+        }
+      }
+      const res = await clickNavOverlayOnTab(tabId)
       applyNavInjectState(res, navUiSetters, navUiRefs)
       applyTargetFromResult(res)
       void rememberActivation(res)
@@ -639,8 +661,14 @@ export function useNavMode({
       } else if (res.ok && !res.activateError) {
         clearJumpMode()
       }
-    })
-  }, [applyTargetFromResult, clearJumpMode, enterTypingFromClick, rememberActivation])
+    })()
+  }, [
+    applyTargetFromResult,
+    clearJumpMode,
+    enterTypingFromClick,
+    rememberActivation,
+    submitConstructedLine
+  ])
 
   const commitJumpFilter = useCallback(() => {
     const query = jumpQueryRef.current.trim()

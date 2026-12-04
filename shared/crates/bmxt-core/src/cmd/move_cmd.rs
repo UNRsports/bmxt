@@ -1,5 +1,7 @@
 use crate::ir::{effects, msg_key, msgs, HostEffect, DispatchBundle};
 
+const MAX_DEVICE_ID_LEN: usize = 64;
+
 const USAGE_KEYS: &[&str] = &[
     "cmd.move.usage.line1",
     "cmd.move.usage.line2",
@@ -9,6 +11,20 @@ const USAGE_KEYS: &[&str] = &[
 
 fn usage() -> DispatchBundle {
     msgs(USAGE_KEYS.iter().map(|k| msg_key(k)).collect())
+}
+
+fn sanitize_device_id(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_LEN {
+        return None;
+    }
+    if !trimmed
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return None;
+    }
+    Some(trimmed.to_string())
 }
 
 fn parse_i64_flag(args: &[String], name: &str) -> Option<i64> {
@@ -22,11 +38,35 @@ fn parse_i64_flag(args: &[String], name: &str) -> Option<i64> {
     None
 }
 
+fn parse_device_id_flag(args: &[String]) -> Result<String, ()> {
+    let mut i = 1usize;
+    let mut found = String::new();
+    while i < args.len() {
+        if args[i] == "--device" {
+            let Some(raw) = args.get(i + 1) else {
+                return Err(());
+            };
+            let Some(id) = sanitize_device_id(raw) else {
+                return Err(());
+            };
+            if !found.is_empty() {
+                return Err(());
+            }
+            found = id;
+            i += 2;
+            continue;
+        }
+        i += 1;
+    }
+    Ok(found)
+}
+
 fn is_flag_with_value(token: &str) -> bool {
     token == "--window"
         || token == "--group"
         || token == "--before-tab"
         || token == "--as-group"
+        || token == "--device"
 }
 
 fn parse_as_group_ids(args: &[String]) -> Vec<i64> {
@@ -82,6 +122,10 @@ pub fn run(args: &[String]) -> DispatchBundle {
     if args.len() <= 1 {
         return usage();
     }
+    let device_id = match parse_device_id_flag(args) {
+        Ok(id) => id,
+        Err(()) => return usage(),
+    };
     let window_id = parse_i64_flag(args, "--window");
     let group_id = parse_i64_flag(args, "--group");
     let before_tab_id = parse_i64_flag(args, "--before-tab").unwrap_or(-1);
@@ -105,6 +149,10 @@ pub fn run(args: &[String]) -> DispatchBundle {
         // EN: Pipe consumer supplies tab ids; bare flags alone print usage when typed.
         return usage();
     }
+    // EN: Remote move does not support --as-group units (picker uses peer tab ids only).
+    if !device_id.is_empty() && !as_group_ids.is_empty() {
+        return usage();
+    }
 
     let gid = if ungroup {
         0
@@ -120,6 +168,7 @@ pub fn run(args: &[String]) -> DispatchBundle {
         group_id: gid,
         before_tab_id,
         group_ids: as_group_ids,
+        device_id,
     }])
 }
 
@@ -144,12 +193,14 @@ mod tests {
                     group_id,
                     before_tab_id,
                     group_ids,
+                    device_id,
                 } => {
                     assert_eq!(tab_ids, &vec![10, 11]);
                     assert_eq!(*window_id, 4);
                     assert_eq!(*group_id, -1);
                     assert_eq!(*before_tab_id, -1);
                     assert!(group_ids.is_empty());
+                    assert!(device_id.is_empty());
                 }
                 other => panic!("unexpected: {other:?}"),
             },
@@ -174,12 +225,14 @@ mod tests {
                     window_id,
                     before_tab_id,
                     group_ids,
+                    device_id,
                     ..
                 } => {
                     assert_eq!(tab_ids, &vec![10]);
                     assert_eq!(*window_id, 4);
                     assert_eq!(*before_tab_id, 99);
                     assert!(group_ids.is_empty());
+                    assert!(device_id.is_empty());
                 }
                 other => panic!("unexpected: {other:?}"),
             },

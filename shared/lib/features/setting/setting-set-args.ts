@@ -27,6 +27,8 @@ export const SETTING_SET_KEY_TOKENS = [
   "edit-picker",
   "ime-candidate-help",
   "prompt-fire",
+  "sync",
+  "sync-auto-reconnect",
   "search-legend",
   "host-ui",
   "fg",
@@ -35,6 +37,8 @@ export const SETTING_SET_KEY_TOKENS = [
   "font",
   "search-hit-highlight",
   "search-jump-highlight",
+  "sync-link-bg",
+  "sync-link-fg",
   "picker-fg",
   "picker-bg-color",
   "picker-size",
@@ -68,7 +72,13 @@ export function settingSetValueCandidates(key: string): readonly string[] | null
   if (k === "locale") {
     return SETTING_SET_LOCALE_VALUE_TOKENS
   }
-  if (k === "edit-picker" || k === "ime-candidate-help" || k === "prompt-fire") {
+  if (
+    k === "edit-picker" ||
+    k === "ime-candidate-help" ||
+    k === "prompt-fire" ||
+    k === "sync" ||
+    k === "sync-auto-reconnect"
+  ) {
     return SETTING_SET_BOOL_VALUE_TOKENS
   }
   if (k === "search-legend") {
@@ -87,6 +97,8 @@ export function settingSetValueCandidates(key: string): readonly string[] | null
     k === "font" ||
     k === "search-hit-highlight" ||
     k === "search-jump-highlight" ||
+    k === "sync-link-bg" ||
+    k === "sync-link-fg" ||
     k === "picker-fg" ||
     k === "picker-bg-color" ||
     k === "picker-size" ||
@@ -164,6 +176,14 @@ export function settingSetPatchFromArgs(
     const b = parseBoolToken(v)
     return b === null ? null : { promptFire: b }
   }
+  if (k === "sync") {
+    const b = parseBoolToken(v)
+    return b === null ? null : { sync: b }
+  }
+  if (k === "sync-auto-reconnect") {
+    const b = parseBoolToken(v)
+    return b === null ? null : { syncAutoReconnect: b }
+  }
   if (k === "sync-hold-ms") {
     const parsed = parseSyncTimingMsToken(v)
     if (parsed === null) {
@@ -222,6 +242,14 @@ export function settingSetPatchFromArgs(
     return searchJumpHighlightBg === undefined
       ? null
       : { appearance: { searchJumpHighlightBg } }
+  }
+  if (k === "sync-link-bg") {
+    const syncLinkBg = parseOptionalHex(v)
+    return syncLinkBg === undefined ? null : { appearance: { syncLinkBg } }
+  }
+  if (k === "sync-link-fg") {
+    const syncLinkFg = parseOptionalHex(v)
+    return syncLinkFg === undefined ? null : { appearance: { syncLinkFg } }
   }
   if (k === "picker-fg") {
     const fg = parseOptionalHex(v)

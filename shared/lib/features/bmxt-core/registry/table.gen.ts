@@ -19,12 +19,12 @@ export const COMMANDS: readonly CmdMeta[] = [
   {
     name: "close",
     aliases: ["c"] as const,
-    usagePrimary: "close | close <tabId> | close --window <id…> | close --group <id> | … | close"
+    usagePrimary: "close | close <tabId> | close --device <id> --tab <id…> [--group <id…>] [--window <id…>] | close --window <id…> | close --group <id…> | … | close"
   },
   {
     name: "dom",
     aliases: [] as const,
-    usagePrimary: "dom -list [--normal|--with] [--html|--react] [--tag] [<pattern>] | dom -exit -list | dom -setting -page-active | dom help"
+    usagePrimary: "dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>] | dom -exit -list | dom -setting -page-active | dom help"
   },
   {
     name: "exit",
@@ -39,7 +39,7 @@ export const COMMANDS: readonly CmdMeta[] = [
   {
     name: "group",
     aliases: [] as const,
-    usagePrimary: "group new [tabId…] [--title …] [--color …] | group add <groupId> <tabId…> | group rename <groupId> <title> | group ungroup <groupId>"
+    usagePrimary: "group new [tabId…] [--title …] [--color …] [--device <id>] | group add <groupId> <tabId…> [--device <id>] | group rename <groupId> <title> | group ungroup <groupId>"
   },
   {
     name: "help",
@@ -59,12 +59,12 @@ export const COMMANDS: readonly CmdMeta[] = [
   {
     name: "tab",
     aliases: [] as const,
-    usagePrimary: "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab help"
+    usagePrimary: "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -new [--window <id>] [--device <id>] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab help"
   },
   {
     name: "nav",
     aliases: [] as const,
-    usagePrimary: "nav -enter | nav -exit | nav -windowclose"
+    usagePrimary: "nav -enter | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>]"
   },
   {
     name: "translate",
@@ -109,7 +109,7 @@ export const COMMANDS: readonly CmdMeta[] = [
   {
     name: "bookmark",
     aliases: [] as const,
-    usagePrimary: "bookmark -list [--folder <id>] [--device <id>|--peers] | bookmark -add <url> [--title …] [--parent <id>] [--force|--skip-dup] | bookmark -folder <title> [--parent <id>] | bookmark -remove <id…> | bookmark -move <id…> --parent <id> [--index n] | bookmark -send <deviceId> [--open|--save|--both] [--parent <id>] [--group <title>] | bookmark -backup | bookmark -restore | bookmark help"
+    usagePrimary: "bookmark -list [--folder <id>] [--device <id>|--peers] | bookmark -add <url> [--title …] [--parent <id>] [--force|--skip-dup] | bookmark -folder <title> [--parent <id>] | bookmark -folder-add <folderTitle> [--parent <id>] [--force|--skip-dup] --entry <url> [title]… | bookmark -remove <id…> | bookmark -move <id…> --parent <id> [--index n] | bookmark -send <deviceId> [--open|--save|--both] [--parent <id>] [--group <title>] | bookmark -backup | bookmark -restore | bookmark help"
   },
   {
     name: "history",
@@ -134,12 +134,12 @@ export const COMMANDS: readonly CmdMeta[] = [
   {
     name: "new-window",
     aliases: [] as const,
-    usagePrimary: "new-window [--as-group <gid>…] <tabId…> | … | new-window [--as-group <gid>…]"
+    usagePrimary: "new-window [--as-group <gid>…] [--device <id>] <tabId…> | … | new-window [--as-group <gid>…] [--device <id>]"
   },
   {
     name: "window",
     aliases: [] as const,
-    usagePrimary: "window rename <windowId> <name>"
+    usagePrimary: "window rename <windowId> <name> | window -focus <windowId> [--device <id>]"
   }
 ]
 

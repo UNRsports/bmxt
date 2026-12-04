@@ -44,6 +44,10 @@ pub struct UiAppearanceFile {
     #[serde(default)]
     pub search_jump_highlight_bg: Option<String>,
     #[serde(default)]
+    pub sync_link_bg: Option<String>,
+    #[serde(default)]
+    pub sync_link_fg: Option<String>,
+    #[serde(default)]
     pub edit_picker: bool,
     #[serde(default)]
     pub picker: AppearanceLayerFile,
@@ -55,6 +59,8 @@ impl Default for UiAppearanceFile {
             layer: AppearanceLayerFile::default(),
             search_hit_highlight_bg: None,
             search_jump_highlight_bg: None,
+            sync_link_bg: None,
+            sync_link_fg: None,
             edit_picker: false,
             picker: AppearanceLayerFile::default(),
         }
@@ -71,6 +77,12 @@ pub struct UiSettings {
     pub ime_candidate_help: bool,
     #[serde(default)]
     pub prompt_fire: bool,
+    /// EN: Family sync master (`setting -set sync`). JSON key `sync`.
+    #[serde(rename = "sync", default = "crate::normalize::default_sync_enabled")]
+    pub sync_enabled: bool,
+    /// EN: Background door reconnect (`setting -set sync-auto-reconnect`).
+    #[serde(default = "crate::normalize::default_sync_auto_reconnect")]
+    pub sync_auto_reconnect: bool,
     pub search_legend_mode: SearchLegendMode,
 }
 
@@ -89,6 +101,10 @@ pub struct SettingsFileV2 {
     pub ime_candidate_help: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt_fire: Option<bool>,
+    #[serde(rename = "sync", default, skip_serializing_if = "Option::is_none")]
+    pub sync_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync_auto_reconnect: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub search_legend_mode: Option<SearchLegendMode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

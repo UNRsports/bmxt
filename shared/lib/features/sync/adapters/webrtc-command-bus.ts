@@ -29,6 +29,7 @@ import {
   buildTabsChangedSignal,
   listTabsChangedAnnounceTargets
 } from "../bus/tabs-changed-announce.ts"
+import { createCommandHandlerFanout } from "../bus/command-handler-fanout.ts"
 import type { FamilySignalFirstCommand } from "../bus/family-signal-first.ts"
 import {
   SYNC_REMOTE_QUERY_TIMEOUT_MS,
@@ -182,7 +183,7 @@ export function createWebrtcCommandBusStabilizer(
   const states = new Map<SyncDeviceId, SyncConnectionState>()
   const stateListeners = new Set<() => void>()
   const tabsChangedListeners = new Set<(signal: TabsChangedSignal) => void>()
-  let commandHandler: ((command: SyncBusCommand) => void | Promise<void>) | null = null
+  const commandFanout = createCommandHandlerFanout()
   const pending = new Map<string, PendingWaiter>()
 
   function notifyStates(): void {
@@ -633,7 +634,11 @@ export function createWebrtcCommandBusStabilizer(
         scope: command.scope,
         flavor: command.flavor,
         showTag: command.showTag === true,
-        pattern: command.pattern
+        pattern: command.pattern,
+        scrollScan: command.scrollScan === true,
+        scrollStepVh: command.scrollStepVh,
+        scrollMax: command.scrollMax,
+        scrollStable: command.scrollStable
       })
       const device = await loadOrCreateDeviceIdentity()
       const chunks = packRemoteDomLinesIntoChunks(result.lines)
@@ -805,9 +810,9 @@ export function createWebrtcCommandBusStabilizer(
         notifyTabsChanged(signal)
       }
     }
-    if (commandHandler) {
-      await commandHandler(command)
-    }
+    // EN: Fan-out so auto-mesh and peer-compat (and future subscribers) all see inbound commands.
+    // JA: fan-out。auto-mesh と peer-compat（将来の購読者）が受信コマンドを共有できるようにする。
+    await commandFanout.dispatch(command)
   }
 
   peerHost.setHandlers({
@@ -816,6 +821,13 @@ export function createWebrtcCommandBusStabilizer(
     },
     onConnectionState: (deviceId, state) => {
       setMappedState(deviceId, mapPeerState(state))
+      // EN: Drop dead PCs so mesh remesh is not blocked by zombie "connected"/"connecting".
+      // JA: 死んだ PC を捨て、ゾンビ状態でメッシュ再結合が止まらないようにする。
+      if (state === "failed" || state === "closed") {
+        void peerHost.closeSession(deviceId).then(() => {
+          setMappedState(deviceId, "disconnected")
+        })
+      }
     }
   })
 
@@ -1136,7 +1148,11 @@ export function createWebrtcCommandBusStabilizer(
         scope: req.scope,
         flavor: req.flavor,
         showTag: req.showTag,
-        pattern: req.pattern
+        pattern: req.pattern,
+        scrollScan: req.scrollScan === true,
+        scrollStepVh: req.scrollStepVh ?? null,
+        scrollMax: req.scrollMax ?? null,
+        scrollStable: req.scrollStable ?? null
       }
       const resultPromise = new Promise<{
         ok: boolean
@@ -1234,7 +1250,7 @@ export function createWebrtcCommandBusStabilizer(
     },
 
     onCommand(handler) {
-      commandHandler = handler
+      return commandFanout.onCommand(handler)
     }
   }
 }

@@ -28,7 +28,11 @@ export function plainLabelForTabPickerRow(row: TabPickerRow, locale: UiLocale): 
   if (parts.key === "tabs.list.plain.tab" || parts.key === "tabs.list.plain.tabActive") {
     return {
       indent: 2,
-      label: tTabs(parts.key, locale, parts.vars),
+      label: tTabs(parts.key, locale, {
+        tabId: parts.vars.tabId,
+        groupId: localizedGroupId(parts.vars.groupId, locale),
+        title: parts.vars.title
+      }),
       detail:
         parts.url !== undefined
           ? tTabs("tabs.list.plain.urlDetail", locale, { url: parts.url })

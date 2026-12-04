@@ -17,6 +17,8 @@ export type SettingEditField =
   | "bg-color"
   | "search-hit-highlight"
   | "search-jump-highlight"
+  | "sync-link-bg"
+  | "sync-link-fg"
   | "font"
   | "picker-fg"
   | "picker-bg-color"
@@ -70,6 +72,20 @@ function mergeLayerEdit(
     }
     return normalizeUiAppearance({ ...appearance, searchJumpHighlightBg })
   }
+  if (field === "sync-link-bg") {
+    const syncLinkBg = previewHexColor(trimmed)
+    if (syncLinkBg === null) {
+      return appearance
+    }
+    return normalizeUiAppearance({ ...appearance, syncLinkBg })
+  }
+  if (field === "sync-link-fg") {
+    const syncLinkFg = previewHexColor(trimmed)
+    if (syncLinkFg === null) {
+      return appearance
+    }
+    return normalizeUiAppearance({ ...appearance, syncLinkFg })
+  }
   const fontFamily = validateSettingEditValue(
     layer === "picker" ? "picker-font" : "font",
     trimmed
@@ -113,7 +129,12 @@ export function validateSettingEditValue(field: SettingEditField, raw: string): 
   if (field === "fg" || field === "bg-color" || field === "picker-fg" || field === "picker-bg-color") {
     return parseHexColor(trimmed)
   }
-  if (field === "search-hit-highlight" || field === "search-jump-highlight") {
+  if (
+    field === "search-hit-highlight" ||
+    field === "search-jump-highlight" ||
+    field === "sync-link-bg" ||
+    field === "sync-link-fg"
+  ) {
     return parseHexColor(trimmed)
   }
   return parseFontFamily(trimmed)
@@ -136,6 +157,12 @@ export function settingEditFieldForView(
   }
   if (view === "searchJumpHighlight") {
     return "search-jump-highlight"
+  }
+  if (view === "syncLinkBg") {
+    return "sync-link-bg"
+  }
+  if (view === "syncLinkFg") {
+    return "sync-link-fg"
   }
   return view === "fontPicker" ? "picker-font" : "font"
 }

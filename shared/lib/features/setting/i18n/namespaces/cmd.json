@@ -24,8 +24,8 @@
     "en": "error: invalid reload argument (active tab: `reload`; multiple: `tab -list | reload`)"
   },
   "cmd.close.usage": {
-    "ja": "usage: close | close <tabId> | close --window <id…> | close --group <id>  — 操作先タブを閉じる（y/n）。複数タブは `tab -list | close`",
-    "en": "usage: close | close <tabId> | close --window <id…> | close --group <id>  — close target tab (y/n). Multiple: `tab -list | close`"
+    "ja": "usage: close | close <tabId> | close --device <id> --tab <id…> [--group <id…>] [--window <id…>] | close --window <id…> | close --group <id…>  — 操作先タブを閉じる（y/n）。複数 peer は `--device` を繰り返す。パイプ: `tab -list | close`",
+    "en": "usage: close | close <tabId> | close --device <id> --tab <id…> [--group <id…>] [--window <id…>] | close --window <id…> | close --group <id…>  — close target tab (y/n). Repeat `--device` for multi-peer. Pipe: `tab -list | close`"
   },
   "cmd.common.availableOptions": {
     "ja": "{command}: 利用可能なオプション",
@@ -40,8 +40,8 @@
     "en": "error: unknown dom option (internal): {option}"
   },
   "cmd.dom.error.listUsage": {
-    "ja": "error: usage: dom -list [--normal|--with] [--html|--react] [--tag] [<pattern>]",
-    "en": "error: usage: dom -list [--normal|--with] [--html|--react] [--tag] [<pattern>]"
+    "ja": "error: usage: dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>]",
+    "en": "error: usage: dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>]"
   },
   "cmd.dom.error.unknownOption": {
     "ja": "error: 不明な dom オプション: {option}",
@@ -84,8 +84,8 @@
     "en": "       dom -setting -page-active --auto | --manual — page jump preview on highlight"
   },
   "cmd.dom.usage.listDetail": {
-    "ja": "-list はプレーン出力。列 UI は `dom -list … | browse`。`--normal`（ツリー全体）| `--with`（ビューポート連動・既定は表示テキスト、`--tag` でタグ/HTML）。flavor: --html (default) | --react。",
-    "en": "-list prints plain output. Open the column with `dom -list … | browse`. `--normal` (full tree) | `--with` (viewport-sync; visible text by default, `--tag` for tag/HTML). flavor: --html (default) | --react."
+    "ja": "-list はプレーン出力。列 UI は `dom -list … | browse`。`--normal`（ツリー全体）| `--with`（ビューポート連動・既定は表示テキスト、`--tag` でタグ/HTML）。`--document`/`--viewport` は取得範囲。flavor: --html (default) | --react。peer: `--device` `--tab`。任意 `--scroll-scan`（遅延ロード観測）。",
+    "en": "-list prints plain output. Open the column with `dom -list … | browse`. `--normal` (full tree) | `--with` (viewport-sync; visible text by default, `--tag` for tag/HTML). `--document`/`--viewport` set capture scope. flavor: --html (default) | --react. Peer: `--device` `--tab`. Optional `--scroll-scan` (lazy-load observe)."
   },
   "cmd.dom.usage.patternDetail": {
     "ja": "<pattern> は出力行に対する大文字小文字無視の部分一致フィルタ（正規表現なし）。",
@@ -104,12 +104,12 @@
     "en": "Interactive: in BMXt type  group new  and Enter (no tab ids)."
   },
   "cmd.group.usage.line": {
-    "ja": "usage: group new [tabId…] [--title …] [--color …] | group add <groupId> <tabId…> | group rename <groupId> <title> | group ungroup <groupId>",
-    "en": "usage: group new [tabId…] [--title …] [--color …] | group add <groupId> <tabId…> | group rename <groupId> <title> | group ungroup <groupId>"
+    "ja": "usage: group new [tabId…] [--title …] [--color …] [--device <id>] | group add <groupId> <tabId…> [--device <id>] | group rename <groupId> <title> | group ungroup <groupId>",
+    "en": "usage: group new [tabId…] [--title …] [--color …] [--device <id>] | group add <groupId> <tabId…> [--device <id>] | group rename <groupId> <title> | group ungroup <groupId>"
   },
   "cmd.group.usage.nonInteractive": {
-    "ja": "Non-interactive: group new <tabId>… [--title …] [--color …] | group add <groupId> <tabId…> | group rename <groupId> <title> | group ungroup <groupId>",
-    "en": "Non-interactive: group new <tabId>… [--title …] [--color …] | group add <groupId> <tabId…> | group rename <groupId> <title> | group ungroup <groupId>"
+    "ja": "Non-interactive: group new <tabId>… [--title …] [--color …] [--device <id>] | group add <groupId> <tabId…> [--device <id>] | group rename <groupId> <title> | group ungroup <groupId>",
+    "en": "Non-interactive: group new <tabId>… [--title …] [--color …] [--device <id>] | group add <groupId> <tabId…> [--device <id>] | group rename <groupId> <title> | group ungroup <groupId>"
   },
   "cmd.move.usage.line1": {
     "ja": "usage: move --window <windowId> [--before-tab <tabId>] [--as-group <groupId>…] [tabId…] | move --group <groupId> --window <windowId> [--before-tab <tabId>] [tabId…]",
@@ -128,8 +128,8 @@
     "en": "  As a pipe consumer, moves every page.open tab id from stdin. `--as-group` moves each tab group as a unit (one group at a time)."
   },
   "cmd.newWindow.usage.line1": {
-    "ja": "usage: new-window [--as-group <groupId>…] <tabId> [tabId…] | … | new-window [--as-group …]",
-    "en": "usage: new-window [--as-group <groupId>…] <tabId> [tabId…] | … | new-window [--as-group …]"
+    "ja": "usage: new-window [--device <id>] [--as-group <groupId>…] <tabId> [tabId…] | … | new-window [--device <id>] [--as-group …]",
+    "en": "usage: new-window [--device <id>] [--as-group <groupId>…] <tabId> [tabId…] | … | new-window [--device <id>] [--as-group …]"
   },
   "cmd.newWindow.usage.line2": {
     "ja": "  例: new-window --as-group 10 --as-group 11 12 34 · #t:12 #t:34 | new-window --as-group 10",
@@ -510,6 +510,10 @@
   "cmd.sync.error.setnameUsage": {
     "ja": "error: usage: sync -setname <name>",
     "en": "error: usage: sync -setname <name>"
+  },
+  "cmd.sync.error.syncOff": {
+    "ja": "現在 Family sync は OFF です。試用するなら: setting -set sync on",
+    "en": "Family sync is currently OFF. To try it, run: setting -set sync on"
   },
   "cmd.snapshot.error.internal": {
     "ja": "error: 不明な snapshot オプション (internal): {option}",
@@ -904,8 +908,12 @@
     "en": "family: (none — create with `sync -pair`)"
   },
   "cmd.sync.status.membersCount": {
-    "ja": "members: {count}",
-    "en": "members: {count}"
+    "ja": "roster: {count}（ローカル名簿・接続数ではない）",
+    "en": "roster: {count} (local Family book — not live edges)"
+  },
+  "cmd.sync.status.livePeersCount": {
+    "ja": "live: {count}",
+    "en": "live: {count}"
   },
   "cmd.sync.status.connectionsEmpty": {
     "ja": "connections: （なし — `sync -connect <deviceId>`）",
@@ -922,6 +930,34 @@
   "cmd.sync.status.transportHint": {
     "ja": "transport: WebRTC DataChannel（プロンプト窓宿主・host ICE のみ・コピペ握手）。窓を閉じる／明示再握手まで維持。FSA 作業ディレクトリは使いません。",
     "en": "transport: WebRTC DataChannel (prompt-window host · host ICE only · copy-paste handshake). Held until the window closes or you re-handshake. No FSA workdir."
+  },
+  "cmd.sync.compat.local": {
+    "ja": "compat: 本地 wireProtocol={wire} version={version}",
+    "en": "compat: local wireProtocol={wire} version={version}"
+  },
+  "cmd.sync.compat.ok": {
+    "ja": "compat: OK — peer={peer} wireProtocol={wire} version={version}（接続は継続）",
+    "en": "compat: OK — peer={peer} wireProtocol={wire} version={version} (connection continues)"
+  },
+  "cmd.sync.compat.pending": {
+    "ja": "compat: peer={peer} の機能広告待ち（peer_announce 未受信・接続は継続）",
+    "en": "compat: waiting for peer={peer} feature advert (no peer_announce yet; connection continues)"
+  },
+  "cmd.sync.compat.warn.legacy": {
+    "ja": "compat: 警告 — peer={peer} が旧ビルドの可能性（wireProtocol/features なし）。接続は継続します。双方の更新を推奨します。",
+    "en": "compat: warn — peer={peer} may be a legacy build (no wireProtocol/features). Connection continues; updating both sides is recommended."
+  },
+  "cmd.sync.compat.warn.wire": {
+    "ja": "compat: 警告 — wireProtocol 不一致（本地={local} / peer={peerWire} · peer={peer}）。接続は継続しますが、破壊的変更の可能性があります。更新してください。",
+    "en": "compat: warn — wireProtocol mismatch (local={local} / peer={peerWire} · peer={peer}). Connection continues but breaking changes are possible; please update."
+  },
+  "cmd.sync.compat.warn.features": {
+    "ja": "compat: 警告 — peer={peer} に不足機能: {features}。接続は継続しますが該当コマンドは失敗し得ます。",
+    "en": "compat: warn — peer={peer} missing features: {features}. Connection continues; affected commands may fail."
+  },
+  "cmd.sync.compat.warn.generic": {
+    "ja": "compat: 警告 — peer={peer} との互換を確認できません。接続は継続します。",
+    "en": "compat: warn — could not confirm compatibility with peer={peer}. Connection continues."
   },
   "cmd.sync.pair.created": {
     "ja": "Family 招待を用意しました。Copy でクリップボードへ載せ、相手はプロンプト／`sync -setup` の参加へ貼ってください。",
@@ -1331,6 +1367,46 @@
     "ja": "BMXt peer 選択",
     "en": "BMXt peer picker"
   },
+  "cmd.cli.closeWizard.peerTitle": {
+    "ja": "close: peer 複数選択",
+    "en": "close: multi-select peers"
+  },
+  "cmd.cli.closeWizard.peerHelp": {
+    "ja": "↑↓ 移動 · Space で peer マーク · Enter で次へ · q/Esc キャンセル",
+    "en": "↑↓ move · Space mark peers · Enter next · q/Esc cancel"
+  },
+  "cmd.cli.closeWizard.peersMarked": {
+    "ja": "peer マーク {count} 台 · Enter でタブ選択へ",
+    "en": "{count} peer(s) marked · Enter → tab/group pick"
+  },
+  "cmd.cli.closeWizard.targetTitle": {
+    "ja": "close: タブ / グループ選択",
+    "en": "close: select tabs / groups"
+  },
+  "cmd.cli.closeWizard.targetHelp": {
+    "ja": "↑↓ 移動 · Space でタブ/グループマーク · Enter で close 実行 · q/Esc キャンセル",
+    "en": "↑↓ move · Space mark tabs/groups · Enter run close · q/Esc cancel"
+  },
+  "cmd.cli.closeWizard.targetsMarked": {
+    "ja": "マーク {count} 件 · Enter で close 行を実行",
+    "en": "{count} marked · Enter runs close line"
+  },
+  "cmd.cli.closeWizard.noneSelected": {
+    "ja": "行を選ぶか Space でマークしてください",
+    "en": "highlight a row or Space-mark items first"
+  },
+  "cmd.cli.closeWizard.notSelectable": {
+    "ja": "タブまたはグループ行をマークしてください（Window 行は選べません）",
+    "en": "Mark a tab or group row (window rows are not selectable)"
+  },
+  "cmd.cli.close.needDevice": {
+    "ja": "error: close に peer 指定が必要です（`close --device <id> --tab <id…>`）",
+    "en": "error: close needs a peer (`close --device <id> --tab <id…>`)"
+  },
+  "cmd.cli.close.ok": {
+    "ja": "ok: closed on {device}",
+    "en": "ok: closed on {device}"
+  },
   "cmd.cli.picker.tabOneshotTitle": {
     "ja": "BMXt タブ選択",
     "en": "BMXt tab picker"
@@ -1572,8 +1648,12 @@
     "en": "Invalid number. Enter a number from the list."
   },
   "cmd.cli.dom.needDeviceTabOrWizard": {
-    "ja": "`dom -list` には `--device <id> --tab <tabId>` が必要です。対話は `dom -wizard` を使ってください。",
-    "en": "`dom -list` needs `--device <id> --tab <tabId>`. For interactive pick use `dom -wizard`."
+    "ja": "`dom -list` には `--device <id> --tab <tabId>` が必要です（任意: `--scroll-scan` · `--scroll-max` · `--scroll-step-vh` · `--scroll-stable`）。対話は `dom -wizard` を使ってください。",
+    "en": "`dom -list` needs `--device <id> --tab <tabId>` (optional: `--scroll-scan` · `--scroll-max` · `--scroll-step-vh` · `--scroll-stable`). For interactive pick use `dom -wizard`."
+  },
+  "cmd.cli.dom.scrollScanSummary": {
+    "ja": "scroll-scan: 遅延ロード観測（fingerprint 安定または上限で停止）",
+    "en": "scroll-scan: lazy-load observe (stop on stable fingerprint or cap)"
   },
   "cmd.cli.dom.noTabs": {
     "ja": "そのピアにタブがありません。",
@@ -1892,8 +1972,8 @@
     "en": "  bookmark -add <url> [--title …] [--parent <id>] [--force|--skip-dup]"
   },
   "cmd.bookmark.usage.line3": {
-    "ja": "  bookmark -folder <title> [--parent <id>] | bookmark -remove <id…> | bookmark -move <id…> --parent <id> [--index n]",
-    "en": "  bookmark -folder <title> [--parent <id>] | bookmark -remove <id…> | bookmark -move <id…> --parent <id> [--index n]"
+    "ja": "  bookmark -folder <title> [--parent <id>] | bookmark -folder-add <title> [--parent id] [--force|--skip-dup] --entry <url> [title]…",
+    "en": "  bookmark -folder <title> [--parent <id>] | bookmark -folder-add <title> [--parent id] [--force|--skip-dup] --entry <url> [title]…"
   },
   "cmd.bookmark.usage.line4": {
     "ja": "  bookmark -send <deviceId> [--open|--save|--both] [--parent <id>] [--group <title>] <url…>",
@@ -1964,7 +2044,19 @@
     "en": "activated tab {tabId} on {device}"
   },
   "cmd.window.usage.line": {
-    "ja": "usage: window rename <windowId> <name>",
-    "en": "usage: window rename <windowId> <name>"
+    "ja": "usage: window rename <windowId> <name> | window -focus <windowId> [--device <id>]",
+    "en": "usage: window rename <windowId> <name> | window -focus <windowId> [--device <id>]"
+  },
+  "cmd.tabs.usage.line8": {
+    "ja": "        tab -new [--window <id>] [--device <id>] — 空白タブを開く",
+    "en": "        tab -new [--window <id>] [--device <id>] — open a blank tab"
+  },
+  "cmd.tabs.error.newUsage": {
+    "ja": "usage: tab -new [--window <id>] [--device <id>]",
+    "en": "usage: tab -new [--window <id>] [--device <id>]"
+  },
+  "cmd.nav.usage.line4": {
+    "ja": "       nav -click|-move|-type --tab <id> --path <dotted> [--device <id>] [--text …] — 要素 path への離散操作（座標はコマンドに出さない）",
+    "en": "       nav -click|-move|-type --tab <id> --path <dotted> [--device <id>] [--text …] — discrete path action (coords stay out of the command line)"
   }
 }

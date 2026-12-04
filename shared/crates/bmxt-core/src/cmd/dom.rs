@@ -14,12 +14,26 @@ const USAGE_KEYS: &[&str] = &[
 
 const HOST_PAGE_ACTIVE_TOKEN: &str = "__HOST_DOM_PAGE_ACTIVE__";
 
+const MAX_DEVICE_ID_LEN: usize = 64;
+
+/** EN: Defaults match `dom-scroll-scan.ts` / CLI peer oneshot. */
+const DEFAULT_SCROLL_STEP_VH: i64 = 100;
+const DEFAULT_SCROLL_MAX: i64 = 8;
+const DEFAULT_SCROLL_STABLE: i64 = 2;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct DomListOptions {
     picker_mode: String,
     flavor: String,
     show_tag: bool,
     pattern: String,
+    device_id: String,
+    tab_id: i64,
+    scope: String,
+    scroll_scan: bool,
+    scroll_step_vh: i64,
+    scroll_max: i64,
+    scroll_stable: i64,
 }
 
 fn normalize_dom_pattern(raw: &str) -> String {
@@ -53,6 +67,48 @@ fn parse_dom_flavor(token: &str) -> Option<&'static str> {
     }
 }
 
+fn sanitize_device_id(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_LEN {
+        return None;
+    }
+    if !trimmed
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+fn parse_nonneg_i64(raw: &str) -> Option<i64> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 16 {
+        return None;
+    }
+    let Ok(n) = trimmed.parse::<i64>() else {
+        return None;
+    };
+    if n < 0 {
+        return None;
+    }
+    Some(n)
+}
+
+fn parse_u32_like(raw: &str) -> Option<i64> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 8 {
+        return None;
+    }
+    let Ok(n) = trimmed.parse::<i64>() else {
+        return None;
+    };
+    if n < 0 {
+        return None;
+    }
+    Some(n)
+}
+
 fn parse_dom_list_line(trimmed: &str) -> Option<DomListOptions> {
     let parts: Vec<String> = trimmed
         .trim()
@@ -71,25 +127,118 @@ fn parse_dom_list_line(trimmed: &str) -> Option<DomListOptions> {
     let mut flavor = "--html".to_string();
     let mut show_tag = false;
     let mut pattern_parts: Vec<String> = Vec::new();
-
-    for raw in parts.iter().skip(2) {
-        let token = normalize_token(raw);
+    let mut device_id = String::new();
+    let mut tab_id: i64 = -1;
+    let mut scope = "document".to_string();
+    let mut scroll_scan = false;
+    let mut scroll_step_vh = DEFAULT_SCROLL_STEP_VH;
+    let mut scroll_max = DEFAULT_SCROLL_MAX;
+    let mut scroll_stable = DEFAULT_SCROLL_STABLE;
+    let mut i = 2usize;
+    while i < parts.len() {
+        let token = normalize_token(&parts[i]);
         if let Some(mode) = parse_dom_picker_mode(&token) {
             picker_mode = mode.to_string();
+            i += 1;
             continue;
         }
         if let Some(flav) = parse_dom_flavor(&token) {
             flavor = flav.to_string();
+            i += 1;
             continue;
         }
         if token == "--tag" {
             show_tag = true;
+            i += 1;
+            continue;
+        }
+        if token == "--document" {
+            scope = "document".to_string();
+            i += 1;
+            continue;
+        }
+        if token == "--viewport" {
+            scope = "viewport".to_string();
+            i += 1;
+            continue;
+        }
+        if token == "--device" {
+            let Some(raw) = parts.get(i + 1) else {
+                return None;
+            };
+            let Some(id) = sanitize_device_id(raw) else {
+                return None;
+            };
+            if !device_id.is_empty() {
+                return None;
+            }
+            device_id = id;
+            i += 2;
+            continue;
+        }
+        if token == "--tab" {
+            let Some(raw) = parts.get(i + 1) else {
+                return None;
+            };
+            let Some(id) = parse_nonneg_i64(raw) else {
+                return None;
+            };
+            if tab_id >= 0 {
+                return None;
+            }
+            tab_id = id;
+            i += 2;
+            continue;
+        }
+        if token == "--scroll-scan" {
+            scroll_scan = true;
+            i += 1;
+            continue;
+        }
+        if token == "--scroll-step-vh" {
+            let Some(raw) = parts.get(i + 1) else {
+                return None;
+            };
+            let Some(n) = parse_u32_like(raw) else {
+                return None;
+            };
+            scroll_step_vh = n;
+            i += 2;
+            continue;
+        }
+        if token == "--scroll-max" {
+            let Some(raw) = parts.get(i + 1) else {
+                return None;
+            };
+            let Some(n) = parse_u32_like(raw) else {
+                return None;
+            };
+            scroll_max = n;
+            i += 2;
+            continue;
+        }
+        if token == "--scroll-stable" {
+            let Some(raw) = parts.get(i + 1) else {
+                return None;
+            };
+            let Some(n) = parse_u32_like(raw) else {
+                return None;
+            };
+            scroll_stable = n;
+            i += 2;
             continue;
         }
         if token.starts_with("--") {
             return None;
         }
-        pattern_parts.push(raw.clone());
+        pattern_parts.push(parts[i].clone());
+        i += 1;
+    }
+
+    // EN: Peer inventory requires both --device and --tab.
+    // JA: peer 取得は --device と --tab の両方が必要。
+    if !device_id.is_empty() && tab_id < 0 {
+        return None;
     }
 
     if picker_mode != "with" {
@@ -101,6 +250,13 @@ fn parse_dom_list_line(trimmed: &str) -> Option<DomListOptions> {
         flavor,
         show_tag,
         pattern: normalize_dom_pattern(&pattern_parts.join(" ")),
+        device_id,
+        tab_id,
+        scope,
+        scroll_scan,
+        scroll_step_vh,
+        scroll_max,
+        scroll_stable,
     })
 }
 
@@ -130,6 +286,17 @@ fn run_list(args: &[String]) -> DispatchBundle {
         } else {
             "false".to_string()
         },
+        device_id: parsed.device_id,
+        tab_id: parsed.tab_id,
+        scope: parsed.scope,
+        scroll_scan: if parsed.scroll_scan {
+            "true".to_string()
+        } else {
+            "false".to_string()
+        },
+        scroll_step_vh: parsed.scroll_step_vh,
+        scroll_max: parsed.scroll_max,
+        scroll_stable: parsed.scroll_stable,
     }])
 }
 
@@ -201,5 +368,113 @@ pub fn run(args: &[String]) -> DispatchBundle {
             let option = args.get(1).map(String::as_str).unwrap_or("");
             usage_msgs(msg_param("cmd.dom.error.internal", "option", option))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ir::DispatchBundle;
+
+    fn effect_dom_list(line: &str) -> HostEffect {
+        let args: Vec<String> = line
+            .split_whitespace()
+            .map(|s| s.to_string())
+            .collect();
+        match run(&args) {
+            DispatchBundle::Effects { effects, .. } => effects.into_iter().next().expect("effect"),
+            other => panic!("expected effects, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn local_defaults() {
+        let HostEffect::DomList {
+            flavor,
+            pattern,
+            picker_mode,
+            show_tag,
+            device_id,
+            tab_id,
+            scope,
+            scroll_scan,
+            scroll_step_vh,
+            scroll_max,
+            scroll_stable,
+        } = effect_dom_list("dom -list")
+        else {
+            panic!("DomList");
+        };
+        assert_eq!(flavor, "--html");
+        assert_eq!(pattern, "");
+        assert_eq!(picker_mode, "normal");
+        assert_eq!(show_tag, "false");
+        assert_eq!(device_id, "");
+        assert_eq!(tab_id, -1);
+        assert_eq!(scope, "document");
+        assert_eq!(scroll_scan, "false");
+        assert_eq!(scroll_step_vh, DEFAULT_SCROLL_STEP_VH);
+        assert_eq!(scroll_max, DEFAULT_SCROLL_MAX);
+        assert_eq!(scroll_stable, DEFAULT_SCROLL_STABLE);
+    }
+
+    #[test]
+    fn peer_scroll_scan_flags() {
+        let HostEffect::DomList {
+            device_id,
+            tab_id,
+            scope,
+            flavor,
+            scroll_scan,
+            scroll_step_vh,
+            scroll_max,
+            scroll_stable,
+            ..
+        } = effect_dom_list(
+            "dom -list --device abc123 --tab 9 --viewport --html --scroll-scan --scroll-max 4 --scroll-step-vh 80 --scroll-stable 2",
+        )
+        else {
+            panic!("DomList");
+        };
+        assert_eq!(device_id, "abc123");
+        assert_eq!(tab_id, 9);
+        assert_eq!(scope, "viewport");
+        assert_eq!(flavor, "--html");
+        assert_eq!(scroll_scan, "true");
+        assert_eq!(scroll_step_vh, 80);
+        assert_eq!(scroll_max, 4);
+        assert_eq!(scroll_stable, 2);
+    }
+
+    #[test]
+    fn device_without_tab_is_usage() {
+        let args = vec![
+            "dom".to_string(),
+            "-list".to_string(),
+            "--device".to_string(),
+            "abc".to_string(),
+        ];
+        match run(&args) {
+            DispatchBundle::Msgs { .. } => {}
+            other => panic!("expected msgs usage, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn with_react_tag_pattern() {
+        let HostEffect::DomList {
+            flavor,
+            pattern,
+            picker_mode,
+            show_tag,
+            ..
+        } = effect_dom_list("dom -list --with --react --tag pat")
+        else {
+            panic!("DomList");
+        };
+        assert_eq!(flavor, "--react");
+        assert_eq!(pattern, "pat");
+        assert_eq!(picker_mode, "with");
+        assert_eq!(show_tag, "true");
     }
 }

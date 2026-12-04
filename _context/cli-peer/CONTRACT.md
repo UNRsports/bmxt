@@ -33,9 +33,17 @@ Process separation: **one connection host** keeps Family WebRTC + the door; **fr
 
 1. At most **one** door owner. Daemon pid alive ⇒ REPL must not bind and must not create a competing hub.
 2. Extension auto-reconnect targets whoever owns the door (daemon or legacy REPL) — wire unchanged.
-3. REPL `quit` / `exit` while attached tears down **only** the controller process; daemon peers stay up.
-4. Top-level clap is **host modes** (`exec` / `mcp` / `daemon` / `system` / …). BMXt grammar (`tab` / `sync` / …) runs inside REPL, or via `bmxt exec -- '<line>'` / MCP — not as bare `bmxt tab …`.
-5. Separated future tunnels stay on the **host** (daemon); fronts keep borrowing via IPC (`/v1/exec` / `/v1/hub/rpc`), not by becoming extra WebRTC peers of the door.
+3. **Extension door retry (Family joined):** While a BMXt **prompt window** is open, Family membership is present, **`setting sync` is on**, and **`setting sync-auto-reconnect` is on**, the extension **keeps retrying** localhost door hello/handshake for the lifetime of that window — including **after a prior successful link** and after daemon `-close` / restart / door downtime. Interval = `cli-door-retry-ms`. Already-`connected` → no-op; no Family / impostor hello → skip that tick (still keep looping when auto-reconnect is on). Closing the prompt window ends the loop. (SW-only peer host without a prompt is out of scope.)
+4. **`setting` sync gates (extension + CLI):**
+   - Keys: `setting -set sync on|off` · `setting -set sync-auto-reconnect on|off` (defaults **on** / **on**; missing fields normalize to on).
+   - **Grammar stays:** all `sync -*` first/second tokens remain completable and runnable as commands (not removed when sync is off).
+   - **`sync off` wins:** any `sync -*` that would perform Family/door/mesh work (e.g. `-setup` / `-pair` / `-offer` / `-answer` / `-accept` / `-connect` / `-ping` / `-members` / `-status` mutating paths as applicable) **must not proceed**. Emit a clear EN+JA guidance msg (stderr / terminal log) that sync is currently **OFF** and the user must `setting -set sync on` to use it — then exit **misuse (2)** or equivalent non-success without side effects.
+   - **Live apply:** turning `sync` **off** must **immediately tear down** that host’s live peer sessions (extension: all RTC peers; CLI/daemon hub: `disconnect_all_peers` without stopping the door). Mesh / door auto-reconnect stay gated until `sync` is on again.
+   - **`sync-auto-reconnect off`:** disables background door retry only; manual `sync -*` still subject to the `sync` master switch above.
+   - Stores remain **per host** (extension `bmxt_ui_settings_v1` vs CLI `bmxt-cli-ui-settings`); values are not auto-mirrored across hosts.
+5. REPL `quit` / `exit` while attached tears down **only** the controller process; daemon peers stay up.
+6. Top-level clap is **host modes** (`exec` / `mcp` / `daemon` / `system` / …). BMXt grammar (`tab` / `sync` / …) runs inside REPL, or via `bmxt exec -- '<line>'` / MCP — not as bare `bmxt tab …`.
+7. Separated future tunnels stay on the **host** (daemon); fronts keep borrowing via IPC (`/v1/exec` / `/v1/hub/rpc`), not by becoming extra WebRTC peers of the door.
 
 ## Family crypto (`family-crypto.ts`)
 
@@ -53,12 +61,13 @@ Process separation: **one connection host** keeps Family WebRTC + the door; **fr
 - Message body: UTF-8 JSON `SyncBusCommand` (see `shared/lib/features/sync/types.ts`).
 - Soft size / timeouts: align with `remote-query-limits` / search wire soft cap.
 - Inbound max (extension): 200_000 UTF-16 code units per DataChannel text message.
-- Bookmark / history (todo **§16**): CLI has no local browser inventory. Bare `bookmark -list` / `history -list` fan out via existing **`search_query`** (flat). `bookmark -send --open|--save|--both` uses **`open_tabs`** / **`bookmarks_import`**. Peer BM mutate uses **`bookmarks_ops`** (create / create_folder / remove / move). Peer history delete is **out of scope**. Folder/date tree TUI and dedicated `bookmarks_list` RPC are **§16.7** (later).
+- Bookmark / history (todo **§16**): CLI has no local browser inventory. Bare `bookmark -list` / `history -list` fan out via existing **`search_query`** (flat). `bookmark -send --open|--save|--both` uses **`open_tabs`** / **`bookmarks_import`**. Peer BM mutate uses **`bookmarks_ops`** (create / create_folder / folder_add / remove / move). Peer history delete is **out of scope**. Folder/date tree TUI and dedicated `bookmarks_list` RPC are **§16.7** (later).
 - **`--device` source pick:** `--device <id>` oneshot lists that peer. Bare `--device` (no id) is a valid plan; plain run → exit **2**; Interactive `| browse` → numbered connected-peer pick, then the existing URL/tab picker. Same for `tab` / `bookmark` / `history` / `search -list`.
-- **§17 RPC:** `probe_capabilities` / `dom_list` / `nav_control` (+ results). CLI does **not** paint page overlays; Interactive `nav -enter` drives the peer overlay via `nav_control`. **CLI-host only** (not shared bmxt-core grammar): `dom -list --device/--tab` oneshot → stdout; Interactive `dom -wizard` picks peer/tab/flavor then `dom_list` (scope fixed to `document`; viewport via oneshot `--viewport`). Extension `dom` / `nav` display & local logic stay unchanged.
+- **§17 / §28 RPC + shared `dom -list`:** `probe_capabilities` / `dom_list` / `nav_control` (+ results). CLI does **not** paint page overlays; Interactive `nav -enter` drives the peer overlay via `nav_control`. **Shared bmxt-core grammar** (extension + CLI): `dom -list [--device <id> --tab <n>] [--document|--viewport] [--scroll-scan …]` → `HostEffect::DomList` (empty `device_id` = local on extension; CLI requires `--device`+`--tab`). Optional **`--scroll-scan`** (peer/local scrolls by `--scroll-step-vh`, re-captures until capture fingerprint is stable `--scroll-stable` times, capped by `--scroll-max`) for lazy-load observe — `dom` owns inventory; `nav` stays path-only operate. Interactive **CLI-only** `dom -wizard` picks peer/tab/flavor then **assembles** the same typed line and re-enters `run_line` (no direct RPC).
 - **§18 pickers:** Interactive selection UIs live under `hosts/cli/src/picker/` (ratatui; mirrors extension `features/picker/` as an independent dir). `nav -enter` / `dom -wizard` use peer → tab one-shot pickers (Enter confirms and closes). `tab -list | browse` keeps live activate-and-stay-open.
 - **CLI `nav -enter` keys:** Arrow → `nav_control` `move` with **pixel freeMove** (24px; Alt+arrow = 72px). Do **not** rely on Shift+arrow (many terminals steal it for scrollback). Enter → `click`. Do **not** send arrows as `key`/`forwardKey`. Do **not** `tabs.update({active})` / `windows.update({focused})` on the peer — TTY keeps focus.
-- **§19 command-base:** CLI effects must go through `run_line` / `DispatchBundle` (same as extension). Pickers only **assemble** typed lines (e.g. `tab -activate <id> --device <peer> [--focus]`) — no direct `tabs_ops` / `open_tabs` from picker Enter. OS window focus is opt-in via `--focus` (oneshot) or a one-time y/N before tab browse (adds `--focus` to assembled lines).
+- **§19 / §23 / §24 command-base:** CLI effects must go through `run_line` / `DispatchBundle` (same as extension). Pickers only **assemble** typed lines — no direct `tabs_ops` / `open_tabs` / `chrome.*` from picker Enter (Alt preview / FSA chooser remain out of scope). Tab browse → `tab -activate … --device` [`--focus`]. URL browse (`bookmark`/`history`/`search`) → `tab -send <dest> <url…>`. Window focus → `window -focus <id> [--device]`. Blank tab → `tab -new [--window] [--device]`. Bookmark folder+items → `bookmark -folder-add …`. Remote group / new-window → `group *` / `new-window` with `--device` (peer `tabs_ops`: `focus_window` / `create_tab` / `group_*` / `new_window`).
+- **§25 nav／dom command-base:** `dom -list` acquires element **paths**. Discrete nav is path-only IR: `nav -click|-move|-type --tab <id> --path <dotted> [--device <id>]` (`-type` needs `--text`). **Coordinates are never command tokens** — resolved live in the handler (or picker hit-test UI only). NonInteractive／MCP: oneshot discrete nav only; `nav -enter` key loop stays Interactive-only. Peer path ops ride `nav_control` (`click_path` / `move_path` / `type_path`); peer resolves path → element → action locally.
 - **§20 candidate menu:** Interactive command-entry assistance uses a **main-screen** selectable list (not bash `CompletionType::List`, not alternate-screen). **One base `BMXt>` line** always holds the typed command; the candidate list is an **independent overlay** on rows below (absolute cursor moves — never scroll-duplicated into a second `BMXt>`). **Tab** opens the menu explicitly (empty line → all first tokens via `all_completion_tokens`, same as extension `emptyFirstPrefixShowsAll`). **CLI-only:** a **non-empty partial token at EOL** with matches also auto-opens (e.g. `nav en` → `-enter`); empty typed / blank line stay Tab-only. Exact sole complete tokens do not auto-open (Enter still runs). Enter on a candidate **rewrites the same base line** and may reopen the next tier (does not run). **Right** only moves the caret — never commits hint or menu (extension sync). Grey remainder hint is visual only while the menu is closed. Also: ↑↓/Tab cycle · Esc or ↑ at top dismisses until Tab · **prefix** (option-body) on open · **contains** while open · reverse-video on replace span. Domain pickers under `hosts/cli/src/picker/` stay alternate-screen modals. Extension prompt remains Tab-triggered (no typing auto-open).
 - **Ctrl+R reverse-i-search:** Same contract as the extension prompt. **Ctrl+R** enters `(reverse-i-search)'query': match` on the main-screen base row (history from `~/.config/bmxt/history`, newest-first, case-sensitive substring). Typing filters · **Ctrl+R** / **↓** older · **↑** newer · **Enter** accepts into the prompt without running · **Esc** restores the pre-search line. Candidate menu closes while isearch is active.
 - **CLI `prompt-fire`:** Default **off** (`DEFAULT_PROMPT_FIRE = false`; missing `promptFire` in `settings.json` stays off). Toggle with **`setting -set prompt-fire on|off`** (persists immediately, same as extension; Tab completes the key and `on`/`off`). When **on**, typing/delete keystrokes spawn **text-cell particles** (yellow → dark grey, radial scatter from the caret) **on the CLI-managed band** (the `BMXt>` / isearch row and overlay rows below), including while the candidate menu or isearch is open. Terminal history above the prompt is left untouched (no full-screen FX canvas). Not the extension Canvas `prompt-effects` implementation.
@@ -145,6 +154,7 @@ Facade over the same `/v1/exec` IPC. Does **not** add a second command registry;
 | Tool errors | Door unreachable → MCP tool `isError` + resident-missing text. Grammar `exitStatus ≠ 0` → MCP tool `isError` with `exitStatus` / stdout / stderr in the text body |
 | Escape hatch | `bmxt_run` `{ "line": "<grammar>" }` — pipes, compounds, whitespace-heavy args |
 | Typed tools | Assemble closed grammar only (e.g. `tab_list`, `sync_status`, `tab_send`, `open_url`, …). Tokens with whitespace/`\|` are rejected; use `bmxt_run` |
+| Soft agent guidance | Server `instructions` + tool descriptions: do **not** open Google SERP URLs via `open_url` / `tab_send` / bare `bmxt_run`; use homepage (if needed) → `dom_list` → `nav -type` → `nav -click` (guidance only; not server-enforced) |
 | Out of scope | Streamable HTTP MCP on the door (optional later); Interactive UI; embedding MCP inside the extension; second resident / dual door bind |
 
 Cursor / Claude Desktop style config:
@@ -159,6 +169,25 @@ Cursor / Claude Desktop style config:
   }
 }
 ```
+
+## CLI ↔ extension compat (§29)
+
+Product semver tracks diverge by design (CLI `cli-v*` vs extension store). Compatibility is **not** product-semver equality.
+
+| Axis | Rule |
+|------|------|
+| **A. `wireProtocol`** | Integer; must match. Bump only on breaking `SyncBusCommand` semantics |
+| **C. `features`** | Closed string vocabulary (keep TS `BMXT_COMPAT_FEATURES` ↔ Rust `BMXT_COMPAT_FEATURES` in sync). Missing expected tokens → warn |
+| Product version | Advertised for diagnostics only (`cliVersion` / `productVersion`) |
+
+**Exchange**
+
+1. Door `GET /v1/hello` sealed body — **additive** fields `wireProtocol`, `cliVersion`, `features` (hello schema `v` stays `1`; legacy CLI omitting fields remains connectable)
+2. Bus `peer_announce` — symmetric advert after DataChannel open (clipboard handshake path included)
+
+**Mismatch policy:** **warn only** — handshake / DataChannel **continue**. Surface on connect logs, `sync -status`, `aboutbmxt -system`. Command refusal is out of scope for §29.
+
+**Intentional NG tests:** pure `evaluateCompat` / `evaluate_compat` with fixture adverts (wire `999`, missing feature, legacy omit, unknown token ignore, matching OK). Multi-version binary E2E is out of scope.
 
 ## Fixtures
 

@@ -4,6 +4,7 @@ import {
 } from "../dom/dom-html-syntax"
 import {
   resolvePickerAppearance,
+  resolveSyncLinkAppearance,
   resolveTerminalAppearance,
   type ResolvedTerminalAppearance,
   type UiAppearance
@@ -57,7 +58,12 @@ function resolvedToCssVarDeclarations(
 export function appearanceToCssDeclarations(
   appearance: UiAppearance
 ): Record<string, string | number> {
-  return resolvedToCssVarDeclarations(resolveTerminalAppearance(appearance), "bmxt")
+  const syncLink = resolveSyncLinkAppearance(appearance)
+  return {
+    ...resolvedToCssVarDeclarations(resolveTerminalAppearance(appearance), "bmxt"),
+    "--bmxt-sync-link-bg": syncLink.bg,
+    "--bmxt-sync-link-fg": syncLink.fg
+  }
 }
 
 /** EN: Picker-column CSS variables (also applied on `html`). */

@@ -15,6 +15,8 @@ import {
   getSyncConnectPending,
   setSyncConnectPending
 } from "../handshake/common/sync-connect-pending.ts"
+import { isSyncMasterEnabled } from "../sync-master-gate.ts"
+import { resetSyncLinkStatus } from "../link/sync-link-status.ts"
 import {
   formatRtcHandshakeCode,
   parseRtcHandshakeCode,
@@ -26,6 +28,7 @@ import type { SyncStabilizers } from "../stabilizers"
 import type {
   SyncBookmarksOp,
   SyncDiscoveryRecord,
+  SyncNavControlOp,
   SyncRemoteSearchHit,
   SyncRemoteTabRow,
   SyncRosterMember,
@@ -43,7 +46,15 @@ import {
 } from "../bus/remote-open-sanitize.ts"
 import { ensurePeerDocument } from "../peer/ensure-peer-document"
 import { installLocalInventoryAnnounce } from "../bus/local-inventory-announce.ts"
-import { installAutoMesh } from "../mesh/auto-mesh.ts"
+import { installAutoMesh, requestFamilyRemesh } from "../mesh/auto-mesh.ts"
+import { installPeerCompat } from "../compat/install-peer-compat.ts"
+import { evaluateCompat } from "../compat/evaluate-compat.ts"
+import { compatVerdictToLogTokens } from "../compat/format-compat-lines.ts"
+import { rememberPeerCompat } from "../compat/peer-compat-store.ts"
+import {
+  compatAdvertFromDoorHello,
+  unsealDoorHello
+} from "../handshake/localhost/door-hello.ts"
 import { loadLocalRoster, upsertLocalRosterMember } from "../adapters/local-roster-store"
 import {
   clearSyncLinkConnecting,
@@ -53,7 +64,6 @@ import {
   waitForSyncLinkConnected
 } from "../link/sync-link-bridge.ts"
 import { doorFetch } from "../handshake/localhost/door-fetch.ts"
-import { unsealDoorHello } from "../handshake/localhost/door-hello.ts"
 
 export type SyncConnectSession = {
   kind: "handshake"
@@ -115,6 +125,29 @@ export type SyncService = {
     deviceId: string,
     op: SyncBookmarksOp
   ): Promise<{ ok: boolean; detail: string | null }>
+  navControl(
+    deviceId: string,
+    tabId: number,
+    op: SyncNavControlOp
+  ): Promise<{ ok: boolean; detail: string | null }>
+  /**
+   * EN: Peer DOM inventory (`dom -list --device --tab` [+ `--scroll-scan`]).
+   * JA: peer の DOM 一覧（`dom -list --device --tab`［+ `--scroll-scan`]）。
+   */
+  domList(
+    deviceId: string,
+    req: {
+      tabId: number
+      scope: string
+      flavor: string
+      showTag: boolean
+      pattern: string
+      scrollScan?: boolean
+      scrollStepVh?: number | null
+      scrollMax?: number | null
+      scrollStable?: number | null
+    }
+  ): Promise<{ ok: boolean; detail: string | null; lines: string[] }>
   ping(deviceId: string): Promise<{ ok: boolean; lines: string[] }>
   /**
    * EN: Roster/discovery peers that currently have a DataChannel and answer ping.
@@ -142,6 +175,11 @@ export type SyncService = {
    * JA: CLI localhost 待ち受けでの自動接続（Family 認証付き）。待ち受け停止・接続済みなら no-op。
    */
   tryLocalhostDoor(): Promise<{ ok: boolean; lines: string[]; skipped?: boolean }>
+  /**
+   * EN: Tear down all live peer sessions (e.g. `setting -set sync off`). Keeps the prompt / service alive.
+   * JA: 全 peer セッションを明示切断（例: `setting -set sync off`）。プロンプト／サービス自体は残す。
+   */
+  disconnectAllPeers(): Promise<{ closed: number }>
 }
 
 function line(text: string): string {
@@ -161,6 +199,10 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
     discovery: s.discovery
   })
   installLocalInventoryAnnounce({
+    commandBus: s.commandBus
+  })
+  installPeerCompat({
+    peerHost: s.peerHost,
     commandBus: s.commandBus
   })
 
@@ -702,6 +744,26 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       return s.commandBus.bookmarksOps(deviceId, op)
     },
 
+    async navControl(deviceId: string, tabId: number, op: SyncNavControlOp) {
+      await ensurePeerDocument()
+      await s.peerHost.ensureReady()
+      const state = await s.commandBus.connect(deviceId)
+      if (state !== "connected") {
+        return { ok: false, detail: `not_connected:${state}` }
+      }
+      return s.commandBus.navControl(deviceId, tabId, op)
+    },
+
+    async domList(deviceId, req) {
+      await ensurePeerDocument()
+      await s.peerHost.ensureReady()
+      const state = await s.commandBus.connect(deviceId)
+      if (state !== "connected") {
+        return { ok: false, detail: `not_connected:${state}`, lines: [] }
+      }
+      return s.commandBus.domList(deviceId, req)
+    },
+
     async ping(deviceId: string) {
       await ensurePeerDocument()
       await s.peerHost.ensureReady()
@@ -797,7 +859,62 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       return s.commandBus.subscribeTabsChanged(listener)
     },
 
+    async disconnectAllPeers(): Promise<{ closed: number }> {
+      clearSyncConnectPending()
+      clearSyncLinkConnecting()
+      const localId = (await loadOrCreateDeviceIdentity()).deviceId
+      const ids = new Set<string>()
+      for (const row of s.commandBus.listStates()) {
+        if (
+          row.deviceId !== localId &&
+          row.deviceId !== "pending-offer" &&
+          (row.state === "connected" ||
+            row.state === "signaling" ||
+            row.state === "queued")
+        ) {
+          ids.add(row.deviceId)
+        }
+      }
+      for (const remoteId of s.peerHost.listBoundRemoteDeviceIds()) {
+        if (remoteId !== localId && remoteId !== "pending-offer") {
+          ids.add(remoteId)
+        }
+      }
+      let closed = 0
+      for (const remoteId of ids) {
+        try {
+          await s.commandBus.disconnect(remoteId)
+          closed += 1
+        } catch {
+          try {
+            await s.peerHost.closeSession(remoteId)
+            closed += 1
+          } catch {
+            /* EN: Best-effort teardown. */
+          }
+        }
+      }
+      // EN: Catch any leftover bound sessions the bus map did not list.
+      for (const remoteId of s.peerHost.listBoundRemoteDeviceIds()) {
+        if (remoteId === localId || remoteId === "pending-offer") {
+          continue
+        }
+        try {
+          await s.peerHost.closeSession(remoteId)
+        } catch {
+          /* EN: Best-effort. */
+        }
+      }
+      clearReachableSyncPeersCache()
+      resetSyncLinkStatus()
+      await refreshSyncLinkStatusFromBus()
+      return { closed }
+    },
+
     async tryLocalhostDoor(): Promise<{ ok: boolean; lines: string[]; skipped?: boolean }> {
+      if (!isSyncMasterEnabled()) {
+        return { ok: false, skipped: true, lines: [line("sync.door.syncOff")] }
+      }
       const membership = await loadFamilyMembership()
       if (membership === null) {
         return { ok: false, skipped: true, lines: [line("sync.door.noFamily")] }
@@ -832,14 +949,26 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       if (hello.deviceId === device.deviceId) {
         return { ok: false, skipped: true, lines: [line("sync.door.self")] }
       }
+      const doorAdvert = compatAdvertFromDoorHello(hello)
+      rememberPeerCompat(hello.deviceId, doorAdvert)
+      const doorCompatTokens = compatVerdictToLogTokens(
+        evaluateCompat(doorAdvert),
+        hello.displayName
+      )
       await ensurePeerDocument()
       await s.peerHost.ensureReady()
       const busState = await s.commandBus.connect(hello.deviceId)
       if (busState === "connected") {
+        // EN: Door already up — still remesh so browser↔browser edges recover after CLI restart.
+        // JA: door 済みでも remesh。CLI 再起動後のブラウザ同士辺を復旧する。
+        requestFamilyRemesh("door-already")
         return {
           ok: true,
           skipped: true,
-          lines: [line(`sync.door.already:${hello.displayName}`)]
+          lines: [
+            line(`sync.door.already:${hello.displayName}`),
+            ...doorCompatTokens.map(line)
+          ]
         }
       }
       await s.peerHost.closeSession(hello.deviceId)
@@ -911,9 +1040,14 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
         clearSyncLinkConnecting()
         return accepted
       }
+      requestFamilyRemesh("door-connected")
       return {
         ok: true,
-        lines: [line(`sync.door.connected:${hello.displayName}`), ...accepted.lines]
+        lines: [
+          line(`sync.door.connected:${hello.displayName}`),
+          ...doorCompatTokens.map(line),
+          ...accepted.lines
+        ]
       }
     },
 

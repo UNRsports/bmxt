@@ -19,7 +19,7 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
   "back": [] as const,
   "close": [] as const,
   "dom": [
-    { head: "-list", trailingTokens: ["--normal","--with","--html","--react","--tag"] as const, tail: "rest" },
+    { head: "-list", trailingTokens: ["--normal","--with","--document","--viewport","--html","--react","--tag","--device","--tab","--scroll-scan","--scroll-step-vh","--scroll-max","--scroll-stable"] as const, tail: "rest" },
     { head: "-exit", trailingTokens: ["-list"] as const, tail: "none" },
     { head: "-setting", trailingTokens: ["-page-active"] as const, tail: "none" },
     { head: "help", trailingTokens: [] as const, tail: "none" }
@@ -44,6 +44,7 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
     { head: "-exit", trailingTokens: ["-list"] as const, tail: "none" },
     { head: "-setting", trailingTokens: ["-page-active"] as const, tail: "none" },
     { head: "-activate", trailingTokens: ["--device","--focus"] as const, tail: "rest" },
+    { head: "-new", trailingTokens: ["--window","--device"] as const, tail: "rest" },
     { head: "-moveurl", trailingTokens: [] as const, tail: "rest_http_url" },
     { head: "-nowurl", trailingTokens: [] as const, tail: "none" },
     { head: "-send", trailingTokens: [] as const, tail: "rest" },
@@ -52,7 +53,10 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
   "nav": [
     { head: "-enter", trailingTokens: [] as const, tail: "none" },
     { head: "-exit", trailingTokens: [] as const, tail: "none" },
-    { head: "-windowclose", trailingTokens: [] as const, tail: "none" }
+    { head: "-windowclose", trailingTokens: [] as const, tail: "none" },
+    { head: "-click", trailingTokens: [] as const, tail: "rest" },
+    { head: "-move", trailingTokens: [] as const, tail: "rest" },
+    { head: "-type", trailingTokens: [] as const, tail: "rest" }
   ] as const,
   "translate": [
     { head: "-on", trailingTokens: [] as const, tail: "none" },
@@ -116,6 +120,7 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
     { head: "-list", trailingTokens: ["--folder","--device","--peers"] as const, tail: "rest" },
     { head: "-add", trailingTokens: ["--title","--parent","--force","--skip-dup"] as const, tail: "rest" },
     { head: "-folder", trailingTokens: [] as const, tail: "rest" },
+    { head: "-folder-add", trailingTokens: [] as const, tail: "rest" },
     { head: "-remove", trailingTokens: [] as const, tail: "rest" },
     { head: "-move", trailingTokens: [] as const, tail: "rest" },
     { head: "-send", trailingTokens: [] as const, tail: "rest" },
@@ -136,7 +141,8 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
   "move": [] as const,
   "new-window": [] as const,
   "window": [
-    { head: "rename", trailingTokens: [] as const, tail: "rest" }
+    { head: "rename", trailingTokens: [] as const, tail: "rest" },
+    { head: "-focus", trailingTokens: ["--device"] as const, tail: "rest" }
   ] as const
 }
 
@@ -214,11 +220,11 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
       return false
     case "tab": {
       const lower = token.toLowerCase()
-      return lower === "-list" || lower === "-exit" || lower === "-setting" || lower === "-activate" || lower === "-moveurl" || lower === "-nowurl" || lower === "-send" || lower === "help"
+      return lower === "-list" || lower === "-exit" || lower === "-setting" || lower === "-activate" || lower === "-new" || lower === "-moveurl" || lower === "-nowurl" || lower === "-send" || lower === "help"
     }
     case "nav": {
       const lower = token.toLowerCase()
-      return lower === "-enter" || lower === "-exit" || lower === "-windowclose"
+      return lower === "-enter" || lower === "-exit" || lower === "-windowclose" || lower === "-click" || lower === "-move" || lower === "-type"
     }
     case "translate": {
       const lower = token.toLowerCase()
@@ -252,7 +258,7 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
     }
     case "bookmark": {
       const lower = token.toLowerCase()
-      return lower === "-list" || lower === "-add" || lower === "-folder" || lower === "-remove" || lower === "-move" || lower === "-send" || lower === "-backup" || lower === "-restore" || lower === "help"
+      return lower === "-list" || lower === "-add" || lower === "-folder" || lower === "-folder-add" || lower === "-remove" || lower === "-move" || lower === "-send" || lower === "-backup" || lower === "-restore" || lower === "help"
     }
     case "history": {
       const lower = token.toLowerCase()
@@ -268,7 +274,7 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
       return false
     case "window": {
       const lower = token.toLowerCase()
-      return lower === "rename"
+      return lower === "rename" || lower === "-focus"
     }
     default:
       return false

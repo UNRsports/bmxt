@@ -55,6 +55,11 @@ export async function clickNavOverlayOnTab(tabId: number): Promise<NavControlRes
   return runNavControlViaBackground(tabId, "click", false, 0, 0)
 }
 
+/** EN: Read selected spatial path under the overlay without activating. */
+export async function peekNavSelectionOnTab(tabId: number): Promise<NavControlResult> {
+  return runNavControlViaBackground(tabId, "peekSelection", false, 0, 0)
+}
+
 export async function jumpQueryNavOverlayOnTab(
   tabId: number,
   query: string,

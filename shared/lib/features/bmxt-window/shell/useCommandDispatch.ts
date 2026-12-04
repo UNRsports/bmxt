@@ -164,7 +164,7 @@ export function useCommandDispatch(deps: CommandDispatchDeps) {
       }
 
       if (bundle.ty === "effects") {
-        dispatchFallbackCommand(ctx)
+        dispatchFallbackCommand(ctx, { effects: bundle.effects ?? [] })
         return
       }
 

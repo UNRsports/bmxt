@@ -107,6 +107,39 @@ pub async fn list_connected() -> Result<Vec<(String, String)>> {
         .collect())
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CompatAdvertRow {
+    wire_protocol: Option<u32>,
+    product_version: Option<String>,
+    features: Option<Vec<String>>,
+}
+
+/** EN: §29 peer compat advert remembered on the daemon hub. */
+pub async fn peer_compat_for(remote_device_id: &str) -> Result<Option<bmxt_sync_wire::CompatAdvert>> {
+    let result = call(
+        "peer_compat_for",
+        serde_json::json!({ "remoteDeviceId": remote_device_id }),
+    )
+    .await?;
+    if result.is_null() {
+        return Ok(None);
+    }
+    let row: CompatAdvertRow =
+        serde_json::from_value(result).context("peer_compat_for decode")?;
+    Ok(Some(bmxt_sync_wire::CompatAdvert {
+        wire_protocol: row.wire_protocol,
+        product_version: row.product_version,
+        features: row.features,
+    }))
+}
+
+/** EN: Tear down all daemon hub peers; keep door listener (`setting sync off`). */
+pub async fn disconnect_all_peers() -> Result<usize> {
+    let result = call("disconnect_all_peers", serde_json::json!({})).await?;
+    Ok(result.as_u64().unwrap_or(0) as usize)
+}
+
 pub async fn is_connected_to(remote_device_id: &str) -> Result<bool> {
     let result = call(
         "is_connected_to",
@@ -114,6 +147,16 @@ pub async fn is_connected_to(remote_device_id: &str) -> Result<bool> {
     )
     .await?;
     Ok(result.as_bool().unwrap_or(false))
+}
+
+/** EN: Drop one daemon hub peer (door re-handshake replace). */
+pub async fn drop_peer(remote_device_id: &str) -> Result<()> {
+    let _ = call(
+        "drop_peer",
+        serde_json::json!({ "remoteDeviceId": remote_device_id }),
+    )
+    .await?;
+    Ok(())
 }
 
 pub async fn resolve_remote_id(needle: &str) -> Result<String> {
@@ -261,6 +304,10 @@ pub async fn dom_list_on(
     flavor: &str,
     show_tag: bool,
     pattern: &str,
+    scroll_scan: bool,
+    scroll_step_vh: Option<u32>,
+    scroll_max: Option<u32>,
+    scroll_stable: Option<u32>,
 ) -> Result<Vec<String>> {
     let result = call(
         "dom_list_on",
@@ -272,6 +319,10 @@ pub async fn dom_list_on(
             "flavor": flavor,
             "showTag": show_tag,
             "pattern": pattern,
+            "scrollScan": scroll_scan,
+            "scrollStepVh": scroll_step_vh,
+            "scrollMax": scroll_max,
+            "scrollStable": scroll_stable,
         }),
     )
     .await?;
@@ -311,15 +362,17 @@ pub async fn search_query(
     dispatch_line: String,
     remote_filter: Option<Vec<String>>,
 ) -> Result<Vec<PeerTaggedSearchHit>> {
-    let result = call(
-        "search_query",
-        serde_json::json!({
-            "from": from,
-            "dispatchLine": dispatch_line,
-            "remoteFilter": remote_filter,
-        }),
-    )
-    .await?;
+    // EN: Omit null `remoteFilter` — hub dispatch treats missing as "all peers".
+    //     Sending JSON null used to decode as Vec and fail ("null, expected a sequence").
+    // JA: `remoteFilter` の null は送らない（欠落＝全 peer）。null を Vec と読むと失敗していた。
+    let mut params = serde_json::json!({
+        "from": from,
+        "dispatchLine": dispatch_line,
+    });
+    if let Some(filter) = remote_filter {
+        params["remoteFilter"] = serde_json::to_value(filter)?;
+    }
+    let result = call("search_query", params).await?;
     let rows: Vec<TaggedHitRow> = serde_json::from_value(result).context("search_query decode")?;
     Ok(rows
         .into_iter()
@@ -395,12 +448,38 @@ async fn dispatch_local_inner(
                 .collect();
             Ok(serde_json::to_value(rows)?)
         }
+        "peer_compat_for" => {
+            let remote = params
+                .get("remoteDeviceId")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            match hub.peer_compat_for(remote).await {
+                Some(advert) => Ok(serde_json::to_value(CompatAdvertRow {
+                    wire_protocol: advert.wire_protocol,
+                    product_version: advert.product_version,
+                    features: advert.features,
+                })?),
+                None => Ok(serde_json::Value::Null),
+            }
+        }
+        "disconnect_all_peers" => {
+            let closed = hub.disconnect_all_peers().await;
+            Ok(serde_json::json!(closed))
+        }
         "is_connected_to" => {
             let remote = params
                 .get("remoteDeviceId")
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
             Ok(serde_json::json!(hub.is_connected_to(remote).await))
+        }
+        "drop_peer" => {
+            let remote = params
+                .get("remoteDeviceId")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            hub.drop_peer(remote).await;
+            Ok(serde_json::Value::Null)
         }
         "resolve_remote_id" => {
             let needle = params
@@ -530,8 +609,36 @@ async fn dispatch_local_inner(
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
             let pattern = params.get("pattern").and_then(|v| v.as_str()).unwrap_or("");
+            let scroll_scan = params
+                .get("scrollScan")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let scroll_step_vh = params
+                .get("scrollStepVh")
+                .and_then(|v| v.as_u64())
+                .and_then(|n| u32::try_from(n).ok());
+            let scroll_max = params
+                .get("scrollMax")
+                .and_then(|v| v.as_u64())
+                .and_then(|n| u32::try_from(n).ok());
+            let scroll_stable = params
+                .get("scrollStable")
+                .and_then(|v| v.as_u64())
+                .and_then(|n| u32::try_from(n).ok());
             let lines = hub
-                .dom_list_on(from, remote, tab_id, scope, flavor, show_tag, pattern)
+                .dom_list_on(
+                    from,
+                    remote,
+                    tab_id,
+                    scope,
+                    flavor,
+                    show_tag,
+                    pattern,
+                    scroll_scan,
+                    scroll_step_vh,
+                    scroll_max,
+                    scroll_stable,
+                )
                 .await?;
             Ok(serde_json::to_value(lines)?)
         }
@@ -558,11 +665,14 @@ async fn dispatch_local_inner(
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .to_string();
-            let remote_filter: Option<Vec<String>> = params
-                .get("remoteFilter")
-                .cloned()
-                .map(serde_json::from_value)
-                .transpose()?;
+            // EN: Missing or JSON null → all connected peers (`None`).
+            //     Do not `from_value::<Vec<_>>(Null)` (that is the "null, expected a sequence" bug).
+            // JA: 欠落／JSON null は全接続 peer（`None`）。
+            //     `Vec` へ null を読むと「null, expected a sequence」になる。
+            let remote_filter: Option<Vec<String>> = match params.get("remoteFilter") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(value) => Some(serde_json::from_value(value.clone())?),
+            };
             let hits = hub
                 .search_query_with_progress(from, dispatch_line, remote_filter, |_| {})
                 .await?;

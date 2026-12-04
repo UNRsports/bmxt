@@ -1,0 +1,18 @@
+# EN: Weekly version bumps as reviewable PRs (exact pins via save-exact / lockfile).
+# JA: 週次の版上げをレビュー可能な PR にする（save-exact / lockfile で exact 固定）。
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    # EN: Direct deps are exact-pinned (save-exact); bump package.json + lockfile together.
+    # JA: 直接依存は exact ピン（save-exact）。package.json と lockfile をセットで上げる。
+    versioning-strategy: increase
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
