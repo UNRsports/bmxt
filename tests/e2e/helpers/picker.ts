@@ -327,12 +327,17 @@ export async function closePickerViaExitCommand(
   }
 }
 
-/** EN: Open `tab -list | browse` and wait for the column. */
+/**
+ * EN: Open `tab -list | browse` (optional `-url` so row text includes the URL).
+ * JA: `tab -list | browse` を開く（任意 `-url` で行テキストに URL を含める）。
+ */
 export async function openTabsPickerFromPrompt(
   driver: WebDriver,
-  runLine: (driver: WebDriver, line: string) => Promise<void>
+  runLine: (driver: WebDriver, line: string) => Promise<void>,
+  opts?: { showUrl?: boolean }
 ): Promise<void> {
-  await runLine(driver, "tab -list | browse")
+  const line = opts?.showUrl === true ? "tab -list -url | browse" : "tab -list | browse"
+  await runLine(driver, line)
   await waitPickerOpen(driver)
   await focusPickerList(driver)
   await waitRowHi(driver)

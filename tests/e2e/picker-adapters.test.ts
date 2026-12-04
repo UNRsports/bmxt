@@ -17,7 +17,7 @@ import {
   waitPromptIdle,
   type BmxtSession
 } from "./harness.ts"
-import { countHttpTabs } from "./helpers/chrome-state.ts"
+import { countHttpTabs, waitHttpTabsMatching } from "./helpers/chrome-state.ts"
 import { readOutLineTexts } from "./helpers/log.ts"
 import {
   closePickerViaExitCommand,
@@ -89,10 +89,17 @@ describe("picker adapters", () => {
   it("tabs-bulk-reload-line: two marks → :reload → pipe reload", async () => {
     const { driver } = session
     await resetShellBetweenTests(driver)
+    // EN: Re-seed + wait — suite `before` tabs may still show (Untitled) before title settles.
+    //     `-url` makes row text include example.com even when title lags.
+    // JA: 再シード＋待機 — suite before のタブは title 確定前に (無題) のことがある。
+    //     `-url` なら title 遅延でも行テキストに example.com が含まれる。
+    await seedHttpsTab(session, "https://example.com/reload-a")
+    await seedHttpsTab(session, "https://example.com/reload-b")
+    await waitHttpTabsMatching(driver, "example", 2)
     const beforeHttp = await countHttpTabs(driver)
     assert.ok(beforeHttp >= 2, `need ≥2 http tabs, got ${beforeHttp}`)
 
-    await openTabsPickerFromPrompt(driver, runPromptLine)
+    await openTabsPickerFromPrompt(driver, runPromptLine, { showUrl: true })
     await highlightTabRowContaining(driver, "example", { fromStart: true })
     await markCurrentTabRow(driver)
     await sendPickerKey(driver, Key.ARROW_DOWN)
@@ -124,11 +131,13 @@ describe("picker adapters", () => {
     await resetShellBetweenTests(driver)
     await seedHttpsTab(session, "https://example.com/close-a")
     await seedHttpsTab(session, "https://example.com/close-b")
+    await waitHttpTabsMatching(driver, "example", 2)
     const beforeHttp = await countHttpTabs(driver)
     assert.ok(beforeHttp >= 2, `need ≥2 http tabs before close, got ${beforeHttp}`)
 
-    await openTabsPickerFromPrompt(driver, runPromptLine)
-    // EN: Titles are often "Example Domain" — select two distinct example rows, never BMXt UI.
+    await openTabsPickerFromPrompt(driver, runPromptLine, { showUrl: true })
+    // EN: Prefer URL-visible rows (`-url`) so "example" matches even if title is still Untitled.
+    // JA: `-url` 行を使い、title がまだ無題でも "example" にマッチさせる。
     await highlightTabRowContaining(driver, "example", { fromStart: true })
     await markCurrentTabRow(driver)
     await sendPickerKey(driver, Key.ARROW_DOWN)

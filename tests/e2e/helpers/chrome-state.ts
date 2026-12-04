@@ -47,3 +47,40 @@ export async function countHttpTabs(driver: WebDriver): Promise<number> {
   const tabs = await queryExtensionTabs(driver)
   return tabs.filter((t) => t.url.startsWith("http://") || t.url.startsWith("https://")).length
 }
+
+/**
+ * EN: Wait until ≥ `minCount` http(s) tabs match `needle` in url or title (CI title lag).
+ * JA: url または title に needle を含む http(s) タブが minCount 以上になるまで待つ（CI の title 遅延対策）。
+ */
+export async function waitHttpTabsMatching(
+  driver: WebDriver,
+  needle: string,
+  minCount: number,
+  timeoutMs = 60_000
+): Promise<void> {
+  const lower = needle.toLowerCase()
+  const deadline = Date.now() + timeoutMs
+  let lastDetail = ""
+  while (Date.now() < deadline) {
+    const tabs = await queryExtensionTabs(driver)
+    const matched = tabs.filter((t) => {
+      const isHttp = t.url.startsWith("http://") || t.url.startsWith("https://")
+      if (!isHttp) {
+        return false
+      }
+      return t.url.toLowerCase().includes(lower) || t.title.toLowerCase().includes(lower)
+    })
+    if (matched.length >= minCount) {
+      return
+    }
+    lastDetail = tabs
+      .map((t) => `${t.title || "(no title)"} | ${t.url || "(no url)"}`)
+      .join(" || ")
+    await new Promise((resolve) => {
+      setTimeout(resolve, 250)
+    })
+  }
+  throw new Error(
+    `waitHttpTabsMatching timeout for ${JSON.stringify(needle)} (need ≥${String(minCount)}). tabs: ${lastDetail}`
+  )
+}

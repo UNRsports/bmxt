@@ -478,5 +478,15 @@ export async function seedHttpsTab(
     const current = await session.driver.getCurrentUrl()
     return current.startsWith("http://") || current.startsWith("https://")
   }, 60_000)
+  // EN: Best-effort title settle — picker defaults hide URL and show (Untitled) until then.
+  // JA: title 確定を最善努力で待つ。ピッカー既定は URL 非表示で、未確定時は (無題) になる。
+  try {
+    await session.driver.wait(async () => {
+      const title = (await session.driver.getTitle()).trim()
+      return title.length > 0
+    }, 15_000)
+  } catch {
+    /* EN: Continue — callers that need a needle should use -url or waitHttpTabsMatching. */
+  }
   await session.driver.switchTo().window(bmxtHandle)
 }
