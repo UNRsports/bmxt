@@ -55,7 +55,7 @@ jobs:
           echo "Skipping dependency-review-action (API unavailable)."
           echo "Critical supply-chain gate: CI pnpm audit --audit-level=critical."
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         if: steps.probe.outputs.supported == 'true'
 
       - name: Dependency review
