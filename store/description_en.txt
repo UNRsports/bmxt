@@ -33,6 +33,16 @@ This program is under active development and may contain bugs. UNRsports (the de
 Launch with the `launch-bmxt` shortcut (default Shift+Alt+C), then try `tutorial` or `tab -list | browse`.
 
 ◆Version history
+0.96.3:
+- Implemented automatic reconnection to the local WebRTC hub and ON/OFF switching for local sync (changes apply immediately)
+- Standardized on command-as-source-of-truth normalization (nav / dom / close and others), with picker line assembly aligned
+- Implemented multi-peer support for page close (close)
+- Added delayed scan and infinite-scroll support to the dom command
+- Made operating other WebRTC peers available from the extension as well
+- Implemented extension ↔ CLI version compatibility checks
+- Fixed browser mesh reconnect failures and hardened recovery
+- Fixed the connection target as a banner UI above the prompt and labeled the connected hub type
+
 0.96.1:
 - Improved search command processing
 - Removed obsolete code
