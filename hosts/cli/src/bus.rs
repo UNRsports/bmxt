@@ -128,12 +128,14 @@ enum TabCaptureStreamEvent {
         detail: Option<String>,
         mime: String,
         data: String,
+        inventory: String,
     },
 }
 
 /** EN: Accumulate tab_capture_chunk until eof (extension bus parity). */
 struct PendingTabCaptureRpc {
     mime: String,
+    inventory: String,
     data_parts: Vec<String>,
     next_seq: u32,
     event_tx: mpsc::UnboundedSender<TabCaptureStreamEvent>,
@@ -1016,8 +1018,8 @@ impl BusClient {
     }
 
     /**
-     * EN: Peer viewport JPEG capture (`tab -shot --device --tab`).
-     * JA: peer 可視領域 JPEG（`tab -shot --device --tab`）。
+     * EN: Peer DOM view-map JPEG + inventory (`tab -shot --device --tab`).
+     * JA: peer DOM 模式図 JPEG + inventory（`tab -shot --device --tab`）。
      */
     pub async fn tab_capture_on(
         &self,
@@ -1025,7 +1027,7 @@ impl BusClient {
         remote: &str,
         tab_id: i64,
         quality: u32,
-    ) -> Result<(String, String)> {
+    ) -> Result<(String, String, String)> {
         if self.is_daemon_proxy() {
             return hub_rpc::tab_capture_on(from, remote, tab_id, quality).await;
         }
@@ -1047,6 +1049,7 @@ impl BusClient {
                 id.clone(),
                 PendingTabCaptureRpc {
                     mime: String::new(),
+                    inventory: String::new(),
                     data_parts: Vec::new(),
                     next_seq: 0,
                     event_tx,
@@ -1068,7 +1071,7 @@ impl BusClient {
 
         let deadline =
             tokio::time::Instant::now() + Duration::from_millis(TAB_CAPTURE_STREAM_TIMEOUT_MS);
-        let (ok, detail, mime, data) = loop {
+        let (ok, detail, mime, data, inventory) = loop {
             let left = deadline.saturating_duration_since(tokio::time::Instant::now());
             if left.is_zero() {
                 let mut guard = self.inner.lock().await;
@@ -1081,8 +1084,9 @@ impl BusClient {
                     detail,
                     mime,
                     data,
+                    inventory,
                 })) => {
-                    break (ok, detail, mime, data);
+                    break (ok, detail, mime, data, inventory);
                 }
                 Ok(None) => {
                     let mut guard = self.inner.lock().await;
@@ -1102,7 +1106,7 @@ impl BusClient {
                 detail.unwrap_or_else(|| "tab_capture failed".into())
             ));
         }
-        Ok((mime, data))
+        Ok((mime, data, inventory))
     }
 
     pub async fn nav_control_on(
@@ -1536,6 +1540,7 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
             detail,
             mime,
             data,
+            inventory,
             ..
         } => {
             let mut guard = inner.lock().await;
@@ -1545,6 +1550,7 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
                     detail: detail.clone(),
                     mime: mime.clone(),
                     data: data.clone(),
+                    inventory: inventory.clone(),
                 });
                 return;
             }
@@ -1557,6 +1563,7 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
             eof,
             mime,
             data,
+            inventory,
             ..
         } => {
             let mut guard = inner.lock().await;
@@ -1565,6 +1572,9 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
                     if *seq == pending.next_seq {
                         if *seq == 0 && !mime.is_empty() {
                             pending.mime = mime.clone();
+                        }
+                        if *seq == 0 && !inventory.is_empty() {
+                            pending.inventory = inventory.clone();
                         }
                         pending.data_parts.push(data.clone());
                         pending.next_seq = seq.saturating_add(1);
@@ -1577,6 +1587,7 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
                             detail: detail.clone(),
                             mime: pending.mime,
                             data: pending.data_parts.concat(),
+                            inventory: pending.inventory,
                         });
                     }
                 }

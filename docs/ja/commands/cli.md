@@ -114,10 +114,10 @@ echo $?   # Profile exit: 0 成功 · 1 失敗 · 2 misuse · 127 不明コマ�
 | `bmxt_help` | 読み取り | `help` |
 | `sync_status` / `sync_members` / `setting_list` | 読み取り | `sync -status` · `sync -members` · `setting -list` |
 | `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | 読み取り | list + 任意 `--peers` / `--device` / query / CLI `dom` フラグ（`dom_list` は **`scroll_scan`** → `--scroll-scan`） |
-| `tab_shot` | 読み取り（画像） | `tab -shot --device --tab` → 可視領域 JPEG を MCP **image** ContentBlock（+ meta text） |
+| `tab_shot` | 読み取り（画像） | `tab -shot --device --tab` → DOM 模式図 JPEG を MCP **image** ContentBlock（+ meta / `tab-shot-target:` path） |
 | `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | 変更 | activate / send / 裸 URL / bookmark send |
 
-**エージェント向け視覚 + `dom` / `nav`:** 任意で **`tab_shot`** により可視領域を **確認**し、**`dom_list`** / **`bmxt_run`** の `dom -list …`（任意で **`scroll_scan: true`**）で path を **インベントリ**し、**`bmxt_run`** の **`nav -click|-move|-type --tab … --path … [--device …]`** で **操作**し、必要なら再 **`tab_shot`** する。MCP から Interactive の **`nav -enter`** HUD は駆動しない。`bmxt` 更新後は **daemon** 再起動と MCP オフ→オンで door parse とツールスキーマを両方更新する。
+**エージェント向け視覚 + `dom` / `nav`:** **`tab_shot`** は操作要素の **DOM 模式図**と **`tab-shot-target:`**（**path** 付き）を返す。その path で **`bmxt_run`** の **`nav -click|-move|-type --tab … --path …`** を実行する。より広い inventory や **`scroll_scan`** が必要なときだけ **`dom_list`** を使う。必要なら再 **`tab_shot`**。MCP から Interactive の **`nav -enter`** HUD は駆動しない。`bmxt` 更新後は **daemon** 再起動と MCP オフ→オンで door parse とツールスキーマを両方更新する。
 
 型付きツールの文字列引数は **単一トークン**（空白 / `|` 不可）。パイプ・複合・空白入り引数は **`bmxt_run`**。結果に `exitStatus` と stdout/stderr を含め、Profile の非ゼロ exit は MCP `isError`。エージェントから常駐の二重起動は禁止。`bmxt mcp` は daemon を管理しない（`bmxt daemon -start` / `-close` は人／運用側）。Cursor が起動した `mcp` と daemon を並べて見るには **`bmxt system -list`**（一覧コマンド自身は表示しない）。
 

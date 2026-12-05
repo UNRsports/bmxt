@@ -408,7 +408,7 @@ export type SyncBusCommand =
       lines: string[]
     }
   | {
-      /** EN: Capture visible tab viewport as JPEG (CLI / MCP oneshot). */
+      /** EN: Peer DOM view-map JPEG + path inventory (CLI / MCP oneshot). */
       type: "tab_capture"
       id: string
       from: SyncDeviceId
@@ -426,6 +426,8 @@ export type SyncBusCommand =
       mime: string
       /** EN: Full base64 when small enough for one message. */
       data: string
+      /** EN: Newline-joined `tab-shot-target:` lines (nav paths). */
+      inventory: string
     }
   | {
       /**
@@ -442,6 +444,8 @@ export type SyncBusCommand =
       eof: boolean
       mime: string
       data: string
+      /** EN: Inventory on first chunk only (seq 0); empty later. */
+      inventory: string
     }
   | {
       /** EN: Drive peer nav overlay (CLI key loop / arm / disarm). */

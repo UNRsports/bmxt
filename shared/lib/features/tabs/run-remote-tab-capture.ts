@@ -13,6 +13,12 @@ export type RemoteTabCaptureClientRequest = {
 export async function runRemoteTabCapture(
   deviceId: string,
   req: RemoteTabCaptureClientRequest
-): Promise<{ ok: boolean; detail: string | null; mime: string; data: string }> {
+): Promise<{
+  ok: boolean
+  detail: string | null
+  mime: string
+  data: string
+  inventory: string
+}> {
   return getSyncService().tabCapture(deviceId, req)
 }

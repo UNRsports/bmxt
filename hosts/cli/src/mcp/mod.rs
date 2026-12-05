@@ -306,7 +306,7 @@ impl BmxtMcpServer {
 
     #[tool(
         name = "tab_shot",
-        description = "Read-only viewport JPEG: `tab -shot --device <id> --tab <n> [--quality 0-100]`. Activates the tab then captureVisibleTab. Returns an image ContentBlock plus meta text. Use before/after dom_list and nav -click|-type to visually confirm the UI. Requires a connected peer with tab_capture feature."
+        description = "Read-only DOM schematic JPEG: `tab -shot --device <id> --tab <n> [--quality 0-100]`. Injects a view-map of viewport interactive elements (no captureVisibleTab). Returns image ContentBlock + meta text with `tab-shot-target:` lines (index, path, kind, href, label, box). Use those paths with bmxt_run nav -click|-type; optional dom_list for fuller inventory/scroll_scan. Requires a connected peer with tab_capture feature."
     )]
     async fn tab_shot(
         &self,
@@ -367,7 +367,7 @@ impl BmxtMcpServer {
 #[tool_handler(
     name = "bmxt",
     version = "0.3.0",
-    instructions = "BMXt MCP facade over resident POST /v1/exec. Keep one human-started resident `bmxt` / `bmxt repl` (Family joined, door 127.0.0.1:17653). This process is a client only — never start a second resident. Prefer typed tools (tab_list, tab_shot, sync_status, tab_send, …). Use bmxt_run for pipes, compounds, spaced args, and discrete nav. Visual loop: tab_shot → dom_list → nav -click|-type → tab_shot. NonInteractive: no | browse, TUI, or handshake ask. Google Search soft rule: never open SERP URLs (`google.*/search?q=…`) via open_url, tab_send, bookmark_send --open, or bmxt_run bare URLs. Instead: activate/reuse a Google tab (homepage `https://www.google.com/` only if no tab exists) → dom_list to get the search-box path → bmxt_run `nav -type --tab <id> --path <dotted> --text <query>` → bmxt_run `nav -click` on the submit control."
+    instructions = "BMXt MCP facade over resident POST /v1/exec. Keep one human-started resident `bmxt` / `bmxt repl` (Family joined, door 127.0.0.1:17653). This process is a client only — never start a second resident. Prefer typed tools (tab_list, tab_shot, sync_status, tab_send, …). Use bmxt_run for pipes, compounds, spaced args, and discrete nav. Visual loop: tab_shot (DOM schematic + tab-shot-target paths) → nav -click|-type with those paths → optional re-tab_shot; use dom_list when you need fuller inventory or scroll_scan. NonInteractive: no | browse, TUI, or handshake ask. Google Search soft rule: never open SERP URLs (`google.*/search?q=…`) via open_url, tab_send, bookmark_send --open, or bmxt_run bare URLs. Instead: activate/reuse a Google tab (homepage `https://www.google.com/` only if no tab exists) → tab_shot or dom_list for the search-box path → bmxt_run `nav -type --tab <id> --path <dotted> --text <query>` → bmxt_run `nav -click` on the submit control."
 )]
 impl ServerHandler for BmxtMcpServer {}
 

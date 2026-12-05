@@ -45,7 +45,7 @@ import {
   packTabCaptureDataIntoChunks,
   tabCaptureFitsSingleResult
 } from "../../tabs/remote-tab-capture-wire.ts"
-import { TAB_SHOT_MAX_BASE64_CHARS } from "../../tabs/capture-visible-tab.ts"
+import { TAB_SHOT_MAX_BASE64_CHARS } from "../../tabs/dom-view-map.ts"
 import {
   packRemoteSearchHitsIntoChunks,
   shrinkHitsForSearchWire,
@@ -169,6 +169,7 @@ type PendingTabCapture = {
   kind: "tab_capture"
   at: number
   mime: string
+  inventory: string
   dataParts: string[]
   nextSeq: number
   timeoutId: ReturnType<typeof setTimeout> | null
@@ -177,6 +178,7 @@ type PendingTabCapture = {
     detail: string | null
     mime: string
     data: string
+    inventory: string
     rttMs: number | null
   }) => void
 }
@@ -825,6 +827,8 @@ export function createWebrtcCommandBusStabilizer(
         quality: command.quality
       })
       const device = await loadOrCreateDeviceIdentity()
+      const inventory =
+        typeof result.inventory === "string" ? result.inventory : ""
       if (!result.ok) {
         const reply: SyncBusCommand = {
           type: "tab_capture_result",
@@ -834,10 +838,11 @@ export function createWebrtcCommandBusStabilizer(
           ok: false,
           detail: result.detail,
           mime: "",
-          data: ""
+          data: "",
+          inventory: ""
         }
         await replyTo(command.from, reply)
-      } else if (tabCaptureFitsSingleResult(result.mime, result.data)) {
+      } else if (tabCaptureFitsSingleResult(result.mime, result.data, inventory)) {
         const reply: SyncBusCommand = {
           type: "tab_capture_result",
           id: bytesToBase64Url(randomBytes(8)),
@@ -846,11 +851,12 @@ export function createWebrtcCommandBusStabilizer(
           ok: true,
           detail: result.detail,
           mime: result.mime,
-          data: result.data
+          data: result.data,
+          inventory
         }
         await replyTo(command.from, reply)
       } else {
-        const chunks = packTabCaptureDataIntoChunks(result.mime, result.data)
+        const chunks = packTabCaptureDataIntoChunks(result.mime, result.data, inventory)
         let sentChunks = 0
         let sendOk = true
         const chunkTotal = chunks.length
@@ -870,7 +876,8 @@ export function createWebrtcCommandBusStabilizer(
             seq: chunk.seq,
             eof: chunk.eof,
             mime: chunk.mime,
-            data: chunk.data
+            data: chunk.data,
+            inventory: chunk.inventory
           }
           const ok = await replyTabCaptureChunk(command.from, reply)
           if (!ok) {
@@ -893,7 +900,8 @@ export function createWebrtcCommandBusStabilizer(
             seq: sentChunks,
             eof: true,
             mime: "",
-            data: ""
+            data: "",
+            inventory: ""
           }
           await replyTabCaptureChunk(command.from, fail)
         }
@@ -910,6 +918,7 @@ export function createWebrtcCommandBusStabilizer(
           detail: command.detail,
           mime: typeof command.mime === "string" ? command.mime : "",
           data: typeof command.data === "string" ? command.data : "",
+          inventory: typeof command.inventory === "string" ? command.inventory : "",
           rttMs: Math.max(0, Date.now() - waiter.at)
         })
       }
@@ -919,6 +928,13 @@ export function createWebrtcCommandBusStabilizer(
         if (command.seq === waiter.nextSeq) {
           if (command.seq === 0 && typeof command.mime === "string" && command.mime.length > 0) {
             waiter.mime = command.mime
+          }
+          if (
+            command.seq === 0 &&
+            typeof command.inventory === "string" &&
+            command.inventory.length > 0
+          ) {
+            waiter.inventory = command.inventory
           }
           const fragment = typeof command.data === "string" ? command.data : ""
           const soFar = waiter.dataParts.reduce((n, p) => n + p.length, 0)
@@ -937,6 +953,7 @@ export function createWebrtcCommandBusStabilizer(
             detail: command.detail,
             mime: waiter.mime,
             data: waiter.dataParts.join(""),
+            inventory: waiter.inventory,
             rttMs: Math.max(0, Date.now() - waiter.at)
           })
         } else {
@@ -951,6 +968,7 @@ export function createWebrtcCommandBusStabilizer(
               detail: "timeout",
               mime: still.mime,
               data: still.dataParts.join(""),
+              inventory: still.inventory,
               rttMs: null
             })
           }, TAB_CAPTURE_STREAM_TIMEOUT_MS)
@@ -1060,6 +1078,7 @@ export function createWebrtcCommandBusStabilizer(
           detail: "timeout",
           mime: waiter.mime,
           data: waiter.dataParts.join(""),
+          inventory: waiter.inventory,
           rttMs: null
         })
         return
@@ -1383,6 +1402,7 @@ export function createWebrtcCommandBusStabilizer(
         detail: string | null
         mime: string
         data: string
+        inventory: string
         rttMs: number | null
       }>((resolve) => {
         pending.set(id, {
@@ -1390,6 +1410,7 @@ export function createWebrtcCommandBusStabilizer(
           resolve,
           at: Date.now(),
           mime: "",
+          inventory: "",
           dataParts: [],
           nextSeq: 0,
           timeoutId: null
@@ -1399,14 +1420,15 @@ export function createWebrtcCommandBusStabilizer(
       const sent = await peerHost.sendCommand(remoteDeviceId, command)
       if (!sent) {
         pending.delete(id)
-        return { ok: false, detail: "not_connected", mime: "", data: "" }
+        return { ok: false, detail: "not_connected", mime: "", data: "", inventory: "" }
       }
       const result = await resultPromise
       return {
         ok: result.ok,
         detail: result.detail,
         mime: result.mime,
-        data: result.data
+        data: result.data,
+        inventory: result.inventory
       }
     },
 

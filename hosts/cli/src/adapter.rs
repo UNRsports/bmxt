@@ -1003,7 +1003,7 @@ impl<'a> CliHostAdapter<'a> {
                 };
                 let client = self.require_client()?;
                 let remote = client.resolve_remote_id(device).await?;
-                let (mime, data) = client
+                let (mime, data, inventory) = client
                     .tab_capture_on(&self.cfg.device_id, &remote, tab_id, quality_u32)
                     .await?;
                 let mime_out = if mime.trim().is_empty() {
@@ -1011,10 +1011,20 @@ impl<'a> CliHostAdapter<'a> {
                 } else {
                     mime.trim()
                 };
+                let target_count = inventory
+                    .lines()
+                    .filter(|l| l.trim_start().starts_with("tab-shot-target:"))
+                    .count();
                 self.out(format!(
-                    "tab-shot: ok mime={mime_out} quality={quality_u32} bytes={} device={remote} tab={tab_id}",
+                    "tab-shot: ok source=dom-view-map mime={mime_out} quality={quality_u32} bytes={} device={remote} tab={tab_id} targets={target_count}",
                     data.len()
                 ));
+                for line in inventory.lines() {
+                    let trimmed = line.trim();
+                    if trimmed.starts_with("tab-shot-target:") {
+                        self.out(trimmed.to_string());
+                    }
+                }
                 self.out(format!("tab-shot-data:{data}"));
                 Ok(())
             }

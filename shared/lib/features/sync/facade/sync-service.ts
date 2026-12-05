@@ -154,7 +154,13 @@ export type SyncService = {
       tabId: number
       quality: number
     }
-  ): Promise<{ ok: boolean; detail: string | null; mime: string; data: string }>
+  ): Promise<{
+    ok: boolean
+    detail: string | null
+    mime: string
+    data: string
+    inventory: string
+  }>
   ping(deviceId: string): Promise<{ ok: boolean; lines: string[] }>
   /**
    * EN: Roster/discovery peers that currently have a DataChannel and answer ping.
@@ -780,7 +786,8 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
           ok: false,
           detail: `not_connected:${state}`,
           mime: "",
-          data: ""
+          data: "",
+          inventory: ""
         }
       }
       return s.commandBus.tabCapture(deviceId, req)

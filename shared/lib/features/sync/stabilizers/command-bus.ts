@@ -72,7 +72,13 @@ export type CommandBusStabilizer = {
       tabId: number
       quality: number
     }
-  ): Promise<{ ok: boolean; detail: string | null; mime: string; data: string }>
+  ): Promise<{
+    ok: boolean
+    detail: string | null
+    mime: string
+    data: string
+    inventory: string
+  }>
   navControl(
     remoteDeviceId: SyncDeviceId,
     tabId: number,

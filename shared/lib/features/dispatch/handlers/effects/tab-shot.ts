@@ -1,16 +1,17 @@
 /**
- * EN: Apply `tab_shot` — local or peer viewport JPEG capture.
- * JA: `tab_shot` 適用。ローカルまたは peer の可視領域 JPEG を取得する。
+ * EN: Apply `tab_shot` — local or peer DOM view-map JPEG + path inventory.
+ * JA: `tab_shot` 適用。ローカルまたは peer の DOM 模式図 JPEG と path inventory。
  */
 
 import type { HostEffect } from "../../effect-types"
 import type { DispatchHostContext } from "../../dispatch-context"
 import {
-  captureVisibleTabJpeg,
   clampTabShotQuality,
   formatTabShotStdoutLines,
+  parseTabShotInventoryBlob,
+  renderDomViewMapJpeg,
   TAB_SHOT_DEFAULT_QUALITY
-} from "../../../tabs/capture-visible-tab.ts"
+} from "../../../tabs/dom-view-map.ts"
 import { runRemoteTabCapture } from "../../../tabs/run-remote-tab-capture.ts"
 import { effectT } from "../effect-i18n"
 
@@ -40,16 +41,18 @@ export async function applyTabShotEffect(
         })
       ]
     }
+    const targets = parseTabShotInventoryBlob(result.inventory)
     return formatTabShotStdoutLines({
       deviceId,
       tabId,
       quality,
       mime: result.mime.length > 0 ? result.mime : "image/jpeg",
-      data: result.data
+      data: result.data,
+      targets
     })
   }
 
-  const local = await captureVisibleTabJpeg(tabId, quality)
+  const local = await renderDomViewMapJpeg(tabId, quality)
   if (local.ok === false) {
     return [
       effectT(ctx, "effect.tabShot.localFailed", {
@@ -63,6 +66,9 @@ export async function applyTabShotEffect(
     tabId: local.tabId,
     quality: local.quality,
     mime: local.mime,
-    data: local.data
+    data: local.data,
+    vw: local.vw,
+    vh: local.vh,
+    targets: local.targets
   })
 }

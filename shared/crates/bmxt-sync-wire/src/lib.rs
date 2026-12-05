@@ -259,7 +259,7 @@ pub enum SyncBusCommand {
         eof: bool,
         lines: Vec<String>,
     },
-    /** EN: Capture visible tab viewport as JPEG (peer oneshot / MCP). */
+    /** EN: Peer DOM view-map JPEG + path inventory (MCP / `tab -shot`). */
     #[serde(rename = "tab_capture")]
     TabCapture {
         id: String,
@@ -281,6 +281,12 @@ pub enum SyncBusCommand {
         mime: String,
         /** EN: Full base64 payload when small enough for one message. */
         data: String,
+        /**
+         * EN: Newline-joined `tab-shot-target:` inventory (paths for nav).
+         * JA: 改行結合の `tab-shot-target:` inventory（nav 用 path）。
+         */
+        #[serde(default)]
+        inventory: String,
     },
     /** EN: Ordered base64 fragment (eof closes the stream for replyTo). */
     #[serde(rename = "tab_capture_chunk")]
@@ -297,6 +303,12 @@ pub enum SyncBusCommand {
         mime: String,
         /** EN: Base64 fragment (concatenate in seq order). */
         data: String,
+        /**
+         * EN: Inventory on first chunk only (seq 0); empty on later fragments.
+         * JA: inventory は先頭チャンク（seq 0）のみ。以降は空。
+         */
+        #[serde(default)]
+        inventory: String,
     },
     /** EN: Drive peer nav overlay (CLI key loop / arm / disarm). */
     #[serde(rename = "nav_control")]
