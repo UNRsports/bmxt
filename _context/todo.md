@@ -2043,6 +2043,73 @@ WebRTC up
 
 ---
 
+### 32. `tab -shot` / MCP screenshot（viewport · LLM 視覚確認）
+
+**前提:** §17 / §25 / §28（`dom_list` · 離散 `nav` · peer ワンショット）· §14–15（NonInteractive / MCP · POSIX）· §29（compat `features`）· plan `tab-shot_mcp_mvp`。
+
+**目標:** LLM が MCP 経由で **タブの可視領域スクリーンショット**を見てから `dom_list` / `nav` を操作し、結果を再撮影で確認できるようにする。`dom`（inventory）/ `nav`（operate）は置き換えず、**視覚確認レイヤ**として追加する。
+
+**製品方針（決定済み）**
+
+| 項目 | 内容 |
+|------|------|
+| 文法 | 既存 first `tab` に第二コマンド **`tab -shot`**。CLI / NonInteractive は **`--device <id> --tab <n>` 必須**（`dom -list` peer ワンショットと同型）。任意 `--quality <0-100>`（既定 **60**） |
+| キャプチャ | 拡張 API のみ（`tabs.captureVisibleTab`）。**viewport JPEG のみ**。撮影前に対象 tab を activate。CDP / native messaging は使わない |
+| Wire | `tab_capture` / `tab_capture_chunk` / `tab_capture_result`（`dom_list_chunk` と同型の seq/eof）。compat feature トークン **`tab_capture`**（旧 peer は明確失敗） |
+| HostEffect | `TabShot { device_id, tab_id, quality }` → local capture または peer RPC |
+| MCP | 型付き tool **`tab_shot`** → **`ContentBlock::image`** + 短い meta text。通常の text-only `map_exec_result` は通さない |
+| 人間向け exec | stdout は meta（device / tab / bytes / quality）+ 長さ上限付きプレビューまたは一時ファイル参照。巨大 base64 を主出力にしない |
+| エージェントループ | `tab_shot` → `dom_list` → `nav -click\|-type` →（任意）再 `tab_shot` |
+
+**アーキテクチャ（要約）**
+
+```
+LLM → bmxt mcp tab_shot
+  → resident: tab -shot --device … --tab …
+  → peer RPC tab_capture
+  → activate + captureVisibleTab (jpeg)
+  → tab_capture_chunk… → MCP ContentBlock::image + meta
+```
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `shared/crates/bmxt-sync-wire` · `shared/lib/features/sync/types.ts` · `compat/constants.ts` | wire + feature `tab_capture` |
+| `shared/lib/features/tabs/capture-visible-tab.ts`（新規） | activate → JPEG → base64 検証 |
+| `shared/lib/features/sync/adapters/webrtc-command-bus.ts` | inbound `tab_capture` → chunk 返信 |
+| `manifest/bmxt-codegen.json` · `cmd/tabs.rs` · codegen | `-shot` · `HostEffect::TabShot` |
+| dispatch / CLI peer host | effect → local / peer |
+| `hosts/cli/src/mcp/{mod,grammar}.rs` | `tab_shot` · image ContentBlock |
+| i18n · `docs/*/commands/cli.md` · CONTRACT · `map_command.csv` | EN+JA · MCP 表 · RPC 一覧 |
+
+**実装チェック（段階）**
+
+- [ ] **32.0 契約:** 本節方針を `CONTRACT.md`（RPC · MCP image）/ README に追記
+- [ ] **32.1 Wire:** `tab_capture` (+ chunk / result) · compat allowlist · 旧 peer 欠落時の失敗メッセージ
+- [ ] **32.2 拡張キャプチャ:** `captureVisibleTab` · activate · JPEG quality · 空/過大/非 jpeg 拒否 · bus 応答
+- [ ] **32.3 文法:** `tab -shot` · `HostEffect::TabShot` · codegen · 拡張 / CLI handler
+- [ ] **32.4 MCP:** typed `tab_shot` · image ContentBlock 専用マッピング · exec は meta 中心
+- [ ] **32.5 i18n / docs:** usage・エラー EN+JA · CLI MCP 表 · エージェント向け shot→dom→nav フロー · `map_command.csv`
+- [ ] **32.6 検証:** Rust parse/quality/misuse · TS chunk 再組立 · `pnpm run verify` 相当 · Cursor MCP 手元（image 表示 → dom/nav）
+
+**手元スモーク**
+
+- [ ] `bmxt exec -- 'tab -shot --device <id> --tab <n>'` が meta を返しハングしない
+- [ ] MCP `tab_shot` で Cursor に JPEG が表示される
+- [ ] 続けて `dom_list` → `nav -click` / `-type` → 再 `tab_shot` で UI 変化が分かる
+- [ ] `chrome://` 等は従来どおり拒否 · 非対応 peer は feature 欠落で明確失敗
+- [ ] quality 省略時 60 · 範囲外は misuse（exit 2）
+
+**スコープ外（本節）**
+
+- フルページ stitch（`--scroll-scan` 連動連結）
+- `dom` path の bounding-box 焼き込み / element crop
+- Interactive HUD（`nav -enter`）連動ショット
+- CDP / native messaging
+
+**参照:** plan `tab-shot_mcp_mvp` · §17 · §25 · §28 · §14–15 · §29 · `hosts/cli/src/mcp/` · `shared/lib/features/sync/` · skill `bmxt-add-command` · skill `bmxt-i18n` · `_context/cli-peer/CONTRACT.md`
+
+---
+
 ## Archive（ポインタのみ）
 
 | 旧節 | 要約 |
