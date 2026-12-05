@@ -2083,13 +2083,13 @@ LLM → bmxt mcp tab_shot
 
 **実装チェック（段階）**
 
-- [ ] **32.0 契約:** 本節方針を `CONTRACT.md`（RPC · MCP image）/ README に追記
-- [ ] **32.1 Wire:** `tab_capture` (+ chunk / result) · compat allowlist · 旧 peer 欠落時の失敗メッセージ
-- [ ] **32.2 拡張キャプチャ:** `captureVisibleTab` · activate · JPEG quality · 空/過大/非 jpeg 拒否 · bus 応答
-- [ ] **32.3 文法:** `tab -shot` · `HostEffect::TabShot` · codegen · 拡張 / CLI handler
-- [ ] **32.4 MCP:** typed `tab_shot` · image ContentBlock 専用マッピング · exec は meta 中心
-- [ ] **32.5 i18n / docs:** usage・エラー EN+JA · CLI MCP 表 · エージェント向け shot→dom→nav フロー · `map_command.csv`
-- [ ] **32.6 検証:** Rust parse/quality/misuse · TS chunk 再組立 · `pnpm run verify` 相当 · Cursor MCP 手元（image 表示 → dom/nav）
+- [x] **32.0 契約:** 本節方針を `CONTRACT.md`（RPC · MCP image）/ docs CLI MCP に追記
+- [x] **32.1 Wire:** `tab_capture` (+ chunk / result) · compat allowlist · 旧 peer 欠落時の失敗メッセージ
+- [x] **32.2 拡張キャプチャ:** `captureVisibleTab` · activate · JPEG quality · 空/過大/非 jpeg 拒否 · bus 応答
+- [x] **32.3 文法:** `tab -shot` · `HostEffect::TabShot` · codegen · 拡張 / CLI handler
+- [x] **32.4 MCP:** typed `tab_shot` · image ContentBlock 専用マッピング · exec / `bmxt_run` は data 行を切り詰め
+- [x] **32.5 i18n / docs:** usage・エラー EN+JA · CLI MCP 表 · エージェント向け shot→dom→nav フロー · `map_command.csv`
+- [x] **32.6 検証:** Rust parse/quality · TS chunk 再組立 · codegen/manifest/host-blind/cli-io/tsc/wasm · Cursor MCP 手元は下記スモーク
 
 **手元スモーク**
 

@@ -38,6 +38,7 @@ pub const BMXT_COMPAT_FEATURES: &[&str] = &[
     "probe_capabilities",
     "mesh_peers",
     "peer_announce",
+    "tab_capture",
 ];
 
 #[derive(Debug, Error)]
@@ -257,6 +258,45 @@ pub enum SyncBusCommand {
         seq: u32,
         eof: bool,
         lines: Vec<String>,
+    },
+    /** EN: Capture visible tab viewport as JPEG (peer oneshot / MCP). */
+    #[serde(rename = "tab_capture")]
+    TabCapture {
+        id: String,
+        from: String,
+        #[serde(rename = "tabId")]
+        tab_id: i64,
+        /** EN: JPEG quality 0..=100 (caller clamps; default 60). */
+        quality: u32,
+    },
+    #[serde(rename = "tab_capture_result")]
+    TabCaptureResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        /** EN: MIME type when ok (e.g. `image/jpeg`). */
+        mime: String,
+        /** EN: Full base64 payload when small enough for one message. */
+        data: String,
+    },
+    /** EN: Ordered base64 fragment (eof closes the stream for replyTo). */
+    #[serde(rename = "tab_capture_chunk")]
+    TabCaptureChunk {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        seq: u32,
+        eof: bool,
+        /** EN: MIME on first chunk (seq 0); later chunks may repeat or leave empty. */
+        mime: String,
+        /** EN: Base64 fragment (concatenate in seq order). */
+        data: String,
     },
     /** EN: Drive peer nav overlay (CLI key loop / arm / disarm). */
     #[serde(rename = "nav_control")]
@@ -636,6 +676,9 @@ impl SyncBusCommand {
             | SyncBusCommand::DomList { id, from, .. }
             | SyncBusCommand::DomListResult { id, from, .. }
             | SyncBusCommand::DomListChunk { id, from, .. }
+            | SyncBusCommand::TabCapture { id, from, .. }
+            | SyncBusCommand::TabCaptureResult { id, from, .. }
+            | SyncBusCommand::TabCaptureChunk { id, from, .. }
             | SyncBusCommand::NavControl { id, from, .. }
             | SyncBusCommand::NavControlResult { id, from, .. }
             | SyncBusCommand::MeshPeers { id, from, .. }
@@ -672,6 +715,9 @@ impl SyncBusCommand {
             | SyncBusCommand::DomList { id, .. }
             | SyncBusCommand::DomListResult { id, .. }
             | SyncBusCommand::DomListChunk { id, .. }
+            | SyncBusCommand::TabCapture { id, .. }
+            | SyncBusCommand::TabCaptureResult { id, .. }
+            | SyncBusCommand::TabCaptureChunk { id, .. }
             | SyncBusCommand::NavControl { id, .. }
             | SyncBusCommand::NavControlResult { id, .. }
             | SyncBusCommand::MeshPeers { id, .. }

@@ -2031,6 +2031,18 @@
     "ja": "usage: tab -activate <tabId> [--device <id>] [--focus]",
     "en": "usage: tab -activate <tabId> [--device <id>] [--focus]"
   },
+  "cmd.tabs.usage.line9": {
+    "ja": "        tab -shot --device <id> --tab <n> [--quality <0-100>] — 可視領域を JPEG で撮影（MCP / LLM 視覚確認）",
+    "en": "        tab -shot --device <id> --tab <n> [--quality <0-100>] — capture viewport JPEG (MCP / LLM visual check)"
+  },
+  "cmd.tabs.error.shotUsage": {
+    "ja": "usage: tab -shot --device <id> --tab <n> [--quality <0-100>]",
+    "en": "usage: tab -shot --device <id> --tab <n> [--quality <0-100>]"
+  },
+  "cmd.cli.tabs.shotNeedDeviceTab": {
+    "ja": "`tab -shot` には CLI では `--device <id>` と `--tab <n>` が必要です。",
+    "en": "`tab -shot` on CLI requires `--device <id>` and `--tab <n>`."
+  },
   "cmd.cli.tabs.focusConfirm": {
     "ja": "Enter でブラウザウィンドウへフォーカスしますか？ [y/N]: ",
     "en": "Focus the browser window on Enter? [y/N]: "

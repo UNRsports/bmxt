@@ -122,6 +122,23 @@ struct PendingDomRpc {
     event_tx: mpsc::UnboundedSender<DomStreamEvent>,
 }
 
+enum TabCaptureStreamEvent {
+    Done {
+        ok: bool,
+        detail: Option<String>,
+        mime: String,
+        data: String,
+    },
+}
+
+/** EN: Accumulate tab_capture_chunk until eof (extension bus parity). */
+struct PendingTabCaptureRpc {
+    mime: String,
+    data_parts: Vec<String>,
+    next_seq: u32,
+    event_tx: mpsc::UnboundedSender<TabCaptureStreamEvent>,
+}
+
 struct HubInner {
     self_id: String,
     display_name: String,
@@ -135,6 +152,7 @@ struct HubInner {
     pending_rpc: HashMap<String, PendingRpc>,
     pending_search: HashMap<String, PendingSearchRpc>,
     pending_dom: HashMap<String, PendingDomRpc>,
+    pending_tab_capture: HashMap<String, PendingTabCaptureRpc>,
     /// remote → introducer (relay) device id
     relay_by_remote: HashMap<String, String>,
     offer_busy_until: HashMap<String, Instant>,
@@ -187,6 +205,7 @@ impl BusClient {
             pending_rpc: HashMap::new(),
             pending_search: HashMap::new(),
             pending_dom: HashMap::new(),
+            pending_tab_capture: HashMap::new(),
             relay_by_remote: HashMap::new(),
             offer_busy_until: HashMap::new(),
             last_connected_key: String::new(),
@@ -225,6 +244,7 @@ impl BusClient {
             pending_rpc: HashMap::new(),
             pending_search: HashMap::new(),
             pending_dom: HashMap::new(),
+            pending_tab_capture: HashMap::new(),
             relay_by_remote: HashMap::new(),
             offer_busy_until: HashMap::new(),
             last_connected_key: String::new(),
@@ -995,6 +1015,96 @@ impl BusClient {
         Ok(lines)
     }
 
+    /**
+     * EN: Peer viewport JPEG capture (`tab -shot --device --tab`).
+     * JA: peer 可視領域 JPEG（`tab -shot --device --tab`）。
+     */
+    pub async fn tab_capture_on(
+        &self,
+        from: &str,
+        remote: &str,
+        tab_id: i64,
+        quality: u32,
+    ) -> Result<(String, String)> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::tab_capture_on(from, remote, tab_id, quality).await;
+        }
+        let remote = remote.trim();
+        if remote.is_empty() {
+            return Err(anyhow!("tab_capture: empty remote device id"));
+        }
+        const TAB_CAPTURE_STREAM_TIMEOUT_MS: u64 = 90_000;
+        let id = new_id("shot");
+        let (event_tx, mut event_rx) = mpsc::unbounded_channel();
+        let session = {
+            let mut guard = self.inner.lock().await;
+            let session = guard
+                .by_remote
+                .get(remote)
+                .cloned()
+                .ok_or_else(|| anyhow!("not connected to {remote}"))?;
+            guard.pending_tab_capture.insert(
+                id.clone(),
+                PendingTabCaptureRpc {
+                    mime: String::new(),
+                    data_parts: Vec::new(),
+                    next_seq: 0,
+                    event_tx,
+                },
+            );
+            session
+        };
+        let cmd = SyncBusCommand::TabCapture {
+            id: id.clone(),
+            from: from.to_string(),
+            tab_id,
+            quality,
+        };
+        if let Err(err) = session.send_command(&cmd).await {
+            let mut guard = self.inner.lock().await;
+            guard.pending_tab_capture.remove(&id);
+            return Err(anyhow!(err));
+        }
+
+        let deadline =
+            tokio::time::Instant::now() + Duration::from_millis(TAB_CAPTURE_STREAM_TIMEOUT_MS);
+        let (ok, detail, mime, data) = loop {
+            let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if left.is_zero() {
+                let mut guard = self.inner.lock().await;
+                guard.pending_tab_capture.remove(&id);
+                return Err(anyhow!("RPC timeout waiting for {id}"));
+            }
+            match tokio::time::timeout(left, event_rx.recv()).await {
+                Ok(Some(TabCaptureStreamEvent::Done {
+                    ok,
+                    detail,
+                    mime,
+                    data,
+                })) => {
+                    break (ok, detail, mime, data);
+                }
+                Ok(None) => {
+                    let mut guard = self.inner.lock().await;
+                    guard.pending_tab_capture.remove(&id);
+                    return Err(anyhow!("RPC canceled waiting for {id}"));
+                }
+                Err(_) => {
+                    let mut guard = self.inner.lock().await;
+                    guard.pending_tab_capture.remove(&id);
+                    return Err(anyhow!("RPC timeout waiting for {id}"));
+                }
+            }
+        };
+
+        if !ok {
+            return Err(anyhow!(
+                detail.unwrap_or_else(|| "tab_capture failed".into())
+            ));
+        }
+        Ok((mime, data))
+    }
+
     pub async fn nav_control_on(
         &self,
         from: &str,
@@ -1414,6 +1524,59 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
                             ok: *ok,
                             detail: detail.clone(),
                             lines: pending.lines,
+                        });
+                    }
+                }
+                return;
+            }
+        }
+        SyncBusCommand::TabCaptureResult {
+            reply_to,
+            ok,
+            detail,
+            mime,
+            data,
+            ..
+        } => {
+            let mut guard = inner.lock().await;
+            if let Some(pending) = guard.pending_tab_capture.remove(reply_to) {
+                let _ = pending.event_tx.send(TabCaptureStreamEvent::Done {
+                    ok: *ok,
+                    detail: detail.clone(),
+                    mime: mime.clone(),
+                    data: data.clone(),
+                });
+                return;
+            }
+        }
+        SyncBusCommand::TabCaptureChunk {
+            reply_to,
+            ok,
+            detail,
+            seq,
+            eof,
+            mime,
+            data,
+            ..
+        } => {
+            let mut guard = inner.lock().await;
+            if guard.pending_tab_capture.contains_key(reply_to) {
+                if let Some(pending) = guard.pending_tab_capture.get_mut(reply_to) {
+                    if *seq == pending.next_seq {
+                        if *seq == 0 && !mime.is_empty() {
+                            pending.mime = mime.clone();
+                        }
+                        pending.data_parts.push(data.clone());
+                        pending.next_seq = seq.saturating_add(1);
+                    }
+                }
+                if *eof || !*ok {
+                    if let Some(pending) = guard.pending_tab_capture.remove(reply_to) {
+                        let _ = pending.event_tx.send(TabCaptureStreamEvent::Done {
+                            ok: *ok,
+                            detail: detail.clone(),
+                            mime: pending.mime,
+                            data: pending.data_parts.concat(),
                         });
                     }
                 }
@@ -2245,6 +2408,8 @@ fn reply_to_of(cmd: &SyncBusCommand) -> Option<&str> {
         | SyncBusCommand::ProbeCapabilitiesResult { reply_to, .. }
         | SyncBusCommand::DomListResult { reply_to, .. }
         | SyncBusCommand::DomListChunk { reply_to, .. }
+        | SyncBusCommand::TabCaptureResult { reply_to, .. }
+        | SyncBusCommand::TabCaptureChunk { reply_to, .. }
         | SyncBusCommand::NavControlResult { reply_to, .. } => Some(reply_to),
         _ => None,
     }

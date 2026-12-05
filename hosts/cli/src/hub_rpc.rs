@@ -329,6 +329,32 @@ pub async fn dom_list_on(
     serde_json::from_value(result).context("dom_list_on decode")
 }
 
+pub async fn tab_capture_on(
+    from: &str,
+    remote: &str,
+    tab_id: i64,
+    quality: u32,
+) -> Result<(String, String)> {
+    let result = call(
+        "tab_capture_on",
+        serde_json::json!({
+            "from": from,
+            "remote": remote,
+            "tabId": tab_id,
+            "quality": quality,
+        }),
+    )
+    .await?;
+    #[derive(serde::Deserialize)]
+    struct TabCaptureHubResult {
+        mime: String,
+        data: String,
+    }
+    let decoded: TabCaptureHubResult =
+        serde_json::from_value(result).context("tab_capture_on decode")?;
+    Ok((decoded.mime, decoded.data))
+}
+
 pub async fn nav_control_on(
     from: &str,
     remote: &str,
@@ -641,6 +667,18 @@ async fn dispatch_local_inner(
                 )
                 .await?;
             Ok(serde_json::to_value(lines)?)
+        }
+        "tab_capture_on" => {
+            let from = params.get("from").and_then(|v| v.as_str()).unwrap_or("");
+            let remote = params.get("remote").and_then(|v| v.as_str()).unwrap_or("");
+            let tab_id = params.get("tabId").and_then(|v| v.as_i64()).unwrap_or(0);
+            let quality = params
+                .get("quality")
+                .and_then(|v| v.as_u64())
+                .and_then(|n| u32::try_from(n).ok())
+                .unwrap_or(60);
+            let (mime, data) = hub.tab_capture_on(from, remote, tab_id, quality).await?;
+            Ok(serde_json::json!({ "mime": mime, "data": data }))
         }
         "nav_control_on" => {
             let from = params.get("from").and_then(|v| v.as_str()).unwrap_or("");

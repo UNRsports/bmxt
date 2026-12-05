@@ -203,6 +203,12 @@ pub enum HostEffect {
     device_id: String,
     tab_ids: Vec<i64>,
     },
+    #[serde(rename = "tab_shot")]
+    TabShot {
+    device_id: String,
+    quality: i64,
+    tab_id: i64,
+    },
     #[serde(rename = "tabs_activate")]
     TabsActivate {
     device_id: String,

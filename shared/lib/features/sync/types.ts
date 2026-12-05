@@ -408,6 +408,42 @@ export type SyncBusCommand =
       lines: string[]
     }
   | {
+      /** EN: Capture visible tab viewport as JPEG (CLI / MCP oneshot). */
+      type: "tab_capture"
+      id: string
+      from: SyncDeviceId
+      tabId: number
+      /** EN: JPEG quality 0..=100. */
+      quality: number
+    }
+  | {
+      type: "tab_capture_result"
+      id: string
+      replyTo: string
+      from: SyncDeviceId
+      ok: boolean
+      detail: string | null
+      mime: string
+      /** EN: Full base64 when small enough for one message. */
+      data: string
+    }
+  | {
+      /**
+       * EN: Ordered base64 fragment (eof closes the stream for replyTo).
+       * JA: 順序付き base64 断片（eof で replyTo のストリーム終了）。
+       */
+      type: "tab_capture_chunk"
+      id: string
+      replyTo: string
+      from: SyncDeviceId
+      ok: boolean
+      detail: string | null
+      seq: number
+      eof: boolean
+      mime: string
+      data: string
+    }
+  | {
       /** EN: Drive peer nav overlay (CLI key loop / arm / disarm). */
       type: "nav_control"
       id: string

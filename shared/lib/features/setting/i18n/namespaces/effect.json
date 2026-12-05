@@ -407,6 +407,18 @@
     "ja": "遠隔タブ {tabId} を前面化しました（peer={device}）",
     "en": "activated remote tab {tabId} (peer={device})"
   },
+  "effect.tabShot.invalidTab": {
+    "ja": "tab -shot: 無効な tabId ({tabId})",
+    "en": "tab -shot: invalid tabId ({tabId})"
+  },
+  "effect.tabShot.localFailed": {
+    "ja": "tab -shot: ローカル撮影失敗 tab={tabId} ({reason})",
+    "en": "tab -shot: local capture failed tab={tabId} ({reason})"
+  },
+  "effect.tabShot.remoteFailed": {
+    "ja": "tab -shot: peer 撮影失敗 device={device} tab={tabId} ({reason})",
+    "en": "tab -shot: peer capture failed device={device} tab={tabId} ({reason})"
+  },
   "effect.tabsActivate.remoteFailed": {
     "ja": "遠隔タブ {tabId} を前面化できません（peer={device}）: {reason}",
     "en": "failed to activate remote tab {tabId} (peer={device}): {reason}"

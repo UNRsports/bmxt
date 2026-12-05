@@ -46,6 +46,7 @@ import { applySessionPrevEffect } from "./effects/session-prev"
 import { applyTabGoBackEffect } from "./effects/tab-go-back"
 import { applyTabGoForwardEffect } from "./effects/tab-go-forward"
 import { applyTabReloadEffect } from "./effects/tab-reload"
+import { applyTabShotEffect } from "./effects/tab-shot"
 import { applyTabsActivateEffect } from "./effects/tabs-activate"
 import { applyTabsListEffect } from "./effects/tabs-list"
 import { applyTabsMoveEffect } from "./effects/tabs-move"
@@ -142,6 +143,8 @@ export async function applyOne(
       return applyTabGoForwardEffect(ctx, e)
     case "tab_reload":
       return applyTabReloadEffect(ctx, e)
+    case "tab_shot":
+      return applyTabShotEffect(ctx, e)
     case "tabs_activate":
       return applyTabsActivateEffect(ctx, e)
     case "tabs_list":

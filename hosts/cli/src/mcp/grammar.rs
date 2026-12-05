@@ -160,6 +160,29 @@ pub fn line_tab_activate(
 }
 
 /**
+ * EN: `tab -shot --device <id> --tab <n> [--quality <0-100>]`
+ */
+pub fn line_tab_shot(device: &str, tab: u32, quality: Option<u32>) -> Result<String, String> {
+    let device_id = require_token("device", device)?;
+    let mut parts = vec![
+        "tab".to_string(),
+        "-shot".to_string(),
+        "--device".to_string(),
+        device_id,
+        "--tab".to_string(),
+        tab.to_string(),
+    ];
+    if let Some(q) = quality {
+        if q > 100 {
+            return Err("quality must be 0..=100".to_string());
+        }
+        parts.push("--quality".to_string());
+        parts.push(q.to_string());
+    }
+    Ok(parts.join(" "))
+}
+
+/**
  * EN: `tab -send <deviceId> <url>` (mutating).
  */
 pub fn line_tab_send(device: &str, url: &str, group: Option<&str>) -> Result<String, String> {
@@ -249,6 +272,15 @@ mod tests {
             line_open_url("https://example.com").unwrap(),
             "https://example.com"
         );
+    }
+
+    #[test]
+    fn tab_shot_assembles_flags() {
+        let line = line_tab_shot("peer1", 3, None).unwrap();
+        assert_eq!(line, "tab -shot --device peer1 --tab 3");
+        let with_q = line_tab_shot("peer1", 3, Some(40)).unwrap();
+        assert_eq!(with_q, "tab -shot --device peer1 --tab 3 --quality 40");
+        assert!(line_tab_shot("peer1", 3, Some(101)).is_err());
     }
 
     #[test]

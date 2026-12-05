@@ -166,7 +166,7 @@
       "module": "tabs",
       "canonicalName": "tab",
       "aliases": [],
-      "usagePrimary": "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -new [--window <id>] [--device <id>] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab help",
+      "usagePrimary": "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -shot --device <id> --tab <n> [--quality <0-100>] | tab -new [--window <id>] [--device <id>] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab help",
       "subcommands": [
         {
           "head": "-list",
@@ -196,6 +196,15 @@
           "trailingTokens": [
             "--device",
             "--focus"
+          ],
+          "tail": "rest"
+        },
+        {
+          "head": "-shot",
+          "trailingTokens": [
+            "--device",
+            "--tab",
+            "--quality"
           ],
           "tail": "rest"
         },
@@ -1134,6 +1143,18 @@
       },
       "tsHandlerFile": "tabs-activate",
       "tsHandlerExport": "applyTabsActivateEffect"
+    },
+    {
+      "kind": "tab_shot",
+      "rustVariant": "TabShot",
+      "shape": "record",
+      "fields": {
+        "tab_id": "i32",
+        "device_id": "string",
+        "quality": "i32"
+      },
+      "tsHandlerFile": "tab-shot",
+      "tsHandlerExport": "applyTabShotEffect"
     },
     {
       "kind": "close_window",

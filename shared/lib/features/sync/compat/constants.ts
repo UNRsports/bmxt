@@ -21,7 +21,8 @@ export const BMXT_COMPAT_FEATURES: readonly string[] = [
   "nav_control",
   "probe_capabilities",
   "mesh_peers",
-  "peer_announce"
+  "peer_announce",
+  "tab_capture"
 ] as const
 
 /** EN: Allowlist used when parsing peer-advertised feature tokens. */

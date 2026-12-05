@@ -987,6 +987,37 @@ impl<'a> CliHostAdapter<'a> {
                 }
                 Ok(())
             }
+            HostEffect::TabShot {
+                tab_id,
+                device_id,
+                quality,
+            } => {
+                let device = device_id.trim();
+                if device.is_empty() || tab_id < 0 {
+                    return Err(anyhow!(t_cli("cmd.cli.tabs.shotNeedDeviceTab", &[])));
+                }
+                let quality_u32 = if (0..=100).contains(&quality) {
+                    u32::try_from(quality).unwrap_or(60)
+                } else {
+                    60
+                };
+                let client = self.require_client()?;
+                let remote = client.resolve_remote_id(device).await?;
+                let (mime, data) = client
+                    .tab_capture_on(&self.cfg.device_id, &remote, tab_id, quality_u32)
+                    .await?;
+                let mime_out = if mime.trim().is_empty() {
+                    "image/jpeg"
+                } else {
+                    mime.trim()
+                };
+                self.out(format!(
+                    "tab-shot: ok mime={mime_out} quality={quality_u32} bytes={} device={remote} tab={tab_id}",
+                    data.len()
+                ));
+                self.out(format!("tab-shot-data:{data}"));
+                Ok(())
+            }
             other => Err(anyhow!(
                 "host effect not supported on CLI: {}",
                 effect_kind(&other)
@@ -2574,6 +2605,7 @@ fn effect_kind(effect: &HostEffect) -> &'static str {
         HostEffect::CloseGroup { .. } => "close_group",
         HostEffect::CloseWindow { .. } => "close_window",
         HostEffect::DomList { .. } => "dom_list",
+        HostEffect::TabShot { .. } => "tab_shot",
         HostEffect::ProbeCapabilities => "probe_capabilities",
         HostEffect::ExitPane => "exit_pane",
         HostEffect::GroupAdd { .. } => "group_add",

@@ -13,6 +13,7 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.tabs.usage.line6",
     "cmd.tabs.usage.line7",
     "cmd.tabs.usage.line8",
+    "cmd.tabs.usage.line9",
 ];
 
 /** EN: Host fills this param from live UI state before expand-msgs. */
@@ -20,6 +21,7 @@ const HOST_PAGE_ACTIVE_TOKEN: &str = "__HOST_PAGE_ACTIVE__";
 
 const MAX_DEVICE_ID_LEN: usize = 64;
 const MAX_SEND_PAYLOAD_LEN: usize = 8192;
+const TAB_SHOT_DEFAULT_QUALITY: i64 = 60;
 
 fn norm_tabs_flag(arg: &str) -> Option<&'static str> {
     match normalize_token(arg).as_str() {
@@ -27,6 +29,7 @@ fn norm_tabs_flag(arg: &str) -> Option<&'static str> {
         "-exit" => Some("-exit"),
         "-setting" => Some("-setting"),
         "-activate" => Some("-activate"),
+        "-shot" => Some("-shot"),
         "-new" => Some("-new"),
         "-moveurl" => Some("-moveurl"),
         "-nowurl" => Some("-nowurl"),
@@ -190,6 +193,75 @@ fn parse_tabs_activate_args(args: &[String]) -> Result<TabsActivatePlan, ()> {
     })
 }
 
+/// EN: Parsed `tab -shot --device <id> --tab <n> [--quality <0-100>]`.
+///     `device_id` empty = local capture on the extension host.
+struct TabsShotPlan {
+    tab_id: i64,
+    device_id: String,
+    quality: i64,
+}
+
+/// EN: Require `--tab`; `--device` optional (CLI host rejects empty). Quality defaults to 60.
+fn parse_tabs_shot_args(args: &[String]) -> Result<TabsShotPlan, ()> {
+    let mut device_id = String::new();
+    let mut tab_id: Option<i64> = None;
+    let mut quality = TAB_SHOT_DEFAULT_QUALITY;
+    let mut i = 2usize;
+    while i < args.len() {
+        let token = normalize_token(&args[i]);
+        if token == "--device" {
+            let Some(raw) = args.get(i + 1) else {
+                return Err(());
+            };
+            let Some(id) = sanitize_device_id(raw) else {
+                return Err(());
+            };
+            if !device_id.is_empty() {
+                return Err(());
+            }
+            device_id = id;
+            i += 2;
+            continue;
+        }
+        if token == "--tab" {
+            let Some(raw) = args.get(i + 1) else {
+                return Err(());
+            };
+            let parsed = match raw.parse::<i64>() {
+                Ok(id) if id >= 0 => id,
+                _ => return Err(()),
+            };
+            if tab_id.is_some() {
+                return Err(());
+            }
+            tab_id = Some(parsed);
+            i += 2;
+            continue;
+        }
+        if token == "--quality" {
+            let Some(raw) = args.get(i + 1) else {
+                return Err(());
+            };
+            let parsed = match raw.parse::<i64>() {
+                Ok(q) if (0..=100).contains(&q) => q,
+                _ => return Err(()),
+            };
+            quality = parsed;
+            i += 2;
+            continue;
+        }
+        return Err(());
+    }
+    let Some(tab_id) = tab_id else {
+        return Err(());
+    };
+    Ok(TabsShotPlan {
+        tab_id,
+        device_id,
+        quality,
+    })
+}
+
 fn usage_msgs(extra: crate::ir::Msg) -> DispatchBundle {
     let mut msgs_vec = vec![extra];
     for key in USAGE_KEYS {
@@ -295,6 +367,14 @@ pub fn run(args: &[String]) -> DispatchBundle {
                 },
             }]),
             Err(()) => usage_msgs(msg_key("cmd.tabs.error.activateUsage")),
+        },
+        "-shot" => match parse_tabs_shot_args(args) {
+            Ok(plan) => effects(vec![HostEffect::TabShot {
+                tab_id: plan.tab_id,
+                device_id: plan.device_id,
+                quality: plan.quality,
+            }]),
+            Err(()) => usage_msgs(msg_key("cmd.tabs.error.shotUsage")),
         },
         "-new" => match parse_tabs_new_args(args) {
             Ok((window_id, device_id)) => effects(vec![HostEffect::TabsNewBlank {
@@ -496,5 +576,70 @@ mod tests {
             }
             other => panic!("expected OpenPlainList, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn shot_requires_tab_and_parses_quality() {
+        match run(&[
+            "tab".into(),
+            "-shot".into(),
+            "--device".into(),
+            "peer1".into(),
+            "--tab".into(),
+            "7".into(),
+        ]) {
+            DispatchBundle::Effects { effects, .. } => {
+                assert_eq!(effects.len(), 1);
+                match &effects[0] {
+                    HostEffect::TabShot {
+                        tab_id,
+                        device_id,
+                        quality,
+                    } => {
+                        assert_eq!(*tab_id, 7);
+                        assert_eq!(device_id, "peer1");
+                        assert_eq!(*quality, 60);
+                    }
+                    other => panic!("expected TabShot, got {other:?}"),
+                }
+            }
+            other => panic!("expected Effects, got {other:?}"),
+        }
+        match run(&[
+            "tab".into(),
+            "-shot".into(),
+            "--tab".into(),
+            "2".into(),
+            "--quality".into(),
+            "40".into(),
+        ]) {
+            DispatchBundle::Effects { effects, .. } => match &effects[0] {
+                HostEffect::TabShot {
+                    tab_id,
+                    device_id,
+                    quality,
+                } => {
+                    assert_eq!(*tab_id, 2);
+                    assert!(device_id.is_empty());
+                    assert_eq!(*quality, 40);
+                }
+                other => panic!("expected TabShot, got {other:?}"),
+            },
+            other => panic!("expected Effects, got {other:?}"),
+        }
+        assert!(is_usage_msgs(&run(&[
+            "tab".into(),
+            "-shot".into(),
+            "--device".into(),
+            "peer1".into()
+        ])));
+        assert!(is_usage_msgs(&run(&[
+            "tab".into(),
+            "-shot".into(),
+            "--tab".into(),
+            "1".into(),
+            "--quality".into(),
+            "101".into()
+        ])));
     }
 }
