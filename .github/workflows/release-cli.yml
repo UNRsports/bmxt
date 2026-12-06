@@ -42,7 +42,7 @@ jobs:
             bin_name: bmxt.exe
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Resolve release tag
         id: tag
@@ -101,7 +101,7 @@ jobs:
           cp "${SRC}" "${{ matrix.asset }}"
           ls -la "${{ matrix.asset }}"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.asset }}
           path: ${{ matrix.asset }}
@@ -114,7 +114,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Resolve release tag
         id: tag
