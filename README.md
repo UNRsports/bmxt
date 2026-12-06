@@ -11,7 +11,7 @@ BMXt stands on the work of communities and tools that made keyboard-centric brow
 * Deep gratitude to the **Vim/Neovim community** for modal editing standards that remain unmatched, and to pioneers such as **[Vim](https://www.vim.org/)** and **[Vimium](https://github.com/philc/vimium)** for keyboard-first web navigation.
 * Special thanks to the open-source ecosystems powering this project: **React**, **TypeScript**, **Rust** and **WebAssembly**, **[WXT](https://wxt.dev/)** / **Vite**, and the broader web extension developer community.
 * Thanks also to the **[Chrome Web Store](https://chromewebstore.google.com/)** for providing a place to distribute the extension, and to **[Vivaldi](https://vivaldi.com/)** for making Chrome Web Store extensions usable directly on **Android**.
-* Thanks to **[Cursor](https://cursor.com/)** for serving as an amplifier that helps turn a developer’s ideals into working software.
+
 
 ## Introduction
 
@@ -19,7 +19,9 @@ BMXt stands on the work of communities and tools that made keyboard-centric brow
 
 It has a **terminal-style** prompt and log, but it is designed less as a classic terminal emulator and more as a **command-line tool for controlling the whole browser**—with a broad image of that surface—so you can keep your hands on the keyboard in a relaxed posture and efficiently manage and operate the information you meet while browsing: tabs and windows, of course, and also history and page content.
 
-It is an efficiency tool for engineers, and it also aims to keep building **reliable, low-effort interaction paths** (less dependence on mouse-oriented UI, consistent key operations, coexistence with IME, and more).
+Furthermore, it is designed and distributed as a set of an **extension with built-in BMXt command processing** and a **CLI binary that assists the extension from the local PC**—so beyond human operation, you can automate with shell scripts, and use the built-in WebRTC mesh and MCP support to have an LLM drive any number of browsers across sessions.
+
+It is an efficiency tool, and it also aims to realize an environment where you can operate **reliably in every way with as little operational burden as possible**.
 
 **About the name** — a play on **Browser Manipulator X Terminal**:
 
@@ -44,28 +46,25 @@ Please also take a look at the demo videos.
 
 ## 📺 Demo Videos
 
-[![BMXt overview (1)](https://img.youtube.com/vi/GP_JY038InM/hqdefault.jpg)](https://www.youtube.com/watch?v=GP_JY038InM)
 
-BMXt is a handy tool for controlling your web browser in various ways—from AI to the keyboard.
 
-[![BMXt overview (2)](https://img.youtube.com/vi/B5LJTm9GWaM/hqdefault.jpg)](https://www.youtube.com/watch?v=B5LJTm9GWaM)
+👇️ You can operate the browser without a mouse. Experience comfortable keyboard operation with BMXt’s assistive features.
 
-BMXt is a handy tool for controlling your web browser in various ways—from AI to the keyboard.
+![BMXt overview (1)](https://img.youtube.com/vi/GP_JY038InM/hqdefault.jpg)
 
-[![MCP dual-browser live control](https://img.youtube.com/vi/P-4FtQehh2s/hqdefault.jpg)](https://www.youtube.com/watch?v=P-4FtQehh2s)
 
-Raw, unedited screen capture demonstrating BMXt controlling live Google Chrome and Mozilla Firefox instances simultaneously from a single MCP-compatible chat interface (Grok Build).
 
-Zero cloud relays / local WebRTC mesh + Rust CLI/MCP hub
-Live browser profiles (non-headless)
-Commands executed: tab, dom, nav
+👇️ Even with many browsers, everything on your computer can be controlled freely from one place.
 
-Timestamps:
-- 0:00 Prompt input & parallel initialization
-- 0:24 Chrome & Firefox navigate to Google simultaneously
-- 0:48 Parallel search for "BMXt extension"
-- 1:58 Resolving store URLs & opening in new tabs
-- 2:26 Landing on Chrome Web Store & Firefox Add-ons simultaneously
+![BMXt overview (2)](https://img.youtube.com/vi/B5LJTm9GWaM/hqdefault.jpg)
+
+
+
+👇️ BMXt speaks MCP and is LLM-friendly. Ask in natural language to drive Chromium-based and Firefox browsers across sessions.
+
+![MCP dual-browser live control](https://img.youtube.com/vi/P-4FtQehh2s/hqdefault.jpg)
+
+
 
 ## Quick start
 

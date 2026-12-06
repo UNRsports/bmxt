@@ -2,7 +2,7 @@
 
 > 英語版: **[README.md](README.md)**。
 >
-> 詳細仕様: **[`docs/ja/`](docs/ja/)**。公開ウェルカム／プライバシー: **[`site/`](site/)**（GitHub Pages）。
+> 詳細仕様: [`docs/ja/`](docs/ja/)。公開ウェルカム／プライバシー: [`site/`](site/)（GitHub Pages）。
 
 ## 謝辞
 
@@ -11,7 +11,7 @@ BMXt は、キーボード中心のブラウジングと現代の拡張開発を
 * いまなお比類ないモーダル編集の標準を築いた **Vim/Neovim コミュニティ**、およびキーボード優先の Web 操作を切り拓いた **[Vim](https://www.vim.org/)** や **[Vimium](https://github.com/philc/vimium)** などに深く感謝します。
 * 本プロジェクトを支えるオープンソースのエコシステム — **React**、**TypeScript**、**Rust** と **WebAssembly**、**[WXT](https://wxt.dev/)** / **Vite**、そして Web 拡張の開発者コミュニティ — にも特別な謝意を表します。
 * 拡張機能の配布の場を提供してくださる **[Chrome ウェブストア](https://chromewebstore.google.com/)**、および同ストアの拡張機能を **Android** 上で直接利用可能にしている **[Vivaldi](https://vivaldi.com/)** にも感謝します。
-* 開発者の理想を実装へつなぐ増幅器として **[Cursor](https://cursor.com/)** にも感謝します。
+
 
 ## はじめに
 
@@ -20,7 +20,9 @@ BMXt は、キーボード中心のブラウジングと現代の拡張開発を
 
 プロンプトとログという**ターミナル風**の見た目を持ちますが、古典的なターミナルエミュレータそのものというより、**ブラウザ全体を操るためのコマンドライン・ツール**として幅広いイメージをもって設計しているものであり、楽な姿勢で手をキーボードに置いたまま、タブやウィンドウはもちろん、履歴やページ内容まで、ブラウジング中に出会う様々な情報を効率よく管理・操作することを目指しています。
 
-また、エンジニア向けの効率ツールであるとともに、**できるだけ軽い操作負担で確実に操作できる導線**（マウス指向 UI への依存を減らす、キー操作の一貫性、IME との両立など）を重ねていくことを目指しています。
+さらに、「BMXt専用のコマンド処理が組み込まれた拡張機能」と「拡張機能をPCローカルから補助するCLIバイナリ」をセットで設計・配布しているので、人間が操作することはもちろん、シェルスクリプトによる自動化や、標準で組み込まれたWebRTC通信とMCP規格を使い、不特定多数のブラウザをLLMにより横断操作することまで可能です。
+
+効率ツールであるとともに、**できるだけ軽い操作負担で、あらゆる方法で確実に操作できる環境**の実現を目指しています。
 
 **名称** — **Browser Manipulator X Terminal** をもじった **BMXt**：
 
@@ -42,31 +44,26 @@ BMXt は、キーボード中心のブラウジングと現代の拡張開発を
 
 ぜひ動作デモのビデオもご覧になってください。
 
-
 ## 📺 デモ動画
 
-[![BMXt 概要（1）](https://img.youtube.com/vi/GP_JY038InM/hqdefault.jpg)](https://www.youtube.com/watch?v=GP_JY038InM)
 
-BMXt は、AI からキーボードまで、さまざまな方法で Web ブラウザを操作できる便利なツールです。
 
-[![BMXt 概要（2）](https://img.youtube.com/vi/B5LJTm9GWaM/hqdefault.jpg)](https://www.youtube.com/watch?v=B5LJTm9GWaM)
+👇️マウスを使わなくても、ブラウザを操作することができます。BMXt ならではの補助機能を使いながら快適なキーボード・オペレーションを体験してください。
 
-BMXt は、AI からキーボードまで、さまざまな方法で Web ブラウザを操作できる便利なツールです。
+![BMXt 概要（1）](https://img.youtube.com/vi/GP_JY038InM/hqdefault.jpg)
 
-[![MCP による Chrome / Firefox 同時操作](https://img.youtube.com/vi/P-4FtQehh2s/hqdefault.jpg)](https://www.youtube.com/watch?v=P-4FtQehh2s)
 
-未編集の生スクリーンキャプチャ。単一の MCP 対応チャット UI（Grok Build）から、稼働中の Google Chrome と Mozilla Firefox を同時に操作する様子を示します。
 
-クラウド中継なし / ローカル WebRTC メッシュ + Rust CLI/MCP ハブ
-ライブなブラウザプロファイル（非ヘッドレス）
-実行コマンド: tab, dom, nav
+👇️さまざまなブラウザがあっても、あなたのコンピュータ内では自由にすべての情報が一箇所でコントロール可能です。
 
-タイムスタンプ:
-- 0:00 プロンプト入力と並列初期化
-- 0:24 Chrome と Firefox が同時に Google へ遷移
-- 0:48 「BMXt extension」を並列検索
-- 1:58 ストア URL の解決と新規タブで開く
-- 2:26 Chrome ウェブストアと Firefox ADD-ONS に同時着地
+![BMXt 概要（2）](https://img.youtube.com/vi/B5LJTm9GWaM/hqdefault.jpg)
+
+
+
+👇️BMXtはMCPプロトコル対応でLLMフレンドリー。Chromium系 / Firefox ブラウザ間を横断して自然言語で操作を依頼できます。
+
+![MCP による Chrome / Firefox 同時操作](https://img.youtube.com/vi/P-4FtQehh2s/hqdefault.jpg)
+
 
 
 ## クイックスタート
@@ -76,23 +73,23 @@ pnpm install --frozen-lockfile
 pnpm run dev
 ```
 
-`chrome://extensions` でデベロッパーモードを有効にし、**`.output/chrome-mv3-dev`** を読み込みます。詳細: **[開発](docs/ja/development.md)**。
+`chrome://extensions` でデベロッパーモードを有効にし、`.output/chrome-mv3-dev` を読み込みます。詳細: **[開発](docs/ja/development.md)**。
 
 ## ドキュメント
 
-| 文書 | 内容 |
-|------|------|
-| [概要と主要仕様](docs/ja/overview.md) | 技術概要、権限、再現ビルド、pnpm |
-| [コマンド](docs/ja/commands.md) | トークン仕様、コマンド一覧、[`docs/ja/commands/`](docs/ja/commands/) 配下の個別仕様 |
-| [アーキテクチャ](docs/ja/architecture.md) | プロンプト意味論、閉じた IR、bmxtRule / bmxtCandidate、ジョブ、コマンド追加 |
-| [キーバインド](docs/ja/keybindings.md) | プロンプトのキーバインド |
-| [開発](docs/ja/development.md) | 開発手順、テスト、レイアウト、ソース、リリースノート手順 |
-| [ビルドとストア](docs/ja/build-and-store.md) | 本番ビルド、ストア申請、ライセンス |
-| **[`site/`](site/)** | GitHub Pages: プライバシー（`index.html`）、ウェルカム（`welcome.html`） |
+| 文書                                    | 内容                                                             |
+| ------------------------------------- | -------------------------------------------------------------- |
+| [概要と主要仕様](docs/ja/overview.md)        | 技術概要、権限、再現ビルド、pnpm                                             |
+| [コマンド](docs/ja/commands.md)           | トークン仕様、コマンド一覧、[`docs/ja/commands/`](docs/ja/commands/) 配下の個別仕様 |
+| [アーキテクチャ](docs/ja/architecture.md)    | プロンプト意味論、閉じた IR、bmxtRule / bmxtCandidate、ジョブ、コマンド追加            |
+| [キーバインド](docs/ja/keybindings.md)      | プロンプトのキーバインド                                                   |
+| [開発](docs/ja/development.md)          | 開発手順、テスト、レイアウト、ソース、リリースノート手順                                   |
+| [ビルドとストア](docs/ja/build-and-store.md) | 本番ビルド、ストア申請、ライセンス                                              |
+| [`site/`](site/)                      | GitHub Pages: プライバシー（`index.html`）、ウェルカム（`welcome.html`）       |
 
 パッケージ局所: [`tests/README.md`](tests/README.md)、[`hosts/README.md`](hosts/README.md)、[`hosts/cli/README.md`](hosts/cli/README.md)。
 
-英語ドキュメント: **[`docs/`](docs/)**。
+英語ドキュメント: [`docs/`](docs/)。
 
 ## ライセンス
 
