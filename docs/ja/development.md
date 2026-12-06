@@ -191,7 +191,8 @@ EN 表示: **👉️ Official site** / **👉️ Manual support (NotebookLM)**�
 1. **`package.json`** の **`version`** を上げる。
 2. **`lib/features/release-notes/release-notes.json`** に、**同じバージョン文字列** をキーとするオブジェクトを追加する（**`ja`** / **`en`** の文字列配列。ウィンドウ内アップグレードバナー用）。
 3. **`site/welcome-content.json`** の先頭に新オブジェクトを追加する（**`version`**, **`ja`** / **`en`** の配列；画像フィールドは任意）。画像ファイルは **`site/welcome/`** に置く。**`site/`** を GitHub Pages に公開して live と揃える。ユーザーは **`aboutbmxt`** または install/update 後にページを開ける。
-4. ビルドして配布する。
+4. 同じ箇条書きを **[`docs/ja/changelog.md`](changelog.md)** / **[`docs/changelog.md`](../changelog.md)** の先頭へ追記する（累積履歴。CLI タグと同時出荷するときは対応表も更新）。
+5. ビルドして配布する。
 
 **`release-notes.json`** に該当キーが無い場合は、メンテ向けプレースホルダが表示されます。
 

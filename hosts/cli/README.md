@@ -102,7 +102,7 @@ Source of truth for the GitHub Release body: [`release-notes.json`](release-note
 }
 ```
 
-Keys must match `version` in `Cargo.toml` (and the semver after `cli-v` on the tag). **`extension`** is the paired BMXt extension version (`package.json` / store) published or verified with this CLI. On `cli-v*` tag push, workflow **Release BMXtCLI** reads that key and writes the pairing line plus EN+JA bullets into the Release body (`body_path`). Missing key / empty `extension` / empty bullets / invalid JSON fails the release job. Not embedded in the binary.
+Keys must match `version` in `Cargo.toml` (and the semver after `cli-v` on the tag). **`extension`** is the paired BMXt extension version (`package.json` / store) published or verified with this CLI. On `cli-v*` tag push, workflow **Release BMXtCLI** reads that key and writes the pairing line plus EN+JA bullets into the Release body (`body_path`). Missing key / empty `extension` / empty bullets / invalid JSON fails the release job. Not embedded in the binary. Accumulated history: **[`docs/changelog.md`](../../docs/changelog.md)**.
 
 ## POSIX I/O + `bmxt exec` (todo §13 / §14)
 
@@ -312,7 +312,7 @@ GitHub Release 本文の SoT: [`release-notes.json`](release-notes.json)。
 }
 ```
 
-キーは `Cargo.toml` の `version`（およびタグ `cli-v` 直後の semver）と一致させる。**`extension`** は本 CLI と同時公開／同時検証した BMXt 拡張の版（`package.json` / ストア）。`cli-v*` タグ push 時、workflow **Release BMXtCLI** が該当キーを読み、対応版の行と EN+JA を Release body に書き込む（キー欠落・`extension` 空・箇条書き空・不正 JSON は job 失敗）。バイナリには埋め込まない。
+キーは `Cargo.toml` の `version`（およびタグ `cli-v` 直後の semver）と一致させる。**`extension`** は本 CLI と同時公開／同時検証した BMXt 拡張の版（`package.json` / ストア）。`cli-v*` タグ push 時、workflow **Release BMXtCLI** が該当キーを読み、対応版の行と EN+JA を Release body に書き込む（キー欠落・`extension` 空・箇条書き空・不正 JSON は job 失敗）。バイナリには埋め込まない。累積履歴: **[`docs/ja/changelog.md`](../../docs/ja/changelog.md)**。
 
 ## POSIX I/O + `bmxt exec`（todo §13 / §14）
 

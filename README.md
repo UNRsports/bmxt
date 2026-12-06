@@ -84,6 +84,7 @@ Load unpacked from **`.output/chrome-mv3-dev`** in `chrome://extensions` (Develo
 | [Architecture](docs/architecture.md) | Prompt semantics, closed IR, bmxtRule / bmxtCandidate, jobs, adding commands |
 | [Key bindings](docs/keybindings.md) | Prompt key bindings |
 | [Development](docs/development.md) | Dev startup, testing, layout, sources, release notes procedure |
+| [Changelog](docs/changelog.md) | Extension and CLI version history (paired releases) |
 | [Build & store](docs/build-and-store.md) | Production build, store submission, license |
 | **[`site/`](site/)** | GitHub Pages: privacy (`index.html`), welcome (`welcome.html`) |
 

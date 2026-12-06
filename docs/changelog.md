@@ -1,0 +1,239 @@
+# Changelog
+
+> Japanese: **[docs/ja/changelog.md](ja/changelog.md)**.
+>
+> Product semvers for the **extension** (`package.json`) and **CLI** (`hosts/cli/Cargo.toml`, tags `cli-v*`) are **independent**. Runtime compatibility is `wireProtocol` + `features` (see `sync -status`), not equal product versions.
+
+## Sources of truth
+
+| Surface | Path | Role |
+|--------|------|------|
+| Extension (current banner) | [`shared/lib/features/release-notes/release-notes.json`](../shared/lib/features/release-notes/release-notes.json) | In-window upgrade banner for the **shipped** extension version only |
+| Extension (welcome history) | [`site/welcome-content.json`](../site/welcome-content.json) | Hosted welcome page history |
+| CLI (GitHub Release body) | [`hosts/cli/release-notes.json`](../hosts/cli/release-notes.json) | Current CLI tag notes + required `extension` pairing field |
+| This page | `docs/changelog.md` | **Accumulated** human-readable history (EN) |
+
+When shipping a release, update the JSON SoT files **and** prepend matching sections here.
+
+## Paired releases (CLI ↔ extension)
+
+| CLI | Extension | Notes |
+|-----|------------|-------|
+| **0.3.5** | **0.96.4** | Recorded in `hosts/cli/release-notes.json` → `extension` |
+| 0.3.4 and earlier | *(not recorded in CLI notes)* | Pairing field started at CLI 0.3.5 |
+
+## Extension
+
+### 0.96.4
+
+- Added `tab -shot` to capture a DOM schematic (JPEG) and a path inventory that helps MCP / LLM visual browser control
+- The same capture works for tabs on Family peers you are connected to
+
+### 0.96.3
+
+- Implemented automatic reconnection to the local WebRTC hub and ON/OFF switching for local sync (changes apply immediately)
+- Standardized on command-as-source-of-truth normalization (nav / dom / close and others), with picker line assembly aligned
+- Implemented multi-peer support for page close (close)
+- Added delayed scan and infinite-scroll support to the dom command
+- Made operating other WebRTC peers available from the extension as well
+- Implemented extension ↔ CLI version compatibility checks
+- Fixed browser mesh reconnect failures and hardened recovery
+- Fixed the connection target as a banner UI above the prompt and labeled the connected hub type
+
+### 0.96.1
+
+- Improved search command processing
+- Removed obsolete code
+- Added a setting to show effects while typing text
+- Improved the setting command implementation
+- Implemented a system check feature
+- Implemented pickers for the bookmark and history commands
+- Generalized the picker and reviewed its operating scope
+- Miscellaneous detail fixes across the board
+
+### 0.9.5
+
+- Reviewed UI detail behavior and internal command and collaboration processing specifications
+
+### 0.9.4
+
+- Fixed processing results to display icons
+- Reviewed UI detail behavior
+- Reviewed internal command processing specifications
+
+### 0.9.1
+
+- Fixed and adjusted how search command results are displayed
+- Adjusted group preservation when moving tabs between profiles via sync
+- Added links to the official site and support LLM when the prompt starts
+
+### 0.9.0
+
+- Fixed filter-search behavior in the tab command picker
+- Implemented cross-process collaboration via WebRTC
+
+### 0.8.7
+
+- Implemented command descriptions in the candidate menu
+- Implemented a tutorial for learning how to use BMXt
+
+### 0.8.5
+
+- Required host_permissions enable in-page actions without a page reload
+- In-page scripting limited to https (nav / dom / search --page / snapshot)
+- RUN_CMD / NAV_CONTROL accepted only from extension UI pages
+- More reliable verification through revised test approach
+
+### 0.8.4
+
+- Improved picker behavior in search commands
+
+### 0.8.3
+
+- Fixed a caret-handling bug for Japanese text in the prompt that caused the display to disappear
+
+### 0.8.2
+
+- Implemented UI support for smartphone use, now that Chrome extensions are available on Android Vivaldi
+
+### 0.8.0
+
+- Improved the in-tab float prompt so you can use it alongside the popup window
+- Standardized inter-command and candidate-menu specifications, with matching refactoring
+- Renamed the picker command to browse
+- Detail bars (tab and others) can now be closed with Ctrl+C
+- Upgraded to TypeScript 6 and applied minor code fixes
+- nav: show identity label (kind:key) under the cursor; incremental attribute jump with /; learn origins after successful activate
+- Started implementing direct tab operations via independent commands (tab, back, reload, and related) without relying on browse
+- Internal: moved the command-interpretation core to Rust/WASM; UI focuses on display and browser API execution
+- Renamed tabs to tab. Moved history, reload, and tab close from nav to tab (nav keeps -enter/-exit/-windowclose)
+
+### 0.7.5
+
+- Adjusted tabs mode picker behavior
+- Added selectable export destinations for setting data
+- Implemented snapshot: save web pages as Markdown to a directory of your choice
+- Refactored the dom picker: existing behavior is `--normal`; added `--with` with fixes and improvements
+- Added support for running multiple commands with `&&`
+
+### 0.6.9
+
+- Externalized the welcome page to reduce package size
+- Migrated the framework from Plasmo to WXT and package management from npm to pnpm
+- Revised tabs mode picker interaction for a more intuitive flow with less hand and eye movement
+- Repository-wide refactoring as part of the framework migration
+- Removed WASM-based SQLite, which had been causing performance degradation
+
+### 0.6.0
+
+- Changed the extension window to a dedicated popup window without a tab bar
+- Implemented SQLite caching for search mode alongside the search refresh and job-based execution model
+
+### 0.5.6
+
+- Audited remaining bilingual (Japanese/English mixed) UI after locale switching was added, and applied locale rules consistently
+- UI adjustments in tabs mode
+- Removed the split command to make better use of screen space; added session switching UI via the session command
+
+### 0.5.3
+
+- Split extension shortcuts into launch (**launch-bmxt**, default **Shift+Alt+C**) and reset (**reset-bmxt**, default **Shift+Alt+R**)
+- Implemented the **setting** command to customize, save, and load extension appearance
+- Added favicon display in tabs mode and fixed display issues around tab titles
+- Revised picker interaction across commands for a more intuitive flow with less hand and eye movement
+- Updated related interaction systems (detail bars, column focus, and related flows) to match the new picker model
+- Major overhaul of search mode
+
+### 0.4.6
+
+- Fixed an issue where new tab groups could not be created in tabs mode
+
+### 0.4.5
+
+- Cleaned up npm dependencies
+- Renamed the find command to search (mode) with enhancements — search results can be subdivided so you can jump directly to each element
+- Tab picker: window and tab group tree rows can be expanded and collapsed
+- Added tab -setting -page-active (--auto / --manual) to toggle automatic tab activation when moving the highlight
+
+### 0.4.1
+
+- Miscellaneous internal fixes
+- Fixed a bug affecting text input in nav mode
+- Removed the translation side picker; translate assist is now prompt preview and nav typing only
+
+### 0.4.0
+
+- Fixed bugs in nav mode behavior
+- Added translation assist (`translate -on` / `translate -off`)
+- Adjusted Tab completion menu behavior
+- Fixed welcome page open behavior
+
+### 0.3.8
+
+- Show a welcome page when the extension version is upgraded
+- Fixed tabs mode filtering so keyboard focus no longer jumps to the list unexpectedly
+- Revised mouse interaction: text in the prompt and log can be selected while keeping keyboard-first operation as the default
+- Improved in-browser cross-search (`search`)
+- Improved Tab completion menu behavior
+
+### 0.3.5
+
+- Removed Rust to reduce package size
+- Added the `:edit` subcommand in tabs mode for editing tab groups and window names
+- Implemented IME-style input assistance while typing commands
+- Moved list pickers for all commands to side columns beside the terminal and revised picker interaction (`Esc` returns to the prompt; close a column with `<cmd> -exit -list`)
+- DOM list picker: focus rows with arrow keys and scroll the target page to the matching element
+- Added nav mode: virtual cursor overlay on the active tab (`nav -enter`; Alt toggles ON/OFF; arrows move; Enter click/type)
+
+## CLI (BMXtCLI)
+
+GitHub Releases: tags `cli-v*` · [releases](https://github.com/UNRsports/bmxt/releases).
+
+### 0.3.5
+
+Paired extension: **0.96.4**
+
+- Added the MCP `tab_shot` tool (DOM schematic JPEG plus operable path inventory)
+- Documented the agent confirmation loop (tab_shot → act → re-check), with `dom_list` when a fuller inventory is needed
+
+### 0.3.4
+
+- Unified command processing into core and closed the gap with the extension (nav / dom and others)
+- Added multi-peer page close (close) support and improved the picker
+- Added delay and infinite-scroll support to the dom command
+- Implemented version display and extension ↔ CLI version compatibility checks
+- Fixed peer data leakage in the CLI
+- Labeled the connected hub type
+- Hardened browser mesh reconnect recovery
+
+### 0.3.3
+
+- Clarify CLI ↔ daemon roles and behavior
+
+### 0.3.2
+
+- Clarify CLI ↔ daemon roles and behavior
+
+### 0.3.1
+
+- Added MCP stdio facade (`bmxt mcp`) with `bmxt_run` and typed tools
+- Added connection-host daemon (`bmxt daemon -start` / `-close`)
+- Made daemon stop OS-neutral (`POST /v1/daemon/shutdown`, including Windows)
+- Added process inventory `bmxt system -list` / `-close <pid>`
+
+### 0.3.0
+
+- Added MCP stdio facade (`bmxt mcp`) with `bmxt_run` and typed tools
+- Added connection-host daemon (`bmxt daemon -start` / `-close`)
+- Made daemon stop OS-neutral (`POST /v1/daemon/shutdown`, including Windows)
+- Added process inventory `bmxt system -list` / `-close <pid>`
+
+### 0.2.0
+
+- Added MCP stdio facade (`bmxt mcp`) with `bmxt_run` and typed tools
+- Added connection-host daemon (`bmxt daemon -start` / `-close` / `-list`)
+- Made daemon stop OS-neutral (`POST /v1/daemon/shutdown`, including Windows)
+
+### 0.1.0
+
+- Initial public BMXtCLI release tag

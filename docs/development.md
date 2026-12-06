@@ -192,7 +192,8 @@ Existing **session log** lines are still rendered **below** that block.
 1. Bump **`package.json`** → **`version`**.
 2. Add a matching entry to **`lib/features/release-notes/release-notes.json`**. Keys must equal the version string exactly. Each entry has **`ja`** and **`en`** string arrays (used by the in-window upgrade banner).
 3. Prepend a new object to **`site/welcome-content.json`** (`version`, **`ja`** / **`en`** bullet arrays; optional image fields). Place image files under **`site/welcome/`**. Publish **`site/`** to GitHub Pages so the live welcome page matches the repo. Users open the page anytime with **`aboutbmxt`** or after install/update.
-4. Build and ship.
+4. Prepend the same bullets to **[`docs/changelog.md`](changelog.md)** / **[`docs/ja/changelog.md`](ja/changelog.md)** (accumulated history; keep the pairing table current when shipping with a CLI tag).
+5. Build and ship.
 
 If no **`release-notes.json`** entry exists for the current version, placeholder copy is shown that points maintainers at that file.
 

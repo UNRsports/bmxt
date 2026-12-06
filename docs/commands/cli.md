@@ -197,16 +197,17 @@ Tags use the prefix **`cli-v*`** so CLI releases stay independent of extension s
 
 1. Bump `version` in **`hosts/cli/Cargo.toml`** only (e.g. `0.2.0` → `0.3.0`).
 2. Add a matching key to [`hosts/cli/release-notes.json`](../../hosts/cli/release-notes.json) (exact semver string → required non-empty **`extension`** string for the paired BMXt extension `package.json` version, plus non-empty `ja` / `en` bullet arrays). On tag push, **Release BMXtCLI** reads that key, writes the pairing section plus EN+JA into `release-body.md`, and passes it to `softprops/action-gh-release` as **`body_path`** (no manual copy-paste into the GitHub UI). Missing key / empty `extension` / empty bullets / invalid JSON **fails** the release job.
-3. Commit on the branch you intend to ship from (usually `main`) — include the workflow / README changes that wire `release-notes.json` if not already on that branch.
-4. Create an annotated tag and push it:
+3. Prepend the same CLI notes (and pairing row) to **[`docs/changelog.md`](../changelog.md)** / **[`docs/ja/changelog.md`](../ja/changelog.md)**.
+4. Commit on the branch you intend to ship from (usually `main`) — include the workflow / README changes that wire `release-notes.json` if not already on that branch.
+5. Create an annotated tag and push it:
 
 ```bash
 git tag -a cli-v0.3.0 -m "BMXtCLI 0.3.0"
 git push origin cli-v0.3.0
 ```
 
-5. GitHub Actions workflow **Release BMXtCLI** builds on `ubuntu-latest`, `macos-latest`, and `windows-latest`, then publishes / updates a Release for that tag with the three binaries, `SHA256SUMS.txt`, and the EN+JA body from `release-notes.json`.
-6. Spot-check the Release page: asset names, `SHA256SUMS.txt` lines, bilingual release-note bullets, and a quick `bmxt --help` / smoke on at least one OS.
+6. GitHub Actions workflow **Release BMXtCLI** builds on `ubuntu-latest`, `macos-latest`, and `windows-latest`, then publishes / updates a Release for that tag with the three binaries, `SHA256SUMS.txt`, and the EN+JA body from `release-notes.json`.
+7. Spot-check the Release page: asset names, `SHA256SUMS.txt` lines, bilingual release-note bullets, and a quick `bmxt --help` / smoke on at least one OS.
 
 Do **not** commit `target/release/bmxt` (or platform copies) into the repository. Do **not** put store credentials (`SUBMIT_KEYS`) or signing secrets into this workflow. Notes are **not** embedded in the binary — only the GitHub Release body.
 

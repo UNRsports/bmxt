@@ -197,16 +197,17 @@ Get-FileHash .\bmxt-windows-x86_64.exe -Algorithm SHA256
 
 1. **`hosts/cli/Cargo.toml` だけ**の `version` を上げる（例: `0.2.0` → `0.3.0`）。
 2. [`hosts/cli/release-notes.json`](../../../hosts/cli/release-notes.json) に同じ semver キーを追加（必須の非空 **`extension`**＝対応する BMXt 拡張の `package.json` 版、および空でない `ja` / `en` 箇条書き配列）。タグ push 時 **Release BMXtCLI** がキーを読み、対応版の節と EN+JA を `release-body.md` に書き、`softprops/action-gh-release` の **`body_path`** で GitHub Release 本文へ載せる（UI への手転記は不要）。キー欠落・`extension` 空・箇条書き空・不正 JSON は **job 失敗**。
-3. 出荷するブランチ（通常 `main`）にコミットする（`release-notes.json` 注入用 workflow / README 変更が未マージならそれも含める）。
-4. annotated タグを切って push する:
+3. 同じ CLI ノート（と対応表の行）を **[`docs/ja/changelog.md`](../changelog.md)** / **[`docs/changelog.md`](../../changelog.md)** の先頭へ追記する。
+4. 出荷するブランチ（通常 `main`）にコミットする（`release-notes.json` 注入用 workflow / README 変更が未マージならそれも含める）。
+5. annotated タグを切って push する:
 
 ```bash
 git tag -a cli-v0.3.0 -m "BMXtCLI 0.3.0"
 git push origin cli-v0.3.0
 ```
 
-5. GitHub Actions の **Release BMXtCLI** が `ubuntu-latest` / `macos-latest` / `windows-latest` でビルドし、そのタグの Release に 3 バイナリ + `SHA256SUMS.txt` + `release-notes.json` 由来の EN+JA 本文を載せる。
-6. Release ページでアセット名・`SHA256SUMS.txt`・日英リリースノート・少なくとも 1 OS で `bmxt --help` / スモークを確認する。
+6. GitHub Actions の **Release BMXtCLI** が `ubuntu-latest` / `macos-latest` / `windows-latest` でビルドし、そのタグの Release に 3 バイナリ + `SHA256SUMS.txt` + `release-notes.json` 由来の EN+JA 本文を載せる。
+7. Release ページでアセット名・`SHA256SUMS.txt`・日英リリースノート・少なくとも 1 OS で `bmxt --help` / スモークを確認する。
 
 `target/release/bmxt`（や OS 別コピー）をリポジトリへコミットしない。このワークフローにストア認証（`SUBMIT_KEYS`）や署名鍵を載せない。ノートは **バイナリに埋め込まない**（GitHub Release 本文のみ）。
 
