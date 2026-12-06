@@ -2,7 +2,7 @@
 
 > **English** documentation is first; **[日本語](README.ja.md)** is in a separate file.
 >
-> Full specs: **[`docs/`](docs/README.md)**. Public welcome / privacy pages: **[`site/`](site/)** (GitHub Pages).
+> Full specs: **[`docs/`](docs/)**. Public welcome / privacy pages: **[`site/`](site/)** (GitHub Pages).
 
 ## Acknowledgements
 
@@ -80,17 +80,17 @@ Load unpacked from **`.output/chrome-mv3-dev`** in `chrome://extensions` (Develo
 
 | Doc | Topic |
 |-----|--------|
-| **[`docs/`](docs/README.md)** | Index |
-| [Introduction](docs/introduction.md) | Acknowledgements, intro, demo, universal design (full copy) |
-| [Overview & key specs](docs/overview.md) | Technical overview, permissions, builds, pnpm |
-| [Commands](docs/commands.md) | Token model, command list, per-command specs |
-| [Architecture](docs/architecture.md) | Prompt semantics, closed IR, jobs, adding commands |
+| [Overview & key specs](docs/overview.md) | Technical overview, permissions, reproducible builds, pnpm |
+| [Commands](docs/commands.md) | Token model, command list, and per-command specs under [`docs/commands/`](docs/commands/) |
+| [Architecture](docs/architecture.md) | Prompt semantics, closed IR, bmxtRule / bmxtCandidate, jobs, adding commands |
 | [Key bindings](docs/keybindings.md) | Prompt key bindings |
-| [Development](docs/development.md) | Dev startup, testing, layout, release notes |
+| [Development](docs/development.md) | Dev startup, testing, layout, sources, release notes procedure |
 | [Build & store](docs/build-and-store.md) | Production build, store submission, license, roadmap |
 | **[`site/`](site/)** | GitHub Pages: privacy (`index.html`), welcome (`welcome.html`) |
 
-Japanese docs: **[`docs/ja/`](docs/ja/README.md)** · Root Japanese README: **[README.ja.md](README.ja.md)**.
+Package-local notes: [`tests/README.md`](tests/README.md), [`hosts/README.md`](hosts/README.md), [`hosts/cli/README.md`](hosts/cli/README.md).
+
+Japanese docs: **[`docs/ja/`](docs/ja/)** · Root Japanese README: **[README.ja.md](README.ja.md)**.
 
 ## License
 

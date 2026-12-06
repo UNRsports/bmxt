@@ -2,7 +2,7 @@
 
 > 英語版: **[README.md](README.md)**。
 >
-> 詳細仕様: **[`docs/ja/`](docs/ja/README.md)**。公開ウェルカム／プライバシー: **[`site/`](site/)**（GitHub Pages）。
+> 詳細仕様: **[`docs/ja/`](docs/ja/)**。公開ウェルカム／プライバシー: **[`site/`](site/)**（GitHub Pages）。
 
 ## 謝辞
 
@@ -82,17 +82,17 @@ pnpm run dev
 
 | 文書 | 内容 |
 |------|------|
-| **[`docs/ja/`](docs/ja/README.md)** | 索引 |
-| [はじめに](docs/ja/introduction.md) | 謝辞・紹介・デモ・ユニバーサルデザイン（全文） |
-| [概要と主要仕様](docs/ja/overview.md) | 技術概要、権限、ビルド、pnpm |
-| [コマンド](docs/ja/commands.md) | トークン仕様、コマンド一覧、個別仕様 |
-| [アーキテクチャ](docs/ja/architecture.md) | プロンプト意味論、閉じた IR、ジョブ、コマンド追加 |
+| [概要と主要仕様](docs/ja/overview.md) | 技術概要、権限、再現ビルド、pnpm |
+| [コマンド](docs/ja/commands.md) | トークン仕様、コマンド一覧、[`docs/ja/commands/`](docs/ja/commands/) 配下の個別仕様 |
+| [アーキテクチャ](docs/ja/architecture.md) | プロンプト意味論、閉じた IR、bmxtRule / bmxtCandidate、ジョブ、コマンド追加 |
 | [キーバインド](docs/ja/keybindings.md) | プロンプトのキーバインド |
-| [開発](docs/ja/development.md) | 開発手順、テスト、レイアウト、リリースノート |
+| [開発](docs/ja/development.md) | 開発手順、テスト、レイアウト、ソース、リリースノート手順 |
 | [ビルドとストア](docs/ja/build-and-store.md) | 本番ビルド、ストア申請、ライセンス、ロードマップ |
 | **[`site/`](site/)** | GitHub Pages: プライバシー（`index.html`）、ウェルカム（`welcome.html`） |
 
-英語ドキュメント: **[`docs/`](docs/README.md)**。
+パッケージ局所: [`tests/README.md`](tests/README.md)、[`hosts/README.md`](hosts/README.md)、[`hosts/cli/README.md`](hosts/cli/README.md)。
+
+英語ドキュメント: **[`docs/`](docs/)**。
 
 ## ライセンス
 
