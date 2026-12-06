@@ -45,15 +45,15 @@ BMXt は、キーボード中心のブラウジングと現代の拡張開発を
 
 ## 📺 デモ動画
 
-**[BMXt 概要（1）](https://youtu.be/GP_JY038InM?si=n-XHKS112N3I8LJq)**
+[![BMXt 概要（1）](https://img.youtube.com/vi/GP_JY038InM/hqdefault.jpg)](https://www.youtube.com/watch?v=GP_JY038InM)
 
 BMXt は、AI からキーボードまで、さまざまな方法で Web ブラウザを操作できる便利なツールです。
 
-**[BMXt 概要（2）](https://youtu.be/B5LJTm9GWaM?si=yB2_jvI4xj61xZAb)**
+[![BMXt 概要（2）](https://img.youtube.com/vi/B5LJTm9GWaM/hqdefault.jpg)](https://www.youtube.com/watch?v=B5LJTm9GWaM)
 
 BMXt は、AI からキーボードまで、さまざまな方法で Web ブラウザを操作できる便利なツールです。
 
-**[MCP による Chrome / Firefox 同時操作](https://youtu.be/P-4FtQehh2s?si=C8jxvstlbMmIJSuW)**
+[![MCP による Chrome / Firefox 同時操作](https://img.youtube.com/vi/P-4FtQehh2s/hqdefault.jpg)](https://www.youtube.com/watch?v=P-4FtQehh2s)
 
 未編集の生スクリーンキャプチャ。単一の MCP 対応チャット UI（Grok Build）から、稼働中の Google Chrome と Mozilla Firefox を同時に操作する様子を示します。
 

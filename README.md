@@ -44,15 +44,15 @@ Please also take a look at the demo videos.
 
 ## 📺 Demo Videos
 
-**[BMXt overview (1)](https://youtu.be/GP_JY038InM?si=n-XHKS112N3I8LJq)**
+[![BMXt overview (1)](https://img.youtube.com/vi/GP_JY038InM/hqdefault.jpg)](https://www.youtube.com/watch?v=GP_JY038InM)
 
 BMXt is a handy tool for controlling your web browser in various ways—from AI to the keyboard.
 
-**[BMXt overview (2)](https://youtu.be/B5LJTm9GWaM?si=yB2_jvI4xj61xZAb)**
+[![BMXt overview (2)](https://img.youtube.com/vi/B5LJTm9GWaM/hqdefault.jpg)](https://www.youtube.com/watch?v=B5LJTm9GWaM)
 
 BMXt is a handy tool for controlling your web browser in various ways—from AI to the keyboard.
 
-**[MCP dual-browser live control](https://youtu.be/P-4FtQehh2s?si=C8jxvstlbMmIJSuW)**
+[![MCP dual-browser live control](https://img.youtube.com/vi/P-4FtQehh2s/hqdefault.jpg)](https://www.youtube.com/watch?v=P-4FtQehh2s)
 
 Raw, unedited screen capture demonstrating BMXt controlling live Google Chrome and Mozilla Firefox instances simultaneously from a single MCP-compatible chat interface (Grok Build).
 
