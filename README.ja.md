@@ -33,6 +33,8 @@ BMXt は、キーボード中心のブラウジングと現代の拡張開発を
 いまはまだ道を作り始めたばかりですが、**[Chrome ウェブストア](https://chromewebstore.google.com/detail/bmxtdemo/ljadfdncbodcdkmhfneeopomipanafil)** からインストールできます。
 目の前のキーボードから「どこへでも行ける」と信じ、これからも機能を積み上げて、しかし人間に寄り添う道具として作り続けていきたいと考えています。
 
+任意の **端末 CLI peer**（`hosts/cli` / **BMXtCLI**）を使うと、同じコマンド文法で接続中のブラウザをローカルシェルや **MCP** クライアントから操作できます。**`tab -shot`** は操作可能な要素の模式図（JPEG）と操作 path を返すので、エージェントは「見る → 操作（`nav -click` / `-type`）→ 再確認」を、実画面の画素スクショに頼らず進められます。詳細: **[docs/ja/commands/cli.md](docs/ja/commands/cli.md)** · [`hosts/cli/README.md`](hosts/cli/README.md)。
+
 ぜひ動作デモのビデオもご覧になってください。
 
 ## 🛠 シードプロジェクト
@@ -84,5 +86,5 @@ pnpm run dev
 2. 基本となる **tab** コマンド／ピッカー操作の見直し
 3. ~~履歴、ブックマーク操作~~ — **完了**（`bookmark` / `history`。**[docs](docs/ja/commands/bookmark.md)** 参照）
 4. 複数ターミナルでの動作
-5. 純粋なコマンドラインでの動作や各種自動処理系への対応など
+5. 純粋なコマンドラインでの動作や各種自動処理系への対応など — **進行中**（`bmxt exec` / **`bmxt mcp`**。視覚ループは **`tab -shot`** + 離散 **`nav`**）
 6. **端末 CLI peer（`hosts/cli`）** — **[docs/ja/commands/cli.md](docs/ja/commands/cli.md)** · todo §10–§21。配布／同一 PC スモークの磨き込み

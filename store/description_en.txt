@@ -33,64 +33,8 @@ This program is under active development and may contain bugs. UNRsports (the de
 Launch with the `launch-bmxt` shortcut (default Shift+Alt+C), then try `tutorial` or `tab -list | browse`.
 
 ◆Version history
-0.96.3:
-- Implemented automatic reconnection to the local WebRTC hub and ON/OFF switching for local sync (changes apply immediately)
-- Standardized on command-as-source-of-truth normalization (nav / dom / close and others), with picker line assembly aligned
-- Implemented multi-peer support for page close (close)
-- Added delayed scan and infinite-scroll support to the dom command
-- Made operating other WebRTC peers available from the extension as well
-- Implemented extension ↔ CLI version compatibility checks
-- Fixed browser mesh reconnect failures and hardened recovery
-- Fixed the connection target as a banner UI above the prompt and labeled the connected hub type
-
-0.96.1:
-- Improved search command processing
-- Removed obsolete code
-- Added a setting to show effects while typing text
-- Improved the setting command implementation
-- Implemented a system check feature
-- Implemented pickers for the bookmark and history commands
-- Generalized the picker and reviewed its operating scope
-- Miscellaneous detail fixes across the board
-
-0.9.5:
-- Reviewed UI detail behavior and internal command and collaboration processing specifications
-
-0.9.4:
-- Fixed processing results to display icons
-- Reviewed UI detail behavior
-- Reviewed internal command processing specifications
-
-0.9.1:
-- Fixed and adjusted how search command results are displayed
-- Adjusted group preservation when moving tabs between profiles via sync
-- Added links to the official site and support LLM when the prompt starts
-
-0.9.0:
-- Fixed filter-search behavior in the tab command picker
-- Added local cross-profile collaboration via optional Family sync
-
-0.8.7:
-- Command descriptions in the candidate menu
-- Tutorial for learning basic tab picker use
-
-0.8.5:
-- In-page actions without a page reload (required host access for https)
-- In-page scripting limited to https pages
-- Privileged commands accepted only from extension UI pages
-
-0.8.4:
-- Improved picker behavior in search commands
-
-0.8.3:
-- Fixed Japanese caret handling in the prompt
-
-0.8.2:
-- UI adjustments for smaller screens / phone-sized layouts
-
-0.8.0:
-- Renamed picker command to browse; renamed tabs to tab
-- Direct tab commands (back, reload, close, and related)
-- Nav identity label and incremental attribute jump
+0.96.4:
+- Added `tab -shot` to capture a DOM schematic (JPEG) and a path inventory that helps MCP / LLM visual browser control
+- The same capture works for tabs on Family peers you are connected to
 
 Older releases: https://github.com/UNRsports/bmxt

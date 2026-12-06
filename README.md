@@ -31,6 +31,8 @@ It has a **terminal-style** prompt and log, but it is designed as a **command su
 
 The project is still in its early days, but **BMXt is available on the [Chrome Web Store](https://chromewebstore.google.com/detail/bmxtdemo/ljadfdncbodcdkmhfneeopomipanafil)**. The author believes the keyboard can take you “anywhere,” will keep adding features, and wants to keep building BMXt as a **tool that stays human-centered**.
 
+With the optional **terminal CLI peer** (`hosts/cli` / **BMXtCLI**), the same command grammar can drive a connected browser from a local shell or **MCP** client. **`tab -shot`** returns a DOM schematic (labeled interactive boxes as JPEG) plus operable **paths**, so agents can see → act (`nav -click` / `-type`) → re-check without relying on photographic screenshots. Details: **[docs/commands/cli.md](docs/commands/cli.md)** · [`hosts/cli/README.md`](hosts/cli/README.md).
+
 Please also take a look at the demo video.
 
 ## 🛠 Seed Project
@@ -82,5 +84,5 @@ This project is licensed under [Apache License 2.0](./LICENSE).
 2. Refine key operations in the core **tab** command / picker flows
 3. ~~Add history and bookmark operations~~ — **done** (`bookmark` / `history`; see **[docs](docs/commands/bookmark.md)**)
 4. Improve multi-terminal behavior
-5. Support pure command-line operation and additional automation flows
+5. Support pure command-line operation and additional automation flows — **in progress** (`bmxt exec` / **`bmxt mcp`**; visual loop via **`tab -shot`** + discrete **`nav`**)
 6. **Terminal CLI peer (`hosts/cli`)** — see **[docs/commands/cli.md](docs/commands/cli.md)** · todo §10–§21; polish packaging / same-PC smoke

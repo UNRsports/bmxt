@@ -114,7 +114,7 @@
         <div>
           <h1>BMXt — Privacy Policy &amp; Disclaimer</h1>
           <p class="muted">Privacy policy &amp; disclaimer · プライバシーポリシーと免責事項</p>
-          <p class="muted">Last updated: November 27, 2026</p>
+          <p class="muted">Last updated: December 6, 2026</p>
         </div>
       </header>
 
@@ -182,7 +182,7 @@
               without a page reload), and <code>http://127.0.0.1:17653/*</code> ·
               <code>http://localhost:17653/*</code> so the Extension can complete a Family-authenticated
               connection setup with a local BMXt CLI process on the same PC only (not general
-              <code>http://</code> page scripting). In-page scripting (nav, <code>dom</code>,
+              <code>http://</code> page scripting).               In-page scripting (nav, <code>dom</code>, <code>tab -shot</code>,
               <code>search -list --page</code>, <code>snapshot -save</code>) remains https-only; opening,
               listing, or matching <code>http://</code> URLs in tabs, history, and bookmarks does not require
               the https host grant. Privileged service-worker messages used for command execution and nav
@@ -424,7 +424,10 @@
           <code>search -list --page</code> (reads visible text from open https tabs when you run the command,
           without persisting page content to extension storage), <code>dom -list</code> (page structure in
           <code>--normal</code> or viewport-sync <code>--with</code> mode, and scrolling to an element you pick
-          in the list), <code>snapshot -save</code> (saves page text as Markdown with YAML frontmatter to a
+          in the list), <code>tab -shot</code> (builds a <strong>DOM schematic</strong> JPEG of labeled
+          interactive elements plus a path inventory for later discrete <code>nav</code> ops—not a photographic
+          capture of page pixels via <code>captureVisibleTab</code>; used locally and by optional CLI / MCP
+          clients), <code>snapshot -save</code> (saves page text as Markdown with YAML frontmatter to a
           location you configure in <code>setting -list</code>), <code>nav -enter</code> (a keyboard nav overlay
           on the active tab for move, click, type, text selection, copy, save-image via a local browser
           download, reload, spatial jump, and related activate actions you control from the Extension UI). Opening, listing, or matching <code>http://</code> URLs
@@ -509,14 +512,16 @@
           </li>
           <li>
             Exchange <strong>command-bus payloads you initiate</strong> over that channel—for example ping,
-            remote tab/search/bookmark/history/dom list results, discrete remote <code>nav</code> /
-            <code>dom</code> control, tab open/send, bookmark send
+            remote tab/search/bookmark/history/dom list results, optional remote <code>tab -shot</code> /
+            <code>tab_capture</code> responses (DOM schematic JPEG plus path inventory for MCP / agent visual
+            ops), discrete remote <code>nav</code> / <code>dom</code> control, tab open/send, bookmark send
             (<code>bookmark -send</code> with <code>--open</code> / <code>--save</code> /
             <code>--both</code>, which may open tabs and/or run <code>bookmarks_import</code> on the peer),
             picker ops on remote rows, and lightweight <strong>version / capability compatibility</strong>
             adverts between peers (product version and wire-protocol features used only to warn about
             mismatches; connection may continue). Those payloads may include tab or bookmark titles, URLs, optional
-            portable favicon URLs, and related metadata already available to each peer’s extension instance.
+            portable favicon URLs, schematic image bytes you requested, and related metadata already available
+            to each peer’s extension instance.
             Traffic is peer-to-peer between the profiles you connect; BMXt does not operate a UNRsports sync
             relay for this feature.
           </li>
@@ -711,7 +716,7 @@
               スクリプトを注入するための <code>https://*/*</code>（インストール／更新直後の既存タブも含め、
               ページ再読み込みは不要）に加え、同一 PC 上の BMXt CLI と Family 認証付きで接続を確立するためだけの
               <code>http://127.0.0.1:17653/*</code> · <code>http://localhost:17653/*</code> があります
-              （一般の <code>http://</code> ページ操作には使いません）。ページ内操作（nav・<code>dom</code>・<code>search -list --page</code>・<code>snapshot -save</code>）は https のみです。
+              （一般の <code>http://</code> ページ操作には使いません）。ページ内操作（nav・<code>dom</code>・<code>tab -shot</code>・<code>search -list --page</code>・<code>snapshot -save</code>）は https のみです。
               タブ・履歴・ブックマーク上の <code>http://</code> URL の開く・一覧・照合には https 向けホスト権限は不要です。
               コマンド実行および nav 制御に用いる特権サービスワーカー・メッセージは、本拡張機能自身の UI ページ
               （<code>bmxt.html</code>）からのみ受け付け、コンテンツスクリプトや他拡張からの送信は拒否します。
@@ -932,7 +937,10 @@
           後から <code>chrome://extensions</code> でサイトアクセスを変更可能）により、ユーザーがコマンドを実行したとき、
           または関連する UI ホストを切り替えたときに、同梱の小さなヘルパースクリプトを実行します。例:
           <code>search -list --page</code>（コマンド実行時に開いている https タブの可視テキストを都度読み取り。本文は拡張機能 storage に永続化しない）、<code>dom -list</code>（<code>--normal</code> またはビューポート連動の <code>--with</code> モードでのページ構造一覧と、
-          一覧で選んだ要素へのスクロール）、<code>snapshot -save</code>（<code>setting -list</code> で指定した保存先へ
+          一覧で選んだ要素へのスクロール）、<code>tab -shot</code>（操作可能な要素のラベル付き
+          <strong>DOM 模式図</strong> JPEG と path 一覧を生成。実画面の画素を
+          <code>captureVisibleTab</code> で撮る方式ではない。ローカルおよび任意の CLI / MCP クライアントが利用）、
+          <code>snapshot -save</code>（<code>setting -list</code> で指定した保存先へ
           YAML frontmatter 付き Markdown を保存）、<code>nav -enter</code>（アクティブタブ上のキーボードナビオーバーレイによる
           移動・クリック・入力・テキスト選択・コピー・画像のローカル保存・リロード・空間ジャンプ・関連する activate など、
           本拡張機能 UI からの操作）。タブ・履歴・ブックマーク上の
@@ -1010,14 +1018,16 @@
           </li>
           <li>
             そのチャネル上で<strong>ユーザーが開始した</strong>コマンドバス・ペイロード（ping、遠隔の
-            tab／search／bookmark／history／dom 一覧、離散的な遠隔 <code>nav</code>／<code>dom</code> 制御、
+            tab／search／bookmark／history／dom 一覧、任意の遠隔 <code>tab -shot</code>／
+            <code>tab_capture</code> 応答（DOM 模式図 JPEG と path 一覧。MCP／エージェントの視覚操作向け）、
+            離散的な遠隔 <code>nav</code>／<code>dom</code> 制御、
             タブ送信、<code>bookmark -send</code>
             （<code>--open</code> / <code>--save</code> / <code>--both</code>。ピア側でタブ open および／または
             <code>bookmarks_import</code>）、リモート行への picker 操作、ピア間の軽量な
             <strong>バージョン／能力互換</strong>広告（製品バージョンと wire-protocol 機能。不一致の警告用で、
             接続自体は継続し得る）など）をやりとりする。ペイロードには各ピアの
-            拡張機能が既に扱えるタブ／ブックマークのタイトル・URL、任意の可搬ファビコン URL 等のメタデータが
-            含まれることがあります。通信は接続したプロファイル同士のピアツーピアであり、UNRsports の同期リレーは
+            拡張機能が既に扱えるタブ／ブックマークのタイトル・URL、任意の可搬ファビコン URL、依頼した模式図画像バイト等の
+            メタデータが含まれることがあります。通信は接続したプロファイル同士のピアツーピアであり、UNRsports の同期リレーは
             運用しません。
           </li>
         </ul>

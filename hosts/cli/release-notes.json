@@ -1,22 +1,12 @@
 {
-  "0.3.4": {
+  "0.3.5": {
     "ja": [
-      "コマンド処理をcoreへ統合し、拡張機能とのギャップを解消（nav / dom ほか）",
-      "ページ閉じ（close）のマルチピア対応とpickerを整備",
-      "domコマンドに遅延および無限スクロール対応を追加",
-      "バージョン表示、および拡張機能とのバージョン整合確認を実装",
-      "CLIでのピアデータ漏れを修復",
-      "接続中ハブの種類を明記",
-      "ブラウザ間メッシュ接続の復帰処理を堅牢化"
+      "MCP ツール `tab_shot` を追加（DOM 模式図 JPEG と操作 path の一覧）",
+      "エージェント向けの確認ループを整備（tab_shot → 操作 → 再確認）。必要に応じて dom_list も併用"
     ],
     "en": [
-      "Unified command processing into core and closed the gap with the extension (nav / dom and others)",
-      "Added multi-peer page close (close) support and improved the picker",
-      "Added delay and infinite-scroll support to the dom command",
-      "Implemented version display and extension ↔ CLI version compatibility checks",
-      "Fixed peer data leakage in the CLI",
-      "Labeled the connected hub type",
-      "Hardened browser mesh reconnect recovery"
+      "Added the MCP `tab_shot` tool (DOM schematic JPEG plus operable path inventory)",
+      "Documented the agent confirmation loop (tab_shot → act → re-check), with `dom_list` when a fuller inventory is needed"
     ]
   }
 }

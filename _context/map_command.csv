@@ -60,7 +60,7 @@ tab,,,,,tab …,単独 `tab` + Enter: msgs + promptPrefix `tab `（require_secon
 tab,-list,,rest,,tab -list [-url] [--device <id>|--peers] | tab -exit -list,**プレーン:** Effect `tabs_list` → ListResult（tabs.window/group/tab）。`--device`/`--peers` は DataChannel RPC 横断。ピッカーは `tab -list | browse`。パイプ時 page.window/group/open。`| tab -send <id>` でグループ維持コピー送信。,語彙: ListResult→bmxtRule。0.9.0: `--device`/`--peers` + ピッカー絞り込み修正
 tab,-setting,,none,,tab -setting | tab -setting -page-active --auto\|--manual,不完全: msgs + promptPrefix。完了: UiAction `tabs_setting` { mode }（適用のみ）。ホストセンチネル `__HOST_PAGE_ACTIVE__`。,
 tab,-activate,,,,tab -activate <tabId> [--device <id>] [--focus],Effect `tabs_activate`。`--focus` でウィンドウ前面。CLI peer は `--device` 必須。picker は行組み立て。,§19
-tab,-shot,,,,tab -shot --device <id> --tab <n> [--quality <0-100>],Effect `tab_shot` → peer/local `tab_capture`（DOM 模式図 JPEG + path inventory）。CLI は `--device`+`--tab` 必須。MCP `tab_shot` は image ContentBlock + `tab-shot-target:`。,§32
+tab,-shot,,,,tab -shot --device <id> --tab <n> [--quality <0-100>],Effect `tab_shot` → peer/local `tab_capture`（DOM 模式図 JPEG + path inventory。実画面の画素スクショではなく操作要素のラベル付き模式図）。CLI は `--device`+`--tab` 必須。MCP `tab_shot` は image ContentBlock + `tab-shot-target:`。,§32。0.96.4 / CLI 0.3.5
 tab,-setting,-page-active,none,,tab -setting -page-active --auto | --manual,不完全: msgs + promptPrefix `tab -setting -page-active `。,
 tab,-setting,-page-active,--auto,none,,（同上）,第四 `--auto`（既定）。mode=auto。,
 tab,-setting,-page-active,--manual,none,,（同上）,第四 `--manual`。mode=manual。,
@@ -154,7 +154,7 @@ tab,-send,,rest,,tab -send <deviceId> <url…> [--group <title>] [--close] | …
 （内部）,utf16-utf8-caret,,,,lib/features/bmxt-core/utf16-utf8-offset.ts + wasm-host.ts + crates/bmxt-core complete,"JS キャレットは UTF-16、WASM `complete(line, cursor)` は UTF-8 バイト。ホストが相互変換して渡す。未変換だと CJK でプロンプト表示が消える。",0.8.3
 （内部）,search-page-picker,,,,lib/features/search/search-page-matches-list-field.ts + search-entries + use-search-picker-results-open-tab-nav + page-dom scroll helpers,"`--page` ヒットの `pageMatchesJson` 受け渡しとピッカーからのページ内ジャンプ／タブ遷移を改善。",0.8.4
 （内部）,page-scripting-host-permissions,,,,lib/features/page-scripting/ + lib/features/extension-permissions/http-host-access.ts + wxt.config.ts host_permissions,"必須 `https://*/*` host_permissions。install/update 時に既存 https タブへ CS 再注入（ページリロード不要）。`ensurePageContentScript` / `isScriptablePageUrl`。",0.8.5
-（内部）,https-only-in-page,,,,lib/features/url/is-scriptable-page-url.ts + nav/dom/search --page/snapshot,"ページ内操作（nav / dom / search --page / snapshot）は https のみ。http の開く・一覧・照合はホスト権限不要。",0.8.5
+（内部）,https-only-in-page,,,,lib/features/url/is-scriptable-page-url.ts + nav/dom/tab -shot/search --page/snapshot,"ページ内操作（nav / dom / tab -shot / search --page / snapshot）は https のみ。http の開く・一覧・照合はホスト権限不要。",0.8.5 · 0.96.4: tab -shot
 （内部）,trusted-ui-sender,,,,lib/features/extension-permissions/trusted-ui-sender.ts + entrypoints/background/message-bridge.ts,"特権メッセージ `RUN_CMD` / `NAV_CONTROL` は `bmxt.html` からのみ受理（CS・他拡張拒否）。",0.8.5
 （内部）,inter-command-vocabulary,,,,lib/features/command-line/inter-command/,"閉じたコマンド間語彙の索引。DispatchBundle チャネル、LIST_KIND_TO_BMXT_RULE_KIND、preferredCommandAddPath。テンプレート: manifest/templates/。",語彙再利用優先。0.8.0 規格化
 （内部）,job-runner,,,,lib/features/job/,JobRunner per scope（search-list/dom-list/run-cmd/tab-picker-refresh）。,

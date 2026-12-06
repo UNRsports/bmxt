@@ -3,6 +3,20 @@
     "heroImage": "welcome/manual_howToUseBMXt.png",
     "heroImageMaxWidth": 840,
     "additionalImages": [],
+    "version": "0.96.4",
+    "en": [
+      "Added `tab -shot` to capture a DOM schematic (JPEG) and a path inventory that helps MCP / LLM visual browser control",
+      "The same capture works for tabs on Family peers you are connected to"
+    ],
+    "ja": [
+      "`tab -shot` を追加。操作可能な要素を模式図（JPEG）と path 一覧で取得し、MCP / LLM の視覚的なブラウザ操作を支援",
+      "Family で接続した別ピアのタブからも同様に取得可能"
+    ]
+  },
+  {
+    "heroImage": "welcome/manual_howToUseBMXt.png",
+    "heroImageMaxWidth": 840,
+    "additionalImages": [],
     "version": "0.96.3",
     "en": [
       "Implemented automatic reconnection to the local WebRTC hub and ON/OFF switching for local sync (changes apply immediately)",
