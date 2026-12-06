@@ -1,5 +1,6 @@
 {
   "0.3.5": {
+    "extension": "0.96.4",
     "ja": [
       "MCP ツール `tab_shot` を追加（DOM 模式図 JPEG と操作 path の一覧）",
       "エージェント向けの確認ループを整備（tab_shot → 操作 → 再確認）。必要に応じて dom_list も併用"

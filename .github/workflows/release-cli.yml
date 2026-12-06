@@ -187,6 +187,15 @@ jobs:
                   file=sys.stderr,
               )
               sys.exit(1)
+          extension = entry.get("extension")
+          if not isinstance(extension, str) or not extension.strip():
+              print(
+                  f"version {version!r}: extension must be a non-empty string "
+                  "(paired BMXt extension package.json version)",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+          extension = extension.strip()
           ja = entry.get("ja")
           en = entry.get("en")
           if not isinstance(ja, list) or not isinstance(en, list):
@@ -203,6 +212,18 @@ jobs:
 
           lines: list[str] = []
           lines.append(f"## BMXtCLI {version}")
+          lines.append("")
+          lines.append("### Paired extension / 対応する拡張機能")
+          lines.append("")
+          lines.append(
+              f"- **BMXt extension `{extension}`** "
+              "(same-time publish / verified together · "
+              "日常利用の正本は Chrome Web Store / AMO)"
+          )
+          lines.append(
+              f"- Product semvers stay independent; runtime compat is "
+              "`wireProtocol` + `features` (see `sync -status`)."
+          )
           lines.append("")
           lines.append("### Changes (EN)")
           lines.append("")

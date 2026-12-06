@@ -196,7 +196,7 @@ Get-FileHash .\bmxt-windows-x86_64.exe -Algorithm SHA256
 タグ接頭辞は **`cli-v*`**（拡張のストア用タグと分離）。`cli-v` の直後の semver は [`hosts/cli/Cargo.toml`](../../../hosts/cli/Cargo.toml) の **`version`** と一致させる（CI が検査する）。ワークスペースルート [`Cargo.toml`](../../../Cargo.toml) にパッケージ version は **無い**（members / profile のみ）。
 
 1. **`hosts/cli/Cargo.toml` だけ**の `version` を上げる（例: `0.2.0` → `0.3.0`）。
-2. [`hosts/cli/release-notes.json`](../../../hosts/cli/release-notes.json) に同じ semver キーを追加（空でない `ja` / `en` 箇条書き配列）。タグ push 時 **Release BMXtCLI** がキーを読み `release-body.md` を生成し、`softprops/action-gh-release` の **`body_path`** で GitHub Release 本文へ載せる（UI への手転記は不要）。キー欠落・空・不正 JSON は **job 失敗**。
+2. [`hosts/cli/release-notes.json`](../../../hosts/cli/release-notes.json) に同じ semver キーを追加（必須の非空 **`extension`**＝対応する BMXt 拡張の `package.json` 版、および空でない `ja` / `en` 箇条書き配列）。タグ push 時 **Release BMXtCLI** がキーを読み、対応版の節と EN+JA を `release-body.md` に書き、`softprops/action-gh-release` の **`body_path`** で GitHub Release 本文へ載せる（UI への手転記は不要）。キー欠落・`extension` 空・箇条書き空・不正 JSON は **job 失敗**。
 3. 出荷するブランチ（通常 `main`）にコミットする（`release-notes.json` 注入用 workflow / README 変更が未マージならそれも含める）。
 4. annotated タグを切って push する:
 

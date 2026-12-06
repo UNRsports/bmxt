@@ -196,7 +196,7 @@ Get-FileHash .\bmxt-windows-x86_64.exe -Algorithm SHA256
 Tags use the prefix **`cli-v*`** so CLI releases stay independent of extension store tags. The semver after `cli-v` must equal **`version`** in [`hosts/cli/Cargo.toml`](../../hosts/cli/Cargo.toml) (CI checks this). **Do not** look for a version in the workspace root [`Cargo.toml`](../../Cargo.toml) — that file is workspace members / profiles only.
 
 1. Bump `version` in **`hosts/cli/Cargo.toml`** only (e.g. `0.2.0` → `0.3.0`).
-2. Add a matching key to [`hosts/cli/release-notes.json`](../../hosts/cli/release-notes.json) (exact semver string → non-empty `ja` / `en` bullet arrays). On tag push, **Release BMXtCLI** reads that key, writes EN+JA into `release-body.md`, and passes it to `softprops/action-gh-release` as **`body_path`** (no manual copy-paste into the GitHub UI). Missing key / empty bullets / invalid JSON **fails** the release job.
+2. Add a matching key to [`hosts/cli/release-notes.json`](../../hosts/cli/release-notes.json) (exact semver string → required non-empty **`extension`** string for the paired BMXt extension `package.json` version, plus non-empty `ja` / `en` bullet arrays). On tag push, **Release BMXtCLI** reads that key, writes the pairing section plus EN+JA into `release-body.md`, and passes it to `softprops/action-gh-release` as **`body_path`** (no manual copy-paste into the GitHub UI). Missing key / empty `extension` / empty bullets / invalid JSON **fails** the release job.
 3. Commit on the branch you intend to ship from (usually `main`) — include the workflow / README changes that wire `release-notes.json` if not already on that branch.
 4. Create an annotated tag and push it:
 
