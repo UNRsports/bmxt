@@ -85,7 +85,7 @@ Load unpacked from **`.output/chrome-mv3-dev`** in `chrome://extensions` (Develo
 | [Architecture](docs/architecture.md) | Prompt semantics, closed IR, bmxtRule / bmxtCandidate, jobs, adding commands |
 | [Key bindings](docs/keybindings.md) | Prompt key bindings |
 | [Development](docs/development.md) | Dev startup, testing, layout, sources, release notes procedure |
-| [Build & store](docs/build-and-store.md) | Production build, store submission, license, roadmap |
+| [Build & store](docs/build-and-store.md) | Production build, store submission, license |
 | **[`site/`](site/)** | GitHub Pages: privacy (`index.html`), welcome (`welcome.html`) |
 
 Package-local notes: [`tests/README.md`](tests/README.md), [`hosts/README.md`](hosts/README.md), [`hosts/cli/README.md`](hosts/cli/README.md).
@@ -95,12 +95,3 @@ Japanese docs: **[`docs/ja/`](docs/ja/)** · Root Japanese README: **[README.ja.
 ## License
 
 This project is licensed under [Apache License 2.0](./LICENSE).
-
-## Roadmap
-
-1. UI and behavior: design, implementation, and testing
-2. Refine key operations in the core **tab** command / picker flows
-3. ~~Add history and bookmark operations~~ — **done** (`bookmark` / `history`; see **[docs](docs/commands/bookmark.md)**)
-4. Improve multi-terminal behavior
-5. Support pure command-line operation and additional automation flows — **in progress** (`bmxt exec` / **`bmxt mcp`**; visual loop via **`tab -shot`** + discrete **`nav`**)
-6. **Terminal CLI peer (`hosts/cli`)** — see **[docs/commands/cli.md](docs/commands/cli.md)** · todo §10–§21; polish packaging / same-PC smoke

@@ -1,13 +1,15 @@
 # search
 
+<a id="search-command-ja"></a>
+
 ### `search`
 
 
 - **`search` 単体 + Enter** で利用案内を表示し、**`search `** へ復帰する。
 - **`search -list` のみ**（末尾スペースなし）+ **Enter** → **`search -list `** に復帰（continuation）。**`search -list `** + **Enter** → 横断検索 **`--all`** を **プレーン**出力（**`RUN_CMD`** → **`search_list`**）。ピッカー列は **`search -list … | browse`**。
-- **`search -list [--all|--history|--bookmark|--page|--snapshot] [<pattern>]`**（プレーン）は **`search.hit`** 行を **`-list` レジストリ**で出力。**`search -list … | browse`** は search ピッカー列を開く。**`--page`** は開いている **https** タブをライブ走査（上限付き並行は **`page-scan-pool.ts`**）。キャッシュ・snapshot の詳細は英語節 **[`search`](#search-command)** と同様。**0.8.4 以降:** **`--page`** ヒットは ListResult の **`pageMatchesJson`**（`search-page-matches-list-field.ts`）で細分化マッチを渡し、ピッカーからのページ内ジャンプ／スクロールを安定化。
+- **`search -list [--all|--history|--bookmark|--page|--snapshot] [<pattern>]`**（プレーン）は **`search.hit`** 行を **`-list` レジストリ**で出力。**`search -list … | browse`** は search ピッカー列を開く。**`--all`** は picker ジョブ内で全 effect スコープを**並行**実行します。**`--history`** / **`--bookmark`** の繰り返し走査はプロセス内メモリキャッシュ（`search-cache-store`）を利用することがあります。**`--page`** は開いている **https** タブをライブ走査します（上限付き並行は **`page-scan-pool.ts`**）。**`--snapshot`** は保存済み Markdown snapshot を検索します（**[`snapshot`](snapshot.md#snapshot-ja)** 参照）。picker の進捗行は rAF バッチで集約し、結果到着時に非表示になります。**0.8.4 以降:** **`--page`** ヒットは ListResult の **`pageMatchesJson`**（`search-page-matches-list-field.ts`）で細分化マッチを渡し、ピッカーからのページ内ジャンプ／スクロールを安定化。
 - **Google スプレッドシート（`--page`）:** 開いている **`docs.google.com/spreadsheets/…`** タブは Sheets 専用コレクタ（`page-extract/sheets/`）で走査し、ヒットは **セル単位**（A1 形式）。ピッカー詳細行の **Enter**／プレビューで該当セルへジャンプ（`navigate-sheets-to-cell.ts`）。日本語など非 ASCII の針も通常ページと同じ部分一致経路（ロケール専用の別経路はない）。
-- プロンプトの **`Ctrl+C`** または **`search -exit -list`** で、当該セッションの走査中 **`search-list`** ジョブをキャンセルできる（**[ジョブ実行](#job-execution-ja)**）。
+- プロンプトの **`Ctrl+C`** または **`search -exit -list`** で、当該セッションの走査中 **`search-list`** ジョブをキャンセルできる（**[ジョブ実行](../architecture.md#job-execution-ja)**）。
 - 結果一覧で **`→`** は、該当 URL のタブが **開いていれば** 細分化ヒットがある行のみ **詳細一覧** へ。**タブが開いていなければ**（詳細ヒットの有無を問わず）**`[history]`** / **`[bookmark]`** 行は **開き先** へ。**`←`** / **`Esc`** で 1 段戻る。結果行の **`Enter`** は新規タブ（または page ジャンプ）。詳細行の **`Enter`** はタブ前面化して該当箇所へスクロール（Sheets ならセルへジャンプ）。開き先行の **`Enter`** で選択先へ開く。
 - **`--auto` page-active:** **`↑` / `↓`**（および **`j` / `k`**）で開き済み結果行と詳細のページ内ヒットをハイライト移動時にプレビュー（詳細は debounce を長くし、温めた Range セッションを再利用して GitHub 級 DOM でも固まりにくくする）。**`Enter`** は従来どおりジャンプ／前面化。
 - **開き済みタブ行のみ:** **`Ctrl+↑` / `Ctrl+↓`** で URL が既に開いている行だけジャンプ（リストはアニメーションスクロール）。**`--auto`** page-active ではジャンプごとにプレビュー。

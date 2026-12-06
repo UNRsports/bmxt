@@ -55,18 +55,3 @@ Both hosts at once: **`pnpm run package`**. See **[`hosts/firefox/AMO_SOURCE.md`
 
 This project is licensed under [Apache License 2.0](../LICENSE).
 
-<a id="roadmap"></a>
-
-## Roadmap
-
-1. UI and behavior: design, implementation, and testing
-2. Refine key operations in the core **tab** command / picker flows
-3. ~~Add history and bookmark operations~~ — **done** (`bookmark` / `history` commands, Family `--open|--save|--both`, ZIP backup; see **[`bookmark`](#bookmark-command)** · **[`history`](#history-command)** · todo §9)
-4. Improve multi-terminal behavior
-5. Support pure command-line operation and additional automation flows
-6. **Terminal CLI peer (`hosts/cli`)** — Family DataChannel peer + localhost auto-connect + **`bmxt exec`** oneshot + **`bmxt mcp`** stdio facade + **`bmxt daemon`** connection host (OS-neutral stop) + **`bmxt system`** process inventory / stop-by-pid + Profile I/O gates + bookmark/history / cross-browser send + peer **`aboutbmxt`/`dom`/`nav`** + command-base pickers / **`--focus`** + main-screen candidate menu (see **[Terminal CLI peer](#terminal-cli-peer)** · todo §10–§21); polish packaging / same-PC smoke
-
----
-
-<a id="japanese"></a>
-

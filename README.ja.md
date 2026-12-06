@@ -87,7 +87,7 @@ pnpm run dev
 | [アーキテクチャ](docs/ja/architecture.md) | プロンプト意味論、閉じた IR、bmxtRule / bmxtCandidate、ジョブ、コマンド追加 |
 | [キーバインド](docs/ja/keybindings.md) | プロンプトのキーバインド |
 | [開発](docs/ja/development.md) | 開発手順、テスト、レイアウト、ソース、リリースノート手順 |
-| [ビルドとストア](docs/ja/build-and-store.md) | 本番ビルド、ストア申請、ライセンス、ロードマップ |
+| [ビルドとストア](docs/ja/build-and-store.md) | 本番ビルド、ストア申請、ライセンス |
 | **[`site/`](site/)** | GitHub Pages: プライバシー（`index.html`）、ウェルカム（`welcome.html`） |
 
 パッケージ局所: [`tests/README.md`](tests/README.md)、[`hosts/README.md`](hosts/README.md)、[`hosts/cli/README.md`](hosts/cli/README.md)。
@@ -97,12 +97,3 @@ pnpm run dev
 ## ライセンス
 
 このプロジェクトは [Apache License 2.0](./LICENSE) の下で公開しています。
-
-## ロードマップ
-
-1. UI および動作の設計／実装／テスト
-2. 基本となる **tab** コマンド／ピッカー操作の見直し
-3. ~~履歴、ブックマーク操作~~ — **完了**（`bookmark` / `history`。**[docs](docs/ja/commands/bookmark.md)** 参照）
-4. 複数ターミナルでの動作
-5. 純粋なコマンドラインでの動作や各種自動処理系への対応など — **進行中**（`bmxt exec` / **`bmxt mcp`**。視覚ループは **`tab -shot`** + 離散 **`nav`**）
-6. **端末 CLI peer（`hosts/cli`）** — **[docs/ja/commands/cli.md](docs/ja/commands/cli.md)** · todo §10–§21。配布／同一 PC スモークの磨き込み

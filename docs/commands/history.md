@@ -14,5 +14,5 @@ Dedicated first command for history **list**, **delete**, and ZIP backup. Cross-
 | `history -backup` | UiAction ZIP (`manifest.json` + `history.json`). Extension-only. |
 | `history -restore [--as-bookmarks]` | UiAction file picker. **Cannot rewrite** the browser history DB (`chrome.history` has no insert API). Default loads/export-shaped restore; **`--as-bookmarks`** creates bookmarks instead. Extension-only. |
 
-Peer-side history **delete** is out of scope (CLI returns misuse / unsupported). Tree-picker keys and close: **[Picker UI — Tree pickers](#picker-ui)**.
+Peer-side history **delete** is out of scope (CLI returns misuse / unsupported). Tree-picker keys and close: **[Picker UI — Tree pickers](picker-and-tabs.md#picker-ui)**.
 

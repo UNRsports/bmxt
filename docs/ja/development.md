@@ -14,18 +14,19 @@ pnpm run dev
 
 `pnpm run dev` は **`wxt`**（ウォッチ付き開発ビルド）で、**`.output/chrome-mv3-dev`** を更新します。作業中はターミナル上のプロセスを止めずに置いておきます。
 
-**`manifest/bmxt-codegen.json`** を編集したときは、拡張を再読み込みする前に **`pnpm run codegen`** を実行し、生成 TypeScript を揃えてください。
+**`shared/manifest/bmxt-codegen.json`** を編集したときは、拡張を再読み込みする前に **`pnpm run codegen`** を実行し、生成 TypeScript を揃えてください。
 
 <a id="development-startup-ja"></a>
 
 ### 開発時の起動
 
-1. **依存関係:** 初回は **`corepack enable`** のあと、リポジトリ直下で **`pnpm install --frozen-lockfile`**（**`pnpm-lock.yaml`** があるときはこちらを優先）。依存を更新して lockfile を書き換えるときだけ **`pnpm install`**。**postinstall** で sql.js WASM を **`public/`** へコピーし **`wxt prepare`** を実行（**`.wxt/types/`** を生成）。**[pnpm 依存関係とセキュリティ](#pnpm-dependencies-ja)** を参照。
-2. **Codegen:** **`manifest/bmxt-codegen.json`** を編集したときは、**`pnpm run codegen`** で **`lib/features/bmxt-core/registry/`**・**`lib/features/dispatch/`**・**`lib/features/builtin-commands/`** の生成物を揃える。
-3. **開発サーバ:** リポジトリ直下で **`pnpm run dev`** を実行する。これは **`wxt`** で、`.output/chrome-mv3-dev` をウォッチビルドする。**プロセスは終了させず**ターミナルに置いておく。
-4. **Chrome に読み込み:** `chrome://extensions` を開き、**デベロッパーモード**をオンにして「パッケージ化されていない拡張機能を読み込む」から **`.output/chrome-mv3-dev`** を指定する（WXT dev が出力するディレクトリ）。
-5. **BMXt を開く:** ツールバーの拡張機能アイコンから BMXt ウィンドウを開く。
-6. **編集後:** WXT の再ビルドが終わったら、拡張機能カードの「再読み込み」（または BMXt タブの再読み込み）で Service Worker と UI に反映させる。
+1. **依存関係（JS）:** 初回は **`corepack enable`** のあと、リポジトリ直下で **`pnpm install --frozen-lockfile`**（**`pnpm-lock.yaml`** があるときはこちらを優先）。依存を更新して lockfile を書き換えるときだけ **`pnpm install`**。**postinstall** で **`wxt prepare -c hosts/chrome/wxt.config.ts`** を実行（**`shared/.wxt/types/`** を生成）。**[pnpm 依存関係とセキュリティ](overview.md#pnpm-dependencies-ja)** を参照。
+2. **Rust ツールチェーン（コマンドコア）:** `rustup target add wasm32-unknown-unknown` と **`bash scripts/install-wasm-pack.sh`**（wasm-pack **0.15.0** 固定；CI も同じ）。ローカル確認（任意）: **`cargo test -p bmxt-core`**。
+3. **Codegen（必要なとき）:** **`shared/manifest/bmxt-codegen.json`** を編集したときは、**`pnpm run codegen`** で **`lib/features/bmxt-core/registry/`**・**`lib/features/dispatch/`**・**`lib/features/builtin-commands/`** の生成物を揃える。
+4. **開発サーバ:** リポジトリ直下で **`pnpm run dev`** を実行する（**`build:wasm`** → バックグラウンドサービス → **`wxt`** の順で起動）。**`.output/chrome-mv3-dev`** をウォッチビルドする。**プロセスは終了させず**ターミナルに置いておく。
+5. **Chrome に読み込み:** `chrome://extensions` を開き、**デベロッパーモード**をオンにして「パッケージ化されていない拡張機能を読み込む」から **`.output/chrome-mv3-dev`** を指定する（WXT dev が出力するディレクトリ）。
+6. **BMXt を開く:** ツールバーの拡張機能アイコンから BMXt ウィンドウを開く。
+7. **編集後:** WXT の再ビルドが終わったら、拡張機能カードの「再読み込み」（または BMXt タブの再読み込み）で Service Worker と UI に反映させる。
 
 <a id="testing-ja"></a>
 
@@ -84,22 +85,23 @@ pnpm run dev
 
 | パス | 役割 |
 |------|------|
-| **`entrypoints/background/`** | Service Worker（`index.ts`）— ウィンドウ起動・`runDispatch`・Effect |
-| **`entrypoints/bmxt/`** | 拡張 UI ページ → ビルド後 **`bmxt.html`**（`main.tsx` + `index.html`） |
-| **`entrypoints/bmxt-nav-overlay.content/`** | https 向け Nav コンテンツスクリプト |
-| **`public/`** | 静的アセット（そのまま同梱）: **`_locales/`**, **`icon.png`**, **`background-services.js`** |
-| **`wxt.config.ts`** | manifest 上書き（権限・CSP・ショートカット） |
-| **`lib/features/`** | 機能モジュール（下表参照） |
+| **`shared/entrypoints/background/`** | Service Worker（`index.ts`）— ウィンドウ起動・`runDispatch`・Effect |
+| **`shared/entrypoints/bmxt/`** | 拡張 UI ページ → ビルド後 **`bmxt.html`**（`main.tsx` + `index.html`） |
+| **`shared/entrypoints/bmxt-nav-overlay.content/`** | https 向け Nav コンテンツスクリプト |
+| **`shared/public/`** | 静的アセット（そのまま同梱）: **`_locales/`**, **`icon.png`**, **`background-services.js`**, **`bmxt_core_bg.wasm`**（**`build:wasm`** で生成） |
+| **`shared/crates/bmxt-core/`** | Rust/WASM コマンドコア（parse、レジストリ、cmd `run`、compound/pipe 計画、tabs-picker 計画） |
+| **`shared/lib/wasm/bmxt-core/`** | wasm-pack グルー（`bmxt_core.js` + `.wasm`） |
+| **`hosts/chrome/`**, **`hosts/firefox/`**, **`hosts/cli/`** | ホスト別 WXT 設定（Firefox AMO キット含む）と端末 Family peer — **[`hosts/README.md`](../../hosts/README.md)** · **[端末 CLI peer](commands/cli.md#terminal-cli-peer-ja)** |
+| **`shared/lib/features/`** | 機能モジュール（下表参照） |
 | **`tests/`** | JS/TS テストのみ（unit / property / headless WebDriver E2E。**[テスト](#testing-ja)**・**[`tests/README.md`](../../tests/README.md)**）。Rust は **`shared/crates/bmxt-core/`** |
-| **`hosts/chrome/`**, **`hosts/firefox/`**, **`hosts/cli/`** | ホスト別 WXT と端末 Family peer — **[`hosts/README.md`](../../hosts/README.md)** · **[端末 CLI peer](#terminal-cli-peer-ja)** |
-| **`manifest/bmxt-codegen.json`** | コマンドレジストリ + Effect スキーマ（単一ソース。**`pnpm run codegen`**）。テンプレート: **[`shared/manifest/templates/README.md`](../../shared/manifest/templates/README.md)** |
+| **`shared/manifest/bmxt-codegen.json`** | コマンドレジストリ + Effect スキーマ（単一ソース。**`pnpm run codegen`**）。テンプレート: **[`shared/manifest/templates/README.md`](../../shared/manifest/templates/README.md)** |
 | **`scripts/fixtures/dispatch/`** | WASM `run` 向け Effect golden — **[`README`](../../scripts/fixtures/dispatch/README.md)** |
 | **`pnpm-lock.yaml`** | lockfile — **`pnpm install --frozen-lockfile`** でインストール |
 | **`site/`** | GitHub Pages — プライバシーポリシー（`index.html`）、ウェルカム（`welcome.html`, `welcome-content.json`, `welcome/` 画像） |
 | **`docs/`** | プロジェクト文書（コマンド仕様、アーキテクチャ、開発） |
 | **`.output/`** | ビルド出力（gitignore）: **`chrome-mv3`** / **`firefox-mv3`**, **`bmxt-<ver>-chrome.zip`** / **`bmxt-<ver>-firefox.zip`**（**`package`** / **`package:chrome`** / **`package:firefox`**） |
 
-**ビルドスクリプト:** **`pnpm run dev`** / **`build`** / **`package`** は **`scripts/build-background-services.mjs`** → WXT の順。**`postinstall`** は **`wxt prepare`** のみ。
+**ビルドスクリプト:** **`pnpm run build`** は Chrome と Firefox の**両方**をビルドします（WASM は一度だけ）。単一ターゲットには **`build:chrome`** / **`build:firefox`** を使ってください。**`package`** は両方を zip；**`package:chrome`** / **`package:firefox`** は片方のみ。**`verify`** は **`build:chrome`** → Chromium E2E。**`postinstall`** は **`wxt prepare -c hosts/chrome/wxt.config.ts`** を実行します。WASM バイナリ上限: **≤ 400 KiB**（`scripts/build-wasm.mjs` / `benchmark:launch`）。
 
 <a id="main-sources-ja"></a>
 
@@ -193,5 +195,5 @@ EN 表示: **👉️ Official site** / **👉️ Manual support (NotebookLM)**�
 
 **`release-notes.json`** に該当キーが無い場合は、メンテ向けプレースホルダが表示されます。
 
-**実装:** ウェルカムタブ — **`open-welcome-page-tab.ts`**、**`open-welcome-on-update.ts`**、**`welcome-external-url.ts`**。**`aboutbmxt`** — **`cmd/aboutbmxt.ts`**、**`handlers/effects/open-welcome-page.ts`**（同一 **`openWelcomePageTab`**）。ウィンドウ内サポートリンク — **`lib/features/support/`**（`ShellSupportLinks`、許可 URL → **`createTabInNormalBrowserWindow`**）、i18n **`shell.support.*`**。ウィンドウ内バナー — **`use-version-upgrade-banner.ts`**、描画待ち **`bmxt-terminal.tsx`**、UI **`bmxt-shell.tsx`**、スタイル **`bmxt-ui.css`**（`.bmxt-hint a`、`.bmxt-version-upgrade*`）。
+**実装:** ウェルカムタブ — **`open-welcome-page-tab.ts`**、**`open-welcome-on-update.ts`**、**`welcome-external-url.ts`**。**`aboutbmxt`** — **`cmd/aboutbmxt.rs`**、**`handlers/effects/open-welcome-page.ts`**（同一 **`openWelcomePageTab`**）。ウィンドウ内サポートリンク — **`lib/features/support/`**（`ShellSupportLinks`、許可 URL → **`createTabInNormalBrowserWindow`**）、i18n **`shell.support.*`**。ウィンドウ内バナー — **`use-version-upgrade-banner.ts`**、描画待ち **`bmxt-terminal.tsx`**、UI **`bmxt-shell.tsx`**、スタイル **`bmxt-ui.css`**（`.bmxt-hint a`、`.bmxt-version-upgrade*`）。
 

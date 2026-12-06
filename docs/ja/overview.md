@@ -5,46 +5,54 @@
 ## 技術概要
 
 
-以下は技術仕様の概要です。ツールバーの拡張アイコンから BMXt ウィンドウを開き（既に開いていれば前面へ）、タブ・ウィンドウ・タブグループの操作や URL 一行ナビゲーションをコマンドラインから行えます。[WXT](https://wxt.dev/)（Manifest V3）でビルドしています。エントリは **`entrypoints/`**、静的アセットは **`public/`**（**`_locales/`** 含む）、manifest 上書きは **`wxt.config.ts`**、出力は **`.output/`** です。
+以下は技術仕様の概要です。ツールバーの拡張アイコンから BMXt ウィンドウを開き（既に開いていれば前面へ）、タブ・ウィンドウ・タブグループの操作や URL 一行ナビゲーションをコマンドラインから行えます。[WXT](https://wxt.dev/)（Manifest V3）でビルドしています。エントリポイントは **`shared/entrypoints/`**、静的アセットは **`shared/public/`**（**`_locales/`** 含む）、manifest 上書きは **`hosts/*/wxt.config.ts`**、出力は **`.output/`** です。
 
-**リポジトリ配置（マルチブラウザ）:** **`shared/`**（ブラウザ非依存のソース）、**`hosts/chrome/`** / **`hosts/firefox/`**（各ホストの WXT 設定）、**`hosts/cli/`**（端末 Family peer）。詳細は **[`hosts/README.md`](../../hosts/README.md)**、AMO は **[`hosts/firefox/AMO_SOURCE.md`](../../hosts/firefox/AMO_SOURCE.md)**、CLI 現状は **[端末 CLI peer](#terminal-cli-peer-ja)**。
+**リポジトリ配置（マルチブラウザ）:**
 
-**配置:** コマンド意味論（parse / レジストリ / パイプ計画など）は **Rust → WASM**（`shared/crates/bmxt-core/`）。TypeScript はホスト Effect・content script・React UI と薄いホスト（`lib/features/bmxt-core/` の `runDispatch` / `ensureBmxtCore`、`apply-ui-action`）に徹します（**`.cursorrules`** と **[`hosts/README.md`](../../hosts/README.md)** も参照）。**ターミナルセッション**（tmux 風・1 つ表示・複数バックグラウンド）は 1 つの BMXt ウィンドウ内で共有 — **[`session`](#session-ja)** 参照。リストピッカーは同一ペイン内でターミナルの右に **横並び列** として開きます（**[ピッカー UI](#picker-ui-ja)**）。
+| パス | 役割 |
+|------|------|
+| **`shared/`** | ブラウザ非依存ソース — エントリポイント、`lib/`、Rust/`bmxt-core` WASM、`public/`、コマンド `manifest/` |
+| **`hosts/chrome/`** | Chrome MV3 WXT 設定（**`pnpm run build:chrome`**；**`verify`** / CWS） |
+| **`hosts/firefox/`** | Firefox MV3 WXT 設定 + **[AMO ソースキット](../../hosts/firefox/AMO_SOURCE.md)** |
+| **`hosts/cli/`** | 端末 Family peer（`bmxt` バイナリ；WebRTC DataChannel）— **[端末 CLI peer](commands/cli.md#terminal-cli-peer-ja)** · [`hosts/cli/README.md`](../../hosts/cli/README.md) |
 
-**コマンドラインの約束事**（第一・第二コマンド、Tab 補完、第二必須時の Enter 挙動）は **[コマンドラインのトークン仕様](#command-line-token-model-ja)** にまとめています。
+**配置:** コマンド意味論（parse / レジストリ / パイプ計画など）は **Rust → WASM**（`shared/crates/bmxt-core/`）。TypeScript はホスト Effect・content script・React UI と薄いホスト（`shared/lib/features/bmxt-core/` の `runDispatch` / `ensureBmxtCore`、`apply-ui-action`）に徹します（**`.cursorrules`** と **[`hosts/README.md`](../../hosts/README.md)** も参照）。**ターミナルセッション**（tmux 風・1 つ表示・複数バックグラウンド）は 1 つの BMXt ウィンドウ内で共有 — **[`session`](commands/session.md#session-ja)** 参照。リストピッカーは同一ペイン内でターミナルの右に **横並び列** として開きます（**[ピッカー UI](commands/picker-and-tabs.md#picker-ui-ja)**）。
 
-**ツールチェーン（0.6.9 以降）:** 拡張シェルは **[WXT](https://wxt.dev/)** と **[pnpm](https://pnpm.io/)** のみでビルドします。**`npm`** / **`npm ci`** / **`npx`** / **`package-lock.json`** は**使わない** — lockfile は **`pnpm-lock.yaml`**。manifest 上書きは **`wxt.config.ts`**（**`package.json`** ではない）。エントリは **`entrypoints/`**、静的アセットは **`public/`**、出力は **`.output/`**（開発: **`.output/chrome-mv3-dev`**、本番: **`.output/chrome-mv3`**）。**0.8.0** 以降は TypeScript **6.x**、コマンド解釈は同梱の **Rust → WASM** コア（`crates/bmxt-core/`）で実行します。
+**コマンドラインの約束事**（第一・第二コマンド、Tab 補完、第二必須時の Enter 挙動）は **[コマンドラインのトークン仕様](commands.md#command-line-token-model-ja)** にまとめています。
+
+**ツールチェーン（0.6.9 以降）:** 拡張シェルは **[WXT](https://wxt.dev/)** と **[pnpm](https://pnpm.io/)** のみでビルドします。**`npm`** / **`npm ci`** / **`npx`** / **`package-lock.json`** は**使わない** — lockfile は **`pnpm-lock.yaml`**。ホスト manifest は **`hosts/*/wxt.config.ts`**（WXT **`root`** = **`shared/`**）。エントリは **`shared/entrypoints/`**、静的アセットは **`shared/public/`**、出力は **`.output/`**（Chrome 本番: **`.output/chrome-mv3`**、Firefox: **`.output/firefox-mv3`**）。**0.8.0** 以降は TypeScript **6.x**、コマンド解釈は同梱の **Rust → WASM** コア（**`shared/crates/bmxt-core/`**）で実行します。
 
 | 旧（Plasmo / npm） | 現行（WXT / pnpm） |
 |--------------------|--------------------|
-| **`tabs/bmxt.tsx`** | **`entrypoints/bmxt/main.tsx`**（+ **`index.html`** → **`bmxt.html`**） |
-| **`background.ts`**（リポジトリ直下） | **`entrypoints/background/index.ts`** |
-| **`contents/bmxt-nav-overlay.ts`** | **`entrypoints/bmxt-nav-overlay.content/index.ts`** |
-| **`locales/`** | **`public/_locales/`** |
+| **`tabs/bmxt.tsx`** | **`shared/entrypoints/bmxt/main.tsx`**（+ **`index.html`** → **`bmxt.html`**） |
+| **`background.ts`**（リポジトリ直下） | **`shared/entrypoints/background/index.ts`** |
+| **`contents/bmxt-nav-overlay.ts`** | **`shared/entrypoints/bmxt-nav-overlay.content/index.ts`** |
+| **`locales/`** | **`shared/public/_locales/`** |
 | **`build/chrome-mv3`** | **`.output/chrome-mv3`** |
-| manifest を **`package.json`** に記述 | **`wxt.config.ts`**（**`version`** は **`package.json`** のまま） |
+| **`build/firefox-mv3`** | **`.output/firefox-mv3`** |
+| manifest を **`package.json`** に記述 | **`hosts/chrome/wxt.config.ts`** / **`hosts/firefox/wxt.config.ts`**（**`version`** は root **`package.json`** のまま） |
 | **`npm ci`** / **`package-lock.json`** | **`pnpm install --frozen-lockfile`** / **`pnpm-lock.yaml`** |
 
 <a id="key-specs-ja"></a>
 
 ## 主要仕様
 
-- **UI**: タブバーなしの独立 popup ウィンドウで動く拡張ページ（WXT の unlisted page **`entrypoints/bmxt`**、`chrome.windows.create({ type: "popup" })`）。実装の本体は **`lib/features/bmxt-window/`**（`BmxtTerminal`）で、**`entrypoints/bmxt/main.tsx`** はそれをマウントする薄いエントリです。
+- **UI**: タブバーなしの独立 popup ウィンドウで動く拡張ページ（WXT の unlisted page **`shared/entrypoints/bmxt`**、`chrome.windows.create({ type: "popup" })`）。実装の本体は **`shared/lib/features/bmxt-window/`**（`BmxtTerminal`）で、**`shared/entrypoints/bmxt/main.tsx`** はそれをマウントする薄いエントリです。
 - **入力**: プロンプト行は **透明な `textarea` + 下層ミラー** で描画。日本語 IME（変換・確定）に対応。**desktop** の **host-ui** では **キーボード中心**でコマンド・ピッカー・nav を操作しつつ、ログ・プロンプトミラー・ピッカー一覧・ヒント・バージョンアップブロックなどは **マウスで範囲選択・コピー**可能（**`bmxt-ui.css`** の `user-select: text`）。タブピッカーでは `/` 絞り込み中も **フィルタ入力にフォーカスが残り**、一覧が入力フォーカスを奪わない。**mobile** の **host-ui**（**0.8.2** 以降。Android／Android 版 Vivaldi では既定）では補助キーバーに加え、プロンプト候補のタップ確定／外タップで閉じる。
-- **状態**: **ターミナルセッションのログ**（`logsById`、`order`、`activeId`、`namesById`）、**開いているピッカー列**、**ペインフォーカス**は **BMXt UI ページ**（React）が BMXt ウィンドウ存続中の正本 — **[ターミナルセッション状態（UI が正本）](#terminal-session-state-ja)** 参照。**プロンプトのコマンド履歴**は **`chrome.storage.local`**（`bmxt_cmd_history`、上限 **300** 件）。**UI 設定**・**page-active** 等は別の **`chrome.storage.local`** キー（**`lib/features/extension-storage/keys.ts`**）。
-- **バックグラウンド**: Service Worker（`entrypoints/background/index.ts`）がアイコンクリックでウィンドウを開き、コマンド実行・タブ操作を処理します。
-- **グローバルショートカット**（`chrome://extensions/shortcuts` で変更可）: **`launch-bmxt`**（既定 **Shift+Alt+C**）で BMXt を開く／既存ウィンドウを最前面へ。**`reset-bmxt`**（既定 **Shift+Alt+R**）でプロセススコープのセッション状態 **と** コマンド履歴を消去してから BMXt を開く／最前面へ（**[BMXt プロセスのライフサイクル](#bmxt-process-lifecycle-ja)** 参照）。
+- **状態**: **ターミナルセッションのログ**（`logsById`、`order`、`activeId`、`namesById`）、**開いているピッカー列**、**ペインフォーカス**は **BMXt UI ページ**（React）が BMXt ウィンドウ存続中の正本 — **[ターミナルセッション状態（UI が正本）](commands/lifecycle.md#terminal-session-state-ja)** 参照。**プロンプトのコマンド履歴**は **`chrome.storage.local`**（`bmxt_cmd_history`、上限 **300** 件）。**UI 設定**・**page-active** 等は別の **`chrome.storage.local`** キー（**`shared/lib/features/extension-storage/keys.ts`**）。
+- **バックグラウンド**: Service Worker（**`shared/entrypoints/background/index.ts`**）がアイコンクリックでウィンドウを開き、コマンド実行・タブ操作を処理します。
+- **グローバルショートカット**（Chrome: `chrome://extensions/shortcuts`、Firefox: **about:addons** → ショートカット管理）: **`launch-bmxt`**（Chrome 既定 **Shift+Alt+C**、Firefox は **Alt+Shift+C**）で BMXt を開く／既存ウィンドウを最前面へ。**`reset-bmxt`**（既定 **Shift+Alt+R**）でプロセススコープのセッション状態 **と** コマンド履歴を消去してから BMXt を開く／最前面へ（**[BMXt プロセスのライフサイクル](commands/lifecycle.md#bmxt-process-lifecycle-ja)** 参照）。
 
 <a id="permissions-manifest-ja"></a>
 
-### 権限（`wxt.config.ts` の manifest）
+### 権限（ホスト `wxt.config.ts` の manifest）
 
 
-manifest の上書きは **`wxt.config.ts`** にあります（WXT がビルド時に **`manifest.json`** にマージします）。宣言している権限: **`favicon`**, **`tabs`**, **`tabGroups`**, **`storage`**, **`unlimitedStorage`**, **`windows`**, **`scripting`**, **`history`**, **`bookmarks`**。**0.8.5 以降:** 必須 **`host_permissions`** に **`https://*/*`** を含め、インストール／更新時に既に開いている **https** タブへ **ページ再読み込みなし** でコンテンツスクリプトを注入できます（**`lib/features/page-scripting/`**）。**todo §11:** 同一 PC 上の BMXt CLI との Family 認証付き接続確立用に **`http://127.0.0.1:17653/*`** · **`http://localhost:17653/*`** も追加（一般 `http://` ページ操作には使わない）。ページ内操作（**nav**・**`dom`**・**`search -list --page`**・**`snapshot -save`**）は **https のみ**。タブを開く・履歴・ブックマーク上の **http://** URL の扱いは従来どおり。特権 SW メッセージ **`RUN_CMD`** / **`NAV_CONTROL`** は拡張 UI（**`bmxt.html`**）からのみ受け付けます（コンテンツスクリプトや他拡張は拒否）。`chrome://extensions` でサイトアクセスを後からオフにした場合は、ページ内コマンドが再有効化の案内を出します。
+manifest の上書きは **`hosts/chrome/wxt.config.ts`** / **`hosts/firefox/wxt.config.ts`**（**`hosts/create-host-wxt-config.ts`** 経由、WXT がビルド時に **`manifest.json`** にマージします）。Chrome は **`favicon`**、**`tabs`**、**`tabGroups`**、**`storage`**、**`unlimitedStorage`**、**`windows`**、**`scripting`**、**`history`**、**`bookmarks`** を宣言します。Firefox は **`favicon`** を省略し、**`commands.*.global`** も設定しません（未サポート）。**0.8.5 以降:** 必須 **`host_permissions`** に **`https://*/*`** を含め、インストール／更新時に既に開いている **https** タブへ **ページ再読み込みなし** でコンテンツスクリプトを注入できます（**`shared/lib/features/page-scripting/`**）。**todo §11:** 同一 PC 上の BMXt CLI との Family 認証付き接続確立用に **`http://127.0.0.1:17653/*`** · **`http://localhost:17653/*`** も追加（一般 `http://` ページ操作には使わない）。ページ内操作（**nav**・**`dom`**・**`search -list --page`**・**`snapshot -save`**）は **https のみ**。タブを開く・履歴・ブックマーク上の **http://** URL の扱いは従来どおり。特権 SW メッセージ **`RUN_CMD`** / **`NAV_CONTROL`** は拡張 UI（**`bmxt.html`**）からのみ受け付けます（コンテンツスクリプトや他拡張は拒否）。`chrome://extensions` でサイトアクセスを後からオフにした場合は、ページ内コマンドが再有効化の案内を出します。
 
 **データの扱い（プライバシーポリシー・ストア説明と揃えた一文）:** **ターミナルセッションの出力とピッカー UI** は BMXt ウィンドウが開いている間 **拡張 UI ページのメモリ**に保持（Service Worker には載せない）。**コマンド履歴**と **UI 設定**は上限付き **`chrome.storage.local`**（**`lib/features/extension-storage/keys.ts`**）。**`bmxt_terminal_sessions_v1`** 等の旧プロセスキーは **終了時の掃除**で削除されうるが、**実行中のログ正本ではない**。拡張ページ・SW から **`fetch()`** で任意の第三者 HTTPS に取りに行く設計にはしておらず、**`pnpm run check:no-fetch`**（allowlist: **`shared/lib/features/sync/handshake/localhost/`** のみ）で CI からも固定し、manifest の **CSP** は補助線です（ストア配信・ブラウザ更新は別）。
 
-**`content_security_policy.extension_pages`** では **`default-src 'self'`**、**`script-src 'self' 'wasm-unsafe-eval'`**（WASM コンパイル）、**`connect-src 'self' http://127.0.0.1:17653 http://localhost:17653`**、**`object-src 'self'`**、**`style-src 'self'`**、**`img-src 'self' data: blob:`**、**`font-src 'self' data:`**、**`worker-src 'self'`** を宣言しています。拡張 UI の動的レイアウトは外部 CSS と Constructable Stylesheet で行い、`'unsafe-inline'` は使いません。正確な文字列は **`hosts/manifest-base.ts`** / ホスト **`wxt.config.ts`** を参照してください。
+**`content_security_policy.extension_pages`** では **`default-src 'self'`**、**`script-src 'self' 'wasm-unsafe-eval'`**（WASM コンパイル）、**`connect-src 'self' http://127.0.0.1:17653 http://localhost:17653`**、**`object-src 'self'`**、**`style-src 'self'`**、**`img-src 'self' data: blob:`**、**`font-src 'self' data:`**、**`worker-src 'self'`** を宣言しています。拡張 UI の動的レイアウトは外部 CSS と Constructable Stylesheet で行い、`'unsafe-inline'` は使いません。正確な文字列は **`hosts/manifest-base.ts`** / **`hosts/chrome/wxt.config.ts`** / **`hosts/firefox/wxt.config.ts`** を参照してください。
 
 <a id="reproducible-builds-ja"></a>
 

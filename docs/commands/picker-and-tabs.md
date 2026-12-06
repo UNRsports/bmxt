@@ -8,7 +8,7 @@ When a list picker is opened from the prompt, **`lib/features/bmxt-window/bmxt-s
 
 **Terminal (log + prompt)** | **tabs** (if open) | **search** (if open) | **dom** (if open) | **setting** (if open) | **bookmark** (if open) | **history** (if open)
 
-Several picker columns may be open at once in the same pane. Session state is **`sessionPickers`** per leaf (`tabs` / `search` / `dom` / `setting` / **`bookmark`** / **`history`** slots). While the BMXt window is open, **open columns, `paneFocus`, tab-picker highlight/marks, and tree fold state** live in **UI memory** (not the Service Worker). Closing and reopening the BMXt window starts fresh (see **[BMXt process lifecycle](#bmxt-process-lifecycle)**). **`SessionPickerColumns`** in **`lib/features/side-picker/wrappers/session-picker-columns.tsx`** renders open columns (`PICKER_SLOT_ORDER`: tabs → search → dom → setting → **bookmark** → **history**).
+Several picker columns may be open at once in the same pane. Session state is **`sessionPickers`** per leaf (`tabs` / `search` / `dom` / `setting` / **`bookmark`** / **`history`** slots). While the BMXt window is open, **open columns, `paneFocus`, tab-picker highlight/marks, and tree fold state** live in **UI memory** (not the Service Worker). Closing and reopening the BMXt window starts fresh (see **[BMXt process lifecycle](lifecycle.md#bmxt-process-lifecycle)**). **`SessionPickerColumns`** in **`lib/features/side-picker/wrappers/session-picker-columns.tsx`** renders open columns (`PICKER_SLOT_ORDER`: tabs → search → dom → setting → **bookmark** → **history**).
 
 **Four layers (side picker)**
 
@@ -32,7 +32,7 @@ Search hits are normalized to **`PickerEntry`** (`url`, `source`, display line) 
 - **`paneFocus`** selects the active column: `terminal` → `tab` → `search` → `dom` → `setting` → **`bookmark`** → **`history`** (skipping columns that are not open).
 - The active column gets a **blue outline** (`.bmxt-split-pane--focused`).
 - When a column **newly opens** or receives focus from the **detail bar**, keyboard focus and the outline move to that column; the focused picker column **animates to the left** of other open columns (`usePickerColumnFlip`).
-- **Ctrl+Left / Ctrl+Right** walk the strip inside the active session. With **two or more** terminal sessions, **Ctrl+← / Ctrl+→** also cycles the active session (see **[`session`](#session)**).
+- **Ctrl+Left / Ctrl+Right** walk the strip inside the active session. With **two or more** terminal sessions, **Ctrl+← / Ctrl+→** also cycles the active session (see **[`session`](session.md#session)**).
 - Clicking a column activates it the same way.
 
 **Detail bars (mode status strips under the prompt)**
@@ -74,16 +74,16 @@ Service Worker **`run`** for `*-exit -list` prints usage hints only; the window 
 | `tab -list | browse` / `tab -list -url | browse` | Opens the tab picker column |
 | `group new` (no tab ids) | Opens the tab picker in **group-new** variant |
 | `search -list` only (no trailing space) + **Enter** | Restores the prompt to **`search -list `** (continuation) |
-| `search -list … | browse` only + **Enter** | Restores **`search -list … | browse `** or shows scope menu (see **[`search`](#search-command)**) |
+| `search -list … | browse` only + **Enter** | Restores **`search -list … | browse `** or shows scope menu (see **[`search`](search.md#search-command)**) |
 | `search -list … | browse` + **Enter** | Runs search in the **search** picker column |
 | `dom -list … | browse` only + **Enter** | Shows `--normal` / `--with` / `--html` / `--react` option menu when mode/flavor unset |
 | `dom -list … [--normal|--with] [--html|--react] … | browse` + **Enter** | Fetches DOM output, opens the dom column |
-| `setting -list | browse` + **Enter** | Opens the settings picker column (see **[`setting`](#setting)**) |
+| `setting -list | browse` + **Enter** | Opens the settings picker column (see **[`setting`](setting.md#setting)**) |
 | `bookmark -list … \| browse` + **Enter** | Opens the **bookmark** tree picker (folder tree; actions → typed CUI lines) |
 | `history -list … \| browse` + **Enter** | Opens the **history** tree picker (month → day → visit; actions → typed CUI lines) |
 | `translate -on` + **Enter** | Enables translation assist (prompt stays focused) |
 
-**Plain `-list` (terminal log, no column)** — default for **`tab -list`**, **`dom -list`**, **`search -list`**, **`session -list`**, **`setting -list`**, **`bookmark -list`**, **`history -list`** (plain; use **`<list> | browse`** for the column). Output uses schema **`bmxt-list/1`**; see **[`-list` output registry](#list-commands-registry)**.
+**Plain `-list` (terminal log, no column)** — default for **`tab -list`**, **`dom -list`**, **`search -list`**, **`session -list`**, **`setting -list`**, **`bookmark -list`**, **`history -list`** (plain; use **`<list> | browse`** for the column). Output uses schema **`bmxt-list/1`**; see **[`-list` output registry](../architecture.md#list-commands-registry)**.
 
 **Tree pickers (`bookmark -list | browse` / `history -list | browse`)**
 
@@ -101,7 +101,7 @@ Shared chrome: **`lib/features/side-picker/tree/`** (`TreePickerBody`, `useTreeP
 
 **Settings picker column (`setting -list | browse`)**
 
-- Immediate commit on apply via one-shot **`setting …`** lines (`build-setting-command-line.ts`); preview mirrors committed settings — see **[`setting`](#setting)**.
+- Immediate commit on apply via one-shot **`setting …`** lines (`build-setting-command-line.ts`); preview mirrors committed settings — see **[`setting`](setting.md#setting)**.
 - **`Esc`** at the column top level returns to the **prompt** (column stays open); **`setting -exit -list`** closes it.
 - Keyboard: **`useSettingPickerKeyboard`** (`lib/features/setting/use-setting-picker-keyboard.ts`); not the plain-list `/` / `n` / `N` model.
 
@@ -140,7 +140,7 @@ Headline strings in the UI come from **`lib/features/side-picker/interaction/pic
 **Translate assist (prompt / nav typing)**
 
 - **`translate -on`** enables assist only (no side editor column). **`translate -off`** disables it.
-- In **nav typing mode**, the prompt shows a live **原文 / 訳 / 再訳** preview strip under the input (bilingual headings; language tags follow **`translate -setting`**). See **[`translate`](#translate)**.
+- In **nav typing mode**, the prompt shows a live **原文 / 訳 / 再訳** preview strip under the input (bilingual headings; language tags follow **`translate -setting`**). See **[`translate`](translate.md#translate)**.
 
 **Adding a new side picker column**
 
@@ -173,7 +173,7 @@ Headline strings in the UI come from **`lib/features/side-picker/interaction/pic
 - Rows are hierarchical: **`[window]`** → **`[tab group]`** (real Chrome tab groups only) → **tab rows**. **Tab rows** show a **favicon** when Chrome can resolve one for the page URL.
 - Tabs **not** in a Chrome group are listed **directly under their window** (there is no “(no group)” header row).
 - **Initially every window and group is expanded.** **←** on a highlighted **window** or **tab group** row collapses it (**→** expands). On a **tab** row, **←** moves focus to the detail bar; **→** opens the action menu.
-- Collapse/expand state is kept **while the BMXt window is open** (UI memory; discarded when the window closes — see [BMXt process lifecycle](#bmxt-process-lifecycle)).
+- Collapse/expand state is kept **while the BMXt window is open** (UI memory; discarded when the window closes — see [BMXt process lifecycle](lifecycle.md#bmxt-process-lifecycle)).
 
 **Navigation and bulk**
 

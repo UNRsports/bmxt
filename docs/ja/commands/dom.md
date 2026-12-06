@@ -1,13 +1,15 @@
 # dom
 
+<a id="dom-command-ja"></a>
+
 ### `dom`
 
 **役割:** **`dom` はインベントリ**（要素ツリー／path の取得。CLI では任意で遅延ロード観察）。**`nav` は操作**（選んだ path への click / move / type）。HUD 探索を `dom` に混ぜない。
 
 - **`dom` 単体 + Enter** で利用案内を表示し、プロンプトを **`dom `** に戻して第二トークン入力を待つ（manifest の `subcommands` がある第一コマンドと同じ continuation）。
 - **`dom -list`** + **Enter**（プレーン、既定 **`--normal --html`**）は **`RUN_CMD`** → **`dom_list`** effect → **`ListResult`** プレーン行をログに出力（フル出力＋スクロール、末尾サマリー）。scriptable な **https** のみ（必須 **`host_permissions`**。`chrome://extensions` でサイトアクセスをオフにしている場合は再有効化）。
-- **`dom -list … | browse`** + **Enter** で DOM ピッカー列を開く（UI 経路）。裸の **`dom -list … | browse`** では mode／flavor 未確定時にオプションメニューを表示することがある（**[列の開き方](#picker-ui-ja)**）。
-- **`dom -list [--normal|--with] [--html|--react] [--tag] [<pattern>]`**は直前にフォーカスした通常ウィンドウの**アクティブタブ**を対象に DOM 行を取得する。**`chrome://`** 等はエラー行。
+- **`dom -list … | browse`** + **Enter** で DOM ピッカー列を開く（UI 経路）。裸の **`dom -list … | browse`** では mode／flavor 未確定時にオプションメニューを表示することがある（**[列の開き方](picker-and-tabs.md#picker-ui-ja)**）。
+- **`dom -list [--normal|--with] [--html|--react] [--tag] [<pattern>]`** は直前にフォーカスした通常ウィンドウの**アクティブタブ**を対象に `chrome.scripting` で読み取り専用ヘルパーを注入し DOM 行を取得する。**`chrome://`**・Chrome Web Store・**`chrome-extension://`** 等はエラー行として拒否される。
 - **`--normal`**（省略時は既定）— 全 DOM ツリー；**`↑`/`↓`**（または **`j`/`k`**）でジャンプ可能行にフォーカス；対象タブが該当ノードへスクロール。**`--manual`** page-active 時は **`Alt+↑`/`↓`** でページジャンププレビュー。
 - **`--with`** — **`↑`/`↓`**（または **`j`/`k`**）でページスクロール；ビューポート内要素をフラット表示；**`Alt+↑`/`↓`** でピッカー内の要素ハイライト。**`→`** で機能メニュー（リンク等）。
 - **`--html`**（既定 flavor）と **`--react`** はピッカー上のノード表示ラベルの違いのみ。
