@@ -15,9 +15,11 @@ BMXt stands on the work of communities and tools that made keyboard-centric brow
 
 ## Introduction
 
-**BMXt** is a UI for **keyboard-centric browser control** in Chrome. It exists because the author is not satisfied with today’s out-of-the-box browser experience.
+**BMXt** is a UI for **keyboard-centric browser control**. It exists because the author is not satisfied with any existing out-of-the-box browser experience.
 
-It has a **terminal-style** prompt and log, but it is designed as a **command surface for manipulating the whole browser**—broader than a classic terminal emulator—and it aims to keep your hands on the keyboard in a relaxed posture while reducing how often you reach for tabs and windows.
+It has a **terminal-style** prompt and log, but it is designed less as a classic terminal emulator and more as a **command-line tool for controlling the whole browser**—with a broad image of that surface—so you can keep your hands on the keyboard in a relaxed posture and efficiently manage and operate the information you meet while browsing: tabs and windows, of course, and also history and page content.
+
+It is an efficiency tool for engineers, and it also aims to keep building **reliable, low-effort interaction paths** (less dependence on mouse-oriented UI, consistent key operations, coexistence with IME, and more).
 
 **About the name** — a play on **Browser Manipulator X Terminal**:
 
@@ -29,25 +31,41 @@ It has a **terminal-style** prompt and log, but it is designed as a **command su
   - **T**erminal (first letter)
   - The extension as a **plus** layered on your browser (the idea in the letter **t**)
 
-The project is still in its early days, but **BMXt is available on the [Chrome Web Store](https://chromewebstore.google.com/detail/bmxtdemo/ljadfdncbodcdkmhfneeopomipanafil)**. The author believes the keyboard can take you “anywhere,” will keep adding features, and wants to keep building BMXt as a **tool that stays human-centered**.
+The project is still in its early days, but you can install it easily from the web stores of the browsers below.
+No account registration is required to get started.
 
-With the optional **terminal CLI peer** (`hosts/cli` / **BMXtCLI**), the same command grammar can drive a connected browser from a local shell or **MCP** client. **`tab -shot`** returns a DOM schematic (labeled interactive boxes as JPEG) plus operable **paths**, so agents can see → act (`nav -click` / `-type`) → re-check without relying on photographic screenshots. Details: **[docs/commands/cli.md](docs/commands/cli.md)** · [`hosts/cli/README.md`](hosts/cli/README.md).
+**[Chrome Web Store](https://chromewebstore.google.com/detail/bmxtdemo/ljadfdncbodcdkmhfneeopomipanafil)**
+**[Firefox Browser ADD-ONS](https://addons.mozilla.org/en-US/firefox/addon/bmxt/)**
 
-Please also take a look at the demo video.
+The author believes the keyboard in front of you can take you “anywhere,” will keep adding features, and wants to keep building BMXt as a **tool that stays human-centered**.
 
-## 🛠 Seed Project
+Please also take a look at the demo videos.
 
-This repository is a dedicated shell built with **Chrome Extension (Manifest V3) + [WXT](https://wxt.dev/)**. It runs in its own dedicated popup window (tab bar–less single-page chrome via `chrome.windows.create({ type: "popup" })`), not the toolbar action popup. The author handles technical decision-making and verification/design/testing, while implementation is done 100% with an AI assistant (Cursor). At this stage, the project is positioned as a validation and seeding phase focused on eliminating behavioral breakage and polishing UX.
 
-## 📺 Demo Video
+## 📺 Demo Videos
 
-Note: The demo video currently covers the group creation part of the available features.
+**[BMXt overview (1)](https://youtu.be/GP_JY038InM?si=n-XHKS112N3I8LJq)**
 
-https://github.com/user-attachments/assets/2e418356-cfce-479a-9880-185e542c5fad
+BMXt is a handy tool for controlling your web browser in various ways—from AI to the keyboard.
 
-## ♿️ Universal Design Intent
+**[BMXt overview (2)](https://youtu.be/B5LJTm9GWaM?si=yB2_jvI4xj61xZAb)**
 
-BMXt is not only an efficiency tool for engineers; it also aims to build reliable, low-effort interaction paths by reducing mouse dependency, keeping key operations consistent, and coexisting well with IME input.
+BMXt is a handy tool for controlling your web browser in various ways—from AI to the keyboard.
+
+**[MCP dual-browser live control](https://youtu.be/P-4FtQehh2s?si=C8jxvstlbMmIJSuW)**
+
+Raw, unedited screen capture demonstrating BMXt controlling live Google Chrome and Mozilla Firefox instances simultaneously from a single MCP-compatible chat interface (Grok Build).
+
+Zero cloud relays / local WebRTC mesh + Rust CLI/MCP hub
+Live browser profiles (non-headless)
+Commands executed: tab, dom, nav
+
+Timestamps:
+- 0:00 Prompt input & parallel initialization
+- 0:24 Chrome & Firefox navigate to Google simultaneously
+- 0:48 Parallel search for "BMXt extension"
+- 1:58 Resolving store URLs & opening in new tabs
+- 2:26 Landing on Chrome Web Store & Firefox Add-ons simultaneously
 
 ## Quick start
 

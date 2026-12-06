@@ -45,8 +45,28 @@ BMXt は、キーボード中心のブラウジングと現代の拡張開発を
 
 ## 📺 デモ動画
 
-※デモムービーには全機能のうち、グループ作成に関する部分を収録しています。
+**[BMXt 概要（1）](https://youtu.be/GP_JY038InM?si=n-XHKS112N3I8LJq)**
 
+BMXt は、AI からキーボードまで、さまざまな方法で Web ブラウザを操作できる便利なツールです。
+
+**[BMXt 概要（2）](https://youtu.be/B5LJTm9GWaM?si=yB2_jvI4xj61xZAb)**
+
+BMXt は、AI からキーボードまで、さまざまな方法で Web ブラウザを操作できる便利なツールです。
+
+**[MCP による Chrome / Firefox 同時操作](https://youtu.be/P-4FtQehh2s?si=C8jxvstlbMmIJSuW)**
+
+未編集の生スクリーンキャプチャ。単一の MCP 対応チャット UI（Grok Build）から、稼働中の Google Chrome と Mozilla Firefox を同時に操作する様子を示します。
+
+クラウド中継なし / ローカル WebRTC メッシュ + Rust CLI/MCP ハブ
+ライブなブラウザプロファイル（非ヘッドレス）
+実行コマンド: tab, dom, nav
+
+タイムスタンプ:
+- 0:00 プロンプト入力と並列初期化
+- 0:24 Chrome と Firefox が同時に Google へ遷移
+- 0:48 「BMXt extension」を並列検索
+- 1:58 ストア URL の解決と新規タブで開く
+- 2:26 Chrome ウェブストアと Firefox ADD-ONS に同時着地
 
 
 ## クイックスタート
