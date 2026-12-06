@@ -60,6 +60,7 @@ Same grammar as the extension (`bmxt-core`):
    - Tab after `-list` offers `| browse`…; after a typed `|`, Tab completes `browse` / `close` / …
    - `tab -list` · `tab -list -url --peers` · `tab -list --peers | browse` (picker assembles `tab -activate … --device …` [+`--focus` after y/N]; ↑↓ `/` Enter; stays open until q/Esc; live `tabs_changed`)
    - `tab -activate <tabId> --device <id> [--focus]` (oneshot; `--focus` brings the peer browser window forward)
+   - `tab -shot --device <id> --tab <n> [--quality <0-100>]` (DOM schematic JPEG + `tab-shot-target:` path inventory; MCP tool `tab_shot` returns an image ContentBlock)
    - `history -list --device <id>` (oneshot list) · `history -list --device | browse` (number-pick **source** peer, then URL picker; same for `bookmark` / `tab` / `search -list`)
    - `aboutbmxt` / `aboutbmxt -system` (welcome URL · CLI self-diag + peer `probe_capabilities`)
    - Shared grammar: oneshot `dom -list --device <id> --tab <n> […]` (optional `--scroll-scan` / `--scroll-step-vh` / `--scroll-max` / `--scroll-stable` for lazy-load observe). **CLI-only Interactive:** `dom -wizard` / `nav -enter` (ratatui peer→tab pickers under `hosts/cli/src/picker/`; wizard assembles the typed `dom -list` line)
@@ -94,13 +95,14 @@ Source of truth for the GitHub Release body: [`release-notes.json`](release-note
 ```json
 {
   "0.3.0": {
+    "extension": "0.96.0",
     "ja": ["箇条書き1", "箇条書き2"],
     "en": ["Bullet 1", "Bullet 2"]
   }
 }
 ```
 
-Keys must match `version` in `Cargo.toml` (and the semver after `cli-v` on the tag). On `cli-v*` tag push, workflow **Release BMXtCLI** reads that key and writes EN+JA bullets into the Release body (`body_path`). Missing / empty / invalid JSON fails the release job. Not embedded in the binary.
+Keys must match `version` in `Cargo.toml` (and the semver after `cli-v` on the tag). **`extension`** is the paired BMXt extension version (`package.json` / store) published or verified with this CLI. On `cli-v*` tag push, workflow **Release BMXtCLI** reads that key and writes the pairing line plus EN+JA bullets into the Release body (`body_path`). Missing key / empty `extension` / empty bullets / invalid JSON fails the release job. Not embedded in the binary.
 
 ## POSIX I/O + `bmxt exec` (todo §13 / §14)
 
@@ -173,9 +175,10 @@ bmxt mcp
 | `bmxt_run` | Escape hatch — raw grammar line (use for `nav -click|-move|-type`, pipes, spaced args) |
 | `bmxt_help` / `sync_status` / `sync_members` / `setting_list` | Read-only local / status |
 | `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | Read-only peer lists (`dom_list` supports **`scroll_scan`** → `--scroll-scan`) |
+| `tab_shot` | Read (image) — `tab -shot --device --tab` → DOM schematic JPEG as MCP **image** ContentBlock (+ meta / `tab-shot-target:` paths) |
 | `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | Mutating peer actions |
 
-**`dom` vs `nav` for agents:** inventory with **`dom_list`** (optionally **`scroll_scan: true`**), then operate with **`bmxt_run`** `nav -click|-move|-type --tab … --path …`. Do **not** expect MCP to drive Interactive **`nav -enter`** HUD. After upgrading `bmxt`, restart the **daemon** and toggle MCP off/on so door parse and tool schemas refresh.
+**Visual + `dom` / `nav` for agents:** **`tab_shot`** returns a **DOM schematic** (labeled interactive boxes; not a photographic pixel screenshot) plus **`tab-shot-target:`** lines with **paths** for **`bmxt_run`** `nav -click|-move|-type --tab … --path …`. Use **`dom_list`** when you need a fuller inventory or **`scroll_scan`**. Re-**`tab_shot`** to verify. Do **not** expect MCP to drive Interactive **`nav -enter`** HUD. After upgrading `bmxt`, restart the **daemon** and toggle MCP off/on so door parse and tool schemas refresh.
 
 **Google Search (soft):** do **not** open SERP URLs (`google.*/search?q=…`) via `open_url` / `tab_send` / `bmxt_run`. Reuse or open only the homepage, then **`dom_list` → `nav -type` → `nav -click`**.
 
@@ -267,6 +270,7 @@ cargo test -p bmxt-family -p bmxt-sync-wire
    - `-list` 後の Tab で `| browse` 等、既に `|` を打った右辺では `browse` / `close` 等を補完
    - `tab -list` · `tab -list -url --peers` · `tab -list --peers | browse`（picker は `tab -activate … --device …` を組み立て [開始時 y/N で `--focus`]；↑↓ `/` Enter；q/Esc まで開いたまま；`tabs_changed` ライブ更新）
    - `tab -activate <tabId> --device <id> [--focus]`（ワンショット。`--focus` で peer ブラウザを前面化）
+   - `tab -shot --device <id> --tab <n> [--quality <0-100>]`（DOM 模式図 JPEG + `tab-shot-target:` path inventory。MCP ツール `tab_shot` は image ContentBlock）
    - `history -list --device <id>`（ワンショット一覧）· `history -list --device | browse`（番号で**取得元**ピア選択→URL picker。`bookmark` / `tab` / `search -list` も同様）
    - `aboutbmxt` / `aboutbmxt -system`（welcome URL · CLI 自己診断 + peer `probe_capabilities`）
    - 共有文法: ワンショット `dom -list --device <id> --tab <n> …`（任意 `--scroll-scan` / `--scroll-step-vh` / `--scroll-max` / `--scroll-stable` で遅延ロード観察）。**CLI 専用 Interactive:** `dom -wizard` / `nav -enter`（ratatui peer→tab picker · `hosts/cli/src/picker/`；wizard は型付き `dom -list` 行を組み立てる）
@@ -301,13 +305,14 @@ GitHub Release 本文の SoT: [`release-notes.json`](release-notes.json)。
 ```json
 {
   "0.3.0": {
+    "extension": "0.96.0",
     "ja": ["箇条書き1", "箇条書き2"],
     "en": ["Bullet 1", "Bullet 2"]
   }
 }
 ```
 
-キーは `Cargo.toml` の `version`（およびタグ `cli-v` 直後の semver）と一致させる。`cli-v*` タグ push 時、workflow **Release BMXtCLI** が該当キーを読み EN+JA を Release body に書き込む（欠落・空・不正 JSON は job 失敗）。バイナリには埋め込まない。
+キーは `Cargo.toml` の `version`（およびタグ `cli-v` 直後の semver）と一致させる。**`extension`** は本 CLI と同時公開／同時検証した BMXt 拡張の版（`package.json` / ストア）。`cli-v*` タグ push 時、workflow **Release BMXtCLI** が該当キーを読み、対応版の行と EN+JA を Release body に書き込む（キー欠落・`extension` 空・箇条書き空・不正 JSON は job 失敗）。バイナリには埋め込まない。
 
 ## POSIX I/O + `bmxt exec`（todo §13 / §14）
 
@@ -374,9 +379,10 @@ bmxt mcp
 | `bmxt_run` | 退避口 — 生の文法行（`nav -click|-move|-type` · パイプ · 空白入り引数向け） |
 | `bmxt_help` / `sync_status` / `sync_members` / `setting_list` | 読み取り（ローカル／状態） |
 | `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | 読み取り（peer 一覧。`dom_list` は **`scroll_scan`** → `--scroll-scan`） |
+| `tab_shot` | 読み取り（画像）— `tab -shot --device --tab` → DOM 模式図 JPEG を MCP **image** ContentBlock（+ meta / `tab-shot-target:` path） |
 | `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | 変更（peer 操作） |
 
-**エージェント向け `dom` と `nav`:** **`dom_list`**（任意で **`scroll_scan: true`**）で path をインベントリし、**`bmxt_run`** の `nav -click|-move|-type --tab … --path …` で操作する。MCP から Interactive の **`nav -enter`** HUD は駆動しない。`bmxt` 更新後は **daemon** 再起動と MCP オフ→オンで door parse とツールスキーマを両方更新する。
+**エージェント向け視覚 + `dom` / `nav`:** **`tab_shot`** は操作要素の **DOM 模式図**（実画面の画素スクショではない）と **`tab-shot-target:`**（**path** 付き）を返す。その path で **`bmxt_run`** の `nav -click|-move|-type --tab … --path …` を実行する。より広い inventory や **`scroll_scan`** が必要なときだけ **`dom_list`** を使う。必要なら再 **`tab_shot`**。MCP から Interactive の **`nav -enter`** HUD は駆動しない。`bmxt` 更新後は **daemon** 再起動と MCP オフ→オンで door parse とツールスキーマを両方更新する。
 
 **Google 検索（ソフト）:** SERP URL（`google.*/search?q=…`）を `open_url` / `tab_send` / `bmxt_run` で直開きしない。ホームページ再利用／オープン後に **`dom_list` → `nav -type` → `nav -click`**。
 

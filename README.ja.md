@@ -2,7 +2,7 @@
 
 > 英語版: **[README.md](README.md)**。
 >
-> 詳細仕様: **[`docs/ja/`](docs/ja/README.md)**。公開ウェルカム／プライバシー: **[`site/`](site/)**（GitHub Pages）。
+> 詳細仕様: **[`docs/ja/`](docs/ja/)**。公開ウェルカム／プライバシー: **[`site/`](site/)**（GitHub Pages）。
 
 ## 謝辞
 
@@ -15,10 +15,12 @@ BMXt は、キーボード中心のブラウジングと現代の拡張開発を
 
 ## はじめに
 
-**BMXt** は、Chrome 上で **キーボード中心のブラウザ操作** を実現するための UI です。
-これを作ったのは、作者自身が既存のブラウザ体験に満足していないためです。
+**BMXt** は、ブラウザ上で **キーボード中心の操作** を実現するための UI です。
+これを作ったのは、作者自身が既存のどんなブラウザ体験にも満足していないためです。
 
-プロンプトとログという**ターミナル風**の見た目を持ちますが、古典的なターミナルエミュレータそのものというより、**ブラウザ全体を操るためのコマンド面**として幅広いイメージをもって設計しているものであり、楽な姿勢で手をキーボードに置いたまま、タブやウィンドウへ手を伸ばす回数を減らすことを目指しています。
+プロンプトとログという**ターミナル風**の見た目を持ちますが、古典的なターミナルエミュレータそのものというより、**ブラウザ全体を操るためのコマンドライン・ツール**として幅広いイメージをもって設計しているものであり、楽な姿勢で手をキーボードに置いたまま、タブやウィンドウはもちろん、履歴やページ内容まで、ブラウジング中に出会う様々な情報を効率よく管理・操作することを目指しています。
+
+また、エンジニア向けの効率ツールであるとともに、**できるだけ軽い操作負担で確実に操作できる導線**（マウス指向 UI への依存を減らす、キー操作の一貫性、IME との両立など）を重ねていくことを目指しています。
 
 **名称** — **Browser Manipulator X Terminal** をもじった **BMXt**：
 
@@ -30,24 +32,42 @@ BMXt は、キーボード中心のブラウジングと現代の拡張開発を
   - **T**erminal の頭文字
   - ユーザーのブラウザにプラスされる拡張機能、という意味を **t** に込める
 
-いまはまだ道を作り始めたばかりですが、**[Chrome ウェブストア](https://chromewebstore.google.com/detail/bmxtdemo/ljadfdncbodcdkmhfneeopomipanafil)** からインストールできます。
-目の前のキーボードから「どこへでも行ける」と信じ、これからも機能を積み上げて、しかし人間に寄り添う道具として作り続けていきたいと考えています。
+いまはまだ道を作り始めたばかりですが、下記の各種ブラウザのウェブストアから簡単にインストールすることができます。
+使い始めるために、アカウント登録も必要ありません。
+
+**[Chrome ウェブストア](https://chromewebstore.google.com/detail/bmxtdemo/ljadfdncbodcdkmhfneeopomipanafil)**
+**[Firefox Browser ADD-ONS](https://addons.mozilla.org/ja/firefox/addon/bmxt/)** 
+
+目の前のキーボードから「どこへでも行ける」と信じ、これからも機能を積み上げながら、人間に寄り添う道具として作り続けていきたいと考えています。
 
 ぜひ動作デモのビデオもご覧になってください。
 
-## 🛠 シードプロジェクト
-
-このリポジトリは **Chrome 拡張（Manifest V3）＋ [WXT](https://wxt.dev/)** で動く専用シェルです。BMXt は **タブバーなしの独立 popup ウィンドウ**（`chrome.windows.create({ type: "popup" })`）で動作します（ツールバーアイコン直下の action popup ではありません）。技術選定の判断と確認／設計／テストは作者自身が、実装には AI アシスタント（Cursor）を100%使用して進めており、現段階では「動作の破綻をなくし、手触りを磨く」ための検証・種まきのフェーズと位置づけています。
 
 ## 📺 デモ動画
 
-※デモムービーには全機能のうち、グループ作成に関する部分を収録しています。
+**[BMXt 概要（1）](https://youtu.be/GP_JY038InM?si=n-XHKS112N3I8LJq)**
 
-https://github.com/user-attachments/assets/2e418356-cfce-479a-9880-185e542c5fad
+BMXt は、AI からキーボードまで、さまざまな方法で Web ブラウザを操作できる便利なツールです。
 
-## ♿️ ユニバーサルデザインの意図
+**[BMXt 概要（2）](https://youtu.be/B5LJTm9GWaM?si=yB2_jvI4xj61xZAb)**
 
-BMXt は、エンジニア向けの効率ツールであるとともに、**できるだけ軽い操作負担で確実に操作できる導線**（マウス指向 UI への依存を減らす、キー操作の一貫性、IME との両立など）を重ねていくことを目指しています。
+BMXt は、AI からキーボードまで、さまざまな方法で Web ブラウザを操作できる便利なツールです。
+
+**[MCP による Chrome / Firefox 同時操作](https://youtu.be/P-4FtQehh2s?si=C8jxvstlbMmIJSuW)**
+
+未編集の生スクリーンキャプチャ。単一の MCP 対応チャット UI（Grok Build）から、稼働中の Google Chrome と Mozilla Firefox を同時に操作する様子を示します。
+
+クラウド中継なし / ローカル WebRTC メッシュ + Rust CLI/MCP ハブ
+ライブなブラウザプロファイル（非ヘッドレス）
+実行コマンド: tab, dom, nav
+
+タイムスタンプ:
+- 0:00 プロンプト入力と並列初期化
+- 0:24 Chrome と Firefox が同時に Google へ遷移
+- 0:48 「BMXt extension」を並列検索
+- 1:58 ストア URL の解決と新規タブで開く
+- 2:26 Chrome ウェブストアと Firefox ADD-ONS に同時着地
+
 
 ## クイックスタート
 
@@ -62,27 +82,18 @@ pnpm run dev
 
 | 文書 | 内容 |
 |------|------|
-| **[`docs/ja/`](docs/ja/README.md)** | 索引 |
-| [はじめに](docs/ja/introduction.md) | 謝辞・紹介・デモ・ユニバーサルデザイン（全文） |
-| [概要と主要仕様](docs/ja/overview.md) | 技術概要、権限、ビルド、pnpm |
-| [コマンド](docs/ja/commands.md) | トークン仕様、コマンド一覧、個別仕様 |
-| [アーキテクチャ](docs/ja/architecture.md) | プロンプト意味論、閉じた IR、ジョブ、コマンド追加 |
+| [概要と主要仕様](docs/ja/overview.md) | 技術概要、権限、再現ビルド、pnpm |
+| [コマンド](docs/ja/commands.md) | トークン仕様、コマンド一覧、[`docs/ja/commands/`](docs/ja/commands/) 配下の個別仕様 |
+| [アーキテクチャ](docs/ja/architecture.md) | プロンプト意味論、閉じた IR、bmxtRule / bmxtCandidate、ジョブ、コマンド追加 |
 | [キーバインド](docs/ja/keybindings.md) | プロンプトのキーバインド |
-| [開発](docs/ja/development.md) | 開発手順、テスト、レイアウト、リリースノート |
-| [ビルドとストア](docs/ja/build-and-store.md) | 本番ビルド、ストア申請、ライセンス、ロードマップ |
+| [開発](docs/ja/development.md) | 開発手順、テスト、レイアウト、ソース、リリースノート手順 |
+| [ビルドとストア](docs/ja/build-and-store.md) | 本番ビルド、ストア申請、ライセンス |
 | **[`site/`](site/)** | GitHub Pages: プライバシー（`index.html`）、ウェルカム（`welcome.html`） |
 
-英語ドキュメント: **[`docs/`](docs/README.md)**。
+パッケージ局所: [`tests/README.md`](tests/README.md)、[`hosts/README.md`](hosts/README.md)、[`hosts/cli/README.md`](hosts/cli/README.md)。
+
+英語ドキュメント: **[`docs/`](docs/)**。
 
 ## ライセンス
 
 このプロジェクトは [Apache License 2.0](./LICENSE) の下で公開しています。
-
-## ロードマップ
-
-1. UI および動作の設計／実装／テスト
-2. 基本となる **tab** コマンド／ピッカー操作の見直し
-3. ~~履歴、ブックマーク操作~~ — **完了**（`bookmark` / `history`。**[docs](docs/ja/commands/bookmark.md)** 参照）
-4. 複数ターミナルでの動作
-5. 純粋なコマンドラインでの動作や各種自動処理系への対応など
-6. **端末 CLI peer（`hosts/cli`）** — **[docs/ja/commands/cli.md](docs/ja/commands/cli.md)** · todo §10–§21。配布／同一 PC スモークの磨き込み

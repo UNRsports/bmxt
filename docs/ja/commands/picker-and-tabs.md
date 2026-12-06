@@ -8,7 +8,7 @@
 
 **ターミナル（ログ＋プロンプト）** | **tabs**（表示時） | **search**（表示時） | **dom**（表示時） | **setting**（表示時） | **bookmark**（表示時） | **history**（表示時）
 
-同一ペイン内で複数のピッカー列を同時に開けます。セッション状態はリーフごとの **`sessionPickers`**（`tabs` / `search` / `dom` / `setting` / **`bookmark`** / **`history`** スロット）。BMXt **ウィンドウが開いている間**、**開いている列・`paneFocus`・タブピッカーのハイライト／マーク・ツリー開閉**は **UI メモリ**に保持（Service Worker ではない）。ウィンドウを閉じて開き直すと新規状態（**[BMXt プロセスのライフサイクル](#bmxt-process-lifecycle-ja)**）。列の描画は **`SessionPickerColumns`**（**`PICKER_SLOT_ORDER`**: tabs → search → dom → setting → **bookmark** → **history**）。
+同一ペイン内で複数のピッカー列を同時に開けます。セッション状態はリーフごとの **`sessionPickers`**（`tabs` / `search` / `dom` / `setting` / **`bookmark`** / **`history`** スロット）。BMXt **ウィンドウが開いている間**、**開いている列・`paneFocus`・タブピッカーのハイライト／マーク・ツリー開閉**は **UI メモリ**に保持（Service Worker ではない）。ウィンドウを閉じて開き直すと新規状態（**[BMXt プロセスのライフサイクル](lifecycle.md#bmxt-process-lifecycle-ja)**）。列の描画は **`SessionPickerColumns`**（**`PICKER_SLOT_ORDER`**: tabs → search → dom → setting → **bookmark** → **history**）。
 
 **4 層（サイドピッカー）**
 
@@ -32,7 +32,7 @@ search のヒットは描画前に **`PickerEntry`**（`url`, `source`, 表示�
 - **`paneFocus`** がキー入力を受け取る列を表します: `terminal` → `tab` → `search` → `dom` → `setting` → **`bookmark`** → **`history`**（未表示の列は飛ばす）。
 - フォーカス中の列に **青い枠**（`.bmxt-split-pane--focused`）が付きます。
 - 列が **新しく開いた** とき、または **詳細バー** からフォーカスが移ったとき、キーボードフォーカスと青枠がその列へ移ります。フォーカスされたピッカー列は他列より **左へアニメーション** します（`usePickerColumnFlip`）。
-- **Ctrl+← / Ctrl+→** でアクティブセッション内の列を移動します。**2 つ以上**のターミナルセッションがあるときは **Ctrl+← / Ctrl+→** でアクティブセッションも循環します（**[`session`](#session-ja)** 参照）。
+- **Ctrl+← / Ctrl+→** でアクティブセッション内の列を移動します。**2 つ以上**のターミナルセッションがあるときは **Ctrl+← / Ctrl+→** でアクティブセッションも循環します（**[`session`](session.md#session-ja)** 参照）。
 - 列をクリックしても同様にアクティブ化されます。
 
 **詳細バー（プロンプト下のモードステータス列）**
@@ -77,12 +77,12 @@ Service Worker の **`run`** は `*-exit -list` で案内行を返すだけで�
 | `search -list … | browse` + **Enter** | **search** ピッカー列で検索実行 |
 | `dom -list … | browse` のみ + **Enter** | mode／flavor 未確定時は `--normal` / `--with` / `--html` / `--react` のオプションメニュー |
 | `dom -list … [--normal|--with] [--html|--react] … | browse` + **Enter** | DOM 取得後、dom 列を開く |
-| `setting -list | browse` + **Enter** | 設定ピッカー列を開く（**[`setting`](#setting-ja)** 参照） |
+| `setting -list | browse` + **Enter** | 設定ピッカー列を開く（**[`setting`](setting.md#setting-ja)** 参照） |
 | `bookmark -list … \| browse` + **Enter** | **bookmark** ツリーピッカー（フォルダツリー。操作は typed CUI 行） |
 | `history -list … \| browse` + **Enter** | **history** ツリーピッカー（月→日→訪問。操作は typed CUI 行） |
 | `translate -on` + **Enter** | 翻訳アシストを有効化（プロンプトにフォーカス維持） |
 
-**プレーン `-list`（ターミナルログ・列なし）** — **`tab -list`** / **`dom -list`** / **`search -list`** / **`session -list`** / **`setting -list`** / **`bookmark -list`** / **`history -list`** が既定。対話列は **`<list> | browse`**。出力スキーマは **`bmxt-list/1`**（**[`-list` 出力レジストリ](#list-commands-registry-ja)** 参照）。
+**プレーン `-list`（ターミナルログ・列なし）** — **`tab -list`** / **`dom -list`** / **`search -list`** / **`session -list`** / **`setting -list`** / **`bookmark -list`** / **`history -list`** が既定。対話列は **`<list> | browse`**。出力スキーマは **`bmxt-list/1`**（**[`-list` 出力レジストリ](../architecture.md#list-commands-registry-ja)** 参照）。
 
 **ツリーピッカー（`bookmark -list | browse` / `history -list | browse`）**
 
@@ -100,7 +100,7 @@ Service Worker の **`run`** は `*-exit -list` で案内行を返すだけで�
 
 **設定ピッカー列（`setting -list | browse`）**
 
-- 適用はワンショット **`setting …`** 行（`build-setting-command-line.ts`）経由で即保存；プレビューは committed 設定のミラー — **[`setting`](#setting-ja)** 参照。
+- 適用はワンショット **`setting …`** 行（`build-setting-command-line.ts`）経由で即保存；プレビューは committed 設定のミラー — **[`setting`](setting.md#setting-ja)** 参照。
 - 列最上位の **`Esc`** は **プロンプト**へ（列は開いたまま）。閉じるは **`setting -exit -list`**。
 - キー配信は **`useSettingPickerKeyboard`**（`lib/features/setting/use-setting-picker-keyboard.ts`）。search/dom の `/` / `n` / `N` モデルとは別。
 
@@ -138,7 +138,7 @@ UI の一行ヒントは **`lib/features/side-picker/interaction/picker-headline
 
 **翻訳アシスト（プロンプト / nav typing）**
 
-- **`translate -on`** でアシストのみ有効化（横並びエディタ列は開かない）。**`translate -off`** で無効化。nav typing 時はプロンプト下に **原文 / 訳 / 再訳** プレビュー。詳細は **[`translate`](#translate-ja)**。
+- **`translate -on`** でアシストのみ有効化（横並びエディタ列は開かない）。**`translate -off`** で無効化。nav typing 時はプロンプト下に **原文 / 訳 / 再訳** プレビュー。詳細は **[`translate`](translate.md#translate-ja)**。
 
 **新しいサイド列ピッカーの追加**
 
@@ -200,7 +200,7 @@ UI の一行ヒントは **`lib/features/side-picker/interaction/picker-headline
 - 行は階層表示: **`[ウィンドウ]`** → **`[タブグループ]`**（Chrome の実グループのみ）→ **タブ行**。**タブ行**にはページ URL から解決できる **ファビコン** を表示します。
 - Chrome グループに属さないタブは **ウィンドウ行の直下**に並びます（「(グループなし)」見出し行はありません）。
 - **初期状態はすべて展開**。**←** でハイライト中の **ウィンドウ** または **タブグループ** 行を閉じ、**→** で開きます。**タブ行**では **←** で詳細バーへ、**→** でアクションメニューを開きます。
-- 開閉状態は **BMXt ウィンドウが開いている間** UI メモリに保持（ウィンドウを閉じると破棄 — [BMXt プロセスのライフサイクル](#bmxt-process-lifecycle-ja)）。
+- 開閉状態は **BMXt ウィンドウが開いている間** UI メモリに保持（ウィンドウを閉じると破棄 — [BMXt プロセスのライフサイクル](lifecycle.md#bmxt-process-lifecycle-ja)）。
 
 **移動とバルク操作**
 

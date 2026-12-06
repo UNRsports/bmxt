@@ -1,24 +1,12 @@
 {
-  "0.96.3": {
+  "0.96.4": {
     "ja": [
-      "ローカルWebRTCハブへの自動再接続と、ローカルsyncのON/OFF切り替えを実装（切り替えは即座に反映）",
-      "コマンドを正本とする正規化を徹底（nav / dom / close ほか）。pickerの組み立ても追従",
-      "ページ閉じ（close）のマルチピア対応を実装",
-      "domコマンドに遅延スキャンおよび無限スクロール対応を追加",
-      "WebRTC上の別ピア操作を、拡張機能側からも実行可能に",
-      "拡張機能とCLIのバージョン整合確認を実装",
-      "ブラウザ間メッシュ接続の復帰不能を修正し、復帰処理を堅牢化",
-      "接続先を帯UIとしてプロンプト上部に固定し、接続中ハブの種類を明記"
+      "`tab -shot` を追加。操作可能な要素を模式図（JPEG）と path 一覧で取得し、MCP / LLM の視覚的なブラウザ操作を支援",
+      "Family で接続した別ピアのタブからも同様に取得可能"
     ],
     "en": [
-      "Implemented automatic reconnection to the local WebRTC hub and ON/OFF switching for local sync (changes apply immediately)",
-      "Standardized on command-as-source-of-truth normalization (nav / dom / close and others), with picker line assembly aligned",
-      "Implemented multi-peer support for page close (close)",
-      "Added delayed scan and infinite-scroll support to the dom command",
-      "Made operating other WebRTC peers available from the extension as well",
-      "Implemented extension ↔ CLI version compatibility checks",
-      "Fixed browser mesh reconnect failures and hardened recovery",
-      "Fixed the connection target as a banner UI above the prompt and labeled the connected hub type"
+      "Added `tab -shot` to capture a DOM schematic (JPEG) and a path inventory that helps MCP / LLM visual browser control",
+      "The same capture works for tabs on Family peers you are connected to"
     ]
   }
 }

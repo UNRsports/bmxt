@@ -106,6 +106,15 @@ struct TabActivateParams {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+struct TabShotParams {
+    device: String,
+    tab: u32,
+    /// JPEG quality 0..=100 (omit for default 60).
+    #[serde(default)]
+    quality: Option<u32>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 struct TabSendParams {
     device: String,
     url: String,
@@ -296,6 +305,22 @@ impl BmxtMcpServer {
     }
 
     #[tool(
+        name = "tab_shot",
+        description = "Read-only DOM schematic JPEG: `tab -shot --device <id> --tab <n> [--quality 0-100]`. Injects a view-map of viewport interactive elements (no captureVisibleTab). Returns image ContentBlock + meta text with `tab-shot-target:` lines (index, path, kind, href, label, box). Use those paths with bmxt_run nav -click|-type; optional dom_list for fuller inventory/scroll_scan. Requires a connected peer with tab_capture feature."
+    )]
+    async fn tab_shot(
+        &self,
+        Parameters(params): Parameters<TabShotParams>,
+    ) -> Result<CallToolResult, McpError> {
+        Ok(run_tab_shot_assembled(grammar::line_tab_shot(
+            &params.device,
+            params.tab,
+            params.quality,
+        ))
+        .await)
+    }
+
+    #[tool(
         name = "tab_send",
         description = "Mutating: `tab -send <device> <url> [--group <name>]`. Open URL on a destination peer. Tokens must not contain whitespace; use bmxt_run for complex payloads. Forbidden for Google Search SERP URLs (`google.*/search?q=…`); open homepage only if needed, then dom_list → nav -type → nav -click."
     )]
@@ -341,14 +366,24 @@ impl BmxtMcpServer {
 
 #[tool_handler(
     name = "bmxt",
-    version = "0.2.0",
-    instructions = "BMXt MCP facade over resident POST /v1/exec. Keep one human-started resident `bmxt` / `bmxt repl` (Family joined, door 127.0.0.1:17653). This process is a client only — never start a second resident. Prefer typed tools (tab_list, sync_status, tab_send, …). Use bmxt_run for pipes, compounds, spaced args, and discrete nav. NonInteractive: no | browse, TUI, or handshake ask. Google Search soft rule: never open SERP URLs (`google.*/search?q=…`) via open_url, tab_send, bookmark_send --open, or bmxt_run bare URLs. Instead: activate/reuse a Google tab (homepage `https://www.google.com/` only if no tab exists) → dom_list to get the search-box path → bmxt_run `nav -type --tab <id> --path <dotted> --text <query>` → bmxt_run `nav -click` on the submit control."
+    version = "0.3.0",
+    instructions = "BMXt MCP facade over resident POST /v1/exec. Keep one human-started resident `bmxt` / `bmxt repl` (Family joined, door 127.0.0.1:17653). This process is a client only — never start a second resident. Prefer typed tools (tab_list, tab_shot, sync_status, tab_send, …). Use bmxt_run for pipes, compounds, spaced args, and discrete nav. Visual loop: tab_shot (DOM schematic + tab-shot-target paths) → nav -click|-type with those paths → optional re-tab_shot; use dom_list when you need fuller inventory or scroll_scan. NonInteractive: no | browse, TUI, or handshake ask. Google Search soft rule: never open SERP URLs (`google.*/search?q=…`) via open_url, tab_send, bookmark_send --open, or bmxt_run bare URLs. Instead: activate/reuse a Google tab (homepage `https://www.google.com/` only if no tab exists) → tab_shot or dom_list for the search-box path → bmxt_run `nav -type --tab <id> --path <dotted> --text <query>` → bmxt_run `nav -click` on the submit control."
 )]
 impl ServerHandler for BmxtMcpServer {}
 
 async fn run_assembled(assembled: Result<String, String>) -> CallToolResult {
     match assembled {
         Ok(line) => run_line_str(&line).await,
+        Err(err) => CallToolResult::error(vec![ContentBlock::text(err)]),
+    }
+}
+
+async fn run_tab_shot_assembled(assembled: Result<String, String>) -> CallToolResult {
+    match assembled {
+        Ok(line) => match validate_exec_line(&line) {
+            Ok(line) => map_tab_shot_result(post_exec_line(&line).await),
+            Err(err) => CallToolResult::error(vec![ContentBlock::text(err.to_string())]),
+        },
         Err(err) => CallToolResult::error(vec![ContentBlock::text(err)]),
     }
 }
@@ -379,6 +414,69 @@ fn map_exec_result(result: anyhow::Result<CommandOutput>) -> CallToolResult {
     }
 }
 
+/**
+ * EN: Promote `tab-shot-data:` stdout into an image ContentBlock; keep meta as text.
+ * JA: stdout の `tab-shot-data:` を image ContentBlock にし、meta は text に残す。
+ */
+fn map_tab_shot_result(result: anyhow::Result<CommandOutput>) -> CallToolResult {
+    match result {
+        Ok(output) => {
+            if output.exit_status != 0 {
+                return CallToolResult::error(vec![ContentBlock::text(format_command_output(
+                    &output,
+                ))]);
+            }
+            let mut meta_lines: Vec<String> = Vec::new();
+            let mut image_data: Option<String> = None;
+            let mut mime = "image/jpeg".to_string();
+            for line in &output.stdout {
+                if let Some(rest) = line.strip_prefix("tab-shot-data:") {
+                    image_data = Some(rest.to_string());
+                    continue;
+                }
+                if let Some(rest) = line.strip_prefix("tab-shot: ok ") {
+                    meta_lines.push(format!("tab-shot: ok {rest}"));
+                    for part in rest.split_whitespace() {
+                        if let Some(m) = part.strip_prefix("mime=") {
+                            if !m.is_empty() {
+                                mime = m.to_string();
+                            }
+                        }
+                    }
+                    continue;
+                }
+                meta_lines.push(line.clone());
+            }
+            for line in &output.stderr {
+                meta_lines.push(format!("stderr: {line}"));
+            }
+            let Some(data) = image_data else {
+                return CallToolResult::error(vec![ContentBlock::text(format!(
+                    "tab_shot: missing tab-shot-data in stdout\n{}",
+                    format_command_output(&output)
+                ))]);
+            };
+            if data.is_empty() {
+                return CallToolResult::error(vec![ContentBlock::text(
+                    "tab_shot: empty image payload".to_string(),
+                )]);
+            }
+            let mut blocks = Vec::new();
+            if !meta_lines.is_empty() {
+                blocks.push(ContentBlock::text(meta_lines.join("\n")));
+            }
+            blocks.push(ContentBlock::image(data, mime));
+            CallToolResult::success(blocks)
+        }
+        Err(err) => {
+            let missing = crate::msgs::t_cli("cmd.cli.exec.residentMissing", &[]);
+            CallToolResult::error(vec![ContentBlock::text(format!(
+                "{missing}\nerror: {err:#}"
+            ))])
+        }
+    }
+}
+
 fn format_command_output(output: &CommandOutput) -> String {
     let mut parts: Vec<String> = Vec::new();
     parts.push(format!("exitStatus: {}", output.exit_status));
@@ -386,7 +484,19 @@ fn format_command_output(output: &CommandOutput) -> String {
     if output.stdout.is_empty() {
         parts.push("(empty)".to_string());
     } else {
-        parts.extend(output.stdout.iter().cloned());
+        // EN: Truncate huge base64 on generic formatters (humans / bmxt_run).
+        // JA: 汎用整形では巨大 base64 を切り詰める（人間 / bmxt_run 向け）。
+        for line in &output.stdout {
+            if let Some(rest) = line.strip_prefix("tab-shot-data:") {
+                let preview: String = rest.chars().take(64).collect();
+                parts.push(format!(
+                    "tab-shot-data:{preview}… ({} chars; use tab_shot tool for image)",
+                    rest.len()
+                ));
+            } else {
+                parts.push(line.clone());
+            }
+        }
     }
     parts.push("--- stderr ---".to_string());
     if output.stderr.is_empty() {

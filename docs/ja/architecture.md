@@ -23,7 +23,7 @@ Enter / RUN_CMD
   → ensureBmxtCore → WASM run / classify
   → { lines | effects | ui | msgs }
        msgs → TS expand-msgs（任意の promptPrefix → setContinuationPrompt）
-       effects → Chrome 執行
+       effects → applyHostEffects（Chrome/Firefox アダプタ）
        ui → applyUiAction（描画／状態適用のみ・文法再解釈しない）
 ```
 
@@ -38,8 +38,8 @@ WASM 予算: **`bmxt_core_bg.wasm` ≤ 400 KiB**。
 | 担当 | 責務 |
 |------|------|
 | **Rust（WASM）** | usage/error の **キー**、Enter **continuation**（`promptPrefix`）、不完全 `-setting` 計画、**`complete`**、compound eligibility、help セクションキー列、プロンプトに「何を出すか」の決定 |
-| **TypeScript** | `expand-msgs` / React 描画、不透明 `applyUiAction`、Chrome `handlers/effects/*` |
-| **ホストのみ許容** | ライブ UI 状態（ピッカー開閉、page-active / 翻訳ペアの現在値＝センチネル埋め）、Chrome 列挙データ / 結果→msgs 対応、IME のフィルタ UX |
+| **TypeScript** | `expand-msgs` / React 描画、不透明 `applyUiAction`、ホスト `handlers/effects/*`（Chrome / Firefox アダプタ） |
+| **ホストのみ許容** | ライブ UI 状態（ピッカー開閉、page-active / 翻訳ペアの現在値＝センチネル埋め）、ホスト列挙データ / 結果→msgs 対応、IME のフィルタ UX |
 
 **Enter continuation:** 単独第一トークン（例 `tab`）→ Rust の `msgs` + `promptPrefix: "tab "` → ホスト `setContinuationPrompt`。生成ヘルパ `continuationPromptAfterLoneFirstToken` は **IME 用**のみ（Enter / compound eligibility では使わない）。
 
@@ -51,7 +51,7 @@ WASM 予算: **`bmxt_core_bg.wasm` ≤ 400 KiB**。
 
 タブピッカー計画は WASM 経由の **`runTabsPickerReduce`** 等（詳細は **`tab`** の **タブピッカー — 実装**）。
 
-**UI ホスト:** Enter は WASM 分類が先（`useCommandDispatch`）。コンテキスト専用ゲート（外部設定復旧・session 名入力）のみ TS 側に残します。compound/pipe の**計画**は WASM、**実行ループ**は TS。Effect 系は従来どおり **`RUN_CMD`** → **`SessionPatch[]`**（**[ターミナルセッション状態](#terminal-session-state-ja)**）。
+**UI ホスト:** Enter は WASM 分類が先（`useCommandDispatch`）。コンテキスト専用ゲート（外部設定復旧・session 名入力）のみ TS 側に残します。compound/pipe の**計画**は WASM、**実行ループ**は TS。Effect 系は従来どおり **`RUN_CMD`** → **`SessionPatch[]`**（**[ターミナルセッション状態](commands/lifecycle.md#terminal-session-state-ja)**）。
 
 <a id="inter-command-vocabulary-ja"></a>
 
@@ -167,13 +167,15 @@ WASM 予算: **`bmxt_core_bg.wasm` ≤ 400 KiB**。
 
 **固定トークン候補の追加** — **`manifest/bmxt-codegen.json`** の `subcommands` を更新（codegen → WASM レジストリ + `command-subcommands.gen.ts` フォールバック）。zone / dataSource の文書化は **`manifest/bmxt-candidate.json`** を同期更新。
 
-**`exit`:** **`exit_pane`** Effect → **`exitSession`** / **`closeWindow`** patch。最後の 1 セッションでは BMXt ウィンドウ close + 旧 storage 掃除（**[BMXt プロセスのライフサイクル](#bmxt-process-lifecycle-ja)**）。
+**`exit`:** **`exit_pane`** Effect → **`exitSession`** / **`closeWindow`** patch。最後の 1 セッションでは BMXt ウィンドウ close + 旧 storage 掃除（**[BMXt プロセスのライフサイクル](commands/lifecycle.md#bmxt-process-lifecycle-ja)**）。
 
 - **`manifest/bmxt-codegen.json`** — コマンド一覧・**`commands[].subcommands`**・Effect スキーマ・TS ハンドラ配線の単一ソース（**`pnpm run codegen`**）
-- **`lib/features/bmxt-core/`** — `dispatch.ts`、`registry/`、`cmd/*.ts`（**`CMD` + `run`**；**`table.gen.ts`** は生成）、`tabs-picker/`
-- **`lib/features/bmxt-window/`** — BMXt ウィンドウのメイン UI
+- **`crates/bmxt-core/`** — Rust `cmd/*.rs` + 計画；**`lib/features/bmxt-core/`** — TS WASM ホスト（`registry/` メタデータ、tabs-picker ラッパ）
+- **`lib/features/bmxt-window/`** — BMXt ウィンドウのメイン UI（ログ、プロンプト、IME、ピッカー起動）
+- **`lib/features/side-picker/`** — 横並びピッカー列の共有 UI（パネルホスト、`PickerListShell`、`usePlainPickerKeyboard`、interaction kernel、ラッパ）
 - **`lib/features/extension-storage/`** — ストレージキーと上限
 - **`lib/features/page-dom/`** — DOM 注入ヘルパー（`dom -list`）
+- **`lib/features/snapshot/`** — Markdown snapshot（`snapshot -save`）、vault／同梱保存、**`search -list --snapshot`**
 - **`lib/features/bmxt-rule/`** — **bmxtRule** ストリーム（`bmxt-rule/1`、検証、serialize、adapter）
 - **`manifest/bmxt-rule.json`** — bmxtRule kind カタログ
 - **`lib/features/bmxt-candidate/`** — **bmxtCandidate** 規格（catalog、validate、provider registry）
@@ -189,10 +191,10 @@ WASM 予算: **`bmxt_core_bg.wasm` ≤ 400 KiB**。
 - **`lib/features/sync/bus/apply-remote-dom-list.ts`** / **`apply-remote-nav-control.ts`** / **`apply-remote-probe-capabilities.ts`** — CLI 遠隔 `dom` / `nav` / probe 用 peer ハンドラ
 - **`lib/features/command-line/pipe/`** — パイプ（`|`）チェーン（**`pipe/consumers/`** レジストリ · 閉じた語彙）
 - **`lib/features/command-line/compound/`** — リスト演算子 **`&&` / `||` / `;`**、exit status（`EXIT_*`）、逐次実行
-- **`lib/features/nav/`** — nav オーバーレイ（**[Nav モード](#nav-mode-ja)**）
-- **`lib/features/translate/`** — 翻訳アシスト（**[`translate`](#translate-ja)**）
-- **`lib/features/setting/`** — UI 言語・外観（`setting -list`、zip 入出力、外部バンドル、`bmxt_ui_settings_v1`、`bmxt_ui_settings_storage_v1`）；**[`setting`](#setting-ja)** 参照
-- **`lib/features/session/`** — ターミナルセッション（`session -list` / `-switch` インライン候補、セッションバー）；**[`session`](#session-ja)** 参照
+- **`lib/features/nav/`** — nav オーバーレイ（**[Nav モード](commands/nav.md#nav-mode-ja)**）
+- **`lib/features/translate/`** — 翻訳アシスト（**[`translate`](commands/translate.md#translate-ja)**）
+- **`lib/features/setting/`** — UI 言語・外観（`setting -list`、zip 入出力、外部バンドル、`bmxt_ui_settings_v1`、`bmxt_ui_settings_storage_v1`）；**[`setting`](commands/setting.md#setting-ja)** 参照
+- **`lib/features/session/`** — ターミナルセッション（`session -list` / `-switch` インライン候補、セッションバー）；**[`session`](commands/session.md#session-ja)** 参照
 - **`lib/features/job/`** — スコープ別 **`JobRunner`**、キャンセルハンドル、任意のメモリ内監査ログ；**[ジョブ実行](#job-execution-ja)** 参照
 - **`entrypoints/bmxt-nav-overlay.content/`** — https 向け nav 用 WXT コンテンツスクリプト
 - **`lib/features/dispatch/`** — 生成ディスパッチ + **`handlers/effects/`**
@@ -241,7 +243,7 @@ manifest やコマンド実装を変えたら **`pnpm run codegen`** のあと *
 
 
 - **語彙優先:** **[コマンド間語彙](#inter-command-vocabulary-ja)** に従う。起点は **[`shared/manifest/templates/new-command.checklist.md`](../../shared/manifest/templates/new-command.checklist.md)**（決定木 + チェックリスト；一覧は **[`shared/manifest/templates/README.md`](../../shared/manifest/templates/README.md)**）。例: **`command-reuse-effects.example.rs`**、**`command-reuse-ui-action.example.rs`**、**`command-list-producer.steps.md`**、**`pipe-consumer.steps.md`**。
-- **コマンドラインのトークン仕様:** 追加・変更時は **[コマンドラインのトークン仕様（第一・第二コマンド）](#command-line-token-model-ja)** と **`.cursorrules`** に従う。第二トークン必須のとき、単独第一トークンの **Enter** は Rust の **`msgs` + `promptPrefix`**（`require_second_token` / `msgs_with_prompt`）で返す — TS 側に Enter continuation を足さない。第二トークンの **Tab** 候補は **`command-subcommands.gen.ts`**（manifest **`subcommands`**）。詳細: **[プロンプト意味の正本（Rust）](#prompt-semantics-sot-ja)**。
+- **コマンドラインのトークン仕様:** 追加・変更時は **[コマンドラインのトークン仕様（第一・第二コマンド）](commands.md#command-line-token-model-ja)** と **`.cursorrules`** に従う。第二トークン必須のとき、単独第一トークンの **Enter** は Rust の **`msgs` + `promptPrefix`**（`require_second_token` / `msgs_with_prompt`）で返す — TS 側に Enter continuation を足さない。第二トークンの **Tab** 候補は **`command-subcommands.gen.ts`**（manifest **`subcommands`**）。詳細: **[プロンプト意味の正本（Rust）](#prompt-semantics-sot-ja)**。
 - **真実のデータは 1 箇所:** **`manifest/bmxt-codegen.json`**。生成物は手編集しない（**`pnpm run codegen`**）。
 - **手順（推奨）:** **`pnpm run new:command -- <module> <canonical_name> [aliases...]`** — **`crates/bmxt-core/src/cmd/<module>.rs`** と manifest を更新し codegen。続けて **`manifest/templates/`** の例で **`run`** を実装。
 - **再利用パス（推奨）:** 既存 **`HostEffect`** / **`UiAction`** / list kind のみ返す — **新しい TS 実行器は書かない**。i18n・README・**`_context/map_command.csv`** を更新。
@@ -253,7 +255,19 @@ manifest やコマンド実装を変えたら **`pnpm run codegen`** のあと *
 - **BMXt POSIX Profile（todo §15）:** **`EXIT_*`** のみ · 成功→stdout / 診断→stderr · browse / ask は Interactive のみ · CLI は **`CommandIo`** · パイプは閉じた consumer + **`bmxtRule`**。Built-in Commands の Profile 節と [`new-command.checklist.md`](../../shared/manifest/templates/new-command.checklist.md) を参照。
 - **compound / pipe:** 計画は WASM、実行ループは **`command-line/`**。パイプ段間は **bmxtRule のみ**（コマンド名直結禁止）。
 
-各 **`commands[]`** 行に **`subcommands`** を必ず含める。dispatch は **`crates/bmxt-core/src/cmd/<module>.rs`** に書き、各 **`head`** を manifest と**同一の文字列リテラル**で参照する（**`pnpm run verify:manifest`**）。例外として第二トークン **`help`**（コマンド別マニュアル）は **`help_cmd.rs`** で中央処理する。`head` は通常 `-` 始まりだが、マニュアル用のリテラル **`help`** を許可する。
+#### Manifest `commands[].subcommands`（第二／第三トークン）
+
+各 **`commands[]`** 行に **`subcommands`** を必ず含める（第二トークン族が無いコマンドは **`[]`**）。非空配列は **正式な第二トークン**（`head`。通常は `-` 始まり。コマンド別マニュアル用のリテラル **`help`** も可）、その head 後の任意の **固定第三トークン**（`trailingTokens`）、任意の **`tail`** ヒント（**`none`** | **`rest_http_url`** | **`rest`**）を宣言する。dispatch 意味は **`crates/bmxt-core/src/cmd/<module>.rs`** に書き、各 **`head`** を manifest と**同一の文字列リテラル**で参照する（**`pnpm run verify:manifest`**。例外の **`help`** は **`help_cmd.rs`** で中央処理）。
+
+**`pnpm run codegen`** は **`lib/features/builtin-commands/command-subcommands.gen.ts`**（Tab / IME ヘルパ）を出す。**Enter** continuation 自体の正本は Rust（`promptPrefix`）。新規の第一＋第二族は **`manifest/templates/command-with-subcommands.example.json`** をコピーする。
+
+##### 第二／第三トークンの追加チェックリスト
+
+1. **`manifest/bmxt-codegen.json`** の **`subcommands`** を **`[]`** または **`{ head, trailingTokens?, tail? }`** の列に設定する。
+2. **`pnpm run codegen`**（**`command-subcommands.gen.ts`** / **`table.gen.ts`** を再生成）。
+3. **`crates/bmxt-core/src/cmd/<module>.rs`** で **`run`** を実装し、各 **`head`** を manifest と同じ文字列リテラルで参照する。
+4. head 後の **第三**固定トークンを Tab 補完するなら生成 **`listThirdTokenCandidates`** を使う（必要ならシェル側に completion zone を足す）。
+5. **`pnpm run verify:manifest`** / **`check:generated`** / **`pnpm exec tsc --noEmit`**、必要なら **`pnpm run build`**。
 
 **手書きの `handlers/effects/*.ts`:** codegen の対象外。**`-list`** effect は **`runPlainListForCommandId`** を呼び、整形を重複させない。
 
@@ -261,10 +275,11 @@ manifest やコマンド実装を変えたら **`pnpm run codegen`** のあと *
 
 詳細は **`manifest/templates/command-list-producer.steps.md`**。要点:
 
-1. **`*-list-result.ts`** / **`*-list-command.ts`** を追加し **`list-commands/registry.ts`** に登録。既存 **`ListRecordKind`** を優先。
-2. SW が要る場合は Effect + **`runPlainListForCommandId`**。UI のみなら **`runtime: "ui"`**。
-3. 新 kind は vocabulary / **`bmxt-rule.json`** / adapter まで一式。
-4. README / **`_context/map_command.csv`** / i18n を更新。
+1. **`lib/features/<feature>/`** に **`*-list-result.ts`**（domain → `ListResult`）と **`*-list-command.ts`**（`ListCommandEntry`）を追加。**`list-output/`** の整形ヘルパを再利用し、既存 **`ListRecordKind`** を優先。
+2. **`list-commands/registry.ts`** の **`LIST_COMMAND_MATCHERS`** と **`loadListCommandEntry`** に登録。
+3. SW が要る場合は Effect + **`runPlainListForCommandId`**。UI のみなら **`runtime: "ui"`** + **`tryRunPlainListCommand`**。
+4. 新 kind は **`ListRecordKind`** / vocabulary / **`bmxt-rule.json`** / adapter まで一式。
+5. manifest / Rust `cmd` / `<list> | browse` 経路 / i18n / **`_context/map_command.csv`** を更新。
 
-**アーキテクチャ:** コマンド意味論・プロンプト意味（usage キー / `promptPrefix` / 不完全 `-setting`）は **Rust/WASM（`crates/bmxt-core`）**、描画ホストと Chrome 執行は **TypeScript**。正本は **manifest + codegen**。詳細: **[プロンプト意味の正本（Rust）](#prompt-semantics-sot-ja)**。
+**アーキテクチャ:** コマンド意味論・プロンプト意味（usage キー / `promptPrefix` / 不完全 `-setting`）は **Rust/WASM（`crates/bmxt-core`）**、描画ホスト・host Effect 執行（Chrome/Firefox アダプタ）は **TypeScript**。正本は **manifest + codegen**。詳細: **[プロンプト意味の正本（Rust）](#prompt-semantics-sot-ja)**。
 

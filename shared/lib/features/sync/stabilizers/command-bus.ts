@@ -66,6 +66,19 @@ export type CommandBusStabilizer = {
       scrollStable?: number | null
     }
   ): Promise<{ ok: boolean; detail: string | null; lines: string[] }>
+  tabCapture(
+    remoteDeviceId: SyncDeviceId,
+    req: {
+      tabId: number
+      quality: number
+    }
+  ): Promise<{
+    ok: boolean
+    detail: string | null
+    mime: string
+    data: string
+    inventory: string
+  }>
   navControl(
     remoteDeviceId: SyncDeviceId,
     tabId: number,

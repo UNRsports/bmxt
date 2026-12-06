@@ -11,7 +11,7 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 
 1. **First command, then second command** — Name the **first command** (e.g. `tab`, `session`) and, when applicable, the **second command** next (e.g. `-list`, `-new`). Documentation and parsing follow that order.
 2. **No abbreviated spellings for first/second commands** — Do not register alternate short forms for either tier (e.g. do **not** map `-l` to `-list`). **Tab completion** should offer **canonical full tokens** only for this pattern. Older top-level aliases in the README (e.g. `help`/`?`) may remain for backward compatibility; **do not** add new short aliases when introducing **new** first/second families.
-3. **Enter when a second command is required** — If the first command is **not actionable** without a configured second command, pressing **Enter** with only the first token must show **usage or a placeholder** for the missing second token, then **restore the prompt** to `firstCommand ` (first command plus one trailing ASCII space) with the **cursor at the end**, ready to type the rest. **Rust** returns `msgs` + `promptPrefix` (e.g. via `require_second_token` / `msgs_with_prompt`); the TS host only expands i18n and calls `setContinuationPrompt`. Do **not** invent Enter continuation in TypeScript (see **[Prompt semantics (Rust SoT)](#prompt-semantics-sot)** and **[Command add procedure](#command-add-procedure)**).
+3. **Enter when a second command is required** — If the first command is **not actionable** without a configured second command, pressing **Enter** with only the first token must show **usage or a placeholder** for the missing second token, then **restore the prompt** to `firstCommand ` (first command plus one trailing ASCII space) with the **cursor at the end**, ready to type the rest. **Rust** returns `msgs` + `promptPrefix` (e.g. via `require_second_token` / `msgs_with_prompt`); the TS host only expands i18n and calls `setContinuationPrompt`. Do **not** invent Enter continuation in TypeScript (see **[Prompt semantics (Rust SoT)](architecture.md#prompt-semantics-sot)** and **[Command add procedure](architecture.md#command-add-procedure)**).
 
 <a id="command-list"></a>
 
@@ -43,10 +43,10 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | Command | Description |
 |----------|------|
 | `help` / `?` | Show help |
-| `aboutbmxt` | Open the welcome page, or **`aboutbmxt -system`** for API capability check (see **[`aboutbmxt`](#aboutbmxt)**) |
+| `aboutbmxt` | Open the welcome page, or **`aboutbmxt -system`** for API capability check (see **[`aboutbmxt`](commands/aboutbmxt.md#aboutbmxt)**) |
 | `tutorial` | Interactive coach for `tab -list \| browse` (`tutorial` / `tutorial -start` / `tutorial -skip`; auto-starts on first launch) (**since 0.8.7**) |
 | `clear` | Clear logs |
-| `exit` | Close the **active terminal session**; when it is the **last** session, close the BMXt window and **end the BMXt process** (all persisted process state is cleared — see [BMXt process lifecycle](#bmxt-process-lifecycle)) |
+| `exit` | Close the **active terminal session**; when it is the **last** session, close the BMXt window and **end the BMXt process** (all persisted process state is cleared — see [BMXt process lifecycle](commands/lifecycle.md#bmxt-process-lifecycle)) |
 | `tab` | Show available options, then restore prompt to `tab ` for option input |
 | `tab -list [-url] [--device <id>\|--peers]` | List open tabs as a plain tree (IDs included); `-url` adds URLs; `--peers` merges connected Family peers |
 | `tab -list [-url] | browse` | Open tab picker column; supports search, multi-select marker `#`, and bulk modes |
@@ -73,7 +73,7 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `history -delete` / `-delete-range` | Delete history by URL(s) or time range (`--from` / `--to` ISO or epoch ms); pipe: `… \| history -delete` |
 | `history -backup` / `-restore [--as-bookmarks]` | ZIP export; restore cannot rewrite Chrome history DB — loads list or creates bookmarks |
 | `nav` | Print usage and restore the prompt to `nav ` (trailing space) for `-enter`, `-exit`, `-windowclose`, or path ops |
-| `nav -enter` | Arm **Interactive** nav mode / HUD (see **[Nav mode](#nav-mode)**); does not show the page overlay until you press **Alt** |
+| `nav -enter` | Arm **Interactive** nav mode / HUD (see **[Nav mode](commands/nav.md#nav-mode)**); does not show the page overlay until you press **Alt** |
 | `nav -click\|-move\|-type --tab <id> --path <dotted> [--device <id>]` | **Discrete** path ops (no HUD). `-type` needs `--text`. MCP / NonInteractive use these — not `nav -enter` |
 | `nav -exit` | Disarm nav mode (turn Alt overlay **off** first) |
 | `back` | History back on the **target** active tab (immediate). Batch: `tab -list \| back` |
@@ -82,7 +82,7 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `close` | Close the target tab after **y/n** confirm; `close <tabId>` closes that id without confirm. Batch: `tab -list \| close` |
 | `nav -windowclose` | Close the **window that contains the target tab** after **y/n** confirm (never the BMXt window) |
 | `translate` | Print usage and restore the prompt to `translate ` for `-on`, `-off`, or `-setting` |
-| `translate -on` | Enable translation assist (nav typing preview under the prompt; see **[`translate`](#translate)**) |
+| `translate -on` | Enable translation assist (nav typing preview under the prompt; see **[`translate`](commands/translate.md#translate)**) |
 | `translate -off` | Disable translation assist |
 | `translate -setting` | Restore `translate -setting ` and show `--ja-en` / `--en-ja` choices (Tab menu) |
 | `translate -setting --ja-en` | Save **ja → en** pair (default); round-trip preview and nav commit use English on Alt hold |
@@ -91,10 +91,10 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `setting -list` | Plain list of current UI settings (locale, appearance, storage mode summary) |
 | `setting -list | browse` | Open the **settings picker** column (UI locale, appearance, **storage** internal/external, **snapshot storage** bundled/Obsidian vault, **Family sync** display name + setup guide, export/import zip); **each apply submits a one-shot `setting …` line and saves immediately** |
 | `setting -set <key> <value>` | Save one setting immediately (closed key set: locale / toggles / appearance scalars / highlight colors / sync timing; image **clear** via `-set`, image **import** via `setting -bg-import`) |
-| `setting -export` / `-import` / `-bg-import` / `-reset-default` / `-storage` / `-pick-dir` / `-reload` / `-snapshot-storage` / `-snapshot-pick-dir` / `-sync-guide` | One-shot setting ops (same path as picker applies; see **[`setting`](#setting)**) |
+| `setting -export` / `-import` / `-bg-import` / `-reset-default` / `-storage` / `-pick-dir` / `-reload` / `-snapshot-storage` / `-snapshot-pick-dir` / `-sync-guide` | One-shot setting ops (same path as picker applies; see **[`setting`](commands/setting.md#setting)**) |
 | `snapshot -save [<tabId>]` | Save the active tab (or given tab) as a Markdown snapshot with YAML frontmatter (Obsidian-compatible); storage destination follows **setting** snapshot storage |
 | `setting -exit -list` | Close the settings picker column in this session |
-| `session` | Print usage and restore the prompt to `session ` for second tokens (see **[`session`](#session)**) |
+| `session` | Print usage and restore the prompt to `session ` for second tokens (see **[`session`](commands/session.md#session)**) |
 | `session -new [name]` | Create a new **terminal session** and switch to it; optional display name |
 | `session -list` | Plain list of terminal sessions (index, display name, active marker) |
 | `session -list | browse` | Inline session picker on the prompt (↑↓ · **Enter** / **1–9** switches immediately by index) |
@@ -102,7 +102,7 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `session -next` / `session -prev` | Cycle the active terminal session |
 | `session -setting-name [name]` | Rename the current session (bare: prompt pre-filled with current display name) |
 | `session <n>` | Switch to terminal session number **n** (1-based) |
-| `sync` | Print usage and restore the prompt to `sync ` (Family local sync — see **[`sync`](#sync)**; **since 0.9.0**) |
+| `sync` | Print usage and restore the prompt to `sync ` (Family local sync — see **[`sync`](commands/sync.md#sync)**; **since 0.9.0**) |
 | `sync -setup` | Guided **wizard**: Family → role → COPY / paste handshake codes (recommended for first join) |
 | `sync -connect <deviceId>` | Reconnect to a roster member (auto offer/answer role; same wizard COPY / paste) |
 | `sync -status` | Device id, Family, members, WebRTC connection state |
@@ -131,5 +131,5 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 
 Out of scope: job control, subshells, command substitution, OS file path redirects, and external process launch.
 
-**Note — `clear` vs `exit` vs closing the window:** `clear` only clears the **on-screen log of the active terminal session**; the BMXt window and other in-memory session/picker state stay as they are. **Closing the BMXt window** (× button) or **`exit`** on the **last** session closes the window and **discards** all UI-held session logs and picker state (legacy **`chrome.storage.local`** process keys are cleaned up by the Service Worker). **Command history is kept** unless you use the **`reset-bmxt`** shortcut. **`exit`** with **multiple sessions** removes only the active session and switches to another. See **[BMXt process lifecycle](#bmxt-process-lifecycle)** and **[Terminal session state](#terminal-session-state)**.
+**Note — `clear` vs `exit` vs closing the window:** `clear` only clears the **on-screen log of the active terminal session**; the BMXt window and other in-memory session/picker state stay as they are. **Closing the BMXt window** (× button) or **`exit`** on the **last** session closes the window and **discards** all UI-held session logs and picker state (legacy **`chrome.storage.local`** process keys are cleaned up by the Service Worker). **Command history is kept** unless you use the **`reset-bmxt`** shortcut. **`exit`** with **multiple sessions** removes only the active session and switches to another. See **[BMXt process lifecycle](commands/lifecycle.md#bmxt-process-lifecycle)** and **[Terminal session state](commands/lifecycle.md#terminal-session-state)**.
 

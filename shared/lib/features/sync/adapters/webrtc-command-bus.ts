@@ -22,6 +22,7 @@ import { applyRemoteTabsOps } from "../bus/apply-remote-tabs-ops.ts"
 import { applyRemoteBookmarksOps } from "../bus/apply-remote-bookmarks-ops.ts"
 import { applyRemoteProbeCapabilities } from "../bus/apply-remote-probe-capabilities.ts"
 import { applyRemoteDomList } from "../bus/apply-remote-dom-list.ts"
+import { applyRemoteTabCapture } from "../bus/apply-remote-tab-capture.ts"
 import { applyRemoteNavControl } from "../bus/apply-remote-nav-control.ts"
 import { applyRemoteBookmarksImport } from "../bus/remote-bookmarks-import.ts"
 import {
@@ -41,6 +42,11 @@ import {
   shrinkLinesForDomWire
 } from "../../dom/remote-dom-list-wire.ts"
 import {
+  packTabCaptureDataIntoChunks,
+  tabCaptureFitsSingleResult
+} from "../../tabs/remote-tab-capture-wire.ts"
+import { TAB_SHOT_MAX_BASE64_CHARS } from "../../tabs/dom-view-map.ts"
+import {
   packRemoteSearchHitsIntoChunks,
   shrinkHitsForSearchWire,
   utf8ByteLength
@@ -51,6 +57,7 @@ import { getRunLocale } from "../../setting/i18n/run-locale"
 /** EN: Allow multi-chunk search/dom streams longer than a single RPC round-trip. */
 const SEARCH_STREAM_TIMEOUT_MS = 60_000
 const DOM_STREAM_TIMEOUT_MS = SEARCH_STREAM_TIMEOUT_MS
+const TAB_CAPTURE_STREAM_TIMEOUT_MS = SEARCH_STREAM_TIMEOUT_MS
 /** EN: Soft line cap when accumulating inbound dom chunks (defense). */
 const DOM_REMOTE_MAX_LINES = 4_000
 
@@ -158,6 +165,24 @@ type PendingDomList = {
   }) => void
 }
 
+type PendingTabCapture = {
+  kind: "tab_capture"
+  at: number
+  mime: string
+  inventory: string
+  dataParts: string[]
+  nextSeq: number
+  timeoutId: ReturnType<typeof setTimeout> | null
+  resolve: (value: {
+    ok: boolean
+    detail: string | null
+    mime: string
+    data: string
+    inventory: string
+    rttMs: number | null
+  }) => void
+}
+
 type PendingNavControl = {
   kind: "nav_control"
   at: number
@@ -174,6 +199,7 @@ type PendingWaiter =
   | PendingBookmarksOps
   | PendingProbeCapabilities
   | PendingDomList
+  | PendingTabCapture
   | PendingNavControl
 
 export function createWebrtcCommandBusStabilizer(
@@ -246,7 +272,9 @@ export function createWebrtcCommandBusStabilizer(
         command.type === "search_query_result" ||
         command.type === "search_query_chunk" ||
         command.type === "dom_list_result" ||
-        command.type === "dom_list_chunk"
+        command.type === "dom_list_chunk" ||
+        command.type === "tab_capture_result" ||
+        command.type === "tab_capture_chunk"
       ) {
         return
       }
@@ -275,6 +303,20 @@ export function createWebrtcCommandBusStabilizer(
     const budgetOk = await peerHost.waitForSendBudget(
       remoteDeviceId,
       DOM_STREAM_TIMEOUT_MS
+    )
+    if (!budgetOk) {
+      return false
+    }
+    return peerHost.sendCommand(remoteDeviceId, command)
+  }
+
+  async function replyTabCaptureChunk(
+    remoteDeviceId: SyncDeviceId,
+    command: SyncBusCommand
+  ): Promise<boolean> {
+    const budgetOk = await peerHost.waitForSendBudget(
+      remoteDeviceId,
+      TAB_CAPTURE_STREAM_TIMEOUT_MS
     )
     if (!budgetOk) {
       return false
@@ -779,6 +821,159 @@ export function createWebrtcCommandBusStabilizer(
           }, DOM_STREAM_TIMEOUT_MS)
         }
       }
+    } else if (command.type === "tab_capture") {
+      const result = await applyRemoteTabCapture({
+        tabId: command.tabId,
+        quality: command.quality
+      })
+      const device = await loadOrCreateDeviceIdentity()
+      const inventory =
+        typeof result.inventory === "string" ? result.inventory : ""
+      if (!result.ok) {
+        const reply: SyncBusCommand = {
+          type: "tab_capture_result",
+          id: bytesToBase64Url(randomBytes(8)),
+          replyTo: command.id,
+          from: device.deviceId,
+          ok: false,
+          detail: result.detail,
+          mime: "",
+          data: "",
+          inventory: ""
+        }
+        await replyTo(command.from, reply)
+      } else if (tabCaptureFitsSingleResult(result.mime, result.data, inventory)) {
+        const reply: SyncBusCommand = {
+          type: "tab_capture_result",
+          id: bytesToBase64Url(randomBytes(8)),
+          replyTo: command.id,
+          from: device.deviceId,
+          ok: true,
+          detail: result.detail,
+          mime: result.mime,
+          data: result.data,
+          inventory
+        }
+        await replyTo(command.from, reply)
+      } else {
+        const chunks = packTabCaptureDataIntoChunks(result.mime, result.data, inventory)
+        let sentChunks = 0
+        let sendOk = true
+        const chunkTotal = chunks.length
+        for (const chunk of chunks) {
+          const detailWithProgress =
+            `${result.detail ?? ""};chunk=${chunk.seq + 1}/${chunkTotal}`.replace(
+              /^;/,
+              ""
+            )
+          const reply: SyncBusCommand = {
+            type: "tab_capture_chunk",
+            id: bytesToBase64Url(randomBytes(8)),
+            replyTo: command.id,
+            from: device.deviceId,
+            ok: true,
+            detail: detailWithProgress.length > 0 ? detailWithProgress : null,
+            seq: chunk.seq,
+            eof: chunk.eof,
+            mime: chunk.mime,
+            data: chunk.data,
+            inventory: chunk.inventory
+          }
+          const ok = await replyTabCaptureChunk(command.from, reply)
+          if (!ok) {
+            sendOk = false
+            break
+          }
+          sentChunks += 1
+        }
+        if (!sendOk) {
+          const fail: SyncBusCommand = {
+            type: "tab_capture_chunk",
+            id: bytesToBase64Url(randomBytes(8)),
+            replyTo: command.id,
+            from: device.deviceId,
+            ok: false,
+            detail: `${result.detail ?? ""};truncated_send_budget;chunk=${sentChunks}/${chunkTotal}`.replace(
+              /^;/,
+              ""
+            ),
+            seq: sentChunks,
+            eof: true,
+            mime: "",
+            data: "",
+            inventory: ""
+          }
+          await replyTabCaptureChunk(command.from, fail)
+        }
+      }
+    } else if (command.type === "tab_capture_result") {
+      const waiter = pending.get(command.replyTo)
+      if (waiter && waiter.kind === "tab_capture") {
+        if (waiter.timeoutId !== null) {
+          clearTimeout(waiter.timeoutId)
+        }
+        pending.delete(command.replyTo)
+        waiter.resolve({
+          ok: command.ok,
+          detail: command.detail,
+          mime: typeof command.mime === "string" ? command.mime : "",
+          data: typeof command.data === "string" ? command.data : "",
+          inventory: typeof command.inventory === "string" ? command.inventory : "",
+          rttMs: Math.max(0, Date.now() - waiter.at)
+        })
+      }
+    } else if (command.type === "tab_capture_chunk") {
+      const waiter = pending.get(command.replyTo)
+      if (waiter && waiter.kind === "tab_capture") {
+        if (command.seq === waiter.nextSeq) {
+          if (command.seq === 0 && typeof command.mime === "string" && command.mime.length > 0) {
+            waiter.mime = command.mime
+          }
+          if (
+            command.seq === 0 &&
+            typeof command.inventory === "string" &&
+            command.inventory.length > 0
+          ) {
+            waiter.inventory = command.inventory
+          }
+          const fragment = typeof command.data === "string" ? command.data : ""
+          const soFar = waiter.dataParts.reduce((n, p) => n + p.length, 0)
+          if (soFar + fragment.length <= TAB_SHOT_MAX_BASE64_CHARS) {
+            waiter.dataParts.push(fragment)
+          }
+          waiter.nextSeq += 1
+        }
+        if (waiter.timeoutId !== null) {
+          clearTimeout(waiter.timeoutId)
+        }
+        if (command.eof || !command.ok) {
+          pending.delete(command.replyTo)
+          waiter.resolve({
+            ok: command.ok,
+            detail: command.detail,
+            mime: waiter.mime,
+            data: waiter.dataParts.join(""),
+            inventory: waiter.inventory,
+            rttMs: Math.max(0, Date.now() - waiter.at)
+          })
+        } else {
+          waiter.timeoutId = setTimeout(() => {
+            const still = pending.get(command.replyTo)
+            if (!still || still.kind !== "tab_capture") {
+              return
+            }
+            pending.delete(command.replyTo)
+            still.resolve({
+              ok: false,
+              detail: "timeout",
+              mime: still.mime,
+              data: still.dataParts.join(""),
+              inventory: still.inventory,
+              rttMs: null
+            })
+          }, TAB_CAPTURE_STREAM_TIMEOUT_MS)
+        }
+      }
     } else if (command.type === "nav_control") {
       const result = await applyRemoteNavControl(command.tabId, command.op)
       const device = await loadOrCreateDeviceIdentity()
@@ -877,12 +1072,25 @@ export function createWebrtcCommandBusStabilizer(
         })
         return
       }
+      if (waiter.kind === "tab_capture") {
+        waiter.resolve({
+          ok: false,
+          detail: "timeout",
+          mime: waiter.mime,
+          data: waiter.dataParts.join(""),
+          inventory: waiter.inventory,
+          rttMs: null
+        })
+        return
+      }
       waiter.resolve({ ok: false, detail: "timeout", rttMs: null })
     }, timeoutMs)
     const waiter = pending.get(id)
     if (
       waiter &&
-      (waiter.kind === "search_query" || waiter.kind === "dom_list")
+      (waiter.kind === "search_query" ||
+        waiter.kind === "dom_list" ||
+        waiter.kind === "tab_capture")
     ) {
       waiter.timeoutId = timeoutId
     }
@@ -1177,6 +1385,51 @@ export function createWebrtcCommandBusStabilizer(
       }
       const result = await resultPromise
       return { ok: result.ok, detail: result.detail, lines: result.lines }
+    },
+
+    async tabCapture(remoteDeviceId, req) {
+      const device = await loadOrCreateDeviceIdentity()
+      const id = bytesToBase64Url(randomBytes(8))
+      const command: SyncBusCommand = {
+        type: "tab_capture",
+        id,
+        from: device.deviceId,
+        tabId: req.tabId,
+        quality: req.quality
+      }
+      const resultPromise = new Promise<{
+        ok: boolean
+        detail: string | null
+        mime: string
+        data: string
+        inventory: string
+        rttMs: number | null
+      }>((resolve) => {
+        pending.set(id, {
+          kind: "tab_capture",
+          resolve,
+          at: Date.now(),
+          mime: "",
+          inventory: "",
+          dataParts: [],
+          nextSeq: 0,
+          timeoutId: null
+        })
+        armTimeout(id, TAB_CAPTURE_STREAM_TIMEOUT_MS)
+      })
+      const sent = await peerHost.sendCommand(remoteDeviceId, command)
+      if (!sent) {
+        pending.delete(id)
+        return { ok: false, detail: "not_connected", mime: "", data: "", inventory: "" }
+      }
+      const result = await resultPromise
+      return {
+        ok: result.ok,
+        detail: result.detail,
+        mime: result.mime,
+        data: result.data,
+        inventory: result.inventory
+      }
     },
 
     async navControl(remoteDeviceId, tabId: number, op: SyncNavControlOp) {

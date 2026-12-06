@@ -14,5 +14,5 @@
 | `history -backup` | UiAction ZIP（`manifest.json` + `history.json`）。拡張のみ。 |
 | `history -restore [--as-bookmarks]` | UiAction ファイル選択。ブラウザ履歴 DB は **書き換え不可**（`chrome.history` に insert API なし）。既定は export 形の読込；**`--as-bookmarks`** はブックマーク作成。拡張のみ。 |
 
-ピア側の履歴 **削除** は対象外（CLI は misuse / unsupported）。ツリーピッカーのキーと閉じ方: **[ピッカー UI — ツリーピッカー](#picker-ui-ja)**。
+ピア側の履歴 **削除** は対象外（CLI は misuse / unsupported）。ツリーピッカーのキーと閉じ方: **[ピッカー UI — ツリーピッカー](picker-and-tabs.md#picker-ui-ja)**。
 
