@@ -6,22 +6,30 @@
 
 ## Acknowledgements
 
-BMXt stands on the work of communities and tools that made keyboard-centric browsing and modern extension development possible.
-
-* Deep gratitude to the **Vim/Neovim community** for modal editing standards that remain unmatched, and to pioneers such as **[Vim](https://www.vim.org/)** and **[Vimium](https://github.com/philc/vimium)** for keyboard-first web navigation.
-* Special thanks to the open-source ecosystems powering this project: **React**, **TypeScript**, **Rust** and **WebAssembly**, **[WXT](https://wxt.dev/)** / **Vite**, and the broader web extension developer community.
-* Thanks also to the **[Chrome Web Store](https://chromewebstore.google.com/)** for providing a place to distribute the extension, and to **[Vivaldi](https://vivaldi.com/)** for making Chrome Web Store extensions usable directly on **Android**.
+BMXt stands on the work of the communities and tools that made modern extension development possible, and is grateful for the many libraries it builds on.
 
 
 ## Introduction
 
-**BMXt** is a UI for **keyboard-centric browser control**. It exists because the author is not satisfied with any existing out-of-the-box browser experience.
+**BMXt** is a **unified operation environment** for controlling multiple browsers together.
+It was built because, beyond mouse and keyboard-shortcut-centric workflows, the author wanted to propose freer ways to **view and manage information through the browser**.
+
+>How do you reach the information you need by the shortest path—from open tabs and from history?
+>When you use several browsers for different purposes, how do you see the whole picture?
+>When you want to automate browser-based research efficiently with natural language, on your own PC only?
 
 It has a **terminal-style** prompt and log, but it is designed less as a classic terminal emulator and more as a **command-line tool for controlling the whole browser**—with a broad image of that surface—so you can keep your hands on the keyboard in a relaxed posture and efficiently manage and operate the information you meet while browsing: tabs and windows, of course, and also history and page content.
 
 Furthermore, it is designed and distributed as a set of an **extension with built-in BMXt command processing** and a **CLI binary that assists the extension from the local PC**—so beyond human operation, you can automate with shell scripts, and use the built-in WebRTC mesh and MCP support to have an LLM drive any number of browsers across sessions.
 
-It is an efficiency tool, and it also aims to realize an environment where you can operate **reliably in every way with as little operational burden as possible**.
+The project is still in its early days, but you can install it easily from the web stores of the browsers below.
+No account registration is required to get started.
+
+The author wants to keep building BMXt as a tool that stays close to people—by helping each user realize an “ease of use of information” that fits them.
+
+**[Chrome Web Store](https://chromewebstore.google.com/detail/bmxtdemo/ljadfdncbodcdkmhfneeopomipanafil)**
+
+**[Firefox Browser ADD-ONS](https://addons.mozilla.org/en-US/firefox/addon/bmxt/)**
 
 **About the name** — a play on **Browser Manipulator X Terminal**:
 
@@ -33,16 +41,8 @@ It is an efficiency tool, and it also aims to realize an environment where you c
   - **T**erminal (first letter)
   - The extension as a **plus** layered on your browser (the idea in the letter **t**)
 
-The project is still in its early days, but you can install it easily from the web stores of the browsers below.
-No account registration is required to get started.
-
-**[Chrome Web Store](https://chromewebstore.google.com/detail/bmxtdemo/ljadfdncbodcdkmhfneeopomipanafil)**
-**[Firefox Browser ADD-ONS](https://addons.mozilla.org/en-US/firefox/addon/bmxt/)**
-
-The author believes the keyboard in front of you can take you “anywhere,” will keep adding features, and wants to keep building BMXt as a **tool that stays human-centered**.
 
 Please also take a look at the demo videos.
-
 
 ## 📺 Demo Videos
 
@@ -86,7 +86,7 @@ Load unpacked from **`.output/chrome-mv3-dev`** in `chrome://extensions` (Develo
 | [Development](docs/development.md) | Dev startup, testing, layout, sources, release notes procedure |
 | [Changelog](docs/changelog.md) | Extension and CLI version history (paired releases) |
 | [Build & store](docs/build-and-store.md) | Production build, store submission, license |
-| **[`site/`](site/)** | GitHub Pages: privacy (`index.html`), welcome (`welcome.html`) |
+| [`site/`](site/) | GitHub Pages: privacy (`index.html`), welcome (`welcome.html`) |
 
 Package-local notes: [`tests/README.md`](tests/README.md), [`hosts/README.md`](hosts/README.md), [`hosts/cli/README.md`](hosts/cli/README.md).
 
