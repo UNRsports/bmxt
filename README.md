@@ -50,19 +50,19 @@ Please also take a look at the demo videos.
 
 👇️ You can operate the browser without a mouse. Experience comfortable keyboard operation with BMXt’s assistive features.
 
-![BMXt overview (1)](https://img.youtube.com/vi/GP_JY038InM/hqdefault.jpg)
+[![BMXt 概要（1）](https://img.youtube.com/vi/GP_JY038InM/hqdefault.jpg)](https://www.youtube.com/watch?v=GP_JY038InM)
 
 
 
 👇️ Even with many browsers, everything on your computer can be controlled freely from one place.
 
-![BMXt overview (2)](https://img.youtube.com/vi/B5LJTm9GWaM/hqdefault.jpg)
+[![BMXt 概要（2）](https://img.youtube.com/vi/B5LJTm9GWaM/hqdefault.jpg)](https://www.youtube.com/watch?v=B5LJTm9GWaM)
 
 
 
 👇️ BMXt speaks MCP and is LLM-friendly. Ask in natural language to drive Chromium-based and Firefox browsers across sessions.
 
-![MCP dual-browser live control](https://img.youtube.com/vi/P-4FtQehh2s/hqdefault.jpg)
+[![MCP による Chrome / Firefox 同時操作](https://img.youtube.com/vi/P-4FtQehh2s/hqdefault.jpg)](https://www.youtube.com/watch?v=P-4FtQehh2s)
 
 
 
