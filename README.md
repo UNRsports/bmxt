@@ -28,8 +28,6 @@ It can do so much more; let’s love our tools a little more 🕺💕
 Everything is documented here, and there are a few modest movies on YouTube.\
 The author wants to keep building BMXt as a tool that stays close to people—helping each user realize an “ease of use of information” that fits them.
 
-<img src="./site/welcome/BMXt_image.jpg" alt="BMXt" width="50%">
-
 
 ## How to use BMXt
 
