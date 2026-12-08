@@ -6,26 +6,28 @@
 
 ## Acknowledgements
 
-BMXt stands on the work of the communities and tools that made modern extension development possible, and is grateful for the many libraries it builds on.
+BMXt exists thanks to the communities and tools that people all over the world have built.
+Heartfelt thanks for the many libraries it is allowed to use.
 
 
 ## Introduction
 
-**BMXt** is a **unified operation environment** for controlling multiple browsers together.
-It was built because, beyond mouse and keyboard-shortcut-centric workflows, the author wanted to propose freer ways to **view and manage information through the browser**.
+Tired of “picking which browser to use”?
+Whichever you choose, the tab layout and chrome shift a little—and you still end up bouncing between the mouse and shortcuts.
 
->How do you reach the information you need by the shortest path—from open tabs and from history?
+>I just want to browse the web; I don’t want to register an account or send my information elsewhere.
+
+>How do you reach what you need by the shortest path—from open tabs and from history?
+
 >When you use several browsers for different purposes, how do you see the whole picture?
->When you want to automate browser-based research efficiently with natural language, on your own PC only?
 
-It has a **terminal-style** prompt and log, but it is designed less as a classic terminal emulator and more as a **command-line tool for controlling the whole browser**—with a broad image of that surface—so you can keep your hands on the keyboard in a relaxed posture and efficiently manage and operate the information you meet while browsing: tabs and windows, of course, and also history and page content.
+>When you want to organize tabs and bookmarks efficiently with natural language, on your own PC only?
 
-Furthermore, it is designed and distributed as a set of an **extension with built-in BMXt command processing** and a **CLI binary that assists the extension from the local PC**—so beyond human operation, you can automate with shell scripts, and use the built-in WebRTC mesh and MCP support to have an LLM drive any number of browsers across sessions.
+We’re supposed to be using “software,” yet the way we use it is fixed—and it isn’t soft at all.
+It can do so much more; let’s love our tools a little more 🕺💕
 
-The project is still in its early days, but you can install it easily from the web stores of the browsers below.
-No account registration is required to get started.
-
-The author wants to keep building BMXt as a tool that stays close to people—by helping each user realize an “ease of use of information” that fits them.
+Everything is documented here, and there are a few modest movies on YouTube.
+The author wants to keep building BMXt as a tool that stays close to people—helping each user realize an “ease of use of information” that fits them.
 
 **[Chrome Web Store](https://chromewebstore.google.com/detail/bmxtdemo/ljadfdncbodcdkmhfneeopomipanafil)**
 
@@ -42,7 +44,6 @@ The author wants to keep building BMXt as a tool that stays close to people—by
   - The extension as a **plus** layered on your browser (the idea in the letter **t**)
 
 
-Please also take a look at the demo videos.
 
 ## 📺 Demo Videos
 
