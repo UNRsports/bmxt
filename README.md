@@ -6,27 +6,24 @@
 
 ## Acknowledgements
 
-BMXt exists thanks to the communities and tools that people all over the world have built.
+BMXt exists thanks to the communities and tools that people all over the world have built.\
 Heartfelt thanks for the many libraries it is allowed to use.
 
 
 ## Introduction
 
-Tired of “picking which browser to use”?
+Tired of “picking which browser to use”?\
 Whichever you choose, the tab layout and chrome shift a little—and you still end up bouncing between the mouse and shortcuts.
 
->I just want to browse the web; I don’t want to register an account or send my information elsewhere.
+>I just want to browse the web; I don’t want to register an account or send my information elsewhere.\
+>How do you reach what you need by the shortest path—from open tabs and from history?\
+>When you use several browsers for different purposes, how do you see the whole picture?\
+>When you want to organize tabs and bookmarks efficiently with natural language, on your own PC only?\
 
->How do you reach what you need by the shortest path—from open tabs and from history?
-
->When you use several browsers for different purposes, how do you see the whole picture?
-
->When you want to organize tabs and bookmarks efficiently with natural language, on your own PC only?
-
-We’re supposed to be using “software,” yet the way we use it is fixed—and it isn’t soft at all.
+We’re supposed to be using “software,” yet the way we use it is fixed—and it isn’t soft at all.\
 It can do so much more; let’s love our tools a little more 🕺💕
 
-Everything is documented here, and there are a few modest movies on YouTube.
+Everything is documented here, and there are a few modest movies on YouTube.\
 The author wants to keep building BMXt as a tool that stays close to people—helping each user realize an “ease of use of information” that fits them.
 
 **[Chrome Web Store](https://chromewebstore.google.com/detail/bmxtdemo/ljadfdncbodcdkmhfneeopomipanafil)**
