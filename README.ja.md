@@ -36,7 +36,7 @@ BMXt は、世界中の人々が作り上げたコミュニティとツールの
 
 **[Firefox Browser ADD-ONS](https://addons.mozilla.org/ja/firefox/addon/bmxt/)** 
 
-**名称** — **Browser Manipulator X Terminal** をもじった **BMXt**：
+**名称** — **BMXt — Browser Manipulator X Terminal (Chrome & Firefox MCP / CLI Controller)** をもじった **BMXt**：
 
 - **X**
   - **UX** の改善

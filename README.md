@@ -33,7 +33,7 @@ The author wants to keep building BMXt as a tool that stays close to people—he
 
 **[Firefox Browser ADD-ONS](https://addons.mozilla.org/en-US/firefox/addon/bmxt/)**
 
-**About the name** — a play on **Browser Manipulator X Terminal**:
+**About the name** — a play on **Browser Manipulator X Terminal (Chrome & Firefox MCP / CLI Controller)**:
 
 - **X**
   - **UX** improvement
