@@ -9,8 +9,117 @@
 BMXt は、世界中の人々が作り上げたコミュニティとツールのお陰で成り立っています。\
 様々なライブラリを使わせていただいていることに心から感謝します。
 
+## 目次
 
-## はじめに
+- [📦️BMXtのインストール](#bmxtのインストール)
+  - [🌐ブラウザ拡張機能](#ブラウザ拡張機能)
+  - [🖥️BMXtCLI（ローカルでのブラウザコントローラー、WebRTCハブと管理）](#bmxtcliローカルでのブラウザコントローラーwebrtcハブと管理)
+- [BMXtを使う](#bmxtを使う)
+  - [拡張機能](#拡張機能)
+  - [CLI](#cli)
+- [開発背景](#開発背景)
+- [📺 デモ動画](#デモ動画)
+- [開発クイックスタート](#開発クイックスタート)
+- [ドキュメント](#ドキュメント)
+- [ライセンス](#ライセンス)
+
+## 📦️BMXtのインストール
+
+本プロジェクトは「ブラウザ拡張機能」と端末用プログラム「BMXt CLI」から構成されますが、拡張機能だけでも（異なるブラウザ接続を含め）問題なくご使用いただけます。\
+LLMでMCPを通したブラウザ操作や、ブラウザ同士の接続を簡単にしたい場合は CLI の導入をご検討ください。
+
+### 🌐ブラウザ拡張機能
+
+お使いのブラウザの公式ストアからインストールしてください。
+
+Chrome ウェブストア経由の Chromium 系、および Mozilla アドオン経由の Firefox用が用意されています。\
+※Safari用については、技術的な制約のため現段階で開発の予定はありません。
+
+- **[Chrome ウェブストア](https://chromewebstore.google.com/detail/bmxtdemobrowser-manipulat/ljadfdncbodcdkmhfneeopomipanafil)**
+- **[Firefox アドオン](https://addons.mozilla.org/ja/firefox/addon/bmxt/)**
+
+### 🖥️BMXtCLI（ローカルでのブラウザコントローラー、WebRTCハブと管理）
+
+プレビルドは [GitHub Releases](https://github.com/UNRsports/bmxt/releases) の `cli-v*` タグに添付されますので、OS に合ったものを選んでください。\
+署名なしのため、SmartScreen / Gatekeeper の警告が出ることがあります。\
+このリポジトリの Releases 由来で、チェックサムが一致する場合にのみ許可してください。
+
+- **Windows（x86_64）**
+  1. 最新の `cli-v*` リリースを開き、`bmxt-windows-x86_64.exe` をダウンロードします（同じリリースの `SHA256SUMS.txt` も取得）。→ [GitHub Releases](https://github.com/UNRsports/bmxt/releases)
+  2. [Microsoft Visual C++ 再頒布可能パッケージ（x64）](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) をインストールします。未導入だとコンソールに何も出さず即終了します（終了コード `-1073741515` / DLL 不足）。
+  3. ダウンロードがブロックされている場合は PowerShell で解除し、起動を確認します。
+
+     ```powershell
+     Unblock-File .\bmxt-windows-x86_64.exe
+     .\bmxt-windows-x86_64.exe --help
+     ```
+
+  4. 任意: SHA-256 を `SHA256SUMS.txt` と照合します。
+
+     ```powershell
+     Get-FileHash .\bmxt-windows-x86_64.exe -Algorithm SHA256
+     ```
+
+  5. 引数なしで起動すると対話 REPL が始まります。拡張機能と同じ Family に参加（`sync -setup` / `sync -pair`）すると、ターミナルからブラウザを操作できます。
+
+- **macOS**
+  - 近日公開\
+    ※開発者自身が現在Macを持っていないため、ビルドを行い知人のマシンでWebRTC接続までは確認しています。
+
+- **Linux（x86_64）**
+  1. 最新の `cli-v*` リリースから `bmxt-linux-x86_64` と `SHA256SUMS.txt` をダウンロードします。→ [GitHub Releases](https://github.com/UNRsports/bmxt/releases)
+  2. 実行権限を付け、必要なら PATH 上へ配置してからヘルプを確認します。
+
+     ```bash
+     chmod +x bmxt-linux-x86_64
+     mv bmxt-linux-x86_64 ~/.local/bin/bmxt
+     bmxt --help
+     ```
+
+  3. 任意: 初回利用前にチェックサムを検証します。
+
+     ```bash
+     sha256sum -c SHA256SUMS.txt --ignore-missing
+     ```
+
+  4. `bmxt`（または `bmxt repl`）で対話 peer を起動します。拡張機能と同じ Family に参加するとブラウザと連携できます。
+
+
+## BMXtを使う
+
+### 拡張機能
+
+BMXt のターミナル画面に入力します。\
+ターミナル内でtabキーを押下すると「コマンド候補メニュー」がヘルプ付きで表示されますので、入力補助に使えます。
+
+| コマンド | 説明 |
+| -------- | ---- |
+| `setting -list \| browse` | BMXt を開き、このコマンドで設定 GUI を開きます。language（言語）を選ぶと UI を英語に切り替えられます。 |
+| `tab -list` | 開いているタブを一覧します。 |
+| `tab -list \| browse` | 開いているタブを直感的な一覧表示と操作可能な GUI で表示します。 |
+| `search -list --history` | 閲覧履歴をテキストとして検索します。 |
+| `search -list --bookmark` | 同じプロンプトからブックマークをパターン検索します。 |
+
+### CLI
+
+拡張と同じコマンド文法を、端末から使います。\
+先に拡張と CLI で同じ Family に参加し、推奨は常駐を 1 本立ててから操作します。\
+
+詳細(英語): [`hosts/cli/README.md`](hosts/cli/README.md)\
+詳細(日本語):[`docs/ja/commands/cli.md`](docs/ja/commands/cli.md)
+
+| コマンド | 説明 |
+| -------- | ---- |
+| `sync -setup` / `sync -pair` | 拡張と同じ Family に参加します。 |
+| `bmxt daemon -start` | Family 参加後の推奨常駐（door + WebRTC）。確認は `bmxt system -list`、停止は `bmxt daemon -close`。 |
+| `bmxt` / `bmxt repl` | 対話 peer。daemon 起動中はコントローラとして attach し、端末からブラウザを操作できます。 |
+| `tab -list --peers` | 接続 peer のタブを一覧します（REPL 内。`\| browse` でピッカーも可）。 |
+| `bmxt exec -- 'tab -list --peers'` | 非対話ワンショット（スクリプト / LLM）。常駐 door へ `POST /v1/exec` します。 |
+| `bmxt mcp` | stdio MCP ファサード。Cursor などから同じ常駐へ接続します。 |
+
+
+
+## 開発背景
 
 そろそろ「使うブラウザを選ぶ」のに疲れませんか？\
 どれを選んでも、タブの位置やデザインが少し違うだけで「マウスでやショートカット」で右往左往することは変わりません。
@@ -29,72 +138,6 @@ BMXt は、世界中の人々が作り上げたコミュニティとツールの
 ユーザーひとりひとりが自分に合った「情報の使いやすさ」を実現できるよう、人間に寄り添う道具として作り続けていきたいと考えています。
 
 
-## BMXtの使い方
-
-さて、「マウスでやショートカットで右往左往する」のでなければ、一体どう使うのか。
-
-**👉️コマンドラインでブラウザを操作する**
-
-BMXtは最初、WindowsやLinuxのようにコマンドプロンプトだけでブラウザを使うことを目標に開発をスタートしました。
-理由は単純で、
-
->「キーボードから手を離したくない」\
->複数のタブグループを一気に新規ウィンドウに移す\
->ブラウザを横断して検索したい\
-
-といった、「仕事に集中する中での些細な面倒」を何とかしたかったのです。
-
-
-**👉️いろんなブラウザを接続する**
-
-これも、「仕事中のカイゼン」から生まれた機能です。
-業務によっては、chromeやFirefoxなど複数のブラウザを起動して作業することもあるでしょう。
-それを行き来するのに、いちいちウィンドウを切り替えるのは面倒です。
-
-そこで、同じ「BMXt」を入れておけばWebRTCで通信させることで、「chromeのBMXtを使って、Firefoxも含めて検索をする」といった操作が可能になりました。
-
-
-**👉️LLMを使って自動操作する**
-
-コマンドラインでの操作は「テキストだけを使った操作」という意味ですので、今をときめく各種LLMとの相性がバッチリです。
-じゃあ、MCPプロトコルに対応させて、「LLMをつなぐだけで複数のブラウザを操作させちゃおう」という発想に至るのも自然なことです。
-
-これを実現するために、「BMXtCLI」というRustバイナリを用意し、それをWebRTCハブも兼ねたPC上のローカル・コントローラーとして作動させる手法に至りました。
-これは本リポジトリの「リリース」からそのままコンパイル済みを入手できるように準備しています。
-
-おかげで、「chromeのタブを全部タブグループ名ごとにフォルダ分けしてブックマークに入れ、それをfirefoxに移す」といったことも可能になりました。
-それに、人間がコマンドを覚えなくてもいいですしね。
-
-
-**👉️シェルスクリプトで自動化する**
-
-この部分は、正直まだ試していません。
-ですが、LLMがBMXtを操作する際は「タブの一覧を取得してテキストファイルに書き出し、それをブックマーク用コマンドに渡す」といった処理を行っているので、シェルスクリプト化することも容易でしょう。
-
-
-...こんな具合に、コマンドライン・ツールとして発展してきたBMXtは、発想次第で使い方は様々です。
-
-拡張機能としてのインターフェースと、コマンドを司る処理エンジンは完全に（言語としても）別れているので、「コマンドラインだけでなく、もっと使いやすいGUIを被せてしまおうか」という実装さえも理論上は可能です。
-
-ここまで書いたところで、まずは下記リンクから拡張機能を入れてみてください。
-冒頭でも書いた通り、アカウント登録といった機能はありませんからお気軽に。
-
-完全にローカルで動作します。
-
-
-**[Chrome ウェブストア](https://chromewebstore.google.com/detail/bmxtdemo/ljadfdncbodcdkmhfneeopomipanafil)**
-
-**[Firefox Browser ADD-ONS](https://addons.mozilla.org/ja/firefox/addon/bmxt/)** 
-
-**名称** — **BMXt — Browser Manipulator X Terminal (Chrome & Firefox MCP / CLI Controller)** をもじった **BMXt**：
-
-- **X**
-  - **UX** の改善
-  - さまざまな人がクロスオーバーに扱える願い
-  - コマンドの組み合わせによる倍々的拡張・無限性
-- **t**
-  - **T**erminal の頭文字
-  - ユーザーのブラウザにプラスされる拡張機能、という意味を **t** に込める
 
 
 
@@ -120,7 +163,7 @@ BMXtは最初、WindowsやLinuxのようにコマンドプロンプトだけで�
 
 
 
-## クイックスタート
+## 開発クイックスタート
 
 ```bash
 pnpm install --frozen-lockfile

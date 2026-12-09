@@ -9,8 +9,117 @@
 BMXt exists thanks to the communities and tools that people all over the world have built.\
 Heartfelt thanks for the many libraries it is allowed to use.
 
+## Contents
 
-## Introduction
+- [📦️Installing BMXt](#installing-bmxt)
+  - [🌐Browser extension](#browser-extension)
+  - [🖥️BMXtCLI (local browser controller, WebRTC hub & management)](#bmxtcli-local-browser-controller-webrtc-hub--management)
+- [Using BMXt](#using-bmxt)
+  - [Extension](#extension)
+  - [CLI](#cli)
+- [Background](#background)
+- [📺 Demo Videos](#demo-videos)
+- [Development quick start](#development-quick-start)
+- [Documentation](#documentation)
+- [License](#license)
+
+## 📦️Installing BMXt
+
+This project consists of a browser extension and the terminal program BMXt CLI, but the extension alone is enough—including cross-browser linking.\
+Consider adding the CLI when you want LLM-driven browser control via MCP, or easier browser-to-browser connections.
+
+### 🌐Browser extension
+
+Install from your browser’s official store.
+
+Chromium-based browsers via the Chrome Web Store, and Firefox via Mozilla Add-ons, are available.\
+※Safari is not planned at this stage because of technical constraints.
+
+- **[Chrome Web Store](https://chromewebstore.google.com/detail/bmxtdemobrowser-manipulat/ljadfdncbodcdkmhfneeopomipanafil)**
+- **[Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/bmxt/)**
+
+### 🖥️BMXtCLI (local browser controller, WebRTC hub & management)
+
+Prebuilt binaries ship on [GitHub Releases](https://github.com/UNRsports/bmxt/releases) under `cli-v*` tags—pick the asset for your OS.\
+Builds are unsigned, so SmartScreen / Gatekeeper may warn.\
+Allow them only when the file came from this repository’s Releases and the checksum matches.
+
+- **Windows (x86_64)**
+  1. Open the latest `cli-v*` release and download `bmxt-windows-x86_64.exe` (and `SHA256SUMS.txt` from the same release). → [GitHub Releases](https://github.com/UNRsports/bmxt/releases)
+  2. Install the [Microsoft Visual C++ Redistributable (x64)](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist). Without it the binary exits immediately with no console output (exit code `-1073741515` / missing DLL).
+  3. If Windows blocked the download, unblock the file in PowerShell, then confirm it starts:
+
+     ```powershell
+     Unblock-File .\bmxt-windows-x86_64.exe
+     .\bmxt-windows-x86_64.exe --help
+     ```
+
+  4. Optional: verify the SHA-256 digest against `SHA256SUMS.txt`.
+
+     ```powershell
+     Get-FileHash .\bmxt-windows-x86_64.exe -Algorithm SHA256
+     ```
+
+  5. Running with no arguments starts the interactive REPL. Join the same Family as the extension (`sync -setup` / `sync -pair`) to control the browser from the terminal.
+
+- **macOS**
+  - Coming soon\
+    ※The author does not currently own a Mac; a build was produced and WebRTC connectivity was verified on an acquaintance’s machine.
+
+- **Linux (x86_64)**
+  1. From the latest `cli-v*` release, download `bmxt-linux-x86_64` and `SHA256SUMS.txt`. → [GitHub Releases](https://github.com/UNRsports/bmxt/releases)
+  2. Make it executable, optionally place it on your PATH, then check help:
+
+     ```bash
+     chmod +x bmxt-linux-x86_64
+     mv bmxt-linux-x86_64 ~/.local/bin/bmxt
+     bmxt --help
+     ```
+
+  3. Optional: verify the checksum before first use.
+
+     ```bash
+     sha256sum -c SHA256SUMS.txt --ignore-missing
+     ```
+
+  4. Run `bmxt` (or `bmxt repl`) for the interactive peer. Join the same Family as the extension to link the browser.
+
+
+## Using BMXt
+
+### Extension
+
+Type into BMXt’s terminal surface.\
+Press Tab in the terminal to open a command-candidate menu with help—use it as input assistance.
+
+| Command | Description |
+| ------- | ----------- |
+| `setting -list \| browse` | Open BMXt and run this to open the settings GUI. Choose language to switch the UI language. |
+| `tab -list` | List open tabs. |
+| `tab -list \| browse` | Show open tabs in an intuitive list UI you can browse and operate. |
+| `search -list --history` | Search browsing history as text. |
+| `search -list --bookmark` | Find bookmarks by pattern from the same prompt. |
+
+### CLI
+
+Use the same command grammar from a terminal.\
+First join the same Family on the extension and CLI; preferably start one resident process, then operate.\
+
+Details (English): [`hosts/cli/README.md`](hosts/cli/README.md)\
+Details (Japanese): [`docs/ja/commands/cli.md`](docs/ja/commands/cli.md)
+
+| Command | Description |
+| ------- | ----------- |
+| `sync -setup` / `sync -pair` | Join the same Family as the extension. |
+| `bmxt daemon -start` | Preferred resident after Family join (door + WebRTC). Check with `bmxt system -list`; stop with `bmxt daemon -close`. |
+| `bmxt` / `bmxt repl` | Interactive peer. While the daemon is running, attaches as a controller and drives the browser from the terminal. |
+| `tab -list --peers` | List tabs on connected peers (in the REPL; `| browse` opens a picker). |
+| `bmxt exec -- 'tab -list --peers'` | Non-interactive oneshot (scripts / LLMs). `POST /v1/exec` to the resident door. |
+| `bmxt mcp` | stdio MCP facade. Connect from Cursor and similar tools to the same resident. |
+
+
+
+## Background
 
 Tired of “picking which browser to use”?\
 Whichever you choose, the tab layout and chrome shift a little—and you still end up bouncing between the mouse and shortcuts.
@@ -29,73 +138,6 @@ Everything is documented here, and there are a few modest movies on YouTube.\
 The author wants to keep building BMXt as a tool that stays close to people—helping each user realize an “ease of use of information” that fits them.
 
 
-## How to use BMXt
-
-So if you are not “bouncing between the mouse and shortcuts,” how do you use it?
-
-**👉️Control the browser from the command line**
-
-BMXt started with a goal much like a Windows or Linux command prompt: use the browser from the command line alone.\
-The reason was simple:
-
->“I don’t want to take my hands off the keyboard”\
->Move several tab groups into a new window in one go\
->Search across browsers
-
-
-—those small frictions while you are trying to stay focused on work.
-
-
-**👉️Connect many browsers**
-
-This feature also came from “small improvements at work.”\
-Depending on the job, you may run Chrome, Firefox, and more at once.\
-Switching windows every time you move between them is a hassle.
-
-So if you install the same **BMXt** in each and let them talk over WebRTC, you can do things like “search from Chrome’s BMXt, including Firefox.”
-
-
-**👉️Automate with an LLM**
-
-Command-line control means “text-only operation,” so it pairs naturally with today’s LLMs.\
-Wiring up the MCP protocol and saying “just connect an LLM and let it drive multiple browsers” is a natural next step.
-
-To make that real, we ship **BMXtCLI**, a Rust binary that also acts as a local WebRTC hub—a controller on your PC.\
-Prebuilt binaries are available from this repository’s Releases.
-
-That is how things like “bookmark every Chrome tab into folders by tab-group name, then move them into Firefox” became possible.\
-And humans do not have to memorize every command.
-
-
-**👉️Automate with shell scripts**
-
-Honestly, this part has not been tried much yet.\
-But when an LLM drives BMXt, it already does things like “list tabs, write them to a text file, then feed that into a bookmark command”—so turning the same flow into a shell script should be straightforward.
-
-
-…And so on. BMXt grew as a command-line tool; how you use it depends on your ideas.
-
-The extension UI and the command engine are fully separate (even as languages), so in theory you could even put a more convenient GUI on top—not only the command line.
-
-Having said that, start by installing the extension from the links below.\
-As noted at the top, there is no account registration—try it freely.
-
-It runs fully locally.
-
-
-**[Chrome Web Store](https://chromewebstore.google.com/detail/bmxtdemo/ljadfdncbodcdkmhfneeopomipanafil)**
-
-**[Firefox Browser ADD-ONS](https://addons.mozilla.org/en-US/firefox/addon/bmxt/)**
-
-**About the name** — a play on **BMXt — Browser Manipulator X Terminal (Chrome & Firefox MCP / CLI Controller)**:
-
-- **X**
-  - **UX** improvement
-  - Inclusive “cross-over” use for many kinds of people
-  - Open-ended, command-driven growth (exponential / unbounded feel)
-- **t**
-  - **T**erminal (first letter)
-  - The extension as a **plus** layered on your browser (the idea in the letter **t**)
 
 
 
@@ -121,7 +163,7 @@ It runs fully locally.
 
 
 
-## Quick start
+## Development quick start
 
 ```bash
 pnpm install --frozen-lockfile
