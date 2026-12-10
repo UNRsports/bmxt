@@ -23,6 +23,10 @@ mod progress;
 mod posix_io_tests;
 mod prompt_fx;
 mod repl_log;
+mod setup_page;
+mod setup_push;
+mod setup_session;
+mod setup_wizard;
 mod shell;
 mod picker;
 mod tui;
@@ -106,6 +110,12 @@ enum Commands {
         /// EN: `-start` | `-close` (or bare start/close). Hidden: `run`.
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
+    },
+    /// Setup wizard: Family, connection host, browser extension (SAS), settings push, extras.
+    Setup {
+        /// EN: Answer file (kickstart) — preselects choices and runs unattended after approval.
+        #[arg(long)]
+        answers: Option<PathBuf>,
     },
     /// Local BMXt process inventory / stop-by-pid: `-list` / `-close <pid>`.
     System {
@@ -208,6 +218,9 @@ async fn main() -> Result<ExitCode> {
             let action = daemon::parse_action(&args)?;
             let code = daemon::run_action(&cfg, action).await?;
             Ok(ExitCode::from(code))
+        }
+        Some(Commands::Setup { answers }) => {
+            setup_wizard::run(&mut cfg, setup_wizard::SetupArgs { answers }).await
         }
         Some(Commands::System { args }) => {
             let action = system_cmd::parse_action(&args)?;

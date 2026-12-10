@@ -817,6 +817,73 @@ impl BusClient {
     }
 
     /**
+     * EN: `bmxt setup` settings push — split `document` into `settings_apply` chunks (char-safe,
+     *     byte-capped) and send them in order; the peer applies on the last chunk. Local hub only
+     *     (the daemon builds the document itself; see `setup_push`).
+     * JA: `bmxt setup` の設定 push。`document` を `settings_apply` チャンク（文字境界・バイト上限）に
+     *     分けて順に送り、受信側は最終チャンクで適用する。ローカルハブ専用。
+     */
+    pub async fn settings_apply_on(
+        &self,
+        from: &str,
+        remote: &str,
+        setup_session_id: &str,
+        document: &str,
+    ) -> Result<Option<String>> {
+        if self.is_daemon_proxy() {
+            return Err(anyhow!("settings_apply is local-hub only"));
+        }
+        let remote = remote.trim();
+        if remote.is_empty() {
+            return Err(anyhow!("settings_apply: empty remote device id"));
+        }
+        let chunks = split_utf8_chunks(document, bmxt_sync_wire::SETTINGS_APPLY_CHUNK_CHARS);
+        let total = u32::try_from(chunks.len()).map_err(|_| anyhow!("settings document too large"))?;
+        if total == 0 || total > bmxt_sync_wire::SETTINGS_APPLY_MAX_CHUNKS {
+            return Err(anyhow!("settings document too large"));
+        }
+        let transfer_id = new_id("setx");
+        let mut last_detail: Option<String> = None;
+        for (index, chunk) in chunks.into_iter().enumerate() {
+            let seq = index as u32;
+            let resp = self
+                .request_on(
+                    remote,
+                    SyncBusCommand::SettingsApply {
+                        id: new_id("setap"),
+                        from: from.to_string(),
+                        setup_session_id: setup_session_id.to_string(),
+                        transfer_id: transfer_id.clone(),
+                        seq,
+                        total,
+                        data: chunk.to_string(),
+                    },
+                )
+                .await?;
+            match resp {
+                SyncBusCommand::SettingsApplyResult {
+                    ok,
+                    detail,
+                    applied,
+                    ..
+                } => {
+                    if !ok {
+                        return Err(anyhow!(
+                            detail.unwrap_or_else(|| "settings_apply failed".into())
+                        ));
+                    }
+                    if seq + 1 == total && !applied {
+                        return Err(anyhow!("settings_apply: peer did not apply"));
+                    }
+                    last_detail = detail;
+                }
+                other => return Err(anyhow!("unexpected reply: {other:?}")),
+            }
+        }
+        Ok(last_detail)
+    }
+
+    /**
      * EN: bookmarks_ops on a specific peer (create / folder / remove / move).
      * JA: 指定 peer へ bookmarks_ops（作成／フォルダ／削除／移動）。
      */
@@ -1655,6 +1722,9 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
         SyncBusCommand::BookmarksOps { id, .. } => {
             reply_fail_bookmarks_ops(inner, via_remote, id).await;
         }
+        SyncBusCommand::SettingsApply { id, .. } => {
+            reply_fail_settings_apply(inner, via_remote, id).await;
+        }
         SyncBusCommand::ProbeCapabilities { id, .. } => {
             reply_fail_probe(inner, via_remote, id).await;
         }
@@ -1792,6 +1862,50 @@ async fn reply_fail_bookmarks_ops(inner: Arc<Mutex<HubInner>>, via_remote: &str,
         detail: Some(CLI_NO_BROWSER.into()),
     };
     let _ = session.send_command(&reply).await;
+}
+
+async fn reply_fail_settings_apply(inner: Arc<Mutex<HubInner>>, via_remote: &str, id: String) {
+    let (self_id, session) = {
+        let guard = inner.lock().await;
+        (
+            guard.self_id.clone(),
+            guard.by_remote.get(via_remote).cloned(),
+        )
+    };
+    let Some(session) = session else {
+        return;
+    };
+    let reply = SyncBusCommand::SettingsApplyResult {
+        id: new_id("setap-r"),
+        reply_to: id,
+        from: self_id,
+        ok: false,
+        detail: Some(CLI_NO_BROWSER.into()),
+        applied: false,
+    };
+    let _ = session.send_command(&reply).await;
+}
+
+/**
+ * EN: Split on char boundaries so each piece is at most `max_bytes` UTF-8 bytes.
+ * JA: 文字境界で分割し、各片を UTF-8 で `max_bytes` 以下にする。
+ */
+fn split_utf8_chunks(text: &str, max_bytes: usize) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0usize;
+    let mut last_boundary = 0usize;
+    for (index, ch) in text.char_indices() {
+        let end = index + ch.len_utf8();
+        if end - start > max_bytes {
+            out.push(&text[start..last_boundary]);
+            start = last_boundary;
+        }
+        last_boundary = end;
+    }
+    if start < text.len() {
+        out.push(&text[start..]);
+    }
+    out
 }
 
 async fn reply_fail_probe(inner: Arc<Mutex<HubInner>>, via_remote: &str, id: String) {
@@ -2416,6 +2530,7 @@ fn reply_to_of(cmd: &SyncBusCommand) -> Option<&str> {
         | SyncBusCommand::TabsOpsResult { reply_to, .. }
         | SyncBusCommand::BookmarksImportResult { reply_to, .. }
         | SyncBusCommand::BookmarksOpsResult { reply_to, .. }
+        | SyncBusCommand::SettingsApplyResult { reply_to, .. }
         | SyncBusCommand::ProbeCapabilitiesResult { reply_to, .. }
         | SyncBusCommand::DomListResult { reply_to, .. }
         | SyncBusCommand::DomListChunk { reply_to, .. }
@@ -2461,5 +2576,20 @@ async fn daemon_proxy_tabs_changed_loop(
                 // EN: Door may be briefly down during daemon restart — keep polling.
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod settings_apply_tests {
+    use super::split_utf8_chunks;
+
+    #[test]
+    fn split_respects_byte_cap_and_char_boundaries() {
+        let text = "ab日本語cd";
+        let parts = split_utf8_chunks(text, 4);
+        assert!(parts.iter().all(|p| p.len() <= 4));
+        assert_eq!(parts.concat(), text);
+        assert_eq!(split_utf8_chunks("", 4), Vec::<&str>::new());
+        assert_eq!(split_utf8_chunks("abc", 10), vec!["abc"]);
     }
 }

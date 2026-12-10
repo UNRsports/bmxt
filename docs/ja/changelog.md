@@ -26,6 +26,13 @@
 
 ## 拡張機能
 
+### 未リリース — セットアップウィザード（todo §33）
+
+- **互換性のない変更:** Family の envelope は v2 のみ（CLI のセットアップウィザード版と対で更新）
+- `bmxt setup` 用の静的 content script を `http://127.0.0.1:17653/setup*` / `http://localhost:17653/setup*` に追加（引き換え · Family 参加 · プロンプト窓はページのボタン押下でのみ開く）
+- セットアップ中に限り CLI からの設定送信を 1 回だけ受け入れる（上書き前の設定は `bmxt_ui_settings_pre_setup_backup_v1` に保存）
+- 互換 feature `envelope_v2`、`setup_session`、`settings_apply`
+
 ### 0.96.4
 
 - `tab -shot` を追加。操作可能な要素を模式図（JPEG）と path 一覧で取得し、MCP / LLM の視覚的なブラウザ操作を支援
@@ -190,6 +197,15 @@
 ## CLI（BMXtCLI）
 
 GitHub Releases: タグ `cli-v*` · [releases](https://github.com/UNRsports/bmxt/releases)。
+
+### 未リリース — セットアップウィザード（todo §33）
+
+**互換性のない変更:** sealed envelope は **v2 のみ**（ヘッダーを AAD で認証 · `envelopeId` の再送拒否 · 有効期限の強制）。v1 の相手は更新案内付きで拒否する — CLI と拡張機能を一緒に更新すること。
+
+- `bmxt setup` を追加: Family · 接続ホスト · ブラウザ拡張機能 · 設定送信 · 任意の自動起動 / Cursor MCP / 回答ファイル（`--answers`）を扱う Anaconda 風ハブ／スポーク型 TUI。初回利用時に推奨
+- ブラウザは door 上の時限式静的ページ（`/setup`、URL フラグメントに 5 分・1 回限りの引き換え券）から参加し、端末で 6 桁の確認コードを承認する（ECDH P-256 + HKDF）
+- WebRTC での設定送信（`settings_apply`）は 10 分間のセットアップセッション中に **ブラウザ側の UI 設定をすべて上書き**する。背景画像は任意。古い拡張機能は警告して送信をスキップ
+- 既存 Family · 稼働中の daemon · 双方の設定変更 · 既存の自動起動 / MCP 設定を警告
 
 ### 未リリース
 

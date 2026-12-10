@@ -52,7 +52,10 @@ Process separation: **one connection host** keeps Family WebRTC + the door; **fr
 | Seed | 32 bytes, base64url (no padding) |
 | HKDF | SHA-256, salt empty, info UTF-8 `bmxt-family-sync-v1` |
 | Cipher | AES-256-GCM, IV 12 bytes, ciphertext\|\|tag in `ciphertextB64` |
-| Envelope | `SyncSealedEnvelope` version `1` |
+| Envelope | `SyncSealedEnvelope` version **`2`** (todo §33.1). Version `1` is **rejected** (no backward compatibility; EN+JA upgrade guidance) |
+| Envelope id | `envelopeId` — 16 random bytes, base64url. Receivers keep a replay guard (seen ids until `expiresAt`); a second use is rejected |
+| AAD | UTF-8 `bmxt-env-v2\n{envelopeId}\n{familyId}\n{fromDeviceId}\n{toDeviceId}\n{kind}\n{createdAt}\n{expiresAt}` — every header field is authenticated |
+| Expiry | `expiresAt` enforced on unseal; TTL must be `0 < ttl ≤ 24h` |
 | Handshake prefix | `bmxt-rtc1.` + base64url(UTF-8 JSON envelope) |
 | Invite prefix | `bmxt1.` + base64url(UTF-8 JSON `SyncInviteV1`) (not sealed) |
 
@@ -149,6 +152,7 @@ Loopback bind alone is **not** a trust boundary: any web page open in a browser,
 | Class | Routes | Who calls | Protection |
 |-------|--------|-----------|------------|
 | Extension-facing | `GET /` · `GET /v1/hello` · `POST /v1/handshake/offer` | Extension (and e2e / CLI without `Origin`) | Family seal (hello body / sealed offer). CORS allows **only** `chrome-extension://…` and `moz-extension://…` origins (methods GET/POST/OPTIONS, header `Content-Type`). `Origin: http(s)://…` → **403**. No `Origin` or `Origin: null` passes to the Family check. |
+| Setup (todo §33) | `GET /setup` · `GET /setup/app.js` · `GET /setup/app.css` · `POST /v1/setup/claim` · `GET /v1/setup/claim/{claimId}` | Browser navigation (page) · extension background (claim) | **404 unless a setup window is open** (`bmxt setup`). Page: static HTML/JS/CSS with CSP `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`. Claim API: extension `Origin` **required** (others → 403), body ≤ 4 KiB, see **Setup wizard** below. |
 | CLI-only | `POST /v1/exec` · `POST /v1/hub/rpc` · `POST /v1/daemon/shutdown` | `bmxt exec` · `bmxt mcp` · attached REPL · `bmxt daemon -close` / `system -close` | **Local door token** required (`Authorization: Bearer <token>`; constant-time compare). Missing / wrong token → **401** + `WWW-Authenticate: Bearer` + EN/JA guidance in `{ "error" }`. Any `Origin` header → **403**. No CORS. |
 
 All routes: `Host` must be `127.0.0.1:17653` or `localhost:17653` (case-insensitive); anything else (or missing) → **403** (DNS rebinding).
@@ -165,6 +169,35 @@ All routes: `Host` must be `127.0.0.1:17653` or `localhost:17653` (case-insensit
 `config.json` (Family seed in plain text) follows the same file policy: atomic write via an owner-only temp file + rename; existing looser files are tightened to 0600 on load.
 
 **Compatibility:** old CLI → new door = 401 with upgrade / restart guidance. New CLI → old door = works (extra header ignored). Direct HTTP callers of `/v1/exec` etc. must now send the token (**breaking**). The extension is unchanged (it only uses hello / offer).
+
+## Setup wizard (`bmxt setup`, todo §33)
+
+Rust TUI (Anaconda-style hub / spokes) that installs the whole stack: Family, connection host, browser extension join, UI settings push, optional autostart / Cursor MCP / answer file.
+
+**Claim flow (static page, option A)**
+
+1. `bmxt setup` (door owner, or a resident via hub rpc `setup_begin`) issues a **claim token** (32 random bytes, base64url) valid **5 minutes**, kept in memory only as a SHA-256 digest (constant-time compare). URL: `http://127.0.0.1:17653/setup#c=<token>` (fragment — never sent over HTTP).
+2. The static content script `bmxt-setup` (matches `http://127.0.0.1:17653/setup*`, `http://localhost:17653/setup*`, top frame only) reads the fragment, removes it with `history.replaceState`, and hands it to the background over the named port `bmxt-cli-setup-v1`. Background accepts the port only from its own extension id on a door setup URL. The page only reflects state via `data-bmxt-*` attributes and `textContent`.
+3. Background `POST /v1/setup/claim` `{ claimToken, extPublicB64, extVersion, features, browser, deviceId, settingsCustomized }` → `{ claimId, daemonPublicB64 }`. A second claim with the same token **aborts** the setup (`duplicate_claim`).
+4. Both sides run ECDH P-256 (raw uncompressed points). Transcript = SHA-256(`bmxt-setup-claim-v1` ‖ 0x00 ‖ tokenDigest ‖ extPub ‖ daemonPub). HKDF-SHA256(salt = transcript, ikm = ECDH x) → info `bmxt-setup-sas-v1` 4 bytes → **6-digit SAS** (`u32 BE % 1e6`), info `bmxt-setup-key-v1` → 32-byte AES key.
+5. The page and the terminal show the SAS; the user approves **in the terminal** (`y` / `n`).
+6. Background polls `GET /v1/setup/claim/{claimId}` (pending → **202** `{ "pending": true }`). Result is AES-256-GCM with AAD `bmxt-setup-result-v1\n{claimId}`, delivered **once**: `{ v, familyId, seedB64, fromDeviceId, fromDisplayName, setupSessionId, sessionExpiresAtMs, cliVersion, features }`.
+7. Extension joins the Family, turns `sync` / `syncAutoReconnect` on, and stores the setup session (`chrome.storage.session`, **10 minutes**). The prompt window opens **only** when the user presses the page button (trusted click).
+
+Refusals: no setup → 404 · expired → 410 · bad origin / token → 403 · conflict → 409 · rejected by user → 403 `rejected`.
+
+**Settings push (exception to invariant 4 — per-host stores)**
+
+- Only during an open setup session, and single-use. Bus `settings_apply { setupSessionId, transferId, seq, total, data }` → `settings_apply_result { ok, applied, detail }`. Chunks ≤ 120 000 chars, ≤ 100 chunks, sent sequentially; the last chunk must report `applied`.
+- Transfer document v1: `{ v: 1, settingsJson, files: [{ name, dataB64 }] }` — `settingsJson` is a `SettingsFileV2` export; `files` holds optional background images (plain names, ≤ 2, ≤ 4 MB each).
+- The extension auto-accepts (no prompt), keeps the previous settings in `bmxt_ui_settings_pre_setup_backup_v1`, replaces UI settings, then clears the session.
+- Required extension features: `setup_session`, `settings_apply`. Older extensions → the CLI warns and **skips** the push.
+
+**Hub rpc (door owner)**: `setup_begin` · `setup_status` · `setup_approve { accept }` · `setup_push_settings { remote, includeImages }` · `setup_cancel`.
+
+**Answer file** (`bmxt setup --answers <file>`, default save path `~/.config/bmxt/setup-answers.json`): `{ "version": 1, "pushSettings", "includeBackgroundImage", "autostart", "mcpCursor", "openBrowser" }` (unknown fields rejected, ≤ 16 KiB, no secrets). SAS approval is **never** skipped.
+
+**Optional spokes**: autostart (systemd user unit `bmxt-daemon.service` / launchd `com.bmxt.daemon` / `HKCU\…\Run\BMXt`, all running `bmxt daemon run`) · Cursor MCP (`~/.cursor/mcp.json` merge of `mcpServers.bmxt`, backup `mcp.json.bmxt-backup`). External programs are fixed executables with separate arguments (no shell).
 
 ## MCP stdio facade (`bmxt mcp`)
 
@@ -222,6 +255,7 @@ Committed under `_context/cli-peer/fixtures/` and mirrored for Rust tests under 
 
 - `ping.json` / `ack.json` — bus samples
 - `sealed-handshake.json` — seed + envelope + expected plain (generated by `scripts/cli-peer/gen-family-fixtures.mjs`)
+- `setup-claim-vector.json` — cross-language claim vector (token digest, transcript, SAS, result key)
 
 Regenerate sealed fixture:
 

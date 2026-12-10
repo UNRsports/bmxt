@@ -45,24 +45,98 @@ type ManifestContentScript = {
   run_at?: string
 }
 
+export type ManifestContentScriptInjection = {
+  files: string[]
+  matches: string[]
+  allFrames: boolean
+  injectImmediately: boolean
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
+function globToRegExp(glob: string): RegExp {
+  const parts = glob.split("*").map(escapeRegExp)
+  return new RegExp(`^${parts.join(".*")}$`)
+}
+
+/**
+ * EN: WebExtensions match pattern test (`<scheme>://<host>[:port]/<path>`; `<all_urls>`).
+ *     Path is matched against pathname + search, like the browser does.
+ * JA: WebExtensions のマッチパターン判定。パスは pathname + search と照合する（ブラウザ同様）。
+ */
+export function urlMatchesContentScriptPattern(url: string, pattern: string): boolean {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return false
+  }
+  const scheme = parsed.protocol.replace(/:$/, "")
+  if (pattern === "<all_urls>") {
+    return scheme === "http" || scheme === "https"
+  }
+  const match = /^(\*|https?):\/\/([^/]+)(\/.*)$/.exec(pattern)
+  if (match === null) {
+    return false
+  }
+  const [, patternScheme, patternHost, patternPath] = match
+  if (patternScheme === "*") {
+    if (scheme !== "http" && scheme !== "https") {
+      return false
+    }
+  } else if (patternScheme !== scheme) {
+    return false
+  }
+  const hostHasPort = patternHost.includes(":")
+  const urlHost = hostHasPort ? parsed.host : parsed.hostname
+  if (patternHost !== "*") {
+    if (patternHost.startsWith("*.")) {
+      const suffix = patternHost.slice(2)
+      if (urlHost !== suffix && !urlHost.endsWith(`.${suffix}`)) {
+        return false
+      }
+    } else if (urlHost !== patternHost) {
+      return false
+    }
+  }
+  return globToRegExp(patternPath).test(`${parsed.pathname}${parsed.search}`)
+}
+
 /** EN: Content-script file lists from the packaged manifest (testable). */
 export function listManifestContentScriptInjections(
   manifest: chrome.runtime.Manifest
-): Array<{ files: string[]; allFrames: boolean; injectImmediately: boolean }> {
+): ManifestContentScriptInjection[] {
   const scripts = (manifest.content_scripts ?? []) as ManifestContentScript[]
-  const out: Array<{ files: string[]; allFrames: boolean; injectImmediately: boolean }> = []
+  const out: ManifestContentScriptInjection[] = []
   for (const cs of scripts) {
     const files = cs.js
     if (!files || files.length === 0) {
       continue
     }
+    const matches = (cs.matches ?? []).filter((p): p is string => typeof p === "string" && p.length > 0)
     out.push({
       files: [...files],
+      matches: matches.length > 0 ? matches : [...DEFAULT_MATCHES],
       allFrames: cs.all_frames === true,
       injectImmediately: cs.run_at === "document_start"
     })
   }
   return out
+}
+
+/** EN: Only the content scripts whose `matches` cover `url` (testable). */
+export function selectInjectionsForUrl(
+  injections: ManifestContentScriptInjection[],
+  url: string | undefined
+): ManifestContentScriptInjection[] {
+  if (typeof url !== "string" || url.length === 0) {
+    return []
+  }
+  return injections.filter((injection) =>
+    injection.matches.some((pattern) => urlMatchesContentScriptPattern(url, pattern))
+  )
 }
 
 /** EN: URL match patterns used to query open tabs for bulk reinject. */
@@ -108,7 +182,16 @@ export async function injectManifestContentScripts(tabId: number): Promise<boole
   if (!Number.isInteger(tabId) || tabId < 0) {
     return false
   }
-  const injections = listManifestContentScriptInjections(chrome.runtime.getManifest())
+  let tabUrl: string | undefined
+  try {
+    tabUrl = (await chrome.tabs.get(tabId)).url
+  } catch {
+    return false
+  }
+  const injections = selectInjectionsForUrl(
+    listManifestContentScriptInjections(chrome.runtime.getManifest()),
+    tabUrl
+  )
   if (injections.length === 0) {
     return false
   }

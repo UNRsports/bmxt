@@ -1,4 +1,4 @@
-use aes_gcm::aead::{Aead, KeyInit};
+use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
 use hkdf::Hkdf;
 use rand::RngCore;
@@ -14,6 +14,11 @@ pub const SEED_BYTES: usize = 32;
 const IV_BYTES: usize = 12;
 const HKDF_INFO: &[u8] = b"bmxt-family-sync-v1";
 const MAX_TTL_MS: i64 = 86_400_000;
+
+/// EN: Only accepted sealed-envelope schema (v1 = unauthenticated header; rejected).
+pub const ENVELOPE_VERSION: u32 = 2;
+const ENVELOPE_ID_BYTES: usize = 16;
+const ENVELOPE_AAD_TAG: &str = "bmxt-env-v2";
 
 #[derive(Debug, Error)]
 pub enum FamilyError {
@@ -31,6 +36,14 @@ pub enum FamilyError {
         "handshake paste looks corrupted (terminal often mangles long bmxt-rtc1. strings). Use a JSON ticket file instead: @/path/to/bmxt-*-answer.json"
     )]
     CorruptedPaste,
+    #[error(
+        "legacy sealed envelope (v1) is no longer accepted — update both the BMXt CLI and the extension to the latest version"
+    )]
+    LegacyEnvelope,
+    #[error("sealed envelope expired")]
+    Expired,
+    #[error("sealed envelope already used (replay rejected)")]
+    Replayed,
     #[error("json error: {0}")]
     Json(#[from] serde_json::Error),
 }
@@ -79,27 +92,84 @@ pub fn seal_json_payload<T: Serialize>(
     let key = derive_aes_key(&seed)?;
     let mut iv = [0u8; IV_BYTES];
     rand::thread_rng().fill_bytes(&mut iv);
-    let plain = serde_json::to_vec(payload)?;
-    let nonce = Nonce::from_slice(&iv);
-    let ciphertext = key
-        .encrypt(nonce, plain.as_ref())
-        .map_err(|_| FamilyError::Crypto)?;
-    Ok(SealedEnvelope {
-        version: 1,
+    let mut envelope_id_bytes = [0u8; ENVELOPE_ID_BYTES];
+    rand::thread_rng().fill_bytes(&mut envelope_id_bytes);
+
+    let mut envelope = SealedEnvelope {
+        version: ENVELOPE_VERSION,
+        envelope_id: bytes_to_base64url(&envelope_id_bytes),
         family_id: family_id.to_string(),
         from_device_id: from_device_id.to_string(),
         to_device_id: to_device_id.to_string(),
         kind,
         created_at: ms_to_iso(now_ms),
         expires_at: ms_to_iso(now_ms + ttl_ms),
-        ciphertext_b64: bytes_to_base64url(&ciphertext),
+        ciphertext_b64: String::new(),
         iv_b64: bytes_to_base64url(&iv),
-    })
+    };
+    let aad = envelope_aad(&envelope);
+    let plain = serde_json::to_vec(payload)?;
+    let nonce = Nonce::from_slice(&iv);
+    let ciphertext = key
+        .encrypt(
+            nonce,
+            Payload {
+                msg: plain.as_ref(),
+                aad: aad.as_bytes(),
+            },
+        )
+        .map_err(|_| FamilyError::Crypto)?;
+    envelope.ciphertext_b64 = bytes_to_base64url(&ciphertext);
+    Ok(envelope)
 }
 
-pub fn unseal_json_payload(envelope: &SealedEnvelope, seed_b64: &str) -> Result<Value, FamilyError> {
-    if envelope.version != 1 {
+/**
+ * EN: Header bytes bound to the ciphertext as AES-GCM AAD (tampering with any field fails decrypt).
+ *     Must match `envelopeAad` in `family-crypto.ts`.
+ * JA: AES-GCM の AAD として暗号文に結び付けるヘッダー（どれかを改ざんすると復号に失敗する）。
+ */
+pub fn envelope_aad(envelope: &SealedEnvelope) -> String {
+    let kind = match envelope.kind {
+        SealKind::Signal => "signal",
+        SealKind::Command => "command",
+    };
+    let fields = [
+        ENVELOPE_AAD_TAG,
+        envelope.envelope_id.as_str(),
+        envelope.family_id.as_str(),
+        envelope.from_device_id.as_str(),
+        envelope.to_device_id.as_str(),
+        kind,
+        envelope.created_at.as_str(),
+        envelope.expires_at.as_str(),
+    ];
+    fields.join("\n")
+}
+
+/**
+ * EN: Verify schema (v2 only), expiry, and AAD; return the decrypted JSON payload.
+ *     Replay tracking is the caller's job (`ReplayGuard`).
+ * JA: スキーマ（v2 のみ）・期限・AAD を検証し、復号した JSON を返す。再送の追跡は呼び出し側（`ReplayGuard`）。
+ */
+pub fn unseal_json_payload(
+    envelope: &SealedEnvelope,
+    seed_b64: &str,
+    now_ms: i64,
+) -> Result<Value, FamilyError> {
+    if envelope.version == 1 {
+        return Err(FamilyError::LegacyEnvelope);
+    }
+    if envelope.version != ENVELOPE_VERSION {
         return Err(FamilyError::InvalidEnvelope);
+    }
+    let id_ok = base64url_to_bytes(&envelope.envelope_id)
+        .map(|bytes| bytes.len() == ENVELOPE_ID_BYTES)
+        .unwrap_or(false);
+    if !id_ok {
+        return Err(FamilyError::InvalidEnvelope);
+    }
+    if is_envelope_expired(envelope, now_ms) {
+        return Err(FamilyError::Expired);
     }
     let seed = parse_seed_b64(seed_b64).ok_or(FamilyError::InvalidSeed)?;
     let iv = base64url_to_bytes(&envelope.iv_b64).ok_or(FamilyError::InvalidEnvelope)?;
@@ -109,11 +179,26 @@ pub fn unseal_json_payload(envelope: &SealedEnvelope, seed_b64: &str) -> Result<
     }
     let key = derive_aes_key(&seed)?;
     let nonce = Nonce::from_slice(&iv);
+    let aad = envelope_aad(envelope);
     let plain = key
-        .decrypt(nonce, cipher.as_ref())
+        .decrypt(
+            nonce,
+            Payload {
+                msg: cipher.as_ref(),
+                aad: aad.as_bytes(),
+            },
+        )
         .map_err(|_| FamilyError::Crypto)?;
     let value: Value = serde_json::from_slice(&plain)?;
     Ok(value)
+}
+
+/**
+ * EN: Expiry instant of an envelope in epoch ms (None when unparsable).
+ * JA: envelope の期限（epoch ms）。解釈できなければ None。
+ */
+pub fn envelope_expires_at_ms(envelope: &SealedEnvelope) -> Option<i64> {
+    chrono_parse_ms(&envelope.expires_at)
 }
 
 pub fn is_envelope_expired(envelope: &SealedEnvelope, now_ms: i64) -> bool {
@@ -224,9 +309,66 @@ mod tests {
             1_700_000_000_000,
         )
         .expect("seal");
-        let got = unseal_json_payload(&env, &seed).expect("unseal");
+        assert_eq!(env.version, ENVELOPE_VERSION);
+        let got = unseal_json_payload(&env, &seed, 1_700_000_000_000).expect("unseal");
         assert_eq!(got, payload);
         assert!(!is_envelope_expired(&env, 1_700_000_000_000));
         assert!(is_envelope_expired(&env, 1_700_000_000_000 + 60_001));
+    }
+
+    fn sample_envelope() -> (SealedEnvelope, String) {
+        let (family_id, seed) = generate_family_seed();
+        let env = seal_json_payload(
+            &family_id,
+            &seed,
+            "deviceAAAA",
+            "*",
+            SealKind::Signal,
+            &serde_json::json!({ "k": "v" }),
+            60_000,
+            1_700_000_000_000,
+        )
+        .expect("seal");
+        (env, seed)
+    }
+
+    #[test]
+    fn rejects_expired_envelope() {
+        let (env, seed) = sample_envelope();
+        let err = unseal_json_payload(&env, &seed, 1_700_000_000_000 + 60_000).unwrap_err();
+        assert!(matches!(err, FamilyError::Expired));
+    }
+
+    #[test]
+    fn rejects_extended_expiry_via_aad() {
+        let (mut env, seed) = sample_envelope();
+        env.expires_at = ms_to_iso(1_700_000_000_000 + 3_600_000);
+        let err = unseal_json_payload(&env, &seed, 1_700_000_000_000 + 120_000).unwrap_err();
+        assert!(matches!(err, FamilyError::Crypto));
+    }
+
+    #[test]
+    fn rejects_tampered_header_fields() {
+        let (env, seed) = sample_envelope();
+        let mut to = env.clone();
+        to.to_device_id = "deviceBBBB".into();
+        assert!(matches!(
+            unseal_json_payload(&to, &seed, 1_700_000_000_000).unwrap_err(),
+            FamilyError::Crypto
+        ));
+        let mut kind = env.clone();
+        kind.kind = SealKind::Command;
+        assert!(matches!(
+            unseal_json_payload(&kind, &seed, 1_700_000_000_000).unwrap_err(),
+            FamilyError::Crypto
+        ));
+    }
+
+    #[test]
+    fn rejects_legacy_v1_envelope() {
+        let (mut env, seed) = sample_envelope();
+        env.version = 1;
+        let err = unseal_json_payload(&env, &seed, 1_700_000_000_000).unwrap_err();
+        assert!(matches!(err, FamilyError::LegacyEnvelope));
     }
 }

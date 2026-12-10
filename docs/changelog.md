@@ -26,6 +26,13 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 
 ## Extension
 
+### Unreleased — setup wizard (todo §33)
+
+- **Breaking:** Family envelopes are v2 only (pairs with the CLI setup-wizard release)
+- New static content script on `http://127.0.0.1:17653/setup*` / `http://localhost:17653/setup*` for `bmxt setup` (claim, Family join, prompt window opened only by a page button)
+- Accepts a one-time settings push from the CLI during setup (previous settings kept in `bmxt_ui_settings_pre_setup_backup_v1`)
+- Compat features `envelope_v2`, `setup_session`, `settings_apply`
+
 ### 0.96.4
 
 - Added `tab -shot` to capture a DOM schematic (JPEG) and a path inventory that helps MCP / LLM visual browser control
@@ -190,6 +197,15 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 ## CLI (BMXtCLI)
 
 GitHub Releases: tags `cli-v*` · [releases](https://github.com/UNRsports/bmxt/releases).
+
+### Unreleased — setup wizard (todo §33)
+
+**Breaking change:** sealed envelopes are **v2 only** (header authenticated as AAD, `envelopeId` replay guard, expiry enforced). v1 peers are refused with update guidance — update the CLI and the extension together.
+
+- Added `bmxt setup`: Anaconda-style hub/spoke TUI covering Family, connection host, browser extension, settings push, and optional autostart / Cursor MCP / answer file (`--answers`). Recommended on first use
+- The browser joins through a time-limited static page on the door (`/setup`, 5-minute single-use claim token in the URL fragment) and a 6-digit code approved in the terminal (ECDH P-256 + HKDF)
+- Settings push over WebRTC (`settings_apply`) **overwrites all browser UI settings** during a 10-minute setup session; background images are optional; older extensions are warned and skipped
+- Warnings for an existing Family, a running daemon, customized settings on either side, and existing autostart / MCP entries
 
 ### Unreleased
 

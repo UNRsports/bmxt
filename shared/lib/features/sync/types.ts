@@ -91,8 +91,14 @@ export type SyncStatusSnapshot = {
 }
 
 /** EN: Wire envelope for Family-authenticated connection / invite payloads. */
+/**
+ * EN: Sealed envelope v2 — header fields are AES-GCM AAD (see `envelopeAad`); v1 is rejected.
+ * JA: sealed envelope v2。ヘッダーは AES-GCM の AAD（`envelopeAad`）。v1 は拒否する。
+ */
 export type SyncSealedEnvelope = {
-  version: 1
+  version: 2
+  /** EN: Random 16-byte id (base64url) for receiver-side replay rejection. */
+  envelopeId: string
   familyId: SyncFamilyId
   fromDeviceId: SyncDeviceId
   toDeviceId: SyncDeviceId | "*"
@@ -307,6 +313,31 @@ export type SyncBusCommand =
        * JA: 第一コマンド選別符号。旧ピア欠落時は `tab` 扱い。
        */
       first: string
+    }
+  | {
+      /**
+       * EN: `bmxt setup` settings push chunk (todo §33.5). Applied on the last chunk only while
+       *     `setupSessionId` is the active CLI setup session granted by `from`.
+       * JA: `bmxt setup` の設定 push チャンク（todo §33.5）。最終チャンクで、`from` が許可した
+       *     有効な CLI セットアップセッションの場合のみ適用する。
+       */
+      type: "settings_apply"
+      id: string
+      from: SyncDeviceId
+      setupSessionId: string
+      transferId: string
+      seq: number
+      total: number
+      data: string
+    }
+  | {
+      type: "settings_apply_result"
+      id: string
+      replyTo: string
+      from: SyncDeviceId
+      ok: boolean
+      detail: string | null
+      applied: boolean
     }
   | {
       /**

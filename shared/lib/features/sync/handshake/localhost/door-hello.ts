@@ -7,6 +7,7 @@ import {
   isEnvelopeExpired,
   unsealJsonPayload
 } from "../../crypto/family-crypto.ts"
+import { inboundEnvelopeReplayGuard } from "../../crypto/envelope-replay-guard.ts"
 import type { SyncSealedEnvelope } from "../../types.ts"
 import { advertFromOptionalFields } from "../../compat/evaluate-compat.ts"
 import type { CompatAdvert } from "../../compat/types.ts"
@@ -41,6 +42,9 @@ export async function unsealDoorHello(
   }
   const plain = await unsealJsonPayload<LocalhostDoorHello>(envelope, seedB64)
   if (plain === null) {
+    return null
+  }
+  if (!inboundEnvelopeReplayGuard.checkAndRemember(envelope)) {
     return null
   }
   if (plain.v !== 1 || plain.kind !== "localhost-door") {

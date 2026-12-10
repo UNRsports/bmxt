@@ -1,0 +1,474 @@
+//! EN: `bmxt setup` — Anaconda-style hub/spoke setup wizard (todo §33.6). Boots the connection
+//!     host (or attaches to the resident), opens the time-limited claim window, verifies the
+//!     browser by SAS, pushes UI settings over WebRTC, and runs optional spokes.
+//! JA: `bmxt setup` — Anaconda 風ハブ／スポーク型セットアップ（todo §33.6）。接続ホストを起動
+//!     （または常駐へ接続）し、時限式の引き換え受付を開き、SAS でブラウザを確認し、WebRTC で
+//!     UI 設定を送り、任意スポークを実行する。
+
+mod answers;
+mod extras;
+mod model;
+mod view;
+
+use std::io::IsTerminal;
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use anyhow::{anyhow, Result};
+use crossterm::event::{self, Event, KeyCode, KeyEventKind};
+
+use crate::bus::BusClient;
+use crate::config::CliConfig;
+use crate::hub_rpc::{self, HubRpcRequest};
+use crate::msgs::t_cli;
+use crate::picker::terminal;
+use crate::setup_session::SetupStatus;
+
+use model::{Effect, Environment, HostMode, Input, Model, Screen};
+
+const TICK: Duration = Duration::from_millis(200);
+const STATUS_POLL: Duration = Duration::from_millis(1000);
+const PEER_WAIT: Duration = Duration::from_secs(120);
+
+pub struct SetupArgs {
+    pub answers: Option<PathBuf>,
+}
+
+/** EN: Where setup RPCs go — this process's own door, or the resident door owner. */
+enum Backend {
+    Local(Arc<BusClient>),
+    Resident,
+}
+
+impl Backend {
+    async fn rpc(&self, method: &str, params: serde_json::Value) -> Result<serde_json::Value> {
+        match self {
+            Backend::Local(hub) => {
+                let resp = hub_rpc::dispatch_local(
+                    hub,
+                    HubRpcRequest {
+                        method: method.to_string(),
+                        params,
+                    },
+                )
+                .await;
+                if !resp.ok {
+                    return Err(anyhow!(resp
+                        .error
+                        .unwrap_or_else(|| format!("{method} failed"))));
+                }
+                Ok(resp.result.unwrap_or(serde_json::Value::Null))
+            }
+            Backend::Resident => hub_rpc::call(method, params).await,
+        }
+    }
+
+    async fn status(&self) -> Result<SetupStatus> {
+        let value = self.rpc("setup_status", serde_json::Value::Null).await?;
+        Ok(serde_json::from_value(value)?)
+    }
+
+    async fn connected_ids(&self) -> Result<Vec<String>> {
+        let value = self.rpc("list_connected", serde_json::Value::Null).await?;
+        let mut out = Vec::new();
+        if let Some(rows) = value.as_array() {
+            for row in rows {
+                if let Some(id) = row.get("deviceId").and_then(|v| v.as_str()) {
+                    out.push(id.to_string());
+                }
+            }
+        }
+        Ok(out)
+    }
+}
+
+fn count_custom_cli_settings() -> usize {
+    let Ok(current) = crate::ui_settings_host::load_committed() else {
+        return 0;
+    };
+    let defaults = bmxt_ui_settings::default_ui_settings();
+    let mut count = 0;
+    if current.locale != defaults.locale {
+        count += 1;
+    }
+    if current.appearance != defaults.appearance {
+        count += 1;
+    }
+    if current.host_ui_mode != defaults.host_ui_mode {
+        count += 1;
+    }
+    if current.ime_candidate_help != defaults.ime_candidate_help {
+        count += 1;
+    }
+    if current.prompt_fire != defaults.prompt_fire {
+        count += 1;
+    }
+    if current.sync_enabled != defaults.sync_enabled {
+        count += 1;
+    }
+    if current.sync_auto_reconnect != defaults.sync_auto_reconnect {
+        count += 1;
+    }
+    if current.search_legend_mode != defaults.search_legend_mode {
+        count += 1;
+    }
+    count
+}
+
+/**
+ * EN: Open `url` in the default browser. Fixed launcher + single URL argument (no shell).
+ * JA: 既定ブラウザで `url` を開く。固定ランチャと URL 引数 1 個（シェル不使用）。
+ */
+fn open_in_default_browser(url: &str) -> Result<()> {
+    if !url.starts_with("http://127.0.0.1:") {
+        return Err(anyhow!("refusing to open non-door URL"));
+    }
+    let mut command = if cfg!(target_os = "macos") {
+        std::process::Command::new("open")
+    } else if cfg!(windows) {
+        let mut c = std::process::Command::new("rundll32");
+        c.arg("url.dll,FileProtocolHandler");
+        c
+    } else {
+        std::process::Command::new("xdg-open")
+    };
+    command
+        .arg(url)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| anyhow!("open browser: {e}"))?;
+    Ok(())
+}
+
+/**
+ * EN: Resolve the connection host before the TUI (door logs go to stderr during boot).
+ * JA: TUI 前に接続ホストを確定する（起動時の door ログは stderr に出るため）。
+ */
+async fn boot_backend(cfg: &mut CliConfig) -> Result<(Backend, HostMode, Option<Arc<BusClient>>)> {
+    if cfg.family_id.is_none() || cfg.seed_b64.is_none() {
+        if crate::daemon::is_daemon_process_alive() {
+            return Err(anyhow!(t_cli("cmd.cli.setup.tui.errDaemonNoFamily", &[])));
+        }
+        cfg.ensure_family()?;
+        println!("{}", t_cli("cmd.cli.setup.tui.familyCreated", &[]));
+    }
+    let boot = crate::ensure_hub(cfg, None).await?;
+    if boot.daemon_attached {
+        if !boot.daemon_door_up {
+            return Err(anyhow!(t_cli("cmd.cli.setup.tui.errDaemonNoFamily", &[])));
+        }
+        return Ok((Backend::Resident, HostMode::Resident { daemon: true }, boot.hub));
+    }
+    if boot.door_listening {
+        if let Some(hub) = boot.hub.clone() {
+            return Ok((Backend::Local(Arc::clone(&hub)), HostMode::ThisProcess, Some(hub)));
+        }
+    }
+    if crate::daemon::door_reachable().await {
+        return Ok((Backend::Resident, HostMode::Resident { daemon: false }, boot.hub));
+    }
+    Err(anyhow!(t_cli("cmd.cli.setup.tui.errNoDoor", &[])))
+}
+
+fn map_key(code: KeyCode) -> Option<Input> {
+    match code {
+        KeyCode::Up => Some(Input::Up),
+        KeyCode::Down => Some(Input::Down),
+        KeyCode::Enter => Some(Input::Enter),
+        KeyCode::Esc => Some(Input::Back),
+        KeyCode::Char(c) => Some(Input::Char(c.to_ascii_lowercase())),
+        _ => None,
+    }
+}
+
+struct Runtime {
+    backend: Backend,
+    open_browser_auto: bool,
+    captured: Arc<Mutex<Vec<String>>>,
+}
+
+impl Runtime {
+    fn drain_captured(&self, model: &mut Model) {
+        let lines: Vec<String> = match self.captured.lock() {
+            Ok(mut guard) => guard.drain(..).collect(),
+            Err(_) => Vec::new(),
+        };
+        for line in lines {
+            model.push_log(line.trim_end().to_string());
+        }
+    }
+
+    async fn start_browser(&self, model: &mut Model, host: &HostMode) {
+        match self.backend.rpc("setup_begin", serde_json::Value::Null).await {
+            Ok(value) => {
+                let url = value
+                    .get("url")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                model.on_browser_started(url.clone(), host.clone());
+                if self.open_browser_auto {
+                    if let Err(err) = open_in_default_browser(&url) {
+                        model.push_log(format!("{err:#}"));
+                    }
+                }
+            }
+            Err(err) => model.on_browser_failed(format!("{err:#}")),
+        }
+    }
+
+    async fn approve(&self, model: &mut Model, accept: bool) {
+        let params = serde_json::json!({ "accept": accept });
+        match self.backend.rpc("setup_approve", params).await {
+            Ok(value) => {
+                if let Ok(status) = serde_json::from_value::<SetupStatus>(value) {
+                    model.on_status(&status);
+                }
+            }
+            Err(err) => model.on_browser_failed(format!("{err:#}")),
+        }
+    }
+
+    async fn poll(&self, model: &mut Model) {
+        if let Ok(status) = self.backend.status().await {
+            model.on_status(&status);
+        }
+        if let Ok(ids) = self.backend.connected_ids().await {
+            model.on_peers(&ids);
+        }
+    }
+
+    /**
+     * EN: Execute the install plan: wait for the prompt window, push settings, optional spokes.
+     * JA: 実行計画: プロンプト窓の接続待ち、設定 push、任意スポーク。
+     */
+    async fn run_install(
+        &self,
+        model: &mut Model,
+        term: &mut terminal::PickerTerminal,
+    ) -> bool {
+        let mut all_ok = true;
+        if model.choices.push_settings {
+            if !model.push_supported() {
+                model.push_log(t_cli("cmd.cli.setup.tui.runPushSkipped", &[]));
+            } else {
+                model.push_log(t_cli("cmd.cli.setup.tui.runWaitPeer", &[]));
+                let deadline = Instant::now() + PEER_WAIT;
+                while !model.peer_connected && Instant::now() < deadline {
+                    let _ = term.draw(|f| view::render(f, model));
+                    tokio::time::sleep(STATUS_POLL).await;
+                    self.poll(model).await;
+                    self.drain_captured(model);
+                }
+                if !model.peer_connected {
+                    model.push_log(t_cli("cmd.cli.setup.tui.runPeerTimeout", &[]));
+                    all_ok = false;
+                } else {
+                    model.push_log(t_cli("cmd.cli.setup.tui.runPushing", &[]));
+                    let _ = term.draw(|f| view::render(f, model));
+                    let remote = model
+                        .ext
+                        .as_ref()
+                        .and_then(|e| e.device_id.clone())
+                        .unwrap_or_default();
+                    let params = serde_json::json!({
+                        "remote": remote,
+                        "includeImages": model.choices.include_images,
+                    });
+                    match self.backend.rpc("setup_push_settings", params).await {
+                        Ok(report) => {
+                            let bytes = report.get("bytes").and_then(|v| v.as_u64()).unwrap_or(0).to_string();
+                            let images = report.get("images").and_then(|v| v.as_u64()).unwrap_or(0).to_string();
+                            model.push_log(t_cli(
+                                "cmd.cli.setup.tui.runPushed",
+                                &[("bytes", bytes.as_str()), ("images", images.as_str())],
+                            ));
+                            if let Some(detail) = report.get("detail").and_then(|v| v.as_str()) {
+                                let safe: String = detail.chars().filter(|c| !c.is_control()).take(200).collect();
+                                model.push_log(t_cli("cmd.cli.setup.tui.runPushDetail", &[("detail", safe.as_str())]));
+                            }
+                        }
+                        Err(err) => {
+                            let text = format!("{err:#}");
+                            model.push_log(t_cli("cmd.cli.setup.tui.runPushFailed", &[("error", text.as_str())]));
+                            all_ok = false;
+                        }
+                    }
+                }
+            }
+        }
+        if model.choices.autostart {
+            match extras::register_autostart() {
+                Ok(path) => model.push_log(t_cli("cmd.cli.setup.tui.runAutostartOk", &[("path", path.as_str())])),
+                Err(err) => {
+                    let text = format!("{err:#}");
+                    model.push_log(t_cli("cmd.cli.setup.tui.runAutostartFailed", &[("error", text.as_str())]));
+                    all_ok = false;
+                }
+            }
+        }
+        if model.choices.mcp_cursor {
+            match extras::write_cursor_mcp_config() {
+                Ok(path) => model.push_log(t_cli("cmd.cli.setup.tui.runMcpOk", &[("path", path.as_str())])),
+                Err(err) => {
+                    let text = format!("{err:#}");
+                    model.push_log(t_cli("cmd.cli.setup.tui.runMcpFailed", &[("error", text.as_str())]));
+                    all_ok = false;
+                }
+            }
+        }
+        if model.choices.save_answers {
+            let saved = answers::default_answers_path().and_then(|path| {
+                let doc = answers::SetupAnswers::from_choices(&model.choices, self.open_browser_auto);
+                answers::save_answers(&path, &doc)?;
+                Ok(path)
+            });
+            match saved {
+                Ok(path) => {
+                    let text = path.display().to_string();
+                    model.push_log(t_cli("cmd.cli.setup.tui.runAnswersOk", &[("path", text.as_str())]));
+                }
+                Err(err) => {
+                    let text = format!("{err:#}");
+                    model.push_log(t_cli("cmd.cli.setup.tui.runAnswersFailed", &[("error", text.as_str())]));
+                    all_ok = false;
+                }
+            }
+        }
+        all_ok
+    }
+}
+
+/**
+ * EN: Entry for `bmxt setup [--answers <file>]`.
+ * JA: `bmxt setup [--answers <file>]` の入口。
+ */
+pub async fn run(cfg: &mut CliConfig, args: SetupArgs) -> Result<ExitCode> {
+    if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+        return Err(anyhow!(t_cli("cmd.cli.setup.tui.errNotTty", &[])));
+    }
+    let loaded_answers = match &args.answers {
+        Some(path) => Some(answers::load_answers(path)?),
+        None => None,
+    };
+    let family_existing = cfg.family_id.is_some() && cfg.seed_b64.is_some();
+    let daemon_running = crate::daemon::is_daemon_process_alive();
+    let (backend, host, _hub_keepalive) = boot_backend(cfg).await?;
+
+    let env = Environment {
+        family_existing,
+        family_short: cfg
+            .family_id
+            .as_deref()
+            .map(|id| id.chars().take(8).collect())
+            .unwrap_or_default(),
+        daemon_running,
+        cli_settings_custom: count_custom_cli_settings(),
+        autostart_existing: extras::autostart_exists(),
+        mcp_existing: extras::mcp_entry_exists(),
+    };
+    let choices = loaded_answers
+        .as_ref()
+        .map(|a| a.to_choices())
+        .unwrap_or_default();
+    let mut model = Model::new(env, choices);
+    model.host = host.clone();
+
+    let captured: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&captured);
+    crate::repl_log::install(move |line| {
+        if let Ok(mut guard) = sink.lock() {
+            guard.push(line);
+        }
+    });
+    let runtime = Runtime {
+        backend,
+        open_browser_auto: loaded_answers.as_ref().map(|a| a.open_browser).unwrap_or(false),
+        captured,
+    };
+
+    let mut term = terminal::enter()?;
+    let result = event_loop(&runtime, &mut model, &mut term, host, loaded_answers.is_some()).await;
+    terminal::leave();
+    crate::repl_log::uninstall();
+
+    if model.install_ok.is_none() {
+        let _ = runtime.backend.rpc("setup_cancel", serde_json::Value::Null).await;
+        println!("{}", t_cli("cmd.cli.setup.tui.cancelled", &[]));
+    }
+    for line in &model.log {
+        println!("{line}");
+    }
+    result?;
+    match model.install_ok {
+        Some(true) => Ok(ExitCode::SUCCESS),
+        Some(false) => Ok(ExitCode::from(1)),
+        None => Ok(ExitCode::from(130)),
+    }
+}
+
+async fn event_loop(
+    runtime: &Runtime,
+    model: &mut Model,
+    term: &mut terminal::PickerTerminal,
+    host: HostMode,
+    unattended_choices: bool,
+) -> Result<()> {
+    let mut last_poll = Instant::now() - STATUS_POLL;
+    let mut auto_started = false;
+    let mut auto_installed = false;
+    loop {
+        runtime.drain_captured(model);
+        term.draw(|f| view::render(f, model))?;
+
+        let mut effects: Vec<Effect> = Vec::new();
+        if unattended_choices && !auto_started {
+            auto_started = true;
+            effects.extend(model.open_browser_spoke());
+        }
+        if event::poll(TICK)? {
+            if let Event::Key(key) = event::read()? {
+                if key.kind == KeyEventKind::Press {
+                    if let Some(input) = map_key(key.code) {
+                        effects.extend(model.handle(input));
+                    }
+                }
+            }
+        }
+        if last_poll.elapsed() >= STATUS_POLL && model.screen != Screen::Done {
+            last_poll = Instant::now();
+            runtime.poll(model).await;
+        }
+        if unattended_choices && !auto_installed && model.ready_to_begin() && model.screen != Screen::Running {
+            auto_installed = true;
+            model.screen = Screen::Running;
+            effects.push(Effect::RunInstall);
+        }
+        for effect in effects {
+            match effect {
+                Effect::Quit => return Ok(()),
+                Effect::StartBrowser => runtime.start_browser(model, &host).await,
+                Effect::OpenUrl(url) => {
+                    if let Err(err) = open_in_default_browser(&url) {
+                        model.push_log(format!("{err:#}"));
+                    }
+                }
+                Effect::Approve(accept) => runtime.approve(model, accept).await,
+                Effect::RunInstall => {
+                    let ok = runtime.run_install(model, term).await;
+                    model.on_install_finished(ok);
+                    let done_key = if ok {
+                        "cmd.cli.setup.tui.doneOk"
+                    } else {
+                        "cmd.cli.setup.tui.doneFailed"
+                    };
+                    model.push_log(t_cli(done_key, &[]));
+                }
+            }
+        }
+    }
+}

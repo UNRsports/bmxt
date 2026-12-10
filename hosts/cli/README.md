@@ -54,6 +54,10 @@ Same grammar as the extension (`bmxt-core`):
 - `setting -save` / `setting -cancel` — commit draft to disk / discard
 - `setting -list | browse` — **not supported** on CLI (use `-set`/`-save` or the browser window)
 
+## Setup wizard (`bmxt setup`, todo §33)
+
+Recommended on first use. Hub/spoke TUI: Family → connection host → browser extension (open `http://127.0.0.1:17653/setup#c=…` in a browser with BMXt, compare the 6-digit code, approve with `y`) → settings push (**overwrites all browser UI settings**; previous settings are backed up in the extension) → optional autostart / Cursor MCP / answer file. `bmxt setup --answers ~/.config/bmxt/setup-answers.json` preselects choices. Envelope v2 only — update the CLI and the extension together. Contract: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md) (**Setup wizard**).
+
 ## Quick start (same PC · host ICE)
 
 1. Install / open **BMXt extension** and keep the **prompt window** open (peer host).
@@ -274,6 +278,10 @@ cargo test -p bmxt-family -p bmxt-sync-wire
 - `setting -set <key> <value>` — 検証して**即保存**（拡張と同じ）: `locale` · `edit-picker` · `ime-candidate-help` · **`prompt-fire`**（既定 **off**）· `search-legend` · `host-ui` · … · Tab でキー／値候補。**`setting -set prompt-fire on|off`** で打鍵粒子の ON/OFF（プロンプト行と直下オーバーレイのみ。上の端末ログはそのまま・全画面キャンバスなし）
 - `setting -save` / `setting -cancel` — ディスクへ保存 / 破棄
 - `setting -list | browse` — **CLI 非対応**（`-set`/`-save` か拡張窓を使う）
+
+## セットアップウィザード（`bmxt setup`、todo §33）
+
+初回利用時に推奨。ハブ／スポーク型 TUI: Family → 接続ホスト → ブラウザ拡張機能（BMXt が入ったブラウザで `http://127.0.0.1:17653/setup#c=…` を開き、6 桁の確認コードを照合して `y` で承認）→ 設定送信（**ブラウザ側の UI 設定をすべて上書き**。上書き前の設定は拡張内にバックアップ）→ 任意の自動起動 / Cursor MCP / 回答ファイル。`bmxt setup --answers ~/.config/bmxt/setup-answers.json` で選択を事前適用。envelope は v2 のみ — CLI と拡張機能を一緒に更新すること。契約: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md)（**Setup wizard**）。
 
 ## クイックスタート（同一 PC · host ICE）
 

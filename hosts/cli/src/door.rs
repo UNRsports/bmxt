@@ -28,6 +28,7 @@ use crate::door_auth;
 use crate::handshake;
 use crate::hub_rpc::{self, HubRpcRequest};
 use crate::msgs::t_cli;
+use crate::setup_session::{self, ClaimRequest, SetupRefusal};
 
 /// EN: Fixed loopback port shared with the extension (CONTRACT / todo §11).
 pub const DOOR_PORT: u16 = 17653;
@@ -36,6 +37,13 @@ pub const DOOR_PORT: u16 = 17653;
 const PATH_INDEX: &str = "/";
 const PATH_HELLO: &str = "/v1/hello";
 const PATH_HANDSHAKE_OFFER: &str = "/v1/handshake/offer";
+/// EN: Setup routes (todo §33) — exist only while `bmxt setup` is active, else 404.
+const PATH_SETUP_PAGE: &str = "/setup";
+const PATH_SETUP_JS: &str = "/setup/app.js";
+const PATH_SETUP_CSS: &str = "/setup/app.css";
+const PATH_SETUP_CLAIM: &str = "/v1/setup/claim";
+const PATH_SETUP_CLAIM_POLL: &str = "/v1/setup/claim/{claim_id}";
+const MAX_SETUP_CLAIM_BYTES: usize = 4096;
 /// EN: CLI-only routes (local bearer token; browser `Origin` rejected).
 const PATH_EXEC: &str = "/v1/exec";
 const PATH_HUB_RPC: &str = "/v1/hub/rpc";
@@ -251,6 +259,7 @@ fn build_door_router(state: DoorState, token: Arc<str>) -> Router {
         .route(PATH_INDEX, get(index_html))
         .route(PATH_HELLO, get(hello))
         .route(PATH_HANDSHAKE_OFFER, post(handshake_offer))
+        .merge(setup_routes())
         .with_state(state.clone());
     let cli_routes = Router::new()
         .route(PATH_EXEC, post(exec_line))
@@ -258,6 +267,155 @@ fn build_door_router(state: DoorState, token: Arc<str>) -> Router {
         .route(PATH_DAEMON_SHUTDOWN, post(daemon_shutdown))
         .with_state(state);
     assemble_door_router(extension_routes, cli_routes, token)
+}
+
+/**
+ * EN: `/setup` page + claim API. Page GETs are navigations (no `Origin`); claim calls must come
+ *     from the extension background (`chrome-extension://` / `moz-extension://` origin).
+ * JA: `/setup` ページと claim API。ページ GET はナビゲーション（`Origin` なし）。claim は拡張の
+ *     background（`chrome-extension://` / `moz-extension://`）からのみ受け付ける。
+ */
+fn setup_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
+    Router::new()
+        .route(PATH_SETUP_PAGE, get(setup_page))
+        .route(PATH_SETUP_JS, get(setup_page_js))
+        .route(PATH_SETUP_CSS, get(setup_page_css))
+        .route(PATH_SETUP_CLAIM, post(setup_claim))
+        .route(PATH_SETUP_CLAIM_POLL, get(setup_claim_poll))
+}
+
+fn setup_not_found() -> Response {
+    json_err(StatusCode::NOT_FOUND, "not found".into())
+}
+
+fn with_setup_page_headers(mut res: Response, content_type: &'static str) -> Response {
+    let headers = res.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(crate::setup_page::SETUP_PAGE_CSP),
+    );
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    res
+}
+
+async fn setup_page() -> Response {
+    if !setup_session::page_available() {
+        return setup_not_found();
+    }
+    let body = crate::setup_page::render_setup_page();
+    with_setup_page_headers(body.into_response(), "text/html; charset=utf-8")
+}
+
+async fn setup_page_js() -> Response {
+    if !setup_session::page_available() {
+        return setup_not_found();
+    }
+    with_setup_page_headers(
+        crate::setup_page::SETUP_PAGE_JS.into_response(),
+        "text/javascript; charset=utf-8",
+    )
+}
+
+async fn setup_page_css() -> Response {
+    if !setup_session::page_available() {
+        return setup_not_found();
+    }
+    with_setup_page_headers(
+        crate::setup_page::SETUP_PAGE_CSS.into_response(),
+        "text/css; charset=utf-8",
+    )
+}
+
+fn has_extension_origin(headers: &HeaderMap) -> bool {
+    match headers.get(header::ORIGIN) {
+        Some(origin) => is_extension_origin(origin),
+        None => false,
+    }
+}
+
+fn setup_refusal_response(refusal: SetupRefusal) -> Response {
+    let (status, code) = match refusal {
+        SetupRefusal::NoSetup => (StatusCode::NOT_FOUND, "unavailable"),
+        SetupRefusal::Expired => (StatusCode::GONE, "expired"),
+        SetupRefusal::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
+        SetupRefusal::Conflict => (StatusCode::CONFLICT, "conflict"),
+        SetupRefusal::Rejected => (StatusCode::FORBIDDEN, "rejected"),
+    };
+    let mut res = json_err(status, code.into());
+    res.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    res
+}
+
+async fn setup_claim(headers: HeaderMap, body: axum::body::Bytes) -> Response {
+    if !setup_session::page_available() {
+        return setup_not_found();
+    }
+    if !has_extension_origin(&headers) {
+        return json_err(
+            StatusCode::FORBIDDEN,
+            t_cli("cmd.cli.door.originForbidden", &[]),
+        );
+    }
+    if body.len() > MAX_SETUP_CLAIM_BYTES {
+        return setup_refusal_response(SetupRefusal::Forbidden);
+    }
+    let request: ClaimRequest = match serde_json::from_slice(&body) {
+        Ok(req) => req,
+        Err(_) => return setup_refusal_response(SetupRefusal::Forbidden),
+    };
+    if !bmxt_family::is_well_formed_claim_token(request.claim_token.trim()) {
+        return setup_refusal_response(SetupRefusal::Forbidden);
+    }
+    match setup_session::claim(&request) {
+        Ok(accepted) => {
+            crate::repl_log::line(&t_cli("cmd.cli.setup.claimReceived", &[]));
+            let mut res = (StatusCode::OK, Json(accepted)).into_response();
+            res.headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            res
+        }
+        Err(refusal) => {
+            if refusal == SetupRefusal::Conflict {
+                crate::repl_log::line(&t_cli("cmd.cli.setup.claimConflict", &[]));
+            }
+            setup_refusal_response(refusal)
+        }
+    }
+}
+
+async fn setup_claim_poll(
+    headers: HeaderMap,
+    axum::extract::Path(claim_id): axum::extract::Path<String>,
+) -> Response {
+    if !setup_session::page_available() {
+        return setup_not_found();
+    }
+    if !has_extension_origin(&headers) {
+        return json_err(
+            StatusCode::FORBIDDEN,
+            t_cli("cmd.cli.door.originForbidden", &[]),
+        );
+    }
+    if !bmxt_family::is_well_formed_opaque_id(&claim_id) {
+        return setup_refusal_response(SetupRefusal::Forbidden);
+    }
+    let mut res = match setup_session::poll_result(&claim_id) {
+        Ok(Some(sealed)) => (StatusCode::OK, Json(sealed)).into_response(),
+        Ok(None) => (
+            StatusCode::ACCEPTED,
+            Json(serde_json::json!({ "pending": true })),
+        )
+            .into_response(),
+        Err(refusal) => return setup_refusal_response(refusal),
+    };
+    res.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    res
 }
 
 #[derive(Clone)]
@@ -899,5 +1057,126 @@ mod tests {
             "https://chrome-extension.example"
         )));
         assert!(!is_extension_origin(&HeaderValue::from_static("null")));
+    }
+
+    fn setup_router() -> Router {
+        let extension_routes: Router = Router::new().merge(setup_routes());
+        assemble_door_router(extension_routes, Router::new(), Arc::from(TEST_TOKEN))
+    }
+
+    async fn send_setup(req: Request) -> Response {
+        setup_router().oneshot(req).await.unwrap()
+    }
+
+    fn claim_body(token: &str) -> String {
+        let ext = bmxt_family::SetupEphemeral::generate();
+        serde_json::json!({
+            "claimToken": token,
+            "extPublicB64": ext.public_b64(),
+            "extVersion": "0.97.0",
+            "features": ["setup_session"],
+            "browser": "chrome",
+        })
+        .to_string()
+    }
+
+    fn post_json(path: &str, headers: &[(&str, &str)], body: String) -> Request {
+        let mut builder = Request::builder()
+            .method(Method::POST)
+            .uri(path)
+            .header("content-type", "application/json");
+        for (name, value) in headers {
+            builder = builder.header(*name, *value);
+        }
+        builder.body(Body::from(body)).unwrap()
+    }
+
+    #[tokio::test]
+    async fn setup_routes_absent_without_session() {
+        let _serial = setup_session::test_lock();
+        setup_session::cancel();
+        for path in [PATH_SETUP_PAGE, PATH_SETUP_JS, PATH_SETUP_CSS] {
+            let res = send_setup(request(Method::GET, path, &[("host", GOOD_HOST)])).await;
+            assert_eq!(res.status(), StatusCode::NOT_FOUND, "{path}");
+        }
+        let res = send_setup(post_json(
+            PATH_SETUP_CLAIM,
+            &[("host", GOOD_HOST), ("origin", "chrome-extension://abc")],
+            claim_body("x"),
+        ))
+        .await;
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn setup_page_served_with_hardening_headers() {
+        let _serial = setup_session::test_lock();
+        setup_session::begin().expect("begin");
+        let res = send_setup(request(Method::GET, PATH_SETUP_PAGE, &[("host", GOOD_HOST)])).await;
+        assert_eq!(res.status(), StatusCode::OK);
+        let headers = res.headers();
+        assert_eq!(
+            headers.get(header::CONTENT_SECURITY_POLICY).unwrap(),
+            crate::setup_page::SETUP_PAGE_CSP
+        );
+        assert_eq!(headers.get(header::CACHE_CONTROL).unwrap(), "no-store");
+        assert_eq!(headers.get(header::REFERRER_POLICY).unwrap(), "no-referrer");
+        assert_eq!(headers.get(header::X_FRAME_OPTIONS).unwrap(), "DENY");
+        let html = body_text(res).await;
+        assert!(html.contains("data-bmxt-section=\"sas\""));
+
+        let web = send_setup(request(
+            Method::GET,
+            PATH_SETUP_PAGE,
+            &[("host", GOOD_HOST), ("origin", "https://evil.example")],
+        ))
+        .await;
+        assert_eq!(web.status(), StatusCode::FORBIDDEN);
+        let rebinding = send_setup(request(
+            Method::GET,
+            PATH_SETUP_PAGE,
+            &[("host", "evil.example:17653")],
+        ))
+        .await;
+        assert_eq!(rebinding.status(), StatusCode::FORBIDDEN);
+        setup_session::cancel();
+    }
+
+    #[tokio::test]
+    async fn setup_claim_requires_extension_origin_and_reports_rejection() {
+        let _serial = setup_session::test_lock();
+        let info = setup_session::begin().expect("begin");
+        let token = info.url.split_once("#c=").unwrap().1.to_string();
+
+        let no_origin = send_setup(post_json(
+            PATH_SETUP_CLAIM,
+            &[("host", GOOD_HOST)],
+            claim_body(&token),
+        ))
+        .await;
+        assert_eq!(no_origin.status(), StatusCode::FORBIDDEN);
+
+        let ext_headers = [("host", GOOD_HOST), ("origin", "chrome-extension://abc")];
+        let bad = send_setup(post_json(PATH_SETUP_CLAIM, &ext_headers, claim_body("short"))).await;
+        assert_eq!(bad.status(), StatusCode::FORBIDDEN);
+
+        let ok = send_setup(post_json(PATH_SETUP_CLAIM, &ext_headers, claim_body(&token))).await;
+        assert_eq!(ok.status(), StatusCode::OK);
+        let accepted: serde_json::Value = serde_json::from_str(&body_text(ok).await).unwrap();
+        let claim_id = accepted["claimId"].as_str().unwrap().to_string();
+        assert!(accepted["daemonPublicB64"].as_str().is_some());
+
+        let poll_path = format!("/v1/setup/claim/{claim_id}");
+        let pending = send_setup(request(Method::GET, &poll_path, &ext_headers)).await;
+        assert_eq!(pending.status(), StatusCode::ACCEPTED);
+
+        setup_session::approve(&setup_session::test_cfg(false), false).expect("reject");
+        let rejected = send_setup(request(Method::GET, &poll_path, &ext_headers)).await;
+        assert_eq!(rejected.status(), StatusCode::FORBIDDEN);
+        assert!(body_text(rejected).await.contains("rejected"));
+
+        let replay = send_setup(post_json(PATH_SETUP_CLAIM, &ext_headers, claim_body(&token))).await;
+        assert_eq!(replay.status(), StatusCode::CONFLICT);
+        setup_session::cancel();
     }
 }

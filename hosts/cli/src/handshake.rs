@@ -1,11 +1,34 @@
+use std::sync::{Mutex, OnceLock};
+
 use anyhow::{anyhow, Result};
 use bmxt_family::{
     format_invite, format_rtc_handshake_code, parse_invite, parse_rtc_handshake_code, InviteV1,
-    RtcHandshakePlain, RtcHandshakeRole, RTC_HANDSHAKE_TTL_MS_DEFAULT,
+    ReplayGuard, RtcHandshakePlain, RtcHandshakeRole, RTC_HANDSHAKE_TTL_MS_DEFAULT,
 };
 use bmxt_peer_rtc::{LocalDescriptionBundle, PeerSession};
 
 use crate::config::CliConfig;
+
+/// EN: Process-wide replay guard for inbound handshake codes (door offers, pasted codes).
+/// JA: 受信ハンドシェイクコード（door の offer・貼り付け）向けのプロセス共通の再送ガード。
+static HANDSHAKE_REPLAY_GUARD: OnceLock<Mutex<ReplayGuard>> = OnceLock::new();
+
+/**
+ * EN: Unseal a handshake code (v2 · expiry · AAD) and reject a second use of the same envelope.
+ * JA: ハンドシェイクコードを復号（v2・期限・AAD）し、同じ envelope の再利用を拒否する。
+ */
+fn parse_inbound_handshake(code: &str, seed_b64: &str) -> Result<RtcHandshakePlain> {
+    let now = chrono::Utc::now().timestamp_millis();
+    let parsed = parse_rtc_handshake_code(code, seed_b64, now).map_err(|e| anyhow!(e))?;
+    let guard = HANDSHAKE_REPLAY_GUARD.get_or_init(|| Mutex::new(ReplayGuard::new()));
+    let mut locked = guard
+        .lock()
+        .map_err(|_| anyhow!("handshake replay guard poisoned"))?;
+    locked
+        .check_and_remember(&parsed.envelope, now)
+        .map_err(|e| anyhow!(e))?;
+    Ok(parsed.plain)
+}
 
 pub struct AppliedAnswer {
     pub remote_device_id: String,
@@ -74,7 +97,7 @@ pub async fn accept_offer_code(
     code: &str,
 ) -> Result<AcceptedOffer> {
     let (family_id, seed_b64) = cfg.require_family()?;
-    let plain = parse_rtc_handshake_code(code, seed_b64).map_err(|e| anyhow!(e))?;
+    let plain = parse_inbound_handshake(code, seed_b64)?;
     if plain.role != RtcHandshakeRole::Offer {
         return Err(anyhow!("expected offer handshake code"));
     }
@@ -114,7 +137,7 @@ pub async fn apply_answer_code(
     code: &str,
 ) -> Result<AppliedAnswer> {
     let (_family_id, seed_b64) = cfg.require_family()?;
-    let plain = parse_rtc_handshake_code(code, seed_b64).map_err(|e| anyhow!(e))?;
+    let plain = parse_inbound_handshake(code, seed_b64)?;
     if plain.role != RtcHandshakeRole::Answer {
         return Err(anyhow!("expected answer handshake code"));
     }

@@ -1,16 +1,18 @@
 /** Service worker entry: window launch first; heavy services load on demand. */
 
 import { markCapabilityReportPendingOnInstall } from "../../lib/features/capability/mark-pending-on-install"
+import { registerCliSetupPort } from "../../lib/features/cli-setup/setup-port"
 import { reinjectContentScriptsIntoOpenTabs } from "../../lib/features/page-scripting/ensure-content-script"
 import { openWelcomePageOnUpdateIfNeeded } from "../../lib/features/welcome"
 import { loadBackgroundServicesAsync } from "./load-background-services"
 import { setupMessageBridge } from "./message-bridge"
 import { setupWindowLaunch } from "./window-launch"
-import { hydrateBmxtWindowIdFromStorage } from "./window-state"
+import { hydrateBmxtWindowIdFromStorage, openOrFocusBmxtWindowAsync } from "./window-state"
 
 export default defineBackground(() => {
   setupWindowLaunch()
   setupMessageBridge()
+  registerCliSetupPort(openOrFocusBmxtWindowAsync)
 
   void loadBackgroundServicesAsync().then((services) => {
     services.registerBackgroundServices()

@@ -70,6 +70,9 @@ export const SEARCH_CACHE_PAGE_KEY = "bmxt_search_cache_page_v1"
 /** Global UI: display locale and terminal appearance. */
 export const UI_SETTINGS_KEY = "bmxt_ui_settings_v1"
 
+/** Snapshot of UI settings taken right before a `bmxt setup` push overwrote them (todo §33.5). */
+export const UI_SETTINGS_PRE_SETUP_BACKUP_KEY = "bmxt_ui_settings_pre_setup_backup_v1"
+
 /** UI settings storage mode (internal chrome.storage vs external directory). */
 export const UI_SETTINGS_STORAGE_CONFIG_KEY = "bmxt_ui_settings_storage_v1"
 
