@@ -12,7 +12,7 @@
 | **B** Eras | [B. Era milestones](#b-era-milestones) | Multi-month arcs |
 | **C** Themes | [C. Cross-cutting themes](#c-cross-cutting-themes) | How one capability evolved across versions |
 
-**Product versions:** Extension (`package.json`) and CLI (`hosts/cli`, tags `cli-v*`) semvers are **independent**. Runtime compatibility is `wireProtocol` + `features` (`sync -status`), not matching product numbers. Current pairing: CLI **0.3.5** ↔ extension **0.96.4**.
+**Product versions:** Extension (`package.json`) and CLI (`hosts/cli`, tags `cli-v*`) semvers are **independent**. Runtime compatibility is `wireProtocol` + `features` (`sync -status`), not matching product numbers. Current pairing: CLI **0.3.6** ↔ extension **0.96.4**.
 
 ---
 
@@ -66,7 +66,8 @@ Shipped terminal **BMXtCLI**, later split the connection host into a **daemon**,
 
 Aligned command semantics on the **core source of truth**, multi-peer close, delayed / infinite-scroll dom, extension↔CLI version checks, connection banner UI. **`tab -shot`** returns a DOM schematic plus paths for MCP “see → act → re-check”.
 
-- Versions: extension **0.96.3–0.96.4**, CLI **0.3.4–0.3.5**
+- Versions: extension **0.96.3–0.96.4**, CLI **0.3.4–0.3.6**
+- Next (unreleased): **`bmxt setup`** wizard — one pass from the terminal to a linked browser (time-limited `/setup` page, 6-digit code, settings push over WebRTC); Family envelopes become v2 only
 
 ---
 
@@ -197,6 +198,10 @@ Headings match the changelog. Each entry pairs a short summary with a plain tech
 ### CLI (BMXtCLI)
 
 Tags `cli-v*`. See GitHub Releases.
+
+#### 0.3.6 (paired extension 0.96.4)
+
+- **Note:** Security fix: any web page could previously run commands through the localhost door. CLI-only routes now need the local door token; CORS is limited to extension origins; non-loopback `Host` is refused.
 
 #### 0.3.5 (paired extension 0.96.4)
 

@@ -51,7 +51,7 @@ pnpm run verify           # full CI gate (includes Chrome + Firefox e2e)
 - Scripts use **`--test-concurrency=1`** so suites do not launch browsers in parallel
 - Each suite keeps **one** browser session (Firefox Marionette is unstable under per-test relaunch)
 - Drivers are fetched by **Selenium Manager** (no separate `test:e2e:install`)
-- Suites: command smoke (`commands-smoke.test.ts` + `command-matrix.ts`), prompt integrity (`prompt-integrity.test.ts`), CJK caret (`prompt-cjk.test.ts`), **picker detail** (`picker-shared.test.ts` · `picker-adapters.test.ts` · opt-in `family-mesh.test.ts` / `picker-peer.test.ts`) — todo **§26–§27**
+- Suites: command smoke (`commands-smoke.test.ts` + `command-matrix.ts`), prompt integrity (`prompt-integrity.test.ts`), CJK caret (`prompt-cjk.test.ts`), **picker detail** (`picker-shared.test.ts` · `picker-adapters.test.ts` · opt-in `family-mesh.test.ts` / `picker-peer.test.ts`) — todo **§26–§27**; opt-in **setup wizard** (`cli-setup.test.ts`, `pnpm run test:e2e:cli-setup`; daemon `/setup` page → claim → 6-digit code → join → settings push; needs free :17653) — todo **§33**
 
 ### Picker e2e contract (todo §26) / picker e2e 契約
 
@@ -64,7 +64,7 @@ pnpm run verify           # full CI gate (includes Chrome + Firefox e2e)
 | Selectors | `--hi` / `--marked` · remote rows via title `[deviceName]` (no `data-remote`) |
 | Close column | Prefer `*-exit -list` (Esc may only move focus) |
 | Peer | Dual Chrome + Family; enable with **`BMXT_E2E_PICKER_PEER=1`** / `pnpm run test:e2e:picker-peer` (not in default verify yet) |
-| Helpers | **`tests/e2e/helpers/picker.ts`** · **`tests/e2e/helpers/family-mesh.ts`** |
+| Helpers | **`tests/e2e/helpers/picker.ts`** · **`tests/e2e/helpers/family-mesh.ts`** · **`tests/e2e/helpers/cli-setup.ts`** (hub rpc with the door token) |
 
 ### Family mesh e2e contract (todo §27) / Family mesh e2e 契約
 

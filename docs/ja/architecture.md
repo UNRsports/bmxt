@@ -172,6 +172,7 @@ WASM 予算: **`bmxt_core_bg.wasm` ≤ 400 KiB**。
 - **`manifest/bmxt-codegen.json`** — コマンド一覧・**`commands[].subcommands`**・Effect スキーマ・TS ハンドラ配線の単一ソース（**`pnpm run codegen`**）
 - **`crates/bmxt-core/`** — Rust `cmd/*.rs` + 計画；**`lib/features/bmxt-core/`** — TS WASM ホスト（`registry/` メタデータ、tabs-picker ラッパ）
 - **`lib/features/bmxt-window/`** — BMXt ウィンドウのメイン UI（ログ、プロンプト、IME、ピッカー起動）
+- **`lib/features/cli-setup/`** — 拡張側の `bmxt setup`: 引き換えプロトコル（ECDH P-256 / SAS）、SW のセットアップ用ポート、セットアップセッション、1 回限りの設定受信、`setting -restore-setup` 用の退避
 - **`lib/features/side-picker/`** — 横並びピッカー列の共有 UI（パネルホスト、`PickerListShell`、`usePlainPickerKeyboard`、interaction kernel、ラッパ）
 - **`lib/features/extension-storage/`** — ストレージキーと上限
 - **`lib/features/page-dom/`** — DOM 注入ヘルパー（`dom -list`）
@@ -197,6 +198,7 @@ WASM 予算: **`bmxt_core_bg.wasm` ≤ 400 KiB**。
 - **`lib/features/session/`** — ターミナルセッション（`session -list` / `-switch` インライン候補、セッションバー）；**[`session`](commands/session.md#session-ja)** 参照
 - **`lib/features/job/`** — スコープ別 **`JobRunner`**、キャンセルハンドル、任意のメモリ内監査ログ；**[ジョブ実行](#job-execution-ja)** 参照
 - **`entrypoints/bmxt-nav-overlay.content/`** — https 向け nav 用 WXT コンテンツスクリプト
+- **`entrypoints/bmxt-setup.content/`** — door の `/setup` ページ用の静的コンテンツスクリプト（`bmxt setup` の引き換え。機能コードは `lib/features/cli-setup/`）
 - **`lib/features/dispatch/`** — 生成ディスパッチ + **`handlers/effects/`**
 - **`lib/features/builtin-commands/`** — Tab 補完・IME/eligibility 用生成物（Enter continuation の正本は Rust `promptPrefix`）
 - **`entrypoints/background/index.ts`** — **`run-cmd`** ジョブ（**`persist: false`**）で `RUN_CMD` → `runDispatch` / `applyHostEffects` → **`SessionPatch[]`** を UI に返す（`exit` → `exit_pane` patch；最後の 1 セッション → `closeWindow` + 旧 storage 掃除）

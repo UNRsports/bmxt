@@ -21,7 +21,8 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 
 | CLI | Extension | Notes |
 |-----|------------|-------|
-| **0.3.5** | **0.96.4** | Recorded in `hosts/cli/release-notes.json` → `extension` |
+| **0.3.6** | **0.96.4** | Security fix for the localhost door; no extension update needed |
+| 0.3.5 | 0.96.4 | Recorded in `hosts/cli/release-notes.json` → `extension` |
 | 0.3.4 and earlier | *(not recorded in CLI notes)* | Pairing field started at CLI 0.3.5 |
 
 ## Extension
@@ -211,7 +212,9 @@ GitHub Releases: tags `cli-v*` · [releases](https://github.com/UNRsports/bmxt/r
 - Invite-code fallback when the setup page cannot be used (`f`; optional owner-only invite file with `w`); autostart can also be removed
 - Invite ticket files written by `sync-setup` are now owner-only (0600)
 
-### Unreleased
+### 0.3.6
+
+Paired extension: **0.96.4**
 
 **Breaking change:** HTTP callers that hit `/v1/exec`, `/v1/hub/rpc`, or `/v1/daemon/shutdown` directly (curl, scripts) stop working unless they send the local door token.
 

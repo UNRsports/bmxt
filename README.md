@@ -17,6 +17,7 @@ Heartfelt thanks for the many libraries it is allowed to use.
 - [Using BMXt](#using-bmxt)
   - [Extension](#extension)
   - [CLI](#cli)
+    - [First-time setup (`bmxt setup`)](#first-time-setup-bmxt-setup)
 - [Background](#background)
 - [📺 Demo Videos](#demo-videos)
 - [Development quick start](#development-quick-start)
@@ -60,7 +61,7 @@ Allow them only when the file came from this repository’s Releases and the che
      Get-FileHash .\bmxt-windows-x86_64.exe -Algorithm SHA256
      ```
 
-  5. Running with no arguments starts the interactive REPL. Join the same Family as the extension (`sync -setup` / `sync -pair`) to control the browser from the terminal.
+  5. Running with no arguments starts the interactive REPL. Join the same Family as the extension (`sync -setup` / `sync -pair`) to control the browser from the terminal. For first-time use, `bmxt setup` does this for you — see [First-time setup](#first-time-setup-bmxt-setup).
 
 - **macOS**
   - Coming soon\
@@ -82,7 +83,7 @@ Allow them only when the file came from this repository’s Releases and the che
      sha256sum -c SHA256SUMS.txt --ignore-missing
      ```
 
-  4. Run `bmxt` (or `bmxt repl`) for the interactive peer. Join the same Family as the extension to link the browser.
+  4. Run `bmxt` (or `bmxt repl`) for the interactive peer. Join the same Family as the extension to link the browser. For first-time use, `bmxt setup` does this for you — see [First-time setup](#first-time-setup-bmxt-setup).
 
 
 ## Using BMXt
@@ -108,8 +109,29 @@ First join the same Family on the extension and CLI; preferably start one reside
 Details (English): [`hosts/cli/README.md`](hosts/cli/README.md)\
 Details (Japanese): [`docs/ja/commands/cli.md`](docs/ja/commands/cli.md)
 
+#### First-time setup (`bmxt setup`)
+
+> Unreleased: included from the next CLI / extension release. Until then, build the CLI from source (`cargo build -p bmxt-cli`).
+
+`bmxt setup` is a hub-and-spoke terminal wizard that sets up the CLI and the browser extension in one pass. Pick an item on the hub, finish it, and return to the hub; when everything is ready, start the run.
+
+1. **Family** — created here if the CLI has not joined one yet.
+2. **Connection host** — uses the running daemon if there is one; otherwise the wizard itself listens on `127.0.0.1:17653`.
+3. **Browser extension** — the wizard shows `http://127.0.0.1:17653/setup#c=…` (valid for 5 minutes, single use). Open it in a browser that has BMXt installed (`o` opens your default browser). When the page and the terminal show the same 6-digit code, press `y` in the terminal to approve. The extension joins the Family; press the button on the page to open the prompt window, which connects over WebRTC.
+4. **Settings push** — optionally overwrites **all** UI settings in that browser with the CLI's settings (once, within a 10-minute window). The previous settings are backed up in the extension; run `setting -restore-setup` in BMXt to restore them. Extensions too old to accept the push get a warning and the push is skipped.
+5. **Optional items** — start the daemon at login (leave unchanged / register / remove), add BMXt to Cursor's MCP settings (existing file is backed up), save your choices as an answer file.
+
+If the setup page cannot be used (old extension, missing permission), press `f` on the browser-extension screen to join with an invite code instead: run `sync -pair <code>` in the BMXt prompt, or press `w` to write an owner-only invite file. This path does not push settings.
+
+`bmxt setup --answers <file>` pre-applies choices from an answer file. Approving the 6-digit code cannot be skipped.
+
+**Breaking:** Family envelopes are v2 only; update the CLI and the extension together.
+
+#### Commands
+
 | Command | Description |
 | ------- | ----------- |
+| `bmxt setup` | First-time wizard: Family, extension link, settings push, autostart, Cursor MCP (see above). |
 | `sync -setup` / `sync -pair` | Join the same Family as the extension. |
 | `bmxt daemon -start` | Preferred resident after Family join (door + WebRTC). Check with `bmxt system -list`; stop with `bmxt daemon -close`. |
 | `bmxt` / `bmxt repl` | Interactive peer. While the daemon is running, attaches as a controller and drives the browser from the terminal. |

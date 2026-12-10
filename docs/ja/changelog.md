@@ -21,7 +21,8 @@
 
 | CLI | 拡張 | 備考 |
 |-----|------|------|
-| **0.3.5** | **0.96.4** | `hosts/cli/release-notes.json` の `extension` に記録 |
+| **0.3.6** | **0.96.4** | localhost の door のセキュリティ修正。拡張機能の更新は不要 |
+| 0.3.5 | 0.96.4 | `hosts/cli/release-notes.json` の `extension` に記録 |
 | 0.3.4 以前 | *（CLI ノート未記録）* | 対応欄は CLI 0.3.5 から |
 
 ## 拡張機能
@@ -211,7 +212,9 @@ GitHub Releases: タグ `cli-v*` · [releases](https://github.com/UNRsports/bmxt
 - セットアップページが使えない場合の招待コードによるフォールバック（`f`。`w` で所有者のみ読める招待ファイル）。自動起動の解除にも対応
 - `sync-setup` が書き出す招待ファイルを所有者のみ読み書き可（0600）に変更
 
-### 未リリース
+### 0.3.6
+
+対応拡張: **0.96.4**
 
 **互換性のない変更:** `/v1/exec`、`/v1/hub/rpc`、`/v1/daemon/shutdown` を HTTP で直接呼んでいる場合（curl やスクリプト）、ローカルの door トークンを送らないと動かなくなります。
 

@@ -59,6 +59,8 @@ If you change **`shared/manifest/bmxt-codegen.json`**, run **`pnpm run codegen`*
 | **E2E (Chrome)** | **`pnpm run build:chrome`** → **`pnpm run test:e2e:chrome`** | Headless WebDriver + Chrome for Testing via **webxdriver**. Loads **`.output/chrome-mv3`**. |
 | **E2E (Firefox)** | **`pnpm run build:firefox`** → **`pnpm run test:e2e:firefox`** | Headless WebDriver + geckodriver via **webxdriver**. Loads **`.output/firefox-mv3`**. |
 | **E2E (both)** | **`pnpm run test:e2e:all`** | Chrome then Firefox (builds required separately or via **`verify`**). |
+| **E2E (Family mesh)** | **`pnpm run test:e2e:family-mesh`** | Two Chrome profiles + a spawned `bmxt daemon` (A↔B mesh). Needs a free **:17653** (stop your own daemon first); `verify` runs it when the port is free. Binary: **`BMXT_E2E_BMXT_BIN`** (verify uses `$CARGO_TARGET_DIR/debug/bmxt` or `target/debug/bmxt`). |
+| **E2E (setup wizard)** | **`pnpm run test:e2e:cli-setup`** | Opt-in (not in `verify`). Daemon `/setup` page → claim → 6-digit code → Family join → WebRTC → settings push, driven through the same hub rpc as `bmxt setup`. Needs a free **:17653**, **`build:chrome`**, and a current `bmxt` (`BMXT_E2E_BMXT_BIN`). |
 | **Full CI gate** | **`pnpm run verify`** | Manifest / codegen / Rust / WASM / `tsc` / unit / **build** / E2E. |
 
 One-liner after a production build already exists:
@@ -89,6 +91,7 @@ Shared specs under **`tests/e2e/`** run on both Chrome and Firefox: command smok
 | **`shared/entrypoints/background/`** | Service Worker (`index.ts`) — window launch, `runDispatch`, effects |
 | **`shared/entrypoints/bmxt/`** | Extension UI page → built as **`bmxt.html`** (`main.tsx` + `index.html`) |
 | **`shared/entrypoints/bmxt-nav-overlay.content/`** | Nav content script on https pages |
+| **`shared/entrypoints/bmxt-setup.content/`** | `bmxt setup` content script on the door's `/setup` page only |
 | **`shared/public/`** | Static assets: **`_locales/`**, **`icon.png`**, **`background-services.js`**, **`bmxt_core_bg.wasm`** (from **`build:wasm`**) |
 | **`shared/crates/bmxt-core/`** | Rust/WASM command core (parse, registry, cmd `run`, compound/pipe plan, tabs-picker plan) |
 | **`shared/lib/wasm/bmxt-core/`** | wasm-pack glue (`bmxt_core.js` + `.wasm`) |
@@ -111,6 +114,7 @@ Shared specs under **`tests/e2e/`** run on both Chrome and Firefox: command smok
 - `entrypoints/bmxt/main.tsx` — Extension page entry (thin wrapper around `BmxtTerminal`)
 - `bmxt-ui.css` — Window styles at repo root (imported from `entrypoints/bmxt/main.tsx`)
 - `lib/features/bmxt-window/` — Main BMXt window UI (`bmxt-terminal.tsx`, session log/history hooks, etc.)
+- `lib/features/cli-setup/` — `bmxt setup` extension side (claim, setup session, settings receiver, pre-setup backup)
 - `lib/features/side-picker/` — Shared side-column picker UI (panels, keyboard kernel, wrappers, **`tree/`** for bookmark/history)
 - `lib/features/bookmark/` — Bookmark list / tree picker / send (`bookmark-picker-wrapper.tsx`, fold state, `submitConstructedLine` actions)
 - `lib/features/history/` — History list / tree picker (`history-picker-wrapper.tsx`, month→day→visit fold)
