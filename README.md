@@ -182,6 +182,8 @@ Load unpacked from **`.output/chrome-mv3-dev`** in `chrome://extensions` (Develo
 | [Key bindings](docs/keybindings.md) | Prompt key bindings |
 | [Development](docs/development.md) | Dev startup, testing, layout, sources, release notes procedure |
 | [Changelog](docs/changelog.md) | Extension and CLI version history (paired releases) |
+| [changeReport](docs/change-report.md) | Implementation overview (versions / eras / themes) with plain technical notes |
+| [README.llm.md](README.llm.md) | Consolidated single-file docs for LLMs / coding agents (README + specs + MCP + changeReport) |
 | [Build & store](docs/build-and-store.md) | Production build, store submission, license |
 | [`site/`](site/) | GitHub Pages: privacy (`index.html`), welcome (`welcome.html`) |
 

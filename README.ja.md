@@ -182,6 +182,8 @@ pnpm run dev
 | [キーバインド](docs/ja/keybindings.md)      | プロンプトのキーバインド                                                   |
 | [開発](docs/ja/development.md)          | 開発手順、テスト、レイアウト、ソース、リリースノート手順                                   |
 | [変更履歴](docs/ja/changelog.md)           | 拡張機能と CLI のバージョン履歴（対応リリース）                                      |
+| [changeReport](docs/ja/change-report.md) | 実装俯瞰（バージョン / 時代 / 機能テーマ）と平易な技術解説                          |
+| [README.llm.md](README.llm.md)           | LLM / エージェント向け統合ドキュメント（README・仕様・MCP・changeReport を1ファイル化） |
 | [ビルドとストア](docs/ja/build-and-store.md) | 本番ビルド、ストア申請、ライセンス                                              |
 | [`site/`](site/)                      | GitHub Pages: プライバシー（`index.html`）、ウェルカム（`welcome.html`）       |
 

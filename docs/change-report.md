@@ -1,0 +1,233 @@
+# changeReport (implementation overview)
+
+> Japanese: **[docs/ja/change-report.md](ja/change-report.md)**.
+>
+> The canonical release bullet lists live in the **[Changelog](changelog.md)**. This page surveys the same history from **three angles**, with plain-language technical notes.
+
+## How to read this page
+
+| View | Section | Best for |
+|------|---------|----------|
+| **A** Versions | [A. By version](#a-by-version) | What landed in a given release |
+| **B** Eras | [B. Era milestones](#b-era-milestones) | Multi-month arcs |
+| **C** Themes | [C. Cross-cutting themes](#c-cross-cutting-themes) | How one capability evolved across versions |
+
+**Product versions:** Extension (`package.json`) and CLI (`hosts/cli`, tags `cli-v*`) semvers are **independent**. Runtime compatibility is `wireProtocol` + `features` (`sync -status`), not matching product numbers. Current pairing: CLI **0.3.5** ↔ extension **0.96.4**.
+
+---
+
+## B. Era milestones
+
+Reconstructed from local git (repo start 2026-04-29, ~790 commits), the changelog, and tags.
+
+### B1. Late Apr–early May 2026 — Bootstrap and command-core experiments
+
+Scaffolded the prompt / tabs shell and first tried moving command execution into **Rust / WASM**. That experiment was later removed, then reintroduced as the long-term core—this era is the start of that loop.
+
+- Landmarks: initial commit, PR #6 `test_rustWasm`
+
+### B2. May 2026 — Keyboard-first surface (~0.4.x)
+
+Added **nav** (virtual cursor on the page) and **dom** (element inventory), with list work in a side-panel **picker**. IME-aware input, install/update welcome, and translate landed in the same band.
+
+- Versions: **0.3.5–0.4.6**
+
+### B3. Late May–mid Jun 2026 — Settings, search, toolchain (0.5–0.6.9)
+
+Hardened **setting**, cross-cutting **search**, and EN/JA i18n while migrating **Plasmo/npm → WXT/pnpm**. Welcome content moved out of the package; heavy **SQLite-on-WASM** caching was dropped.
+
+- Versions: **0.5.3–0.6.9**, tag `version-Up` (2026-06-13)
+
+### B4. Late Jun–Jul 2026 — Float, pipes, core split (0.7.5–0.8.0)
+
+**snapshot** (Markdown save), dom `--with`, `&&` compounds, in-tab **float prompt**. Command meaning moved back into **Rust → WASM (`bmxt-core`)**; TypeScript stayed on UI and browser API effects. `tabs` → `tab`, plus browse / pipes.
+
+- Versions: **0.7.5–0.8.0**, tag **`0.8.0`** (2026-07-25)
+
+### B5. Sep–Oct 2026 — Mobile, permissions, Firefox (0.8.2–0.8.5)
+
+**Mobile host-ui** for Android/Vivaldi, Japanese caret fixes, **host_permissions** injection without reload on open https tabs, https-only in-page ops and stricter message senders. **Firefox** host and WebDriver e2e matured.
+
+- Versions: **0.8.2–0.8.5**, tag **`0.8.2`** (2026-09-12), PRs #97 / #101
+
+### B6. Early–mid Nov 2026 — Family / WebRTC (0.9.0+)
+
+**WebRTC Family (sync)** for cross-process / cross-profile handoff. Candidate help text and tutorial improved learnability in parallel.
+
+- Versions: **0.8.7–0.9.5**
+
+### B7. Late Nov 2026 — BMXtCLI, daemon, MCP (cli-v0.1–0.3.3)
+
+Shipped terminal **BMXtCLI**, later split the connection host into a **daemon**, and exposed **MCP stdio** (`bmxt mcp`) with typed tools / `bmxt_run`. Extension side: bookmark/history pickers, system check, typing effects.
+
+- Tags: **`cli-v0.1.0`–`cli-v0.3.3`**, extension around **0.96.1**
+
+### B8. Dec 2026 — Normalization, mesh, visual loop (0.96.3–0.96.4)
+
+Aligned command semantics on the **core source of truth**, multi-peer close, delayed / infinite-scroll dom, extension↔CLI version checks, connection banner UI. **`tab -shot`** returns a DOM schematic plus paths for MCP “see → act → re-check”.
+
+- Versions: extension **0.96.3–0.96.4**, CLI **0.3.4–0.3.5**
+
+---
+
+## C. Cross-cutting themes
+
+Index the same themes across versions. Bullets: [Changelog](changelog.md). Timeline context: [B](#b-era-milestones).
+
+### C1. Command interpretation core (TypeScript ↔ Rust/WASM)
+
+Turns prompt text into commands / effects. Early Rust trial (B1), removed at 0.3.5 for size, restored around 0.8.0 as **bmxt-core (WASM)**. December “command-as-source-of-truth” work keeps extension and CLI on one semantics.
+
+### C2. Pickers and browse / pipes
+
+Side-by-side list columns for tabs, DOM, search hits, etc. UX refreshed several times (0.5.x / 0.6.9); at 0.8.0 the picker command became **browse** and piping strengthened. Later reused for bookmark / history (0.96.1).
+
+### C3. In-page ops (nav / dom / search --page / snapshot)
+
+**nav** = virtual cursor; **dom** = inventory; **snapshot** = Markdown save; **search --page** = in-page find. From 0.8.5 mostly **https**, with **host_permissions** aiming at no-reload inject. Delayed/infinite-scroll dom and **tab -shot** extend this for LLM control.
+
+### C4. Settings, i18n, welcome / release notes
+
+**setting** for appearance and export targets; bilingual UI. Welcome hosted outside the package (0.6.9). Roles split across `release-notes.json`, `welcome-content.json`, and changelog (see changelog “sources of truth”).
+
+### C5. Build, verify, multi-browser
+
+**WXT** + **pnpm** (0.6.9). Chrome plus **Firefox** / AMO kit and WebDriver e2e (B5). Permission and message boundaries (e.g. RUN_CMD only from extension UI) are store/security pillars.
+
+### C6. Family / WebRTC / sync
+
+Join browsers and CLI in one Family for tab send and peer ops. Auto-reconnect, sync ON/OFF, mesh recovery, and the connection banner invest in staying connected (0.9.0–0.96.3).
+
+### C7. BMXtCLI, daemon, MCP
+
+Terminal peer with the same command vocabulary. Long-lived connectivity via **daemon**; agents via **MCP** (typed tools + `bmxt_run`). `tab_shot` for visual feedback. Pairing recorded in CLI notes `extension` from 0.3.5.
+
+### C8. Mobile / touch UI
+
+**Mobile host-ui** (0.8.2): tap to accept candidates, tap-outside to dismiss. Same command model as desktop; input modality forks via setting.
+
+---
+
+## A. By version
+
+Headings match the changelog. Each entry pairs a short summary with a plain technical note.
+
+### Extension
+
+#### 0.96.4
+
+- **Summary:** `tab -shot` (DOM schematic JPEG + path list); works on Family peer tabs.
+- **Note:** Capture command for agent loops that inspect operable controls, then click/type by path.
+
+#### 0.96.3
+
+- **Summary:** Local-hub auto-reconnect and sync ON/OFF; command normalization; multi-peer close; delayed/infinite-scroll dom; peer ops from the extension; version checks; mesh recovery; connection banner.
+- **Note:** Batch focused on staying connected and sharing one command meaning between extension and CLI, with clear hub labeling in the UI.
+
+#### 0.96.1
+
+- **Summary:** search/setting/system check; bookmark & history pickers; typing effects; picker generalization.
+- **Note:** Day-to-day surface: more lists use the same picker pattern, plus an environment health check and keystroke feedback.
+
+#### 0.9.5 / 0.9.4 / 0.9.1
+
+- **Summary:** UI and command-link polish; result icons; search display; sync group retention; startup links.
+- **Note:** Stabilization after WebRTC landed—not a new domain so much as usability hardening.
+
+#### 0.9.0
+
+- **Summary:** tab picker filter fix; WebRTC cross-process linking.
+- **Note:** Pivot from single-browser tool to **Family** across processes/profiles.
+
+#### 0.8.7
+
+- **Summary:** Command descriptions in candidates; tutorial.
+- **Note:** Learnability after the command vocabulary grew.
+
+#### 0.8.5
+
+- **Summary:** host_permissions; https-only in-page ops; RUN_CMD/NAV_CONTROL sender lock-down; test hardening.
+- **Note:** Security vs. practicality: inject into open https tabs without reload; reject commands from untrusted senders.
+
+#### 0.8.4 / 0.8.3
+
+- **Summary:** search picker improvements; Japanese caret disappearing-text bug.
+- **Note:** Includes UTF-16 (JS) vs UTF-8 (WASM) cursor-index mismatches typical of international text.
+
+#### 0.8.2
+
+- **Summary:** Smartphone-oriented UI.
+- **Note:** Touch host-ui; same commands, different input modality.
+
+#### 0.8.0
+
+- **Summary:** Float prompt; command standardization; browse; Rust/WASM core; tab/nav split; TypeScript 6.
+- **Note:** Skeleton of the current architecture—“semantics in WASM, UI and browser APIs in TS”—with clearer command names.
+
+#### 0.7.5
+
+- **Summary:** snapshot; dom `--with`; setting export targets; `&&`; tabs picker tweaks.
+- **Note:** Keep pages as Markdown assets; pull links/elements from DOM into follow-on actions.
+
+#### 0.6.9
+
+- **Summary:** External welcome; WXT/pnpm; picker UX; drop sqlite/WASM.
+- **Note:** Modernize the toolchain and cut package weight/perf costs that blocked iteration.
+
+#### 0.6.0
+
+- **Summary:** Normal popup window; search refresh + jobs; sqlite cache.
+- **Note:** Treat UI as a dedicated extension page; job-ify heavy search (cache approach revised next).
+
+#### 0.5.6 / 0.5.3
+
+- **Summary:** i18n; session UI; setting; favicons; picker overhaul; search rewrite; shortcuts.
+- **Note:** Appearance, language, sessions, and persisted settings start to feel product-complete.
+
+#### 0.4.6 / 0.4.5 / 0.4.1 / 0.4.0
+
+- **Summary:** Tab-group create fix; find→search; tree expand/collapse; translate; nav fixes; welcome open behavior.
+- **Note:** Search rename/power-up plus practical translate/nav; tab trees become visible in the picker.
+
+#### 0.3.8 / 0.3.5
+
+- **Summary:** Welcome on update; keyboard focus; nav/dom/side-panel pickers; IME-like assist; temporary Rust removal.
+- **Note:** Prototype of “drive the page from the keyboard.” Rust was dropped once for size (later restored as core).
+
+### CLI (BMXtCLI)
+
+Tags `cli-v*`. See GitHub Releases.
+
+#### 0.3.5 (paired extension 0.96.4)
+
+- **Note:** MCP `tab_shot`—official see → act → re-check loop for agents.
+
+#### 0.3.4
+
+- **Note:** Fold CLI-grown nav/dom (and related) into core to close the gap with the extension; mesh, version display, peer-data fixes. Counterpart to extension 0.96.3.
+
+#### 0.3.3 / 0.3.2
+
+- **Note:** Clarify CLI vs long-lived **daemon** boundaries more than flashy features.
+
+#### 0.3.1 / 0.3.0 / 0.2.0
+
+- **Note:** **MCP** (`bmxt mcp`) and **daemon**, plus process list/kill (`system`). Entry points for LLMs and other local tools. Overlapping notes reflect rapid successive tags.
+
+#### 0.1.0
+
+- **Note:** First public CLI tag: join Family from a terminal and drive the browser.
+
+---
+
+## Related docs
+
+| Doc | Role |
+|-----|------|
+| [Changelog](changelog.md) | Canonical per-version bullets (EN) |
+| [Overview](overview.md) | Current technical overview / permissions |
+| [Architecture](architecture.md) | Command semantics / IR |
+| [Development](development.md) | How to update release notes |
+| [README.llm.md](../README.llm.md) | Consolidated LLM README (includes this overview inline) |
+
+**Note:** Built without the GitHub API (`gh`). For PR-body detail, use the repository’s Pull requests / Releases pages.

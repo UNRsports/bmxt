@@ -2,6 +2,8 @@
 
 > Japanese: **[docs/ja/changelog.md](ja/changelog.md)**.
 >
+> Overview (versions / eras / themes) with plain notes: **[changeReport](change-report.md)**.
+>
 > Product semvers for the **extension** (`package.json`) and **CLI** (`hosts/cli/Cargo.toml`, tags `cli-v*`) are **independent**. Runtime compatibility is `wireProtocol` + `features` (see `sync -status`), not equal product versions.
 
 ## Sources of truth

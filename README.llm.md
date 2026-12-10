@@ -1,0 +1,396 @@
+# BMXt — consolidated README for LLMs / coding agents
+
+**Purpose:** One self-contained file. Human docs are split across `README.md`, `docs/*`, `hosts/cli/README.md`, `.cursorrules`, and changeReport; **agents should prefer this file** and open those paths only when implementing deep details (per-command edge cases, store packaging, full release bullets).
+
+**Language:** English (canonical for agents). Japanese human mirrors: `README.ja.md`, `docs/ja/*`.
+
+**License:** Apache-2.0 · **Current pairing:** CLI **0.3.5** ↔ extension **0.96.4** (semvers independent; runtime compat = `wireProtocol` + `features` via `sync -status`).
+
+---
+
+## Table of contents
+
+1. [Product](#1-product)
+2. [Install & everyday use](#2-install--everyday-use)
+3. [Repository & toolchain](#3-repository--toolchain)
+4. [Architecture](#4-architecture)
+5. [Command-line model & command list](#5-command-line-model--command-list)
+6. [Key bindings](#6-key-bindings)
+7. [CLI, daemon, LLM exec, MCP](#7-cli-daemon-llm-exec-mcp)
+8. [Development, test, verify](#8-development-test-verify)
+9. [Agent coding rules](#9-agent-coding-rules)
+10. [changeReport (eras / themes / versions)](#10-changereport-eras--themes--versions)
+11. [Release-note sources of truth](#11-release-note-sources-of-truth)
+
+---
+
+## 1. Product
+
+BMXt = **browser extension** (Chromium + Firefox, WXT Manifest V3) + optional **BMXtCLI** (terminal Family peer, WebRTC hub, MCP).
+
+- Extension alone is enough, including cross-browser Family linking.
+- Add CLI for LLM-driven control via MCP / `bmxt exec`, or easier browser↔browser / terminal↔browser links.
+- Same command grammar in the extension prompt and on the CLI.
+- Local-first: no account required for core use; no arbitrary third-party `fetch` from the extension (CI `check:no-fetch`).
+
+**Stores:** [Chrome Web Store](https://chromewebstore.google.com/detail/bmxtdemobrowser-manipulat/ljadfdncbodcdkmhfneeopomipanafil) · [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/bmxt/) · Safari not planned.
+
+**Demos:** https://www.youtube.com/watch?v=GP_JY038InM · https://www.youtube.com/watch?v=B5LJTm9GWaM · https://www.youtube.com/watch?v=P-4FtQehh2s (MCP Chrome/Firefox).
+
+**Background (intent):** keyboard-first browsing; shortest path through tabs/history; multi-browser overview; natural-language organization on the user’s own PC.
+
+---
+
+## 2. Install & everyday use
+
+### Extension
+
+Install from the official store. Open via toolbar icon (or shortcut `launch-bmxt`: Chrome **Shift+Alt+C**, Firefox **Alt+Shift+C**). Type in the terminal; **Tab** opens command candidates with help.
+
+| Example | Meaning |
+|---------|---------|
+| `setting -list \| browse` | Settings GUI (language, appearance, storage, Family guide, …) |
+| `tab -list` | Plain list of open tabs |
+| `tab -list \| browse` | Tab picker column |
+| `search -list --history` / `--bookmark` | Text search history / bookmarks |
+| `tutorial` | Coach for `tab -list \| browse` (since 0.8.7) |
+
+`reset-bmxt` (**Shift+Alt+R**): clear process-scoped session state **and** command history, then open/focus BMXt.
+
+### BMXtCLI (prebuilt)
+
+GitHub Releases tags **`cli-v*`** + `SHA256SUMS.txt` (unsigned builds; allow only if checksum matches).
+
+- **Windows x86_64:** download `bmxt-windows-x86_64.exe`; install [VC++ Redistributable x64](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist); `Unblock-File` if needed; `--help`.
+- **Linux x86_64:** `chmod +x bmxt-linux-x86_64`; optional PATH; `sha256sum -c SHA256SUMS.txt --ignore-missing`.
+- **macOS:** coming soon (connectivity verified on a non-author machine).
+
+Join the **same Family** as the extension (`sync -setup` / `sync -pair`), then prefer **`bmxt daemon -start`**.
+
+| Command | Meaning |
+|---------|---------|
+| `sync -setup` / `sync -pair` | Join Family |
+| `bmxt daemon -start` / `-close` | Preferred resident (door + WebRTC) |
+| `bmxt` / `bmxt repl` | Interactive controller (attaches when daemon up) |
+| `tab -list --peers` | Tabs on connected peers |
+| `bmxt exec -- '…'` | NonInteractive oneshot → `POST /v1/exec` |
+| `bmxt mcp` | stdio MCP facade → same door |
+| `bmxt system -list` / `-close <pid>` | Process inventory / stop listed BMXt pid |
+
+---
+
+## 3. Repository & toolchain
+
+| Path | Role |
+|------|------|
+| `shared/` | Browser-agnostic: `entrypoints/`, `lib/`, `public/`, `manifest/`, Rust `crates/bmxt-core` → WASM |
+| `hosts/chrome/` | Chrome WXT (`pnpm run build:chrome`) |
+| `hosts/firefox/` | Firefox WXT + AMO source kit |
+| `hosts/cli/` | `bmxt` binary, daemon, MCP |
+| `docs/` · `docs/ja/` | Human specs (EN first) |
+| `site/` | GitHub Pages (welcome / privacy) |
+| `tests/` | JS/TS unit, property, WebDriver e2e |
+| `.cursor/skills/` | `bmxt-i18n`, `bmxt-ui-settings`, `bmxt-add-command` |
+
+**pnpm only** (`pnpm-lock.yaml`). Never `npm` / `npx` / `package-lock.json`.
+
+| Command | When |
+|---------|------|
+| `pnpm install --frozen-lockfile` | Default after clone / CI / release |
+| `pnpm install` | Only when changing `package.json` and committing lockfile |
+| `pnpm run …` / `pnpm exec …` | Scripts / binaries |
+| `pnpm run verify` | Full CI gate |
+
+**Node:** `engines.node` **≥24** (`.nvmrc` 24). **Corepack** for pinned pnpm. Direct deps exact (no `^`); CI `pnpm audit --audit-level=critical`.
+
+**Former → current (since 0.6.9):** Plasmo/npm → **WXT/pnpm**; entrypoints under `shared/entrypoints/`; output `.output/chrome-mv3` / `.output/firefox-mv3`. Since **0.8.0:** TypeScript **6.x**, command interpretation in **Rust → WASM**.
+
+---
+
+## 4. Architecture
+
+### Runtime split
+
+- **Rust → WASM (`shared/crates/bmxt-core/`):** parse, registry, cmd `run`, compound/pipe plans, tabs-picker plans, prompt semantics (usage keys, continuation `promptPrefix`, `complete`, compound eligibility). Budget: `bmxt_core_bg.wasm` ≤ ~400 KiB.
+- **TypeScript:** host Effects (`shared/lib/features/dispatch/`), content scripts, React UI (`shared/lib/features/<feature>/`), thin glue `runDispatch` / `ensureBmxtCore` / `applyUiAction`.
+- **Codegen SoT:** `shared/manifest/bmxt-codegen.json` → `pnpm run codegen` (TS + Rust generated tables). Effects applied in `dispatch/handlers/effects/`. Host IR: **`bmxt-host/2`**.
+
+```
+prompt / RUN_CMD
+  → ensureBmxtCore()
+  → run(line, locale) / classify  (WASM)
+  → { lines | effects | ui | msgs }
+       msgs → expand-msgs (+ continuation)
+       effects → applyHostEffects (SW) or RUN_CMD round-trip
+       ui → applyUiAction (opaque; no grammar re-parse)
+```
+
+**UTF-16 vs UTF-8 carets (since 0.8.3):** JS prompt uses UTF-16 indices; WASM `complete` uses UTF-8 bytes — convert via `lib/features/bmxt-core/utf16-utf8-offset.ts`.
+
+### Closed inter-command IR
+
+Commands must not call each other by name. Channels only:
+
+| Channel | Role |
+|---------|------|
+| **DispatchBundle** | WASM → host plan |
+| **ListResult** (`bmxt-list/1`) | Plain `-list` / picker projection |
+| **BmxtRuleStream** (`bmxt-rule/1`) | Pipe `|` handoff |
+| **Exit status** | `0` / `1` / `2` / `127` for `&&` / `||` / `;` |
+
+Prefer reuse of existing Effect / UiAction / ListRecordKind / pipe `acceptsKinds`. Extend catalogs only when reuse is impossible (`manifest/templates/`, skill `bmxt-add-command`).
+
+### UI / state / permissions (essentials)
+
+- **UI:** dedicated popup window (`chrome.windows.create({ type: "popup" })`); body in `shared/lib/features/bmxt-window/`.
+- **Sessions:** tmux-style multiple terminal sessions in one window; logs/pickers/pane focus live in React UI memory (not SW).
+- **Storage:** prompt history `bmxt_cmd_history` (cap 300); UI settings / page-active prefs in `chrome.storage.local` (`extension-storage/keys.ts`).
+- **Permissions:** tabs, tabGroups, storage, windows, scripting, history, bookmarks, …; **host_permissions** `https://*/*` (inject without reload since 0.8.5); loopback `127.0.0.1:17653` / `localhost:17653` for CLI door. In-page ops (**nav** / **dom** / **search --page** / **snapshot**) = **https only**. Privileged SW messages **`RUN_CMD`** / **`NAV_CONTROL`** only from extension UI `bmxt.html`.
+- **CSP:** `script-src 'self' 'wasm-unsafe-eval'`; `connect-src` includes loopback door; no `'unsafe-inline'`.
+- **Extension URLs:** never hard-code `chrome-extension://`; use `runtime.getURL` / `extension-url` helpers (Chrome + `moz-extension:`).
+
+---
+
+## 5. Command-line model & command list
+
+### Token model
+
+1. **First command, then second** (e.g. `tab` then `-list`).
+2. **No short aliases** for first/second tiers (no `-l` → `-list`). Tab completion offers canonical tokens only. Legacy `help`/`?` may remain; do not add new shorts.
+3. **Enter with only first token** when second is required → usage/placeholder + restore prompt to `firstCommand ` (Rust `msgs` + `promptPrefix`; host must not invent continuation).
+
+### Compound / pipe / profile
+
+- **`&&` / `||` / `;`:** left-to-right; shell-style short-circuit; exit `0/1/2/127`. No interactive pickers / bare continuation inside compounds.
+- **`|`:** producer `-list` (or `#t:` chips) → **bmxtRule** → closed consumers (`browse`, `open`, `jump`, `move`, `new-window`, `back`, `forward`, `reload`, `close`, `tab -send`, bookmark/history consumers, …).
+- **Redirects:** stdout/stderr to **null sink only** (`null` / `/dev/null`).
+- **Not a full POSIX shell:** no job control, subshells, command substitution, OS path redirects, external process launch.
+- **Interactive-only:** `| browse`, TUI, handshake ask. **NonInteractive** (`exec` / MCP): refuse those.
+
+### Command inventory (extension grammar; CLI shares via bmxt-core)
+
+| Command | Role |
+|---------|------|
+| `help` / `?` | Help |
+| `aboutbmxt` / `aboutbmxt -system` | Welcome / API capability check |
+| `tutorial` | Interactive coach |
+| `clear` | Clear active session log |
+| `exit` | Close session; last session closes window / ends process |
+| `tab …` | Tabs: `-list` [`-url`] [`--device`/`--peers`], `\| browse`, `-send`, `-shot`, `-moveurl`, `-nowurl`, `-setting -page-active`, `-exit -list`, activate, … |
+| `dom -list …` | DOM inventory [`--normal`/`--with`] [`--html`/`--react`] [`--scroll-scan`…]; `\| browse`; paths for nav |
+| `search -list …` | `--all`/`--history`/`--bookmark`/`--page`/`--snapshot`; peers; `\| browse` |
+| `bookmark` / `history` | list / add / remove / move / send / backup-restore (backup-restore extension-focused) |
+| `nav -enter` / `-exit` / `-windowclose` | Interactive HUD (extension/REPL) |
+| `nav -click\|-move\|-type --tab --path …` | Discrete path ops (**MCP / exec use these**) |
+| `back` / `forward` / `reload` / `close` | Tab ops; pipe batch from `tab -list` |
+| `translate` | `-on`/`-off`/`-setting --ja-en|--en-ja` |
+| `setting` | `-list` [`\| browse`], `-set`, export/import/storage/snapshot-storage/sync-guide, … |
+| `snapshot -save` | Markdown snapshot (Obsidian-compatible frontmatter) |
+| `session` | `-new`/`-list`/`-switch`/`-next`/`-prev`/`-setting-name` |
+| `sync` | Family: `-setup`/`-pair`/`-status`/`-members`/`-connect`/`-offer`/`-accept`/`-ping`, … |
+| `group new` / `move` / `new-window` | Tab groups / window moves |
+
+`clear` ≠ `exit`: `clear` only wipes the on-screen log. Closing the window / last `exit` discards UI session state; command history kept unless `reset-bmxt`.
+
+---
+
+## 6. Key bindings
+
+Prompt focused:
+
+- **←/→/Home/End** — caret · **Tab** — completion · **↑/↓** — history · **Ctrl+R** — reverse search · **Enter** — run · **Shift+Enter** — newline · **Esc** — cancel reverse search.
+
+Nav armed (`nav -enter`):
+
+- **Alt** — overlay ON/OFF (hold ~500ms commits typing) · **arrows** — snap targets · **Shift+arrows** — free move · **/** — attribute jump · **Enter** — activate/type · **Ctrl** tap — context menu · **Esc** hold in typing — cancel.
+
+IME composition takes priority until commit.
+
+---
+
+## 7. CLI, daemon, LLM exec, MCP
+
+### Roles
+
+| Role | Command | Binds `:17653`? |
+|------|---------|-----------------|
+| Resident (preferred) | `bmxt daemon -start` | Yes (Family joined) |
+| Legacy resident | `bmxt` / `bmxt repl` (no daemon) | Yes |
+| Interactive controller | `bmxt` / `bmxt repl` with daemon up | No (attach; peer I/O via `/v1/hub/rpc`) |
+| Oneshot client | `bmxt exec -- '…'` | No → `POST /v1/exec` |
+| MCP facade | `bmxt mcp` | No → same door |
+
+Model: **one resident + many clients** (like `docker exec`, not `docker run` every turn).
+
+**Cold start (human):** (1) same Family on CLI + browsers (2) `bmxt daemon -start` (3) open BMXt prompt windows for auto-reconnect (4) optional REPL controller. Verify: `bmxt system -list`.
+
+### Agent rules (critical)
+
+1. **Never** start a second `bmxt` / `bmxt repl` from the agent (`Address already in use` on **17653**).
+2. `bmxt exec` is a **CLI subcommand** (new process, HTTP POST) — **not** shell builtin `exec`, not TTY attach. Always `bmxt exec -- '…'` with the grammar line **quoted**.
+3. NonInteractive: no `| browse`, handshake ask, zenity.
+4. Unquoted `|` is eaten by the shell — quote the whole line.
+5. After replacing the binary: restart **daemon**; toggle MCP off/on so schemas refresh.
+
+**Copy-paste tool hint:**  
+*Resident already listens on 127.0.0.1:17653. For each browser/Family action run exactly one `./path/to/bmxt exec -- '<grammar line>'` (or MCP tools). HTTP oneshot client — not shell exec. Never start `bmxt`/`bmxt repl`.*
+
+### MCP
+
+Register:
+
+```json
+{
+  "mcpServers": {
+    "bmxt": {
+      "command": "/absolute/path/to/bmxt",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Cursor: `~/.cursor/mcp.json` or `<project>/.cursor/mcp.json`.
+
+| Tool | Notes |
+|------|--------|
+| `bmxt_run` | Escape hatch raw line |
+| `bmxt_help` | `help` |
+| `sync_status` / `sync_members` / `setting_list` | Read |
+| `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | Lists; `dom_list` may use `scroll_scan` |
+| `tab_shot` | DOM schematic JPEG + `tab-shot-target:` paths |
+| `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | Mutating |
+
+**Visual loop:** `tab_shot` → `nav -click|-type` with paths → optional re-`tab_shot`. Use `dom_list` for fuller inventory / scroll_scan. Do **not** drive Interactive `nav -enter` HUD from MCP.
+
+**Google Search (soft rule):** do **not** open SERP URLs (`google.*/search?q=…`) via `open_url` / `tab_send` / `bookmark_send --open` / bare URL `bmxt_run`. Reuse/open Google **homepage** only if needed → shot/dom for search box → `nav -type` → `nav -click` submit.
+
+### CLI limitations (summary)
+
+No local Chrome APIs: bare bookmark/history list fans out to peers. No peer history delete on CLI. Backup/restore stay extension-oriented. Settings `| browse` / FSA unsupported on CLI. One door `:17653` for now.
+
+---
+
+## 8. Development, test, verify
+
+```bash
+corepack enable   # once
+pnpm install --frozen-lockfile
+# Rust: rustup target add wasm32-unknown-unknown
+# bash scripts/install-wasm-pack.sh   # pinned 0.15.0
+pnpm run codegen          # after editing shared/manifest/bmxt-codegen.json
+pnpm run build:wasm
+pnpm run dev              # → .output/chrome-mv3-dev ; load unpacked
+pnpm run verify           # full gate
+```
+
+| Layer | Command |
+|-------|---------|
+| TS unit + property | `pnpm test` (`tests/unit`, `tests/property`) |
+| Rust | `cargo test -p bmxt-core` |
+| E2E Chrome / Firefox | `pnpm run build:chrome|firefox` then `test:e2e:chrome|firefox` (webxdriver) |
+| Full CI | `pnpm run verify` |
+
+`verify` ≈ manifest → no-fetch → generated → cli-command-io → cargo test → build:wasm → tsc → unit → build → e2e.
+
+**Add TS tests under `tests/`**, not under `lib/`. Golden Effects: `scripts/fixtures/dispatch/effects.json`.
+
+**Release notes procedure (shipping):** update JSON SoT (§11) **and** prepend matching bullets to `docs/changelog.md` + `docs/ja/changelog.md`; keep CLI↔extension pairing table current when tagging `cli-v*`.
+
+---
+
+## 9. Agent coding rules
+
+Treat official specs as authority; discard random web snippets.
+
+**Stack:** MV3 (SW vs content script separation) · strict TypeScript (no casual `any`) · correct React hooks · safe Rust (`Result`/`Option`, no casual `unsafe`) · Python PEP 8 when applicable.
+
+**First pass:** clear textbook structure; validate/sanitize external inputs (incl. `sendMessage`); escape DOM output; no SQL/OS/script injection via string build; secrets in proper storage; timeouts/errors on network.
+
+**Second pass:** shorten/beautify **only** when the user explicitly asks to refactor/optimize.
+
+**i18n:** all user-visible strings EN+JA via namespaces (`tCmd` / `tTabs` / `tSetting`); skill `bmxt-i18n`.
+
+**Settings persistence:** `bmxt_ui_settings_v1` + optional FSA bundle; skill `bmxt-ui-settings`.
+
+**New commands:** skill `bmxt-add-command` · edit `manifest/bmxt-codegen.json` · `pnpm run codegen` · prefer closed vocabulary reuse · Profile discipline: `EXIT_*` only; success→stdout diagnostics→stderr; Interactive-only for browse/TUI/ask; CLI via `CommandIo`.
+
+**Git / GitHub writes:** only when the user **explicitly** requests in that turn (commit / push / PR mutate / Actions re-run). “Fix it” / “continue” alone is not enough. Read-only git / local verify OK. Details: `.cursor/rules/git-and-github-explicit-ask.mdc`.
+
+**Skills path:** `.cursor/skills/` (`bmxt-i18n`, `bmxt-ui-settings`, `bmxt-add-command`). Full persona text also in `.cursorrules`.
+
+---
+
+## 10. changeReport (eras / themes / versions)
+
+Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bullets: `docs/changelog.md`. Below is the same overview inlined for agents.
+
+### B — Eras
+
+| Era | When | Arc |
+|-----|------|-----|
+| B1 | 2026-04→05 | Bootstrap; first Rust/WASM trials (later removed then restored) |
+| B2 | 2026-05 | Keyboard surface: nav, dom, side-panel pickers, IME, welcome, translate (~0.3.5–0.4.x) |
+| B3 | 2026-05→06 | setting, search, i18n; Plasmo→WXT, npm→pnpm; welcome externalized; drop sqlite/WASM (0.5–0.6.9) |
+| B4 | 2026-06→07 | snapshot, `&&`, float prompt; bmxt-core WASM SoT; tab/nav/browse (0.7.5–**0.8.0**) |
+| B5 | 2026-09→10 | Mobile UI, caret UTF fix, host_permissions, https-only in-page, Firefox/e2e (0.8.2–0.8.5) |
+| B6 | 2026-11 early | WebRTC Family / sync (0.9.0+); tutorial / candidate help |
+| B7 | 2026-11 late | BMXtCLI, daemon, MCP (`cli-v0.1`–`0.3.3`); pickers/system check on extension |
+| B8 | 2026-12 | Command normalization, multi-peer, mesh harden, `tab -shot` / MCP visual loop (0.96.3–**0.96.4** / CLI **0.3.4–0.3.5**) |
+
+### C — Themes
+
+- **C1 Core:** TS↔Rust/WASM command meaning (trial → drop → restore → shared SoT with CLI).
+- **C2 Pickers / browse / pipes:** list columns; browse consumer; bookmark/history reuse.
+- **C3 In-page:** nav / dom / search --page / snapshot / tab -shot; https + host_permissions.
+- **C4 Settings / i18n / welcome / release notes.**
+- **C5 Build / verify / multi-browser.**
+- **C6 Family / WebRTC / sync** (reconnect, mesh, banner).
+- **C7 CLI / daemon / MCP.**
+- **C8 Mobile / touch host-ui.**
+
+### A — Version notes (plain)
+
+**Extension**
+
+- **0.96.4** — `tab -shot` schematic + paths (incl. Family peers) for agent loops.
+- **0.96.3** — hub auto-reconnect, sync ON/OFF, command SoT, multi-peer close, delayed/infinite-scroll dom, peer ops from extension, version checks, mesh recovery, connection banner.
+- **0.96.1** — search/setting/system check; bookmark/history pickers; typing effects.
+- **0.9.x** — WebRTC Family land + polish (icons, search, group retention, startup links).
+- **0.8.7** — candidate descriptions; tutorial.
+- **0.8.5** — host_permissions; https-only page ops; RUN_CMD/NAV_CONTROL sender lock-down.
+- **0.8.3–0.8.4** — CJK caret / search picker.
+- **0.8.2** — mobile host-ui.
+- **0.8.0** — float prompt; browse; WASM core; tab/nav split; TS6.
+- **0.7.5** — snapshot; dom `--with`; `&&`; setting export targets.
+- **0.6.9** — WXT/pnpm; external welcome; drop sqlite/WASM.
+- **0.6.0–0.5.x** — popup window; search jobs; setting/i18n/session/picker overhaul.
+- **0.4.x–0.3.5** — search rename; translate; nav/dom/side pickers; temporary Rust removal for size.
+
+**CLI**
+
+- **0.3.5** — MCP `tab_shot` (+ extension 0.96.4).
+- **0.3.4** — core parity with extension (nav/dom/close/mesh/version).
+- **0.3.3–0.3.2** — daemon role clarification.
+- **0.3.1–0.2.0** — MCP + daemon + `system`.
+- **0.1.0** — first public CLI tag.
+
+---
+
+## 11. Release-note sources of truth
+
+| Surface | Path | Role |
+|---------|------|------|
+| Extension banner (shipped only) | `shared/lib/features/release-notes/release-notes.json` | In-window upgrade notes |
+| Welcome history | `site/welcome-content.json` | Hosted welcome page |
+| CLI GitHub Release body | `hosts/cli/release-notes.json` | Tag notes + required `extension` pairing |
+| Accumulated human changelog | `docs/changelog.md` · `docs/ja/changelog.md` | Prepend on ship |
+| This overview | `docs/change-report.md` · this file §10 | Eras / themes / plain notes |
+
+When shipping: update JSON SoT **and** prepend changelog (both languages); CLI `cli-v*` workflow reads `hosts/cli/release-notes.json`.
+
+---
+
+## Out of scope reminders
+
+Do not invent a second package manager, second door port, second resident process, or OS-path redirects. Do not hard-code `chrome-extension://`. Do not open Google SERP URLs directly from agents. For exhaustive per-flag edge cases after this file, open the matching `docs/commands/<name>.md` (or `docs/ja/commands/`) only as needed.

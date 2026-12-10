@@ -2,6 +2,8 @@
 
 > English: **[docs/changelog.md](../changelog.md)**.
 >
+> 俯瞰（バージョン / 時代 / 機能テーマ）と平易な解説: **[changeReport](change-report.md)**。
+>
 > **拡張**（`package.json`）と **CLI**（`hosts/cli/Cargo.toml` · タグ `cli-v*`）の製品セマンバーは **独立**です。実行時の互換は製品版の一致ではなく `wireProtocol` + `features`（`sync -status` 参照）です。
 
 ## 正本
