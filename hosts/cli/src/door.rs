@@ -6,8 +6,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use anyhow::{anyhow, Result};
-use axum::extract::State;
-use axum::http::{HeaderValue, Method, StatusCode};
+use axum::extract::{Request, State};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -16,19 +17,32 @@ use bmxt_family::{seal_json_payload, SealKind};
 use bmxt_peer_rtc::PeerSession;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use crate::adapter::CliHostAdapter;
 use crate::bus::BusClient;
 use crate::command_io::{CommandIo, InteractionMode};
 use crate::config::CliConfig;
 use crate::connect::wait_connected_brief;
+use crate::door_auth;
 use crate::handshake;
 use crate::hub_rpc::{self, HubRpcRequest};
 use crate::msgs::t_cli;
 
 /// EN: Fixed loopback port shared with the extension (CONTRACT / todo §11).
 pub const DOOR_PORT: u16 = 17653;
+
+/// EN: Extension-facing routes (Family-sealed payloads; CORS for extension origins only).
+const PATH_INDEX: &str = "/";
+const PATH_HELLO: &str = "/v1/hello";
+const PATH_HANDSHAKE_OFFER: &str = "/v1/handshake/offer";
+/// EN: CLI-only routes (local bearer token; browser `Origin` rejected).
+const PATH_EXEC: &str = "/v1/exec";
+const PATH_HUB_RPC: &str = "/v1/hub/rpc";
+const PATH_DAEMON_SHUTDOWN: &str = "/v1/daemon/shutdown";
+
+/// EN: Origin schemes allowed by CORS on extension-facing routes.
+const EXTENSION_ORIGIN_PREFIXES: [&str; 2] = ["chrome-extension://", "moz-extension://"];
 
 /// EN: True after this process successfully bound the localhost server door.
 /// JA: このプロセスが localhost サーバ door の bind に成功したら true。
@@ -93,6 +107,7 @@ const DOOR_HTML: &str = r#"<!DOCTYPE html>
   <p>Open the BMXt prompt window in each browser; Family-authenticated auto-reconnect uses this listener.</p>
   <p>Manual clipboard / file connection setup remains available as fallback.</p>
   <p><code>GET /v1/hello</code> · <code>POST /v1/handshake/offer</code> · <code>POST /v1/exec</code> · <code>POST /v1/hub/rpc</code> · <code>POST /v1/daemon/shutdown</code> (daemon only)</p>
+  <p>CLI routes (<code>/v1/exec</code>, <code>/v1/hub/rpc</code>, <code>/v1/daemon/shutdown</code>) require the local door token and reject browser requests.</p>
 </body>
 </html>"#;
 
@@ -192,24 +207,24 @@ pub async fn try_spawn_door(cfg: CliConfig, hub: Arc<BusClient>) -> bool {
  */
 async fn spawn_door(cfg: CliConfig, hub: Arc<BusClient>) -> Result<()> {
     cfg.require_family()?;
-    let state = DoorState { cfg, hub };
-    let cors = CorsLayer::new()
-        .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
-        .allow_headers(Any)
-        .allow_origin(Any);
-    let app = Router::new()
-        .route("/", get(index_html))
-        .route("/v1/hello", get(hello))
-        .route("/v1/handshake/offer", post(handshake_offer))
-        .route("/v1/exec", post(exec_line))
-        .route("/v1/hub/rpc", post(hub_rpc_line))
-        .route("/v1/daemon/shutdown", post(daemon_shutdown))
-        .layer(cors)
-        .with_state(state);
     let addr = SocketAddr::from(([127, 0, 0, 1], DOOR_PORT));
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .map_err(|e| anyhow!("localhost listener bind {addr}: {e}"))?;
+    // EN: Load/create the token only after owning the port so a losing racer cannot replace it.
+    // JA: ポート所有後にのみトークンを読み込み/生成する（競合に負けたプロセスが置き換えないため）。
+    let token = match door_auth::load_or_create_door_token() {
+        Ok(token) => token,
+        Err(err) => {
+            let error_text = format!("{err:#}");
+            return Err(anyhow!(t_cli(
+                "cmd.cli.door.tokenLoadFailed",
+                &[("error", error_text.as_str())]
+            )));
+        }
+    };
+    let state = DoorState { cfg, hub };
+    let app = build_door_router(state, Arc::from(token.as_str()));
     DOOR_LISTENING.store(true, Ordering::SeqCst);
     eprintln!(
         "{}",
@@ -229,6 +244,161 @@ async fn spawn_door(cfg: CliConfig, hub: Arc<BusClient>) -> Result<()> {
         }
     });
     Ok(())
+}
+
+fn build_door_router(state: DoorState, token: Arc<str>) -> Router {
+    let extension_routes = Router::new()
+        .route(PATH_INDEX, get(index_html))
+        .route(PATH_HELLO, get(hello))
+        .route(PATH_HANDSHAKE_OFFER, post(handshake_offer))
+        .with_state(state.clone());
+    let cli_routes = Router::new()
+        .route(PATH_EXEC, post(exec_line))
+        .route(PATH_HUB_RPC, post(hub_rpc_line))
+        .route(PATH_DAEMON_SHUTDOWN, post(daemon_shutdown))
+        .with_state(state);
+    assemble_door_router(extension_routes, cli_routes, token)
+}
+
+#[derive(Clone)]
+struct CliAuthState {
+    token: Arc<str>,
+}
+
+/**
+ * EN: Apply door guards. All routes: loopback `Host` only (DNS rebinding).
+ *     Extension routes: CORS for extension origins, web `Origin` → 403.
+ *     CLI routes: any `Origin` → 403, missing/wrong bearer token → 401.
+ * JA: door のガードを適用。全経路: loopback の `Host` のみ（DNS rebinding 対策）。
+ *     拡張経路: 拡張オリジンのみ CORS、Web の `Origin` は 403。
+ *     CLI 経路: `Origin` があれば 403、Bearer トークンが無い/不一致なら 401。
+ */
+fn assemble_door_router(extension_routes: Router, cli_routes: Router, token: Arc<str>) -> Router {
+    let extension_cors = CorsLayer::new()
+        .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
+        .allow_headers([header::CONTENT_TYPE])
+        .allow_origin(AllowOrigin::predicate(|origin: &HeaderValue, _parts| {
+            is_extension_origin(origin)
+        }));
+    let extension = extension_routes
+        .layer(middleware::from_fn(reject_web_origin))
+        .layer(extension_cors);
+    let cli = cli_routes.layer(middleware::from_fn_with_state(
+        CliAuthState { token },
+        require_cli_auth,
+    ));
+    Router::new()
+        .merge(extension)
+        .merge(cli)
+        .layer(middleware::from_fn(require_loopback_host))
+}
+
+fn is_extension_origin(origin: &HeaderValue) -> bool {
+    let Ok(text) = origin.to_str() else {
+        return false;
+    };
+    let lower = text.to_ascii_lowercase();
+    EXTENSION_ORIGIN_PREFIXES
+        .iter()
+        .any(|prefix| lower.starts_with(prefix) && lower.len() > prefix.len())
+}
+
+fn is_allowed_host(headers: &HeaderMap) -> bool {
+    let Some(value) = headers.get(header::HOST) else {
+        return false;
+    };
+    let Ok(text) = value.to_str() else {
+        return false;
+    };
+    let host = text.trim().to_ascii_lowercase();
+    let ipv4 = format!("127.0.0.1:{DOOR_PORT}");
+    let named = format!("localhost:{DOOR_PORT}");
+    host == ipv4 || host == named
+}
+
+async fn require_loopback_host(request: Request, next: Next) -> Response {
+    if !is_allowed_host(request.headers()) {
+        return json_err(
+            StatusCode::FORBIDDEN,
+            t_cli(
+                "cmd.cli.door.hostForbidden",
+                &[("port", &DOOR_PORT.to_string())],
+            ),
+        );
+    }
+    next.run(request).await
+}
+
+/**
+ * EN: Extension routes — absent / `null` / extension origins pass; `http(s)://` pages are refused.
+ * JA: 拡張経路。`Origin` なし・`null`・拡張オリジンは通し、`http(s)://` のページは拒否。
+ */
+async fn reject_web_origin(request: Request, next: Next) -> Response {
+    if let Some(origin) = request.headers().get(header::ORIGIN) {
+        let lower = origin.to_str().unwrap_or("").to_ascii_lowercase();
+        let is_web_page = lower.starts_with("http://") || lower.starts_with("https://");
+        let is_unreadable = origin.to_str().is_err();
+        if is_web_page || is_unreadable {
+            return json_err(
+                StatusCode::FORBIDDEN,
+                t_cli("cmd.cli.door.originForbidden", &[]),
+            );
+        }
+    }
+    next.run(request).await
+}
+
+/**
+ * EN: Parse `Authorization: Bearer <token>` (scheme case-insensitive). `None` when absent/malformed.
+ * JA: `Authorization: Bearer <token>` を解釈（scheme は大小無視）。無い/不正なら `None`。
+ */
+fn bearer_token(headers: &HeaderMap) -> Option<String> {
+    let value = headers.get(header::AUTHORIZATION)?;
+    let text = value.to_str().ok()?;
+    let (scheme, credential) = text.trim().split_once(' ')?;
+    if !scheme.eq_ignore_ascii_case("bearer") {
+        return None;
+    }
+    let credential = credential.trim();
+    if credential.is_empty() {
+        return None;
+    }
+    Some(credential.to_string())
+}
+
+async fn require_cli_auth(
+    State(auth): State<CliAuthState>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if request.headers().contains_key(header::ORIGIN) {
+        return json_err(
+            StatusCode::FORBIDDEN,
+            t_cli("cmd.cli.door.originForbidden", &[]),
+        );
+    }
+    let Some(presented) = bearer_token(request.headers()) else {
+        return unauthorized(t_cli("cmd.cli.door.authRequired", &[]));
+    };
+    if !door_auth::tokens_match(&auth.token, &presented) {
+        let path_text = door_auth::door_token_path()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|_| door_auth::DOOR_TOKEN_FILE_NAME.to_string());
+        return unauthorized(t_cli(
+            "cmd.cli.door.authInvalid",
+            &[("path", path_text.as_str())],
+        ));
+    }
+    next.run(request).await
+}
+
+fn unauthorized(message: String) -> Response {
+    let mut res = json_err(StatusCode::UNAUTHORIZED, message);
+    res.headers_mut().insert(
+        header::WWW_AUTHENTICATE,
+        HeaderValue::from_static("Bearer"),
+    );
+    res
 }
 
 async fn index_html() -> Html<&'static str> {
@@ -439,4 +609,295 @@ fn json_err(status: StatusCode, error: String) -> Response {
         HeaderValue::from_static("application/json"),
     );
     res
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+
+    const TEST_TOKEN: &str = "abcdefghijABCDEFGHIJ0123456789-_abcdefghijk";
+    const GOOD_HOST: &str = "127.0.0.1:17653";
+
+    fn stub_router() -> Router {
+        let extension_routes = Router::new()
+            .route(PATH_INDEX, get(|| async { "index" }))
+            .route(PATH_HELLO, get(|| async { "hello" }))
+            .route(PATH_HANDSHAKE_OFFER, post(|| async { "offer" }));
+        let cli_routes = Router::new()
+            .route(PATH_EXEC, post(|| async { "exec" }))
+            .route(PATH_HUB_RPC, post(|| async { "rpc" }))
+            .route(PATH_DAEMON_SHUTDOWN, post(|| async { "shutdown" }));
+        assemble_door_router(extension_routes, cli_routes, Arc::from(TEST_TOKEN))
+    }
+
+    fn request(method: Method, path: &str, headers: &[(&str, &str)]) -> Request {
+        let mut builder = Request::builder().method(method).uri(path);
+        for (name, value) in headers {
+            builder = builder.header(*name, *value);
+        }
+        builder.body(Body::empty()).unwrap()
+    }
+
+    async fn send(req: Request) -> Response {
+        stub_router().oneshot(req).await.unwrap()
+    }
+
+    async fn body_text(res: Response) -> String {
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    fn bearer(token: &str) -> String {
+        format!("Bearer {token}")
+    }
+
+    #[test]
+    fn test_token_has_production_shape() {
+        assert!(door_auth::is_valid_token_format(TEST_TOKEN));
+    }
+
+    #[tokio::test]
+    async fn cli_routes_accept_correct_token() {
+        let auth = bearer(TEST_TOKEN);
+        for path in [PATH_EXEC, PATH_HUB_RPC, PATH_DAEMON_SHUTDOWN] {
+            let res = send(request(
+                Method::POST,
+                path,
+                &[("host", GOOD_HOST), ("authorization", auth.as_str())],
+            ))
+            .await;
+            assert_eq!(res.status(), StatusCode::OK, "{path}");
+        }
+    }
+
+    #[tokio::test]
+    async fn cli_routes_accept_localhost_host_and_lowercase_scheme() {
+        let auth = format!("bearer {TEST_TOKEN}");
+        let res = send(request(
+            Method::POST,
+            PATH_EXEC,
+            &[("host", "LOCALHOST:17653"), ("authorization", auth.as_str())],
+        ))
+        .await;
+        assert_eq!(res.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn cli_routes_reject_missing_token() {
+        for path in [PATH_EXEC, PATH_HUB_RPC, PATH_DAEMON_SHUTDOWN] {
+            let res = send(request(Method::POST, path, &[("host", GOOD_HOST)])).await;
+            assert_eq!(res.status(), StatusCode::UNAUTHORIZED, "{path}");
+            assert_eq!(
+                res.headers().get(header::WWW_AUTHENTICATE).unwrap(),
+                "Bearer"
+            );
+            let text = body_text(res).await;
+            assert!(text.contains("\"error\""), "{text}");
+        }
+    }
+
+    #[tokio::test]
+    async fn cli_routes_reject_wrong_token() {
+        let wrong = bearer(&"x".repeat(TEST_TOKEN.len()));
+        let short = bearer("abc");
+        let basic = format!("Basic {TEST_TOKEN}");
+        for auth in [wrong, short, basic] {
+            let res = send(request(
+                Method::POST,
+                PATH_EXEC,
+                &[("host", GOOD_HOST), ("authorization", auth.as_str())],
+            ))
+            .await;
+            assert_eq!(res.status(), StatusCode::UNAUTHORIZED, "{auth}");
+        }
+    }
+
+    #[tokio::test]
+    async fn cli_routes_reject_any_origin_even_with_token() {
+        let auth = bearer(TEST_TOKEN);
+        for origin in [
+            "https://example.com",
+            "null",
+            "chrome-extension://abcdefghijklmnop",
+        ] {
+            let res = send(request(
+                Method::POST,
+                PATH_EXEC,
+                &[
+                    ("host", GOOD_HOST),
+                    ("authorization", auth.as_str()),
+                    ("origin", origin),
+                ],
+            ))
+            .await;
+            assert_eq!(res.status(), StatusCode::FORBIDDEN, "{origin}");
+        }
+    }
+
+    #[tokio::test]
+    async fn cli_routes_preflight_gets_no_cors_grant() {
+        let res = send(request(
+            Method::OPTIONS,
+            PATH_EXEC,
+            &[
+                ("host", GOOD_HOST),
+                ("origin", "https://example.com"),
+                ("access-control-request-method", "POST"),
+                ("access-control-request-headers", "content-type,authorization"),
+            ],
+        ))
+        .await;
+        assert!(res
+            .headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .is_none());
+        assert_ne!(res.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn all_routes_reject_foreign_host() {
+        let auth = bearer(TEST_TOKEN);
+        let cases = [
+            (Method::POST, PATH_EXEC),
+            (Method::GET, PATH_HELLO),
+            (Method::POST, PATH_HANDSHAKE_OFFER),
+            (Method::GET, PATH_INDEX),
+        ];
+        for host in ["evil.example:17653", "127.0.0.1:80", "127.0.0.1", "localhost.evil.example:17653"] {
+            for (method, path) in cases.iter() {
+                let res = send(request(
+                    method.clone(),
+                    path,
+                    &[("host", host), ("authorization", auth.as_str())],
+                ))
+                .await;
+                assert_eq!(res.status(), StatusCode::FORBIDDEN, "{host} {path}");
+            }
+        }
+        let missing_host = send(request(
+            Method::POST,
+            PATH_EXEC,
+            &[("authorization", auth.as_str())],
+        ))
+        .await;
+        assert_eq!(missing_host.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn extension_origins_reach_hello_and_offer_with_cors() {
+        for origin in [
+            "chrome-extension://abcdefghijklmnopabcdefghijklmnop",
+            "moz-extension://0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0",
+        ] {
+            let hello = send(request(
+                Method::GET,
+                PATH_HELLO,
+                &[("host", GOOD_HOST), ("origin", origin)],
+            ))
+            .await;
+            assert_eq!(hello.status(), StatusCode::OK, "{origin}");
+            assert_eq!(
+                hello
+                    .headers()
+                    .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                    .unwrap(),
+                origin
+            );
+
+            let preflight = send(request(
+                Method::OPTIONS,
+                PATH_HANDSHAKE_OFFER,
+                &[
+                    ("host", GOOD_HOST),
+                    ("origin", origin),
+                    ("access-control-request-method", "POST"),
+                    ("access-control-request-headers", "content-type"),
+                ],
+            ))
+            .await;
+            assert_eq!(preflight.status(), StatusCode::OK, "{origin}");
+            assert_eq!(
+                preflight
+                    .headers()
+                    .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                    .unwrap(),
+                origin
+            );
+
+            let offer = send(request(
+                Method::POST,
+                PATH_HANDSHAKE_OFFER,
+                &[
+                    ("host", GOOD_HOST),
+                    ("origin", origin),
+                    ("content-type", "application/json"),
+                ],
+            ))
+            .await;
+            assert_eq!(offer.status(), StatusCode::OK, "{origin}");
+            assert_eq!(body_text(offer).await, "offer");
+        }
+    }
+
+    #[tokio::test]
+    async fn hello_without_origin_passes_for_cli_and_e2e() {
+        let res = send(request(Method::GET, PATH_HELLO, &[("host", "localhost:17653")])).await;
+        assert_eq!(res.status(), StatusCode::OK);
+        assert!(res
+            .headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .is_none());
+    }
+
+    #[tokio::test]
+    async fn extension_routes_reject_web_page_origins() {
+        for origin in ["https://example.com", "http://127.0.0.1:17653"] {
+            let hello = send(request(
+                Method::GET,
+                PATH_HELLO,
+                &[("host", GOOD_HOST), ("origin", origin)],
+            ))
+            .await;
+            assert_eq!(hello.status(), StatusCode::FORBIDDEN, "{origin}");
+            assert!(hello
+                .headers()
+                .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                .is_none());
+
+            let preflight = send(request(
+                Method::OPTIONS,
+                PATH_HANDSHAKE_OFFER,
+                &[
+                    ("host", GOOD_HOST),
+                    ("origin", origin),
+                    ("access-control-request-method", "POST"),
+                ],
+            ))
+            .await;
+            assert!(preflight
+                .headers()
+                .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                .is_none());
+        }
+    }
+
+    #[test]
+    fn extension_origin_predicate() {
+        assert!(is_extension_origin(&HeaderValue::from_static(
+            "chrome-extension://abc"
+        )));
+        assert!(is_extension_origin(&HeaderValue::from_static(
+            "moz-extension://abc"
+        )));
+        assert!(!is_extension_origin(&HeaderValue::from_static(
+            "chrome-extension://"
+        )));
+        assert!(!is_extension_origin(&HeaderValue::from_static(
+            "https://chrome-extension.example"
+        )));
+        assert!(!is_extension_origin(&HeaderValue::from_static("null")));
+    }
 }

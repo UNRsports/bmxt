@@ -191,6 +191,18 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 
 GitHub Releases: tags `cli-v*` · [releases](https://github.com/UNRsports/bmxt/releases).
 
+### Unreleased
+
+**Breaking change:** HTTP callers that hit `/v1/exec`, `/v1/hub/rpc`, or `/v1/daemon/shutdown` directly (curl, scripts) stop working unless they send the local door token.
+
+- Security fix for the localhost door (`127.0.0.1:17653`): previously any web page open in a browser could run BMXt commands via `/v1/exec` (CORS allowed every origin)
+- CLI-only routes now require `Authorization: Bearer <token>` from `~/.config/bmxt/door-token` (created by the door owner, Unix 0600) and reject requests carrying `Origin`
+- CORS is limited to extension origins (`chrome-extension://`, `moz-extension://`) on hello / handshake offer only; web page origins are refused
+- All routes reject `Host` values other than `127.0.0.1:17653` / `localhost:17653` (DNS rebinding)
+- `bmxt exec`, `bmxt mcp`, REPL attach, and `daemon -close` send the token automatically. An older `bmxt` client talking to a new resident gets 401 with update / restart guidance; a new client still works with an older resident
+- `config.json` (Family seed) is now written owner-only (Unix 0600, config dir 0700); looser existing files are tightened on load
+- No extension change required
+
 ### 0.3.5
 
 Paired extension: **0.96.4**

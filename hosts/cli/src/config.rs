@@ -40,6 +40,9 @@ impl CliConfig {
     pub fn load_or_create() -> Result<Self> {
         let path = Self::config_path()?;
         if path.is_file() {
+            // EN: config.json holds the Family seed in plain text — keep it owner-only.
+            // JA: config.json は Family seed を平文で持つため所有者限定にする。
+            crate::door_auth::tighten_private_file(&path)?;
             let raw = fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
             let cfg: CliConfig = serde_json::from_str(&raw)?;
             return Ok(cfg);
@@ -64,11 +67,10 @@ impl CliConfig {
     }
 
     pub fn save(&self) -> Result<()> {
-        let dir = Self::config_dir()?;
-        fs::create_dir_all(&dir)?;
         let path = Self::config_path()?;
         let raw = serde_json::to_string_pretty(self)?;
-        fs::write(&path, raw).with_context(|| format!("write {}", path.display()))?;
+        crate::door_auth::write_private_file_atomic(&path, raw.as_bytes())
+            .with_context(|| format!("write {}", path.display()))?;
         Ok(())
     }
 

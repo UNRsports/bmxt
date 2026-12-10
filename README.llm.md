@@ -231,6 +231,9 @@ Model: **one resident + many clients** (like `docker exec`, not `docker run` eve
 3. NonInteractive: no `| browse`, handshake ask, zenity.
 4. Unquoted `|` is eaten by the shell — quote the whole line.
 5. After replacing the binary: restart **daemon**; toggle MCP off/on so schemas refresh.
+6. Never `curl` / `fetch` the door's CLI routes directly. `/v1/exec`, `/v1/hub/rpc`, `/v1/daemon/shutdown` require `Authorization: Bearer <~/.config/bmxt/door-token>` and reject any `Origin` (403); missing / wrong token → 401. Use `bmxt exec` / MCP, which send the token. A 401 from `bmxt exec` means the client and resident versions differ → update the client or restart the daemon.
+
+**Door security (summary):** all routes require `Host: 127.0.0.1:17653` or `localhost:17653`. Extension routes (`/v1/hello`, `/v1/handshake/offer`) are Family-sealed and CORS-limited to `chrome-extension://` / `moz-extension://`. Token file: Unix 0600, no expiry (delete + restart to rotate). SoT: `_context/cli-peer/CONTRACT.md` → **Door security**.
 
 **Copy-paste tool hint:**  
 *Resident already listens on 127.0.0.1:17653. For each browser/Family action run exactly one `./path/to/bmxt exec -- '<grammar line>'` (or MCP tools). HTTP oneshot client — not shell exec. Never start `bmxt`/`bmxt repl`.*

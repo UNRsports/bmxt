@@ -81,11 +81,40 @@ pub async fn run_exec(line: &str) -> Result<ExitCode> {
             Ok(exit_code_from_status(output.exit_status))
         }
         Err(err) => {
-            eprintln!("{}", t_cli("cmd.cli.exec.residentMissing", &[]));
-            eprintln!("error: {err:#}");
+            eprintln!("{}", exec_failure_text(&err));
             Ok(ExitCode::from(EXIT_FAILURE as u8))
         }
     }
+}
+
+/**
+ * EN: The resident door answered but refused the request (401 / 403) — it is running.
+ * JA: 常駐 door は応答したがリクエストを拒否した（401 / 403）。常駐は動いている。
+ */
+#[derive(Debug)]
+pub struct DoorRejected {
+    message: String,
+}
+
+impl std::fmt::Display for DoorRejected {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for DoorRejected {}
+
+/**
+ * EN: User-facing text for a failed `/v1/exec` call. "Resident missing" only when the door
+ *     did not refuse the request itself.
+ * JA: `/v1/exec` 失敗時の表示文。door 自身が拒否した場合は「常駐なし」の案内を出さない。
+ */
+pub fn exec_failure_text(err: &anyhow::Error) -> String {
+    if err.downcast_ref::<DoorRejected>().is_some() {
+        return format!("error: {err:#}");
+    }
+    let missing = t_cli("cmd.cli.exec.residentMissing", &[]);
+    format!("{missing}\nerror: {err:#}")
 }
 
 fn emit_command_output(output: &CommandOutput) {
@@ -119,8 +148,9 @@ async fn reqwest_like_post(_url: &str, body: &serde_json::Value) -> Result<Comma
         .map_err(|_| anyhow!("connect timeout to resident door"))?
         .context("connect to resident door")?;
 
+    let authorization = crate::door_auth::authorization_header_line();
     let request = format!(
-        "POST /v1/exec HTTP/1.1\r\nHost: 127.0.0.1:{DOOR_PORT}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "POST /v1/exec HTTP/1.1\r\nHost: 127.0.0.1:{DOOR_PORT}\r\n{authorization}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         payload.len()
     );
     stream.write_all(request.as_bytes()).await?;
@@ -140,12 +170,17 @@ async fn reqwest_like_post(_url: &str, body: &serde_json::Value) -> Result<Comma
     let status_line = text.lines().next().unwrap_or("");
     if !status_line.contains(" 200 ") && !status_line.ends_with(" 200") {
         // EN: Still try to parse JSON error body for stderr-friendly message.
+        let mut message = format!("resident exec HTTP {status_line}");
         if let Ok(err_body) = serde_json::from_str::<serde_json::Value>(header_body.trim()) {
             if let Some(msg) = err_body.get("error").and_then(|v| v.as_str()) {
-                return Err(anyhow!("{msg}"));
+                message = msg.to_string();
             }
         }
-        return Err(anyhow!("resident exec HTTP {status_line}"));
+        let status_code = status_line.split_whitespace().nth(1).unwrap_or("");
+        if status_code == "401" || status_code == "403" {
+            return Err(anyhow::Error::new(DoorRejected { message }));
+        }
+        return Err(anyhow!("{message}"));
     }
     let parsed: ExecResponseBody = serde_json::from_str(header_body.trim())
         .context("parse exec JSON response")?;
@@ -164,6 +199,21 @@ mod tests {
     fn resolve_joins_argv() {
         let line = resolve_exec_line(&["tab".into(), "-list".into()]).unwrap();
         assert_eq!(line, "tab -list");
+    }
+
+    #[test]
+    fn failure_text_skips_resident_missing_when_door_refused() {
+        let rejected = anyhow::Error::new(DoorRejected {
+            message: "token required".into(),
+        });
+        assert_eq!(exec_failure_text(&rejected), "error: token required");
+
+        let unreachable = anyhow!("connect to resident door");
+        let missing = t_cli("cmd.cli.exec.residentMissing", &[]);
+        assert_eq!(
+            exec_failure_text(&unreachable),
+            format!("{missing}\nerror: connect to resident door")
+        );
     }
 
     #[test]

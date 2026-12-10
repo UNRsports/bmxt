@@ -405,12 +405,9 @@ fn map_exec_result(result: anyhow::Result<CommandOutput>) -> CallToolResult {
                 CallToolResult::error(vec![ContentBlock::text(text)])
             }
         }
-        Err(err) => {
-            let missing = crate::msgs::t_cli("cmd.cli.exec.residentMissing", &[]);
-            CallToolResult::error(vec![ContentBlock::text(format!(
-                "{missing}\nerror: {err:#}"
-            ))])
-        }
+        Err(err) => CallToolResult::error(vec![ContentBlock::text(
+            crate::exec_client::exec_failure_text(&err),
+        )]),
     }
 }
 
@@ -468,12 +465,9 @@ fn map_tab_shot_result(result: anyhow::Result<CommandOutput>) -> CallToolResult 
             blocks.push(ContentBlock::image(data, mime));
             CallToolResult::success(blocks)
         }
-        Err(err) => {
-            let missing = crate::msgs::t_cli("cmd.cli.exec.residentMissing", &[]);
-            CallToolResult::error(vec![ContentBlock::text(format!(
-                "{missing}\nerror: {err:#}"
-            ))])
-        }
+        Err(err) => CallToolResult::error(vec![ContentBlock::text(
+            crate::exec_client::exec_failure_text(&err),
+        )]),
     }
 }
 

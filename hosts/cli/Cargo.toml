@@ -32,6 +32,11 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 tower-http = { version = "0.6", features = ["cors"] }
 rmcp = { version = "3", features = ["server", "transport-io", "macros", "schemars"] }
+subtle = "2"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [

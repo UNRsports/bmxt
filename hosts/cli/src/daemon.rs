@@ -447,8 +447,9 @@ async fn post_daemon_shutdown_impl() -> Result<()> {
     .map_err(|_| anyhow!("connect timeout for daemon shutdown"))?
     .context("connect for daemon shutdown")?;
 
+    let authorization = crate::door_auth::authorization_header_line();
     let request = format!(
-        "POST /v1/daemon/shutdown HTTP/1.1\r\nHost: 127.0.0.1:{DOOR_PORT}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        "POST /v1/daemon/shutdown HTTP/1.1\r\nHost: 127.0.0.1:{DOOR_PORT}\r\n{authorization}Content-Length: 0\r\nConnection: close\r\n\r\n"
     );
     stream.write_all(request.as_bytes()).await?;
     stream.flush().await?;
