@@ -17,6 +17,7 @@ UI 表示言語と **ターミナル＋ピッカー列の外観**は、専用の
 | **`setting -export`** / **`-import`** | zip バックアップ書き出し／zip ファイルピッカー→即保存。 |
 | **`setting -bg-import [--picker]`** | 背景画像ファイルピッカー（任意 **`--picker`** レイヤ）。 |
 | **`setting -reset-default`** | 外観を既定に戻して保存。 |
+| **`setting -restore-setup`** | 直近の `bmxt setup` の設定送信で上書きされる前に退避した UI 設定を復元し、退避を削除する（拡張機能のみ）。外部フォルダへ書けずに setup が保存先を内部へ切り替えた場合、戻すには `setting -storage external` を実行する。 |
 | **`setting -storage internal\|external`** | UI 設定の保存先モード切替。 |
 | **`setting -pick-dir`** / **`-reload`** | （外部モード）親フォルダ再選択／バンドル再読込して保存。 |
 | **`setting -snapshot-storage bundled\|vault`** / **`-snapshot-pick-dir`** | snapshot 保存先；vault モード時の Vault 再選択。 |

@@ -11,6 +11,22 @@
     "ja": "setting: 外観を既定値に戻しました（文字色・背景・フォント・背景画像）",
     "en": "setting: appearance reset to defaults (text, background, font, image)"
   },
+  "setting.restoreSetup.done": {
+    "ja": "bmxt setup 前の UI 設定を復元しました（退避日時: {savedAt}）",
+    "en": "Restored the UI settings from before bmxt setup (saved at {savedAt})"
+  },
+  "setting.restoreSetup.none": {
+    "ja": "bmxt setup 前の退避はありません",
+    "en": "No pre-setup backup exists"
+  },
+  "setting.restoreSetup.invalid": {
+    "ja": "bmxt setup 前の退避が壊れているため復元できません",
+    "en": "The pre-setup backup is damaged and cannot be restored"
+  },
+  "setting.restoreSetup.externalHint": {
+    "ja": "セットアップ前は外部ストレージを使っていました。戻すには setting -storage external を実行してください",
+    "en": "Before setup you used external storage; run setting -storage external to switch back"
+  },
   "setting.appearance.resetCancelled": {
     "ja": "setting: 外観のリセットをキャンセルしました",
     "en": "setting: appearance reset cancelled"

@@ -159,6 +159,47 @@ pub fn register_autostart() -> Result<String> {
     Err(anyhow!("autostart is not supported on this platform"))
 }
 
+/**
+ * EN: Remove the login autostart entry created by `register_autostart`. Returns its location.
+ *     A running daemon is not stopped (use `bmxt daemon -close`).
+ * JA: `register_autostart` で作った自動起動を解除する。登録先の説明を返す。
+ *     稼働中の daemon は止めない（`bmxt daemon -close` を使う）。
+ */
+pub fn unregister_autostart() -> Result<String> {
+    if cfg!(target_os = "linux") {
+        let path = systemd_unit_path()?;
+        if path.exists() {
+            run_checked("systemctl", &["--user", "disable", SYSTEMD_UNIT_NAME])?;
+            std::fs::remove_file(&path).with_context(|| format!("remove {}", path.display()))?;
+            run_checked("systemctl", &["--user", "daemon-reload"])?;
+        }
+        return Ok(path.display().to_string());
+    }
+    if cfg!(target_os = "macos") {
+        let path = launchd_plist_path()?;
+        if path.exists() {
+            std::fs::remove_file(&path).with_context(|| format!("remove {}", path.display()))?;
+        }
+        return Ok(path.display().to_string());
+    }
+    if cfg!(windows) {
+        if autostart_exists() {
+            run_checked(
+                "reg",
+                &[
+                    "delete",
+                    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+                    "/v",
+                    WINDOWS_RUN_VALUE,
+                    "/f",
+                ],
+            )?;
+        }
+        return Ok(format!(r"HKCU\...\Run\{WINDOWS_RUN_VALUE}"));
+    }
+    Err(anyhow!("autostart is not supported on this platform"))
+}
+
 pub fn cursor_mcp_config_path() -> Result<PathBuf> {
     Ok(home_dir()?.join(".cursor").join("mcp.json"))
 }

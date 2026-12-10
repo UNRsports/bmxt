@@ -189,7 +189,7 @@ fn private_open_options() -> OpenOptions {
  * EN: Create a new owner-only file; fails with `AlreadyExists` when `path` exists.
  * JA: 所有者限定の新規ファイルを作成する。既存なら `AlreadyExists` で失敗。
  */
-fn create_private_file_new(path: &Path, contents: &[u8]) -> Result<()> {
+pub fn create_private_file_new(path: &Path, contents: &[u8]) -> Result<()> {
     let mut file = private_open_options().open(path)?;
     file.write_all(contents)
         .with_context(|| format!("write {}", path.display()))?;

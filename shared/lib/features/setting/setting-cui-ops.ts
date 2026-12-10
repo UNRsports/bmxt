@@ -25,7 +25,10 @@ import {
   type SettingListPickerState
 } from "./setting-list-picker-state.ts"
 import { commitUiSettings } from "./setting-cui-apply.ts"
-import type { UiSettings } from "./settings.ts"
+import { normalizeUiSettings, type UiSettings } from "./settings.ts"
+import { loadUiSettingsStorageConfig } from "./settings-storage-config.ts"
+import { UI_SETTINGS_PRE_SETUP_BACKUP_KEY } from "../extension-storage/keys.ts"
+import { parsePreSetupBackup } from "../cli-setup/pre-setup-backup.ts"
 import { loadSnapshotStorageConfig } from "../snapshot/snapshot-storage-config.ts"
 import { migrateSnapshotsToExternalBundleWithLog } from "../snapshot/snapshot-external-migration.ts"
 import { migrateSnapshotsToVaultWithLog } from "../snapshot/snapshot-vault-migration.ts"
@@ -187,6 +190,42 @@ export async function runSettingResetDefaultCui(
   const lines = [tSetting("setting.appearance.reset", locale)]
   if (externalWriteFailed) {
     lines.push(tSetting("setting.storage.externalWriteFailed", locale))
+  }
+  return {
+    lines,
+    settings,
+    nextDraft: mirrorAfterCommit(current, settings)
+  }
+}
+
+/**
+ * EN: Restore the UI settings saved before the last `bmxt setup` push, then drop the backup.
+ * JA: 直近の `bmxt setup` 送信前に退避した UI 設定を復元し、退避を削除する。
+ */
+export async function runSettingRestoreSetupCui(
+  current: SettingListPickerState | null,
+  replaceUiSettingsState: (settings: UiSettings) => void,
+  locale: UiLocale
+): Promise<SettingCuiOpResult> {
+  const stored = await chrome.storage.local.get(UI_SETTINGS_PRE_SETUP_BACKUP_KEY)
+  const raw: unknown = stored[UI_SETTINGS_PRE_SETUP_BACKUP_KEY]
+  if (raw === undefined) {
+    return { lines: [tSetting("setting.restoreSetup.none", locale)] }
+  }
+  const backup = parsePreSetupBackup(raw)
+  if (backup === null) {
+    return { lines: [tSetting("setting.restoreSetup.invalid", locale)] }
+  }
+  const restored = normalizeUiSettings(backup.settings)
+  const { settings, externalWriteFailed } = await commitUiSettings(restored, replaceUiSettingsState)
+  await chrome.storage.local.remove(UI_SETTINGS_PRE_SETUP_BACKUP_KEY)
+  const lines = [tSetting("setting.restoreSetup.done", locale, { savedAt: backup.savedAt })]
+  if (externalWriteFailed) {
+    lines.push(tSetting("setting.storage.externalWriteFailed", locale))
+  }
+  const storageConfig = await loadUiSettingsStorageConfig()
+  if (backup.storageMode === "external" && storageConfig.mode === "internal") {
+    lines.push(tSetting("setting.restoreSetup.externalHint", locale))
   }
   return {
     lines,

@@ -30,8 +30,10 @@
 
 - **互換性のない変更:** Family の envelope は v2 のみ（CLI のセットアップウィザード版と対で更新）
 - `bmxt setup` 用の静的 content script を `http://127.0.0.1:17653/setup*` / `http://localhost:17653/setup*` に追加（引き換え · Family 参加 · プロンプト窓はページのボタン押下でのみ開く）
-- セットアップ中に限り CLI からの設定送信を 1 回だけ受け入れる（上書き前の設定は `bmxt_ui_settings_pre_setup_backup_v1` に保存）
+- セットアップ中に限り CLI からの設定送信を 1 回だけ受け入れる（上書き前の設定は `bmxt_ui_settings_pre_setup_backup_v1` に保存）。`setting -restore-setup` で復元できる
+- 外部（FSA）保存を使っている場合、セットアップ中に外部へ書けなければ保存先を内部へ切り替え、送られた設定を反映する
 - 互換 feature `envelope_v2`、`setup_session`、`settings_apply`
+- 修正: ブラウザ再起動後に保存済みの窓 ID が再利用された場合、BMXt 窓を開く操作で無関係な窓が前面化されていた問題
 
 ### 0.96.4
 
@@ -206,6 +208,8 @@ GitHub Releases: タグ `cli-v*` · [releases](https://github.com/UNRsports/bmxt
 - ブラウザは door 上の時限式静的ページ（`/setup`、URL フラグメントに 5 分・1 回限りの引き換え券）から参加し、端末で 6 桁の確認コードを承認する（ECDH P-256 + HKDF）
 - WebRTC での設定送信（`settings_apply`）は 10 分間のセットアップセッション中に **ブラウザ側の UI 設定をすべて上書き**する。背景画像は任意。古い拡張機能は警告して送信をスキップ
 - 既存 Family · 稼働中の daemon · 双方の設定変更 · 既存の自動起動 / MCP 設定を警告
+- セットアップページが使えない場合の招待コードによるフォールバック（`f`。`w` で所有者のみ読める招待ファイル）。自動起動の解除にも対応
+- `sync-setup` が書き出す招待ファイルを所有者のみ読み書き可（0600）に変更
 
 ### 未リリース
 

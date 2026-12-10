@@ -10,6 +10,7 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.setting.usage.line6",
     "cmd.setting.usage.line7",
     "cmd.setting.usage.line8",
+    "cmd.setting.usage.line9",
 ];
 
 fn require_no_extra(args: &[String], option: &str) -> Result<(), DispatchBundle> {
@@ -86,6 +87,12 @@ pub fn run(args: &[String]) -> DispatchBundle {
                 return bundle;
             }
             ui(UiAction::SettingResetDefault)
+        }
+        "-restore-setup" => {
+            if let Err(bundle) = require_no_extra(args, "-restore-setup") {
+                return bundle;
+            }
+            ui(UiAction::SettingRestoreSetup)
         }
         "-storage" => {
             let mode = args
@@ -169,5 +176,24 @@ pub fn run(args: &[String]) -> DispatchBundle {
             }
             msgs(msgs_vec)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restore_setup_emits_ui_and_rejects_extra_args() {
+        let bundle = run(&["setting".into(), "-restore-setup".into()]);
+        assert!(matches!(
+            bundle,
+            DispatchBundle::Ui {
+                action: UiAction::SettingRestoreSetup,
+                ..
+            }
+        ));
+        let extra = run(&["setting".into(), "-restore-setup".into(), "now".into()]);
+        assert!(!matches!(extra, DispatchBundle::Ui { .. }));
     }
 }

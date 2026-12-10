@@ -2142,7 +2142,7 @@ bmxt setup (TUI) → hub rpc setup.begin (Bearer) → claimToken
   → content script: フラグメント読取 → replaceState で消去 → BG へ
   → BG: POST /v1/setup/claim (token, extPub, version, features)
   → 端末とページに SAS → 端末で承認 (hub rpc setup.approve)
-  → BG: GET /v1/setup/claim/<id> → AES-GCM(invite + setupSessionId + exp)
+  → BG: POST /v1/setup/claim/<id> → AES-GCM(invite + setupSessionId + exp)
   → Family 参加 → ページのボタンでプロンプトを開く → 既存 door hello / offer → WebRTC
   → setup_session_begin → settings_apply_prepare（差分警告）→ settings_apply_commit
 ```
@@ -2165,16 +2165,16 @@ bmxt setup (TUI) → hub rpc setup.begin (Bearer) → claimToken
 - [x] **33.2 claim プロトコル:** 券の発行 / 照合（定数時間）/ 1 回限り / 5 分 · ECDH P-256 · SAS · 結果の AES-GCM · 2 件目の claim 拒否
 - [x] **33.3 daemon 経路:** `/setup` 静的ページ · `/v1/setup/claim` · 結果取得 · hub rpc `setup.*` · セッション外 404 · 回数制限 · 秘密情報をログに出さない
 - [x] **33.4 拡張:** 静的 content script · 一括注入の `matches` 絞り込み · BG の送信元確認と claim · Family 参加 · ボタンでプロンプト起動 · 旧版 / Firefox 権限不足のページ案内
-- [ ] **33.5 設定の流し込み:** `setup_session_begin/end` · `settings_apply_prepare/commit` · 背景画像のチャンク（上限 · SHA-256 · MIME）· 既定値差分の警告 · 退避と復元 · 外部ストレージ（FSA）時の扱い
-  - 実装済み: `settings_apply` チャンク wire · 拡張受信（セッション検証 · 1 回限り · 退避 `bmxt_ui_settings_pre_setup_backup_v1`）· 背景画像（ファイル名 · 件数 · サイズ上限）· 既定値差分の警告。**残り:** 退避からの復元コマンド · 外部ストレージ（FSA）モード時に `sync` 強制が上書きされうる件
-- [ ] **33.6 TUI:** ハブ / spoke · 状態機械 unit · SAS 承認画面 · 接続待ちとフォールバック（招待貼り付け / ファイル）· 結果サマリ
-  - 実装済み: `bmxt setup`（ハブ / spoke · 状態機械 unit · SAS 承認 · 結果ログ）。**残り:** 接続できない場合のフォールバック（招待貼り付け / ファイル）
-- [ ] **33.7 選択式 spoke:** 回答ファイル（スキーマ · 秘密情報の拒否 · `sas: skip` は明示 + 警告）· 自動起動（登録と解除）· MCP 設定（同意 · マージ · バックアップ）
-  - 実装済み: 回答ファイル（`--answers` · 未知フィールド拒否 · 秘密情報なし · SAS 省略不可）· 自動起動の登録 · Cursor MCP（マージ · バックアップ）。**残り:** 自動起動の解除
+- [x] **33.5 設定の流し込み:** `setup_session_begin/end` · `settings_apply_prepare/commit` · 背景画像のチャンク（上限 · SHA-256 · MIME）· 既定値差分の警告 · 退避と復元 · 外部ストレージ（FSA）時の扱い
+  - 実装済み: `settings_apply` チャンク wire · 拡張受信（セッション検証 · 1 回限り · 退避 `bmxt_ui_settings_pre_setup_backup_v1`）· 背景画像（ファイル名 · 件数 · サイズ上限）· 既定値差分の警告· 復元 `setting -restore-setup`（退避を検証して戻し、退避を削除）· FSA モードは外部へ先に書き、失敗時は内部へ切り替え · セットアップ中は `sync` オフでも Family を起動
+- [x] **33.6 TUI:** ハブ / spoke · 状態機械 unit · SAS 承認画面 · 接続待ちとフォールバック（招待貼り付け / ファイル）· 結果サマリ
+  - 実装済み: `bmxt setup`（ハブ / spoke · 状態機械 unit · SAS 承認 · 結果ログ）· フォールバック（ブラウザ画面で `f`: 招待の貼り付け · `w` で 0600 の券ファイル · 新規ピア検出。この経路では設定 push を行わない）
+- [x] **33.7 選択式 spoke:** 回答ファイル（スキーマ · 秘密情報の拒否 · `sas: skip` は明示 + 警告）· 自動起動（登録と解除）· MCP 設定（同意 · マージ · バックアップ）
+  - 実装済み: 回答ファイル（`--answers` · 未知フィールド拒否 · 秘密情報なし · SAS 省略不可）· 自動起動の登録と解除（ハブで 変更なし → 登録 → 解除 · 回答ファイル `removeAutostart`）· Cursor MCP（マージ · バックアップ）
 - [ ] **33.8 i18n / docs / ストア:** EN+JA（TUI · ページ · 拡張）· `docs/*/commands/cli.md` · README 類 · changelog（v1 廃止は互換性のない変更）· `release-notes.json` 対応版 · プライバシー開示 · CWS ダッシュボードのホスト権限説明 · AMO 審査メモ
   - 実装済み: EN+JA（TUI · ページ）· `docs/*/commands/cli.md` · `hosts/cli/README.md` · changelog（未リリース）· `store/amo-privacy-en.txt` · `site/index.html`。**残り:** バージョン決定後の `release-notes.json` · CWS ダッシュボードのホスト権限説明 · AMO 審査メモ（手作業）
-- [ ] **33.9 検証:** Rust（券のライフサイクル · SAS · v2 改ざん検出 · 404）· TS（送信元確認 · SAS ベクトル · 注入の絞り込み）· e2e（daemon ページ → claim → Family 参加 → WebRTC → 設定適用）· `pnpm run verify`
-  - 実装済み: Rust / TS unit · `pnpm run verify` 通過 · Firefox ビルド。**残り:** setup e2e（daemon ページ → claim → 参加 → 設定適用）· `test:e2e:family-mesh` の再実行（:17653 が空いている状態で）
+- [x] **33.9 検証:** Rust（券のライフサイクル · SAS · v2 改ざん検出 · 404）· TS（送信元確認 · SAS ベクトル · 注入の絞り込み）· e2e（daemon ページ → claim → Family 参加 → WebRTC → 設定適用）· `pnpm run verify`
+  - 実装済み: Rust / TS unit · `pnpm run verify` 通過 · Firefox ビルド · setup e2e（`pnpm run test:e2e:cli-setup`、opt-in）通過 · `test:e2e:family-mesh` 再実行 4/4 通過。e2e で見つけた修正: claim の結果取得を POST 化（Chrome は許可済みホストへの拡張 GET に `Origin` を付けない）· 保存済み BMXt 窓 ID が再起動後に別窓を指す件
 
 **手元スモーク**
 

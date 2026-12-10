@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{anyhow, Context, Result};
 use serde::{Deserialize, Serialize};
 
-use super::model::Choices;
+use super::model::{AutostartChoice, Choices};
 use crate::config::CliConfig;
 
 pub const ANSWERS_VERSION: u32 = 1;
@@ -25,6 +25,9 @@ pub struct SetupAnswers {
     pub include_background_image: bool,
     #[serde(default)]
     pub autostart: bool,
+    /// EN: Remove an existing autostart entry (exclusive with `autostart`).
+    #[serde(default)]
+    pub remove_autostart: bool,
     #[serde(default)]
     pub mcp_cursor: bool,
     /// EN: Open the setup URL in the default browser automatically.
@@ -41,7 +44,13 @@ impl SetupAnswers {
         Choices {
             push_settings: self.push_settings,
             include_images: self.include_background_image,
-            autostart: self.autostart,
+            autostart: if self.autostart {
+                AutostartChoice::Register
+            } else if self.remove_autostart {
+                AutostartChoice::Remove
+            } else {
+                AutostartChoice::Unchanged
+            },
             mcp_cursor: self.mcp_cursor,
             save_answers: false,
         }
@@ -52,7 +61,8 @@ impl SetupAnswers {
             version: ANSWERS_VERSION,
             push_settings: choices.push_settings,
             include_background_image: choices.include_images,
-            autostart: choices.autostart,
+            autostart: choices.autostart == AutostartChoice::Register,
+            remove_autostart: choices.autostart == AutostartChoice::Remove,
             mcp_cursor: choices.mcp_cursor,
             open_browser,
         }
@@ -63,6 +73,9 @@ pub fn parse_answers(raw: &str) -> Result<SetupAnswers> {
     let answers: SetupAnswers = serde_json::from_str(raw).context("parse answer file")?;
     if answers.version != ANSWERS_VERSION {
         return Err(anyhow!("unsupported answer file version: {}", answers.version));
+    }
+    if answers.autostart && answers.remove_autostart {
+        return Err(anyhow!("autostart and removeAutostart cannot both be true"));
     }
     Ok(answers)
 }
@@ -105,5 +118,8 @@ mod tests {
         assert!(parse_answers(r#"{"version":2}"#).is_err());
         assert!(parse_answers(r#"{"version":1,"runCommand":"rm -rf /"}"#).is_err());
         assert!(parse_answers("nope").is_err());
+        assert!(parse_answers(r#"{"version":1,"autostart":true,"removeAutostart":true}"#).is_err());
+        let removal = parse_answers(r#"{"version":1,"removeAutostart":true}"#).unwrap();
+        assert_eq!(removal.to_choices().autostart, AutostartChoice::Remove);
     }
 }

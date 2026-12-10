@@ -95,6 +95,7 @@ import {
   runSettingPickDirCui,
   runSettingReloadCui,
   runSettingResetDefaultCui,
+  runSettingRestoreSetupCui,
   runSettingSnapshotPickDirCui,
   runSettingSnapshotStorageCui,
   runSettingStorageCui,
@@ -406,6 +407,8 @@ export function applyUiAction(action: UiActionIR, ctx: CommandDispatchContext): 
       return applySettingBgImport(ctx, action.layer)
     case "setting_reset_default":
       return applySettingResetDefault(ctx)
+    case "setting_restore_setup":
+      return applySettingRestoreSetup(ctx)
     case "setting_storage":
       return applySettingStorage(ctx, action.mode)
     case "setting_pick_dir":
@@ -556,6 +559,8 @@ export async function applyUiActionForSegment(
       return applySettingBgImportSegment(ctx, action.layer)
     case "setting_reset_default":
       return applySettingResetDefaultSegment(ctx)
+    case "setting_restore_setup":
+      return applySettingRestoreSetupSegment(ctx)
     case "setting_storage":
       return applySettingStorageSegment(ctx, action.mode)
     case "setting_pick_dir":
@@ -844,6 +849,33 @@ async function applySettingResetDefaultSegment(
   const result = await runSettingResetDefaultCui(
     ctx.deps.settingListPickerRef.current,
     ctx.deps.uiSettings,
+    ctx.deps.replaceUiSettingsState,
+    ctx.locale
+  )
+  applySettingOpDraft(ctx, result)
+  return segmentSuccess(result.lines)
+}
+
+function applySettingRestoreSetup(ctx: CommandDispatchContext): boolean {
+  finishCommand(ctx)
+  void (async () => {
+    const result = await runSettingRestoreSetupCui(
+      ctx.deps.settingListPickerRef.current,
+      ctx.deps.replaceUiSettingsState,
+      ctx.locale
+    )
+    applySettingOpDraft(ctx, result)
+    await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, ...result.lines])
+    ctx.deps.focusPrompt()
+  })()
+  return true
+}
+
+async function applySettingRestoreSetupSegment(
+  ctx: CommandDispatchContext
+): Promise<SegmentOutcome> {
+  const result = await runSettingRestoreSetupCui(
+    ctx.deps.settingListPickerRef.current,
     ctx.deps.replaceUiSettingsState,
     ctx.locale
   )

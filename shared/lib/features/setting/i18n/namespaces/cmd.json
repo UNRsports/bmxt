@@ -471,6 +471,10 @@
     "ja": "       setting -save | -cancel | -exit -list — 設定列を閉じる",
     "en": "       setting -save | -cancel | -exit -list — close settings column"
   },
+  "cmd.setting.usage.line9": {
+    "ja": "       setting -restore-setup — bmxt setup で上書きされる前の UI 設定を復元",
+    "en": "       setting -restore-setup — restore UI settings from before bmxt setup overwrote them"
+  },
   "cmd.setting.error.setUsage": {
     "ja": "error: usage: setting -set <key> <value>",
     "en": "error: usage: setting -set <key> <value>"
@@ -1580,8 +1584,8 @@
     "en": "↑/↓: move  Enter: select/toggle  q: quit"
   },
   "cmd.cli.setup.tui.keysBrowser": {
-    "ja": "Esc: ハブに戻る",
-    "en": "Esc: back to hub"
+    "ja": "Esc: ハブに戻る  f: 招待コードで参加（フォールバック）",
+    "en": "Esc: back to hub  f: join with the invite code (fallback)"
   },
   "cmd.cli.setup.tui.keysSettings": {
     "ja": "p / i: 切替  Enter / Esc: ハブに戻る",
@@ -1678,6 +1682,86 @@
   "cmd.cli.setup.tui.errDaemonNoFamily": {
     "ja": "稼働中の daemon に Family がありません。bmxt daemon -close で停止してから再実行してください",
     "en": "The running daemon has no Family; stop it with bmxt daemon -close and rerun setup"
+  },
+  "cmd.cli.setup.tui.autostartUnchanged": {
+    "ja": "変更しない",
+    "en": "Leave unchanged"
+  },
+  "cmd.cli.setup.tui.autostartRegister": {
+    "ja": "登録する",
+    "en": "Register"
+  },
+  "cmd.cli.setup.tui.autostartRemove": {
+    "ja": "解除する",
+    "en": "Remove"
+  },
+  "cmd.cli.setup.tui.runAutostartRemoved": {
+    "ja": "自動起動を解除しました: {path}",
+    "en": "Autostart removed: {path}"
+  },
+  "cmd.cli.setup.tui.runAutostartRemoveFailed": {
+    "ja": "自動起動の解除に失敗しました: {error}",
+    "en": "Autostart removal failed: {error}"
+  },
+  "cmd.cli.setup.tui.runPushSwitchedInternal": {
+    "ja": "ブラウザの外部フォルダへ書き込めなかったため、ブラウザの設定保存先を内部ストレージに切り替えました（戻すには setting -storage external）",
+    "en": "The browser could not write its external folder, so its settings storage was switched to internal (run setting -storage external to switch back)"
+  },
+  "cmd.cli.setup.tui.runPushSkippedFallback": {
+    "ja": "招待コードで参加したため設定送信をスキップしました（セットアップセッションなし）",
+    "en": "Settings push skipped (joined with the invite code, no setup session)"
+  },
+  "cmd.cli.setup.tui.browserJoinedFallback": {
+    "ja": "招待コードで参加済み（設定送信なし）",
+    "en": "Joined with the invite code (no settings push)"
+  },
+  "cmd.cli.setup.tui.fallbackTitle": {
+    "ja": "招待コードで参加（フォールバック）",
+    "en": "Join with the invite code (fallback)"
+  },
+  "cmd.cli.setup.tui.fallbackIntro": {
+    "ja": "セットアップページが使えない場合（拡張機能が古い・権限不足など）は、ブラウザの BMXt プロンプトでこの招待コードを使って Family に参加できます。",
+    "en": "If the setup page cannot be used (old extension, missing permission, …), join the Family from the browser's BMXt prompt with this invite code."
+  },
+  "cmd.cli.setup.tui.fallbackPasteHint": {
+    "ja": "BMXt プロンプトで sync -pair <コード> を実行してください。参加後はプロンプト窓が自動で接続します。",
+    "en": "Run sync -pair <code> in the BMXt prompt. After joining, the prompt window connects automatically."
+  },
+  "cmd.cli.setup.tui.fallbackTicketHint": {
+    "ja": "w: 招待ファイルを書き出す（sync ウィザードで開けます）",
+    "en": "w: write an invite file (open it from the sync wizard)"
+  },
+  "cmd.cli.setup.tui.fallbackTicketWritten": {
+    "ja": "招待ファイル: {path}",
+    "en": "Invite file: {path}"
+  },
+  "cmd.cli.setup.tui.fallbackSecretWarn": {
+    "ja": "招待コードとファイルには Family の秘密鍵が含まれます。他人に見せず、使い終わったファイルは削除してください。",
+    "en": "The invite code and file contain the Family secret. Do not share them, and delete the file after use."
+  },
+  "cmd.cli.setup.tui.fallbackJoined": {
+    "ja": "ブラウザが接続しました（{id}）。Enter でハブに戻り、セットアップを開始できます。",
+    "en": "A browser connected ({id}). Press Enter to return to the hub and begin setup."
+  },
+  "cmd.cli.setup.tui.fallbackWaiting": {
+    "ja": "ブラウザの接続を待っています…",
+    "en": "Waiting for a browser to connect…"
+  },
+  "cmd.cli.setup.tui.fallbackNoPush": {
+    "ja": "この方法では設定送信は行われません（ブラウザ側の設定はそのまま）。",
+    "en": "This path does not push settings (the browser keeps its settings)."
+  },
+  "cmd.cli.setup.tui.fallbackUnavailable": {
+    "ja": "招待コードを作成できませんでした（Family がありません）",
+    "en": "Could not create an invite code (no Family)"
+  },
+  "cmd.cli.setup.tui.fallbackTicketFailed": {
+    "ja": "招待ファイルの書き出しに失敗しました: {error}",
+    "en": "Failed to write the invite file: {error}"
+  },
+  "cmd.cli.setup.tui.keysFallback": {
+    "ja": "w: 招待ファイル  Enter / Esc: ハブに戻る",
+    "en": "w: invite file  Enter / Esc: back to hub"
   },
   "cmd.cli.door.stillListening": {
     "ja": "待ち受け継続中（http://127.0.0.1:{port}/）。BMXt> でコマンド入力（終了は quit）。",

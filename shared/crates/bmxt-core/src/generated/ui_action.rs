@@ -93,6 +93,8 @@ pub enum UiAction {
     SettingReload,
     #[serde(rename = "setting_reset_default")]
     SettingResetDefault,
+    #[serde(rename = "setting_restore_setup")]
+    SettingRestoreSetup,
     #[serde(rename = "setting_save")]
     SettingSave,
     #[serde(rename = "setting_set")]

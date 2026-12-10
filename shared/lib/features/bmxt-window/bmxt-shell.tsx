@@ -74,6 +74,7 @@ import {
 import { setSyncMasterEnabled } from "../sync/sync-master-gate.ts"
 import { SyncLinkStatusBar } from "../sync/link/sync-link-status-bar"
 import { useSyncLinkStatus } from "../sync/link/use-sync-link-status"
+import { useCliSetupSessionActive } from "../cli-setup/use-cli-setup-session-active"
 import { SyncWizardPanel } from "../sync/wizard"
 import { useCommandDispatch } from "./shell/useCommandDispatch"
 import {
@@ -276,6 +277,7 @@ export function BmxtShell({
     },
     [appendLogLinesProp, uiSettings.locale]
   )
+  const cliSetupSessionActive = useCliSetupSessionActive()
   const externalSettingsRecovery = useExternalSettingsRecovery()
   if (!externalSettingsRecovery) {
     throw new Error("ExternalSettingsRecoveryProvider is required")
@@ -315,17 +317,17 @@ export function BmxtShell({
     setLocalhostDoorRetryMs(uiSettings.cliDoorRetryMs)
   }, [uiSettings.syncHoldIntervalMs, uiSettings.cliDoorRetryMs])
   useEffect(() => {
-    const syncOn = uiSettings.sync !== false
+    const syncOn = uiSettings.sync !== false || cliSetupSessionActive
     setSyncMasterEnabled(syncOn)
     setLocalhostDoorReconnectGates({
       sync: syncOn,
-      syncAutoReconnect: uiSettings.syncAutoReconnect !== false
+      syncAutoReconnect: uiSettings.syncAutoReconnect !== false || cliSetupSessionActive
     })
     // EN: `setting sync off` must tear down live peers immediately (§11.3c live apply).
     if (!syncOn) {
       void getSyncService().disconnectAllPeers()
     }
-  }, [uiSettings.sync, uiSettings.syncAutoReconnect])
+  }, [uiSettings.sync, uiSettings.syncAutoReconnect, cliSetupSessionActive])
   // EN: After install/update, print browser API capability report once when the prompt opens.
   // JA: install/update 後、プロンプト初回オープンでブラウザ API 能力レポートを一度表示する。
   useEffect(() => {

@@ -36,6 +36,7 @@ export type UiActionIR =
   | { kind: "setting_import" }
   | { kind: "setting_bg_import"; layer: string }
   | { kind: "setting_reset_default" }
+  | { kind: "setting_restore_setup" }
   | { kind: "setting_storage"; mode: string }
   | { kind: "setting_pick_dir" }
   | { kind: "setting_reload" }

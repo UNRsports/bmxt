@@ -4,7 +4,7 @@
 use ratatui::prelude::*;
 use ratatui::widgets::{Block, Borders, List, ListItem, ListState, Paragraph, Wrap};
 
-use super::model::{BrowserPhase, HostMode, HubItem, Model, Screen, HUB_ITEMS};
+use super::model::{AutostartChoice, BrowserPhase, HostMode, HubItem, Model, Screen, HUB_ITEMS};
 use crate::msgs::t_cli;
 
 fn mark(on: bool) -> &'static str {
@@ -42,6 +42,9 @@ fn hub_status(model: &Model, item: HubItem) -> (String, Style) {
             HostMode::Resident { daemon: true } => (t_cli("cmd.cli.setup.tui.hostDaemon", &[]), ok),
             HostMode::Resident { daemon: false } => (t_cli("cmd.cli.setup.tui.hostResident", &[]), ok),
         },
+        HubItem::Browser if model.joined_via_fallback() => {
+            (t_cli("cmd.cli.setup.tui.browserJoinedFallback", &[]), ok)
+        }
         HubItem::Browser => match &model.browser {
             BrowserPhase::Idle | BrowserPhase::Starting => (t_cli("cmd.cli.setup.tui.browserNotYet", &[]), todo),
             BrowserPhase::Waiting { .. } => (t_cli("cmd.cli.setup.tui.browserWaiting", &[]), todo),
@@ -74,7 +77,14 @@ fn hub_status(model: &Model, item: HubItem) -> (String, Style) {
             };
             (t_cli(key, &[]), plain)
         }
-        HubItem::Autostart => (mark(model.choices.autostart).to_string(), plain),
+        HubItem::Autostart => {
+            let key = match model.choices.autostart {
+                AutostartChoice::Unchanged => "cmd.cli.setup.tui.autostartUnchanged",
+                AutostartChoice::Register => "cmd.cli.setup.tui.autostartRegister",
+                AutostartChoice::Remove => "cmd.cli.setup.tui.autostartRemove",
+            };
+            (t_cli(key, &[]), plain)
+        }
         HubItem::Mcp => (mark(model.choices.mcp_cursor).to_string(), plain),
         HubItem::SaveAnswers => (mark(model.choices.save_answers).to_string(), plain),
         HubItem::Begin => {
@@ -127,7 +137,7 @@ pub fn warnings(model: &Model) -> Vec<String> {
             ));
         }
     }
-    if model.choices.autostart && model.env.autostart_existing {
+    if model.choices.autostart == AutostartChoice::Register && model.env.autostart_existing {
         out.push(t_cli("cmd.cli.setup.tui.warnAutostartExisting", &[]));
     }
     if model.choices.mcp_cursor && model.env.mcp_existing {
@@ -207,6 +217,44 @@ fn render_browser(frame: &mut Frame, area: Rect, model: &Model) {
     frame.render_widget(para, area);
 }
 
+fn render_fallback(frame: &mut Frame, area: Rect, model: &Model) {
+    let mut lines: Vec<Line> = vec![Line::from(t_cli("cmd.cli.setup.tui.fallbackIntro", &[])), Line::from("")];
+    match &model.fallback {
+        Some(info) => {
+            lines.push(Line::from(Span::styled(
+                info.invite.clone(),
+                Style::default().add_modifier(Modifier::BOLD),
+            )));
+            lines.push(Line::from(""));
+            lines.push(Line::from(t_cli("cmd.cli.setup.tui.fallbackPasteHint", &[])));
+            match &info.ticket_path {
+                Some(path) => lines.push(Line::from(t_cli(
+                    "cmd.cli.setup.tui.fallbackTicketWritten",
+                    &[("path", path.as_str())],
+                ))),
+                None => lines.push(Line::from(t_cli("cmd.cli.setup.tui.fallbackTicketHint", &[]))),
+            }
+            lines.push(Line::from(t_cli("cmd.cli.setup.tui.fallbackSecretWarn", &[])));
+            lines.push(Line::from(""));
+            match &model.fallback_peer {
+                Some(id) => lines.push(Line::from(Span::styled(
+                    t_cli("cmd.cli.setup.tui.fallbackJoined", &[("id", id.as_str())]),
+                    Style::default().fg(Color::Green),
+                ))),
+                None => lines.push(Line::from(t_cli("cmd.cli.setup.tui.fallbackWaiting", &[]))),
+            }
+            lines.push(Line::from(t_cli("cmd.cli.setup.tui.fallbackNoPush", &[])));
+        }
+        None => lines.push(Line::from(t_cli("cmd.cli.setup.tui.fallbackUnavailable", &[]))),
+    }
+    let para = Paragraph::new(lines).wrap(Wrap { trim: false }).block(
+        Block::default()
+            .borders(Borders::ALL)
+            .title(t_cli("cmd.cli.setup.tui.fallbackTitle", &[])),
+    );
+    frame.render_widget(para, area);
+}
+
 fn render_settings(frame: &mut Frame, area: Rect, model: &Model) {
     let lines = vec![
         Line::from(t_cli(
@@ -245,6 +293,7 @@ fn footer_key(model: &Model) -> &'static str {
         Screen::Hub => "cmd.cli.setup.tui.keysHub",
         Screen::Browser => "cmd.cli.setup.tui.keysBrowser",
         Screen::Settings => "cmd.cli.setup.tui.keysSettings",
+        Screen::Fallback => "cmd.cli.setup.tui.keysFallback",
         Screen::Running => "cmd.cli.setup.tui.keysRunning",
         Screen::Done => "cmd.cli.setup.tui.keysDone",
     }
@@ -273,6 +322,7 @@ pub fn render(frame: &mut Frame, model: &Model) {
         Screen::Hub => render_hub(frame, chunks[1], model),
         Screen::Browser => render_browser(frame, chunks[1], model),
         Screen::Settings => render_settings(frame, chunks[1], model),
+        Screen::Fallback => render_fallback(frame, chunks[1], model),
         Screen::Running => render_log(frame, chunks[1], model, "cmd.cli.setup.tui.runTitle"),
         Screen::Done => render_log(frame, chunks[1], model, "cmd.cli.setup.tui.doneTitle"),
     }

@@ -26,7 +26,7 @@ use crate::msgs::t_cli;
 use crate::picker::terminal;
 use crate::setup_session::SetupStatus;
 
-use model::{Effect, Environment, HostMode, Input, Model, Screen};
+use model::{AutostartChoice, Effect, Environment, HostMode, Input, Model, Screen};
 
 const TICK: Duration = Duration::from_millis(200);
 const STATUS_POLL: Duration = Duration::from_millis(1000);
@@ -189,6 +189,9 @@ struct Runtime {
     backend: Backend,
     open_browser_auto: bool,
     captured: Arc<Mutex<Vec<String>>>,
+    /// EN: Family invite for the fallback screen (contains the seed — never logged).
+    invite: Option<String>,
+    ticket_dir: PathBuf,
 }
 
 impl Runtime {
@@ -218,6 +221,26 @@ impl Runtime {
                 }
             }
             Err(err) => model.on_browser_failed(format!("{err:#}")),
+        }
+    }
+
+    fn show_fallback(&self, model: &mut Model) {
+        match &self.invite {
+            Some(invite) => model.on_fallback_ready(invite.clone()),
+            None => model.push_log(t_cli("cmd.cli.setup.tui.fallbackUnavailable", &[])),
+        }
+    }
+
+    fn write_ticket(&self, model: &mut Model) {
+        let Some(invite) = self.invite.as_deref() else {
+            return;
+        };
+        match crate::handshake_delivery::write_ticket_file(&self.ticket_dir, "invite", invite) {
+            Ok(path) => model.on_ticket_written(path.display().to_string()),
+            Err(err) => {
+                let text = format!("{err:#}");
+                model.push_log(t_cli("cmd.cli.setup.tui.fallbackTicketFailed", &[("error", text.as_str())]));
+            }
         }
     }
 
@@ -253,7 +276,9 @@ impl Runtime {
     ) -> bool {
         let mut all_ok = true;
         if model.choices.push_settings {
-            if !model.push_supported() {
+            if model.joined_via_fallback() {
+                model.push_log(t_cli("cmd.cli.setup.tui.runPushSkippedFallback", &[]));
+            } else if !model.push_supported() {
                 model.push_log(t_cli("cmd.cli.setup.tui.runPushSkipped", &[]));
             } else {
                 model.push_log(t_cli("cmd.cli.setup.tui.runWaitPeer", &[]));
@@ -288,8 +313,16 @@ impl Runtime {
                                 &[("bytes", bytes.as_str()), ("images", images.as_str())],
                             ));
                             if let Some(detail) = report.get("detail").and_then(|v| v.as_str()) {
-                                let safe: String = detail.chars().filter(|c| !c.is_control()).take(200).collect();
-                                model.push_log(t_cli("cmd.cli.setup.tui.runPushDetail", &[("detail", safe.as_str())]));
+                                if detail == "external_write_failed_switched_internal" {
+                                    model.push_log(t_cli("cmd.cli.setup.tui.runPushSwitchedInternal", &[]));
+                                } else {
+                                    let safe: String =
+                                        detail.chars().filter(|c| !c.is_control()).take(200).collect();
+                                    model.push_log(t_cli(
+                                        "cmd.cli.setup.tui.runPushDetail",
+                                        &[("detail", safe.as_str())],
+                                    ));
+                                }
                             }
                         }
                         Err(err) => {
@@ -301,15 +334,24 @@ impl Runtime {
                 }
             }
         }
-        if model.choices.autostart {
-            match extras::register_autostart() {
+        match model.choices.autostart {
+            AutostartChoice::Unchanged => {}
+            AutostartChoice::Register => match extras::register_autostart() {
                 Ok(path) => model.push_log(t_cli("cmd.cli.setup.tui.runAutostartOk", &[("path", path.as_str())])),
                 Err(err) => {
                     let text = format!("{err:#}");
                     model.push_log(t_cli("cmd.cli.setup.tui.runAutostartFailed", &[("error", text.as_str())]));
                     all_ok = false;
                 }
-            }
+            },
+            AutostartChoice::Remove => match extras::unregister_autostart() {
+                Ok(path) => model.push_log(t_cli("cmd.cli.setup.tui.runAutostartRemoved", &[("path", path.as_str())])),
+                Err(err) => {
+                    let text = format!("{err:#}");
+                    model.push_log(t_cli("cmd.cli.setup.tui.runAutostartRemoveFailed", &[("error", text.as_str())]));
+                    all_ok = false;
+                }
+            },
         }
         if model.choices.mcp_cursor {
             match extras::write_cursor_mcp_config() {
@@ -385,10 +427,16 @@ pub async fn run(cfg: &mut CliConfig, args: SetupArgs) -> Result<ExitCode> {
             guard.push(line);
         }
     });
+    let ticket_dir = match cfg.handshake_ticket_dir.as_deref() {
+        Some(dir) if !dir.trim().is_empty() => PathBuf::from(dir),
+        _ => crate::handshake_delivery::default_ticket_dir()?,
+    };
     let runtime = Runtime {
         backend,
         open_browser_auto: loaded_answers.as_ref().map(|a| a.open_browser).unwrap_or(false),
         captured,
+        invite: crate::handshake::print_invite(cfg).ok(),
+        ticket_dir,
     };
 
     let mut term = terminal::enter()?;
@@ -458,6 +506,8 @@ async fn event_loop(
                     }
                 }
                 Effect::Approve(accept) => runtime.approve(model, accept).await,
+                Effect::ShowFallback => runtime.show_fallback(model),
+                Effect::WriteTicket => runtime.write_ticket(model),
                 Effect::RunInstall => {
                     let ok = runtime.run_install(model, term).await;
                     model.on_install_finished(ok);

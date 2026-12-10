@@ -281,7 +281,7 @@ fn setup_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route(PATH_SETUP_JS, get(setup_page_js))
         .route(PATH_SETUP_CSS, get(setup_page_css))
         .route(PATH_SETUP_CLAIM, post(setup_claim))
-        .route(PATH_SETUP_CLAIM_POLL, get(setup_claim_poll))
+        .route(PATH_SETUP_CLAIM_POLL, post(setup_claim_poll))
 }
 
 fn setup_not_found() -> Response {
@@ -1167,11 +1167,11 @@ mod tests {
         assert!(accepted["daemonPublicB64"].as_str().is_some());
 
         let poll_path = format!("/v1/setup/claim/{claim_id}");
-        let pending = send_setup(request(Method::GET, &poll_path, &ext_headers)).await;
+        let pending = send_setup(request(Method::POST, &poll_path, &ext_headers)).await;
         assert_eq!(pending.status(), StatusCode::ACCEPTED);
 
         setup_session::approve(&setup_session::test_cfg(false), false).expect("reject");
-        let rejected = send_setup(request(Method::GET, &poll_path, &ext_headers)).await;
+        let rejected = send_setup(request(Method::POST, &poll_path, &ext_headers)).await;
         assert_eq!(rejected.status(), StatusCode::FORBIDDEN);
         assert!(body_text(rejected).await.contains("rejected"));
 

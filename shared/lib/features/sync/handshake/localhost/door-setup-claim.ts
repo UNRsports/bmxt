@@ -1,5 +1,6 @@
 /**
- * EN: `bmxt setup` claim API client (todo §33) — `POST /v1/setup/claim`, `GET /v1/setup/claim/<id>`.
+ * EN: `bmxt setup` claim API client (todo §33) — `POST /v1/setup/claim`, `POST /v1/setup/claim/<id>`
+ *     (POST so Chrome always sends the extension `Origin`; GETs to permitted hosts omit it).
  *     Background only (extension origin is required by the door). Responses are validated here.
  * JA: `bmxt setup` の claim API クライアント（todo §33）。background 専用（door は拡張オリジン必須）。
  *     応答の検証はここで行う。
@@ -127,7 +128,7 @@ export async function postDoorSetupClaim(request: DoorSetupClaimRequest): Promis
 
 export async function pollDoorSetupClaim(claimId: string): Promise<DoorSetupPollOutcome> {
   const res = await fetchWithTimeout(`/v1/setup/claim/${encodeURIComponent(claimId)}`, {
-    method: "GET"
+    method: "POST"
   })
   if (res === null) {
     return { ok: false, failure: "network" }

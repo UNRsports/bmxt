@@ -36,6 +36,7 @@ pub enum Screen {
     Hub,
     Browser,
     Settings,
+    Fallback,
     Running,
     Done,
 }
@@ -93,15 +94,32 @@ pub enum Effect {
     StartBrowser,
     OpenUrl(String),
     Approve(bool),
+    ShowFallback,
+    WriteTicket,
     RunInstall,
     Quit,
+}
+
+/** EN: Invite-code fallback when the setup page cannot be used (no settings push). */
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FallbackInfo {
+    pub invite: String,
+    pub ticket_path: Option<String>,
+}
+
+/** EN: What to do with the login autostart entry. */
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AutostartChoice {
+    Unchanged,
+    Register,
+    Remove,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Choices {
     pub push_settings: bool,
     pub include_images: bool,
-    pub autostart: bool,
+    pub autostart: AutostartChoice,
     pub mcp_cursor: bool,
     pub save_answers: bool,
 }
@@ -111,7 +129,7 @@ impl Default for Choices {
         Self {
             push_settings: true,
             include_images: false,
-            autostart: false,
+            autostart: AutostartChoice::Unchanged,
             mcp_cursor: false,
             save_answers: false,
         }
@@ -140,6 +158,10 @@ pub struct Model {
     pub choices: Choices,
     pub log: Vec<String>,
     pub install_ok: Option<bool>,
+    pub fallback: Option<FallbackInfo>,
+    /// EN: Peers already connected when the fallback started (a new one is the joined browser).
+    pub fallback_baseline: Option<Vec<String>>,
+    pub fallback_peer: Option<String>,
 }
 
 impl Model {
@@ -155,6 +177,9 @@ impl Model {
             choices,
             log: Vec::new(),
             install_ok: None,
+            fallback: None,
+            fallback_baseline: None,
+            fallback_peer: None,
         }
     }
 
@@ -174,8 +199,13 @@ impl Model {
         }
     }
 
+    /** EN: Browser joined through the invite fallback instead of the setup page. */
+    pub fn joined_via_fallback(&self) -> bool {
+        !self.browser_approved() && self.fallback_peer.is_some()
+    }
+
     pub fn ready_to_begin(&self) -> bool {
-        self.browser_approved()
+        self.browser_approved() || self.fallback_peer.is_some()
     }
 
     /** EN: Handle one key. Returns effects for the runtime. */
@@ -184,6 +214,7 @@ impl Model {
             Screen::Hub => self.handle_hub(input),
             Screen::Browser => self.handle_browser(input),
             Screen::Settings => self.handle_settings(input),
+            Screen::Fallback => self.handle_fallback(input),
             Screen::Running => Vec::new(),
             Screen::Done => vec![Effect::Quit],
         }
@@ -218,7 +249,17 @@ impl Model {
                 Vec::new()
             }
             HubItem::Autostart => {
-                self.choices.autostart = !self.choices.autostart;
+                self.choices.autostart = match self.choices.autostart {
+                    AutostartChoice::Unchanged => AutostartChoice::Register,
+                    AutostartChoice::Register => {
+                        if self.env.autostart_existing {
+                            AutostartChoice::Remove
+                        } else {
+                            AutostartChoice::Unchanged
+                        }
+                    }
+                    AutostartChoice::Remove => AutostartChoice::Unchanged,
+                };
                 Vec::new()
             }
             HubItem::Mcp => {
@@ -269,7 +310,46 @@ impl Model {
                 self.screen = Screen::Hub;
                 Vec::new()
             }
+            (BrowserPhase::Approved, _) => Vec::new(),
+            (_, Input::Char('f')) => {
+                self.screen = Screen::Fallback;
+                if self.fallback.is_none() {
+                    vec![Effect::ShowFallback]
+                } else {
+                    Vec::new()
+                }
+            }
             _ => Vec::new(),
+        }
+    }
+
+    fn handle_fallback(&mut self, input: Input) -> Vec<Effect> {
+        match input {
+            Input::Back | Input::Enter | Input::Char('q') => {
+                self.screen = Screen::Hub;
+                Vec::new()
+            }
+            Input::Char('w') => {
+                if self.fallback.is_some() {
+                    vec![Effect::WriteTicket]
+                } else {
+                    Vec::new()
+                }
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn on_fallback_ready(&mut self, invite: String) {
+        self.fallback = Some(FallbackInfo {
+            invite,
+            ticket_path: None,
+        });
+    }
+
+    pub fn on_ticket_written(&mut self, path: String) {
+        if let Some(info) = self.fallback.as_mut() {
+            info.ticket_path = Some(path);
         }
     }
 
@@ -340,11 +420,30 @@ impl Model {
     }
 
     pub fn on_peers(&mut self, connected_ids: &[String]) {
+        self.track_fallback_peer(connected_ids);
         let Some(target) = self.ext.as_ref().and_then(|e| e.device_id.clone()) else {
             self.peer_connected = false;
             return;
         };
         self.peer_connected = connected_ids.iter().any(|id| id == &target);
+    }
+
+    fn track_fallback_peer(&mut self, connected_ids: &[String]) {
+        if self.fallback.is_none() || self.fallback_peer.is_some() {
+            return;
+        }
+        let Some(baseline) = self.fallback_baseline.as_ref() else {
+            self.fallback_baseline = Some(connected_ids.to_vec());
+            return;
+        };
+        let mut joined: Option<String> = None;
+        for id in connected_ids {
+            if !baseline.contains(id) {
+                joined = Some(id.clone());
+                break;
+            }
+        }
+        self.fallback_peer = joined;
     }
 
     pub fn push_log(&mut self, line: String) {
@@ -455,7 +554,13 @@ mod tests {
         let mut m = model();
         goto(&mut m, HubItem::Autostart);
         m.handle(Input::Enter);
-        assert!(m.choices.autostart);
+        assert_eq!(m.choices.autostart, AutostartChoice::Register);
+        m.handle(Input::Enter);
+        assert_eq!(m.choices.autostart, AutostartChoice::Unchanged, "remove needs an entry");
+        m.env.autostart_existing = true;
+        m.handle(Input::Enter);
+        m.handle(Input::Enter);
+        assert_eq!(m.choices.autostart, AutostartChoice::Remove);
         goto(&mut m, HubItem::Settings);
         m.handle(Input::Enter);
         assert_eq!(m.screen, Screen::Settings);
@@ -466,5 +571,38 @@ mod tests {
         m.handle(Input::Back);
         assert_eq!(m.screen, Screen::Hub);
         assert_eq!(m.handle(Input::Char('q')), vec![Effect::Quit]);
+    }
+
+    #[test]
+    fn fallback_shows_invite_and_detects_new_peer() {
+        let mut m = model();
+        m.screen = Screen::Browser;
+        m.browser = BrowserPhase::Waiting { url: "u".into() };
+        assert_eq!(m.handle(Input::Char('f')), vec![Effect::ShowFallback]);
+        assert_eq!(m.screen, Screen::Fallback);
+        assert!(m.handle(Input::Char('w')).is_empty(), "no ticket before the invite exists");
+        m.on_fallback_ready("bmxt1.code".into());
+        assert_eq!(m.handle(Input::Char('w')), vec![Effect::WriteTicket]);
+        m.on_ticket_written("/tmp/t.json".into());
+        assert_eq!(m.fallback.as_ref().unwrap().ticket_path.as_deref(), Some("/tmp/t.json"));
+        m.on_peers(&["old".into()]);
+        assert!(!m.ready_to_begin(), "baseline peers do not count");
+        m.on_peers(&["old".into(), "new-browser".into()]);
+        assert_eq!(m.fallback_peer.as_deref(), Some("new-browser"));
+        assert!(m.joined_via_fallback());
+        assert!(m.ready_to_begin());
+        assert!(!m.push_supported(), "fallback join has no setup session");
+        m.handle(Input::Back);
+        m.screen = Screen::Browser;
+        assert!(m.handle(Input::Char('f')).is_empty(), "invite is reused");
+    }
+
+    #[test]
+    fn approved_browser_ignores_fallback_key() {
+        let mut m = model();
+        m.screen = Screen::Browser;
+        m.browser = BrowserPhase::Approved;
+        assert!(m.handle(Input::Char('f')).is_empty());
+        assert_eq!(m.screen, Screen::Browser);
     }
 }

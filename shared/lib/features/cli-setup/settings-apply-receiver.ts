@@ -9,7 +9,13 @@
 
 import { UI_SETTINGS_PRE_SETUP_BACKUP_KEY } from "../extension-storage/keys"
 import { parseSettingsExportJson } from "../setting/settings-export"
-import { loadUiSettings, replaceUiSettings } from "../setting/settings"
+import { loadUiSettings, mirrorUiSettingsToInternalCache, normalizeUiSettings } from "../setting/settings"
+import {
+  activateInternalUiSettingsStorage,
+  trySaveUiSettingsToExternal
+} from "../setting/settings-external-storage"
+import { loadUiSettingsStorageConfig } from "../setting/settings-storage-config"
+import type { PreSetupBackup } from "./pre-setup-backup.ts"
 import {
   parseSettingsTransferDocument,
   SettingsTransferAssembler,
@@ -57,18 +63,33 @@ export async function applyRemoteSettingsChunk(
     return { ok: false, applied: false, detail: "invalid_settings" }
   }
   const current = await loadUiSettings()
-  await chrome.storage.local.set({
-    [UI_SETTINGS_PRE_SETUP_BACKUP_KEY]: {
-      savedAt: new Date().toISOString(),
-      fromDeviceId: from,
-      settings: current
+  const storageConfig = await loadUiSettingsStorageConfig()
+  const backup: PreSetupBackup = {
+    savedAt: new Date().toISOString(),
+    fromDeviceId: from,
+    storageMode: storageConfig.mode,
+    settings: current
+  }
+  await chrome.storage.local.set({ [UI_SETTINGS_PRE_SETUP_BACKUP_KEY]: backup })
+  const normalized = normalizeUiSettings(next)
+  // EN: External bundle first. Writing the internal cache fires a reload that prefers the external
+  //     bundle, so a stale bundle would otherwise overwrite the pushed settings.
+  // JA: 先に外部バンドルへ書く。内部キャッシュへの書き込みは外部優先の再読込を起こすため、
+  //     古いバンドルが残ると送られた設定が上書きされてしまう。
+  let switchedToInternal = false
+  if (storageConfig.mode === "external") {
+    try {
+      await trySaveUiSettingsToExternal(normalized)
+    } catch {
+      await activateInternalUiSettingsStorage()
+      switchedToInternal = true
     }
-  })
-  const written = await replaceUiSettings(next)
+  }
+  await mirrorUiSettingsToInternalCache(normalized)
   await clearCliSetupSession()
   return {
     ok: true,
     applied: true,
-    detail: written.externalWriteFailed ? "external_write_failed" : null
+    detail: switchedToInternal ? "external_write_failed_switched_internal" : null
   }
 }
