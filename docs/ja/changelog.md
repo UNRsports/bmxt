@@ -191,6 +191,18 @@
 
 GitHub Releases: タグ `cli-v*` · [releases](https://github.com/UNRsports/bmxt/releases)。
 
+### 未リリース
+
+**互換性のない変更:** `/v1/exec`、`/v1/hub/rpc`、`/v1/daemon/shutdown` を HTTP で直接呼んでいる場合（curl やスクリプト）、ローカルの door トークンを送らないと動かなくなります。
+
+- localhost の door（`127.0.0.1:17653`）のセキュリティを修正。これまでは CORS がすべてのオリジンを許可していたため、ブラウザで開いた任意の Web ページから `/v1/exec` で BMXt のコマンドを実行できた
+- CLI 専用の経路は、`~/.config/bmxt/door-token`（door の所有者が作成。Unix は 0600）の値を `Authorization: Bearer` で送ることを必須にし、`Origin` 付きのリクエストを拒否する
+- CORS は拡張機能のオリジン（`chrome-extension://`、`moz-extension://`）だけに許可し、対象も hello と handshake offer に限定。Web ページのオリジンは拒否する
+- すべての経路で、`Host` が `127.0.0.1:17653` / `localhost:17653` 以外なら拒否する（DNS rebinding 対策）
+- `bmxt exec`、`bmxt mcp`、REPL の attach、`daemon -close` は自動でトークンを送る。古い `bmxt` クライアントから新しい常駐側を呼ぶと、更新または再起動を案内する 401 になる。新しいクライアントから古い常駐側はそのまま使える
+- `config.json`（Family の seed）を所有者だけが読み書きできる状態で保存するようにした（Unix は 0600、config ディレクトリは 0700）。権限が緩い既存ファイルは読み込み時に直す
+- 拡張機能の変更は不要
+
 ### 0.3.5
 
 対応拡張: **0.96.4**

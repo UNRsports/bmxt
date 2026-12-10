@@ -766,8 +766,9 @@ async fn post_hub_rpc(body: &HubRpcRequest) -> Result<HubRpcResponse> {
         .map_err(|_| anyhow!("connect timeout to resident door"))?
         .context("connect to resident door")?;
 
+    let authorization = crate::door_auth::authorization_header_line();
     let request = format!(
-        "POST /v1/hub/rpc HTTP/1.1\r\nHost: 127.0.0.1:{DOOR_PORT}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "POST /v1/hub/rpc HTTP/1.1\r\nHost: 127.0.0.1:{DOOR_PORT}\r\n{authorization}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         payload.len()
     );
     stream.write_all(request.as_bytes()).await?;

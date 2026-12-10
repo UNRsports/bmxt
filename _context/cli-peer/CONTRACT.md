@@ -9,7 +9,7 @@ SoT for the terminal BMXt peer. Initial version does **not** break wire fields.
 | Path | WebRTC DataChannel, ordered, label `bmxt-sync` |
 | ICE | Host candidates only (`iceServers: []`) on local path |
 | Signaling | **Primary (todo §11):** CLI loopback HTTP listener `http://127.0.0.1:17653` (Family-authenticated hello + `bmxt-rtc1.` offer/answer). **Fallback:** copy-paste / file tickets (unchanged) |
-| Door bind | `127.0.0.1` only · port **17653** · `GET /v1/hello` · `POST /v1/handshake/offer` · `POST /v1/exec` · `POST /v1/hub/rpc` (controller attach) · `POST /v1/daemon/shutdown` (daemon owner only; 404 otherwise) |
+| Door bind | `127.0.0.1` only · port **17653** · `GET /v1/hello` · `POST /v1/handshake/offer` · `POST /v1/exec` · `POST /v1/hub/rpc` (controller attach) · `POST /v1/daemon/shutdown` (daemon owner only; 404 otherwise). Access rules: **Door security** below. |
 | Door owner (todo §21) | Preferred: **`bmxt daemon -start`** (background hub + door; pid under config dir `daemon.pid`). Legacy: `bmxt` / `bmxt repl` may still bind when no daemon pid is alive. Only **one** process may own the door. |
 | REPL attach (todo §21) | When daemon pid is alive, Interactive `bmxt` / `bmxt repl` **does not** create a local WebRTC hub. It acts as a **controller front**: local Interactive TUI / `| browse` / pickers, with peer I/O via loopback **`POST /v1/hub/rpc`** against the daemon hub. Manual `sync -offer` / `-accept` / `-connect` on that REPL are refused (handshake owned by daemon). `quit` / `exit` does **not** stop the daemon or browser tunnels. REPL is **not** a WebRTC client of the door. `bmxt exec` / `bmxt mcp` stay on **`POST /v1/exec`** (NonInteractive). |
 | Daemon stop (OS-neutral) | **`POST http://127.0.0.1:17653/v1/daemon/shutdown`** — enabled only on `bmxt daemon run` (404 if REPL owns the door). `bmxt daemon -close` calls this first; if the process stays up, force-kill fallback (Unix `kill -KILL` / Windows `TerminateProcess`). |
@@ -132,7 +132,7 @@ Skill: `.cursor/skills/bmxt-add-command` · checklist: `shared/manifest/template
 | Client | `bmxt exec -- '<line>'` (optional multiple argv after `--`; else one stdin line) |
 | Resident | `bmxt` / `bmxt repl` with door listening (Family joined) |
 | Transport | **HTTP on door** · `POST http://127.0.0.1:17653/v1/exec` · loopback only |
-| Auth | Loopback bind is the trust boundary (same as door hello host). No Family seal on exec body (local process → local process). |
+| Auth | **Local door token** (`Authorization: Bearer …`) — see **Door security**. No Family seal on exec body (local process → local process). Requests carrying `Origin` → 403. |
 | Request | JSON `{ "line": "<BMXt grammar line>" }` · max 200_000 UTF-8 bytes |
 | Response | JSON `{ "stdout": string[], "stderr": string[], "exitStatus": number }` · HTTP 200 even when `exitStatus ≠ 0` |
 | Client FDs | Print `stdout` lines to OS stdout, `stderr` to OS stderr; process exit = `exitStatus` |
@@ -141,6 +141,30 @@ Skill: `.cursor/skills/bmxt-add-command` · checklist: `shared/manifest/template
 | Mode | Resident runs `CliHostAdapter` in **NonInteractive** |
 
 Out of scope for §14: UDS alternative, JSON result wrapper flags, stdin multi-line batch, true incremental chunk IPC.
+
+## Door security
+
+Loopback bind alone is **not** a trust boundary: any web page open in a browser, DNS-rebinding hosts, and other OS users can reach `127.0.0.1:17653`. The door therefore splits routes into two classes.
+
+| Class | Routes | Who calls | Protection |
+|-------|--------|-----------|------------|
+| Extension-facing | `GET /` · `GET /v1/hello` · `POST /v1/handshake/offer` | Extension (and e2e / CLI without `Origin`) | Family seal (hello body / sealed offer). CORS allows **only** `chrome-extension://…` and `moz-extension://…` origins (methods GET/POST/OPTIONS, header `Content-Type`). `Origin: http(s)://…` → **403**. No `Origin` or `Origin: null` passes to the Family check. |
+| CLI-only | `POST /v1/exec` · `POST /v1/hub/rpc` · `POST /v1/daemon/shutdown` | `bmxt exec` · `bmxt mcp` · attached REPL · `bmxt daemon -close` / `system -close` | **Local door token** required (`Authorization: Bearer <token>`; constant-time compare). Missing / wrong token → **401** + `WWW-Authenticate: Bearer` + EN/JA guidance in `{ "error" }`. Any `Origin` header → **403**. No CORS. |
+
+All routes: `Host` must be `127.0.0.1:17653` or `localhost:17653` (case-insensitive); anything else (or missing) → **403** (DNS rebinding).
+
+**Door token**
+
+- File: `<config dir>/door-token` (Linux `~/.config/bmxt/door-token`) — 43-char base64url of 32 OS-random bytes.
+- The **door owner** loads it after binding the port, or creates it when missing (`create_new`). Malformed content → door start fails (no silent regeneration).
+- No expiry: the token never leaves the local file / loopback header. To rotate, delete the file and restart the door owner.
+- Unix: config dir **0700**, token **0600** (looser modes are tightened on load). Windows: inherits the per-user `%APPDATA%` profile ACL (owner / SYSTEM / Administrators).
+- Clients read the file per request. File absent → no header (an old door ignores it; a new door answers 401).
+- Out of scope: a malicious process running as the **same OS user** (it can also read `config.json`).
+
+`config.json` (Family seed in plain text) follows the same file policy: atomic write via an owner-only temp file + rename; existing looser files are tightened to 0600 on load.
+
+**Compatibility:** old CLI → new door = 401 with upgrade / restart guidance. New CLI → old door = works (extra header ignored). Direct HTTP callers of `/v1/exec` etc. must now send the token (**breaking**). The extension is unchanged (it only uses hello / offer).
 
 ## MCP stdio facade (`bmxt mcp`)
 
@@ -151,7 +175,7 @@ Facade over the same `/v1/exec` IPC. Does **not** add a second command registry;
 | Client | `bmxt mcp` — MCP **stdio** server (JSON-RPC on stdin/stdout; logs on stderr only) |
 | SDK | Official Rust `rmcp` (server + transport-io) |
 | Resident | Same as §14 — one `bmxt` / `bmxt repl` with door listening |
-| Auth / bind | Unchanged — loopback door trust boundary |
+| Auth / bind | Same as §14 — local door token via `exec_client` (see **Door security**) |
 | Mode | NonInteractive (same refusals as `bmxt exec`) |
 | Tool errors | Door unreachable → MCP tool `isError` + resident-missing text. Grammar `exitStatus ≠ 0` → MCP tool `isError` with `exitStatus` / stdout / stderr in the text body |
 | Escape hatch | `bmxt_run` `{ "line": "<grammar>" }` — pipes, compounds, whitespace-heavy args |

@@ -26,8 +26,19 @@ cargo test -p bmxt-family -p bmxt-sync-wire
 
 ## Config
 
-`~/.config/bmxt/config.json` — device id, display name (`terminal@…`), Family seed, optional **`handshakeDelivery`** (`code`|`file`) and **`handshakeTicketDir`**.  
+`~/.config/bmxt/config.json` — device id, display name (`terminal@…`), Family seed, optional **`handshakeDelivery`** (`code`|`file`) and **`handshakeTicketDir`**. Written owner-only (Unix **0600**, config dir **0700**; looser files are tightened on load).  
+`~/.config/bmxt/door-token` — local door token for CLI-only routes (see **Door security**).  
 Command history: `~/.config/bmxt/history`.
+
+## Door security
+
+The door on `127.0.0.1:17653` is reachable by any web page in a browser and by other local users, so it is split into two route classes:
+
+- **Extension routes** (`/`, `GET /v1/hello`, `POST /v1/handshake/offer`): protected by the Family seal. CORS allows only `chrome-extension://` / `moz-extension://` origins; `http(s)://` page origins get **403**.
+- **CLI routes** (`POST /v1/exec`, `POST /v1/hub/rpc`, `POST /v1/daemon/shutdown`): require `Authorization: Bearer <door-token>`. Missing / wrong token → **401**; any `Origin` header → **403**. `bmxt exec`, `bmxt mcp`, the attached REPL and `daemon -close` send the token automatically.
+- **All routes:** `Host` must be `127.0.0.1:17653` or `localhost:17653` (DNS rebinding guard).
+
+The door owner creates the token on first start (Unix **0600**; Windows inherits the per-user `%APPDATA%` ACL). It has no expiry; to rotate it, delete `door-token` and restart the daemon / REPL. If an older `bmxt` client gets **401**, update it to the resident's version (or restart the daemon with the CLI you use). Contract: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md) (**Door security**).
 
 Outbound sync tickets (`sync -setup` invite · `sync -offer` / `-accept` answer): on first use the CLI asks **code vs file**; file mode confirms a directory and remembers it. Change later with `setting -set handshake-delivery …` / `setting -set handshake-ticket-dir …` (or `handshake-delivery ask` to be prompted again).
 
@@ -123,7 +134,7 @@ bmxt exec -- 'help'          # local grammar; no peer required once door is up
 # `--close` on CLI is skipped (no local browser tabs); remote open still runs
 ```
 
-IPC: `POST http://127.0.0.1:17653/v1/exec` with `{ "line": "…" }` → `{ stdout, stderr, exitStatus }`.
+IPC: `POST http://127.0.0.1:17653/v1/exec` with `{ "line": "…" }` → `{ stdout, stderr, exitStatus }`. Requires `Authorization: Bearer <door-token>` (see **Door security**); `bmxt exec` adds it automatically.
 
 **Agents (Gemini CLI, etc.):** `bmxt exec` is a **CLI subcommand** (new process → HTTP POST), **not** the shell builtin `exec` and **not** an attach to the resident TTY. Use your normal shell tool with the full argv above. See root README **Using BMXtCLI with an LLM**.
 
@@ -236,8 +247,19 @@ cargo test -p bmxt-family -p bmxt-sync-wire
 
 ## 設定
 
-`~/.config/bmxt/config.json` — device id · 表示名（`terminal@…`）· Family シード · 任意の **`handshakeDelivery`**（`code`|`file`）と **`handshakeTicketDir`**。  
+`~/.config/bmxt/config.json` — device id · 表示名（`terminal@…`）· Family シード · 任意の **`handshakeDelivery`**（`code`|`file`）と **`handshakeTicketDir`**。所有者のみ読み書き可能な状態で保存する（Unix は **0600**、config ディレクトリは **0700**。権限が緩い既存ファイルは読み込み時に直す）。  
+`~/.config/bmxt/door-token` — CLI 専用経路のためのローカル door トークン（**door のセキュリティ**を参照）。  
 コマンド履歴: `~/.config/bmxt/history`。
+
+## door のセキュリティ
+
+`127.0.0.1:17653` の door には、ブラウザで開いた任意の Web ページや同じ PC の他のユーザーも到達できる。そのため経路を 2 種類に分けている。
+
+- **拡張機能用の経路**（`/`、`GET /v1/hello`、`POST /v1/handshake/offer`）: Family の鍵による暗号化で保護する。CORS は `chrome-extension://` / `moz-extension://` のオリジンだけを許可し、`http(s)://` のページからは **403**。
+- **CLI 専用の経路**（`POST /v1/exec`、`POST /v1/hub/rpc`、`POST /v1/daemon/shutdown`）: `Authorization: Bearer <door-token>` が必須。トークンが無いか違えば **401**、`Origin` ヘッダーがあれば **403**。`bmxt exec`、`bmxt mcp`、attach した REPL、`daemon -close` は自動でトークンを送る。
+- **全経路:** `Host` は `127.0.0.1:17653` または `localhost:17653` に限る（DNS rebinding 対策）。
+
+トークンは door の所有者が初回起動時に作る（Unix は **0600**。Windows はユーザーごとの `%APPDATA%` の ACL を引き継ぐ）。有効期限は無い。作り直すときは `door-token` を削除して daemon / REPL を再起動する。古い `bmxt` クライアントが **401** を受けたら、常駐側と同じバージョンに更新する（または使用中の CLI で daemon を再起動する）。契約: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md)（**Door security**）。
 
 送信チケット（`sync -setup` 招待 · `sync -offer` / `-accept` の answer）: 初回は **コード表示かファイル保存か** を尋ね、ファイル時は保存先を確認して記憶する。後から `setting -set handshake-delivery …` / `setting -set handshake-ticket-dir …`（再質問は `handshake-delivery ask`）。
 
@@ -327,7 +349,7 @@ bmxt exec -- 'dom -list --device <id> --tab <n> --html --scroll-scan'
 bmxt exec -- 'nav -click --device <id> --tab <n> --path 0.1.2'
 ```
 
-IPC: `POST http://127.0.0.1:17653/v1/exec`。CLI の `--close` はローカルタブがないため無視（相手側 open は実行）。
+IPC: `POST http://127.0.0.1:17653/v1/exec`（`Authorization: Bearer <door-token>` が必須。**door のセキュリティ**を参照。`bmxt exec` は自動で付ける）。CLI の `--close` はローカルタブがないため無視（相手側 open は実行）。
 
 **エージェント（Gemini CLI 等）:** `bmxt exec` は **CLI サブコマンド**（新プロセス → HTTP POST）であり、**シェル組み込み `exec` でも常駐 TTY へのアタッチでもない**。通常のシェルツールで上記のフル argv を実行すること。root README **BMXtCLI を LLM で使う** を参照。
 

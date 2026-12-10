@@ -1303,6 +1303,26 @@
     "ja": "サーバ待ち受け停止: {error}",
     "en": "Server listener stopped: {error}"
   },
+  "cmd.cli.door.authRequired": {
+    "ja": "この常駐 bmxt はローカルの door トークンを必要とします。呼び出し元の bmxt CLI を常駐側と同じバージョンに更新するか、使用中の CLI で daemon / REPL を再起動してください。",
+    "en": "This resident bmxt requires the local door token. Update the calling bmxt CLI to the same version as the resident, or restart the daemon / REPL with the CLI you are using."
+  },
+  "cmd.cli.door.authInvalid": {
+    "ja": "door トークンが一致しません。常駐側と同じユーザーで実行し、{path} を共有しているか確認してください。トークンを作り直した場合は daemon / REPL を再起動してください。",
+    "en": "Door token mismatch. Run as the same user as the resident so both use {path}. If you recreated the token, restart the daemon / REPL."
+  },
+  "cmd.cli.door.originForbidden": {
+    "ja": "この経路ではブラウザからのリクエストを受け付けません。",
+    "en": "Browser requests are not accepted on this endpoint."
+  },
+  "cmd.cli.door.hostForbidden": {
+    "ja": "Host ヘッダーが不正なため拒否しました（許可: 127.0.0.1:{port}、localhost:{port}）。",
+    "en": "Rejected: unexpected Host header (allowed: 127.0.0.1:{port}, localhost:{port})."
+  },
+  "cmd.cli.door.tokenLoadFailed": {
+    "ja": "door トークンを準備できませんでした: {error}",
+    "en": "Could not prepare the door token: {error}"
+  },
   "cmd.cli.status.bar": {
     "ja": ":{port} 稼働 · {peers} · quit",
     "en": ":{port} up · {peers} · quit"

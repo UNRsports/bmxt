@@ -6,6 +6,7 @@ mod config;
 mod connect;
 mod daemon;
 mod door;
+mod door_auth;
 mod exec_client;
 mod hub_rpc;
 mod system_cmd;
