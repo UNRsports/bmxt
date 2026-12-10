@@ -1,13 +1,23 @@
 {
-  "0.3.5": {
+  "0.3.6": {
     "extension": "0.96.4",
     "ja": [
-      "MCP ツール `tab_shot` を追加（DOM 模式図 JPEG と操作 path の一覧）",
-      "エージェント向けの確認ループを整備（tab_shot → 操作 → 再確認）。必要に応じて dom_list も併用"
+      "【セキュリティ修正】localhost の door（127.0.0.1:17653）を修正。これまではブラウザで開いた任意の Web ページから `/v1/exec` 経由で BMXt のコマンドを実行できた",
+      "対象: CLI 0.3.5 以前で daemon または REPL を常駐させている環境。攻撃が成立するのは、常駐が動いている間に悪意のあるページをブラウザで開いた場合に限られる。該当する場合は速やかに 0.3.6 へ更新すること",
+      "【互換性のない変更】`/v1/exec`・`/v1/hub/rpc`・`/v1/daemon/shutdown` は、ローカルの door トークン（`~/.config/bmxt/door-token`）を `Authorization: Bearer` で送ることが必須になった。curl やスクリプトから直接呼んでいる場合は対応が必要",
+      "door の CORS を拡張機能のオリジン（`chrome-extension://`、`moz-extension://`）と hello / handshake offer だけに限定。Web ページからのリクエストと、`Host` が 127.0.0.1:17653 / localhost:17653 以外のリクエスト（DNS rebinding）を拒否する",
+      "`bmxt exec`・`bmxt mcp`・REPL の daemon 接続・`daemon -close` は自動でトークンを送る。更新後は daemon を再起動し、MCP クライアントもオフ→オンで再起動すること（古い `bmxt` から新しい daemon を呼ぶと 401）",
+      "`config.json`（Family の seed を含む）と door トークンを所有者だけが読み書きできる権限で保存（Unix は 0600、config ディレクトリは 0700）",
+      "拡張機能の更新は不要（Chrome / Firefox で接続を確認済み）"
     ],
     "en": [
-      "Added the MCP `tab_shot` tool (DOM schematic JPEG plus operable path inventory)",
-      "Documented the agent confirmation loop (tab_shot → act → re-check), with `dom_list` when a fuller inventory is needed"
+      "[Security fix] Hardened the localhost door (127.0.0.1:17653). Previously any web page open in a browser could run BMXt commands through `/v1/exec`",
+      "Affected: CLI 0.3.5 and earlier with a resident daemon or REPL running. Exploitation requires opening a malicious page in a browser while the resident is running. If this applies to you, upgrade to 0.3.6 promptly",
+      "[Breaking] `/v1/exec`, `/v1/hub/rpc`, and `/v1/daemon/shutdown` now require the local door token (`~/.config/bmxt/door-token`) as `Authorization: Bearer`. Direct callers such as curl or scripts must be updated",
+      "Door CORS is limited to extension origins (`chrome-extension://`, `moz-extension://`) on hello / handshake offer only. Requests from web pages and requests whose `Host` is not 127.0.0.1:17653 / localhost:17653 (DNS rebinding) are refused",
+      "`bmxt exec`, `bmxt mcp`, REPL daemon attach, and `daemon -close` send the token automatically. After upgrading, restart the daemon and toggle your MCP client off/on (an older `bmxt` calling a new daemon gets 401)",
+      "`config.json` (which holds the Family seed) and the door token are stored owner-only (Unix 0600, config dir 0700)",
+      "No extension update required (connection verified on Chrome and Firefox)"
     ]
   }
 }
