@@ -33,8 +33,11 @@ https://github.com/UNRsports/bmxt/issues
 `launch-bmxt` ショートカット（既定 Shift+Alt+C）で起動し、`tutorial` または `tab -list | browse` を試してください。
 
 ◆更新内容
-0.96.4：
-・`tab -shot` を追加。操作可能な要素を模式図（JPEG）と path 一覧で取得し、MCP / LLM の視覚的なブラウザ操作を支援
-・Family で接続した別ピアのタブからも同様に取得可能
+0.96.6：
+・BMXt CLI のセットアップウィザード（`bmxt setup`）に対応。端末に表示されたページを開き、6 桁の確認コードを承認するだけでこのブラウザが Family に参加可能
+・セットアップ中に限り、CLI 側の UI 設定を 1 回だけ取り込み可能（取り込み前の設定は退避され、`setting -restore-setup` で復元可能）
+・プロンプトに `setup` コマンドを追加（`setup help` でウィザードの使い方を表示）
+・【互換性のない変更】接続した端末間（Family）の暗号化を強化。CLI も 0.4.0 以降へ同時に更新が必要
+・ブラウザ再起動後に BMXt を開くと、無関係なウィンドウが前面に出ることがある不具合を修正
 
 より古い版: https://github.com/UNRsports/bmxt

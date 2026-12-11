@@ -21,20 +21,22 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 
 | CLI | Extension | Notes |
 |-----|------------|-------|
-| **0.3.6** | **0.96.4** | Security fix for the localhost door; no extension update needed |
+| **0.4.0** | **0.96.6** | `bmxt setup` wizard; Family envelopes v2 only — update both together |
+| 0.3.6 | 0.96.4 | Security fix for the localhost door; no extension update needed |
 | 0.3.5 | 0.96.4 | Recorded in `hosts/cli/release-notes.json` → `extension` |
 | 0.3.4 and earlier | *(not recorded in CLI notes)* | Pairing field started at CLI 0.3.5 |
 
 ## Extension
 
-### Unreleased — setup wizard (todo §33)
+### 0.96.6
 
-- **Breaking:** Family envelopes are v2 only (pairs with the CLI setup-wizard release)
+- **Breaking:** Family envelopes are v2 only (pairs with CLI 0.4.0)
 - New static content script on `http://127.0.0.1:17653/setup*` / `http://localhost:17653/setup*` for `bmxt setup` (claim, Family join, prompt window opened only by a page button)
 - Accepts a one-time settings push from the CLI during setup (previous settings kept in `bmxt_ui_settings_pre_setup_backup_v1`); `setting -restore-setup` restores them
 - With external (FSA) settings storage, a failed external write during setup switches storage to internal so the pushed settings take effect
 - Compat features `envelope_v2`, `setup_session`, `settings_apply`
 - New `setup` command in the prompt: Tab completes `setup` / `--answers` / `help`; `setup help` shows the setup-wizard manual (also listed in `help`); `setup` itself prints guidance to run the wizard in a terminal
+- Firefox: the host-permission request from the toolbar / shortcut now also asks for the local door origins (`http://127.0.0.1:17653/*` · `http://localhost:17653/*`); without them the `/setup` content script does not run
 - Fix: opening the BMXt window no longer focuses an unrelated window when a stored window id was reused after a browser restart
 
 ### 0.96.4
@@ -202,7 +204,9 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 
 GitHub Releases: tags `cli-v*` · [releases](https://github.com/UNRsports/bmxt/releases).
 
-### Unreleased — setup wizard (todo §33)
+### 0.4.0
+
+Paired extension: **0.96.6**
 
 **Breaking change:** sealed envelopes are **v2 only** (header authenticated as AAD, `envelopeId` replay guard, expiry enforced). v1 peers are refused with update guidance — update the CLI and the extension together.
 

@@ -12,7 +12,7 @@
 | **B** Eras | [B. Era milestones](#b-era-milestones) | Multi-month arcs |
 | **C** Themes | [C. Cross-cutting themes](#c-cross-cutting-themes) | How one capability evolved across versions |
 
-**Product versions:** Extension (`package.json`) and CLI (`hosts/cli`, tags `cli-v*`) semvers are **independent**. Runtime compatibility is `wireProtocol` + `features` (`sync -status`), not matching product numbers. Current pairing: CLI **0.3.6** ↔ extension **0.96.4**.
+**Product versions:** Extension (`package.json`) and CLI (`hosts/cli`, tags `cli-v*`) semvers are **independent**. Runtime compatibility is `wireProtocol` + `features` (`sync -status`), not matching product numbers. Current pairing: CLI **0.4.0** ↔ extension **0.96.6**.
 
 ---
 
@@ -62,12 +62,11 @@ Shipped terminal **BMXtCLI**, later split the connection host into a **daemon**,
 
 - Tags: **`cli-v0.1.0`–`cli-v0.3.3`**, extension around **0.96.1**
 
-### B8. Dec 2026 — Normalization, mesh, visual loop (0.96.3–0.96.4)
+### B8. Dec 2026 — Normalization, mesh, visual loop, setup wizard (0.96.3–0.96.6)
 
-Aligned command semantics on the **core source of truth**, multi-peer close, delayed / infinite-scroll dom, extension↔CLI version checks, connection banner UI. **`tab -shot`** returns a DOM schematic plus paths for MCP “see → act → re-check”.
+Aligned command semantics on the **core source of truth**, multi-peer close, delayed / infinite-scroll dom, extension↔CLI version checks, connection banner UI. **`tab -shot`** returns a DOM schematic plus paths for MCP “see → act → re-check”. The **`bmxt setup`** wizard then made first-time setup a single pass from the terminal to a linked browser (time-limited `/setup` page, 6-digit code, settings push over WebRTC), and Family envelopes became v2 only.
 
-- Versions: extension **0.96.3–0.96.4**, CLI **0.3.4–0.3.6**
-- Next (unreleased): **`bmxt setup`** wizard — one pass from the terminal to a linked browser (time-limited `/setup` page, 6-digit code, settings push over WebRTC); Family envelopes become v2 only
+- Versions: extension **0.96.3–0.96.6**, CLI **0.3.4–0.4.0**
 
 ---
 
@@ -101,7 +100,7 @@ Join browsers and CLI in one Family for tab send and peer ops. Auto-reconnect, s
 
 ### C7. BMXtCLI, daemon, MCP
 
-Terminal peer with the same command vocabulary. Long-lived connectivity via **daemon**; agents via **MCP** (typed tools + `bmxt_run`). `tab_shot` for visual feedback. Pairing recorded in CLI notes `extension` from 0.3.5.
+Terminal peer with the same command vocabulary. Long-lived connectivity via **daemon**; agents via **MCP** (typed tools + `bmxt_run`). `tab_shot` for visual feedback. **`bmxt setup`** (0.4.0) walks first-time users through Family, browser link, and settings push. Pairing recorded in CLI notes `extension` from 0.3.5.
 
 ### C8. Mobile / touch UI
 
@@ -114,6 +113,11 @@ Terminal peer with the same command vocabulary. Long-lived connectivity via **da
 Headings match the changelog. Each entry pairs a short summary with a plain technical note.
 
 ### Extension
+
+#### 0.96.6
+
+- **Summary:** Receives `bmxt setup` (setup page script, 6-digit code join, one-time settings push with `setting -restore-setup`); `setup` command in the prompt; envelope v2 only; Firefox door permission; window-focus fix after restart.
+- **Note:** The browser half of the CLI setup wizard: a new browser can join the Family and take the CLI's settings without copy-pasting codes. Stronger envelopes mean the CLI and extension must be updated together.
 
 #### 0.96.4
 
@@ -198,6 +202,10 @@ Headings match the changelog. Each entry pairs a short summary with a plain tech
 ### CLI (BMXtCLI)
 
 Tags `cli-v*`. See GitHub Releases.
+
+#### 0.4.0 (paired extension 0.96.6)
+
+- **Note:** `bmxt setup` wizard (also `setup` in the REPL): language, Family, connection host, browser link by 6-digit code, optional settings push, autostart, Cursor MCP, answer file, and “Add a browser”. Envelope v2 only (tamper / replay protection) — update the extension together.
 
 #### 0.3.6 (paired extension 0.96.4)
 

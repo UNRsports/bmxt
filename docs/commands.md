@@ -45,7 +45,7 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `help` / `?` | Show help |
 | `aboutbmxt` | Open the welcome page, or **`aboutbmxt -system`** for API capability check (see **[`aboutbmxt`](commands/aboutbmxt.md#aboutbmxt)**) |
 | `tutorial` | Interactive coach for `tab -list \| browse` (`tutorial` / `tutorial -start` / `tutorial -skip`; auto-starts on first launch) (**since 0.8.7**) |
-| `setup` / `setup --answers <file>` / `setup help` | Setup wizard (unreleased). Runs in a terminal: `bmxt setup`, or `setup` typed in the `bmxt` REPL. In the extension prompt it only prints guidance; `setup help` shows the manual. See **[CLI](commands/cli.md)** |
+| `setup` / `setup --answers <file>` / `setup help` | Setup wizard (extension 0.96.6+ / CLI 0.4.0+). Runs in a terminal: `bmxt setup`, or `setup` typed in the `bmxt` REPL. In the extension prompt it only prints guidance; `setup help` shows the manual. See **[CLI](commands/cli.md)** |
 | `clear` | Clear logs |
 | `exit` | Close the **active terminal session**; when it is the **last** session, close the BMXt window and **end the BMXt process** (all persisted process state is cleared — see [BMXt process lifecycle](commands/lifecycle.md#bmxt-process-lifecycle)) |
 | `tab` | Show available options, then restore prompt to `tab ` for option input |

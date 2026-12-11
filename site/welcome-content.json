@@ -3,6 +3,28 @@
     "heroImage": "welcome/BMXt_image.jpg",
     "heroImageMaxWidth": 840,
     "additionalImages": [],
+    "version": "0.96.6",
+    "en": [
+      "Added support for the BMXt CLI setup wizard (`bmxt setup`): open the setup page shown in the terminal, approve the 6-digit code in the terminal, and this browser joins your Family",
+      "During setup, this browser can take in the CLI's UI settings once. Your previous settings are backed up automatically and can be restored with `setting -restore-setup`",
+      "Added the `setup` command to the prompt; `setup help` explains how to use the setup wizard",
+      "[Breaking] Updated the encryption format used between connected devices (Family), with stronger protection against tampering and replay. Update the CLI to 0.4.0 or later at the same time",
+      "Firefox: when asking for site access, the extension now also asks for access to the local CLI connection (needed for the setup page)",
+      "Fixed an issue where opening BMXt after a browser restart could bring an unrelated window to the front"
+    ],
+    "ja": [
+      "BMXt CLI のセットアップウィザード（`bmxt setup`）に対応。端末に表示されたセットアップページを開き、6 桁の確認コードを端末で承認するだけで、このブラウザが Family に参加できるように",
+      "セットアップ中に限り、CLI 側の UI 設定をこのブラウザへ 1 回だけ取り込めるように。取り込み前の設定は自動で退避され、`setting -restore-setup` で元に戻せる",
+      "プロンプトに `setup` コマンドを追加。`setup help` でセットアップウィザードの使い方を表示",
+      "【互換性のない変更】接続した端末間（Family）の通信の暗号形式を更新し、改ざん・再送への保護を強化。CLI も 0.4.0 以降へ同時に更新すること",
+      "Firefox: サイトへのアクセス許可を求める際、ローカルの CLI への接続許可も一緒に求めるように（セットアップページを動かすために必要）",
+      "ブラウザ再起動後に BMXt を開くと、無関係なウィンドウが前面に出ることがある不具合を修正"
+    ]
+  },
+  {
+    "heroImage": "welcome/BMXt_image.jpg",
+    "heroImageMaxWidth": 840,
+    "additionalImages": [],
     "version": "0.96.4",
     "en": [
       "Added `tab -shot` to capture a DOM schematic (JPEG) and a path inventory that helps MCP / LLM visual browser control",

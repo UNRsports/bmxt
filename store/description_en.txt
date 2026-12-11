@@ -33,8 +33,11 @@ This program is under active development and may contain bugs. UNRsports (the de
 Launch with the `launch-bmxt` shortcut (default Shift+Alt+C), then try `tutorial` or `tab -list | browse`.
 
 ◆Version history
-0.96.4:
-- Added `tab -shot` to capture a DOM schematic (JPEG) and a path inventory that helps MCP / LLM visual browser control
-- The same capture works for tabs on Family peers you are connected to
+0.96.6:
+- Added support for the BMXt CLI setup wizard (`bmxt setup`): open the setup page shown in the terminal, approve the 6-digit code, and this browser joins your Family
+- During setup, this browser can take in the CLI's UI settings once (previous settings are backed up; restore them with `setting -restore-setup`)
+- Added the `setup` command to the prompt (`setup help` explains the wizard)
+- [Breaking] Stronger encryption between connected devices (Family). Update the CLI to 0.4.0 or later at the same time
+- Fixed an issue where opening BMXt after a browser restart could bring an unrelated window to the front
 
 Older releases: https://github.com/UNRsports/bmxt

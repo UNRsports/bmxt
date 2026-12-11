@@ -1,23 +1,27 @@
 {
   "0.4.0": {
-    "extension": "0.96.4",
+    "extension": "0.96.6",
     "ja": [
-      "【セキュリティ修正】localhost の door（127.0.0.1:17653）を修正。これまではブラウザで開いた任意の Web ページから `/v1/exec` 経由で BMXt のコマンドを実行できた",
-      "対象: CLI 0.3.5 以前で daemon または REPL を常駐させている環境。攻撃が成立するのは、常駐が動いている間に悪意のあるページをブラウザで開いた場合に限られる。該当する場合は速やかに 0.3.6 へ更新すること",
-      "【互換性のない変更】`/v1/exec`・`/v1/hub/rpc`・`/v1/daemon/shutdown` は、ローカルの door トークン（`~/.config/bmxt/door-token`）を `Authorization: Bearer` で送ることが必須になった。curl やスクリプトから直接呼んでいる場合は対応が必要",
-      "door の CORS を拡張機能のオリジン（`chrome-extension://`、`moz-extension://`）と hello / handshake offer だけに限定。Web ページからのリクエストと、`Host` が 127.0.0.1:17653 / localhost:17653 以外のリクエスト（DNS rebinding）を拒否する",
-      "`bmxt exec`・`bmxt mcp`・REPL の daemon 接続・`daemon -close` は自動でトークンを送る。更新後は daemon を再起動し、MCP クライアントもオフ→オンで再起動すること（古い `bmxt` から新しい daemon を呼ぶと 401）",
-      "`config.json`（Family の seed を含む）と door トークンを所有者だけが読み書きできる権限で保存（Unix は 0600、config ディレクトリは 0700）",
-      "拡張機能の更新は不要（Chrome / Firefox で接続を確認済み）"
+      "セットアップウィザード `bmxt setup` を追加。言語・Family・接続・ブラウザとの連携・設定の送信・任意項目を、端末の画面に沿って一度に設定できる。初めて使うときに推奨",
+      "ブラウザとの連携は、端末に表示されたセットアップページ（5 分間有効・1 回限り）をブラウザで開き、ページと端末に同じ 6 桁のコードが出たら端末で `y` を押して承認するだけ",
+      "任意で CLI の UI 設定をブラウザへ送信できる（ブラウザ側の設定はすべて上書き。上書き前の設定は拡張機能の `setting -restore-setup` で戻せる）",
+      "任意項目: ログイン時の daemon 自動起動（登録／解除）、Cursor の MCP 設定への追加、選んだ内容の回答ファイル保存（`bmxt setup --answers <ファイル>` で再利用）",
+      "「ブラウザを追加」で、別のブラウザやプロファイルをあとから 1 台ずつ追加できる。セットアップページが使えない場合は招待コードで参加することも可能",
+      "REPL で `setup` と入力してもウィザードを起動できる。`setup help` で使い方を表示",
+      "REPL の `help` が、コマンド一覧ではなく内部用のキー文字列を表示していた不具合を修正",
+      "`sync-setup` が書き出す招待ファイルを、本人だけが読み書きできる権限で保存するように",
+      "【互換性のない変更】接続した端末間（Family）の通信の暗号形式を更新し、改ざん・再送への保護を強化。旧形式とは接続できないため、拡張機能も 0.96.6 以降へ同時に更新すること"
     ],
     "en": [
-      "[Security fix] Hardened the localhost door (127.0.0.1:17653). Previously any web page open in a browser could run BMXt commands through `/v1/exec`",
-      "Affected: CLI 0.3.5 and earlier with a resident daemon or REPL running. Exploitation requires opening a malicious page in a browser while the resident is running. If this applies to you, upgrade to 0.3.6 promptly",
-      "[Breaking] `/v1/exec`, `/v1/hub/rpc`, and `/v1/daemon/shutdown` now require the local door token (`~/.config/bmxt/door-token`) as `Authorization: Bearer`. Direct callers such as curl or scripts must be updated",
-      "Door CORS is limited to extension origins (`chrome-extension://`, `moz-extension://`) on hello / handshake offer only. Requests from web pages and requests whose `Host` is not 127.0.0.1:17653 / localhost:17653 (DNS rebinding) are refused",
-      "`bmxt exec`, `bmxt mcp`, REPL daemon attach, and `daemon -close` send the token automatically. After upgrading, restart the daemon and toggle your MCP client off/on (an older `bmxt` calling a new daemon gets 401)",
-      "`config.json` (which holds the Family seed) and the door token are stored owner-only (Unix 0600, config dir 0700)",
-      "No extension update required (connection verified on Chrome and Firefox)"
+      "Added the `bmxt setup` wizard: set up language, Family, connection, browser link, settings transfer, and optional items in one guided pass in the terminal. Recommended for first-time use",
+      "To link a browser, open the setup page shown in the terminal (valid for 5 minutes, single use); when the page and the terminal show the same 6-digit code, press `y` in the terminal to approve",
+      "Optionally send the CLI's UI settings to the browser (this overwrites all of the browser's settings; restore the previous ones with `setting -restore-setup` in the extension)",
+      "Optional items: start the daemon at login (register / remove), add BMXt to Cursor's MCP settings, and save your choices to an answer file (reuse it with `bmxt setup --answers <file>`)",
+      "\"Add a browser\" lets you add more browsers or profiles later, one at a time. If the setup page cannot be used, you can join with an invite code instead",
+      "You can also start the wizard by typing `setup` in the REPL; `setup help` shows how to use it",
+      "Fixed `help` in the REPL showing an internal key string instead of the command list",
+      "Invite files written by `sync-setup` are now readable and writable only by you",
+      "[Breaking] Updated the encryption format used between connected devices (Family), with stronger protection against tampering and replay. Older versions can no longer connect, so update the extension to 0.96.6 or later at the same time"
     ]
   }
 }

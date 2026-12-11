@@ -2172,7 +2172,7 @@ bmxt setup (TUI) → hub rpc setup.begin (Bearer) → claimToken
 - [x] **33.7 選択式 spoke:** 回答ファイル（スキーマ · 秘密情報の拒否 · `sas: skip` は明示 + 警告）· 自動起動（登録と解除）· MCP 設定（同意 · マージ · バックアップ）
   - 実装済み: 回答ファイル（`--answers` · 未知フィールド拒否 · 秘密情報なし · SAS 省略不可）· 自動起動の登録と解除（ハブで 変更なし → 登録 → 解除 · 回答ファイル `removeAutostart`）· Cursor MCP（マージ · バックアップ）
 - [ ] **33.8 i18n / docs / ストア:** EN+JA（TUI · ページ · 拡張）· `docs/*/commands/cli.md` · README 類 · changelog（v1 廃止は互換性のない変更）· `release-notes.json` 対応版 · プライバシー開示 · CWS ダッシュボードのホスト権限説明 · AMO 審査メモ
-  - 実装済み: EN+JA（TUI · ページ）· `docs/*/commands/cli.md` · `hosts/cli/README.md` · changelog（未リリース）· `store/amo-privacy-en.txt` · `site/index.html`。**残り:** バージョン決定後の `release-notes.json` · CWS ダッシュボードのホスト権限説明 · AMO 審査メモ（手作業）
+  - 実装済み: EN+JA（TUI · ページ）· `docs/*/commands/cli.md` · `hosts/cli/README.md` · changelog / changeReport（拡張 0.96.6 · CLI 0.4.0）· `release-notes.json`（拡張 0.96.6 · CLI 0.4.0、`extension` 対応欄 0.96.6）· `site/welcome-content.json` · `store/description_*.txt` · README 類（EN / JA / LLM）· `store/amo-privacy-en.txt` · `site/index.html`（EN+JA）。**残り:** CWS ダッシュボードのホスト権限説明 · AMO 審査メモ（手作業）
 - [x] **33.9 検証:** Rust（券のライフサイクル · SAS · v2 改ざん検出 · 404）· TS（送信元確認 · SAS ベクトル · 注入の絞り込み）· e2e（daemon ページ → claim → Family 参加 → WebRTC → 設定適用）· `pnpm run verify`
   - 実装済み: Rust / TS unit · `pnpm run verify` 通過 · Firefox ビルド · setup e2e（`pnpm run test:e2e:cli-setup`、opt-in）通過 · `test:e2e:family-mesh` 再実行 4/4 通過。e2e で見つけた修正: claim の結果取得を POST 化（Chrome は許可済みホストへの拡張 GET に `Origin` を付けない）· 保存済み BMXt 窓 ID が再起動後に別窓を指す件
 

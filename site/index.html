@@ -114,7 +114,7 @@
         <div>
           <h1>BMXt — Privacy Policy &amp; Disclaimer</h1>
           <p class="muted">Privacy policy &amp; disclaimer · プライバシーポリシーと免責事項</p>
-          <p class="muted">Last updated: December 6, 2026</p>
+          <p class="muted">Last updated: December 11, 2026</p>
         </div>
       </header>
 
@@ -730,7 +730,9 @@
               manifest の必須 <strong>host_permissions</strong> には、通常の https ページへ同梱コンテンツ
               スクリプトを注入するための <code>https://*/*</code>（インストール／更新直後の既存タブも含め、
               ページ再読み込みは不要）に加え、同一 PC 上の BMXt CLI と Family 認証付きで接続を確立するためだけの
-              <code>http://127.0.0.1:17653/*</code> · <code>http://localhost:17653/*</code> があります
+              <code>http://127.0.0.1:17653/*</code> · <code>http://localhost:17653/*</code> があります。
+              後者は、CLI のセットアップページ（<code>http://127.0.0.1:17653/setup</code> ·
+              <code>http://localhost:17653/setup</code>）で同梱の小さなコンテンツスクリプトを動かすためにも使います
               （一般の <code>http://</code> ページ操作には使いません）。ページ内操作（nav・<code>dom</code>・<code>tab -shot</code>・<code>search -list --page</code>・<code>snapshot -save</code>）は https のみです。
               タブ・履歴・ブックマーク上の <code>http://</code> URL の開く・一覧・照合には https 向けホスト権限は不要です。
               コマンド実行および nav 制御に用いる特権サービスワーカー・メッセージは、本拡張機能自身の UI ページ
@@ -1024,6 +1026,19 @@
             <code>http://</code> ページへの許可ではない）。Family 参加情報による認証に失敗した応答は無視する
             （無関係な localhost サービスは受理しない）。接続後のコマンド通信は次項の WebRTC DataChannel であり、
             この HTTP 待ち受けをコマンド中継には使わない。
+          </li>
+          <li>
+            BMXt CLI の<strong>セットアップウィザード</strong>（<code>bmxt setup</code>）を実行し、
+            <strong>同一 PC</strong> 上で CLI が提供するセットアップページ
+            （<code>http://127.0.0.1:17653/setup</code>）を開いた場合、そのページ上の同梱コンテンツスクリプトは、
+            ページのアドレスに含まれる<strong>時限式・1 回限り</strong>のセットアップ用コードを拡張機能の
+            バックグラウンドへ渡し、セットアップの状況をプレーンテキストで表示することだけを行う。このページは
+            セットアップの実行中にのみ存在する。拡張機能はローカルの CLI と loopback の HTTP で鍵を交換し、
+            端末で承認する<strong>6 桁の確認コード</strong>を表示したうえで Family に参加する。BMXt の
+            プロンプト窓は、そのページのボタンを押したときにのみ開く。<strong>10 分間のセットアップ期間</strong>中、
+            拡張機能はその CLI から WebRTC DataChannel 経由で<strong>1 回だけ設定の転送</strong>を受け付け、
+            UI 設定を置き換える（背景画像を含めるかは任意）。置き換え前の設定はバックアップとして
+            <code>chrome.storage.local</code> に保持する。この流れで UNRsports のサーバーへ送信されるものはない。
           </li>
           <li>
             それらのピア間で <strong>WebRTC DataChannel</strong> を確立する（BMXt が設定する ICE は
