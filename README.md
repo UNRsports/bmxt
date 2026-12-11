@@ -123,6 +123,8 @@ You can also start the wizard from the interactive REPL: type `setup` (or `setup
 4. **Settings push** — optionally overwrites **all** UI settings in that browser with the CLI's settings (once, within a 10-minute window). The previous settings are backed up in the extension; run `setting -restore-setup` in BMXt to restore them. Extensions too old to accept the push get a warning and the push is skipped.
 5. **Optional items** — start the daemon at login (leave unchanged / register / remove), add BMXt to Cursor's MCP settings (existing file is backed up), save your choices as an answer file.
 
+**Add a browser** joins another browser to the Family at any time (for example a second browser profile, or a browser on top of an existing setup). Each browser goes through the same page and 6-digit code; right after approval you choose whether to send the CLI settings to that browser. When the CLI is already in a Family, the hub starts on this item. Press `a` to add one more, and `a` on the final screen also adds another browser after a run. While the first browser is still waiting for its settings push, run Begin first (only one setup page is accepted at a time).
+
 If the setup page cannot be used (old extension, missing permission), press `f` on the browser-extension screen to join with an invite code instead: run `sync -pair <code>` in the BMXt prompt, or press `w` to write an owner-only invite file. This path does not push settings.
 
 `bmxt setup --answers <file>` pre-applies choices from an answer file and skips the language screen (the file's `locale`, if set, is applied). Approving the 6-digit code cannot be skipped.

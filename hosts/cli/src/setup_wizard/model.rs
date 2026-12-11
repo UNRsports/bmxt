@@ -30,6 +30,7 @@ pub enum HubItem {
     Family,
     Host,
     Browser,
+    AddBrowser,
     Settings,
     Autostart,
     Mcp,
@@ -37,11 +38,12 @@ pub enum HubItem {
     Begin,
 }
 
-pub const HUB_ITEMS: [HubItem; 9] = [
+pub const HUB_ITEMS: [HubItem; 10] = [
     HubItem::Language,
     HubItem::Family,
     HubItem::Host,
     HubItem::Browser,
+    HubItem::AddBrowser,
     HubItem::Settings,
     HubItem::Autostart,
     HubItem::Mcp,
@@ -54,10 +56,76 @@ pub enum Screen {
     Language,
     Hub,
     Browser,
+    AddBrowser,
     Settings,
     Fallback,
     Running,
     Done,
+}
+
+/**
+ * EN: Which spoke owns the daemon's single setup claim. Starting a claim replaces the previous one,
+ *     so status snapshots are routed to the owner only.
+ * JA: デーモンの単一のセットアップ受付をどのスポークが持つか。受付を開始すると前の受付は
+ *     置き換わるため、状態はその持ち主にだけ反映する。
+ */
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClaimOwner {
+    Main,
+    Add,
+}
+
+/** EN: Result of the per-browser settings push in the add-browser flow. */
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PushOutcome {
+    Sent,
+    Declined,
+    /// EN: The extension lacks `setup_session` / `settings_apply`.
+    Unsupported,
+    Failed(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AddPushState {
+    Ask,
+    Pushing,
+    Finished(PushOutcome),
+}
+
+/** EN: One browser joined through the add-browser flow in this run. */
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkedBrowser {
+    pub ext: ExtensionInfo,
+    pub outcome: PushOutcome,
+}
+
+/** EN: Add-browser flow: claim → approve → optional immediate push to that browser. */
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddFlow {
+    pub phase: BrowserPhase,
+    pub ext: Option<ExtensionInfo>,
+    /// EN: `None` until the browser is approved.
+    pub push: Option<AddPushState>,
+    pub include_images: bool,
+}
+
+impl Default for AddFlow {
+    fn default() -> Self {
+        Self {
+            phase: BrowserPhase::Idle,
+            ext: None,
+            push: None,
+            include_images: false,
+        }
+    }
+}
+
+impl AddFlow {
+    /** EN: Claim started and not finished yet (another start would replace its claim). */
+    fn in_progress(&self) -> bool {
+        let finished = matches!(self.push, Some(AddPushState::Finished(_)));
+        !finished && self.phase != BrowserPhase::Idle
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,6 +184,8 @@ pub enum Effect {
     ShowFallback,
     WriteTicket,
     RunInstall,
+    /// EN: Push the CLI UI settings to a browser joined through the add-browser flow.
+    PushAdded { remote: String, include_images: bool },
     /// EN: Apply + persist the CLI UI language (`ja` / `en`).
     SetLocale(String),
     Quit,
@@ -191,15 +261,27 @@ pub struct Model {
     pub language_cursor: usize,
     /// EN: The first-run language screen was confirmed (Back then returns to the hub).
     pub language_confirmed: bool,
+    pub claim_owner: ClaimOwner,
+    pub add: AddFlow,
+    /// EN: Browsers joined through the add-browser flow (in order).
+    pub linked: Vec<LinkedBrowser>,
+    /// EN: Screen to return to when leaving the add-browser spoke (hub or done).
+    pub add_return: Screen,
 }
 
 impl Model {
     /** EN: Starts on the language screen; the cursor is on the active locale. */
     pub fn new(env: Environment, choices: Choices) -> Self {
         let language_cursor = language_index(choices.locale.as_deref().unwrap_or(env.locale.as_str()));
+        // EN: With an existing Family the usual task is adding another browser — start there.
+        let cursor = if env.family_existing {
+            HUB_ITEMS.iter().position(|i| *i == HubItem::AddBrowser).unwrap_or(0)
+        } else {
+            0
+        };
         Self {
             screen: Screen::Language,
-            cursor: 0,
+            cursor,
             env,
             host: HostMode::Unknown,
             browser: BrowserPhase::Idle,
@@ -213,6 +295,10 @@ impl Model {
             fallback_peer: None,
             language_cursor,
             language_confirmed: false,
+            claim_owner: ClaimOwner::Main,
+            add: AddFlow::default(),
+            linked: Vec::new(),
+            add_return: Screen::Hub,
         }
     }
 
@@ -252,7 +338,27 @@ impl Model {
     }
 
     pub fn ready_to_begin(&self) -> bool {
-        self.browser_approved() || self.fallback_peer.is_some()
+        self.browser_approved() || self.fallback_peer.is_some() || !self.linked.is_empty()
+    }
+
+    /**
+     * EN: Adding a browser replaces the setup claim, which would end the first browser's setup
+     *     session before Begin pushes settings to it. Blocked until Begin has run in that case.
+     * JA: ブラウザ追加は受付を置き換えるため、「実行」で最初のブラウザへ設定を送る前だと
+     *     そのセットアップセッションが終わってしまう。その場合は「実行」後まで使えない。
+     */
+    pub fn add_browser_blocked(&self) -> bool {
+        self.browser_approved()
+            && self.choices.push_settings
+            && self.push_supported()
+            && self.install_ok.is_none()
+    }
+
+    fn add_push_supported(&self) -> bool {
+        match &self.add.ext {
+            Some(ext) => ext.missing_features().is_empty() && ext.device_id.is_some(),
+            None => false,
+        }
     }
 
     /** EN: Handle one key. Returns effects for the runtime. */
@@ -261,10 +367,14 @@ impl Model {
             Screen::Language => self.handle_language(input),
             Screen::Hub => self.handle_hub(input),
             Screen::Browser => self.handle_browser(input),
+            Screen::AddBrowser => self.handle_add(input),
             Screen::Settings => self.handle_settings(input),
             Screen::Fallback => self.handle_fallback(input),
             Screen::Running => Vec::new(),
-            Screen::Done => vec![Effect::Quit],
+            Screen::Done => match input {
+                Input::Char('a') => self.open_add_spoke(Screen::Done),
+                _ => vec![Effect::Quit],
+            },
         }
     }
 
@@ -333,6 +443,7 @@ impl Model {
             }
             HubItem::Family | HubItem::Host => Vec::new(),
             HubItem::Browser => self.open_browser_spoke(),
+            HubItem::AddBrowser => self.open_add_spoke(Screen::Hub),
             HubItem::Settings => {
                 self.screen = Screen::Settings;
                 Vec::new()
@@ -373,9 +484,116 @@ impl Model {
     pub fn open_browser_spoke(&mut self) -> Vec<Effect> {
         self.screen = Screen::Browser;
         match self.browser {
-            BrowserPhase::Idle => {
-                self.browser = BrowserPhase::Starting;
-                vec![Effect::StartBrowser]
+            BrowserPhase::Idle => self.start_main_claim(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn start_main_claim(&mut self) -> Vec<Effect> {
+        if self.add.in_progress() {
+            self.add = AddFlow::default();
+        }
+        self.claim_owner = ClaimOwner::Main;
+        self.browser = BrowserPhase::Starting;
+        self.ext = None;
+        vec![Effect::StartBrowser]
+    }
+
+    /** EN: Enter the add-browser spoke from the hub or the done screen. */
+    pub fn open_add_spoke(&mut self, from: Screen) -> Vec<Effect> {
+        if self.add_browser_blocked() {
+            return Vec::new();
+        }
+        self.add_return = from;
+        self.screen = Screen::AddBrowser;
+        if self.add.phase == BrowserPhase::Idle {
+            return self.start_add_claim();
+        }
+        Vec::new()
+    }
+
+    fn start_add_claim(&mut self) -> Vec<Effect> {
+        // EN: A main claim that is not approved yet loses its URL once the claim is replaced.
+        if !self.browser_approved() && self.browser != BrowserPhase::Idle {
+            self.browser = BrowserPhase::Idle;
+            self.ext = None;
+        }
+        self.claim_owner = ClaimOwner::Add;
+        self.add = AddFlow {
+            phase: BrowserPhase::Starting,
+            include_images: self.choices.include_images,
+            ..AddFlow::default()
+        };
+        vec![Effect::StartBrowser]
+    }
+
+    fn finish_add(&mut self, outcome: PushOutcome) {
+        if let Some(ext) = self.add.ext.clone() {
+            self.linked.push(LinkedBrowser {
+                ext,
+                outcome: outcome.clone(),
+            });
+        }
+        self.add.push = Some(AddPushState::Finished(outcome));
+    }
+
+    pub fn on_add_push_result(&mut self, result: Result<(), String>) {
+        let outcome = match result {
+            Ok(()) => PushOutcome::Sent,
+            Err(err) => PushOutcome::Failed(err),
+        };
+        self.finish_add(outcome);
+    }
+
+    fn handle_add(&mut self, input: Input) -> Vec<Effect> {
+        if self.add.push == Some(AddPushState::Pushing) {
+            return Vec::new();
+        }
+        let asking = self.add.push == Some(AddPushState::Ask);
+        let finished = matches!(self.add.push, Some(AddPushState::Finished(_)));
+        match (&self.add.phase, input) {
+            (_, Input::Back) | (_, Input::Char('q')) => {
+                self.screen = self.add_return;
+                Vec::new()
+            }
+            (BrowserPhase::Waiting { url }, Input::Char('o')) => vec![Effect::OpenUrl(url.clone())],
+            (BrowserPhase::Pending { .. }, Input::Char('y')) => vec![Effect::Approve(true)],
+            (BrowserPhase::Pending { .. }, Input::Char('n')) => vec![Effect::Approve(false)],
+            (BrowserPhase::Failed { .. }, Input::Char('r')) => self.start_add_claim(),
+            (BrowserPhase::Approved, Input::Char('p')) if asking => {
+                let remote = self
+                    .add
+                    .ext
+                    .as_ref()
+                    .and_then(|e| e.device_id.clone())
+                    .unwrap_or_default();
+                self.add.push = Some(AddPushState::Pushing);
+                vec![Effect::PushAdded {
+                    remote,
+                    include_images: self.add.include_images,
+                }]
+            }
+            (BrowserPhase::Approved, Input::Char('s')) if asking => {
+                self.finish_add(PushOutcome::Declined);
+                Vec::new()
+            }
+            (BrowserPhase::Approved, Input::Char('i')) if asking => {
+                self.add.include_images = !self.add.include_images;
+                Vec::new()
+            }
+            (BrowserPhase::Approved, Input::Char('a')) if finished => self.start_add_claim(),
+            (BrowserPhase::Approved, Input::Enter) if finished => {
+                self.screen = self.add_return;
+                Vec::new()
+            }
+            (BrowserPhase::Approved, _) => Vec::new(),
+            (_, Input::Char('f')) => {
+                self.screen = Screen::Fallback;
+                if self.fallback.is_none() {
+                    vec![Effect::ShowFallback]
+                } else {
+                    Vec::new()
+                }
             }
             _ => Vec::new(),
         }
@@ -390,11 +608,7 @@ impl Model {
             (BrowserPhase::Waiting { url }, Input::Char('o')) => vec![Effect::OpenUrl(url.clone())],
             (BrowserPhase::Pending { .. }, Input::Char('y')) => vec![Effect::Approve(true)],
             (BrowserPhase::Pending { .. }, Input::Char('n')) => vec![Effect::Approve(false)],
-            (BrowserPhase::Failed { .. }, Input::Char('r')) => {
-                self.browser = BrowserPhase::Starting;
-                self.ext = None;
-                vec![Effect::StartBrowser]
-            }
+            (BrowserPhase::Failed { .. }, Input::Char('r')) => self.start_main_claim(),
             (BrowserPhase::Approved, Input::Enter) => {
                 self.screen = Screen::Hub;
                 Vec::new()
@@ -460,22 +674,69 @@ impl Model {
 
     pub fn on_browser_started(&mut self, url: String, host: HostMode) {
         self.host = host;
-        self.browser = BrowserPhase::Waiting { url };
+        match self.claim_owner {
+            ClaimOwner::Main => self.browser = BrowserPhase::Waiting { url },
+            ClaimOwner::Add => self.add.phase = BrowserPhase::Waiting { url },
+        }
     }
 
     pub fn on_browser_failed(&mut self, reason: String) {
-        self.browser = BrowserPhase::Failed { reason };
+        match self.claim_owner {
+            ClaimOwner::Main => self.browser = BrowserPhase::Failed { reason },
+            ClaimOwner::Add => self.add.phase = BrowserPhase::Failed { reason },
+        }
     }
 
-    /** EN: Apply a polled daemon status snapshot. */
+    /** EN: Apply a polled daemon status snapshot to the spoke that owns the claim. */
     pub fn on_status(&mut self, status: &SetupStatus) {
-        let ext_from_status = || ExtensionInfo {
-            version: status.ext_version.clone().unwrap_or_default(),
-            browser: status.browser.clone().unwrap_or_default(),
-            features: status.ext_features.clone(),
-            device_id: status.ext_device_id.clone(),
-            settings_customized: status.ext_settings_customized,
-        };
+        match self.claim_owner {
+            ClaimOwner::Main => self.on_main_status(status),
+            ClaimOwner::Add => self.on_add_status(status),
+        }
+    }
+
+    fn on_add_status(&mut self, status: &SetupStatus) {
+        let ext = ext_from_status(status);
+        match status.phase.as_str() {
+            "pending_approval" => {
+                if let Some(sas) = &status.sas {
+                    if !matches!(self.add.phase, BrowserPhase::Pending { .. }) {
+                        self.add.phase = BrowserPhase::Pending { sas: sas.clone() };
+                        self.screen = Screen::AddBrowser;
+                    }
+                }
+                self.add.ext = Some(ext);
+            }
+            "approved" | "delivered" => {
+                self.add.ext = Some(ext);
+                if matches!(self.add.phase, BrowserPhase::Failed { .. }) || self.add.push.is_some() {
+                    return;
+                }
+                self.add.phase = BrowserPhase::Approved;
+                if self.add_push_supported() {
+                    self.add.push = Some(AddPushState::Ask);
+                } else {
+                    self.finish_add(PushOutcome::Unsupported);
+                }
+            }
+            "expired" => {
+                if self.add.phase != BrowserPhase::Approved {
+                    self.add.phase = BrowserPhase::Failed {
+                        reason: "expired".into(),
+                    };
+                }
+            }
+            "aborted" if self.add.push.is_none() => {
+                self.add.phase = BrowserPhase::Failed {
+                    reason: status.reason.clone().unwrap_or_else(|| "aborted".into()),
+                };
+            }
+            _ => {}
+        }
+    }
+
+    fn on_main_status(&mut self, status: &SetupStatus) {
+        let ext_from_status = || ext_from_status(status);
         match status.phase.as_str() {
             "pending_approval" => {
                 if let Some(sas) = &status.sas {
@@ -545,6 +806,16 @@ impl Model {
     pub fn on_install_finished(&mut self, ok: bool) {
         self.install_ok = Some(ok);
         self.screen = Screen::Done;
+    }
+}
+
+fn ext_from_status(status: &SetupStatus) -> ExtensionInfo {
+    ExtensionInfo {
+        version: status.ext_version.clone().unwrap_or_default(),
+        browser: status.browser.clone().unwrap_or_default(),
+        features: status.ext_features.clone(),
+        device_id: status.ext_device_id.clone(),
+        settings_customized: status.ext_settings_customized,
     }
 }
 
@@ -723,6 +994,104 @@ mod tests {
         m.handle(Input::Back);
         m.screen = Screen::Browser;
         assert!(m.handle(Input::Char('f')).is_empty(), "invite is reused");
+    }
+
+    #[test]
+    fn existing_family_starts_on_add_browser() {
+        let env = Environment {
+            family_existing: true,
+            ..Environment::default()
+        };
+        let mut m = Model::new(env, Choices::default());
+        m.skip_language_screen();
+        assert_eq!(m.current_item(), HubItem::AddBrowser);
+        assert_eq!(model().current_item(), HubItem::Language, "new Family starts at the top");
+    }
+
+    #[test]
+    fn add_browser_flow_pushes_per_browser_and_repeats() {
+        let mut m = model();
+        goto(&mut m, HubItem::AddBrowser);
+        assert_eq!(m.handle(Input::Enter), vec![Effect::StartBrowser]);
+        assert_eq!(m.screen, Screen::AddBrowser);
+        assert_eq!(m.claim_owner, ClaimOwner::Add);
+        m.on_browser_started("u2".into(), HostMode::ThisProcess);
+        assert_eq!(m.add.phase, BrowserPhase::Waiting { url: "u2".into() });
+        assert_eq!(m.browser, BrowserPhase::Idle, "main spoke is untouched");
+        m.on_status(&status("pending_approval"));
+        assert_eq!(m.handle(Input::Char('y')), vec![Effect::Approve(true)]);
+        m.on_status(&status("approved"));
+        assert_eq!(m.add.push, Some(AddPushState::Ask));
+        assert!(m.ext.is_none(), "status goes to the add flow only");
+        m.handle(Input::Char('i'));
+        assert_eq!(
+            m.handle(Input::Char('p')),
+            vec![Effect::PushAdded {
+                remote: "ext-1".into(),
+                include_images: true
+            }]
+        );
+        assert!(m.handle(Input::Char('a')).is_empty(), "keys are ignored while pushing");
+        m.on_add_push_result(Ok(()));
+        assert_eq!(m.add.push, Some(AddPushState::Finished(PushOutcome::Sent)));
+        assert_eq!(m.linked.len(), 1);
+        assert!(m.ready_to_begin());
+        assert_eq!(m.handle(Input::Char('a')), vec![Effect::StartBrowser], "add another");
+        assert_eq!(m.add.phase, BrowserPhase::Starting);
+        let mut second = status("approved");
+        second.ext_device_id = Some("ext-2".into());
+        m.on_status(&second);
+        assert_eq!(m.handle(Input::Char('s')), Vec::new());
+        assert_eq!(m.linked[1].outcome, PushOutcome::Declined);
+        m.handle(Input::Enter);
+        assert_eq!(m.screen, Screen::Hub);
+    }
+
+    #[test]
+    fn add_browser_with_old_extension_finishes_without_push() {
+        let mut m = model();
+        goto(&mut m, HubItem::AddBrowser);
+        m.handle(Input::Enter);
+        let mut st = status("approved");
+        st.ext_features = vec!["setup_session".into()];
+        m.on_status(&st);
+        assert_eq!(m.add.push, Some(AddPushState::Finished(PushOutcome::Unsupported)));
+        assert_eq!(m.linked.len(), 1);
+    }
+
+    #[test]
+    fn add_browser_waits_for_first_browser_push_and_opens_from_done() {
+        let mut m = model();
+        m.on_status(&status("approved"));
+        assert!(m.add_browser_blocked(), "first browser still needs its push");
+        goto(&mut m, HubItem::AddBrowser);
+        assert!(m.handle(Input::Enter).is_empty());
+        assert_eq!(m.screen, Screen::Hub);
+        m.on_install_finished(true);
+        assert!(!m.add_browser_blocked());
+        assert_eq!(m.handle(Input::Char('a')), vec![Effect::StartBrowser]);
+        assert_eq!(m.screen, Screen::AddBrowser);
+        m.handle(Input::Back);
+        assert_eq!(m.screen, Screen::Done);
+        assert_eq!(m.handle(Input::Char('x')), vec![Effect::Quit]);
+    }
+
+    #[test]
+    fn starting_one_claim_resets_the_other_unfinished_claim() {
+        let mut m = model();
+        goto(&mut m, HubItem::Browser);
+        m.handle(Input::Enter);
+        m.on_browser_started("u1".into(), HostMode::ThisProcess);
+        m.handle(Input::Back);
+        goto(&mut m, HubItem::AddBrowser);
+        m.handle(Input::Enter);
+        assert_eq!(m.browser, BrowserPhase::Idle, "the main URL is no longer valid");
+        m.on_browser_started("u2".into(), HostMode::ThisProcess);
+        m.handle(Input::Back);
+        goto(&mut m, HubItem::Browser);
+        assert_eq!(m.handle(Input::Enter), vec![Effect::StartBrowser]);
+        assert_eq!(m.claim_owner, ClaimOwner::Main);
+        assert_eq!(m.add, AddFlow::default(), "the unfinished add claim is dropped");
     }
 
     #[test]

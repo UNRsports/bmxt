@@ -213,6 +213,8 @@ GitHub Releases: tags `cli-v*` · [releases](https://github.com/UNRsports/bmxt/r
 - Invite-code fallback when the setup page cannot be used (`f`; optional owner-only invite file with `w`); autostart can also be removed
 - The wizard opens on a language screen (日本語 / English); the choice is saved as the CLI UI locale and can be changed from the hub. Answer files accept an optional `locale`
 - `setup` can be typed in the REPL to run the wizard with the REPL's connection; Tab completes it, and `setup help` / `help` show its manual (shared bmxt-core command)
+- Hub item **Add a browser**: join more browsers one by one (same page + 6-digit code) and choose per browser whether to push settings right after approval; the hub starts on it when a Family exists, and `a` on the final screen adds another browser
+- REPL: Enter on a bare `setup` runs the wizard even while the completion menu shows `help` / `--answers`
 - Fix: `help` in the REPL printed the raw key `help.builtInCommandUsages` instead of the built-in command usage list
 - Invite ticket files written by `sync-setup` are now owner-only (0600)
 

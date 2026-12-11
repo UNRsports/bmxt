@@ -202,6 +202,8 @@ Refusals: no setup → 404 · expired → 410 · bad origin / token → 403 · c
 
 **Language**: the wizard opens on a language screen (ja / en). The choice switches the TUI at once and is saved as the CLI `settings.json` `locale`, so the settings push carries it to the browser. The hub keeps a **Language** item for changing it later.
 
+**Add a browser**: hub item that joins more browsers one at a time with the same claim protocol (`setup_begin` again → new 5-minute token; the previous claim is replaced). After approval the wizard asks per browser whether to push settings (`setup_push_settings { remote: <that device id> }`, waits for its prompt window first); old extensions finish without a push. Only one claim exists at a time, so the item is disabled while the first browser is approved but still waiting for Begin's push. The hub cursor starts on this item when the CLI already has a Family; `a` on the final screen opens it too. No daemon change.
+
 **REPL entry**: `setup` / `setup --answers <file>` typed in `bmxt repl` runs the same wizard with the REPL's connection host (attached daemon, the REPL's own door + hub, or another resident door). A REPL without a Family creates one and starts its hub first. The REPL reinstalls its log printer after the wizard exits.
 
 **Optional spokes**: autostart — leave unchanged / register / remove (remove is offered only when an entry exists; it does not stop a running daemon) — (systemd user unit `bmxt-daemon.service` / launchd `com.bmxt.daemon` / `HKCU\…\Run\BMXt`, all running `bmxt daemon run`) · Cursor MCP (`~/.cursor/mcp.json` merge of `mcpServers.bmxt`, backup `mcp.json.bmxt-backup`). External programs are fixed executables with separate arguments (no shell).

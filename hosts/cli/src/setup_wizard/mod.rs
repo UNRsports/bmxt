@@ -267,6 +267,71 @@ impl Runtime {
         }
     }
 
+    /**
+     * EN: Wait for `remote`'s prompt window to connect, then push the CLI UI settings to it.
+     *     Progress and the result are logged; `Err` carries the message for the caller.
+     * JA: `remote` のプロンプト窓の接続を待ってから CLI の UI 設定を送る。経過と結果はログに
+     *     残し、`Err` には呼び出し側向けのメッセージを入れる。
+     */
+    async fn push_settings_to(
+        &self,
+        model: &mut Model,
+        term: &mut terminal::PickerTerminal,
+        remote: &str,
+        include_images: bool,
+    ) -> std::result::Result<(), String> {
+        model.push_log(t_cli("cmd.cli.setup.tui.runWaitPeer", &[]));
+        let deadline = Instant::now() + PEER_WAIT;
+        let mut connected = false;
+        while Instant::now() < deadline {
+            if let Ok(ids) = self.backend.connected_ids().await {
+                if ids.iter().any(|id| id == remote) {
+                    connected = true;
+                    break;
+                }
+            }
+            let _ = draw_frame(term, model);
+            tokio::time::sleep(STATUS_POLL).await;
+            self.poll(model).await;
+            self.drain_captured(model);
+        }
+        if !connected {
+            let text = t_cli("cmd.cli.setup.tui.runPeerTimeout", &[]);
+            model.push_log(text.clone());
+            return Err(text);
+        }
+        model.push_log(t_cli("cmd.cli.setup.tui.runPushing", &[]));
+        let _ = draw_frame(term, model);
+        let params = serde_json::json!({
+            "remote": remote,
+            "includeImages": include_images,
+        });
+        match self.backend.rpc("setup_push_settings", params).await {
+            Ok(report) => {
+                let bytes = report.get("bytes").and_then(|v| v.as_u64()).unwrap_or(0).to_string();
+                let images = report.get("images").and_then(|v| v.as_u64()).unwrap_or(0).to_string();
+                model.push_log(t_cli(
+                    "cmd.cli.setup.tui.runPushed",
+                    &[("bytes", bytes.as_str()), ("images", images.as_str())],
+                ));
+                if let Some(detail) = report.get("detail").and_then(|v| v.as_str()) {
+                    if detail == "external_write_failed_switched_internal" {
+                        model.push_log(t_cli("cmd.cli.setup.tui.runPushSwitchedInternal", &[]));
+                    } else {
+                        let safe: String = detail.chars().filter(|c| !c.is_control()).take(200).collect();
+                        model.push_log(t_cli("cmd.cli.setup.tui.runPushDetail", &[("detail", safe.as_str())]));
+                    }
+                }
+                Ok(())
+            }
+            Err(err) => {
+                let text = format!("{err:#}");
+                model.push_log(t_cli("cmd.cli.setup.tui.runPushFailed", &[("error", text.as_str())]));
+                Err(text)
+            }
+        }
+    }
+
     async fn poll(&self, model: &mut Model) {
         if let Ok(status) = self.backend.status().await {
             model.on_status(&status);
@@ -289,59 +354,19 @@ impl Runtime {
         if model.choices.push_settings {
             if model.joined_via_fallback() {
                 model.push_log(t_cli("cmd.cli.setup.tui.runPushSkippedFallback", &[]));
+            } else if !model.browser_approved() {
+                // EN: Only browsers from the add-browser flow joined; each chose its own push.
             } else if !model.push_supported() {
                 model.push_log(t_cli("cmd.cli.setup.tui.runPushSkipped", &[]));
             } else {
-                model.push_log(t_cli("cmd.cli.setup.tui.runWaitPeer", &[]));
-                let deadline = Instant::now() + PEER_WAIT;
-                while !model.peer_connected && Instant::now() < deadline {
-                    let _ = draw_frame(term, model);
-                    tokio::time::sleep(STATUS_POLL).await;
-                    self.poll(model).await;
-                    self.drain_captured(model);
-                }
-                if !model.peer_connected {
-                    model.push_log(t_cli("cmd.cli.setup.tui.runPeerTimeout", &[]));
+                let remote = model
+                    .ext
+                    .as_ref()
+                    .and_then(|e| e.device_id.clone())
+                    .unwrap_or_default();
+                let include_images = model.choices.include_images;
+                if self.push_settings_to(model, term, &remote, include_images).await.is_err() {
                     all_ok = false;
-                } else {
-                    model.push_log(t_cli("cmd.cli.setup.tui.runPushing", &[]));
-                    let _ = draw_frame(term, model);
-                    let remote = model
-                        .ext
-                        .as_ref()
-                        .and_then(|e| e.device_id.clone())
-                        .unwrap_or_default();
-                    let params = serde_json::json!({
-                        "remote": remote,
-                        "includeImages": model.choices.include_images,
-                    });
-                    match self.backend.rpc("setup_push_settings", params).await {
-                        Ok(report) => {
-                            let bytes = report.get("bytes").and_then(|v| v.as_u64()).unwrap_or(0).to_string();
-                            let images = report.get("images").and_then(|v| v.as_u64()).unwrap_or(0).to_string();
-                            model.push_log(t_cli(
-                                "cmd.cli.setup.tui.runPushed",
-                                &[("bytes", bytes.as_str()), ("images", images.as_str())],
-                            ));
-                            if let Some(detail) = report.get("detail").and_then(|v| v.as_str()) {
-                                if detail == "external_write_failed_switched_internal" {
-                                    model.push_log(t_cli("cmd.cli.setup.tui.runPushSwitchedInternal", &[]));
-                                } else {
-                                    let safe: String =
-                                        detail.chars().filter(|c| !c.is_control()).take(200).collect();
-                                    model.push_log(t_cli(
-                                        "cmd.cli.setup.tui.runPushDetail",
-                                        &[("detail", safe.as_str())],
-                                    ));
-                                }
-                            }
-                        }
-                        Err(err) => {
-                            let text = format!("{err:#}");
-                            model.push_log(t_cli("cmd.cli.setup.tui.runPushFailed", &[("error", text.as_str())]));
-                            all_ok = false;
-                        }
-                    }
                 }
             }
         }
@@ -585,6 +610,10 @@ async fn event_loop(
                 }
                 Effect::Approve(accept) => runtime.approve(model, accept).await,
                 Effect::SetLocale(code) => apply_locale(model, &code),
+                Effect::PushAdded { remote, include_images } => {
+                    let result = runtime.push_settings_to(model, term, &remote, include_images).await;
+                    model.on_add_push_result(result);
+                }
                 Effect::ShowFallback => runtime.show_fallback(model),
                 Effect::WriteTicket => runtime.write_ticket(model),
                 Effect::RunInstall => {

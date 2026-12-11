@@ -11,8 +11,8 @@ use ratatui::widgets::{Block, Borders, List, ListItem, ListState, Paragraph, Wra
 use unicode_width::UnicodeWidthChar;
 
 use super::model::{
-    language_name, AutostartChoice, BrowserPhase, HostMode, HubItem, Model, Screen, HUB_ITEMS,
-    LANGUAGES,
+    language_name, AddPushState, AutostartChoice, BrowserPhase, ExtensionInfo, HostMode, HubItem,
+    Model, PushOutcome, Screen, HUB_ITEMS, LANGUAGES,
 };
 use crate::msgs::t_cli;
 
@@ -195,6 +195,18 @@ fn hub_status(model: &Model, item: HubItem) -> (String, Style) {
                 Style::default().fg(Color::Red),
             ),
         },
+        HubItem::AddBrowser => {
+            if model.add_browser_blocked() {
+                (t_cli("cmd.cli.setup.tui.addBrowserBlocked", &[]), todo)
+            } else if !model.linked.is_empty() {
+                let count = model.linked.len().to_string();
+                (t_cli("cmd.cli.setup.tui.addBrowserCount", &[("count", count.as_str())]), ok)
+            } else if model.add.phase != BrowserPhase::Idle {
+                (t_cli("cmd.cli.setup.tui.addBrowserInProgress", &[]), todo)
+            } else {
+                (t_cli("cmd.cli.setup.tui.addBrowserNone", &[]), plain)
+            }
+        }
         HubItem::Settings => {
             let key = if !model.choices.push_settings {
                 "cmd.cli.setup.tui.settingsSkip"
@@ -231,6 +243,7 @@ fn hub_label(item: HubItem) -> String {
         HubItem::Family => "cmd.cli.setup.tui.family",
         HubItem::Host => "cmd.cli.setup.tui.host",
         HubItem::Browser => "cmd.cli.setup.tui.browser",
+        HubItem::AddBrowser => "cmd.cli.setup.tui.addBrowser",
         HubItem::Settings => "cmd.cli.setup.tui.settings",
         HubItem::Autostart => "cmd.cli.setup.tui.autostart",
         HubItem::Mcp => "cmd.cli.setup.tui.mcp",
@@ -310,8 +323,14 @@ fn render_hub(frame: &mut Frame, area: Rect, model: &Model) {
         .iter()
         .map(|item| {
             let (status, style) = hub_status(model, *item);
+            // EN: With an existing Family, adding a browser is the main task — emphasize it.
+            let label_style = if *item == HubItem::AddBrowser && model.env.family_existing {
+                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+            } else {
+                Style::default()
+            };
             ListItem::new(Line::from(vec![
-                Span::raw(format!("{:<28}", hub_label(*item))),
+                Span::styled(format!("{:<28}", hub_label(*item)), label_style),
                 Span::styled(status, style),
             ]))
         })
@@ -331,8 +350,8 @@ fn render_hub(frame: &mut Frame, area: Rect, model: &Model) {
  * JA: 待機画面: 各行を表示幅で自前に分割する（ratatui の折り返しは使わない）。URL 行の位置が
  *     確定し、リンクを重ねられる。
  */
-fn render_browser_waiting(frame: &mut Frame, area: Rect, url: &str) -> Option<LinkOverlay> {
-    let block = frame_block().title(t_cli("cmd.cli.setup.tui.browser", &[]));
+fn render_browser_waiting(frame: &mut Frame, area: Rect, url: &str, title_key: &str) -> Option<LinkOverlay> {
+    let block = frame_block().title(t_cli(title_key, &[]));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let width = inner.width as usize;
@@ -388,7 +407,7 @@ fn render_browser_waiting(frame: &mut Frame, area: Rect, url: &str) -> Option<Li
 
 fn render_browser(frame: &mut Frame, area: Rect, model: &Model) -> Option<LinkOverlay> {
     if let BrowserPhase::Waiting { url } = &model.browser {
-        return render_browser_waiting(frame, area, url);
+        return render_browser_waiting(frame, area, url, "cmd.cli.setup.tui.browser");
     }
     let mut lines: Vec<Line> = Vec::new();
     match &model.browser {
@@ -427,6 +446,121 @@ fn render_browser(frame: &mut Frame, area: Rect, model: &Model) -> Option<LinkOv
         .block(
             frame_block().title(t_cli("cmd.cli.setup.tui.browser", &[])),
         );
+    frame.render_widget(para, area);
+    None
+}
+
+fn outcome_text(outcome: &PushOutcome) -> String {
+    match outcome {
+        PushOutcome::Sent => t_cli("cmd.cli.setup.tui.addOutcomeSent", &[]),
+        PushOutcome::Declined => t_cli("cmd.cli.setup.tui.addOutcomeDeclined", &[]),
+        PushOutcome::Unsupported => t_cli("cmd.cli.setup.tui.addOutcomeUnsupported", &[]),
+        PushOutcome::Failed(error) => t_cli("cmd.cli.setup.tui.addOutcomeFailed", &[("error", error.as_str())]),
+    }
+}
+
+fn ext_names(ext: Option<&ExtensionInfo>) -> (String, String) {
+    match ext {
+        Some(ext) => (ext.browser.clone(), ext.version.clone()),
+        None => (String::new(), String::new()),
+    }
+}
+
+/**
+ * EN: Add-browser spoke: same claim screens as the browser spoke, then the per-browser push
+ *     question and the list of browsers added in this run.
+ * JA: ブラウザ追加スポーク。受付画面はブラウザ拡張機能スポークと同じで、承認後はその
+ *     ブラウザへの設定送信の確認と、この実行で追加したブラウザの一覧を出す。
+ */
+fn render_add(frame: &mut Frame, area: Rect, model: &Model) -> Option<LinkOverlay> {
+    let title_key = "cmd.cli.setup.tui.addBrowser";
+    if let BrowserPhase::Waiting { url } = &model.add.phase {
+        return render_browser_waiting(frame, area, url, title_key);
+    }
+    let (browser, version) = ext_names(model.add.ext.as_ref());
+    let mut lines: Vec<Line> = Vec::new();
+    match &model.add.phase {
+        BrowserPhase::Idle | BrowserPhase::Starting | BrowserPhase::Waiting { .. } => {
+            lines.push(Line::from(t_cli("cmd.cli.setup.tui.browserStarting", &[])));
+        }
+        BrowserPhase::Pending { sas } => {
+            if model.add.ext.is_some() {
+                lines.push(Line::from(t_cli(
+                    "cmd.cli.setup.tui.browserClaimer",
+                    &[("browser", browser.as_str()), ("version", version.as_str())],
+                )));
+            }
+            lines.push(Line::from(""));
+            lines.push(Line::from(Span::styled(
+                t_cli("cmd.cli.setup.tui.browserSas", &[("sas", sas.as_str())]),
+                Style::default().add_modifier(Modifier::BOLD).fg(Color::Cyan),
+            )));
+            lines.push(Line::from(""));
+            lines.push(Line::from(t_cli("cmd.cli.setup.tui.browserSasHint", &[])));
+        }
+        BrowserPhase::Approved => {
+            lines.push(Line::from(Span::styled(
+                t_cli(
+                    "cmd.cli.setup.tui.addJoined",
+                    &[("browser", browser.as_str()), ("version", version.as_str())],
+                ),
+                Style::default().fg(Color::Green),
+            )));
+            lines.push(Line::from(""));
+            match &model.add.push {
+                Some(AddPushState::Ask) => {
+                    lines.push(Line::from(t_cli("cmd.cli.setup.tui.addPushAsk", &[])));
+                    if model.add.ext.as_ref().is_some_and(|e| e.settings_customized) {
+                        lines.push(Line::from(Span::styled(
+                            format!("! {}", t_cli("cmd.cli.setup.tui.warnExtCustom", &[])),
+                            Style::default().fg(Color::Yellow),
+                        )));
+                    }
+                    lines.push(Line::from(t_cli(
+                        "cmd.cli.setup.tui.addPushImages",
+                        &[("mark", mark(model.add.include_images))],
+                    )));
+                    lines.push(Line::from(""));
+                    lines.push(Line::from(t_cli("cmd.cli.setup.tui.addPushAskHint", &[])));
+                }
+                Some(AddPushState::Pushing) => {
+                    lines.push(Line::from(t_cli("cmd.cli.setup.tui.addPushing", &[])));
+                }
+                Some(AddPushState::Finished(outcome)) => {
+                    lines.push(Line::from(outcome_text(outcome)));
+                    lines.push(Line::from(""));
+                    lines.push(Line::from(t_cli("cmd.cli.setup.tui.addLinkedHeader", &[])));
+                    for linked in &model.linked {
+                        let id = linked.ext.device_id.clone().unwrap_or_default();
+                        let short: String = id.chars().take(12).collect();
+                        let result = outcome_text(&linked.outcome);
+                        lines.push(Line::from(t_cli(
+                            "cmd.cli.setup.tui.addLinkedRow",
+                            &[
+                                ("browser", linked.ext.browser.as_str()),
+                                ("version", linked.ext.version.as_str()),
+                                ("id", short.as_str()),
+                                ("result", result.as_str()),
+                            ],
+                        )));
+                    }
+                    lines.push(Line::from(""));
+                    lines.push(Line::from(t_cli("cmd.cli.setup.tui.addFinishedHint", &[])));
+                }
+                None => {}
+            }
+        }
+        BrowserPhase::Failed { reason } => {
+            lines.push(Line::from(t_cli(
+                "cmd.cli.setup.tui.browserFailed",
+                &[("reason", reason.as_str())],
+            )));
+            lines.push(Line::from(t_cli("cmd.cli.setup.tui.browserRetryHint", &[])));
+        }
+    }
+    let para = Paragraph::new(lines)
+        .wrap(Wrap { trim: false })
+        .block(frame_block().title(t_cli(title_key, &[])));
     frame.render_widget(para, area);
     None
 }
@@ -501,6 +635,7 @@ fn footer_key(model: &Model) -> &'static str {
         Screen::Language => "cmd.cli.setup.tui.keysLanguage",
         Screen::Hub => "cmd.cli.setup.tui.keysHub",
         Screen::Browser => "cmd.cli.setup.tui.keysBrowser",
+        Screen::AddBrowser => "cmd.cli.setup.tui.keysAddBrowser",
         Screen::Settings => "cmd.cli.setup.tui.keysSettings",
         Screen::Fallback => "cmd.cli.setup.tui.keysFallback",
         Screen::Running => "cmd.cli.setup.tui.keysRunning",
@@ -513,7 +648,7 @@ fn footer_key(model: &Model) -> &'static str {
  * JA: 1 フレームを描画する。描画後に重ねるリンク（セットアップ URL のみ）を返す。
  */
 pub fn render(frame: &mut Frame, model: &Model) -> Option<LinkOverlay> {
-    let warn_lines = if model.screen == Screen::Language {
+    let warn_lines = if matches!(model.screen, Screen::Language | Screen::AddBrowser) {
         Vec::new()
     } else {
         warnings(model)
@@ -540,6 +675,7 @@ pub fn render(frame: &mut Frame, model: &Model) -> Option<LinkOverlay> {
         Screen::Language => render_language(frame, chunks[1], model),
         Screen::Hub => render_hub(frame, chunks[1], model),
         Screen::Browser => overlay = render_browser(frame, chunks[1], model),
+        Screen::AddBrowser => overlay = render_add(frame, chunks[1], model),
         Screen::Settings => render_settings(frame, chunks[1], model),
         Screen::Fallback => render_fallback(frame, chunks[1], model),
         Screen::Running => render_log(frame, chunks[1], model, "cmd.cli.setup.tui.runTitle"),
@@ -620,7 +756,7 @@ mod tests {
         let url = "http://127.0.0.1:17653/setup#c=qwJ65QT-aFik0cDzoqhBXUl1lu2gTjICr2dWUF2Dg8I";
         let mut overlay = None;
         terminal
-            .draw(|f| overlay = render_browser_waiting(f, f.area(), url))
+            .draw(|f| overlay = render_browser_waiting(f, f.area(), url, "cmd.cli.setup.tui.browser"))
             .expect("draw");
         let overlay = overlay.expect("overlay");
         assert_eq!(overlay.uri, url);
@@ -645,6 +781,47 @@ mod tests {
             assert_ne!(buffer[(0, y)].symbol(), "│");
             assert_ne!(buffer[(23, y)].symbol(), "│");
         }
+    }
+
+    #[test]
+    fn add_browser_screen_asks_then_lists_added_browsers() {
+        use crate::setup_wizard::model::{LinkedBrowser, PushOutcome};
+        let mut model = Model::new(Default::default(), Default::default());
+        model.screen = Screen::AddBrowser;
+        model.add.phase = BrowserPhase::Approved;
+        model.add.ext = Some(ExtensionInfo {
+            browser: "chrome".into(),
+            version: "0.97.0".into(),
+            device_id: Some("ext-1".into()),
+            ..ExtensionInfo::default()
+        });
+        model.add.push = Some(AddPushState::Ask);
+        let text_of = |model: &Model| {
+            let backend = ratatui::backend::TestBackend::new(100, 24);
+            let mut terminal = Terminal::new(backend).expect("terminal");
+            terminal.draw(|f| { render(f, model); }).expect("draw");
+            let buffer = terminal.backend().buffer().clone();
+            let mut text = String::new();
+            for y in 0..24u16 {
+                for x in 0..100u16 {
+                    text.push_str(buffer[(x, y)].symbol());
+                }
+                text.push('\n');
+            }
+            text.chars().filter(|c| *c != ' ').collect::<String>()
+        };
+        let compact = |key: &str| t_cli(key, &[]).chars().filter(|c| *c != ' ').collect::<String>();
+        let asking = text_of(&model);
+        assert!(asking.contains(&compact("cmd.cli.setup.tui.addPushAskHint")));
+        model.linked.push(LinkedBrowser {
+            ext: model.add.ext.clone().expect("ext"),
+            outcome: PushOutcome::Sent,
+        });
+        model.add.push = Some(AddPushState::Finished(PushOutcome::Sent));
+        let finished = text_of(&model);
+        assert!(finished.contains(&compact("cmd.cli.setup.tui.addLinkedHeader")));
+        assert!(finished.contains("chrome0.97.0"));
+        assert!(finished.contains(&compact("cmd.cli.setup.tui.addFinishedHint")));
     }
 
     #[test]

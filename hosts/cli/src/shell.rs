@@ -365,6 +365,17 @@ fn word_bounds(line: &str, pos: usize) -> (usize, usize) {
 }
 
 /**
+ * EN: Lines that Enter runs even while the candidate menu is open. Bare `setup` starts the
+ *     wizard in the REPL; its second-tier menu (`help` / `--answers`) must not turn it into
+ *     `setup help`.
+ * JA: 候補メニューが開いていても Enter で実行する行。REPL の単独 `setup` はウィザードを
+ *     起動するため、第二候補（`help` / `--answers`）で `setup help` に変えてはならない。
+ */
+fn submits_despite_menu(line: &str) -> bool {
+    line.trim().eq_ignore_ascii_case("setup")
+}
+
+/**
  * EN: CLI-host-only second tokens (not in shared bmxt-core grammar).
  *     Merge into Tab / remainder hints when completing after that first command.
  * JA: 共有コアに無い CLI 専用第二トークン。該当 first の直後スロットへ候補マージ。
@@ -1251,6 +1262,11 @@ impl PromptShell {
                 Ok(KeyAction::Continue)
             }
             KeyCode::Enter => {
+                if submits_despite_menu(&state.line) {
+                    state.menu = None;
+                    state.clear_hist_browse();
+                    return Ok(KeyAction::Submit);
+                }
                 if let Some(m) = state.menu.as_ref() {
                     if let Some(cand) = m.candidates.get(m.highlight) {
                         let (next, next_pos) =
@@ -1735,6 +1751,15 @@ mod tests {
         ];
         let hit = match_candidates(&all, "iz", CandidateMatchMode::Contains);
         assert_eq!(hit, vec!["-wizard".to_string()]);
+    }
+
+    #[test]
+    fn bare_setup_submits_despite_menu() {
+        assert!(submits_despite_menu("setup"));
+        assert!(submits_despite_menu("  SETUP "));
+        assert!(!submits_despite_menu("setup "[..3].trim()));
+        assert!(!submits_despite_menu("setup --answers"));
+        assert!(!submits_despite_menu("tutorial"));
     }
 
     #[test]

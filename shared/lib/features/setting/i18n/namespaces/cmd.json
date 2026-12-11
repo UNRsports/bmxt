@@ -1475,6 +1475,78 @@
     "ja": "使い方: setup | setup --answers <ファイル> | setup help",
     "en": "Usage: setup | setup --answers <file> | setup help"
   },
+  "cmd.cli.setup.tui.addBrowser": {
+    "ja": "ブラウザを追加",
+    "en": "Add a browser"
+  },
+  "cmd.cli.setup.tui.addBrowserNone": {
+    "ja": "未追加（別のブラウザを Family に参加させる）",
+    "en": "None yet (join another browser to the Family)"
+  },
+  "cmd.cli.setup.tui.addBrowserInProgress": {
+    "ja": "追加中",
+    "en": "In progress"
+  },
+  "cmd.cli.setup.tui.addBrowserCount": {
+    "ja": "{count} 台を追加済み",
+    "en": "{count} added"
+  },
+  "cmd.cli.setup.tui.addBrowserBlocked": {
+    "ja": "「実行」で最初のブラウザへ設定を送ってから使えます",
+    "en": "Available after Begin sends settings to the first browser"
+  },
+  "cmd.cli.setup.tui.addJoined": {
+    "ja": "{browser} {version} が Family に参加しました。",
+    "en": "{browser} {version} joined the Family."
+  },
+  "cmd.cli.setup.tui.addPushAsk": {
+    "ja": "このブラウザに CLI の UI 設定を送信しますか？ ブラウザ側の UI 設定はすべて上書きされます（上書き前の設定は拡張機能内に保存され、setting -restore-setup で戻せます）。",
+    "en": "Send the CLI UI settings to this browser? All UI settings in the browser are overwritten (the previous settings are kept in the extension; restore them with setting -restore-setup)."
+  },
+  "cmd.cli.setup.tui.addPushImages": {
+    "ja": "[{mark}] 背景画像も送る（i で切り替え）",
+    "en": "[{mark}] Include background images (toggle with i)"
+  },
+  "cmd.cli.setup.tui.addPushAskHint": {
+    "ja": "p: 送信する  s: 送信しない",
+    "en": "p: send  s: do not send"
+  },
+  "cmd.cli.setup.tui.addPushing": {
+    "ja": "設定を送信しています。ページの「BMXt プロンプトを開く」を押してプロンプト窓を開いてください（接続を待っています）。",
+    "en": "Sending settings. Press \"Open BMXt prompt\" on the page to open the prompt window (waiting for it to connect)."
+  },
+  "cmd.cli.setup.tui.addOutcomeSent": {
+    "ja": "設定: 送信しました",
+    "en": "Settings: sent"
+  },
+  "cmd.cli.setup.tui.addOutcomeDeclined": {
+    "ja": "設定: 送信しませんでした",
+    "en": "Settings: not sent"
+  },
+  "cmd.cli.setup.tui.addOutcomeUnsupported": {
+    "ja": "設定: 拡張機能が古いため送信できません（Family への参加は完了）",
+    "en": "Settings: not sent — the extension is too old (joined the Family)"
+  },
+  "cmd.cli.setup.tui.addOutcomeFailed": {
+    "ja": "設定: 送信に失敗しました（{error}）",
+    "en": "Settings: push failed ({error})"
+  },
+  "cmd.cli.setup.tui.addLinkedHeader": {
+    "ja": "この実行で追加したブラウザ:",
+    "en": "Browsers added in this run:"
+  },
+  "cmd.cli.setup.tui.addLinkedRow": {
+    "ja": "- {browser} {version}（{id}）: {result}",
+    "en": "- {browser} {version} ({id}): {result}"
+  },
+  "cmd.cli.setup.tui.addFinishedHint": {
+    "ja": "a: さらに別のブラウザを追加  Enter: 戻る",
+    "en": "a: add another browser  Enter: back"
+  },
+  "cmd.cli.setup.tui.keysAddBrowser": {
+    "ja": "Esc: 戻る  o: ブラウザで開く  y/n: 承認／拒否  f: 招待コードで参加（フォールバック）",
+    "en": "Esc: back  o: open in browser  y/n: approve / reject  f: join with the invite code (fallback)"
+  },
   "cmd.cli.setup.tui.language": {
     "ja": "言語",
     "en": "Language"
@@ -1632,8 +1704,8 @@
     "en": "Running…"
   },
   "cmd.cli.setup.tui.keysDone": {
-    "ja": "任意のキーで終了",
-    "en": "Press any key to exit"
+    "ja": "a: 別のブラウザを追加  その他のキー: 終了",
+    "en": "a: add another browser  any other key: exit"
   },
   "cmd.cli.setup.tui.runTitle": {
     "ja": "実行中",
