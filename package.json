@@ -57,19 +57,19 @@
   },
   "devDependencies": {
     "@ianvs/prettier-plugin-sort-imports": "4.7.1",
-    "@types/chrome": "0.0.258",
-    "@types/node": "26.6.6",
+    "@types/chrome": "0.3.10",
+    "@types/node": "26.6.11",
     "@types/react": "18.2.48",
     "@types/react-dom": "18.2.18",
     "@types/selenium-webdriver": "4.35.7",
-    "@wxt-dev/module-react": "1.1.3",
-    "esbuild": "0.25.12",
+    "@wxt-dev/module-react": "1.2.2",
+    "esbuild": "0.28.2",
     "fast-check": "4.11.0",
-    "linkedom": "0.18.5",
-    "prettier": "3.2.4",
+    "linkedom": "0.18.15",
+    "prettier": "3.10.2",
     "selenium-webdriver": "4.54.0",
     "typescript": "6.0.3",
     "webxdriver": "github:UNRsports/webxdriver#v0.1.0",
-    "wxt": "0.20.7"
+    "wxt": "0.21.5"
   }
 }
