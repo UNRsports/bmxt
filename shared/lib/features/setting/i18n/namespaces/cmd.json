@@ -1268,8 +1268,8 @@
     "en": "Failed to delegate to daemon (door may be down)"
   },
   "cmd.cli.banner.editing": {
-    "ja": "編集: 灰色ヒント · Tab で適用 · Enter で実行 · help · quit",
-    "en": "Editing: grey remainder hint · Tab applies · Enter runs · help · quit"
+    "ja": "編集: 灰色ヒント · Tab で適用 · Enter で実行 · help · setup（セットアップウィザード） · quit",
+    "en": "Editing: grey remainder hint · Tab applies · Enter runs · help · setup (setup wizard) · quit"
   },
   "cmd.cli.banner.connected": {
     "ja": "BMXt CLI — 接続済み。拡張と同じコマンド文法 + 行編集。",
@@ -1284,8 +1284,8 @@
     "en": "BMXt CLI — direct start (not in a Family yet)."
   },
   "cmd.cli.banner.noFamilyHint": {
-    "ja": "ローカル: sync -setup · sync -pair · sync -status · help · quit",
-    "en": "Local: sync -setup · sync -pair · sync -status · help · quit"
+    "ja": "ローカル: setup（セットアップウィザード） · sync -setup · sync -pair · sync -status · help · quit",
+    "en": "Local: setup (setup wizard) · sync -setup · sync -pair · sync -status · help · quit"
   },
   "cmd.cli.banner.noFamilyNext": {
     "ja": "その後: ブラウザが自動接続、または sync -offer / sync -accept",
@@ -1467,9 +1467,45 @@
     "ja": "受付を開始しています…",
     "en": "Opening the claim window…"
   },
+  "cmd.setup.terminalOnly": {
+    "ja": "セットアップウィザードは端末で実行します。端末で `bmxt setup` を実行するか、`bmxt` の REPL で `setup` と入力してください（詳細: setup help）。",
+    "en": "The setup wizard runs in a terminal. Run `bmxt setup` in a terminal, or type `setup` in the `bmxt` REPL (details: setup help)."
+  },
+  "cmd.setup.usage": {
+    "ja": "使い方: setup | setup --answers <ファイル> | setup help",
+    "en": "Usage: setup | setup --answers <file> | setup help"
+  },
+  "cmd.cli.setup.tui.language": {
+    "ja": "言語",
+    "en": "Language"
+  },
+  "cmd.cli.setup.tui.languageTitle": {
+    "ja": "言語 / Language",
+    "en": "Language / 言語"
+  },
+  "cmd.cli.setup.tui.languagePrompt": {
+    "ja": "使用する言語を選んでください。 / Choose your language.",
+    "en": "Choose your language. / 使用する言語を選んでください。"
+  },
+  "cmd.cli.setup.tui.keysLanguage": {
+    "ja": "↑↓: 選択 / Select · Enter: 決定 / OK · Esc: 終了 / Quit",
+    "en": "↑↓: Select / 選択 · Enter: OK / 決定 · Esc: Quit / 終了"
+  },
+  "cmd.cli.setup.tui.languageSaveFailed": {
+    "ja": "言語設定を保存できませんでした（この実行中のみ反映）: {error}",
+    "en": "Could not save the language setting (applies to this run only): {error}"
+  },
   "cmd.cli.setup.tui.browserUrl": {
-    "ja": "BMXt 拡張機能が入ったブラウザで次の URL を開いてください（5 分間有効）:",
-    "en": "Open this URL in a browser that has the BMXt extension (valid for 5 minutes):"
+    "ja": "BMXt 拡張機能が入ったブラウザでセットアップページを開いてください（5 分間有効）:",
+    "en": "Open the setup page in a browser that has the BMXt extension (valid for 5 minutes):"
+  },
+  "cmd.cli.setup.tui.browserLinkLabel": {
+    "ja": "▶ セットアップページを開く",
+    "en": "▶ Open the setup page"
+  },
+  "cmd.cli.setup.tui.browserUrlFallback": {
+    "ja": "リンクを開けない端末では、次の URL を使ってください:",
+    "en": "If your terminal cannot open links, use this URL:"
   },
   "cmd.cli.setup.tui.browserOpenHint": {
     "ja": "o: 既定ブラウザで開く（既定ブラウザに拡張機能がない場合は URL を手動で開く）",

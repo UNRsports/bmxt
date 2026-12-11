@@ -140,6 +140,11 @@ export const COMMANDS: readonly CmdMeta[] = [
     name: "window",
     aliases: [] as const,
     usagePrimary: "window rename <windowId> <name> | window -focus <windowId> [--device <id>]"
+  },
+  {
+    name: "setup",
+    aliases: [] as const,
+    usagePrimary: "setup | setup --answers <file> | setup help"
   }
 ]
 

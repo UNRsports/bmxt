@@ -57,7 +57,7 @@ Same grammar as the extension (`bmxt-core`):
 
 ## Setup wizard (`bmxt setup`, todo §33)
 
-Recommended on first use. Hub/spoke TUI: Family → connection host → browser extension (open `http://127.0.0.1:17653/setup#c=…` in a browser with BMXt, compare the 6-digit code, approve with `y`) → settings push (**overwrites all browser UI settings**; previous settings are backed up in the extension) → optional autostart / Cursor MCP / answer file. `bmxt setup --answers ~/.config/bmxt/setup-answers.json` preselects choices. If the setup page cannot be used, press `f` on the browser-extension screen to join with an invite code (`w` writes an owner-only invite file; no settings push on this path). Autostart can be left unchanged, registered, or removed. In the extension, `setting -restore-setup` restores the settings from before the push. Envelope v2 only — update the CLI and the extension together. Contract: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md) (**Setup wizard**).
+Recommended on first use. Also `setup` inside the REPL (reuses its connection host). Hub/spoke TUI: language (日本語 / English; saved as the CLI UI locale) → Family → connection host → browser extension (open `http://127.0.0.1:17653/setup#c=…` in a browser with BMXt, compare the 6-digit code, approve with `y`) → settings push (**overwrites all browser UI settings**; previous settings are backed up in the extension) → optional autostart / Cursor MCP / answer file. `bmxt setup --answers ~/.config/bmxt/setup-answers.json` preselects choices. If the setup page cannot be used, press `f` on the browser-extension screen to join with an invite code (`w` writes an owner-only invite file; no settings push on this path). Autostart can be left unchanged, registered, or removed. In the extension, `setting -restore-setup` restores the settings from before the push. Envelope v2 only — update the CLI and the extension together. Contract: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md) (**Setup wizard**).
 
 ## Quick start (same PC · host ICE)
 
@@ -283,7 +283,7 @@ cargo test -p bmxt-family -p bmxt-sync-wire
 
 ## セットアップウィザード（`bmxt setup`、todo §33）
 
-初回利用時に推奨。ハブ／スポーク型 TUI: Family → 接続ホスト → ブラウザ拡張機能（BMXt が入ったブラウザで `http://127.0.0.1:17653/setup#c=…` を開き、6 桁の確認コードを照合して `y` で承認）→ 設定送信（**ブラウザ側の UI 設定をすべて上書き**。上書き前の設定は拡張内にバックアップ）→ 任意の自動起動 / Cursor MCP / 回答ファイル。`bmxt setup --answers ~/.config/bmxt/setup-answers.json` で選択を事前適用。セットアップページが使えない場合は、ブラウザ拡張機能の画面で `f` を押すと招待コードで参加できる（`w` で所有者のみ読める招待ファイル。この方法では設定送信なし）。自動起動は「変更しない／登録／解除」を選べる。拡張機能の `setting -restore-setup` で送信前の設定に戻せる。envelope は v2 のみ — CLI と拡張機能を一緒に更新すること。契約: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md)（**Setup wizard**）。
+初回利用時に推奨。REPL 内の `setup` でも起動可（REPL の接続ホストを再利用）。ハブ／スポーク型 TUI: 言語（日本語 / English。CLI の UI 言語として保存）→ Family → 接続ホスト → ブラウザ拡張機能（BMXt が入ったブラウザで `http://127.0.0.1:17653/setup#c=…` を開き、6 桁の確認コードを照合して `y` で承認）→ 設定送信（**ブラウザ側の UI 設定をすべて上書き**。上書き前の設定は拡張内にバックアップ）→ 任意の自動起動 / Cursor MCP / 回答ファイル。`bmxt setup --answers ~/.config/bmxt/setup-answers.json` で選択を事前適用。セットアップページが使えない場合は、ブラウザ拡張機能の画面で `f` を押すと招待コードで参加できる（`w` で所有者のみ読める招待ファイル。この方法では設定送信なし）。自動起動は「変更しない／登録／解除」を選べる。拡張機能の `setting -restore-setup` で送信前の設定に戻せる。envelope は v2 のみ — CLI と拡張機能を一緒に更新すること。契約: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md)（**Setup wizard**）。
 
 ## クイックスタート（同一 PC · host ICE）
 

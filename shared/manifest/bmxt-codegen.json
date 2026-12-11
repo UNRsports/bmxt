@@ -666,6 +666,22 @@
           "tail": "rest"
         }
       ]
+    },
+    {
+      "module": "setup",
+      "canonicalName": "setup",
+      "aliases": [],
+      "usagePrimary": "setup | setup --answers <file> | setup help",
+      "subcommands": [
+        {
+          "head": "--answers",
+          "tail": "rest"
+        },
+        {
+          "head": "help",
+          "tail": "none"
+        }
+      ]
     }
   ],
   "effects": [

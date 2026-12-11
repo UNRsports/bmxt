@@ -34,6 +34,7 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 - Accepts a one-time settings push from the CLI during setup (previous settings kept in `bmxt_ui_settings_pre_setup_backup_v1`); `setting -restore-setup` restores them
 - With external (FSA) settings storage, a failed external write during setup switches storage to internal so the pushed settings take effect
 - Compat features `envelope_v2`, `setup_session`, `settings_apply`
+- New `setup` command in the prompt: Tab completes `setup` / `--answers` / `help`; `setup help` shows the setup-wizard manual (also listed in `help`); `setup` itself prints guidance to run the wizard in a terminal
 - Fix: opening the BMXt window no longer focuses an unrelated window when a stored window id was reused after a browser restart
 
 ### 0.96.4
@@ -210,6 +211,9 @@ GitHub Releases: tags `cli-v*` · [releases](https://github.com/UNRsports/bmxt/r
 - Settings push over WebRTC (`settings_apply`) **overwrites all browser UI settings** during a 10-minute setup session; background images are optional; older extensions are warned and skipped
 - Warnings for an existing Family, a running daemon, customized settings on either side, and existing autostart / MCP entries
 - Invite-code fallback when the setup page cannot be used (`f`; optional owner-only invite file with `w`); autostart can also be removed
+- The wizard opens on a language screen (日本語 / English); the choice is saved as the CLI UI locale and can be changed from the hub. Answer files accept an optional `locale`
+- `setup` can be typed in the REPL to run the wizard with the REPL's connection; Tab completes it, and `setup help` / `help` show its manual (shared bmxt-core command)
+- Fix: `help` in the REPL printed the raw key `help.builtInCommandUsages` instead of the built-in command usage list
 - Invite ticket files written by `sync-setup` are now owner-only (0600)
 
 ### 0.3.6

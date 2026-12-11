@@ -145,6 +145,10 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
   "window": [
     { head: "rename", trailingTokens: [] as const, tail: "rest" },
     { head: "-focus", trailingTokens: ["--device"] as const, tail: "rest" }
+  ] as const,
+  "setup": [
+    { head: "--answers", trailingTokens: [] as const, tail: "rest" },
+    { head: "help", trailingTokens: [] as const, tail: "none" }
   ] as const
 }
 
@@ -277,6 +281,10 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
     case "window": {
       const lower = token.toLowerCase()
       return lower === "rename" || lower === "-focus"
+    }
+    case "setup": {
+      const lower = token.toLowerCase()
+      return lower === "--answers" || lower === "help"
     }
     default:
       return false

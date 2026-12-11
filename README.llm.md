@@ -189,6 +189,7 @@ Prefer reuse of existing Effect / UiAction / ListRecordKind / pipe `acceptsKinds
 | `snapshot -save` | Markdown snapshot (Obsidian-compatible frontmatter) |
 | `session` | `-new`/`-list`/`-switch`/`-next`/`-prev`/`-setting-name` |
 | `sync` | Family: `-setup`/`-pair`/`-status`/`-members`/`-connect`/`-offer`/`-accept`/`-ping`, … |
+| `setup` | Setup wizard (unreleased): runs only as `bmxt setup` or `setup` in the interactive REPL; extension prompt / `bmxt exec` print guidance (exit 1). `setup --answers <file>`, `setup help` |
 | `group new` / `move` / `new-window` | Tab groups / window moves |
 
 `clear` ≠ `exit`: `clear` only wipes the on-screen log. Closing the window / last `exit` discards UI session state; command history kept unless `reset-bmxt`.
@@ -225,7 +226,7 @@ Model: **one resident + many clients** (like `docker exec`, not `docker run` eve
 
 **Cold start (human):** (1) same Family on CLI + browsers (2) `bmxt daemon -start` (3) open BMXt prompt windows for auto-reconnect (4) optional REPL controller. Verify: `bmxt system -list`.
 
-**Setup wizard (`bmxt setup`, unreleased):** hub/spoke TUI for humans. Family (created if missing) → connection host (uses the daemon if running, else the wizard owns the door) → browser extension: open `http://127.0.0.1:17653/setup#c=…` (5 min, single use) in a browser with BMXt, compare the 6-digit code on page + terminal, approve with `y`; the page button opens the prompt window (WebRTC) → settings push (overwrites **all** browser UI settings once within a 10-min session; backup restorable with `setting -restore-setup`; old extensions warned + skipped) → optional autostart (unchanged / register / remove), Cursor MCP merge (with backup), answer file. Fallback when the page cannot be used: `f` shows an invite code for `sync -pair` (`w` writes an owner-only file; no settings push). `bmxt setup --answers <file>` preselects choices; the code approval cannot be skipped. Family envelopes become **v2 only** (update CLI + extension together). SoT: `_context/cli-peer/CONTRACT.md` → **Setup wizard**.
+**Setup wizard (`bmxt setup`, unreleased):** hub/spoke TUI for humans; also `setup` typed in the REPL (reuses its connection host). Language first (ja/en, saved as CLI locale, hub item **Language** to change; skipped with `--answers`) → Family (created if missing) → connection host (uses the daemon if running, else the wizard owns the door) → browser extension: open `http://127.0.0.1:17653/setup#c=…` (5 min, single use) in a browser with BMXt, compare the 6-digit code on page + terminal, approve with `y`; the page button opens the prompt window (WebRTC) → settings push (overwrites **all** browser UI settings once within a 10-min session; backup restorable with `setting -restore-setup`; old extensions warned + skipped) → optional autostart (unchanged / register / remove), Cursor MCP merge (with backup), answer file. Fallback when the page cannot be used: `f` shows an invite code for `sync -pair` (`w` writes an owner-only file; no settings push). `bmxt setup --answers <file>` preselects choices; the code approval cannot be skipped. Family envelopes become **v2 only** (update CLI + extension together). SoT: `_context/cli-peer/CONTRACT.md` → **Setup wizard**.
 
 ### Agent rules (critical)
 

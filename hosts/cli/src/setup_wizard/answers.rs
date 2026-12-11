@@ -33,6 +33,9 @@ pub struct SetupAnswers {
     /// EN: Open the setup URL in the default browser automatically.
     #[serde(default)]
     pub open_browser: bool,
+    /// EN: UI language (`ja` / `en`). Set → the language screen is skipped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locale: Option<String>,
 }
 
 fn default_true() -> bool {
@@ -53,6 +56,7 @@ impl SetupAnswers {
             },
             mcp_cursor: self.mcp_cursor,
             save_answers: false,
+            locale: self.locale.clone(),
         }
     }
 
@@ -65,6 +69,7 @@ impl SetupAnswers {
             remove_autostart: choices.autostart == AutostartChoice::Remove,
             mcp_cursor: choices.mcp_cursor,
             open_browser,
+            locale: choices.locale.clone(),
         }
     }
 }
@@ -76,6 +81,11 @@ pub fn parse_answers(raw: &str) -> Result<SetupAnswers> {
     }
     if answers.autostart && answers.remove_autostart {
         return Err(anyhow!("autostart and removeAutostart cannot both be true"));
+    }
+    if let Some(locale) = answers.locale.as_deref() {
+        if locale != "ja" && locale != "en" {
+            return Err(anyhow!("locale must be \"ja\" or \"en\""));
+        }
     }
     Ok(answers)
 }
@@ -119,6 +129,9 @@ mod tests {
         assert!(parse_answers(r#"{"version":1,"runCommand":"rm -rf /"}"#).is_err());
         assert!(parse_answers("nope").is_err());
         assert!(parse_answers(r#"{"version":1,"autostart":true,"removeAutostart":true}"#).is_err());
+        assert!(parse_answers(r#"{"version":1,"locale":"fr"}"#).is_err());
+        let ja = parse_answers(r#"{"version":1,"locale":"ja"}"#).unwrap();
+        assert_eq!(ja.to_choices().locale.as_deref(), Some("ja"));
         let removal = parse_answers(r#"{"version":1,"removeAutostart":true}"#).unwrap();
         assert_eq!(removal.to_choices().autostart, AutostartChoice::Remove);
     }

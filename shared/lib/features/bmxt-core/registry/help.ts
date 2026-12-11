@@ -25,6 +25,8 @@ export function buildHelpLines(locale: UiLocale): string[] {
       { key: "help.spacer" },
       { key: "help.section.sync" },
       { key: "help.spacer" },
+      { key: "help.section.setup" },
+      { key: "help.spacer" },
       { key: "help.section.bookmark" },
       { key: "help.spacer" },
       { key: "help.section.history" },

@@ -8,8 +8,25 @@ use crate::setup_session::SetupStatus;
 /** EN: Features the extension must advertise for the settings push. */
 pub const REQUIRED_EXT_FEATURES: [&str; 2] = ["setup_session", "settings_apply"];
 
+/** EN: Selectable UI languages (code, native name). Native names are not translated. */
+pub const LANGUAGES: [(&str, &str); 2] = [("ja", "日本語"), ("en", "English")];
+
+pub fn language_name(code: &str) -> &'static str {
+    for (candidate, name) in LANGUAGES {
+        if candidate == code {
+            return name;
+        }
+    }
+    LANGUAGES[1].1
+}
+
+fn language_index(code: &str) -> usize {
+    LANGUAGES.iter().position(|(c, _)| *c == code).unwrap_or(1)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HubItem {
+    Language,
     Family,
     Host,
     Browser,
@@ -20,7 +37,8 @@ pub enum HubItem {
     Begin,
 }
 
-pub const HUB_ITEMS: [HubItem; 8] = [
+pub const HUB_ITEMS: [HubItem; 9] = [
+    HubItem::Language,
     HubItem::Family,
     HubItem::Host,
     HubItem::Browser,
@@ -33,6 +51,7 @@ pub const HUB_ITEMS: [HubItem; 8] = [
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
+    Language,
     Hub,
     Browser,
     Settings,
@@ -97,6 +116,8 @@ pub enum Effect {
     ShowFallback,
     WriteTicket,
     RunInstall,
+    /// EN: Apply + persist the CLI UI language (`ja` / `en`).
+    SetLocale(String),
     Quit,
 }
 
@@ -122,6 +143,8 @@ pub struct Choices {
     pub autostart: AutostartChoice,
     pub mcp_cursor: bool,
     pub save_answers: bool,
+    /// EN: Language chosen on the first screen (or from the answer file).
+    pub locale: Option<String>,
 }
 
 impl Default for Choices {
@@ -132,12 +155,15 @@ impl Default for Choices {
             autostart: AutostartChoice::Unchanged,
             mcp_cursor: false,
             save_answers: false,
+            locale: None,
         }
     }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Environment {
+    /// EN: Active CLI locale when the wizard starts (`ja` / `en`).
+    pub locale: String,
     pub family_existing: bool,
     pub family_short: String,
     pub daemon_running: bool,
@@ -162,12 +188,17 @@ pub struct Model {
     /// EN: Peers already connected when the fallback started (a new one is the joined browser).
     pub fallback_baseline: Option<Vec<String>>,
     pub fallback_peer: Option<String>,
+    pub language_cursor: usize,
+    /// EN: The first-run language screen was confirmed (Back then returns to the hub).
+    pub language_confirmed: bool,
 }
 
 impl Model {
+    /** EN: Starts on the language screen; the cursor is on the active locale. */
     pub fn new(env: Environment, choices: Choices) -> Self {
+        let language_cursor = language_index(choices.locale.as_deref().unwrap_or(env.locale.as_str()));
         Self {
-            screen: Screen::Hub,
+            screen: Screen::Language,
             cursor: 0,
             env,
             host: HostMode::Unknown,
@@ -180,7 +211,23 @@ impl Model {
             fallback: None,
             fallback_baseline: None,
             fallback_peer: None,
+            language_cursor,
+            language_confirmed: false,
         }
+    }
+
+    /** EN: Code of the language that is effective now (choice, else the startup locale). */
+    pub fn active_locale(&self) -> String {
+        match &self.choices.locale {
+            Some(code) => code.clone(),
+            None => self.env.locale.clone(),
+        }
+    }
+
+    /** EN: Skip the language screen (answer file / unattended start). */
+    pub fn skip_language_screen(&mut self) {
+        self.language_confirmed = true;
+        self.screen = Screen::Hub;
     }
 
     pub fn current_item(&self) -> HubItem {
@@ -211,12 +258,49 @@ impl Model {
     /** EN: Handle one key. Returns effects for the runtime. */
     pub fn handle(&mut self, input: Input) -> Vec<Effect> {
         match self.screen {
+            Screen::Language => self.handle_language(input),
             Screen::Hub => self.handle_hub(input),
             Screen::Browser => self.handle_browser(input),
             Screen::Settings => self.handle_settings(input),
             Screen::Fallback => self.handle_fallback(input),
             Screen::Running => Vec::new(),
             Screen::Done => vec![Effect::Quit],
+        }
+    }
+
+    fn handle_language(&mut self, input: Input) -> Vec<Effect> {
+        match input {
+            Input::Up => {
+                if self.language_cursor > 0 {
+                    self.language_cursor -= 1;
+                }
+                Vec::new()
+            }
+            Input::Down => {
+                if self.language_cursor + 1 < LANGUAGES.len() {
+                    self.language_cursor += 1;
+                }
+                Vec::new()
+            }
+            Input::Enter | Input::Char(' ') => {
+                let code = LANGUAGES[self.language_cursor].0.to_string();
+                self.language_confirmed = true;
+                self.screen = Screen::Hub;
+                if self.active_locale() == code && self.choices.locale.is_some() {
+                    return Vec::new();
+                }
+                self.choices.locale = Some(code.clone());
+                vec![Effect::SetLocale(code)]
+            }
+            Input::Back | Input::Char('q') => {
+                if self.language_confirmed {
+                    self.screen = Screen::Hub;
+                    Vec::new()
+                } else {
+                    vec![Effect::Quit]
+                }
+            }
+            _ => Vec::new(),
         }
     }
 
@@ -242,6 +326,11 @@ impl Model {
 
     fn activate_hub_item(&mut self) -> Vec<Effect> {
         match self.current_item() {
+            HubItem::Language => {
+                self.language_cursor = language_index(&self.active_locale());
+                self.screen = Screen::Language;
+                Vec::new()
+            }
             HubItem::Family | HubItem::Host => Vec::new(),
             HubItem::Browser => self.open_browser_spoke(),
             HubItem::Settings => {
@@ -464,7 +553,46 @@ mod tests {
     use super::*;
 
     fn model() -> Model {
-        Model::new(Environment::default(), Choices::default())
+        let mut m = Model::new(Environment::default(), Choices::default());
+        m.skip_language_screen();
+        m
+    }
+
+    fn env_with_locale(locale: &str) -> Environment {
+        Environment {
+            locale: locale.into(),
+            ..Environment::default()
+        }
+    }
+
+    #[test]
+    fn starts_on_language_screen_and_sets_locale() {
+        let mut m = Model::new(env_with_locale("ja"), Choices::default());
+        assert_eq!(m.screen, Screen::Language);
+        assert_eq!(LANGUAGES[m.language_cursor].0, "ja", "cursor starts on the active locale");
+        m.handle(Input::Down);
+        assert_eq!(m.handle(Input::Enter), vec![Effect::SetLocale("en".into())]);
+        assert_eq!(m.screen, Screen::Hub);
+        assert_eq!(m.active_locale(), "en");
+    }
+
+    #[test]
+    fn language_screen_back_quits_first_then_returns_to_hub() {
+        let mut m = Model::new(env_with_locale("en"), Choices::default());
+        assert_eq!(m.handle(Input::Back), vec![Effect::Quit]);
+        assert_eq!(
+            m.handle(Input::Enter),
+            vec![Effect::SetLocale("en".into())],
+            "confirming the current language still records the choice"
+        );
+        goto(&mut m, HubItem::Language);
+        assert!(m.handle(Input::Enter).is_empty());
+        assert_eq!(m.screen, Screen::Language);
+        assert!(m.handle(Input::Back).is_empty());
+        assert_eq!(m.screen, Screen::Hub);
+        goto(&mut m, HubItem::Language);
+        m.handle(Input::Enter);
+        assert!(m.handle(Input::Enter).is_empty(), "same language twice emits nothing");
     }
 
     fn status(phase: &str) -> SetupStatus {

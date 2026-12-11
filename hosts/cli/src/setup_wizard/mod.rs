@@ -36,6 +36,17 @@ pub struct SetupArgs {
     pub answers: Option<PathBuf>,
 }
 
+/**
+ * EN: Connection host already owned by a running REPL (so the wizard does not boot a second hub).
+ * JA: 起動中の REPL が既に持っている接続ホスト（ウィザードが 2 つ目のハブを起動しないため）。
+ */
+pub enum ReplHost {
+    /// EN: The REPL process owns the door + hub.
+    Local(Arc<BusClient>),
+    /// EN: Another resident (daemon or another REPL) owns the door.
+    Resident { daemon: bool },
+}
+
 /** EN: Where setup RPCs go — this process's own door, or the resident door owner. */
 enum Backend {
     Local(Arc<BusClient>),
@@ -284,7 +295,7 @@ impl Runtime {
                 model.push_log(t_cli("cmd.cli.setup.tui.runWaitPeer", &[]));
                 let deadline = Instant::now() + PEER_WAIT;
                 while !model.peer_connected && Instant::now() < deadline {
-                    let _ = term.draw(|f| view::render(f, model));
+                    let _ = draw_frame(term, model);
                     tokio::time::sleep(STATUS_POLL).await;
                     self.poll(model).await;
                     self.drain_captured(model);
@@ -294,7 +305,7 @@ impl Runtime {
                     all_ok = false;
                 } else {
                     model.push_log(t_cli("cmd.cli.setup.tui.runPushing", &[]));
-                    let _ = term.draw(|f| view::render(f, model));
+                    let _ = draw_frame(term, model);
                     let remote = model
                         .ext
                         .as_ref()
@@ -390,6 +401,24 @@ impl Runtime {
  * JA: `bmxt setup [--answers <file>]` の入口。
  */
 pub async fn run(cfg: &mut CliConfig, args: SetupArgs) -> Result<ExitCode> {
+    run_with_host(cfg, args, None).await
+}
+
+/**
+ * EN: Entry for `setup` typed in the REPL. Reuses the REPL's connection host. The caller must
+ *     reinstall its log printer afterwards (the wizard captures `repl_log` while running).
+ * JA: REPL で入力した `setup` の入口。REPL の接続ホストを再利用する。ウィザード実行中は
+ *     `repl_log` を横取りするため、呼び出し側は終了後にログ出力を入れ直すこと。
+ */
+pub async fn run_in_repl(cfg: &mut CliConfig, args: SetupArgs, host: ReplHost) -> Result<ExitCode> {
+    run_with_host(cfg, args, Some(host)).await
+}
+
+async fn run_with_host(
+    cfg: &mut CliConfig,
+    args: SetupArgs,
+    repl_host: Option<ReplHost>,
+) -> Result<ExitCode> {
     if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
         return Err(anyhow!(t_cli("cmd.cli.setup.tui.errNotTty", &[])));
     }
@@ -399,9 +428,18 @@ pub async fn run(cfg: &mut CliConfig, args: SetupArgs) -> Result<ExitCode> {
     };
     let family_existing = cfg.family_id.is_some() && cfg.seed_b64.is_some();
     let daemon_running = crate::daemon::is_daemon_process_alive();
-    let (backend, host, _hub_keepalive) = boot_backend(cfg).await?;
+    let (backend, host, _hub_keepalive) = match repl_host {
+        Some(ReplHost::Local(hub)) => (
+            Backend::Local(Arc::clone(&hub)),
+            HostMode::ThisProcess,
+            Some(hub),
+        ),
+        Some(ReplHost::Resident { daemon }) => (Backend::Resident, HostMode::Resident { daemon }, None),
+        None => boot_backend(cfg).await?,
+    };
 
     let env = Environment {
+        locale: crate::msgs::cli_locale(),
         family_existing,
         family_short: cfg
             .family_id
@@ -419,6 +457,12 @@ pub async fn run(cfg: &mut CliConfig, args: SetupArgs) -> Result<ExitCode> {
         .unwrap_or_default();
     let mut model = Model::new(env, choices);
     model.host = host.clone();
+    if let Some(loaded) = loaded_answers.as_ref() {
+        model.skip_language_screen();
+        if let Some(code) = loaded.locale.clone() {
+            apply_locale(&mut model, &code);
+        }
+    }
 
     let captured: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&captured);
@@ -459,6 +503,40 @@ pub async fn run(cfg: &mut CliConfig, args: SetupArgs) -> Result<ExitCode> {
     }
 }
 
+/**
+ * EN: Switch the wizard language now and save it as the CLI UI locale, so the settings push
+ *     carries the same language to the browser.
+ * JA: ウィザードの言語を即時に切り替え、CLI の UI 設定の locale として保存する。設定送信で
+ *     ブラウザにも同じ言語が渡る。
+ */
+fn apply_locale(model: &mut Model, code: &str) {
+    crate::msgs::set_runtime_locale(code);
+    let saved = crate::ui_settings_host::load_committed().and_then(|mut settings| {
+        settings.locale = code.to_string();
+        crate::ui_settings_host::save_committed(&settings)
+    });
+    if let Err(err) = saved {
+        let text = format!("{err:#}");
+        model.push_log(t_cli("cmd.cli.setup.tui.languageSaveFailed", &[("error", text.as_str())]));
+    }
+    model.env.cli_settings_custom = count_custom_cli_settings();
+}
+
+/**
+ * EN: Draw the frame, then overlay the setup URL as an OSC 8 hyperlink (spans wrapped rows).
+ * JA: フレームを描画し、セットアップ URL を OSC 8 のリンクとして重ねる（折り返した行にまたがる）。
+ */
+fn draw_frame(term: &mut terminal::PickerTerminal, model: &Model) -> std::io::Result<()> {
+    let mut overlay: Option<view::LinkOverlay> = None;
+    term.draw(|f| {
+        overlay = view::render(f, model);
+    })?;
+    if let Some(link) = overlay {
+        view::write_link_overlay(term.backend_mut(), &link)?;
+    }
+    Ok(())
+}
+
 async fn event_loop(
     runtime: &Runtime,
     model: &mut Model,
@@ -471,7 +549,7 @@ async fn event_loop(
     let mut auto_installed = false;
     loop {
         runtime.drain_captured(model);
-        term.draw(|f| view::render(f, model))?;
+        draw_frame(term, model)?;
 
         let mut effects: Vec<Effect> = Vec::new();
         if unattended_choices && !auto_started {
@@ -506,6 +584,7 @@ async fn event_loop(
                     }
                 }
                 Effect::Approve(accept) => runtime.approve(model, accept).await,
+                Effect::SetLocale(code) => apply_locale(model, &code),
                 Effect::ShowFallback => runtime.show_fallback(model),
                 Effect::WriteTicket => runtime.write_ticket(model),
                 Effect::RunInstall => {

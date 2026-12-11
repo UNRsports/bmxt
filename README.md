@@ -113,7 +113,9 @@ Details (Japanese): [`docs/ja/commands/cli.md`](docs/ja/commands/cli.md)
 
 > Unreleased: included from the next CLI / extension release. Until then, build the CLI from source (`cargo build -p bmxt-cli`).
 
-`bmxt setup` is a hub-and-spoke terminal wizard that sets up the CLI and the browser extension in one pass. Pick an item on the hub, finish it, and return to the hub; when everything is ready, start the run.
+`bmxt setup` is a hub-and-spoke terminal wizard that sets up the CLI and the browser extension in one pass. Pick an item on the hub, finish it, and return to the hub; when everything is ready, start the run. The first screen asks for the language (日本語 / English); the choice is saved as the CLI UI language and also reaches the browser through the settings push. You can change it later from the **Language** item on the hub.
+
+You can also start the wizard from the interactive REPL: type `setup` (or `setup --answers <file>`) at the `bmxt` prompt. It reuses the REPL's connection (the daemon it is attached to, or the REPL's own listener) and returns to the prompt when it finishes.
 
 1. **Family** — created here if the CLI has not joined one yet.
 2. **Connection host** — uses the running daemon if there is one; otherwise the wizard itself listens on `127.0.0.1:17653`.
@@ -123,7 +125,7 @@ Details (Japanese): [`docs/ja/commands/cli.md`](docs/ja/commands/cli.md)
 
 If the setup page cannot be used (old extension, missing permission), press `f` on the browser-extension screen to join with an invite code instead: run `sync -pair <code>` in the BMXt prompt, or press `w` to write an owner-only invite file. This path does not push settings.
 
-`bmxt setup --answers <file>` pre-applies choices from an answer file. Approving the 6-digit code cannot be skipped.
+`bmxt setup --answers <file>` pre-applies choices from an answer file and skips the language screen (the file's `locale`, if set, is applied). Approving the 6-digit code cannot be skipped.
 
 **Breaking:** Family envelopes are v2 only; update the CLI and the extension together.
 
@@ -131,7 +133,7 @@ If the setup page cannot be used (old extension, missing permission), press `f` 
 
 | Command | Description |
 | ------- | ----------- |
-| `bmxt setup` | First-time wizard: Family, extension link, settings push, autostart, Cursor MCP (see above). |
+| `bmxt setup` | First-time wizard: language, Family, extension link, settings push, autostart, Cursor MCP (see above). Also `setup` inside the REPL (`setup help` for the manual; Tab completes `setup` / `--answers`). |
 | `sync -setup` / `sync -pair` | Join the same Family as the extension. |
 | `bmxt daemon -start` | Preferred resident after Family join (door + WebRTC). Check with `bmxt system -list`; stop with `bmxt daemon -close`. |
 | `bmxt` / `bmxt repl` | Interactive peer. While the daemon is running, attaches as a controller and drives the browser from the terminal. |

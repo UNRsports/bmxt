@@ -140,6 +140,10 @@ pub fn expand_msgs(msgs: &[Msg]) -> Vec<String> {
     let en = en_map();
     let mut lines = Vec::new();
     for msg in msgs {
+        if msg.key == "help.builtInCommandUsages" {
+            lines.extend(bmxt_core::builtin_command_usage_lines());
+            continue;
+        }
         let template = map
             .get(&msg.key)
             .cloned()
@@ -163,6 +167,17 @@ pub fn expand_msgs(msgs: &[Msg]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn builtin_usages_expand_to_registry_lines() {
+        let lines = expand_msgs(&[Msg {
+            key: "help.builtInCommandUsages".to_string(),
+            params: None,
+        }]);
+        assert!(lines.iter().any(|l| l.starts_with("  setup | setup --answers <file>")));
+        assert!(lines.iter().any(|l| l == "  clear | cls"));
+        assert!(!lines.iter().any(|l| l.contains("help.builtInCommandUsages")));
+    }
 
     #[test]
     fn resolve_prefers_settings_over_env() {

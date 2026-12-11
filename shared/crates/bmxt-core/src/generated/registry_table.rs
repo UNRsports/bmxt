@@ -150,6 +150,11 @@ pub const COMMANDS: &[CmdMeta] = &[
         aliases: &[],
         usage_primary: "window rename <windowId> <name> | window -focus <windowId> [--device <id>]",
     },
+    CmdMeta {
+        name: "setup",
+        aliases: &[],
+        usage_primary: "setup | setup --answers <file> | setup help",
+    },
 ];
 
 static BRANCHES_DOM: &[SubcommandBranch] = &[
@@ -553,6 +558,17 @@ static BRANCHES_WINDOW: &[SubcommandBranch] = &[
     },
 ];
 
+static BRANCHES_SETUP: &[SubcommandBranch] = &[
+    SubcommandBranch {
+        head: "--answers",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "help",
+        trailing_tokens: &[],
+    },
+];
+
 pub fn all_command_metas() -> &'static [CmdMeta] {
     COMMANDS
 }
@@ -602,6 +618,7 @@ pub fn is_second_token(canonical: &str, token: &str) -> bool {
         "move" => false,
         "new-window" => false,
         "window" => matches!(lower.as_str(), "rename" | "-focus"),
+        "setup" => matches!(lower.as_str(), "--answers" | "help"),
         _ => false,
     }
 }
@@ -636,6 +653,7 @@ pub fn subcommand_branches(canonical: &str) -> &'static [SubcommandBranch] {
         "move" => &[],
         "new-window" => &[],
         "window" => BRANCHES_WINDOW,
+        "setup" => BRANCHES_SETUP,
         _ => &[],
     }
 }

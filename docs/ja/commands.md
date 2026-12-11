@@ -45,6 +45,7 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `help` / `?` | ヘルプ |
 | `aboutbmxt` | ウェルカムページを開く。**`aboutbmxt -system`** で API 機能チェック（**[`aboutbmxt`](commands/aboutbmxt.md#aboutbmxt-ja)** 参照） |
 | `tutorial` | `tab -list \| browse` の対話チュートリアル（`tutorial` / `tutorial -start` / `tutorial -skip`；初回起動で自動開始）（**0.8.7 以降**） |
+| `setup` / `setup --answers <ファイル>` / `setup help` | セットアップウィザード（未リリース）。端末で実行する: `bmxt setup`、または `bmxt` の REPL で `setup`。拡張機能のプロンプトでは案内を表示するだけ。`setup help` でマニュアル表示。**[CLI](commands/cli.md)** 参照 |
 | `clear` | ログをクリア |
 | `exit` | **アクティブなターミナルセッション**を閉じる。**最後の 1 セッション**なら BMXt ウィンドウを閉じ **BMXt プロセスを終了**（永続化されたプロセス状態をすべて消去 — **[BMXt プロセスのライフサイクル](commands/lifecycle.md#bmxt-process-lifecycle-ja)** 参照） |
 | `tab` | 利用可能オプションを表示し、続けて `tab `（末尾スペース付き）へ入力復元 |

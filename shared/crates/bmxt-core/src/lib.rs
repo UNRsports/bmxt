@@ -20,6 +20,27 @@ pub use complete::{complete_line, is_pipe_continuation_token, CompleteHit};
 pub use dispatch::run_line;
 pub use ir::{DispatchBundle, HostEffect, Msg, UiAction};
 
+/**
+ * EN: Lines for the `help.builtInCommandUsages` msg (sorted by name; aliases appended), same
+ *     format as the extension's `builtInCommandUsageLines` in `expand-msgs.ts`.
+ * JA: `help.builtInCommandUsages` の展開行（名前順・エイリアス付き）。拡張の
+ *     `expand-msgs.ts` の `builtInCommandUsageLines` と同じ形式。
+ */
+pub fn builtin_command_usage_lines() -> Vec<String> {
+    let mut metas: Vec<_> = generated::all_command_metas().iter().collect();
+    metas.sort_by(|a, b| a.name.cmp(b.name));
+    let mut lines = Vec::new();
+    for meta in metas {
+        let mut line = format!("  {}", meta.usage_primary);
+        if !meta.aliases.is_empty() {
+            line.push_str(" | ");
+            line.push_str(&meta.aliases.join(" | "));
+        }
+        lines.push(line);
+    }
+    lines
+}
+
 /** EN: First-command tokens for Tab empty-prefix menus (extension `emptyFirstPrefixShowsAll`). */
 pub fn all_completion_tokens() -> Vec<String> {
     cmd::all_completion_tokens()

@@ -181,4 +181,7 @@ tab,-send,,rest,,tab -send <deviceId> <url…> [--group <title>] [--close] | …
 （内部）,posix-conformance,,,,tests/unit/.../posix-profile.test.ts + hosts/cli posix_io_tests,"Profile conformance（exit・チャネル・pipe 閉じ語彙・redirect）。CLI NonInteractive ガード。",§13 / §15
 （内部）,posix-profile-gates,,,,scripts/check-cli-command-io.mjs + skill bmxt-add-command + new-command.checklist.md,"追加時 5 規律の機械ゲート（CI `check:cli-command-io` · skill/checklist）。",§15
 （内部）,command-templates,,,,manifest/templates/,新コマンド checklist・reuse 例・list/pipe steps・Profile gates。scaffold が案内。,
+setup,,,,,setup | setup --answers <file> | setup help,"msgs `cmd.setup.terminalOnly`（exit 1）。ウィザード本体は CLI ホストの TUI: `bmxt setup` / 対話 REPL の `setup` は bmxt-core より前で処理。拡張・`bmxt exec` は案内のみ。",Unreleased §33
+setup,--answers,,rest,,setup --answers <file>,REPL: 回答ファイルを事前適用（言語画面省略）。拡張・exec: 案内。引数欠落は `cmd.setup.usage`（exit 2）。,Unreleased §33
+setup,help,,none,,setup help,msgs `help.section.setup`。拡張と CLI 共通。,Unreleased §33
 window,rename,,,,window rename <windowId> <name>,UiAction `window_rename`。拡張ストレージの窓表示名。,§7e picker :edit
