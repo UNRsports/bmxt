@@ -104,7 +104,7 @@ async function waitForTabComplete(tabId: number): Promise<boolean> {
 
   return new Promise((resolve) => {
     const deadline = Date.now() + TAB_LOAD_TIMEOUT_MS
-    const onUpdated = (updatedTabId: number, info: chrome.tabs.TabChangeInfo) => {
+    const onUpdated = (updatedTabId: number, info: chrome.tabs.OnUpdatedInfo) => {
       if (updatedTabId !== tabId || info.status !== "complete") {
         return
       }

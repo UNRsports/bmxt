@@ -2,6 +2,7 @@ import type { HostEffect } from "../../effect-types"
 import type { DispatchHostContext } from "../../dispatch-context"
 import { effectT } from "../effect-i18n"
 import { runRemoteTabsOp } from "../../../tabs/run-remote-tabs-op.ts"
+import { isNonEmptyTabIds } from "../../../tabs/controller/non-empty-tab-ids.ts"
 
 type E = Extract<HostEffect, { kind: "group_add" }>
 
@@ -11,7 +12,7 @@ export async function applyGroupAddEffect(
 ): Promise<string[]> {
   const tabIds = e.tab_ids.filter((id) => Number.isFinite(id) && id >= 0)
   const groupId = e.group_id
-  if (tabIds.length === 0) {
+  if (!isNonEmptyTabIds(tabIds)) {
     return [effectT(ctx, "effect.groupAdd.noTabs")]
   }
   if (!Number.isFinite(groupId) || groupId < 0) {

@@ -45,6 +45,7 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `help` / `?` | ヘルプ |
 | `aboutbmxt` | ウェルカムページを開く。**`aboutbmxt -system`** で API 機能チェック（**[`aboutbmxt`](commands/aboutbmxt.md#aboutbmxt-ja)** 参照） |
 | `tutorial` | `tab -list \| browse` の対話チュートリアル（`tutorial` / `tutorial -start` / `tutorial -skip`；初回起動で自動開始）（**0.8.7 以降**） |
+| `setup` / `setup --answers <ファイル>` / `setup help` | セットアップウィザード（未リリース）。端末で実行する: `bmxt setup`、または `bmxt` の REPL で `setup`。拡張機能のプロンプトでは案内を表示するだけ。`setup help` でマニュアル表示。**[CLI](commands/cli.md)** 参照 |
 | `clear` | ログをクリア |
 | `exit` | **アクティブなターミナルセッション**を閉じる。**最後の 1 セッション**なら BMXt ウィンドウを閉じ **BMXt プロセスを終了**（永続化されたプロセス状態をすべて消去 — **[BMXt プロセスのライフサイクル](commands/lifecycle.md#bmxt-process-lifecycle-ja)** 参照） |
 | `tab` | 利用可能オプションを表示し、続けて `tab `（末尾スペース付き）へ入力復元 |
@@ -91,7 +92,7 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `setting -list` | 現在の UI 設定をプレーン一覧 |
 | `setting -list | browse` | **設定ピッカー**列（UI 言語・外観・保存先・snapshot 保存先・**Family sync** 表示名＋セットアップ案内・zip 入出力）。**適用のたびにワンショット `setting …` 行を submit して即保存** |
 | `setting -set <key> <value>` | 設定を1件即保存（閉集合キー: locale／トグル／外観スカラー／ハイライト色／sync タイミング。画像の**クリア**は `-set`、**取込**は `setting -bg-import`） |
-| `setting -export` / `-import` / `-bg-import` / `-reset-default` / `-storage` / `-pick-dir` / `-reload` / `-snapshot-storage` / `-snapshot-pick-dir` / `-sync-guide` | 設定ワンショット操作（ピッカー適用と同じ経路。**[`setting`](commands/setting.md#setting-ja)** 参照） |
+| `setting -export` / `-import` / `-bg-import` / `-reset-default` / `-restore-setup` / `-storage` / `-pick-dir` / `-reload` / `-snapshot-storage` / `-snapshot-pick-dir` / `-sync-guide` | 設定ワンショット操作（ピッカー適用と同じ経路。**[`setting`](commands/setting.md#setting-ja)** 参照） |
 | `snapshot -save [<tabId>]` | アクティブタブ（または指定 tabId）を YAML frontmatter 付き Markdown snapshot として保存（Obsidian 連携向け）。保存先は **setting** の snapshot 保存先設定に従う |
 | `setting -exit -list` | 当該セッションの設定ピッカー列を閉じる |
 | `session` | 利用案内を表示し、続けて `session ` へ入力復元（第二トークン用。**[`session`](commands/session.md#session-ja)** 参照） |

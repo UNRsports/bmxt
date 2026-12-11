@@ -69,7 +69,8 @@ if (await isFamilyMeshDoorFree()) {
   // EN: Family mesh e2e spawns `bmxt daemon`; CI has no PATH install — build debug bin first.
   // JA: Family mesh e2e は `bmxt daemon` を spawn する。CI に PATH 導入はないため debug を先にビルド。
   run("cargo", ["build", "-p", "bmxt-cli"])
-  const bmxtDebugBin = join(root, "target", "debug", "bmxt")
+  const cargoTargetDir = process.env.CARGO_TARGET_DIR?.trim() || join(root, "target")
+  const bmxtDebugBin = join(cargoTargetDir, "debug", "bmxt")
   run("pnpm", ["run", "test:e2e:family-mesh"], {
     env: { ...process.env, BMXT_E2E_BMXT_BIN: bmxtDebugBin }
   })

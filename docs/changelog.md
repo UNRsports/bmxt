@@ -21,10 +21,21 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 
 | CLI | Extension | Notes |
 |-----|------------|-------|
-| **0.3.5** | **0.96.4** | Recorded in `hosts/cli/release-notes.json` → `extension` |
+| **0.3.6** | **0.96.4** | Security fix for the localhost door; no extension update needed |
+| 0.3.5 | 0.96.4 | Recorded in `hosts/cli/release-notes.json` → `extension` |
 | 0.3.4 and earlier | *(not recorded in CLI notes)* | Pairing field started at CLI 0.3.5 |
 
 ## Extension
+
+### Unreleased — setup wizard (todo §33)
+
+- **Breaking:** Family envelopes are v2 only (pairs with the CLI setup-wizard release)
+- New static content script on `http://127.0.0.1:17653/setup*` / `http://localhost:17653/setup*` for `bmxt setup` (claim, Family join, prompt window opened only by a page button)
+- Accepts a one-time settings push from the CLI during setup (previous settings kept in `bmxt_ui_settings_pre_setup_backup_v1`); `setting -restore-setup` restores them
+- With external (FSA) settings storage, a failed external write during setup switches storage to internal so the pushed settings take effect
+- Compat features `envelope_v2`, `setup_session`, `settings_apply`
+- New `setup` command in the prompt: Tab completes `setup` / `--answers` / `help`; `setup help` shows the setup-wizard manual (also listed in `help`); `setup` itself prints guidance to run the wizard in a terminal
+- Fix: opening the BMXt window no longer focuses an unrelated window when a stored window id was reused after a browser restart
 
 ### 0.96.4
 
@@ -191,7 +202,25 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 
 GitHub Releases: tags `cli-v*` · [releases](https://github.com/UNRsports/bmxt/releases).
 
-### Unreleased
+### Unreleased — setup wizard (todo §33)
+
+**Breaking change:** sealed envelopes are **v2 only** (header authenticated as AAD, `envelopeId` replay guard, expiry enforced). v1 peers are refused with update guidance — update the CLI and the extension together.
+
+- Added `bmxt setup`: Anaconda-style hub/spoke TUI covering Family, connection host, browser extension, settings push, and optional autostart / Cursor MCP / answer file (`--answers`). Recommended on first use
+- The browser joins through a time-limited static page on the door (`/setup`, 5-minute single-use claim token in the URL fragment) and a 6-digit code approved in the terminal (ECDH P-256 + HKDF)
+- Settings push over WebRTC (`settings_apply`) **overwrites all browser UI settings** during a 10-minute setup session; background images are optional; older extensions are warned and skipped
+- Warnings for an existing Family, a running daemon, customized settings on either side, and existing autostart / MCP entries
+- Invite-code fallback when the setup page cannot be used (`f`; optional owner-only invite file with `w`); autostart can also be removed
+- The wizard opens on a language screen (日本語 / English); the choice is saved as the CLI UI locale and can be changed from the hub. Answer files accept an optional `locale`
+- `setup` can be typed in the REPL to run the wizard with the REPL's connection; Tab completes it, and `setup help` / `help` show its manual (shared bmxt-core command)
+- Hub item **Add a browser**: join more browsers one by one (same page + 6-digit code) and choose per browser whether to push settings right after approval; the hub starts on it when a Family exists, and `a` on the final screen adds another browser
+- REPL: Enter on a bare `setup` runs the wizard even while the completion menu shows `help` / `--answers`
+- Fix: `help` in the REPL printed the raw key `help.builtInCommandUsages` instead of the built-in command usage list
+- Invite ticket files written by `sync-setup` are now owner-only (0600)
+
+### 0.3.6
+
+Paired extension: **0.96.4**
 
 **Breaking change:** HTTP callers that hit `/v1/exec`, `/v1/hub/rpc`, or `/v1/daemon/shutdown` directly (curl, scripts) stop working unless they send the local door token.
 

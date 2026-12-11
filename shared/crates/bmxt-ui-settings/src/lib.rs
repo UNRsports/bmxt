@@ -22,7 +22,8 @@ pub use set_args::{
     SettingSetPatch, SETTING_SET_KEY_TOKENS,
 };
 pub use store::{
-    format_setting_list_lines, load_if_present, load_or_default, save_ui_settings, StoreError,
+    format_setting_list_lines, load_if_present, load_or_default, save_ui_settings,
+    settings_from_file, settings_to_file, StoreError,
 };
 pub use types::{
     AppearanceLayerFile, HostUiMode, SearchLegendMode, SettingsFileV2, UiAppearanceFile, UiLocale,

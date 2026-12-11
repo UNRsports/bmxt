@@ -94,7 +94,7 @@ export const COMMANDS: readonly CmdMeta[] = [
   {
     name: "setting",
     aliases: [] as const,
-    usagePrimary: "setting -list | setting -set <key> <value> | setting -export | setting -import | setting -bg-import [--picker] | setting -reset-default | setting -storage internal|external | setting -pick-dir | setting -reload | setting -snapshot-storage bundled|vault | setting -snapshot-pick-dir | setting -sync-guide | setting -save | setting -cancel | setting -exit -list | setting help"
+    usagePrimary: "setting -list | setting -set <key> <value> | setting -export | setting -import | setting -bg-import [--picker] | setting -reset-default | setting -restore-setup | setting -storage internal|external | setting -pick-dir | setting -reload | setting -snapshot-storage bundled|vault | setting -snapshot-pick-dir | setting -sync-guide | setting -save | setting -cancel | setting -exit -list | setting help"
   },
   {
     name: "tutorial",
@@ -140,6 +140,11 @@ export const COMMANDS: readonly CmdMeta[] = [
     name: "window",
     aliases: [] as const,
     usagePrimary: "window rename <windowId> <name> | window -focus <windowId> [--device <id>]"
+  },
+  {
+    name: "setup",
+    aliases: [] as const,
+    usagePrimary: "setup | setup --answers <file> | setup help"
   }
 ]
 

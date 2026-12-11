@@ -41,10 +41,10 @@ type ChromeLike = {
     onReplaced?: { addListener: (cb: () => void) => void; removeListener: (cb: () => void) => void }
     onUpdated?: {
       addListener: (
-        cb: (tabId: number, changeInfo: chrome.tabs.TabChangeInfo) => void
+        cb: (tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo) => void
       ) => void
       removeListener: (
-        cb: (tabId: number, changeInfo: chrome.tabs.TabChangeInfo) => void
+        cb: (tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo) => void
       ) => void
     }
   }
@@ -113,7 +113,7 @@ export function installLocalInventoryAnnounce(deps: LocalInventoryAnnounceDeps):
 
   const onStructuralTabUpdated = (
     _tabId: number,
-    changeInfo: chrome.tabs.TabChangeInfo
+    changeInfo: chrome.tabs.OnUpdatedInfo
   ): void => {
     if (shouldRebuildRowsOnTabUpdated(changeInfo)) {
       schedule()

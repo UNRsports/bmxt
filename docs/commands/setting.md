@@ -17,6 +17,7 @@ UI locale and **terminal + picker appearance** are edited in a dedicated **setti
 | **`setting -export`** / **`-import`** | Zip backup download / zip file picker → immediate save. |
 | **`setting -bg-import [--picker]`** | Background image file picker (optional **`--picker`** layer). |
 | **`setting -reset-default`** | Reset appearance to defaults and save. |
+| **`setting -restore-setup`** | Restore the UI settings saved right before the last `bmxt setup` push overwrote them, then delete that backup (extension only). If setup switched storage to internal because the external folder could not be written, run `setting -storage external` to switch back. |
 | **`setting -storage internal\|external`** | Switch UI settings storage mode. |
 | **`setting -pick-dir`** / **`-reload`** | (External mode) re-pick parent folder / reload bundle and save. |
 | **`setting -snapshot-storage bundled\|vault`** / **`-snapshot-pick-dir`** | Snapshot destination; vault re-pick when vault mode is on. |

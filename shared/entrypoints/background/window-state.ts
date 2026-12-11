@@ -52,31 +52,50 @@ export async function createBmxtWindowAsync(): Promise<number | undefined> {
 }
 
 /**
+ * EN: True when the window still exists and hosts the BMXt page. Window ids are reused after a
+ *     browser restart, so a stored id alone may point at an unrelated window.
+ * JA: 窓が存在し BMXt ページを表示しているとき true。ブラウザ再起動後は窓 ID が再利用されるため、
+ *     保存済み ID だけでは別の窓を指すことがある。
+ */
+async function isBmxtWindowAsync(windowId: number): Promise<boolean> {
+  const pageUrl = chrome.runtime.getURL(BMXT_PAGE)
+  try {
+    const win = await chrome.windows.get(windowId, { populate: true })
+    const tabs = win.tabs ?? []
+    for (const tab of tabs) {
+      const tabUrl = tab.url ?? tab.pendingUrl ?? ""
+      if (tabUrl.startsWith(pageUrl)) {
+        return true
+      }
+    }
+    return false
+  } catch {
+    return false
+  }
+}
+
+/**
  * EN: Memory + one storage read. Skips tabs.query on the hot path.
  */
 export async function resolveBmxtWindowIdFastAsync(): Promise<number | undefined> {
   if (bmxtWindowId !== undefined) {
-    try {
-      await chrome.windows.get(bmxtWindowId)
+    if (await isBmxtWindowAsync(bmxtWindowId)) {
       return bmxtWindowId
-    } catch {
-      bmxtWindowId = undefined
-      void persistBmxtWindowId(undefined)
     }
+    bmxtWindowId = undefined
+    void persistBmxtWindowId(undefined)
   }
   const r = await chrome.storage.local.get(BMXT_WINDOW_ID_KEY)
   const storedId = r[BMXT_WINDOW_ID_KEY]
   if (typeof storedId !== "number" || !Number.isInteger(storedId)) {
     return undefined
   }
-  try {
-    await chrome.windows.get(storedId)
+  if (await isBmxtWindowAsync(storedId)) {
     bmxtWindowId = storedId
     return storedId
-  } catch {
-    void persistBmxtWindowId(undefined)
-    return undefined
   }
+  void persistBmxtWindowId(undefined)
+  return undefined
 }
 
 export async function openOrFocusBmxtWindowAsync(): Promise<void> {

@@ -78,7 +78,7 @@ function scheduleCommit(tabId: number): void {
 /** EN: Apply `tabs.onUpdated` display fields; does not touch picker row state. */
 export function applyTabPickerLiveFieldsFromChrome(
   tabId: number,
-  changeInfo: chrome.tabs.TabChangeInfo
+  changeInfo: chrome.tabs.OnUpdatedInfo
 ): void {
   const patch: Partial<TabPickerLiveTabFields> = {}
   if (changeInfo.title !== undefined) {

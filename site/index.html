@@ -181,7 +181,9 @@
               content script into ordinary https pages (including already-open tabs after install or update,
               without a page reload), and <code>http://127.0.0.1:17653/*</code> ·
               <code>http://localhost:17653/*</code> so the Extension can complete a Family-authenticated
-              connection setup with a local BMXt CLI process on the same PC only (not general
+              connection setup with a local BMXt CLI process on the same PC only, and run a small packaged
+              content script on the CLI setup page (<code>http://127.0.0.1:17653/setup</code> ·
+              <code>http://localhost:17653/setup</code>) (not general
               <code>http://</code> page scripting).               In-page scripting (nav, <code>dom</code>, <code>tab -shot</code>,
               <code>search -list --page</code>, <code>snapshot -save</code>) remains https-only; opening,
               listing, or matching <code>http://</code> URLs in tabs, history, and bookmarks does not require
@@ -503,6 +505,19 @@
             membership verification are ignored (unrelated localhost services are not accepted). Command
             traffic after connect still uses the WebRTC DataChannel described next—not the HTTP listener as a
             command relay.
+          </li>
+          <li>
+            When you run the BMXt CLI <strong>setup wizard</strong> (<code>bmxt setup</code>) and open the
+            setup page it serves on the <strong>same PC</strong> (<code>http://127.0.0.1:17653/setup</code>), a
+            packaged content script on that page only passes the <strong>time-limited, single-use</strong>
+            setup code from the page address to the Extension background and shows setup status as plain
+            text. The page exists only while setup is running. The Extension exchanges keys with the local CLI
+            over loopback HTTP, shows a <strong>6-digit verification code</strong> that you approve in the
+            terminal, then joins your Family; the BMXt prompt window opens only when you press the button on
+            that page. During a <strong>10-minute setup session</strong> the Extension accepts
+            <strong>one settings transfer</strong> from that CLI over the WebRTC DataChannel and replaces its UI
+            settings (optionally including background images); the previous settings are kept in
+            <code>chrome.storage.local</code> as a backup. Nothing in this flow is sent to UNRsports servers.
           </li>
           <li>
             Establish a <strong>WebRTC DataChannel</strong> between those peers using

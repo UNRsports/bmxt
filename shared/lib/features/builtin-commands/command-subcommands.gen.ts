@@ -88,6 +88,7 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
     { head: "-import", trailingTokens: [] as const, tail: "none" },
     { head: "-bg-import", trailingTokens: ["--picker"] as const, tail: "none" },
     { head: "-reset-default", trailingTokens: [] as const, tail: "none" },
+    { head: "-restore-setup", trailingTokens: [] as const, tail: "none" },
     { head: "-storage", trailingTokens: [] as const, tail: "rest" },
     { head: "-pick-dir", trailingTokens: [] as const, tail: "none" },
     { head: "-reload", trailingTokens: [] as const, tail: "none" },
@@ -144,6 +145,10 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
   "window": [
     { head: "rename", trailingTokens: [] as const, tail: "rest" },
     { head: "-focus", trailingTokens: ["--device"] as const, tail: "rest" }
+  ] as const,
+  "setup": [
+    { head: "--answers", trailingTokens: [] as const, tail: "rest" },
+    { head: "help", trailingTokens: [] as const, tail: "none" }
   ] as const
 }
 
@@ -247,7 +252,7 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
       return false
     case "setting": {
       const lower = token.toLowerCase()
-      return lower === "-list" || lower === "-set" || lower === "-export" || lower === "-import" || lower === "-bg-import" || lower === "-reset-default" || lower === "-storage" || lower === "-pick-dir" || lower === "-reload" || lower === "-snapshot-storage" || lower === "-snapshot-pick-dir" || lower === "-sync-guide" || lower === "-save" || lower === "-cancel" || lower === "-exit" || lower === "help"
+      return lower === "-list" || lower === "-set" || lower === "-export" || lower === "-import" || lower === "-bg-import" || lower === "-reset-default" || lower === "-restore-setup" || lower === "-storage" || lower === "-pick-dir" || lower === "-reload" || lower === "-snapshot-storage" || lower === "-snapshot-pick-dir" || lower === "-sync-guide" || lower === "-save" || lower === "-cancel" || lower === "-exit" || lower === "help"
     }
     case "tutorial": {
       const lower = token.toLowerCase()
@@ -276,6 +281,10 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
     case "window": {
       const lower = token.toLowerCase()
       return lower === "rename" || lower === "-focus"
+    }
+    case "setup": {
+      const lower = token.toLowerCase()
+      return lower === "--answers" || lower === "help"
     }
     default:
       return false

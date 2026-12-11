@@ -365,7 +365,7 @@
       "module": "setting",
       "canonicalName": "setting",
       "aliases": [],
-      "usagePrimary": "setting -list | setting -set <key> <value> | setting -export | setting -import | setting -bg-import [--picker] | setting -reset-default | setting -storage internal|external | setting -pick-dir | setting -reload | setting -snapshot-storage bundled|vault | setting -snapshot-pick-dir | setting -sync-guide | setting -save | setting -cancel | setting -exit -list | setting help",
+      "usagePrimary": "setting -list | setting -set <key> <value> | setting -export | setting -import | setting -bg-import [--picker] | setting -reset-default | setting -restore-setup | setting -storage internal|external | setting -pick-dir | setting -reload | setting -snapshot-storage bundled|vault | setting -snapshot-pick-dir | setting -sync-guide | setting -save | setting -cancel | setting -exit -list | setting help",
       "subcommands": [
         {
           "head": "-list",
@@ -392,6 +392,10 @@
         },
         {
           "head": "-reset-default",
+          "tail": "none"
+        },
+        {
+          "head": "-restore-setup",
           "tail": "none"
         },
         {
@@ -660,6 +664,22 @@
             "--device"
           ],
           "tail": "rest"
+        }
+      ]
+    },
+    {
+      "module": "setup",
+      "canonicalName": "setup",
+      "aliases": [],
+      "usagePrimary": "setup | setup --answers <file> | setup help",
+      "subcommands": [
+        {
+          "head": "--answers",
+          "tail": "rest"
+        },
+        {
+          "head": "help",
+          "tail": "none"
         }
       ]
     }
@@ -1430,6 +1450,11 @@
     {
       "kind": "setting_reset_default",
       "rustVariant": "SettingResetDefault",
+      "shape": "unit"
+    },
+    {
+      "kind": "setting_restore_setup",
+      "rustVariant": "SettingRestoreSetup",
       "shape": "unit"
     },
     {

@@ -6,6 +6,7 @@
  */
 
 import { BMXT_WINDOW_ID_KEY } from "../../extension-storage/keys.ts"
+import { isNonEmptyTabIds, type NonEmptyTabIds } from "./non-empty-tab-ids.ts"
 
 const GROUPING_NOT_SUPPORTED_MESSAGE = "Grouping is not supported by tabs in this window."
 
@@ -114,7 +115,7 @@ async function findGroupableTargetWindowId(
 }
 
 export type RelocatedTabs = {
-  tabIds: number[]
+  tabIds: NonEmptyTabIds
   windowId: number
 }
 
@@ -129,10 +130,16 @@ export async function relocateTabsToGroupableWindow(
   if (relocated.length !== tabIds.length) {
     throw new Error(messages.tabIdMissing)
   }
+  if (!isNonEmptyTabIds(relocated)) {
+    throw new Error(messages.tabIdMissing)
+  }
   return { tabIds: relocated, windowId: targetWinId }
 }
 
-function newGroupInWindowOptions(tabIds: number[], windowId: number): chrome.tabs.GroupOptions {
+function newGroupInWindowOptions(
+  tabIds: NonEmptyTabIds,
+  windowId: number
+): chrome.tabs.GroupOptions {
   return {
     tabIds,
     createProperties: { windowId }
@@ -153,6 +160,9 @@ export async function groupTabsResilient(
   messages: ChromeTabGroupErrorMessages,
   sourceWindowId?: number
 ): Promise<number> {
+  if (!isNonEmptyTabIds(tabIds)) {
+    throw new Error(messages.tabIdMissing)
+  }
   const windowId = sourceWindowId ?? (await resolveTabWindowId(tabIds))
 
   if (windowId !== undefined) {

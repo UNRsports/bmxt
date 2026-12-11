@@ -610,6 +610,18 @@ mod tests {
     }
 
     #[test]
+    fn completes_setup_first_and_second_tokens() {
+        let hit = complete_line("set", 3).expect("hit");
+        assert_eq!(hit.tier, "first");
+        assert!(hit.candidates.iter().any(|c| c == "setup"));
+        assert!(hit.candidates.iter().any(|c| c == "setting"));
+        let line = "setup ";
+        let hit = complete_line(line, line.len()).expect("hit");
+        assert_eq!(hit.tier, "second");
+        assert_eq!(hit.candidates, vec!["--answers".to_string(), "help".to_string()]);
+    }
+
+    #[test]
     fn completes_second_after_tabs_space() {
         let line = "tab ";
         let hit = complete_line(line, line.len()).expect("hit");

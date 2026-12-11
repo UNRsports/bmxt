@@ -22,7 +22,7 @@ export function useTabPickerChromeSync(
       return
     }
 
-    const onTabUpdated = (tabId: number, changeInfo: chrome.tabs.TabChangeInfo) => {
+    const onTabUpdated = (tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo) => {
       if (!shouldHandleTabUpdated(changeInfo)) {
         return
       }

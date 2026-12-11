@@ -104,7 +104,7 @@ export function useDomListFollowTab({
       return
     }
 
-    const onActivated = (_activeInfo: chrome.tabs.TabActiveInfo) => {
+    const onActivated = (_activeInfo: chrome.tabs.OnActivatedInfo) => {
       void (async () => {
         const storage = await chrome.storage.local.get(BMXT_WINDOW_ID_KEY)
         const bmxtWid = storage[BMXT_WINDOW_ID_KEY] as number | undefined

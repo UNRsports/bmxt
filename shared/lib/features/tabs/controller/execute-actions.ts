@@ -1,4 +1,5 @@
 import { moveTabsContiguous } from "./move-tabs-contiguous"
+import { isNonEmptyTabIds } from "./non-empty-tab-ids"
 import {
   filterTabIdsNotInSet,
   moveTabGroupsAsUnits
@@ -73,7 +74,7 @@ export async function executeMoveAction(params: {
     const moved = await moveTabsContiguous(toMove, winId, idx, {
       beforeTabId: plan.targetTabId
     })
-    if (moved.length === 0) {
+    if (!isNonEmptyTabIds(moved)) {
       return
     }
     if (plan.shouldGroupToTargetAfterMove && plan.targetGroupId !== null) {
@@ -103,7 +104,7 @@ export async function executeMoveAction(params: {
   }
   if (plan.targetKind === "group" && plan.targetWindowId !== null) {
     const moved = await moveTabsContiguous(toMove, plan.targetWindowId, -1)
-    if (moved.length === 0) {
+    if (!isNonEmptyTabIds(moved)) {
       return
     }
     if (plan.shouldGroupToTargetAfterMove && plan.targetGroupId !== null) {
@@ -126,7 +127,11 @@ export async function executeGroupAction(params: {
   if (params.target.groupId === null) {
     return
   }
-  await chrome.tabs.group({ groupId: params.target.groupId, tabIds: params.selectedTabIds })
+  const tabIds = params.selectedTabIds
+  if (!isNonEmptyTabIds(tabIds)) {
+    return
+  }
+  await chrome.tabs.group({ groupId: params.target.groupId, tabIds })
 }
 
 export async function executeNewWindowAction(params: {

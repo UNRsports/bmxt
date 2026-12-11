@@ -1,6 +1,7 @@
 import type { HostEffect } from "../../effect-types"
 import type { DispatchHostContext } from "../../dispatch-context"
 import { effectT } from "../effect-i18n"
+import { isNonEmptyTabIds } from "../../../tabs/controller/non-empty-tab-ids"
 
 type E = Extract<HostEffect, { kind: "group_ungroup" }>
 
@@ -15,7 +16,7 @@ export async function applyGroupUngroupEffect(
   try {
     const tabs = await chrome.tabs.query({ groupId })
     const ids = tabs.map((t) => t.id).filter((id): id is number => id !== undefined)
-    if (ids.length === 0) {
+    if (!isNonEmptyTabIds(ids)) {
       return [effectT(ctx, "effect.groupUngroup.empty", { groupId: String(groupId) })]
     }
     await chrome.tabs.ungroup(ids)

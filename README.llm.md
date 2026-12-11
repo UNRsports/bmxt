@@ -4,7 +4,7 @@
 
 **Language:** English (canonical for agents). Japanese human mirrors: `README.ja.md`, `docs/ja/*`.
 
-**License:** Apache-2.0 · **Current pairing:** CLI **0.3.5** ↔ extension **0.96.4** (semvers independent; runtime compat = `wireProtocol` + `features` via `sync -status`).
+**License:** Apache-2.0 · **Current pairing:** CLI **0.3.6** ↔ extension **0.96.4** (semvers independent; runtime compat = `wireProtocol` + `features` via `sync -status`).
 
 ---
 
@@ -65,10 +65,11 @@ GitHub Releases tags **`cli-v*`** + `SHA256SUMS.txt` (unsigned builds; allow onl
 - **Linux x86_64:** `chmod +x bmxt-linux-x86_64`; optional PATH; `sha256sum -c SHA256SUMS.txt --ignore-missing`.
 - **macOS:** coming soon (connectivity verified on a non-author machine).
 
-Join the **same Family** as the extension (`sync -setup` / `sync -pair`), then prefer **`bmxt daemon -start`**.
+First run (unreleased; next CLI + extension): **`bmxt setup`** wizard does Family + browser link + optional settings push in one pass (see §7). Manually: join the **same Family** as the extension (`sync -setup` / `sync -pair`), then prefer **`bmxt daemon -start`**.
 
 | Command | Meaning |
 |---------|---------|
+| `bmxt setup` | First-run wizard (human, TTY only) |
 | `sync -setup` / `sync -pair` | Join Family |
 | `bmxt daemon -start` / `-close` | Preferred resident (door + WebRTC) |
 | `bmxt` / `bmxt repl` | Interactive controller (attaches when daemon up) |
@@ -145,7 +146,7 @@ Prefer reuse of existing Effect / UiAction / ListRecordKind / pipe `acceptsKinds
 - **UI:** dedicated popup window (`chrome.windows.create({ type: "popup" })`); body in `shared/lib/features/bmxt-window/`.
 - **Sessions:** tmux-style multiple terminal sessions in one window; logs/pickers/pane focus live in React UI memory (not SW).
 - **Storage:** prompt history `bmxt_cmd_history` (cap 300); UI settings / page-active prefs in `chrome.storage.local` (`extension-storage/keys.ts`).
-- **Permissions:** tabs, tabGroups, storage, windows, scripting, history, bookmarks, …; **host_permissions** `https://*/*` (inject without reload since 0.8.5); loopback `127.0.0.1:17653` / `localhost:17653` for CLI door. In-page ops (**nav** / **dom** / **search --page** / **snapshot**) = **https only**. Privileged SW messages **`RUN_CMD`** / **`NAV_CONTROL`** only from extension UI `bmxt.html`.
+- **Permissions:** tabs, tabGroups, storage, windows, scripting, history, bookmarks, …; **host_permissions** `https://*/*` (inject without reload since 0.8.5); loopback `127.0.0.1:17653` / `localhost:17653` for CLI door. Static content scripts: nav overlay on `https://*/*`; `bmxt setup` claim on `http://127.0.0.1:17653/setup*` / `http://localhost:17653/setup*` only (top frame, `textContent` only). In-page ops (**nav** / **dom** / **search --page** / **snapshot**) = **https only**. Privileged SW messages **`RUN_CMD`** / **`NAV_CONTROL`** only from extension UI `bmxt.html`.
 - **CSP:** `script-src 'self' 'wasm-unsafe-eval'`; `connect-src` includes loopback door; no `'unsafe-inline'`.
 - **Extension URLs:** never hard-code `chrome-extension://`; use `runtime.getURL` / `extension-url` helpers (Chrome + `moz-extension:`).
 
@@ -184,10 +185,11 @@ Prefer reuse of existing Effect / UiAction / ListRecordKind / pipe `acceptsKinds
 | `nav -click\|-move\|-type --tab --path …` | Discrete path ops (**MCP / exec use these**) |
 | `back` / `forward` / `reload` / `close` | Tab ops; pipe batch from `tab -list` |
 | `translate` | `-on`/`-off`/`-setting --ja-en|--en-ja` |
-| `setting` | `-list` [`\| browse`], `-set`, export/import/storage/snapshot-storage/sync-guide, … |
+| `setting` | `-list` [`\| browse`], `-set`, export/import/storage/snapshot-storage/sync-guide, `-reset-default`, `-restore-setup` (undo the last `bmxt setup` push), … |
 | `snapshot -save` | Markdown snapshot (Obsidian-compatible frontmatter) |
 | `session` | `-new`/`-list`/`-switch`/`-next`/`-prev`/`-setting-name` |
 | `sync` | Family: `-setup`/`-pair`/`-status`/`-members`/`-connect`/`-offer`/`-accept`/`-ping`, … |
+| `setup` | Setup wizard (unreleased): runs only as `bmxt setup` or `setup` in the interactive REPL; extension prompt / `bmxt exec` print guidance (exit 1). `setup --answers <file>`, `setup help` |
 | `group new` / `move` / `new-window` | Tab groups / window moves |
 
 `clear` ≠ `exit`: `clear` only wipes the on-screen log. Closing the window / last `exit` discards UI session state; command history kept unless `reset-bmxt`.
@@ -224,16 +226,18 @@ Model: **one resident + many clients** (like `docker exec`, not `docker run` eve
 
 **Cold start (human):** (1) same Family on CLI + browsers (2) `bmxt daemon -start` (3) open BMXt prompt windows for auto-reconnect (4) optional REPL controller. Verify: `bmxt system -list`.
 
+**Setup wizard (`bmxt setup`, unreleased):** hub/spoke TUI for humans; also `setup` typed in the REPL (reuses its connection host). Language first (ja/en, saved as CLI locale, hub item **Language** to change; skipped with `--answers`); hub item **Add a browser** joins more browsers one by one (per-browser push choice right after approval; default cursor when a Family exists) → Family (created if missing) → connection host (uses the daemon if running, else the wizard owns the door) → browser extension: open `http://127.0.0.1:17653/setup#c=…` (5 min, single use) in a browser with BMXt, compare the 6-digit code on page + terminal, approve with `y`; the page button opens the prompt window (WebRTC) → settings push (overwrites **all** browser UI settings once within a 10-min session; backup restorable with `setting -restore-setup`; old extensions warned + skipped) → optional autostart (unchanged / register / remove), Cursor MCP merge (with backup), answer file. Fallback when the page cannot be used: `f` shows an invite code for `sync -pair` (`w` writes an owner-only file; no settings push). `bmxt setup --answers <file>` preselects choices; the code approval cannot be skipped. Family envelopes become **v2 only** (update CLI + extension together). SoT: `_context/cli-peer/CONTRACT.md` → **Setup wizard**.
+
 ### Agent rules (critical)
 
 1. **Never** start a second `bmxt` / `bmxt repl` from the agent (`Address already in use` on **17653**).
 2. `bmxt exec` is a **CLI subcommand** (new process, HTTP POST) — **not** shell builtin `exec`, not TTY attach. Always `bmxt exec -- '…'` with the grammar line **quoted**.
-3. NonInteractive: no `| browse`, handshake ask, zenity.
+3. NonInteractive: no `| browse`, handshake ask, zenity. Never run `bmxt setup` from an agent (interactive TTY wizard that needs human approval).
 4. Unquoted `|` is eaten by the shell — quote the whole line.
 5. After replacing the binary: restart **daemon**; toggle MCP off/on so schemas refresh.
 6. Never `curl` / `fetch` the door's CLI routes directly. `/v1/exec`, `/v1/hub/rpc`, `/v1/daemon/shutdown` require `Authorization: Bearer <~/.config/bmxt/door-token>` and reject any `Origin` (403); missing / wrong token → 401. Use `bmxt exec` / MCP, which send the token. A 401 from `bmxt exec` means the client and resident versions differ → update the client or restart the daemon.
 
-**Door security (summary):** all routes require `Host: 127.0.0.1:17653` or `localhost:17653`. Extension routes (`/v1/hello`, `/v1/handshake/offer`) are Family-sealed and CORS-limited to `chrome-extension://` / `moz-extension://`. Token file: Unix 0600, no expiry (delete + restart to rotate). SoT: `_context/cli-peer/CONTRACT.md` → **Door security**.
+**Door security (summary):** all routes require `Host: 127.0.0.1:17653` or `localhost:17653`. Extension routes (`/v1/hello`, `/v1/handshake/offer`) are Family-sealed and CORS-limited to `chrome-extension://` / `moz-extension://`. Setup routes (`/setup`, `POST /v1/setup/claim`, `POST /v1/setup/claim/{claimId}`) return 404 unless `bmxt setup` is accepting; the claim API requires an extension `Origin`. Token file: Unix 0600, no expiry (delete + restart to rotate). SoT: `_context/cli-peer/CONTRACT.md` → **Door security**.
 
 **Copy-paste tool hint:**  
 *Resident already listens on 127.0.0.1:17653. For each browser/Family action run exactly one `./path/to/bmxt exec -- '<grammar line>'` (or MCP tools). HTTP oneshot client — not shell exec. Never start `bmxt`/`bmxt repl`.*
@@ -292,6 +296,8 @@ pnpm run verify           # full gate
 | TS unit + property | `pnpm test` (`tests/unit`, `tests/property`) |
 | Rust | `cargo test -p bmxt-core` |
 | E2E Chrome / Firefox | `pnpm run build:chrome|firefox` then `test:e2e:chrome|firefox` (webxdriver) |
+| E2E Family mesh | `pnpm run test:e2e:family-mesh` — needs free :17653 (in `verify` when free); `BMXT_E2E_BMXT_BIN` |
+| E2E setup wizard | `pnpm run test:e2e:cli-setup` — opt-in, needs free :17653 + `build:chrome` + current `bmxt` |
 | Full CI | `pnpm run verify` |
 
 `verify` ≈ manifest → no-fetch → generated → cli-command-io → cargo test → build:wasm → tsc → unit → build → e2e.
@@ -339,7 +345,7 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 | B5 | 2026-09→10 | Mobile UI, caret UTF fix, host_permissions, https-only in-page, Firefox/e2e (0.8.2–0.8.5) |
 | B6 | 2026-11 early | WebRTC Family / sync (0.9.0+); tutorial / candidate help |
 | B7 | 2026-11 late | BMXtCLI, daemon, MCP (`cli-v0.1`–`0.3.3`); pickers/system check on extension |
-| B8 | 2026-12 | Command normalization, multi-peer, mesh harden, `tab -shot` / MCP visual loop (0.96.3–**0.96.4** / CLI **0.3.4–0.3.5**) |
+| B8 | 2026-12 | Command normalization, multi-peer, mesh harden, `tab -shot` / MCP visual loop (0.96.3–**0.96.4** / CLI **0.3.4–0.3.6**); next: `bmxt setup` wizard (unreleased) |
 
 ### C — Themes
 
@@ -356,6 +362,7 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 
 **Extension**
 
+- **Unreleased** — `bmxt setup` claim page script + one-time settings receiver; `setting -restore-setup`; envelope v2 only.
 - **0.96.4** — `tab -shot` schematic + paths (incl. Family peers) for agent loops.
 - **0.96.3** — hub auto-reconnect, sync ON/OFF, command SoT, multi-peer close, delayed/infinite-scroll dom, peer ops from extension, version checks, mesh recovery, connection banner.
 - **0.96.1** — search/setting/system check; bookmark/history pickers; typing effects.
@@ -372,6 +379,8 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 
 **CLI**
 
+- **Unreleased** — `bmxt setup` wizard; envelope v2 only (pairs with the next extension).
+- **0.3.6** — security fix: door token for CLI routes, CORS limited to extension origins, loopback `Host` only (extension 0.96.4 unchanged).
 - **0.3.5** — MCP `tab_shot` (+ extension 0.96.4).
 - **0.3.4** — core parity with extension (nav/dom/close/mesh/version).
 - **0.3.3–0.3.2** — daemon role clarification.

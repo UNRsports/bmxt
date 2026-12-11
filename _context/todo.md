@@ -2109,6 +2109,93 @@ LLM → bmxt mcp tab_shot
 
 ---
 
+### 33. CLI セットアップウィザード（`bmxt setup` · 時限 claim · daemon セットアップページ · 設定流し込み）
+
+**前提:** §10 / §11（door）· §21（daemon）· §29（compat `features`）· door セキュリティ修正（Host 照合 · CLI 専用経路の Bearer トークン `door-token` · `Origin` 拒否 · CORS は拡張オリジン限定）済み · plan `cli_setup_wizard_considerations`。
+
+**目標:** Rust だけで書く Anaconda（Fedora）風のハブ型 TUI で、拡張機能を含む全体のセットアップを一度で終える。seed を直接渡さず、**時限式の引き換え券（claim token）** を daemon 配信のセットアップページと拡張機能の静的 content script で受け渡す。ECDH と確認コード（SAS）で相手を確かめ、Family 参加後は既存の door 自動ハンドシェイクで WebRTC をつなぎ、セットアップ中に限って UI 設定 bundle を流し込む。
+
+**製品方針（決定済み）**
+
+| 項目 | 内容 |
+|------|------|
+| 形態 | clap host mode **`bmxt setup`**（grammar 外。`exec` / `mcp` からは起動不可）。ratatui のハブ画面で spoke を埋め、「適用開始」まではシステムを変更しない |
+| ポート | **17653 固定のまま**（可変化しない） |
+| 引き換え券 | 256 ビット乱数 · daemon のメモリのみ · **5 分** · 1 回限り。URL フラグメント `http://127.0.0.1:17653/setup#c=<token>` で渡す |
+| 相手の確認 | ECDH P-256（拡張は WebCrypto、Rust は `p256`）+ **6 桁 SAS** を端末とページに表示し、端末で承認。同一券への 2 件目の claim は両方拒否して警告 |
+| セットアップセッション | SAS 承認後に `setupSessionId` を発行 · **10 分** · 1 回の commit で閉じる。この期間に限り拡張は設定の上書きを **自動受け入れ** |
+| 上書きの注意 | すべての設定が上書きされるため **初回実行を推奨**。既存状態があれば適用前に再確認 |
+| content script | **方式 A（静的宣言）**。WXT `defineContentScript` で `http://127.0.0.1:17653/setup*` · `http://localhost:17653/setup*` · `ISOLATED` world。権限・CSP の追加なし |
+| プロンプトウィンドウ | 自動では開かない。ページの **「BMXt プロンプトを開く」ボタン**（ユーザー操作）で開く |
+| 暗号化メッセージ | **v2 のみ**（ヘッダーを AAD で保護 · envelope ID で再送拒否）。**v1 は後方互換を切り捨て**、更新を促すエラー。CLI と拡張は同時公開 |
+| 招待 `bmxt1.` | 手動フォールバックとして残す（期限は付けない。seed そのものである旨を警告） |
+| ブラウザ | 既定ブラウザに拡張が無い場合は **URL を端末に表示するだけ** |
+| 設定の流し込み | `SettingsFileV2` の **bundle 全体**。prepare で拡張の既定値との差分を受け取り警告 → commit。Family の秘密情報は送らない |
+| 選択式（既定オフ） | 背景画像の送信（チャンク分割）· 回答ファイル（kickstart 相当）· 自動起動（systemd user / launchd / Run キー）· MCP 設定ファイルへの書き込み |
+| 警告 | 既定値と違う設定（CLI / 拡張）· 既存 Family · 稼働中 daemon · 既存 MCP / 自動起動。旧バージョン（`features` 欠落）はアップグレードを促し、流し込みをスキップ |
+
+**フロー（要約）**
+
+```
+bmxt setup (TUI) → hub rpc setup.begin (Bearer) → claimToken
+  → ブラウザで /setup#c=<token> を開く（開けなければ URL 表示）
+  → content script: フラグメント読取 → replaceState で消去 → BG へ
+  → BG: POST /v1/setup/claim (token, extPub, version, features)
+  → 端末とページに SAS → 端末で承認 (hub rpc setup.approve)
+  → BG: POST /v1/setup/claim/<id> → AES-GCM(invite + setupSessionId + exp)
+  → Family 参加 → ページのボタンでプロンプトを開く → 既存 door hello / offer → WebRTC
+  → setup_session_begin → settings_apply_prepare（差分警告）→ settings_apply_commit
+```
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `hosts/cli/src/setup/`（新規） | ハブ型 TUI · 純粋な状態機械 · 回答ファイル · 選択式 spoke |
+| `hosts/cli/src/door.rs` · `hub_rpc.rs` | `/setup`（静的 HTML/JS · 厳格 CSP · `no-store` · `no-referrer`）· `/v1/setup/claim` · `setup.begin` / `approve` / `status`。セッション外は 404 |
+| `shared/crates/bmxt-family/` · `shared/lib/features/sync/crypto/family-crypto.ts` | envelope v2 · claim / SAS 導出（共通テストベクトル） |
+| `shared/crates/bmxt-sync-wire/` · `compat.rs` · `sync/types.ts` · `compat/constants.ts` | `setup_session_*` · `settings_apply_*`（chunk）· features `envelope-v2` / `setup-session-v1` / `settings-apply-v1` |
+| `shared/entrypoints/bmxt-setup.content/`（新規） | セットアップページ専用 content script（`textContent` のみ · `data-bmxt-ext` で存在通知） |
+| `shared/lib/features/page-scripting/ensure-content-script.ts` | 一括注入を **各スクリプトの `matches` で絞る**（現状は全 CS を URL 不問で注入） |
+| `shared/lib/features/sync/`（setup 受信） | 送信元確認 · claim · Family 参加 · 受け入れ期間 · 検証 · 保存 · 即時反映 · 退避と復元 |
+| `store/amo-privacy-en.txt` · `site/index.html` | 開示文の更新（loopback ページへの CS · content script 起点の特権メッセージの例外） |
+
+**実装チェック（段階）**
+
+- [x] **33.0 契約:** `CONTRACT.md` に setup 経路 · 引き換え券 / SAS / TTL · セットアップ受け入れ期間 · 設定 push（不変条件 4 の例外）· envelope v2 と v1 廃止 · プロンプトはボタン起動を追記
+- [x] **33.1 envelope v2:** Rust / TS 実装 · AAD · envelope ID の再送拒否 · v1 拒否と EN+JA の更新案内 · feature `envelope-v2` · 共通テストベクトル
+- [x] **33.2 claim プロトコル:** 券の発行 / 照合（定数時間）/ 1 回限り / 5 分 · ECDH P-256 · SAS · 結果の AES-GCM · 2 件目の claim 拒否
+- [x] **33.3 daemon 経路:** `/setup` 静的ページ · `/v1/setup/claim` · 結果取得 · hub rpc `setup.*` · セッション外 404 · 回数制限 · 秘密情報をログに出さない
+- [x] **33.4 拡張:** 静的 content script · 一括注入の `matches` 絞り込み · BG の送信元確認と claim · Family 参加 · ボタンでプロンプト起動 · 旧版 / Firefox 権限不足のページ案内
+- [x] **33.5 設定の流し込み:** `setup_session_begin/end` · `settings_apply_prepare/commit` · 背景画像のチャンク（上限 · SHA-256 · MIME）· 既定値差分の警告 · 退避と復元 · 外部ストレージ（FSA）時の扱い
+  - 実装済み: `settings_apply` チャンク wire · 拡張受信（セッション検証 · 1 回限り · 退避 `bmxt_ui_settings_pre_setup_backup_v1`）· 背景画像（ファイル名 · 件数 · サイズ上限）· 既定値差分の警告· 復元 `setting -restore-setup`（退避を検証して戻し、退避を削除）· FSA モードは外部へ先に書き、失敗時は内部へ切り替え · セットアップ中は `sync` オフでも Family を起動
+- [x] **33.6 TUI:** ハブ / spoke · 状態機械 unit · SAS 承認画面 · 接続待ちとフォールバック（招待貼り付け / ファイル）· 結果サマリ
+  - 実装済み: `bmxt setup`（ハブ / spoke · 状態機械 unit · SAS 承認 · 結果ログ）· フォールバック（ブラウザ画面で `f`: 招待の貼り付け · `w` で 0600 の券ファイル · 新規ピア検出。この経路では設定 push を行わない）
+- [x] **33.7 選択式 spoke:** 回答ファイル（スキーマ · 秘密情報の拒否 · `sas: skip` は明示 + 警告）· 自動起動（登録と解除）· MCP 設定（同意 · マージ · バックアップ）
+  - 実装済み: 回答ファイル（`--answers` · 未知フィールド拒否 · 秘密情報なし · SAS 省略不可）· 自動起動の登録と解除（ハブで 変更なし → 登録 → 解除 · 回答ファイル `removeAutostart`）· Cursor MCP（マージ · バックアップ）
+- [ ] **33.8 i18n / docs / ストア:** EN+JA（TUI · ページ · 拡張）· `docs/*/commands/cli.md` · README 類 · changelog（v1 廃止は互換性のない変更）· `release-notes.json` 対応版 · プライバシー開示 · CWS ダッシュボードのホスト権限説明 · AMO 審査メモ
+  - 実装済み: EN+JA（TUI · ページ）· `docs/*/commands/cli.md` · `hosts/cli/README.md` · changelog（未リリース）· `store/amo-privacy-en.txt` · `site/index.html`。**残り:** バージョン決定後の `release-notes.json` · CWS ダッシュボードのホスト権限説明 · AMO 審査メモ（手作業）
+- [x] **33.9 検証:** Rust（券のライフサイクル · SAS · v2 改ざん検出 · 404）· TS（送信元確認 · SAS ベクトル · 注入の絞り込み）· e2e（daemon ページ → claim → Family 参加 → WebRTC → 設定適用）· `pnpm run verify`
+  - 実装済み: Rust / TS unit · `pnpm run verify` 通過 · Firefox ビルド · setup e2e（`pnpm run test:e2e:cli-setup`、opt-in）通過 · `test:e2e:family-mesh` 再実行 4/4 通過。e2e で見つけた修正: claim の結果取得を POST 化（Chrome は許可済みホストへの拡張 GET に `Origin` を付けない）· 保存済み BMXt 窓 ID が再起動後に別窓を指す件
+
+**手元スモーク**
+
+- [ ] 初回環境で `bmxt setup` → ページ → SAS 承認 → ボタンでプロンプト → `sync -status` に CLI が connected
+- [ ] 設定 bundle が拡張に反映され、既定値との差分が事前に警告される
+- [ ] 期限切れ（5 分 / 10 分）· 券の再利用 · 2 件目の claim が拒否される
+- [ ] 旧版拡張（feature 欠落）でアップグレード案内が出て、流し込みがスキップされる
+- [ ] 既定ブラウザに拡張が無いとき URL が表示され、手で開いて完了できる
+- [ ] 通常の https タブにセットアップ用 content script が注入されない
+
+**スコープ外（本節）**
+
+- door ポートの可変化
+- プロンプトウィンドウの完全自動起動
+- `externally_connectable` · native messaging
+- 拡張から CLI への設定の取り込み（双方向同期）
+
+**参照:** plan `cli_setup_wizard_considerations` · §10 · §11 · §21 · §29 · `hosts/cli/src/door.rs` · `door_auth.rs` · `shared/crates/bmxt-family/` · `shared/crates/bmxt-sync-wire/` · `shared/lib/features/sync/` · skill `bmxt-ui-settings` · skill `bmxt-i18n` · `_context/cli-peer/CONTRACT.md`
+
+---
+
 ## Archive（ポインタのみ）
 
 | 旧節 | 要約 |

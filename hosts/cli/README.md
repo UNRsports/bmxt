@@ -32,9 +32,10 @@ Command history: `~/.config/bmxt/history`.
 
 ## Door security
 
-The door on `127.0.0.1:17653` is reachable by any web page in a browser and by other local users, so it is split into two route classes:
+The door on `127.0.0.1:17653` is reachable by any web page in a browser and by other local users, so it is split into route classes:
 
 - **Extension routes** (`/`, `GET /v1/hello`, `POST /v1/handshake/offer`): protected by the Family seal. CORS allows only `chrome-extension://` / `moz-extension://` origins; `http(s)://` page origins get **403**.
+- **Setup routes** (`GET /setup`, `/setup/app.js`, `/setup/app.css`, `POST /v1/setup/claim`, `POST /v1/setup/claim/{claimId}`): **404** unless `bmxt setup` has a setup window open. The page is static (strict CSP, `no-store`); the claim API requires an extension `Origin`, a valid one-time token, and terminal approval of the 6-digit code.
 - **CLI routes** (`POST /v1/exec`, `POST /v1/hub/rpc`, `POST /v1/daemon/shutdown`): require `Authorization: Bearer <door-token>`. Missing / wrong token → **401**; any `Origin` header → **403**. `bmxt exec`, `bmxt mcp`, the attached REPL and `daemon -close` send the token automatically.
 - **All routes:** `Host` must be `127.0.0.1:17653` or `localhost:17653` (DNS rebinding guard).
 
@@ -53,6 +54,10 @@ Same grammar as the extension (`bmxt-core`):
 - `setting -set <key> <value>` — validate and **save immediately** (same as extension): `locale` · `edit-picker` · `ime-candidate-help` · **`prompt-fire`** (default **off**) · `search-legend` · `host-ui` · … · Tab completes keys/values. **`setting -set prompt-fire on|off`** toggles typing particles on the prompt row / overlays below only (terminal history above stays as-is; no full-screen canvas)
 - `setting -save` / `setting -cancel` — commit draft to disk / discard
 - `setting -list | browse` — **not supported** on CLI (use `-set`/`-save` or the browser window)
+
+## Setup wizard (`bmxt setup`, todo §33)
+
+Recommended on first use. Also `setup` inside the REPL (reuses its connection host). Hub/spoke TUI: language (日本語 / English; saved as the CLI UI locale) → Family → connection host → browser extension (open `http://127.0.0.1:17653/setup#c=…` in a browser with BMXt, compare the 6-digit code, approve with `y`) → settings push (**overwrites all browser UI settings**; previous settings are backed up in the extension) → optional autostart / Cursor MCP / answer file. `bmxt setup --answers ~/.config/bmxt/setup-answers.json` preselects choices. If the setup page cannot be used, press `f` on the browser-extension screen to join with an invite code (`w` writes an owner-only invite file; no settings push on this path). **Add a browser** (hub item; the hub starts there when the CLI already has a Family) joins more browsers one by one — same page + 6-digit code, then a per-browser choice to push settings right away; `a` adds another, also from the final screen. Autostart can be left unchanged, registered, or removed. In the extension, `setting -restore-setup` restores the settings from before the push. Envelope v2 only — update the CLI and the extension together. Contract: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md) (**Setup wizard**).
 
 ## Quick start (same PC · host ICE)
 
@@ -253,9 +258,10 @@ cargo test -p bmxt-family -p bmxt-sync-wire
 
 ## door のセキュリティ
 
-`127.0.0.1:17653` の door には、ブラウザで開いた任意の Web ページや同じ PC の他のユーザーも到達できる。そのため経路を 2 種類に分けている。
+`127.0.0.1:17653` の door には、ブラウザで開いた任意の Web ページや同じ PC の他のユーザーも到達できる。そのため経路を種類ごとに分けている。
 
 - **拡張機能用の経路**（`/`、`GET /v1/hello`、`POST /v1/handshake/offer`）: Family の鍵による暗号化で保護する。CORS は `chrome-extension://` / `moz-extension://` のオリジンだけを許可し、`http(s)://` のページからは **403**。
+- **セットアップ用の経路**（`GET /setup`、`/setup/app.js`、`/setup/app.css`、`POST /v1/setup/claim`、`POST /v1/setup/claim/{claimId}`）: `bmxt setup` の受付中以外は **404**。ページは静的（厳格な CSP、`no-store`）。引き換え API は拡張機能の `Origin`、有効な 1 回限りの券、端末での 6 桁コード承認が必要。
 - **CLI 専用の経路**（`POST /v1/exec`、`POST /v1/hub/rpc`、`POST /v1/daemon/shutdown`）: `Authorization: Bearer <door-token>` が必須。トークンが無いか違えば **401**、`Origin` ヘッダーがあれば **403**。`bmxt exec`、`bmxt mcp`、attach した REPL、`daemon -close` は自動でトークンを送る。
 - **全経路:** `Host` は `127.0.0.1:17653` または `localhost:17653` に限る（DNS rebinding 対策）。
 
@@ -274,6 +280,10 @@ cargo test -p bmxt-family -p bmxt-sync-wire
 - `setting -set <key> <value>` — 検証して**即保存**（拡張と同じ）: `locale` · `edit-picker` · `ime-candidate-help` · **`prompt-fire`**（既定 **off**）· `search-legend` · `host-ui` · … · Tab でキー／値候補。**`setting -set prompt-fire on|off`** で打鍵粒子の ON/OFF（プロンプト行と直下オーバーレイのみ。上の端末ログはそのまま・全画面キャンバスなし）
 - `setting -save` / `setting -cancel` — ディスクへ保存 / 破棄
 - `setting -list | browse` — **CLI 非対応**（`-set`/`-save` か拡張窓を使う）
+
+## セットアップウィザード（`bmxt setup`、todo §33）
+
+初回利用時に推奨。REPL 内の `setup` でも起動可（REPL の接続ホストを再利用）。ハブ／スポーク型 TUI: 言語（日本語 / English。CLI の UI 言語として保存）→ Family → 接続ホスト → ブラウザ拡張機能（BMXt が入ったブラウザで `http://127.0.0.1:17653/setup#c=…` を開き、6 桁の確認コードを照合して `y` で承認）→ 設定送信（**ブラウザ側の UI 設定をすべて上書き**。上書き前の設定は拡張内にバックアップ）→ 任意の自動起動 / Cursor MCP / 回答ファイル。`bmxt setup --answers ~/.config/bmxt/setup-answers.json` で選択を事前適用。セットアップページが使えない場合は、ブラウザ拡張機能の画面で `f` を押すと招待コードで参加できる（`w` で所有者のみ読める招待ファイル。この方法では設定送信なし）。「**ブラウザを追加**」（ハブの項目。Family 参加済みならカーソルはここから開始）で、ブラウザを 1 台ずつ追加できる（同じページと 6 桁コード → 承認直後にそのブラウザへ設定を送るか選択）。`a` でさらに追加、最終画面からも可。自動起動は「変更しない／登録／解除」を選べる。拡張機能の `setting -restore-setup` で送信前の設定に戻せる。envelope は v2 のみ — CLI と拡張機能を一緒に更新すること。契約: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md)（**Setup wizard**）。
 
 ## クイックスタート（同一 PC · host ICE）
 

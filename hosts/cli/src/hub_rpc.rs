@@ -749,6 +749,35 @@ async fn dispatch_local_inner(
                 notices: dto,
             })?)
         }
+        "setup_begin" => {
+            if !crate::door::is_door_listening() {
+                return Err(anyhow!("setup requires the resident door owner"));
+            }
+            let info = crate::setup_session::begin()?;
+            Ok(serde_json::to_value(info)?)
+        }
+        "setup_status" => Ok(serde_json::to_value(crate::setup_session::status())?),
+        "setup_approve" => {
+            let Some(accept) = params.get("accept").and_then(|v| v.as_bool()) else {
+                return Err(anyhow!("setup_approve requires boolean accept"));
+            };
+            let cfg = crate::config::CliConfig::load_or_create()?;
+            crate::setup_session::approve(&cfg, accept)?;
+            Ok(serde_json::to_value(crate::setup_session::status())?)
+        }
+        "setup_push_settings" => {
+            let remote = params.get("remote").and_then(|v| v.as_str()).unwrap_or("");
+            let include_images = params
+                .get("includeImages")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let report = crate::setup_push::push_settings(hub, remote, include_images).await?;
+            Ok(serde_json::to_value(report)?)
+        }
+        "setup_cancel" => {
+            crate::setup_session::cancel();
+            Ok(serde_json::Value::Null)
+        }
         other => Err(anyhow!("unknown hub rpc method: {other}")),
     }
 }

@@ -24,6 +24,7 @@ export const FALLBACK_COMPLETION_CANDIDATES: string[] = [
   "search",
   "session",
   "setting",
+  "setup",
   "snapshot",
   "sync",
   "tab",

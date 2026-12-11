@@ -10,7 +10,9 @@ import { httpHostDeniedLines } from "../setting/i18n"
 import { UI_LOCALE_IDS, type UiLocale } from "../setting/locale"
 import { isScriptablePageUrl } from "../url/is-scriptable-page-url"
 
-export const HTTPS_HOST_ORIGINS = ["https://*/*"] as const
+import { HTTPS_HOST_ORIGINS } from "./host-origins.ts"
+
+export { HTTPS_HOST_ORIGINS }
 
 async function listHttpsTabIdsForProbe(): Promise<number[]> {
   const ids: number[] = []

@@ -7,6 +7,7 @@ import {
   relocateTabsToGroupableWindow
 } from "./chrome-tab-groups"
 import { chromeTabGroupMessages } from "./chrome-tab-groups-messages"
+import { isNonEmptyTabIds } from "./non-empty-tab-ids"
 
 type NewGroupCreateParams = {
   tabIds: number[]
@@ -159,11 +160,11 @@ const CREATE_GROUP_STRATEGY_EXECUTORS: Record<
     return wid
   },
   ungroupThenMoveTabs: async ({ idsToMove, locale }) => {
-    await chrome.tabs.ungroup(idsToMove)
-    const firstId = idsToMove[0]
-    if (firstId === undefined) {
+    if (!isNonEmptyTabIds(idsToMove)) {
       throw new Error(tTabs("tabs.picker.error.createGroup.tabIdMissing", locale))
     }
+    await chrome.tabs.ungroup(idsToMove)
+    const firstId = idsToMove[0]
     const restIds = idsToMove.slice(1)
     const created = await chrome.windows.create({ tabId: firstId, focused: true })
     const wid = created.id

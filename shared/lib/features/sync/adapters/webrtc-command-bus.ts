@@ -25,6 +25,7 @@ import { applyRemoteDomList } from "../bus/apply-remote-dom-list.ts"
 import { applyRemoteTabCapture } from "../bus/apply-remote-tab-capture.ts"
 import { applyRemoteNavControl } from "../bus/apply-remote-nav-control.ts"
 import { applyRemoteBookmarksImport } from "../bus/remote-bookmarks-import.ts"
+import { applyRemoteSettingsChunk } from "../../cli-setup/settings-apply-receiver.ts"
 import {
   FAMILY_SIGNAL_FIRST_DEFAULT_TAB,
   buildTabsChangedSignal,
@@ -646,6 +647,24 @@ export function createWebrtcCommandBusStabilizer(
           rttMs: Math.max(0, Date.now() - waiter.at)
         })
       }
+    } else if (command.type === "settings_apply") {
+      const result = await applyRemoteSettingsChunk(command.from, command.setupSessionId, {
+        transferId: command.transferId,
+        seq: command.seq,
+        total: command.total,
+        data: command.data
+      })
+      const device = await loadOrCreateDeviceIdentity()
+      const reply: SyncBusCommand = {
+        type: "settings_apply_result",
+        id: bytesToBase64Url(randomBytes(8)),
+        replyTo: command.id,
+        from: device.deviceId,
+        ok: result.ok,
+        detail: result.detail,
+        applied: result.applied
+      }
+      await replyTo(command.from, reply)
     } else if (command.type === "probe_capabilities") {
       const result = await applyRemoteProbeCapabilities(command.locale)
       const device = await loadOrCreateDeviceIdentity()

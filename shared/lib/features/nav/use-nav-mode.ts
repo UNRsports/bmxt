@@ -752,7 +752,7 @@ export function useNavMode({
       resetNavUiState(navUiRefs, navUiSetters)
       return
     }
-    const onActivated = (info: chrome.tabs.TabActiveInfo) => {
+    const onActivated = (info: chrome.tabs.OnActivatedInfo) => {
       useCenterOnNextShowRef.current = false
       exitTypingMode(lastOverlayTabRef.current)
       clearJumpMode()
@@ -768,7 +768,7 @@ export function useNavMode({
     if (!armed || !active) {
       return
     }
-    const onUpdated = (tabId: number, changeInfo: chrome.tabs.TabChangeInfo) => {
+    const onUpdated = (tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo) => {
       if (changeInfo.status === "complete") {
         const hostId = hostTabIdRef.current
         const overlayTab = lastOverlayTabRef.current

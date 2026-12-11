@@ -1,5 +1,9 @@
 import { base64UrlToBytes, bytesToBase64Url, utf8Decode, utf8Encode } from "../../crypto/bytes.ts"
-import { sealJsonPayload, unsealJsonPayload } from "../../crypto/family-crypto.ts"
+import {
+  sealJsonPayload,
+  unsealJsonPayloadDetailed,
+  type UnsealFailure
+} from "../../crypto/family-crypto.ts"
 import type { SyncDeviceId, SyncFamilyId, SyncSealedEnvelope } from "../../types.ts"
 
 export const RTC_HANDSHAKE_PREFIX = "bmxt-rtc1."
@@ -113,45 +117,80 @@ export function compactRtcHandshakeCode(raw: string): string {
   return raw.replace(/\s+/g, "")
 }
 
-export async function parseRtcHandshakeCode(
+export type ParsedRtcHandshake = {
+  plain: RtcHandshakePlain
+  envelope: SyncSealedEnvelope
+}
+
+export type RtcHandshakeParseResult =
+  | { ok: true; parsed: ParsedRtcHandshake }
+  | { ok: false; reason: UnsealFailure }
+
+/**
+ * EN: Decode + unseal (v2 · expiry · AAD). Pure — receivers apply `EnvelopeReplayGuard` themselves.
+ * JA: デコードと復号（v2・期限・AAD）。純粋関数。受信側が `EnvelopeReplayGuard` を適用する。
+ */
+export async function parseRtcHandshakeCodeDetailed(
   raw: string,
-  seedB64: string
-): Promise<RtcHandshakePlain | null> {
+  seedB64: string,
+  nowMs: number = Date.now()
+): Promise<RtcHandshakeParseResult> {
   const trimmed = compactRtcHandshakeCode(raw)
   if (!trimmed.startsWith(RTC_HANDSHAKE_PREFIX)) {
-    return null
+    return { ok: false, reason: "invalid" }
   }
   if (trimmed.length > MAX_CODE_CHARS) {
-    return null
+    return { ok: false, reason: "invalid" }
   }
   const body = trimmed.slice(RTC_HANDSHAKE_PREFIX.length)
   if (body.length === 0) {
-    return null
+    return { ok: false, reason: "invalid" }
   }
   let envelope: SyncSealedEnvelope
   try {
-    const json = utf8Decode(base64UrlToBytes(body))
-    const parsed: unknown = JSON.parse(json)
+    const bytes = base64UrlToBytes(body)
+    if (bytes === null) {
+      return { ok: false, reason: "invalid" }
+    }
+    const parsed: unknown = JSON.parse(utf8Decode(bytes))
     if (parsed === null || typeof parsed !== "object") {
-      return null
+      return { ok: false, reason: "invalid" }
     }
     const o = parsed as Record<string, unknown>
     if (
-      o.version !== 1 ||
       typeof o.familyId !== "string" ||
       typeof o.fromDeviceId !== "string" ||
       typeof o.ciphertextB64 !== "string" ||
       typeof o.ivB64 !== "string"
     ) {
-      return null
+      return { ok: false, reason: "invalid" }
     }
     envelope = parsed as SyncSealedEnvelope
   } catch {
-    return null
+    return { ok: false, reason: "invalid" }
   }
-  const plain = await unsealJsonPayload<unknown>(envelope, seedB64)
+  const opened = await unsealJsonPayloadDetailed<unknown>(envelope, seedB64, nowMs)
+  if (opened.ok === false) {
+    return { ok: false, reason: opened.reason }
+  }
+  const plain = opened.value
   if (!isHandshakePlain(plain)) {
+    return { ok: false, reason: "invalid" }
+  }
+  if (plain.familyId !== envelope.familyId || plain.fromDeviceId !== envelope.fromDeviceId) {
+    return { ok: false, reason: "invalid" }
+  }
+  return { ok: true, parsed: { plain, envelope } }
+}
+
+export async function parseRtcHandshakeCode(
+  raw: string,
+  seedB64: string,
+  nowMs: number = Date.now()
+): Promise<RtcHandshakePlain | null> {
+  const result = await parseRtcHandshakeCodeDetailed(raw, seedB64, nowMs)
+  if (!result.ok) {
     return null
   }
-  return plain
+  return result.parsed.plain
 }

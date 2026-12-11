@@ -58,6 +58,8 @@ pnpm run dev
 | **E2E（Chrome）** | **`pnpm run build:chrome`** → **`pnpm run test:e2e:chrome`** | Headless WebDriver + Chrome for Testing（**webxdriver**）。**`.output/chrome-mv3`** をロード。 |
 | **E2E（Firefox）** | **`pnpm run build:firefox`** → **`pnpm run test:e2e:firefox`** | Headless WebDriver + geckodriver（**webxdriver**）。**`.output/firefox-mv3`** をロード。 |
 | **E2E（両方）** | **`pnpm run test:e2e:all`** | Chrome → Firefox（ビルドは別途、または **`verify`**）。 |
+| **E2E（Family メッシュ）** | **`pnpm run test:e2e:family-mesh`** | Chrome プロファイル 2 つと起動した `bmxt daemon` で A↔B メッシュを確認。**:17653** が空いている必要がある（自分の daemon は先に停止）。`verify` はポートが空いていれば実行する。バイナリは **`BMXT_E2E_BMXT_BIN`**（verify は `$CARGO_TARGET_DIR/debug/bmxt` または `target/debug/bmxt`）。 |
+| **E2E（セットアップウィザード）** | **`pnpm run test:e2e:cli-setup`** | 明示実行のみ（`verify` に含まない）。daemon の `/setup` ページ → 引き換え → 6 桁コード → Family 参加 → WebRTC → 設定送信を、`bmxt setup` と同じ hub rpc で確認。**:17653** の空き、**`build:chrome`**、最新の `bmxt`（`BMXT_E2E_BMXT_BIN`）が必要。 |
 | **CI と同一の全体ゲート** | **`pnpm run verify`** | manifest / codegen / Rust / WASM / `tsc` / unit / **build** / E2E。 |
 
 ビルド済みなら次の順で十分です:
@@ -88,6 +90,7 @@ pnpm run dev
 | **`shared/entrypoints/background/`** | Service Worker（`index.ts`）— ウィンドウ起動・`runDispatch`・Effect |
 | **`shared/entrypoints/bmxt/`** | 拡張 UI ページ → ビルド後 **`bmxt.html`**（`main.tsx` + `index.html`） |
 | **`shared/entrypoints/bmxt-nav-overlay.content/`** | https 向け Nav コンテンツスクリプト |
+| **`shared/entrypoints/bmxt-setup.content/`** | door の `/setup` ページ専用の `bmxt setup` 用コンテンツスクリプト |
 | **`shared/public/`** | 静的アセット（そのまま同梱）: **`_locales/`**, **`icon.png`**, **`background-services.js`**, **`bmxt_core_bg.wasm`**（**`build:wasm`** で生成） |
 | **`shared/crates/bmxt-core/`** | Rust/WASM コマンドコア（parse、レジストリ、cmd `run`、compound/pipe 計画、tabs-picker 計画） |
 | **`shared/lib/wasm/bmxt-core/`** | wasm-pack グルー（`bmxt_core.js` + `.wasm`） |
@@ -110,9 +113,11 @@ pnpm run dev
 - `entrypoints/bmxt/` — 拡張ページ（`main.tsx` + `index.html`；`BmxtTerminal` をマウント）
 - `entrypoints/background/` — Service Worker
 - `entrypoints/bmxt-nav-overlay.content/` — https 向け content script
+- `entrypoints/bmxt-setup.content/` — door の `/setup` ページ専用（`bmxt setup`）
 - `bmxt-ui.css` — ウィンドウ用スタイル
 - `wxt.config.ts` — manifest オーバーライド
 - `lib/features/bmxt-window/` — BMXt ウィンドウのメイン UI（`bmxt-terminal.tsx`、セッションログ／履歴フックなど）
+- `lib/features/cli-setup/` — 拡張側の `bmxt setup`（引き換え、セットアップセッション、設定受信、セットアップ前の退避）
 - `lib/features/side-picker/` — 横並びピッカー列の共有 UI（パネルホスト・`PickerListShell`・`usePlainPickerKeyboard`・interaction kernel・ラッパ・**`tree/`**）
 - `lib/features/bookmark/` — ブックマーク一覧／ツリーピッカー／送信（`bookmark-picker-wrapper.tsx`、fold、`submitConstructedLine`）
 - `lib/features/history/` — 履歴一覧／ツリーピッカー（`history-picker-wrapper.tsx`、月→日→訪問 fold）

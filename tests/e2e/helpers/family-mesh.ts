@@ -174,7 +174,7 @@ function meshCliEnv(homeDir: string): NodeJS.ProcessEnv {
   }
 }
 
-async function runBmxt(
+export async function runBmxt(
   homeDir: string,
   args: readonly string[],
   timeoutMs = 30_000

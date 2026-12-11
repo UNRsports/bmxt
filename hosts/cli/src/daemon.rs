@@ -110,26 +110,35 @@ pub(crate) async fn door_reachable() -> bool {
     door_reachable_impl().await
 }
 
-async fn cmd_start(cfg: &CliConfig) -> Result<u8> {
+/** EN: Result of starting the daemon (no terminal output; callers render it). */
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum StartOutcome {
+    Started { pid: u32 },
+    AlreadyRunning { pid: u32 },
+    NeedFamily,
+    /// EN: Another process (a REPL) holds the door.
+    DoorBusy,
+    Exited { status: String },
+    Timeout,
+}
+
+/**
+ * EN: Spawn `bmxt daemon run` in the background and wait until its door answers. Prints nothing,
+ *     so the setup wizard can call it while its TUI is on screen.
+ * JA: `bmxt daemon run` をバックグラウンドで起動し、door が応答するまで待つ。何も出力しない
+ *     ため、セットアップウィザードの TUI 表示中にも呼べる。
+ */
+pub(crate) async fn start_daemon(cfg: &CliConfig) -> Result<StartOutcome> {
     if cfg.family_id.is_none() || cfg.seed_b64.is_none() {
-        eprintln!("{}", t_cli("cmd.cli.daemon.needFamily", &[]));
-        return Ok(EXIT_MISUSE as u8);
+        return Ok(StartOutcome::NeedFamily);
     }
     if is_daemon_process_alive() {
         let pid = read_pid()?.unwrap_or(0);
-        println!(
-            "{}",
-            t_cli(
-                "cmd.cli.daemon.alreadyRunning",
-                &[("pid", &pid.to_string()), ("port", &DOOR_PORT.to_string())]
-            )
-        );
-        return Ok(EXIT_SUCCESS as u8);
+        return Ok(StartOutcome::AlreadyRunning { pid });
     }
     // EN: Stale pid file while door held by a REPL — refuse to avoid fighting the bind.
     if door_reachable().await && !is_daemon_process_alive() {
-        eprintln!("{}", t_cli("cmd.cli.daemon.doorBusy", &[]));
-        return Ok(EXIT_FAILURE as u8);
+        return Ok(StartOutcome::DoorBusy);
     }
     clear_stale_pid()?;
 
@@ -150,6 +159,12 @@ async fn cmd_start(cfg: &CliConfig) -> Result<u8> {
         .stdin(Stdio::null())
         .stdout(Stdio::from(log_file))
         .stderr(Stdio::from(log_err));
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        // EN: Own process group: terminal Ctrl+C / hang-up of the starting REPL must not reach it.
+        cmd.process_group(0);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -163,33 +178,52 @@ async fn cmd_start(cfg: &CliConfig) -> Result<u8> {
     loop {
         if is_daemon_process_alive() && door_reachable().await {
             let pid = read_pid()?.unwrap_or(child.id());
-            println!(
-                "{}",
-                t_cli(
-                    "cmd.cli.daemon.started",
-                    &[("pid", &pid.to_string()), ("port", &DOOR_PORT.to_string())]
-                )
-            );
-            return Ok(EXIT_SUCCESS as u8);
+            return Ok(StartOutcome::Started { pid });
         }
         if let Some(status) = child.try_wait().context("wait daemon child")? {
-            eprintln!(
-                "{}",
-                t_cli(
-                    "cmd.cli.daemon.startFailed",
-                    &[("status", &status.to_string())]
-                )
-            );
             let _ = fs::remove_file(pid_path()?);
-            return Ok(EXIT_FAILURE as u8);
+            return Ok(StartOutcome::Exited {
+                status: status.to_string(),
+            });
         }
         if tokio::time::Instant::now() >= deadline {
             let _ = child.kill();
             let _ = fs::remove_file(pid_path()?);
-            eprintln!("{}", t_cli("cmd.cli.daemon.startTimeout", &[]));
-            return Ok(EXIT_FAILURE as u8);
+            return Ok(StartOutcome::Timeout);
         }
         tokio::time::sleep(POLL).await;
+    }
+}
+
+async fn cmd_start(cfg: &CliConfig) -> Result<u8> {
+    let port = DOOR_PORT.to_string();
+    match start_daemon(cfg).await? {
+        StartOutcome::Started { pid } => {
+            let pid = pid.to_string();
+            println!("{}", t_cli("cmd.cli.daemon.started", &[("pid", &pid), ("port", &port)]));
+            Ok(EXIT_SUCCESS as u8)
+        }
+        StartOutcome::AlreadyRunning { pid } => {
+            let pid = pid.to_string();
+            println!("{}", t_cli("cmd.cli.daemon.alreadyRunning", &[("pid", &pid), ("port", &port)]));
+            Ok(EXIT_SUCCESS as u8)
+        }
+        StartOutcome::NeedFamily => {
+            eprintln!("{}", t_cli("cmd.cli.daemon.needFamily", &[]));
+            Ok(EXIT_MISUSE as u8)
+        }
+        StartOutcome::DoorBusy => {
+            eprintln!("{}", t_cli("cmd.cli.daemon.doorBusy", &[]));
+            Ok(EXIT_FAILURE as u8)
+        }
+        StartOutcome::Exited { status } => {
+            eprintln!("{}", t_cli("cmd.cli.daemon.startFailed", &[("status", &status)]));
+            Ok(EXIT_FAILURE as u8)
+        }
+        StartOutcome::Timeout => {
+            eprintln!("{}", t_cli("cmd.cli.daemon.startTimeout", &[]));
+            Ok(EXIT_FAILURE as u8)
+        }
     }
 }
 

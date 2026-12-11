@@ -5,7 +5,7 @@ mod close_wizard;
 mod oneshot;
 mod peer;
 mod tab;
-mod terminal;
+pub(crate) mod terminal;
 mod url;
 
 pub use close_wizard::run_close_wizard;

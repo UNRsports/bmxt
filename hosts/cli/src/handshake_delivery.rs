@@ -69,7 +69,7 @@ pub fn resolve_delivery_mode(cfg: &mut CliConfig) -> Result<HandshakeDelivery> {
     }
 }
 
-fn default_ticket_dir() -> Result<PathBuf> {
+pub(crate) fn default_ticket_dir() -> Result<PathBuf> {
     CliConfig::config_dir()
 }
 
@@ -152,7 +152,11 @@ pub fn deliver_outbound_code(cfg: &mut CliConfig, role: &str, code: &str) -> Res
     }
 }
 
-fn write_ticket_file(dir: &Path, role: &str, code: &str) -> Result<PathBuf> {
+/**
+ * EN: Write a ticket file owner-only (an invite ticket carries the Family seed).
+ * JA: チケットを所有者のみ読み書き可で書く（招待チケットには Family の seed が入る）。
+ */
+pub(crate) fn write_ticket_file(dir: &Path, role: &str, code: &str) -> Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
     let path = dir.join(format!("bmxt-{stamp}-{role}.json"));
@@ -170,7 +174,8 @@ fn write_ticket_file(dir: &Path, role: &str, code: &str) -> Result<PathBuf> {
             "code": code,
         })
     };
-    std::fs::write(&path, format!("{}\n", serde_json::to_string_pretty(&doc)?))
+    let body = format!("{}\n", serde_json::to_string_pretty(&doc)?);
+    crate::door_auth::create_private_file_new(&path, body.as_bytes())
         .with_context(|| format!("write {}", path.display()))?;
     Ok(path)
 }

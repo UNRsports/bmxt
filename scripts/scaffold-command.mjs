@@ -66,8 +66,8 @@ pub fn run(_args: &[String]) -> DispatchBundle {
   let modRs = readFileSync(modPath, "utf8")
   if (!modRs.includes(`pub mod ${moduleName};`)) {
     modRs = modRs.replace(
-      "mod helpers;",
-      `pub mod ${moduleName};\n\nmod helpers;`
+      "pub(crate) mod helpers;",
+      `pub mod ${moduleName};\n\npub(crate) mod helpers;`
     )
   }
   if (!modRs.includes(`"${canonicalName}" =>`)) {

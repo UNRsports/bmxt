@@ -149,10 +149,18 @@ pub fn format_rtc_handshake_code(
     Ok(code)
 }
 
+/// EN: Decoded handshake code plus its envelope (envelope id feeds `ReplayGuard`).
+#[derive(Debug, Clone)]
+pub struct ParsedRtcHandshake {
+    pub plain: RtcHandshakePlain,
+    pub envelope: SealedEnvelope,
+}
+
 pub fn parse_rtc_handshake_code(
     raw: &str,
     seed_b64: &str,
-) -> Result<RtcHandshakePlain, FamilyError> {
+    now_ms: i64,
+) -> Result<ParsedRtcHandshake, FamilyError> {
     let trimmed = extract_rtc_handshake_code(raw).ok_or(FamilyError::InvalidEnvelope)?;
     if !trimmed.starts_with(RTC_HANDSHAKE_PREFIX) {
         return Err(FamilyError::InvalidEnvelope);
@@ -172,16 +180,18 @@ pub fn parse_rtc_handshake_code(
         // EN: Surface JSON shape problems distinctly from seal failures.
         FamilyError::Json(e)
     })?;
-    if envelope.version != 1
-        || envelope.family_id.is_empty()
+    if envelope.family_id.is_empty()
         || envelope.from_device_id.is_empty()
         || envelope.ciphertext_b64.is_empty()
         || envelope.iv_b64.is_empty()
     {
         return Err(FamilyError::InvalidEnvelope);
     }
-    let value = unseal_json_payload(&envelope, seed_b64)?;
+    let value = unseal_json_payload(&envelope, seed_b64, now_ms)?;
     let plain: RtcHandshakePlain = serde_json::from_value(value)?;
     plain.validate()?;
-    Ok(plain)
+    if plain.family_id != envelope.family_id || plain.from_device_id != envelope.from_device_id {
+        return Err(FamilyError::InvalidEnvelope);
+    }
+    Ok(ParsedRtcHandshake { plain, envelope })
 }

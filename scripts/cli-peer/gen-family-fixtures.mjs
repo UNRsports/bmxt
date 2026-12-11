@@ -4,7 +4,7 @@
  *
  * Usage: node scripts/cli-peer/gen-family-fixtures.mjs
  */
-import { hkdfSync, createCipheriv, createDecipheriv } from "node:crypto"
+import { hkdfSync, createCipheriv, createDecipheriv, createECDH, createHash } from "node:crypto"
 import { writeFileSync, mkdirSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -58,8 +58,37 @@ const plain = {
 const now = Date.parse("2026-01-15T12:00:00.000Z")
 const ttlMs = 30 * 60 * 1000
 
+const ENVELOPE_ID = bytesToBase64Url(Buffer.from("envelope-id-16b!", "utf8"))
+
+const header = {
+  version: 2,
+  envelopeId: ENVELOPE_ID,
+  familyId: FAMILY_ID,
+  fromDeviceId: FROM_DEVICE,
+  toDeviceId: TO_DEVICE,
+  kind: "signal",
+  createdAt: new Date(now).toISOString(),
+  expiresAt: new Date(now + ttlMs).toISOString()
+}
+
+/** EN: Must match `envelope_aad` (Rust) / `envelopeAad` (TS). */
+const aad = Buffer.from(
+  [
+    "bmxt-env-v2",
+    header.envelopeId,
+    header.familyId,
+    header.fromDeviceId,
+    header.toDeviceId,
+    header.kind,
+    header.createdAt,
+    header.expiresAt
+  ].join("\n"),
+  "utf8"
+)
+
 const key = hkdfSync("sha256", SEED, Buffer.alloc(0), HKDF_INFO, 32)
 const cipher = createCipheriv("aes-256-gcm", key, IV)
+cipher.setAAD(aad)
 const ciphertext = Buffer.concat([
   cipher.update(Buffer.from(JSON.stringify(plain), "utf8")),
   cipher.final(),
@@ -67,13 +96,7 @@ const ciphertext = Buffer.concat([
 ])
 
 const envelope = {
-  version: 1,
-  familyId: FAMILY_ID,
-  fromDeviceId: FROM_DEVICE,
-  toDeviceId: TO_DEVICE,
-  kind: "signal",
-  createdAt: new Date(now).toISOString(),
-  expiresAt: new Date(now + ttlMs).toISOString(),
+  ...header,
   ciphertextB64: bytesToBase64Url(ciphertext),
   ivB64: bytesToBase64Url(IV)
 }
@@ -81,6 +104,8 @@ const envelope = {
 const handshakeCode = `bmxt-rtc1.${bytesToBase64Url(Buffer.from(JSON.stringify(envelope), "utf8"))}`
 
 const sealedDoc = {
+  nowMs: now,
+  aad: aad.toString("utf8"),
   seedB64: bytesToBase64Url(SEED),
   familyId: FAMILY_ID,
   fromDeviceId: FROM_DEVICE,
@@ -113,8 +138,55 @@ const invite = {
 }
 const inviteCode = `bmxt1.${bytesToBase64Url(Buffer.from(JSON.stringify(invite), "utf8"))}`
 
+/**
+ * EN: `bmxt setup` claim vector — must match Rust `setup_claim.rs` / TS `setup-claim-crypto.ts`.
+ *     transcript = SHA-256("bmxt-setup-claim-v1" || 0x00 || SHA-256(token) || extPub || daemonPub)
+ *     sas = HKDF(salt=transcript, ikm=ECDH x, info="bmxt-setup-sas-v1", 4) as u32 BE % 1e6
+ */
+const CLAIM_TOKEN = bytesToBase64Url(Buffer.alloc(32, 0xab))
+const EXT_PRIVATE = Buffer.alloc(32, 0x11)
+const DAEMON_PRIVATE = Buffer.alloc(32, 0x22)
+const extEcdh = createECDH("prime256v1")
+extEcdh.setPrivateKey(EXT_PRIVATE)
+const daemonEcdh = createECDH("prime256v1")
+daemonEcdh.setPrivateKey(DAEMON_PRIVATE)
+const extPublic = extEcdh.getPublicKey(null, "uncompressed")
+const daemonPublic = daemonEcdh.getPublicKey(null, "uncompressed")
+const sharedX = daemonEcdh.computeSecret(extPublic)
+const tokenDigest = createHash("sha256").update(CLAIM_TOKEN, "utf8").digest()
+const transcript = createHash("sha256")
+  .update(Buffer.from("bmxt-setup-claim-v1", "utf8"))
+  .update(Buffer.from([0]))
+  .update(tokenDigest)
+  .update(extPublic)
+  .update(daemonPublic)
+  .digest()
+const sasBytes = Buffer.from(
+  hkdfSync("sha256", sharedX, transcript, Buffer.from("bmxt-setup-sas-v1", "utf8"), 4)
+)
+const sas = String(sasBytes.readUInt32BE(0) % 1_000_000).padStart(6, "0")
+const keyBytes = Buffer.from(
+  hkdfSync("sha256", sharedX, transcript, Buffer.from("bmxt-setup-key-v1", "utf8"), 32)
+)
+const setupClaimVector = {
+  token: CLAIM_TOKEN,
+  tokenDigestHex: tokenDigest.toString("hex"),
+  extPrivateHex: EXT_PRIVATE.toString("hex"),
+  extPublicB64: bytesToBase64Url(extPublic),
+  daemonPrivateHex: DAEMON_PRIVATE.toString("hex"),
+  daemonPublicB64: bytesToBase64Url(daemonPublic),
+  sharedXHex: sharedX.toString("hex"),
+  transcriptHex: transcript.toString("hex"),
+  sas,
+  keyHex: keyBytes.toString("hex")
+}
+
 for (const dir of OUT_DIRS) {
   mkdirSync(dir, { recursive: true })
+  writeFileSync(
+    join(dir, "setup-claim-vector.json"),
+    `${JSON.stringify(setupClaimVector, null, 2)}\n`
+  )
   writeFileSync(join(dir, "sealed-handshake.json"), `${JSON.stringify(sealedDoc, null, 2)}\n`)
   writeFileSync(join(dir, "ping.json"), `${JSON.stringify(ping, null, 2)}\n`)
   writeFileSync(join(dir, "ack.json"), `${JSON.stringify(ack, null, 2)}\n`)
@@ -126,6 +198,7 @@ for (const dir of OUT_DIRS) {
 
 // Sanity: decrypt must recover plain
 const decipher = createDecipheriv("aes-256-gcm", key, IV)
+decipher.setAAD(aad)
 const tag = ciphertext.subarray(ciphertext.length - 16)
 const body = ciphertext.subarray(0, ciphertext.length - 16)
 decipher.setAuthTag(tag)

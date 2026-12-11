@@ -23,6 +23,10 @@ mod progress;
 mod posix_io_tests;
 mod prompt_fx;
 mod repl_log;
+mod setup_page;
+mod setup_push;
+mod setup_session;
+mod setup_wizard;
 mod shell;
 mod picker;
 mod tui;
@@ -106,6 +110,12 @@ enum Commands {
         /// EN: `-start` | `-close` (or bare start/close). Hidden: `run`.
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
+    },
+    /// Setup wizard: Family, connection host, browser extension (SAS), settings push, extras.
+    Setup {
+        /// EN: Answer file (kickstart) — preselects choices and runs unattended after approval.
+        #[arg(long)]
+        answers: Option<PathBuf>,
     },
     /// Local BMXt process inventory / stop-by-pid: `-list` / `-close <pid>`.
     System {
@@ -208,6 +218,9 @@ async fn main() -> Result<ExitCode> {
             let action = daemon::parse_action(&args)?;
             let code = daemon::run_action(&cfg, action).await?;
             Ok(ExitCode::from(code))
+        }
+        Some(Commands::Setup { answers }) => {
+            setup_wizard::run(&mut cfg, setup_wizard::SetupArgs { answers }).await
         }
         Some(Commands::System { args }) => {
             let action = system_cmd::parse_action(&args)?;
@@ -382,6 +395,29 @@ async fn print_startup_banner(
     }
 }
 
+/**
+ * EN: Parse the REPL `setup` line: `setup` or `setup --answers <file>`. `None` = usage error.
+ * JA: REPL の `setup` 行を解釈する（`setup` または `setup --answers <ファイル>`）。`None` は使い方の誤り。
+ */
+fn is_repl_setup_line(trimmed: &str) -> bool {
+    let mut tokens = trimmed.split_whitespace();
+    if tokens.next() != Some("setup") {
+        return false;
+    }
+    !matches!(tokens.next(), Some(second) if second.eq_ignore_ascii_case("help"))
+}
+
+fn parse_repl_setup_args(trimmed: &str) -> Option<setup_wizard::SetupArgs> {
+    let tokens: Vec<&str> = trimmed.split_whitespace().collect();
+    match tokens.as_slice() {
+        ["setup"] => Some(setup_wizard::SetupArgs { answers: None }),
+        ["setup", "--answers", path] => Some(setup_wizard::SetupArgs {
+            answers: Some(std::path::PathBuf::from(path)),
+        }),
+        _ => None,
+    }
+}
+
 /** EN: Manual clipboard/file handshake lines that need a local WebRTC hub. */
 fn is_manual_handshake_line(trimmed: &str) -> bool {
     trimmed == "sync -accept"
@@ -467,6 +503,83 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
                 h.close_all().await;
             }
             break;
+        }
+
+        // EN: `setup` / `setup --answers <file>` open the wizard in this REPL (the TUI is host-only);
+        //     `setup help` falls through to bmxt-core like other `<cmd> help` lines.
+        // JA: `setup` / `setup --answers <file>` はこの REPL でウィザードを開く（TUI はホスト専用）。
+        //     `setup help` は他の `<cmd> help` と同じく bmxt-core に渡す。
+        if is_repl_setup_line(trimmed) {
+            shell.remember(trimmed);
+            continuation = None;
+            let Some(args) = parse_repl_setup_args(trimmed) else {
+                eprintln!("{}", t_cli("cmd.setup.usage", &[]));
+                continue;
+            };
+            if hub.is_none() && !daemon_attached {
+                if cfg.family_id.is_none() || cfg.seed_b64.is_none() {
+                    if let Err(err) = cfg.ensure_family() {
+                        eprintln!("error: {err:#}");
+                        continue;
+                    }
+                    println!("{}", t_cli("cmd.cli.setup.tui.familyCreated", &[]));
+                }
+                match ensure_hub(cfg, None).await {
+                    Ok(boot) => {
+                        hub = boot.hub;
+                        door_listening = boot.door_listening;
+                        daemon_attached = boot.daemon_attached;
+                        daemon_door_up = boot.daemon_door_up;
+                    }
+                    Err(err) => {
+                        eprintln!("error: {err:#}");
+                        continue;
+                    }
+                }
+            }
+            let host = if daemon_attached {
+                if !daemon_door_up {
+                    eprintln!("{}", t_cli("cmd.cli.setup.tui.errNoDoor", &[]));
+                    continue;
+                }
+                setup_wizard::ReplHost::Resident { daemon: true }
+            } else if door_listening && hub.is_some() {
+                match hub.as_ref() {
+                    Some(h) => setup_wizard::ReplHost::Local(Arc::clone(h)),
+                    None => continue,
+                }
+            } else if daemon::door_reachable().await {
+                setup_wizard::ReplHost::Resident { daemon: false }
+            } else {
+                eprintln!("{}", t_cli("cmd.cli.setup.tui.errNoDoor", &[]));
+                continue;
+            };
+            let result = setup_wizard::run_in_repl(cfg, args, host).await;
+            // EN: The wizard handed this REPL's door to a daemon — attach to it as a controller.
+            // JA: ウィザードがこの REPL の door を daemon に引き継いだ場合、コントローラとして接続する。
+            if door_listening && !door::is_door_listening() && daemon::is_daemon_process_alive() {
+                if let Some(h) = hub.take() {
+                    h.close_all().await;
+                }
+                match ensure_hub(cfg, None).await {
+                    Ok(boot) => {
+                        hub = boot.hub;
+                        door_listening = boot.door_listening;
+                        daemon_attached = boot.daemon_attached;
+                        daemon_door_up = boot.daemon_door_up;
+                        print_startup_banner(hub.as_ref(), door_listening, daemon_attached, daemon_door_up)
+                            .await;
+                    }
+                    Err(err) => eprintln!("error: {err:#}"),
+                }
+            }
+            if let Err(err) = shell.install_repl_log_printer() {
+                eprintln!("warn: external printer unavailable ({err:#}); using stderr logs");
+            }
+            if let Err(err) = result {
+                eprintln!("error: {err:#}");
+            }
+            continue;
         }
 
         // EN: After sync-setup / sync-pair, stand up the localhost listener hub if missing.

@@ -19,10 +19,11 @@ import { isSyncMasterEnabled } from "../sync-master-gate.ts"
 import { resetSyncLinkStatus } from "../link/sync-link-status.ts"
 import {
   formatRtcHandshakeCode,
-  parseRtcHandshakeCode,
+  parseRtcHandshakeCodeDetailed,
   RTC_HANDSHAKE_TTL_MS_CONNECT,
   type RtcHandshakePlain
 } from "../handshake/common/rtc-handshake-codec.ts"
+import { inboundEnvelopeReplayGuard } from "../crypto/envelope-replay-guard.ts"
 import { createDefaultSyncStabilizers } from "./default-stabilizers"
 import type { SyncStabilizers } from "../stabilizers"
 import type {
@@ -197,6 +198,30 @@ export type SyncService = {
 
 function line(text: string): string {
   return text
+}
+
+/**
+ * EN: Inbound handshake code → plain, after v2 unseal and replay rejection. Error = i18n line token.
+ * JA: 受信ハンドシェイクコードを v2 で復号し再送を拒否して plain を返す。失敗時は i18n 行トークン。
+ */
+async function openInboundHandshake(
+  code: string,
+  seedB64: string
+): Promise<{ ok: true; plain: RtcHandshakePlain } | { ok: false; errorLine: string }> {
+  const result = await parseRtcHandshakeCodeDetailed(code, seedB64)
+  if (result.ok === false) {
+    if (result.reason === "legacy") {
+      return { ok: false, errorLine: line("sync.rtc.legacyCode") }
+    }
+    if (result.reason === "expired") {
+      return { ok: false, errorLine: line("sync.rtc.expiredCode") }
+    }
+    return { ok: false, errorLine: line("sync.rtc.invalidCode") }
+  }
+  if (!inboundEnvelopeReplayGuard.checkAndRemember(result.parsed.envelope)) {
+    return { ok: false, errorLine: line("sync.rtc.replayedCode") }
+  }
+  return { ok: true, plain: result.parsed.plain }
 }
 
 export function createSyncService(stabilizers: SyncStabilizers = createDefaultSyncStabilizers()): SyncService {
@@ -397,8 +422,12 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       if (ctx === null) {
         return { ok: false, lines: [line("sync.pair.noFamily")] }
       }
-      const plain = await parseRtcHandshakeCode(offerCode, ctx.membership.seedB64)
-      if (plain === null || plain.role !== "offer") {
+      const opened = await openInboundHandshake(offerCode, ctx.membership.seedB64)
+      if (opened.ok === false) {
+        return { ok: false, lines: [opened.errorLine] }
+      }
+      const plain = opened.plain
+      if (plain.role !== "offer") {
         return { ok: false, lines: [line("sync.rtc.invalidCode")] }
       }
       if (plain.familyId !== ctx.membership.familyId) {
@@ -493,8 +522,12 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       if (ctx === null) {
         return { ok: false, lines: [line("sync.pair.noFamily")] }
       }
-      const plain = await parseRtcHandshakeCode(answerCode, ctx.membership.seedB64)
-      if (plain === null || plain.role !== "answer") {
+      const opened = await openInboundHandshake(answerCode, ctx.membership.seedB64)
+      if (opened.ok === false) {
+        return { ok: false, lines: [opened.errorLine] }
+      }
+      const plain = opened.plain
+      if (plain.role !== "answer") {
         return { ok: false, lines: [line("sync.rtc.invalidCode")] }
       }
       if (plain.familyId !== ctx.membership.familyId) {
@@ -966,6 +999,9 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       }
       if (helloJson.envelope === undefined) {
         return { ok: false, skipped: true, lines: [line("sync.door.badHello")] }
+      }
+      if ((helloJson.envelope as { version?: unknown }).version === 1) {
+        return { ok: false, skipped: true, lines: [line("sync.door.legacy")] }
       }
       const hello = await unsealDoorHello(
         helloJson.envelope,

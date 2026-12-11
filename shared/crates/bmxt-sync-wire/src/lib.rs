@@ -15,6 +15,10 @@ pub const WIRE_SOFT_CAP_BYTES: usize = 180_000;
 pub const SYNC_REMOTE_QUERY_TIMEOUT_MS: u64 = 20_000;
 pub const INBOUND_MESSAGE_MAX_CHARS: usize = 200_000;
 pub const DATA_CHANNEL_LABEL: &str = "bmxt-sync";
+/** EN: `settings_apply` chunk payload cap (chars, ASCII JSON/base64) — below the soft cap. */
+pub const SETTINGS_APPLY_CHUNK_CHARS: usize = 120_000;
+/** EN: Max chunks per settings transfer (≈ 12 MB document incl. images). */
+pub const SETTINGS_APPLY_MAX_CHUNKS: u32 = 100;
 
 /**
  * EN: Integer wire protocol for CLI↔extension compat (§29). Bump only on breaking bus semantics.
@@ -39,6 +43,9 @@ pub const BMXT_COMPAT_FEATURES: &[&str] = &[
     "mesh_peers",
     "peer_announce",
     "tab_capture",
+    "envelope_v2",
+    "setup_session",
+    "settings_apply",
 ];
 
 #[derive(Debug, Error)]
@@ -193,6 +200,35 @@ pub enum SyncBusCommand {
         from: String,
         ok: bool,
         detail: Option<String>,
+    },
+    /**
+     * EN: `bmxt setup` settings push (todo §33). One chunk of a JSON transfer document; the peer
+     *     applies on the last chunk only while `setupSessionId` is its active setup session.
+     * JA: `bmxt setup` の設定 push（todo §33）。JSON 転送文書の 1 チャンク。受信側は最終チャンクで、
+     *     `setupSessionId` が有効なセットアップセッションの場合のみ適用する。
+     */
+    #[serde(rename = "settings_apply")]
+    SettingsApply {
+        id: String,
+        from: String,
+        #[serde(rename = "setupSessionId")]
+        setup_session_id: String,
+        #[serde(rename = "transferId")]
+        transfer_id: String,
+        seq: u32,
+        total: u32,
+        data: String,
+    },
+    #[serde(rename = "settings_apply_result")]
+    SettingsApplyResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        #[serde(default)]
+        applied: bool,
     },
     /** EN: Ask peer to run browser capability probe (aboutbmxt -system). */
     #[serde(rename = "probe_capabilities")]
@@ -683,6 +719,7 @@ impl SyncBusCommand {
             | SyncBusCommand::BookmarksImportResult { id, from, .. }
             | SyncBusCommand::BookmarksOps { id, from, .. }
             | SyncBusCommand::BookmarksOpsResult { id, from, .. }
+            | SyncBusCommand::SettingsApplyResult { id, from, .. }
             | SyncBusCommand::ProbeCapabilities { id, from, .. }
             | SyncBusCommand::ProbeCapabilitiesResult { id, from, .. }
             | SyncBusCommand::DomList { id, from, .. }
@@ -698,6 +735,25 @@ impl SyncBusCommand {
             | SyncBusCommand::PeerAnnounce { id, from, .. } => {
                 if id.is_empty() || from.is_empty() {
                     return Err(WireError::Invalid);
+                }
+            }
+            SyncBusCommand::SettingsApply {
+                id,
+                from,
+                setup_session_id,
+                transfer_id,
+                seq,
+                total,
+                data,
+            } => {
+                if id.is_empty() || from.is_empty() || setup_session_id.is_empty() || transfer_id.is_empty() {
+                    return Err(WireError::Invalid);
+                }
+                if *total == 0 || *total > SETTINGS_APPLY_MAX_CHUNKS || *seq >= *total {
+                    return Err(WireError::Invalid);
+                }
+                if data.len() > SETTINGS_APPLY_CHUNK_CHARS {
+                    return Err(WireError::TooLarge);
                 }
             }
         }
@@ -722,6 +778,8 @@ impl SyncBusCommand {
             | SyncBusCommand::BookmarksImportResult { id, .. }
             | SyncBusCommand::BookmarksOps { id, .. }
             | SyncBusCommand::BookmarksOpsResult { id, .. }
+            | SyncBusCommand::SettingsApply { id, .. }
+            | SyncBusCommand::SettingsApplyResult { id, .. }
             | SyncBusCommand::ProbeCapabilities { id, .. }
             | SyncBusCommand::ProbeCapabilitiesResult { id, .. }
             | SyncBusCommand::DomList { id, .. }
@@ -763,6 +821,26 @@ mod tests {
                 assert_eq!(reply_to, "ping-fixture-001");
             }
             other => panic!("expected ack, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn settings_apply_round_trip_and_bounds() {
+        let raw = r#"{"type":"settings_apply","id":"a","from":"cli","setupSessionId":"s","transferId":"t","seq":0,"total":2,"data":"{}"}"#;
+        let cmd = SyncBusCommand::parse_text(raw).expect("settings_apply");
+        assert_eq!(SyncBusCommand::parse_text(&cmd.to_text().unwrap()).unwrap(), cmd);
+
+        let bad_seq = raw.replace("\"seq\":0", "\"seq\":2");
+        assert!(SyncBusCommand::parse_text(&bad_seq).is_err());
+        let zero_total = raw.replace("\"total\":2", "\"total\":0");
+        assert!(SyncBusCommand::parse_text(&zero_total).is_err());
+        let no_session = raw.replace("\"setupSessionId\":\"s\"", "\"setupSessionId\":\"\"");
+        assert!(SyncBusCommand::parse_text(&no_session).is_err());
+
+        let result = r#"{"type":"settings_apply_result","id":"r","replyTo":"a","from":"ext","ok":true,"detail":null,"applied":true}"#;
+        match SyncBusCommand::parse_text(result).expect("result") {
+            SyncBusCommand::SettingsApplyResult { applied, .. } => assert!(applied),
+            other => panic!("unexpected {other:?}"),
         }
     }
 }

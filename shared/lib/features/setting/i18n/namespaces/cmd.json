@@ -471,6 +471,10 @@
     "ja": "       setting -save | -cancel | -exit -list — 設定列を閉じる",
     "en": "       setting -save | -cancel | -exit -list — close settings column"
   },
+  "cmd.setting.usage.line9": {
+    "ja": "       setting -restore-setup — bmxt setup で上書きされる前の UI 設定を復元",
+    "en": "       setting -restore-setup — restore UI settings from before bmxt setup overwrote them"
+  },
   "cmd.setting.error.setUsage": {
     "ja": "error: usage: setting -set <key> <value>",
     "en": "error: usage: setting -set <key> <value>"
@@ -1171,6 +1175,18 @@
     "ja": "この握手コードの宛先は別の deviceId です。",
     "en": "This handshake code is addressed to a different deviceId."
   },
+  "cmd.sync.rtc.legacyCode": {
+    "ja": "旧形式（v1）の握手コードはセキュリティ上の理由で受け付けません。BMXt CLI と拡張機能の両方を最新版に更新してください。",
+    "en": "Legacy (v1) handshake codes are no longer accepted for security reasons. Update both the BMXt CLI and the extension to the latest version."
+  },
+  "cmd.sync.rtc.expiredCode": {
+    "ja": "握手コードの有効期限が切れています。もう一度 -offer からやり直してください。",
+    "en": "This handshake code has expired. Start again from -offer."
+  },
+  "cmd.sync.rtc.replayedCode": {
+    "ja": "この握手コードは使用済みです（再送は拒否されます）。新しいコードを作成してください。",
+    "en": "This handshake code was already used (replays are rejected). Create a new code."
+  },
   "cmd.sync.door.noFamily": {
     "ja": "localhost 待ち受け: まだ Family に参加していません（sync -setup / -pair）。",
     "en": "localhost listener: not in a Family yet (sync -setup / -pair)."
@@ -1186,6 +1202,10 @@
   "cmd.sync.door.ignored": {
     "ja": "localhost 待ち受け: Family 参加情報による認証に失敗したため無視しました（無関係なサービスの可能性）。",
     "en": "localhost listener: ignored (Family membership verification failed — possible unrelated service)."
+  },
+  "cmd.sync.door.legacy": {
+    "ja": "localhost 待ち受け: CLI が旧形式（v1）の暗号化メッセージを使っています。BMXt CLI を最新版に更新してください。",
+    "en": "localhost listener: the CLI uses legacy (v1) sealed messages. Update the BMXt CLI to the latest version."
   },
   "cmd.sync.door.self": {
     "ja": "localhost 待ち受け: 自分自身の device です。",
@@ -1248,8 +1268,8 @@
     "en": "Failed to delegate to daemon (door may be down)"
   },
   "cmd.cli.banner.editing": {
-    "ja": "編集: 灰色ヒント · Tab で適用 · Enter で実行 · help · quit",
-    "en": "Editing: grey remainder hint · Tab applies · Enter runs · help · quit"
+    "ja": "編集: 灰色ヒント · Tab で適用 · Enter で実行 · help · setup（セットアップウィザード） · quit",
+    "en": "Editing: grey remainder hint · Tab applies · Enter runs · help · setup (setup wizard) · quit"
   },
   "cmd.cli.banner.connected": {
     "ja": "BMXt CLI — 接続済み。拡張と同じコマンド文法 + 行編集。",
@@ -1264,12 +1284,664 @@
     "en": "BMXt CLI — direct start (not in a Family yet)."
   },
   "cmd.cli.banner.noFamilyHint": {
-    "ja": "ローカル: sync -setup · sync -pair · sync -status · help · quit",
-    "en": "Local: sync -setup · sync -pair · sync -status · help · quit"
+    "ja": "ローカル: setup（セットアップウィザード） · sync -setup · sync -pair · sync -status · help · quit",
+    "en": "Local: setup (setup wizard) · sync -setup · sync -pair · sync -status · help · quit"
   },
   "cmd.cli.banner.noFamilyNext": {
     "ja": "その後: ブラウザが自動接続、または sync -offer / sync -accept",
     "en": "Then: browsers auto-connect, or sync -offer / sync -accept"
+  },
+  "cmd.cli.setup.claimReceived": {
+    "ja": "setup: 拡張機能から接続要求を受信しました（端末で番号を確認してください）",
+    "en": "setup: received a claim from the extension (verify the code in the terminal)"
+  },
+  "cmd.cli.setup.claimConflict": {
+    "ja": "setup: 同じトークンで 2 件目の接続要求がありました。安全のためセットアップを中止しました",
+    "en": "setup: a second claim used the same token; setup aborted for safety"
+  },
+  "cmd.cli.setup.page.title": {
+    "ja": "BMXt セットアップ",
+    "en": "BMXt setup"
+  },
+  "cmd.cli.setup.page.detecting": {
+    "ja": "このブラウザの BMXt 拡張機能を確認しています…",
+    "en": "Looking for the BMXt extension in this browser…"
+  },
+  "cmd.cli.setup.page.missing": {
+    "ja": "BMXt 拡張機能が見つからないか、セットアップに対応しない古い版です。インストールまたは更新してから、このページを再読み込みしてください。",
+    "en": "The BMXt extension was not found, or it is too old for setup. Install or update it, then reload this page."
+  },
+  "cmd.cli.setup.page.storeChrome": {
+    "ja": "Chrome ウェブストア",
+    "en": "Chrome Web Store"
+  },
+  "cmd.cli.setup.page.storeFirefox": {
+    "ja": "Firefox Add-ons",
+    "en": "Firefox Add-ons"
+  },
+  "cmd.cli.setup.page.missingFirefox": {
+    "ja": "Firefox: アドオン管理 → BMXt → 権限 で 127.0.0.1 / localhost へのアクセスを許可してから再読み込みしてください。",
+    "en": "Firefox: allow BMXt to access 127.0.0.1 / localhost (Add-ons → BMXt → Permissions), then reload."
+  },
+  "cmd.cli.setup.page.missingCopy": {
+    "ja": "拡張機能が入っている別のブラウザを使う場合は、端末に表示された URL をそのブラウザで開いてください。",
+    "en": "To use another browser that has the extension, open the URL shown in the terminal in that browser."
+  },
+  "cmd.cli.setup.page.claiming": {
+    "ja": "拡張機能が端末と接続しています…",
+    "en": "The extension is contacting the terminal…"
+  },
+  "cmd.cli.setup.page.sasLead": {
+    "ja": "端末に表示された 6 桁の番号が下と一致するか確認し、端末で承認してください。",
+    "en": "Check that the 6-digit code in the terminal matches the one below, then approve in the terminal."
+  },
+  "cmd.cli.setup.page.sasNote": {
+    "ja": "一致しない場合は端末で拒否してください。第三者が割り込んでいる可能性があります。",
+    "en": "If the codes differ, reject in the terminal — someone else may be interfering."
+  },
+  "cmd.cli.setup.page.joined": {
+    "ja": "この拡張機能は Family に参加しました。",
+    "en": "This extension joined the Family."
+  },
+  "cmd.cli.setup.page.openPrompt": {
+    "ja": "BMXt プロンプトを開く",
+    "en": "Open BMXt prompt"
+  },
+  "cmd.cli.setup.page.joinedNote": {
+    "ja": "プロンプトを開くと端末と接続し、セットアップ中は端末からの設定を自動で受け入れます（既存の設定は上書きされます）。",
+    "en": "Opening the prompt connects to the terminal; during setup, settings from the terminal are applied automatically (existing settings are overwritten)."
+  },
+  "cmd.cli.setup.page.opened": {
+    "ja": "プロンプトを開きました。端末に戻って続けてください。このタブは閉じてかまいません。",
+    "en": "The prompt is open. Return to the terminal to continue. You can close this tab."
+  },
+  "cmd.cli.setup.page.errorLead": {
+    "ja": "セットアップを続けられませんでした。",
+    "en": "Setup could not continue."
+  },
+  "cmd.cli.setup.page.errExpired": {
+    "ja": "接続用のトークンの期限が切れました。",
+    "en": "The connection token expired."
+  },
+  "cmd.cli.setup.page.errRejected": {
+    "ja": "端末で拒否されました。",
+    "en": "The terminal rejected this browser."
+  },
+  "cmd.cli.setup.page.errConflict": {
+    "ja": "このトークンは既に使われています。安全のためセットアップを中止しました。",
+    "en": "This token was already used. Setup was aborted for safety."
+  },
+  "cmd.cli.setup.page.errForbidden": {
+    "ja": "トークンが一致しません。",
+    "en": "The token does not match."
+  },
+  "cmd.cli.setup.page.errUnavailable": {
+    "ja": "進行中のセットアップがありません。",
+    "en": "No setup is in progress."
+  },
+  "cmd.cli.setup.page.errNetwork": {
+    "ja": "端末（daemon）に接続できませんでした。",
+    "en": "Could not reach the terminal (daemon)."
+  },
+  "cmd.cli.setup.page.errJoinFailed": {
+    "ja": "Family への参加に失敗しました。",
+    "en": "Joining the Family failed."
+  },
+  "cmd.cli.setup.page.errInvalid": {
+    "ja": "URL が不正です。端末に表示された URL をそのまま開いてください。",
+    "en": "The URL is invalid. Open the URL exactly as shown in the terminal."
+  },
+  "cmd.cli.setup.page.errBusy": {
+    "ja": "このブラウザでは別のセットアップが進行中です。",
+    "en": "Another setup is already running in this browser."
+  },
+  "cmd.cli.setup.page.errorRetry": {
+    "ja": "端末で bmxt setup をやり直してください。",
+    "en": "Run bmxt setup again in the terminal."
+  },
+  "cmd.cli.setup.page.footer": {
+    "ja": "このページは端末上の BMXt が 127.0.0.1 でのみ配信しています。秘密情報は含まれません。",
+    "en": "This page is served by BMXt in your terminal on 127.0.0.1 only. It contains no secrets."
+  },
+  "cmd.cli.setup.tui.family": {
+    "ja": "Family",
+    "en": "Family"
+  },
+  "cmd.cli.setup.tui.familyExisting": {
+    "ja": "既存 Family {id} を使用（ブラウザが参加）",
+    "en": "Existing Family {id} (browser joins it)"
+  },
+  "cmd.cli.setup.tui.familyNew": {
+    "ja": "新規作成済み",
+    "en": "Created for this setup"
+  },
+  "cmd.cli.setup.tui.familyCreated": {
+    "ja": "setup: Family を作成しました",
+    "en": "setup: created a Family"
+  },
+  "cmd.cli.setup.tui.host": {
+    "ja": "接続ホスト",
+    "en": "Connection host"
+  },
+  "cmd.cli.setup.tui.hostUnknown": {
+    "ja": "未確定",
+    "en": "Not decided"
+  },
+  "cmd.cli.setup.tui.hostThis": {
+    "ja": "この setup プロセス（終了で停止）",
+    "en": "This setup process (stops on exit)"
+  },
+  "cmd.cli.setup.tui.hostDaemon": {
+    "ja": "常駐 daemon",
+    "en": "Resident daemon"
+  },
+  "cmd.cli.setup.tui.hostResident": {
+    "ja": "常駐 bmxt（REPL）",
+    "en": "Resident bmxt (REPL)"
+  },
+  "cmd.cli.setup.tui.browser": {
+    "ja": "ブラウザ拡張機能",
+    "en": "Browser extension"
+  },
+  "cmd.cli.setup.tui.browserNotYet": {
+    "ja": "未接続 — Enter で開始",
+    "en": "Not connected — press Enter"
+  },
+  "cmd.cli.setup.tui.browserWaiting": {
+    "ja": "ブラウザでのページ表示待ち",
+    "en": "Waiting for the browser page"
+  },
+  "cmd.cli.setup.tui.browserPending": {
+    "ja": "確認コードの承認待ち",
+    "en": "Waiting for code approval"
+  },
+  "cmd.cli.setup.tui.browserApproved": {
+    "ja": "{browser} {version} を承認済み",
+    "en": "Approved {browser} {version}"
+  },
+  "cmd.cli.setup.tui.browserFailed": {
+    "ja": "失敗: {reason}",
+    "en": "Failed: {reason}"
+  },
+  "cmd.cli.setup.tui.browserStarting": {
+    "ja": "受付を開始しています…",
+    "en": "Opening the claim window…"
+  },
+  "cmd.setup.terminalOnly": {
+    "ja": "セットアップウィザードは端末で実行します。端末で `bmxt setup` を実行するか、`bmxt` の REPL で `setup` と入力してください（詳細: setup help）。",
+    "en": "The setup wizard runs in a terminal. Run `bmxt setup` in a terminal, or type `setup` in the `bmxt` REPL (details: setup help)."
+  },
+  "cmd.setup.usage": {
+    "ja": "使い方: setup | setup --answers <ファイル> | setup help",
+    "en": "Usage: setup | setup --answers <file> | setup help"
+  },
+  "cmd.cli.setup.tui.addBrowser": {
+    "ja": "ブラウザを追加",
+    "en": "Add a browser"
+  },
+  "cmd.cli.setup.tui.addBrowserNone": {
+    "ja": "未追加（別のブラウザを Family に参加させる）",
+    "en": "None yet (join another browser to the Family)"
+  },
+  "cmd.cli.setup.tui.addBrowserInProgress": {
+    "ja": "追加中",
+    "en": "In progress"
+  },
+  "cmd.cli.setup.tui.addBrowserCount": {
+    "ja": "{count} 台を追加済み",
+    "en": "{count} added"
+  },
+  "cmd.cli.setup.tui.addBrowserBlocked": {
+    "ja": "「実行」で最初のブラウザへ設定を送ってから使えます",
+    "en": "Available after Begin sends settings to the first browser"
+  },
+  "cmd.cli.setup.tui.addJoined": {
+    "ja": "{browser} {version} が Family に参加しました。",
+    "en": "{browser} {version} joined the Family."
+  },
+  "cmd.cli.setup.tui.addPushAsk": {
+    "ja": "このブラウザに CLI の UI 設定を送信しますか？ ブラウザ側の UI 設定はすべて上書きされます（上書き前の設定は拡張機能内に保存され、setting -restore-setup で戻せます）。",
+    "en": "Send the CLI UI settings to this browser? All UI settings in the browser are overwritten (the previous settings are kept in the extension; restore them with setting -restore-setup)."
+  },
+  "cmd.cli.setup.tui.addPushImages": {
+    "ja": "[{mark}] 背景画像も送る（i で切り替え）",
+    "en": "[{mark}] Include background images (toggle with i)"
+  },
+  "cmd.cli.setup.tui.addPushAskHint": {
+    "ja": "p: 送信する  s: 送信しない",
+    "en": "p: send  s: do not send"
+  },
+  "cmd.cli.setup.tui.addPushing": {
+    "ja": "設定を送信しています。ページの「BMXt プロンプトを開く」を押してプロンプト窓を開いてください（接続を待っています）。",
+    "en": "Sending settings. Press \"Open BMXt prompt\" on the page to open the prompt window (waiting for it to connect)."
+  },
+  "cmd.cli.setup.tui.addOutcomeSent": {
+    "ja": "設定: 送信しました",
+    "en": "Settings: sent"
+  },
+  "cmd.cli.setup.tui.addOutcomeDeclined": {
+    "ja": "設定: 送信しませんでした",
+    "en": "Settings: not sent"
+  },
+  "cmd.cli.setup.tui.addOutcomeUnsupported": {
+    "ja": "設定: 拡張機能が古いため送信できません（Family への参加は完了）",
+    "en": "Settings: not sent — the extension is too old (joined the Family)"
+  },
+  "cmd.cli.setup.tui.addOutcomeFailed": {
+    "ja": "設定: 送信に失敗しました（{error}）",
+    "en": "Settings: push failed ({error})"
+  },
+  "cmd.cli.setup.tui.addLinkedHeader": {
+    "ja": "この実行で追加したブラウザ:",
+    "en": "Browsers added in this run:"
+  },
+  "cmd.cli.setup.tui.addLinkedRow": {
+    "ja": "- {browser} {version}（{id}）: {result}",
+    "en": "- {browser} {version} ({id}): {result}"
+  },
+  "cmd.cli.setup.tui.addFinishedHint": {
+    "ja": "a: さらに別のブラウザを追加  Enter: 戻る",
+    "en": "a: add another browser  Enter: back"
+  },
+  "cmd.cli.setup.tui.keysAddBrowser": {
+    "ja": "Esc: 戻る  o: ブラウザで開く  y/n: 承認／拒否  f: 招待コードで参加（フォールバック）",
+    "en": "Esc: back  o: open in browser  y/n: approve / reject  f: join with the invite code (fallback)"
+  },
+  "cmd.cli.setup.tui.language": {
+    "ja": "言語",
+    "en": "Language"
+  },
+  "cmd.cli.setup.tui.languageTitle": {
+    "ja": "言語 / Language",
+    "en": "Language / 言語"
+  },
+  "cmd.cli.setup.tui.languagePrompt": {
+    "ja": "使用する言語を選んでください。 / Choose your language.",
+    "en": "Choose your language. / 使用する言語を選んでください。"
+  },
+  "cmd.cli.setup.tui.keysLanguage": {
+    "ja": "↑↓: 選択 / Select · Enter: 決定 / OK · Esc: 終了 / Quit",
+    "en": "↑↓: Select / 選択 · Enter: OK / 決定 · Esc: Quit / 終了"
+  },
+  "cmd.cli.setup.tui.hostChoiceTitle": {
+    "ja": "接続ホスト",
+    "en": "Connection host"
+  },
+  "cmd.cli.setup.tui.hostChoicePrompt": {
+    "ja": "セットアップ後、ブラウザとの接続をどのように保ちますか？",
+    "en": "After setup, how should the browser stay connected?"
+  },
+  "cmd.cli.setup.tui.hostChoiceDaemonRunning": {
+    "ja": "daemon はすでに稼働中です。",
+    "en": "A daemon is already running."
+  },
+  "cmd.cli.setup.tui.hostChoiceDaemon": {
+    "ja": "daemon を起動（常時サーバ稼働）— 推奨",
+    "en": "Start the daemon (always-on server) — recommended"
+  },
+  "cmd.cli.setup.tui.hostChoiceDaemonDesc": {
+    "ja": "ターミナルを閉じても接続を保ちます。bmxt REPL や MCP は daemon に接続して使います。",
+    "en": "Stays connected after the terminal closes. The bmxt REPL and MCP attach to the daemon."
+  },
+  "cmd.cli.setup.tui.hostChoiceRepl": {
+    "ja": "BMXt REPL によるハブ",
+    "en": "Hub in the BMXt REPL"
+  },
+  "cmd.cli.setup.tui.hostChoiceReplDesc": {
+    "ja": "`bmxt` を開いている間だけ接続します。閉じると切断され、次回の起動時にブラウザが自動で再接続します。",
+    "en": "Connected only while `bmxt` is open. Closing it disconnects; the browser reconnects automatically next time."
+  },
+  "cmd.cli.setup.tui.keysHostChoice": {
+    "ja": "↑↓: 選択  Enter: 決定  Esc: 言語に戻る  q: 終了",
+    "en": "↑↓: Select  Enter: OK  Esc: Back to language  q: Quit"
+  },
+  "cmd.cli.setup.tui.hostPreparing": {
+    "ja": "接続ホストを準備しています…",
+    "en": "Preparing the connection host…"
+  },
+  "cmd.cli.setup.tui.hostFailed": {
+    "ja": "接続ホストを準備できませんでした: {reason}（Enter で選び直し）",
+    "en": "Could not prepare the connection host: {reason} (Enter to choose again)"
+  },
+  "cmd.cli.setup.tui.hostNoteDaemonStarted": {
+    "ja": "daemon を起動しました（pid {pid}）。ターミナルを閉じてもブラウザとの接続は保たれます。",
+    "en": "Started the daemon (pid {pid}). The browser stays connected after the terminal closes."
+  },
+  "cmd.cli.setup.tui.hostNoteDaemonAlready": {
+    "ja": "稼働中の daemon を使います。",
+    "en": "Using the running daemon."
+  },
+  "cmd.cli.setup.tui.hostNoteDaemonRunning": {
+    "ja": "daemon が稼働中のため、daemon を接続ホストとして使います。REPL をハブにするには `bmxt daemon -close` で停止してから `bmxt` を起動してください。",
+    "en": "A daemon is running, so it is used as the connection host. To use the REPL as the hub, stop it with `bmxt daemon -close` and then start `bmxt`."
+  },
+  "cmd.cli.setup.tui.hostNoteDoorBusy": {
+    "ja": "別の bmxt（REPL）が接続ホストになっているため daemon は起動せず、そのまま使います。daemon にするには、その REPL を quit してから `bmxt daemon -start` を実行してください。",
+    "en": "Another bmxt (REPL) is the connection host, so the daemon was not started and that host is used. To switch, quit that REPL and run `bmxt daemon -start`."
+  },
+  "cmd.cli.setup.tui.hostNoteReplOwnsDoor": {
+    "ja": "この REPL の door を解放できなかったため、REPL のハブのまま進めます。daemon にするには、ウィザード終了後に quit してから `bmxt daemon -start` を実行してください。",
+    "en": "Could not release this REPL's door, so the REPL stays the hub. To switch to the daemon, quit after the wizard and run `bmxt daemon -start`."
+  },
+  "cmd.cli.setup.tui.hostNoteReplHandedOff": {
+    "ja": "この REPL の接続ホストを daemon（pid {pid}）に引き継ぎました。ブラウザは daemon に自動で再接続します。ウィザード終了後、この REPL は daemon に接続して使えます。",
+    "en": "Handed this REPL's connection host over to the daemon (pid {pid}). Browsers reconnect to the daemon automatically; after the wizard this REPL attaches to the daemon."
+  },
+  "cmd.cli.setup.tui.hostNoteReplAfter": {
+    "ja": "REPL ハブ: ウィザード終了後は `bmxt` を起動している間だけブラウザと接続します（ブラウザは自動で再接続）。",
+    "en": "REPL hub: after the wizard, the browser is connected only while `bmxt` is running (it reconnects automatically)."
+  },
+  "cmd.cli.setup.tui.memoDaemon": {
+    "ja": "メモ: daemon の起動 `bmxt daemon -start` · 終了 `bmxt daemon -close` · 状態確認 `bmxt system -list`",
+    "en": "Note: start the daemon with `bmxt daemon -start` · stop with `bmxt daemon -close` · status with `bmxt system -list`"
+  },
+  "cmd.cli.setup.tui.languageSaveFailed": {
+    "ja": "言語設定を保存できませんでした（この実行中のみ反映）: {error}",
+    "en": "Could not save the language setting (applies to this run only): {error}"
+  },
+  "cmd.cli.setup.tui.browserUrl": {
+    "ja": "BMXt 拡張機能が入ったブラウザでセットアップページを開いてください（5 分間有効）:",
+    "en": "Open the setup page in a browser that has the BMXt extension (valid for 5 minutes):"
+  },
+  "cmd.cli.setup.tui.browserLinkLabel": {
+    "ja": "▶ セットアップページを開く",
+    "en": "▶ Open the setup page"
+  },
+  "cmd.cli.setup.tui.browserUrlFallback": {
+    "ja": "リンクを開けない端末では、次の URL を使ってください:",
+    "en": "If your terminal cannot open links, use this URL:"
+  },
+  "cmd.cli.setup.tui.browserOpenHint": {
+    "ja": "o: 既定ブラウザで開く（既定ブラウザに拡張機能がない場合は URL を手動で開く）",
+    "en": "o: open in the default browser (if it lacks the extension, open the URL manually)"
+  },
+  "cmd.cli.setup.tui.browserClaimer": {
+    "ja": "{browser} {version} から接続要求",
+    "en": "Claim from {browser} {version}"
+  },
+  "cmd.cli.setup.tui.browserSas": {
+    "ja": "確認コード: {sas}",
+    "en": "Verification code: {sas}"
+  },
+  "cmd.cli.setup.tui.browserSasHint": {
+    "ja": "ブラウザのページに同じコードが表示されていますか？ y: 承認  n: 拒否",
+    "en": "Does the browser page show the same code? y: approve  n: reject"
+  },
+  "cmd.cli.setup.tui.browserApprovedHint": {
+    "ja": "承認しました。ページの「BMXt プロンプトを開く」を押してから Enter でハブに戻ってください。",
+    "en": "Approved. Press \"Open BMXt prompt\" on the page, then Enter to return to the hub."
+  },
+  "cmd.cli.setup.tui.browserRetryHint": {
+    "ja": "r: やり直す（新しい URL を発行）",
+    "en": "r: retry (issues a new URL)"
+  },
+  "cmd.cli.setup.tui.settings": {
+    "ja": "ブラウザへ設定を送信",
+    "en": "Send settings to the browser"
+  },
+  "cmd.cli.setup.tui.settingsPush": {
+    "ja": "送信する（背景画像なし）",
+    "en": "Send (without background images)"
+  },
+  "cmd.cli.setup.tui.settingsPushImages": {
+    "ja": "送信する（背景画像あり）",
+    "en": "Send (with background images)"
+  },
+  "cmd.cli.setup.tui.settingsSkip": {
+    "ja": "送信しない",
+    "en": "Do not send"
+  },
+  "cmd.cli.setup.tui.settingsPushToggle": {
+    "ja": "{mark} p: CLI の UI 設定をブラウザへ送信（ブラウザ側は上書き）",
+    "en": "{mark} p: send CLI UI settings to the browser (overwrites the browser side)"
+  },
+  "cmd.cli.setup.tui.settingsImagesToggle": {
+    "ja": "{mark} i: 背景画像も送信",
+    "en": "{mark} i: include background images"
+  },
+  "cmd.cli.setup.tui.settingsNote": {
+    "ja": "ブラウザ側の上書き前の設定はバックアップとして拡張機能内に保存されます。",
+    "en": "The browser's previous settings are kept as a backup inside the extension."
+  },
+  "cmd.cli.setup.tui.autostart": {
+    "ja": "ログイン時に daemon を自動起動",
+    "en": "Start daemon at login"
+  },
+  "cmd.cli.setup.tui.mcp": {
+    "ja": "Cursor MCP 設定を書き込む",
+    "en": "Write Cursor MCP config"
+  },
+  "cmd.cli.setup.tui.saveAnswers": {
+    "ja": "回答ファイルを保存",
+    "en": "Save answer file"
+  },
+  "cmd.cli.setup.tui.begin": {
+    "ja": "セットアップ開始",
+    "en": "Begin setup"
+  },
+  "cmd.cli.setup.tui.beginReady": {
+    "ja": "準備完了 — Enter で実行",
+    "en": "Ready — press Enter"
+  },
+  "cmd.cli.setup.tui.beginBlocked": {
+    "ja": "先にブラウザ拡張機能を承認してください",
+    "en": "Approve the browser extension first"
+  },
+  "cmd.cli.setup.tui.warnOverwrite": {
+    "ja": "ブラウザの設定はすべて上書きされます。初回利用時の実行を推奨します。",
+    "en": "All browser settings will be overwritten. Running setup on first use is recommended."
+  },
+  "cmd.cli.setup.tui.warnFamilyExisting": {
+    "ja": "既存の Family を維持します。ブラウザはこの Family に参加します。",
+    "en": "The existing Family is kept; the browser joins it."
+  },
+  "cmd.cli.setup.tui.warnDaemon": {
+    "ja": "daemon が稼働中です。setup は daemon を接続ホストとして使用します。",
+    "en": "A daemon is running; setup uses it as the connection host."
+  },
+  "cmd.cli.setup.tui.warnCliCustom": {
+    "ja": "CLI の UI 設定のうち {count} 項目が既定値と異なります。この内容がブラウザへ送られます。",
+    "en": "{count} CLI UI settings differ from defaults; they will be sent to the browser."
+  },
+  "cmd.cli.setup.tui.warnExtCustom": {
+    "ja": "このブラウザの設定は既定値から変更されています。上書きされます（バックアップあり）。",
+    "en": "This browser's settings are customized; they will be overwritten (a backup is kept)."
+  },
+  "cmd.cli.setup.tui.warnExtOld": {
+    "ja": "拡張機能 {version} は古いため機能が不足しています（{missing}）。更新してください。設定送信はスキップされます。",
+    "en": "Extension {version} is too old (missing: {missing}). Please update it; the settings push will be skipped."
+  },
+  "cmd.cli.setup.tui.warnAutostartExisting": {
+    "ja": "自動起動の登録が既に存在します。上書きします。",
+    "en": "An autostart entry already exists; it will be overwritten."
+  },
+  "cmd.cli.setup.tui.warnMcpExisting": {
+    "ja": "Cursor MCP 設定に bmxt が既にあります。上書きします（バックアップあり）。",
+    "en": "Cursor MCP config already has bmxt; it will be overwritten (a backup is kept)."
+  },
+  "cmd.cli.setup.tui.keysHub": {
+    "ja": "↑/↓: 移動  Enter: 選択／切替  q: 終了",
+    "en": "↑/↓: move  Enter: select/toggle  q: quit"
+  },
+  "cmd.cli.setup.tui.keysBrowser": {
+    "ja": "Esc: ハブに戻る  f: 招待コードで参加（フォールバック）",
+    "en": "Esc: back to hub  f: join with the invite code (fallback)"
+  },
+  "cmd.cli.setup.tui.keysSettings": {
+    "ja": "p / i: 切替  Enter / Esc: ハブに戻る",
+    "en": "p / i: toggle  Enter / Esc: back to hub"
+  },
+  "cmd.cli.setup.tui.keysRunning": {
+    "ja": "実行中…",
+    "en": "Running…"
+  },
+  "cmd.cli.setup.tui.keysDone": {
+    "ja": "a: 別のブラウザを追加  その他のキー: 終了",
+    "en": "a: add another browser  any other key: exit"
+  },
+  "cmd.cli.setup.tui.runTitle": {
+    "ja": "実行中",
+    "en": "Running"
+  },
+  "cmd.cli.setup.tui.doneTitle": {
+    "ja": "完了",
+    "en": "Finished"
+  },
+  "cmd.cli.setup.tui.runWaitPeer": {
+    "ja": "ブラウザのプロンプト窓の接続を待っています…",
+    "en": "Waiting for the browser prompt window to connect…"
+  },
+  "cmd.cli.setup.tui.runPeerTimeout": {
+    "ja": "ブラウザのプロンプト窓が接続されませんでした。設定は送信していません。",
+    "en": "The browser prompt window did not connect; settings were not sent."
+  },
+  "cmd.cli.setup.tui.runPushing": {
+    "ja": "ブラウザへ設定を送信しています…",
+    "en": "Sending settings to the browser…"
+  },
+  "cmd.cli.setup.tui.runPushed": {
+    "ja": "設定を送信しました（{bytes} バイト、画像 {images} 件）",
+    "en": "Settings sent ({bytes} bytes, {images} images)"
+  },
+  "cmd.cli.setup.tui.runPushDetail": {
+    "ja": "ブラウザからの通知: {detail}",
+    "en": "Browser reported: {detail}"
+  },
+  "cmd.cli.setup.tui.runPushFailed": {
+    "ja": "設定の送信に失敗しました: {error}",
+    "en": "Settings push failed: {error}"
+  },
+  "cmd.cli.setup.tui.runPushSkipped": {
+    "ja": "拡張機能が古いため設定送信をスキップしました",
+    "en": "Settings push skipped (extension too old)"
+  },
+  "cmd.cli.setup.tui.runAutostartOk": {
+    "ja": "自動起動を登録しました: {path}",
+    "en": "Autostart registered: {path}"
+  },
+  "cmd.cli.setup.tui.runAutostartFailed": {
+    "ja": "自動起動の登録に失敗しました: {error}",
+    "en": "Autostart registration failed: {error}"
+  },
+  "cmd.cli.setup.tui.runMcpOk": {
+    "ja": "Cursor MCP 設定を書き込みました: {path}",
+    "en": "Cursor MCP config written: {path}"
+  },
+  "cmd.cli.setup.tui.runMcpFailed": {
+    "ja": "Cursor MCP 設定の書き込みに失敗しました: {error}",
+    "en": "Cursor MCP config failed: {error}"
+  },
+  "cmd.cli.setup.tui.runAnswersOk": {
+    "ja": "回答ファイルを保存しました: {path}",
+    "en": "Answer file saved: {path}"
+  },
+  "cmd.cli.setup.tui.runAnswersFailed": {
+    "ja": "回答ファイルの保存に失敗しました: {error}",
+    "en": "Answer file save failed: {error}"
+  },
+  "cmd.cli.setup.tui.doneOk": {
+    "ja": "セットアップが完了しました。",
+    "en": "Setup finished."
+  },
+  "cmd.cli.setup.tui.doneFailed": {
+    "ja": "セットアップはエラーありで終了しました。",
+    "en": "Setup finished with errors."
+  },
+  "cmd.cli.setup.tui.cancelled": {
+    "ja": "setup: 中止しました",
+    "en": "setup: cancelled"
+  },
+  "cmd.cli.setup.tui.errNotTty": {
+    "ja": "bmxt setup には対話端末が必要です",
+    "en": "bmxt setup needs an interactive terminal"
+  },
+  "cmd.cli.setup.tui.errNoDoor": {
+    "ja": "ポート 17653 を使用できず、常駐 bmxt にも接続できません",
+    "en": "Port 17653 is unavailable and no resident bmxt is reachable"
+  },
+  "cmd.cli.setup.tui.errDaemonNoFamily": {
+    "ja": "稼働中の daemon に Family がありません。bmxt daemon -close で停止してから再実行してください",
+    "en": "The running daemon has no Family; stop it with bmxt daemon -close and rerun setup"
+  },
+  "cmd.cli.setup.tui.autostartUnchanged": {
+    "ja": "変更しない",
+    "en": "Leave unchanged"
+  },
+  "cmd.cli.setup.tui.autostartRegister": {
+    "ja": "登録する",
+    "en": "Register"
+  },
+  "cmd.cli.setup.tui.autostartRemove": {
+    "ja": "解除する",
+    "en": "Remove"
+  },
+  "cmd.cli.setup.tui.runAutostartRemoved": {
+    "ja": "自動起動を解除しました: {path}",
+    "en": "Autostart removed: {path}"
+  },
+  "cmd.cli.setup.tui.runAutostartRemoveFailed": {
+    "ja": "自動起動の解除に失敗しました: {error}",
+    "en": "Autostart removal failed: {error}"
+  },
+  "cmd.cli.setup.tui.runPushSwitchedInternal": {
+    "ja": "ブラウザの外部フォルダへ書き込めなかったため、ブラウザの設定保存先を内部ストレージに切り替えました（戻すには setting -storage external）",
+    "en": "The browser could not write its external folder, so its settings storage was switched to internal (run setting -storage external to switch back)"
+  },
+  "cmd.cli.setup.tui.runPushSkippedFallback": {
+    "ja": "招待コードで参加したため設定送信をスキップしました（セットアップセッションなし）",
+    "en": "Settings push skipped (joined with the invite code, no setup session)"
+  },
+  "cmd.cli.setup.tui.browserJoinedFallback": {
+    "ja": "招待コードで参加済み（設定送信なし）",
+    "en": "Joined with the invite code (no settings push)"
+  },
+  "cmd.cli.setup.tui.fallbackTitle": {
+    "ja": "招待コードで参加（フォールバック）",
+    "en": "Join with the invite code (fallback)"
+  },
+  "cmd.cli.setup.tui.fallbackIntro": {
+    "ja": "セットアップページが使えない場合（拡張機能が古い・権限不足など）は、ブラウザの BMXt プロンプトでこの招待コードを使って Family に参加できます。",
+    "en": "If the setup page cannot be used (old extension, missing permission, …), join the Family from the browser's BMXt prompt with this invite code."
+  },
+  "cmd.cli.setup.tui.fallbackPasteHint": {
+    "ja": "BMXt プロンプトで sync -pair <コード> を実行してください。参加後はプロンプト窓が自動で接続します。",
+    "en": "Run sync -pair <code> in the BMXt prompt. After joining, the prompt window connects automatically."
+  },
+  "cmd.cli.setup.tui.fallbackTicketHint": {
+    "ja": "w: 招待ファイルを書き出す（sync ウィザードで開けます）",
+    "en": "w: write an invite file (open it from the sync wizard)"
+  },
+  "cmd.cli.setup.tui.fallbackTicketWritten": {
+    "ja": "招待ファイル: {path}",
+    "en": "Invite file: {path}"
+  },
+  "cmd.cli.setup.tui.fallbackSecretWarn": {
+    "ja": "招待コードとファイルには Family の秘密鍵が含まれます。他人に見せず、使い終わったファイルは削除してください。",
+    "en": "The invite code and file contain the Family secret. Do not share them, and delete the file after use."
+  },
+  "cmd.cli.setup.tui.fallbackJoined": {
+    "ja": "ブラウザが接続しました（{id}）。Enter でハブに戻り、セットアップを開始できます。",
+    "en": "A browser connected ({id}). Press Enter to return to the hub and begin setup."
+  },
+  "cmd.cli.setup.tui.fallbackWaiting": {
+    "ja": "ブラウザの接続を待っています…",
+    "en": "Waiting for a browser to connect…"
+  },
+  "cmd.cli.setup.tui.fallbackNoPush": {
+    "ja": "この方法では設定送信は行われません（ブラウザ側の設定はそのまま）。",
+    "en": "This path does not push settings (the browser keeps its settings)."
+  },
+  "cmd.cli.setup.tui.fallbackUnavailable": {
+    "ja": "招待コードを作成できませんでした（Family がありません）",
+    "en": "Could not create an invite code (no Family)"
+  },
+  "cmd.cli.setup.tui.fallbackTicketFailed": {
+    "ja": "招待ファイルの書き出しに失敗しました: {error}",
+    "en": "Failed to write the invite file: {error}"
+  },
+  "cmd.cli.setup.tui.keysFallback": {
+    "ja": "w: 招待ファイル  Enter / Esc: ハブに戻る",
+    "en": "w: invite file  Enter / Esc: back to hub"
   },
   "cmd.cli.door.stillListening": {
     "ja": "待ち受け継続中（http://127.0.0.1:{port}/）。BMXt> でコマンド入力（終了は quit）。",

@@ -22,7 +22,10 @@ export const BMXT_COMPAT_FEATURES: readonly string[] = [
   "probe_capabilities",
   "mesh_peers",
   "peer_announce",
-  "tab_capture"
+  "tab_capture",
+  "envelope_v2",
+  "setup_session",
+  "settings_apply"
 ] as const
 
 /** EN: Allowlist used when parsing peer-advertised feature tokens. */
