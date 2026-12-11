@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{anyhow, Context, Result};
 use serde::{Deserialize, Serialize};
 
-use super::model::{AutostartChoice, Choices};
+use super::model::{AutostartChoice, Choices, HostChoice};
 use crate::config::CliConfig;
 
 pub const ANSWERS_VERSION: u32 = 1;
@@ -36,6 +36,9 @@ pub struct SetupAnswers {
     /// EN: UI language (`ja` / `en`). Set → the language screen is skipped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locale: Option<String>,
+    /// EN: Connection host (`daemon` / `repl`). Unset → daemon if running, else this process.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
 }
 
 fn default_true() -> bool {
@@ -57,6 +60,11 @@ impl SetupAnswers {
             mcp_cursor: self.mcp_cursor,
             save_answers: false,
             locale: self.locale.clone(),
+            host: match self.host.as_deref() {
+                Some("daemon") => Some(HostChoice::Daemon),
+                Some("repl") => Some(HostChoice::Repl),
+                _ => None,
+            },
         }
     }
 
@@ -70,6 +78,10 @@ impl SetupAnswers {
             mcp_cursor: choices.mcp_cursor,
             open_browser,
             locale: choices.locale.clone(),
+            host: choices.host.map(|choice| match choice {
+                HostChoice::Daemon => "daemon".to_string(),
+                HostChoice::Repl => "repl".to_string(),
+            }),
         }
     }
 }
@@ -81,6 +93,11 @@ pub fn parse_answers(raw: &str) -> Result<SetupAnswers> {
     }
     if answers.autostart && answers.remove_autostart {
         return Err(anyhow!("autostart and removeAutostart cannot both be true"));
+    }
+    if let Some(host) = answers.host.as_deref() {
+        if host != "daemon" && host != "repl" {
+            return Err(anyhow!("host must be \"daemon\" or \"repl\""));
+        }
     }
     if let Some(locale) = answers.locale.as_deref() {
         if locale != "ja" && locale != "en" {
@@ -130,6 +147,9 @@ mod tests {
         assert!(parse_answers("nope").is_err());
         assert!(parse_answers(r#"{"version":1,"autostart":true,"removeAutostart":true}"#).is_err());
         assert!(parse_answers(r#"{"version":1,"locale":"fr"}"#).is_err());
+        assert!(parse_answers(r#"{"version":1,"host":"server"}"#).is_err());
+        let daemon = parse_answers(r#"{"version":1,"host":"daemon"}"#).unwrap();
+        assert_eq!(daemon.to_choices().host, Some(HostChoice::Daemon));
         let ja = parse_answers(r#"{"version":1,"locale":"ja"}"#).unwrap();
         assert_eq!(ja.to_choices().locale.as_deref(), Some("ja"));
         let removal = parse_answers(r#"{"version":1,"removeAutostart":true}"#).unwrap();

@@ -51,9 +51,24 @@ pub const HUB_ITEMS: [HubItem; 10] = [
     HubItem::Begin,
 ];
 
+/**
+ * EN: How the browser stays connected after setup: an always-on daemon, or a hub that lives only
+ *     while `bmxt` (REPL) is open.
+ * JA: セットアップ後の接続の持ち方。常時稼働の daemon か、`bmxt`（REPL）を開いている間だけの
+ *     ハブか。
+ */
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostChoice {
+    Daemon,
+    Repl,
+}
+
+pub const HOST_CHOICES: [HostChoice; 2] = [HostChoice::Daemon, HostChoice::Repl];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
     Language,
+    HostChoice,
     Hub,
     Browser,
     AddBrowser,
@@ -188,6 +203,8 @@ pub enum Effect {
     PushAdded { remote: String, include_images: bool },
     /// EN: Apply + persist the CLI UI language (`ja` / `en`).
     SetLocale(String),
+    /// EN: Resolve the connection host (start the daemon / use this process) for the choice.
+    BootHost(HostChoice),
     Quit,
 }
 
@@ -215,6 +232,8 @@ pub struct Choices {
     pub save_answers: bool,
     /// EN: Language chosen on the first screen (or from the answer file).
     pub locale: Option<String>,
+    /// EN: Connection host chosen after the language (`None` = automatic, answer files only).
+    pub host: Option<HostChoice>,
 }
 
 impl Default for Choices {
@@ -226,6 +245,7 @@ impl Default for Choices {
             mcp_cursor: false,
             save_answers: false,
             locale: None,
+            host: None,
         }
     }
 }
@@ -267,6 +287,11 @@ pub struct Model {
     pub linked: Vec<LinkedBrowser>,
     /// EN: Screen to return to when leaving the add-browser spoke (hub or done).
     pub add_return: Screen,
+    pub host_cursor: usize,
+    /// EN: The host choice was confirmed (the daemon memo is shown from then on).
+    pub host_chosen: bool,
+    /// EN: Resolving the host failed; the Host hub item reopens the choice.
+    pub host_error: Option<String>,
 }
 
 impl Model {
@@ -278,6 +303,11 @@ impl Model {
             HUB_ITEMS.iter().position(|i| *i == HubItem::AddBrowser).unwrap_or(0)
         } else {
             0
+        };
+        // EN: The recommended daemon is preselected unless an answer file chose the REPL hub.
+        let host_cursor = match choices.host {
+            Some(HostChoice::Repl) => 1,
+            _ => 0,
         };
         Self {
             screen: Screen::Language,
@@ -299,6 +329,9 @@ impl Model {
             add: AddFlow::default(),
             linked: Vec::new(),
             add_return: Screen::Hub,
+            host_cursor,
+            host_chosen: false,
+            host_error: None,
         }
     }
 
@@ -310,10 +343,20 @@ impl Model {
         }
     }
 
-    /** EN: Skip the language screen (answer file / unattended start). */
+    /** EN: Skip the language and host screens (answer file / unattended start). */
     pub fn skip_language_screen(&mut self) {
         self.language_confirmed = true;
+        self.host_chosen = true;
         self.screen = Screen::Hub;
+    }
+
+    pub fn on_host_ready(&mut self, host: HostMode) {
+        self.host = host;
+        self.host_error = None;
+    }
+
+    pub fn on_host_failed(&mut self, reason: String) {
+        self.host_error = Some(reason);
     }
 
     pub fn current_item(&self) -> HubItem {
@@ -365,6 +408,7 @@ impl Model {
     pub fn handle(&mut self, input: Input) -> Vec<Effect> {
         match self.screen {
             Screen::Language => self.handle_language(input),
+            Screen::HostChoice => self.handle_host_choice(input),
             Screen::Hub => self.handle_hub(input),
             Screen::Browser => self.handle_browser(input),
             Screen::AddBrowser => self.handle_add(input),
@@ -395,7 +439,11 @@ impl Model {
             Input::Enter | Input::Char(' ') => {
                 let code = LANGUAGES[self.language_cursor].0.to_string();
                 self.language_confirmed = true;
-                self.screen = Screen::Hub;
+                self.screen = if self.host_chosen {
+                    Screen::Hub
+                } else {
+                    Screen::HostChoice
+                };
                 if self.active_locale() == code && self.choices.locale.is_some() {
                     return Vec::new();
                 }
@@ -410,6 +458,37 @@ impl Model {
                     vec![Effect::Quit]
                 }
             }
+            _ => Vec::new(),
+        }
+    }
+
+    fn handle_host_choice(&mut self, input: Input) -> Vec<Effect> {
+        match input {
+            Input::Up => {
+                if self.host_cursor > 0 {
+                    self.host_cursor -= 1;
+                }
+                Vec::new()
+            }
+            Input::Down => {
+                if self.host_cursor + 1 < HOST_CHOICES.len() {
+                    self.host_cursor += 1;
+                }
+                Vec::new()
+            }
+            Input::Enter | Input::Char(' ') => {
+                let choice = HOST_CHOICES[self.host_cursor];
+                self.choices.host = Some(choice);
+                self.host_chosen = true;
+                self.host_error = None;
+                self.screen = Screen::Hub;
+                vec![Effect::BootHost(choice)]
+            }
+            Input::Back => {
+                self.screen = Screen::Language;
+                Vec::new()
+            }
+            Input::Char('q') => vec![Effect::Quit],
             _ => Vec::new(),
         }
     }
@@ -439,6 +518,11 @@ impl Model {
             HubItem::Language => {
                 self.language_cursor = language_index(&self.active_locale());
                 self.screen = Screen::Language;
+                Vec::new()
+            }
+            HubItem::Host if self.host_error.is_some() => {
+                self.host_chosen = false;
+                self.screen = Screen::HostChoice;
                 Vec::new()
             }
             HubItem::Family | HubItem::Host => Vec::new(),
@@ -843,8 +927,43 @@ mod tests {
         assert_eq!(LANGUAGES[m.language_cursor].0, "ja", "cursor starts on the active locale");
         m.handle(Input::Down);
         assert_eq!(m.handle(Input::Enter), vec![Effect::SetLocale("en".into())]);
-        assert_eq!(m.screen, Screen::Hub);
+        assert_eq!(m.screen, Screen::HostChoice);
         assert_eq!(m.active_locale(), "en");
+    }
+
+    #[test]
+    fn host_choice_follows_language_and_boots() {
+        let mut m = Model::new(env_with_locale("ja"), Choices::default());
+        m.handle(Input::Enter);
+        assert_eq!(m.screen, Screen::HostChoice);
+        assert_eq!(HOST_CHOICES[m.host_cursor], HostChoice::Daemon, "daemon is the default");
+        m.handle(Input::Back);
+        assert_eq!(m.screen, Screen::Language, "Back returns to the language screen");
+        m.handle(Input::Enter);
+        m.handle(Input::Down);
+        assert_eq!(m.handle(Input::Enter), vec![Effect::BootHost(HostChoice::Repl)]);
+        assert_eq!(m.screen, Screen::Hub);
+        assert!(m.host_chosen);
+        goto(&mut m, HubItem::Language);
+        m.handle(Input::Enter);
+        m.handle(Input::Enter);
+        assert_eq!(m.screen, Screen::Hub, "changing the language later skips the host screen");
+        m.on_host_failed("door busy".into());
+        goto(&mut m, HubItem::Host);
+        m.handle(Input::Enter);
+        assert_eq!(m.screen, Screen::HostChoice, "a failed host can be chosen again");
+    }
+
+    #[test]
+    fn recommended_daemon_is_preselected() {
+        let m = Model::new(Environment::default(), Choices::default());
+        assert_eq!(HOST_CHOICES[m.host_cursor], HostChoice::Daemon);
+        let repl = Choices {
+            host: Some(HostChoice::Repl),
+            ..Choices::default()
+        };
+        let m = Model::new(Environment::default(), repl);
+        assert_eq!(HOST_CHOICES[m.host_cursor], HostChoice::Repl, "answer file wins");
     }
 
     #[test]
@@ -856,6 +975,7 @@ mod tests {
             vec![Effect::SetLocale("en".into())],
             "confirming the current language still records the choice"
         );
+        m.handle(Input::Enter);
         goto(&mut m, HubItem::Language);
         assert!(m.handle(Input::Enter).is_empty());
         assert_eq!(m.screen, Screen::Language);

@@ -56,6 +56,17 @@ const EXTENSION_ORIGIN_PREFIXES: [&str; 2] = ["chrome-extension://", "moz-extens
 /// JA: このプロセスが localhost サーバ door の bind に成功したら true。
 static DOOR_LISTENING: AtomicBool = AtomicBool::new(false);
 
+/// EN: Stop signal + serve task of this process's door (`release_door`).
+/// JA: このプロセスの door の停止通知と serve タスク（`release_door` 用）。
+struct DoorHandle {
+    stop: Arc<Notify>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+static DOOR_HANDLE: std::sync::Mutex<Option<DoorHandle>> = std::sync::Mutex::new(None);
+
+const DOOR_RELEASE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// EN: Set by `bmxt daemon run` so `POST /v1/daemon/shutdown` can stop the host (OS-neutral).
 /// JA: `bmxt daemon run` がセット。`POST /v1/daemon/shutdown` で OS 非依存に停止できる。
 static DAEMON_SHUTDOWN: OnceLock<Arc<Notify>> = OnceLock::new();
@@ -90,6 +101,29 @@ pub fn enable_daemon_shutdown() -> Arc<Notify> {
  */
 pub fn daemon_shutdown_enabled() -> bool {
     DAEMON_SHUTDOWN.get().is_some()
+}
+
+/**
+ * EN: Stop serving the door and free `:DOOR_PORT` (REPL → daemon hand-off in `bmxt setup`).
+ *     Peer sessions are untouched. Returns false when this process does not own the door or the
+ *     server did not stop in time.
+ * JA: door の配信を止めて `:DOOR_PORT` を解放する（`bmxt setup` で REPL から daemon へ引き継ぐ）。
+ *     peer セッションには触れない。door を所有していない、または時間内に止まらなければ false。
+ */
+pub async fn release_door() -> bool {
+    let handle = {
+        let mut guard = DOOR_HANDLE.lock().unwrap_or_else(|e| e.into_inner());
+        guard.take()
+    };
+    let Some(handle) = handle else {
+        return false;
+    };
+    handle.stop.notify_one();
+    let stopped = tokio::time::timeout(DOOR_RELEASE_WAIT, handle.task).await.is_ok();
+    if stopped {
+        DOOR_LISTENING.store(false, Ordering::SeqCst);
+    }
+    stopped
 }
 
 fn request_daemon_shutdown() {
@@ -241,8 +275,13 @@ async fn spawn_door(cfg: CliConfig, hub: Arc<BusClient>) -> Result<()> {
             &[("port", &DOOR_PORT.to_string())]
         )
     );
-    tokio::spawn(async move {
-        if let Err(err) = axum::serve(listener, app).await {
+    let stop = Arc::new(Notify::new());
+    let stop_wait = Arc::clone(&stop);
+    let task = tokio::spawn(async move {
+        let served = axum::serve(listener, app)
+            .with_graceful_shutdown(async move { stop_wait.notified().await })
+            .await;
+        if let Err(err) = served {
             DOOR_LISTENING.store(false, Ordering::SeqCst);
             let error_text = format!("{err}");
             crate::repl_log::line(&t_cli(
@@ -251,6 +290,8 @@ async fn spawn_door(cfg: CliConfig, hub: Arc<BusClient>) -> Result<()> {
             ));
         }
     });
+    let mut guard = DOOR_HANDLE.lock().unwrap_or_else(|e| e.into_inner());
+    *guard = Some(DoorHandle { stop, task });
     Ok(())
 }
 

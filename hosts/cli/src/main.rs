@@ -555,6 +555,24 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
                 continue;
             };
             let result = setup_wizard::run_in_repl(cfg, args, host).await;
+            // EN: The wizard handed this REPL's door to a daemon — attach to it as a controller.
+            // JA: ウィザードがこの REPL の door を daemon に引き継いだ場合、コントローラとして接続する。
+            if door_listening && !door::is_door_listening() && daemon::is_daemon_process_alive() {
+                if let Some(h) = hub.take() {
+                    h.close_all().await;
+                }
+                match ensure_hub(cfg, None).await {
+                    Ok(boot) => {
+                        hub = boot.hub;
+                        door_listening = boot.door_listening;
+                        daemon_attached = boot.daemon_attached;
+                        daemon_door_up = boot.daemon_door_up;
+                        print_startup_banner(hub.as_ref(), door_listening, daemon_attached, daemon_door_up)
+                            .await;
+                    }
+                    Err(err) => eprintln!("error: {err:#}"),
+                }
+            }
             if let Err(err) = shell.install_repl_log_printer() {
                 eprintln!("warn: external printer unavailable ({err:#}); using stderr logs");
             }

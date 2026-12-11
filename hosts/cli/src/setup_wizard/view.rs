@@ -8,11 +8,11 @@ use crossterm::queue;
 use crossterm::style::Print;
 use ratatui::prelude::*;
 use ratatui::widgets::{Block, Borders, List, ListItem, ListState, Paragraph, Wrap};
-use unicode_width::UnicodeWidthChar;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use super::model::{
-    language_name, AddPushState, AutostartChoice, BrowserPhase, ExtensionInfo, HostMode, HubItem,
-    Model, PushOutcome, Screen, HUB_ITEMS, LANGUAGES,
+    language_name, AddPushState, AutostartChoice, BrowserPhase, ExtensionInfo, HostChoice,
+    HostMode, HubItem, Model, PushOutcome, Screen, HOST_CHOICES, HUB_ITEMS, LANGUAGES,
 };
 use crate::msgs::t_cli;
 
@@ -103,12 +103,12 @@ fn hyperlinks_enabled() -> bool {
 }
 
 /**
- * EN: Re-print each link row (the "open the setup page" label and the URL rows) wrapped in OSC 8
- *     with the same `id` + full URI, so clicking any of them opens the whole URL. Rewrites the
- *     same characters ratatui already drew.
- * JA: リンク行（「セットアップページを開く」と URL の各行）を、同じ `id` と完全な URI を持つ
- *     OSC 8 で囲んで書き直す。どれをクリックしても URL 全体が開く。ratatui が描いたのと同じ
- *     文字を上書きするだけ。
+ * EN: Re-print each link row (the "open the setup page" label) wrapped in OSC 8 with the same
+ *     `id` + full URI, so clicking any of them opens the whole URL. Rewrites the same characters
+ *     ratatui already drew.
+ * JA: リンク行（「セットアップページを開く」）を、同じ `id` と完全な URI を持つ OSC 8 で囲んで
+ *     書き直す。どの行をクリックしても URL 全体が開く。ratatui が描いたのと同じ文字を上書き
+ *     するだけ。
  */
 pub fn write_link_overlay<W: Write>(out: &mut W, overlay: &LinkOverlay) -> io::Result<()> {
     if !hyperlinks_enabled() {
@@ -157,6 +157,16 @@ fn hub_status(model: &Model, item: HubItem) -> (String, Style) {
             } else {
                 (t_cli("cmd.cli.setup.tui.familyNew", &[]), plain)
             }
+        }
+        HubItem::Host if model.host_error.is_some() => {
+            let reason = model.host_error.clone().unwrap_or_default();
+            (
+                t_cli("cmd.cli.setup.tui.hostFailed", &[("reason", reason.as_str())]),
+                Style::default().fg(Color::Red),
+            )
+        }
+        HubItem::Host if model.host_chosen && model.host == HostMode::Unknown => {
+            (t_cli("cmd.cli.setup.tui.hostPreparing", &[]), todo)
         }
         HubItem::Host => match &model.host {
             HostMode::Unknown => {
@@ -318,7 +328,78 @@ fn render_language(frame: &mut Frame, area: Rect, model: &Model) {
     frame.render_stateful_widget(list, chunks[1], &mut state);
 }
 
+/**
+ * EN: Second screen: keep the browser connected via an always-on daemon or via the REPL hub.
+ * JA: 2 番目の画面。常時稼働の daemon で接続を保つか、REPL のハブで保つかを選ぶ。
+ */
+fn render_host_choice(frame: &mut Frame, area: Rect, model: &Model) {
+    let block = frame_block().title(t_cli("cmd.cli.setup.tui.hostChoiceTitle", &[]));
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    let mut prompt = vec![Line::from(t_cli("cmd.cli.setup.tui.hostChoicePrompt", &[]))];
+    if model.env.daemon_running {
+        prompt.push(Line::from(Span::styled(
+            t_cli("cmd.cli.setup.tui.hostChoiceDaemonRunning", &[]),
+            Style::default().fg(Color::Green),
+        )));
+    }
+    let prompt_height = (prompt.len() as u16).saturating_add(1);
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Length(prompt_height), Constraint::Min(1)])
+        .split(inner);
+    frame.render_widget(Paragraph::new(prompt).wrap(Wrap { trim: false }), chunks[0]);
+    let mut lines: Vec<Line> = Vec::new();
+    for (index, choice) in HOST_CHOICES.iter().enumerate() {
+        let (label_key, desc_key) = match choice {
+            HostChoice::Daemon => ("cmd.cli.setup.tui.hostChoiceDaemon", "cmd.cli.setup.tui.hostChoiceDaemonDesc"),
+            HostChoice::Repl => ("cmd.cli.setup.tui.hostChoiceRepl", "cmd.cli.setup.tui.hostChoiceReplDesc"),
+        };
+        let selected = index == model.host_cursor;
+        let label_style = if selected {
+            Style::default().add_modifier(Modifier::REVERSED)
+        } else {
+            Style::default()
+        };
+        let marker = if selected { "> " } else { "  " };
+        lines.push(Line::from(Span::styled(
+            format!("{marker}{}", t_cli(label_key, &[])),
+            label_style,
+        )));
+        lines.push(Line::from(Span::styled(
+            format!("    {}", t_cli(desc_key, &[])),
+            Style::default().fg(Color::DarkGray),
+        )));
+        lines.push(Line::from(""));
+    }
+    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), chunks[1]);
+}
+
+/** EN: How to start / stop the daemon — shown once the host is chosen. */
+pub fn memo_lines(model: &Model) -> Vec<String> {
+    if !model.host_chosen || matches!(model.screen, Screen::Language | Screen::HostChoice) {
+        return Vec::new();
+    }
+    vec![t_cli("cmd.cli.setup.tui.memoDaemon", &[])]
+}
+
+/** EN: Pad `text` with spaces to `width` display columns (CJK counts as 2). */
+fn pad_to_width(text: &str, width: usize) -> String {
+    let used = UnicodeWidthStr::width(text);
+    let mut out = text.to_string();
+    for _ in used..width {
+        out.push(' ');
+    }
+    out
+}
+
 fn render_hub(frame: &mut Frame, area: Rect, model: &Model) {
+    let label_width = HUB_ITEMS
+        .iter()
+        .map(|item| UnicodeWidthStr::width(hub_label(*item).as_str()))
+        .max()
+        .unwrap_or(0)
+        + 2;
     let items: Vec<ListItem> = HUB_ITEMS
         .iter()
         .map(|item| {
@@ -330,7 +411,7 @@ fn render_hub(frame: &mut Frame, area: Rect, model: &Model) {
                 Style::default()
             };
             ListItem::new(Line::from(vec![
-                Span::styled(format!("{:<28}", hub_label(*item)), label_style),
+                Span::styled(pad_to_width(&hub_label(*item), label_width), label_style),
                 Span::styled(status, style),
             ]))
         })
@@ -345,10 +426,12 @@ fn render_hub(frame: &mut Frame, area: Rect, model: &Model) {
 }
 
 /**
- * EN: Waiting screen: every row is split by display width (no ratatui wrap) so the URL rows have
- *     known positions for the hyperlink overlay.
- * JA: 待機画面: 各行を表示幅で自前に分割する（ratatui の折り返しは使わない）。URL 行の位置が
- *     確定し、リンクを重ねられる。
+ * EN: Waiting screen: every row is split by display width (no ratatui wrap) so the label rows
+ *     have known positions for the hyperlink overlay. The manual-copy URL stays plain text:
+ *     some terminals cannot select text inside an OSC 8 link.
+ * JA: 待機画面: 各行を表示幅で自前に分割する（ratatui の折り返しは使わない）。ラベル行の位置が
+ *     確定し、リンクを重ねられる。手動コピー用の URL は単純なテキストのまま（OSC 8 リンク内の
+ *     文字を選択できない端末があるため）。
  */
 fn render_browser_waiting(frame: &mut Frame, area: Rect, url: &str, title_key: &str) -> Option<LinkOverlay> {
     let block = frame_block().title(t_cli(title_key, &[]));
@@ -376,7 +459,6 @@ fn render_browser_waiting(frame: &mut Frame, area: Rect, url: &str, title_key: &
         lines.push(Line::from(Span::styled(row, Style::default().fg(Color::DarkGray))));
     }
     for row in chunk_by_width(url, width) {
-        link_lines.push((lines.len(), row.clone()));
         lines.push(Line::from(row));
     }
     lines.push(Line::from(""));
@@ -633,6 +715,7 @@ fn render_log(frame: &mut Frame, area: Rect, model: &Model, title_key: &str) {
 fn footer_key(model: &Model) -> &'static str {
     match model.screen {
         Screen::Language => "cmd.cli.setup.tui.keysLanguage",
+        Screen::HostChoice => "cmd.cli.setup.tui.keysHostChoice",
         Screen::Hub => "cmd.cli.setup.tui.keysHub",
         Screen::Browser => "cmd.cli.setup.tui.keysBrowser",
         Screen::AddBrowser => "cmd.cli.setup.tui.keysAddBrowser",
@@ -648,12 +731,13 @@ fn footer_key(model: &Model) -> &'static str {
  * JA: 1 フレームを描画する。描画後に重ねるリンク（セットアップ URL のみ）を返す。
  */
 pub fn render(frame: &mut Frame, model: &Model) -> Option<LinkOverlay> {
-    let warn_lines = if matches!(model.screen, Screen::Language | Screen::AddBrowser) {
+    let warn_lines = if matches!(model.screen, Screen::Language | Screen::HostChoice | Screen::AddBrowser) {
         Vec::new()
     } else {
         warnings(model)
     };
-    let warn_height = (warn_lines.len() as u16).saturating_add(2).min(10);
+    let memo = memo_lines(model);
+    let warn_height = ((warn_lines.len() + memo.len()) as u16).saturating_add(2).min(12);
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -673,6 +757,7 @@ pub fn render(frame: &mut Frame, model: &Model) -> Option<LinkOverlay> {
     let mut overlay: Option<LinkOverlay> = None;
     match model.screen {
         Screen::Language => render_language(frame, chunks[1], model),
+        Screen::HostChoice => render_host_choice(frame, chunks[1], model),
         Screen::Hub => render_hub(frame, chunks[1], model),
         Screen::Browser => overlay = render_browser(frame, chunks[1], model),
         Screen::AddBrowser => overlay = render_add(frame, chunks[1], model),
@@ -681,10 +766,13 @@ pub fn render(frame: &mut Frame, model: &Model) -> Option<LinkOverlay> {
         Screen::Running => render_log(frame, chunks[1], model, "cmd.cli.setup.tui.runTitle"),
         Screen::Done => render_log(frame, chunks[1], model, "cmd.cli.setup.tui.doneTitle"),
     }
-    let warn: Vec<Line> = warn_lines
+    let mut warn: Vec<Line> = warn_lines
         .into_iter()
         .map(|w| Line::from(Span::styled(format!("! {w}"), Style::default().fg(Color::Yellow))))
         .collect();
+    for line in memo {
+        warn.push(Line::from(Span::styled(format!("i {line}"), Style::default().fg(Color::Cyan))));
+    }
     frame.render_widget(
         Paragraph::new(warn)
             .wrap(Wrap { trim: false })
@@ -732,6 +820,13 @@ mod tests {
     }
 
     #[test]
+    fn pad_to_width_counts_cjk_as_two_columns() {
+        assert_eq!(pad_to_width("言語", 6), "言語  ");
+        assert_eq!(pad_to_width("Family", 8), "Family  ");
+        assert_eq!(pad_to_width("長いラベル", 4), "長いラベル");
+    }
+
+    #[test]
     fn link_label_may_be_japanese_but_not_control() {
         assert!(is_safe_link_label("▶ セットアップページを開く"));
         assert!(!is_safe_link_label("open\x1b]8;;"));
@@ -762,21 +857,23 @@ mod tests {
         assert_eq!(overlay.uri, url);
         let label = t_cli("cmd.cli.setup.tui.browserLinkLabel", &[]);
         let label_rows = chunk_by_width(&label, 24);
-        assert_eq!(overlay.rows[0].text, label_rows[0], "the label row is a link");
-        let url_text: String = overlay.rows[label_rows.len()..]
-            .iter()
-            .map(|r| r.text.as_str())
-            .collect();
-        assert_eq!(url_text, url, "the fallback URL rows are links too");
+        let link_texts: Vec<&str> = overlay.rows.iter().map(|r| r.text.as_str()).collect();
+        let label_texts: Vec<&str> = label_rows.iter().map(|r| r.as_str()).collect();
+        assert_eq!(link_texts, label_texts, "only the label rows are links");
         let buffer = terminal.backend().buffer();
-        for row in &overlay.rows[label_rows.len()..] {
-            assert_eq!(row.x, 0, "no left border column");
+        let url_rows = chunk_by_width(url, 24);
+        let mut found = 0;
+        for y in 0..20u16 {
             let mut drawn = String::new();
-            for i in 0..row.text.len() as u16 {
-                drawn.push_str(buffer[(row.x + i, row.y)].symbol());
+            for x in 0..24u16 {
+                drawn.push_str(buffer[(x, y)].symbol());
             }
-            assert_eq!(drawn, row.text);
+            if url_rows.iter().any(|r| drawn.trim_end() == r.as_str()) {
+                assert!(!overlay.rows.iter().any(|r| r.y == y), "URL rows stay plain text");
+                found += 1;
+            }
         }
+        assert_eq!(found, url_rows.len(), "URL rows start at column 0 (no left border)");
         for y in 0..20u16 {
             assert_ne!(buffer[(0, y)].symbol(), "│");
             assert_ne!(buffer[(23, y)].symbol(), "│");

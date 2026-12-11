@@ -2014,8 +2014,9 @@ async fn send_to(inner: &HubInner, remote_id: &str, cmd: &SyncBusCommand) -> boo
     session.send_command(cmd).await.is_ok()
 }
 
-async fn announce_to_neighbor(inner: Arc<Mutex<HubInner>>, neighbor_id: &str) {
-    let command = {
+/** EN: Send our connected set to `neighbor_id`; returns how many peers were announced. */
+async fn announce_to_neighbor(inner: Arc<Mutex<HubInner>>, neighbor_id: &str) -> usize {
+    let (command, count) = {
         let guard = inner.lock().await;
         let connected: Vec<String> = guard.connected.iter().cloned().collect();
         let mut peers = peers_to_announce(&guard.self_id, neighbor_id, &connected);
@@ -2034,14 +2035,17 @@ async fn announce_to_neighbor(inner: Arc<Mutex<HubInner>>, neighbor_id: &str) {
                 }
             })
             .collect();
-        SyncBusCommand::MeshPeers {
+        let count = named.len();
+        let command = SyncBusCommand::MeshPeers {
             id: new_id("mesh-peers"),
             from: guard.self_id.clone(),
             peers: named,
-        }
+        };
+        (command, count)
     };
     let guard = inner.lock().await;
     let _ = send_to(&guard, neighbor_id, &command).await;
+    count
 }
 
 async fn send_peer_announce(inner: Arc<Mutex<HubInner>>, neighbor_id: &str) {
@@ -2254,11 +2258,17 @@ async fn handle_mesh_peers(
     //     introducer must reply with its live connected set so A↔B directed mesh can start.
     // JA: remesh 促し。ブラウザは CLI しか見えないため mesh_peers が空になりがち。
     //     導入役が自分の生存 connected を送り返し、A↔B directed mesh を起動させる。
-    crate::repl_log::line(&format!(
-        "mesh: reply announce → {introducer} (nudge; announced={})",
-        announced.len()
-    ));
-    announce_to_neighbor(Arc::clone(&inner), introducer).await;
+    // EN: Browsers re-nudge on every door retry (~12 s) while linked; log only replies that
+    //     carry something (otherwise a lone browser floods the REPL with identical lines).
+    // JA: ブラウザは接続中も door 再試行（約 12 秒）ごとに促しを送る。中身のある返信だけ
+    //     ログに出す（ブラウザ 1 台だと同じ行が REPL に溢れるため）。
+    let replied = announce_to_neighbor(Arc::clone(&inner), introducer).await;
+    if replied > 0 || !announced.is_empty() {
+        crate::repl_log::line(&format!(
+            "mesh: reply announce → {introducer} (nudge; announced={}, replied={replied})",
+            announced.len()
+        ));
+    }
 }
 
 async fn start_directed_offer(

@@ -1563,6 +1563,78 @@
     "ja": "↑↓: 選択 / Select · Enter: 決定 / OK · Esc: 終了 / Quit",
     "en": "↑↓: Select / 選択 · Enter: OK / 決定 · Esc: Quit / 終了"
   },
+  "cmd.cli.setup.tui.hostChoiceTitle": {
+    "ja": "接続ホスト",
+    "en": "Connection host"
+  },
+  "cmd.cli.setup.tui.hostChoicePrompt": {
+    "ja": "セットアップ後、ブラウザとの接続をどのように保ちますか？",
+    "en": "After setup, how should the browser stay connected?"
+  },
+  "cmd.cli.setup.tui.hostChoiceDaemonRunning": {
+    "ja": "daemon はすでに稼働中です。",
+    "en": "A daemon is already running."
+  },
+  "cmd.cli.setup.tui.hostChoiceDaemon": {
+    "ja": "daemon を起動（常時サーバ稼働）— 推奨",
+    "en": "Start the daemon (always-on server) — recommended"
+  },
+  "cmd.cli.setup.tui.hostChoiceDaemonDesc": {
+    "ja": "ターミナルを閉じても接続を保ちます。bmxt REPL や MCP は daemon に接続して使います。",
+    "en": "Stays connected after the terminal closes. The bmxt REPL and MCP attach to the daemon."
+  },
+  "cmd.cli.setup.tui.hostChoiceRepl": {
+    "ja": "BMXt REPL によるハブ",
+    "en": "Hub in the BMXt REPL"
+  },
+  "cmd.cli.setup.tui.hostChoiceReplDesc": {
+    "ja": "`bmxt` を開いている間だけ接続します。閉じると切断され、次回の起動時にブラウザが自動で再接続します。",
+    "en": "Connected only while `bmxt` is open. Closing it disconnects; the browser reconnects automatically next time."
+  },
+  "cmd.cli.setup.tui.keysHostChoice": {
+    "ja": "↑↓: 選択  Enter: 決定  Esc: 言語に戻る  q: 終了",
+    "en": "↑↓: Select  Enter: OK  Esc: Back to language  q: Quit"
+  },
+  "cmd.cli.setup.tui.hostPreparing": {
+    "ja": "接続ホストを準備しています…",
+    "en": "Preparing the connection host…"
+  },
+  "cmd.cli.setup.tui.hostFailed": {
+    "ja": "接続ホストを準備できませんでした: {reason}（Enter で選び直し）",
+    "en": "Could not prepare the connection host: {reason} (Enter to choose again)"
+  },
+  "cmd.cli.setup.tui.hostNoteDaemonStarted": {
+    "ja": "daemon を起動しました（pid {pid}）。ターミナルを閉じてもブラウザとの接続は保たれます。",
+    "en": "Started the daemon (pid {pid}). The browser stays connected after the terminal closes."
+  },
+  "cmd.cli.setup.tui.hostNoteDaemonAlready": {
+    "ja": "稼働中の daemon を使います。",
+    "en": "Using the running daemon."
+  },
+  "cmd.cli.setup.tui.hostNoteDaemonRunning": {
+    "ja": "daemon が稼働中のため、daemon を接続ホストとして使います。REPL をハブにするには `bmxt daemon -close` で停止してから `bmxt` を起動してください。",
+    "en": "A daemon is running, so it is used as the connection host. To use the REPL as the hub, stop it with `bmxt daemon -close` and then start `bmxt`."
+  },
+  "cmd.cli.setup.tui.hostNoteDoorBusy": {
+    "ja": "別の bmxt（REPL）が接続ホストになっているため daemon は起動せず、そのまま使います。daemon にするには、その REPL を quit してから `bmxt daemon -start` を実行してください。",
+    "en": "Another bmxt (REPL) is the connection host, so the daemon was not started and that host is used. To switch, quit that REPL and run `bmxt daemon -start`."
+  },
+  "cmd.cli.setup.tui.hostNoteReplOwnsDoor": {
+    "ja": "この REPL の door を解放できなかったため、REPL のハブのまま進めます。daemon にするには、ウィザード終了後に quit してから `bmxt daemon -start` を実行してください。",
+    "en": "Could not release this REPL's door, so the REPL stays the hub. To switch to the daemon, quit after the wizard and run `bmxt daemon -start`."
+  },
+  "cmd.cli.setup.tui.hostNoteReplHandedOff": {
+    "ja": "この REPL の接続ホストを daemon（pid {pid}）に引き継ぎました。ブラウザは daemon に自動で再接続します。ウィザード終了後、この REPL は daemon に接続して使えます。",
+    "en": "Handed this REPL's connection host over to the daemon (pid {pid}). Browsers reconnect to the daemon automatically; after the wizard this REPL attaches to the daemon."
+  },
+  "cmd.cli.setup.tui.hostNoteReplAfter": {
+    "ja": "REPL ハブ: ウィザード終了後は `bmxt` を起動している間だけブラウザと接続します（ブラウザは自動で再接続）。",
+    "en": "REPL hub: after the wizard, the browser is connected only while `bmxt` is running (it reconnects automatically)."
+  },
+  "cmd.cli.setup.tui.memoDaemon": {
+    "ja": "メモ: daemon の起動 `bmxt daemon -start` · 終了 `bmxt daemon -close` · 状態確認 `bmxt system -list`",
+    "en": "Note: start the daemon with `bmxt daemon -start` · stop with `bmxt daemon -close` · status with `bmxt system -list`"
+  },
   "cmd.cli.setup.tui.languageSaveFailed": {
     "ja": "言語設定を保存できませんでした（この実行中のみ反映）: {error}",
     "en": "Could not save the language setting (applies to this run only): {error}"

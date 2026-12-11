@@ -26,7 +26,7 @@ use crate::msgs::t_cli;
 use crate::picker::terminal;
 use crate::setup_session::SetupStatus;
 
-use model::{AutostartChoice, Effect, Environment, HostMode, Input, Model, Screen};
+use model::{AutostartChoice, Effect, Environment, HostChoice, HostMode, Input, Model, Screen};
 
 const TICK: Duration = Duration::from_millis(200);
 const STATUS_POLL: Duration = Duration::from_millis(1000);
@@ -159,28 +159,174 @@ fn open_in_default_browser(url: &str) -> Result<()> {
  * EN: Resolve the connection host before the TUI (door logs go to stderr during boot).
  * JA: TUI 前に接続ホストを確定する（起動時の door ログは stderr に出るため）。
  */
-async fn boot_backend(cfg: &mut CliConfig) -> Result<(Backend, HostMode, Option<Arc<BusClient>>)> {
+struct BootedHost {
+    backend: Backend,
+    host: HostMode,
+    keepalive: Option<Arc<BusClient>>,
+    notes: Vec<String>,
+}
+
+/**
+ * EN: Resolve the connection host. `Daemon` starts the daemon when none runs; `Repl` (and `None`
+ *     from answer files) uses a running daemon, else this process's door. A REPL caller keeps its
+ *     own host; a mismatch with the choice only adds a note (switching needs a restart).
+ * JA: 接続ホストを決める。`Daemon` は未稼働なら daemon を起動する。`Repl`（回答ファイルの
+ *     `None` も）は稼働中の daemon、なければこのプロセスの door を使う。REPL から呼ばれた場合は
+ *     REPL のホストのまま使い、選択と食い違うときは補足だけ出す（切り替えには再起動が必要）。
+ */
+/**
+ * EN: REPL owns the door but the user chose the daemon: free the door, start the daemon, then
+ *     close the REPL hub (browsers reconnect to the daemon). On failure the door is restored.
+ *     `Ok(None)` = the door could not be released (keep the REPL hub).
+ * JA: REPL が door を持つが daemon が選ばれた場合: door を解放して daemon を起動し、REPL のハブを
+ *     閉じる（ブラウザは daemon に再接続する）。失敗時は door を戻す。`Ok(None)` は door を
+ *     解放できなかった場合（REPL のハブのまま）。
+ */
+async fn hand_off_to_daemon(cfg: &CliConfig, hub: &Arc<BusClient>) -> Result<Option<BootedHost>> {
+    if !crate::door::release_door().await {
+        return Ok(None);
+    }
+    use crate::daemon::StartOutcome;
+    let failure = match crate::daemon::start_daemon(cfg).await {
+        Ok(StartOutcome::Started { pid }) | Ok(StartOutcome::AlreadyRunning { pid }) => {
+            hub.close_all().await;
+            let pid = pid.to_string();
+            return Ok(Some(BootedHost {
+                backend: Backend::Resident,
+                host: HostMode::Resident { daemon: true },
+                keepalive: None,
+                notes: vec![t_cli("cmd.cli.setup.tui.hostNoteReplHandedOff", &[("pid", pid.as_str())])],
+            }));
+        }
+        Ok(StartOutcome::NeedFamily) => t_cli("cmd.cli.daemon.needFamily", &[]),
+        Ok(StartOutcome::DoorBusy) => t_cli("cmd.cli.daemon.doorBusy", &[]),
+        Ok(StartOutcome::Exited { status }) => {
+            t_cli("cmd.cli.daemon.startFailed", &[("status", status.as_str())])
+        }
+        Ok(StartOutcome::Timeout) => t_cli("cmd.cli.daemon.startTimeout", &[]),
+        Err(err) => format!("{err:#}"),
+    };
+    let hub_cfg = cfg.for_hub_role(crate::hub_label::HubConnectionRole::DirectCli);
+    crate::door::try_spawn_door(hub_cfg, Arc::clone(hub)).await;
+    Err(anyhow!(failure))
+}
+
+async fn boot_host(
+    cfg: &mut CliConfig,
+    repl_host: Option<&ReplHost>,
+    choice: Option<HostChoice>,
+) -> Result<BootedHost> {
+    let mut notes: Vec<String> = Vec::new();
+    match repl_host {
+        Some(ReplHost::Local(hub)) => {
+            if choice == Some(HostChoice::Daemon) {
+                if let Some(booted) = hand_off_to_daemon(cfg, hub).await? {
+                    return Ok(booted);
+                }
+                notes.push(t_cli("cmd.cli.setup.tui.hostNoteReplOwnsDoor", &[]));
+            }
+            return Ok(BootedHost {
+                backend: Backend::Local(Arc::clone(hub)),
+                host: HostMode::ThisProcess,
+                keepalive: Some(Arc::clone(hub)),
+                notes,
+            });
+        }
+        Some(ReplHost::Resident { daemon }) => {
+            if *daemon && choice == Some(HostChoice::Repl) {
+                notes.push(t_cli("cmd.cli.setup.tui.hostNoteDaemonRunning", &[]));
+            }
+            if !*daemon && choice == Some(HostChoice::Daemon) {
+                notes.push(t_cli("cmd.cli.setup.tui.hostNoteDoorBusy", &[]));
+            }
+            return Ok(BootedHost {
+                backend: Backend::Resident,
+                host: HostMode::Resident { daemon: *daemon },
+                keepalive: None,
+                notes,
+            });
+        }
+        None => {}
+    }
     if cfg.family_id.is_none() || cfg.seed_b64.is_none() {
         if crate::daemon::is_daemon_process_alive() {
             return Err(anyhow!(t_cli("cmd.cli.setup.tui.errDaemonNoFamily", &[])));
         }
         cfg.ensure_family()?;
-        println!("{}", t_cli("cmd.cli.setup.tui.familyCreated", &[]));
+        notes.push(t_cli("cmd.cli.setup.tui.familyCreated", &[]));
+    }
+    if choice == Some(HostChoice::Daemon) {
+        use crate::daemon::StartOutcome;
+        let outcome = crate::daemon::start_daemon(cfg).await?;
+        match outcome {
+            StartOutcome::Started { pid } => {
+                let pid = pid.to_string();
+                notes.push(t_cli("cmd.cli.setup.tui.hostNoteDaemonStarted", &[("pid", pid.as_str())]));
+            }
+            StartOutcome::AlreadyRunning { .. } => {
+                notes.push(t_cli("cmd.cli.setup.tui.hostNoteDaemonAlready", &[]));
+            }
+            StartOutcome::DoorBusy => {
+                notes.push(t_cli("cmd.cli.setup.tui.hostNoteDoorBusy", &[]));
+                return Ok(BootedHost {
+                    backend: Backend::Resident,
+                    host: HostMode::Resident { daemon: false },
+                    keepalive: None,
+                    notes,
+                });
+            }
+            StartOutcome::NeedFamily => {
+                return Err(anyhow!(t_cli("cmd.cli.daemon.needFamily", &[])));
+            }
+            StartOutcome::Exited { status } => {
+                return Err(anyhow!(t_cli("cmd.cli.daemon.startFailed", &[("status", status.as_str())])));
+            }
+            StartOutcome::Timeout => {
+                return Err(anyhow!(t_cli("cmd.cli.daemon.startTimeout", &[])));
+            }
+        }
+        return Ok(BootedHost {
+            backend: Backend::Resident,
+            host: HostMode::Resident { daemon: true },
+            keepalive: None,
+            notes,
+        });
     }
     let boot = crate::ensure_hub(cfg, None).await?;
     if boot.daemon_attached {
         if !boot.daemon_door_up {
             return Err(anyhow!(t_cli("cmd.cli.setup.tui.errDaemonNoFamily", &[])));
         }
-        return Ok((Backend::Resident, HostMode::Resident { daemon: true }, boot.hub));
+        if choice == Some(HostChoice::Repl) {
+            notes.push(t_cli("cmd.cli.setup.tui.hostNoteDaemonRunning", &[]));
+        }
+        return Ok(BootedHost {
+            backend: Backend::Resident,
+            host: HostMode::Resident { daemon: true },
+            keepalive: boot.hub,
+            notes,
+        });
     }
     if boot.door_listening {
         if let Some(hub) = boot.hub.clone() {
-            return Ok((Backend::Local(Arc::clone(&hub)), HostMode::ThisProcess, Some(hub)));
+            if choice == Some(HostChoice::Repl) {
+                notes.push(t_cli("cmd.cli.setup.tui.hostNoteReplAfter", &[]));
+            }
+            return Ok(BootedHost {
+                backend: Backend::Local(Arc::clone(&hub)),
+                host: HostMode::ThisProcess,
+                keepalive: Some(hub),
+                notes,
+            });
         }
     }
     if crate::daemon::door_reachable().await {
-        return Ok((Backend::Resident, HostMode::Resident { daemon: false }, boot.hub));
+        return Ok(BootedHost {
+            backend: Backend::Resident,
+            host: HostMode::Resident { daemon: false },
+            keepalive: boot.hub,
+            notes,
+        });
     }
     Err(anyhow!(t_cli("cmd.cli.setup.tui.errNoDoor", &[])))
 }
@@ -197,7 +343,11 @@ fn map_key(code: KeyCode) -> Option<Input> {
 }
 
 struct Runtime {
-    backend: Backend,
+    /// EN: `None` until the host choice is resolved (`BootHost`).
+    backend: Option<Backend>,
+    /// EN: Keeps this process's hub alive while the wizard owns the door.
+    hub_keepalive: Option<Arc<BusClient>>,
+    repl_host: Option<ReplHost>,
     open_browser_auto: bool,
     captured: Arc<Mutex<Vec<String>>>,
     /// EN: Family invite for the fallback screen (contains the seed — never logged).
@@ -216,15 +366,30 @@ impl Runtime {
         }
     }
 
-    async fn start_browser(&self, model: &mut Model, host: &HostMode) {
-        match self.backend.rpc("setup_begin", serde_json::Value::Null).await {
+    fn backend_or_log(&self, model: &mut Model) -> Option<&Backend> {
+        if self.backend.is_none() {
+            let reason = model
+                .host_error
+                .clone()
+                .unwrap_or_else(|| t_cli("cmd.cli.setup.tui.hostPreparing", &[]));
+            model.on_browser_failed(reason);
+        }
+        self.backend.as_ref()
+    }
+
+    async fn start_browser(&self, model: &mut Model) {
+        let Some(backend) = self.backend_or_log(model) else {
+            return;
+        };
+        match backend.rpc("setup_begin", serde_json::Value::Null).await {
             Ok(value) => {
                 let url = value
                     .get("url")
                     .and_then(|v| v.as_str())
                     .unwrap_or_default()
                     .to_string();
-                model.on_browser_started(url.clone(), host.clone());
+                let host = model.host.clone();
+                model.on_browser_started(url.clone(), host);
                 if self.open_browser_auto {
                     if let Err(err) = open_in_default_browser(&url) {
                         model.push_log(format!("{err:#}"));
@@ -256,8 +421,11 @@ impl Runtime {
     }
 
     async fn approve(&self, model: &mut Model, accept: bool) {
+        let Some(backend) = self.backend_or_log(model) else {
+            return;
+        };
         let params = serde_json::json!({ "accept": accept });
-        match self.backend.rpc("setup_approve", params).await {
+        match backend.rpc("setup_approve", params).await {
             Ok(value) => {
                 if let Ok(status) = serde_json::from_value::<SetupStatus>(value) {
                     model.on_status(&status);
@@ -283,8 +451,11 @@ impl Runtime {
         model.push_log(t_cli("cmd.cli.setup.tui.runWaitPeer", &[]));
         let deadline = Instant::now() + PEER_WAIT;
         let mut connected = false;
+        let Some(backend) = self.backend.as_ref() else {
+            return Err(t_cli("cmd.cli.setup.tui.hostPreparing", &[]));
+        };
         while Instant::now() < deadline {
-            if let Ok(ids) = self.backend.connected_ids().await {
+            if let Ok(ids) = backend.connected_ids().await {
                 if ids.iter().any(|id| id == remote) {
                     connected = true;
                     break;
@@ -306,7 +477,7 @@ impl Runtime {
             "remote": remote,
             "includeImages": include_images,
         });
-        match self.backend.rpc("setup_push_settings", params).await {
+        match backend.rpc("setup_push_settings", params).await {
             Ok(report) => {
                 let bytes = report.get("bytes").and_then(|v| v.as_u64()).unwrap_or(0).to_string();
                 let images = report.get("images").and_then(|v| v.as_u64()).unwrap_or(0).to_string();
@@ -333,11 +504,41 @@ impl Runtime {
     }
 
     async fn poll(&self, model: &mut Model) {
-        if let Ok(status) = self.backend.status().await {
+        let Some(backend) = self.backend.as_ref() else {
+            return;
+        };
+        if let Ok(status) = backend.status().await {
             model.on_status(&status);
         }
-        if let Ok(ids) = self.backend.connected_ids().await {
+        if let Ok(ids) = backend.connected_ids().await {
             model.on_peers(&ids);
+        }
+    }
+
+    /**
+     * EN: Resolve the connection host for `choice` and refresh the invite (the Family may have
+     *     just been created). Notes and errors go to the wizard log; nothing is printed.
+     * JA: `choice` に応じて接続ホストを決め、招待コードを作り直す（Family が今作られた場合が
+     *     ある）。補足とエラーはウィザードのログへ。端末へは何も出力しない。
+     */
+    async fn boot(&mut self, cfg: &mut CliConfig, model: &mut Model, choice: Option<HostChoice>) {
+        match boot_host(cfg, self.repl_host.as_ref(), choice).await {
+            Ok(boot) => {
+                self.backend = Some(boot.backend);
+                if boot.keepalive.is_some() {
+                    self.hub_keepalive = boot.keepalive;
+                }
+                for note in boot.notes {
+                    model.push_log(note);
+                }
+                model.on_host_ready(boot.host);
+                self.invite = crate::handshake::print_invite(cfg).ok();
+            }
+            Err(err) => {
+                let text = format!("{err:#}");
+                model.push_log(t_cli("cmd.cli.setup.tui.hostFailed", &[("reason", text.as_str())]));
+                model.on_host_failed(text);
+            }
         }
     }
 
@@ -453,15 +654,6 @@ async fn run_with_host(
     };
     let family_existing = cfg.family_id.is_some() && cfg.seed_b64.is_some();
     let daemon_running = crate::daemon::is_daemon_process_alive();
-    let (backend, host, _hub_keepalive) = match repl_host {
-        Some(ReplHost::Local(hub)) => (
-            Backend::Local(Arc::clone(&hub)),
-            HostMode::ThisProcess,
-            Some(hub),
-        ),
-        Some(ReplHost::Resident { daemon }) => (Backend::Resident, HostMode::Resident { daemon }, None),
-        None => boot_backend(cfg).await?,
-    };
 
     let env = Environment {
         locale: crate::msgs::cli_locale(),
@@ -481,7 +673,6 @@ async fn run_with_host(
         .map(|a| a.to_choices())
         .unwrap_or_default();
     let mut model = Model::new(env, choices);
-    model.host = host.clone();
     if let Some(loaded) = loaded_answers.as_ref() {
         model.skip_language_screen();
         if let Some(code) = loaded.locale.clone() {
@@ -500,25 +691,36 @@ async fn run_with_host(
         Some(dir) if !dir.trim().is_empty() => PathBuf::from(dir),
         _ => crate::handshake_delivery::default_ticket_dir()?,
     };
-    let runtime = Runtime {
-        backend,
+    let mut runtime = Runtime {
+        backend: None,
+        hub_keepalive: None,
+        repl_host,
         open_browser_auto: loaded_answers.as_ref().map(|a| a.open_browser).unwrap_or(false),
         captured,
-        invite: crate::handshake::print_invite(cfg).ok(),
+        invite: None,
         ticket_dir,
     };
+    if loaded_answers.is_some() {
+        let choice = model.choices.host;
+        runtime.boot(cfg, &mut model, choice).await;
+    }
 
     let mut term = terminal::enter()?;
-    let result = event_loop(&runtime, &mut model, &mut term, host, loaded_answers.is_some()).await;
+    let result = event_loop(&mut runtime, cfg, &mut model, &mut term, loaded_answers.is_some()).await;
     terminal::leave();
     crate::repl_log::uninstall();
 
     if model.install_ok.is_none() {
-        let _ = runtime.backend.rpc("setup_cancel", serde_json::Value::Null).await;
+        if let Some(backend) = runtime.backend.as_ref() {
+            let _ = backend.rpc("setup_cancel", serde_json::Value::Null).await;
+        }
         println!("{}", t_cli("cmd.cli.setup.tui.cancelled", &[]));
     }
     for line in &model.log {
         println!("{line}");
+    }
+    if model.host_chosen {
+        println!("{}", t_cli("cmd.cli.setup.tui.memoDaemon", &[]));
     }
     result?;
     match model.install_ok {
@@ -563,10 +765,10 @@ fn draw_frame(term: &mut terminal::PickerTerminal, model: &Model) -> std::io::Re
 }
 
 async fn event_loop(
-    runtime: &Runtime,
+    runtime: &mut Runtime,
+    cfg: &mut CliConfig,
     model: &mut Model,
     term: &mut terminal::PickerTerminal,
-    host: HostMode,
     unattended_choices: bool,
 ) -> Result<()> {
     let mut last_poll = Instant::now() - STATUS_POLL;
@@ -602,7 +804,12 @@ async fn event_loop(
         for effect in effects {
             match effect {
                 Effect::Quit => return Ok(()),
-                Effect::StartBrowser => runtime.start_browser(model, &host).await,
+                Effect::StartBrowser => runtime.start_browser(model).await,
+                Effect::BootHost(choice) => {
+                    model.host = HostMode::Unknown;
+                    let _ = draw_frame(term, model);
+                    runtime.boot(cfg, model, Some(choice)).await;
+                }
                 Effect::OpenUrl(url) => {
                     if let Err(err) = open_in_default_browser(&url) {
                         model.push_log(format!("{err:#}"));

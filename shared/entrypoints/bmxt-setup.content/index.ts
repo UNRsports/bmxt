@@ -43,8 +43,18 @@ function applyState(root: HTMLElement, state: SetupPageState): void {
   root.setAttribute("data-bmxt-setup-state", state.state)
 }
 
+/**
+ * EN: Firefox never matches content-script patterns that carry a port, so its build matches the
+ *     host only; `isDoorSetupPageUrl` still rejects every origin except the door's port.
+ * JA: Firefox はポート付きのコンテンツスクリプトのパターンにマッチしないため、Firefox ビルドは
+ *     ホストのみで照合する。door 以外のポートは `isDoorSetupPageUrl` が引き続き弾く。
+ */
+const SETUP_PAGE_MATCHES = import.meta.env.FIREFOX
+  ? ["http://127.0.0.1/setup*", "http://localhost/setup*"]
+  : ["http://127.0.0.1:17653/setup*", "http://localhost:17653/setup*"]
+
 export default defineContentScript({
-  matches: ["http://127.0.0.1:17653/setup*", "http://localhost:17653/setup*"],
+  matches: SETUP_PAGE_MATCHES,
   allFrames: false,
   runAt: "document_idle",
   main() {
