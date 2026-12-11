@@ -249,7 +249,7 @@ export function useMirrorBrowserActiveTab({
       return
     }
 
-    const onActivated = (activeInfo: chrome.tabs.TabActiveInfo) => {
+    const onActivated = (activeInfo: chrome.tabs.OnActivatedInfo) => {
       void handlerRef.current?.(activeInfo.tabId, activeInfo.windowId, "activated")
     }
 

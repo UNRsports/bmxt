@@ -5,6 +5,7 @@ import {
   groupTabsResilient
 } from "../../tabs/controller/chrome-tab-groups.ts"
 import { moveTabsContiguous } from "../../tabs/controller/move-tabs-contiguous.ts"
+import { isNonEmptyTabIds } from "../../tabs/controller/non-empty-tab-ids.ts"
 import { resolveMirrorBrowserWindowId } from "../../tabs/resolve-mirror-browser-window.ts"
 
 const MAX_IDS = 200
@@ -63,7 +64,7 @@ export async function applyRemoteTabsOps(op: SyncTabsOp): Promise<{ ok: boolean;
           ? { beforeTabId: op.beforeTabId }
           : undefined
       )
-      if (moved.length === 0) {
+      if (!isNonEmptyTabIds(moved)) {
         return { ok: false, detail: "no_tabs_moved" }
       }
       if (op.groupAfter && op.groupId !== null && Number.isInteger(op.groupId) && op.groupId >= 0) {
@@ -163,7 +164,7 @@ export async function applyRemoteTabsOps(op: SyncTabsOp): Promise<{ ok: boolean;
     }
     if (op.kind === "group_add") {
       const tabIds = sanitizeIds(op.tabIds)
-      if (tabIds.length === 0 || !Number.isInteger(op.groupId) || op.groupId < 0) {
+      if (!isNonEmptyTabIds(tabIds) || !Number.isInteger(op.groupId) || op.groupId < 0) {
         return { ok: false, detail: "bad_group_add" }
       }
       await chrome.tabs.group({ groupId: op.groupId, tabIds })

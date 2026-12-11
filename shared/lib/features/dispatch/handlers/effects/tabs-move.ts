@@ -1,6 +1,7 @@
 import type { HostEffect } from "../../effect-types"
 import type { DispatchHostContext } from "../../dispatch-context"
 import { moveTabsContiguous } from "../../../tabs/controller/move-tabs-contiguous"
+import { isNonEmptyTabIds } from "../../../tabs/controller/non-empty-tab-ids"
 import {
   filterTabIdsNotInSet,
   moveTabGroupsAsUnits
@@ -131,7 +132,7 @@ export async function applyTabsMoveEffect(
         ? { beforeTabId }
         : undefined
     )
-    if (orderedMoved.length === 0) {
+    if (!isNonEmptyTabIds(orderedMoved)) {
       return [effectT(ctx, "effect.tabsMove.noTabs")]
     }
     if (groupId > 0) {
