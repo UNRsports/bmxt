@@ -19,7 +19,6 @@ Heartfelt thanks for the many libraries it is allowed to use.
   - [CLI](#cli)
     - [First-time setup (`bmxt setup`)](#first-time-setup-bmxt-setup)
 - [Background](#background)
-- [📺 Demo Videos](#demo-videos)
 - [Development quick start](#development-quick-start)
 - [Documentation](#documentation)
 - [License](#license)
@@ -162,32 +161,6 @@ It can do so much more; let’s love our tools a little more 🕺💕
 
 Everything is documented here, and there are a few modest movies on YouTube.\
 The author wants to keep building BMXt as a tool that stays close to people—helping each user realize an “ease of use of information” that fits them.
-
-
-
-
-
-## 📺 Demo Videos
-
-
-
-👇️ You can operate the browser without a mouse. Experience comfortable keyboard operation with BMXt’s assistive features.
-
-[![BMXt 概要（1）](https://img.youtube.com/vi/GP_JY038InM/hqdefault.jpg)](https://www.youtube.com/watch?v=GP_JY038InM)
-
-
-
-👇️ Even with many browsers, everything on your computer can be controlled freely from one place.
-
-[![BMXt 概要（2）](https://img.youtube.com/vi/B5LJTm9GWaM/hqdefault.jpg)](https://www.youtube.com/watch?v=B5LJTm9GWaM)
-
-
-
-👇️ BMXt speaks MCP and is LLM-friendly. Ask in natural language to drive Chromium-based and Firefox browsers across sessions.
-
-[![MCP による Chrome / Firefox 同時操作](https://img.youtube.com/vi/P-4FtQehh2s/hqdefault.jpg)](https://www.youtube.com/watch?v=P-4FtQehh2s)
-
-
 
 ## Development quick start
 

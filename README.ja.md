@@ -19,7 +19,6 @@ BMXt は、世界中の人々が作り上げたコミュニティとツールの
   - [CLI](#cli)
     - [初回セットアップ（`bmxt setup`）](#初回セットアップbmxt-setup)
 - [開発背景](#開発背景)
-- [📺 デモ動画](#デモ動画)
 - [開発クイックスタート](#開発クイックスタート)
 - [ドキュメント](#ドキュメント)
 - [ライセンス](#ライセンス)
@@ -162,32 +161,6 @@ BMXt のターミナル画面に入力します。\
 
 詳しいことは全部ここのドキュメントに書いてあり、YouTubeにはささやかなムービーも置いています。\
 ユーザーひとりひとりが自分に合った「情報の使いやすさ」を実現できるよう、人間に寄り添う道具として作り続けていきたいと考えています。
-
-
-
-
-
-## 📺 デモ動画
-
-
-
-👇️マウスを使わなくても、ブラウザを操作することができます。BMXt ならではの補助機能を使いながら快適なキーボード・オペレーションを体験してください。
-
-[![BMXt 概要（1）](https://img.youtube.com/vi/GP_JY038InM/hqdefault.jpg)](https://www.youtube.com/watch?v=GP_JY038InM)
-
-
-
-👇️さまざまなブラウザがあっても、あなたのコンピュータ内では自由にすべての情報が一箇所でコントロール可能です。
-
-[![BMXt 概要（2）](https://img.youtube.com/vi/B5LJTm9GWaM/hqdefault.jpg)](https://www.youtube.com/watch?v=B5LJTm9GWaM)
-
-
-
-👇️BMXtはMCPプロトコル対応でLLMフレンドリー。Chromium系 / Firefox ブラウザ間を横断して自然言語で操作を依頼できます。
-
-[![MCP による Chrome / Firefox 同時操作](https://img.youtube.com/vi/P-4FtQehh2s/hqdefault.jpg)](https://www.youtube.com/watch?v=P-4FtQehh2s)
-
-
 
 ## 開発クイックスタート
 
