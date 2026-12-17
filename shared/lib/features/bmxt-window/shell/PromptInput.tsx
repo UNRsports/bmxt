@@ -55,15 +55,6 @@ type PromptInputProps = {
   onCompositionStart: React.CompositionEventHandler<HTMLTextAreaElement>
   onCompositionUpdate: React.CompositionEventHandler<HTMLTextAreaElement>
   onCompositionEnd: React.CompositionEventHandler<HTMLTextAreaElement>
-  /** EN: Mobile host UI only — tap/click a token candidate (Enter-equivalent). */
-  onPickTokenIndex?: (index: number) => void
-  /** EN: Mobile host UI only — tap/click a session candidate (Enter-equivalent). */
-  onPickSessionIndex?: (index: number) => void
-  /**
-   * EN: Mobile host UI only — pointer outside the floating candidate menu → dismiss
-   *     (Esc-equivalent). Desktop omits this; close via Esc / ↑ at top.
-   */
-  onDismissOutside?: () => void
 }
 
 export function PromptInput({
@@ -100,10 +91,7 @@ export function PromptInput({
   onPaste,
   onCompositionStart,
   onCompositionUpdate,
-  onCompositionEnd,
-  onPickTokenIndex,
-  onPickSessionIndex,
-  onDismissOutside
+  onCompositionEnd
 }: PromptInputProps) {
   const { settings: uiSettings } = useUiSettings()
   const promptFireEnabled = uiSettings.promptFire === true
@@ -111,30 +99,6 @@ export function PromptInput({
   const showNavTypingPlaceholder = navPageTyping && line.trim() === "" && !isComposing
   const showSessionNameTypingPlaceholder = sessionNameTyping && !isComposing
   const [imeDomFocused, setImeDomFocused] = useState(false)
-
-  useEffect(() => {
-    if (!promptPickerOpen || !onDismissOutside) {
-      return
-    }
-    const onPointerDownCapture = (e: PointerEvent) => {
-      const host = subCmdPickerHostRef.current
-      if (!host) {
-        return
-      }
-      const target = e.target
-      if (!(target instanceof Node)) {
-        return
-      }
-      if (host.contains(target)) {
-        return
-      }
-      onDismissOutside()
-    }
-    document.addEventListener("pointerdown", onPointerDownCapture, true)
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDownCapture, true)
-    }
-  }, [promptPickerOpen, onDismissOutside, subCmdPickerHostRef])
 
   useEffect(() => {
     if (!promptPaneFocused) {
@@ -327,13 +291,12 @@ export function PromptInput({
             className="bmxt-subcmd-picker-host bmxt-subcmd-picker-host--positioned"
             {...{ [CSP_DYNAMIC_SCOPE_ATTR]: promptPickerScopeId ?? subCmdPickerScopeId }}>
             {subCmdPicker ? (
-              <TokenPickerPanel model={subCmdPicker} onPickIndex={onPickTokenIndex} />
+              <TokenPickerPanel model={subCmdPicker} />
             ) : sessionListPickerHi !== null ? (
               <SessionListCandidatePanel
                 rows={sessionListPickerRows}
                 hi={sessionListPickerHi}
                 variant={sessionPickerVariant ?? "list"}
-                onPickIndex={onPickSessionIndex}
               />
             ) : null}
           </div>

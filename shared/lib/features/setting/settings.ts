@@ -4,11 +4,6 @@ import {
   normalizeUiAppearance,
   type UiAppearance
 } from "./appearance"
-import {
-  DEFAULT_HOST_UI_MODE,
-  normalizeHostUiMode,
-  type HostUiMode
-} from "./host-ui-mode.ts"
 import { formatUiSettingsSummaryLines } from "./i18n/resolvers"
 import {
   DEFAULT_UI_LOCALE,
@@ -48,11 +43,6 @@ export const DEFAULT_SYNC_AUTO_RECONNECT = true
 export type UiSettings = {
   locale: UiLocale
   appearance: UiAppearance
-  /**
-   * EN: Host UI form factor preference.
-   *     `auto` → Android mobile, else desktop; override with `desktop` / `mobile`.
-   */
-  hostUiMode: HostUiMode
   /**
    * EN: When true, IME token picker shows usage help in a right-hand column.
    * JA: true のとき候補メニュー右に usage ヘルプ列を表示。
@@ -139,24 +129,12 @@ function pickCliDoorRetryMsFromPartial(raw: Record<string, unknown>): number {
   return normalizeSyncTimingMs(raw.cliDoorRetryMs, DEFAULT_CLI_DOOR_RETRY_MS)
 }
 
-function pickHostUiModeFromPartial(raw: Record<string, unknown>): HostUiMode {
-  if ("hostUiMode" in raw) {
-    return normalizeHostUiMode(raw.hostUiMode)
-  }
-  // EN: Migrate early 0.8.2 local `extraKeysMode` (on/off/auto).
-  if ("extraKeysMode" in raw) {
-    return normalizeHostUiMode(raw.extraKeysMode)
-  }
-  return DEFAULT_HOST_UI_MODE
-}
-
 /** EN: Normalize partial storage / import objects (backward compatible). */
 export function normalizeUiSettings(raw: Partial<UiSettings> | null | undefined): UiSettings {
   if (!raw || typeof raw !== "object") {
     return {
       locale: DEFAULT_UI_LOCALE,
       appearance: normalizeUiAppearance(null),
-      hostUiMode: DEFAULT_HOST_UI_MODE,
       imeCandidateHelp: DEFAULT_IME_CANDIDATE_HELP,
       promptFire: DEFAULT_PROMPT_FIRE,
       sync: DEFAULT_SYNC,
@@ -170,7 +148,6 @@ export function normalizeUiSettings(raw: Partial<UiSettings> | null | undefined)
   return {
     locale: parseUiLocale(raw.locale),
     appearance: normalizeUiAppearance(raw.appearance),
-    hostUiMode: pickHostUiModeFromPartial(record),
     imeCandidateHelp: pickImeCandidateHelpFromPartial(record),
     promptFire: pickPromptFireFromPartial(record),
     sync: pickSyncFromPartial(record),
@@ -198,7 +175,6 @@ export async function resetUiSettingsToDefaultsAndInternal(): Promise<UiSettings
   const defaults = normalizeUiSettings({
     locale: DEFAULT_UI_LOCALE,
     appearance: DEFAULT_UI_APPEARANCE,
-    hostUiMode: DEFAULT_HOST_UI_MODE,
     imeCandidateHelp: DEFAULT_IME_CANDIDATE_HELP,
     promptFire: DEFAULT_PROMPT_FIRE,
     sync: DEFAULT_SYNC,
@@ -219,7 +195,6 @@ export async function applyDefaultUiSettingsToInternalCache(): Promise<UiSetting
   const defaults = normalizeUiSettings({
     locale: DEFAULT_UI_LOCALE,
     appearance: DEFAULT_UI_APPEARANCE,
-    hostUiMode: DEFAULT_HOST_UI_MODE,
     imeCandidateHelp: DEFAULT_IME_CANDIDATE_HELP,
     promptFire: DEFAULT_PROMPT_FIRE,
     sync: DEFAULT_SYNC,

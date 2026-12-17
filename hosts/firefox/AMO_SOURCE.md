@@ -104,7 +104,8 @@ AMO paste (English body): **`store/amo-privacy-en.txt`** (current-spec text; no 
 | Key | Value | Reason |
 |-----|-------|--------|
 | `gecko.strict_min_version` | **140.0** | Required with `data_collection_permissions` (desktop consent UI); also covers tabGroups |
-| `gecko_android.strict_min_version` | **142.0** | Android built-in data-collection consent floor |
+
+AMO compatibility is **Firefox desktop only**. Do not add `gecko_android`. After upload, confirm the listed version has no Android range.
 
 ## Chrome-only features (not Firefox parity yet)
 

@@ -16,7 +16,6 @@ import {
   settingTokenForUiLocale,
   type UiLocale
 } from "./locale"
-import type { HostUiMode } from "./host-ui-mode.ts"
 import type { SettingListPickerView } from "./setting-list-picker-state"
 import { isSettingDetailView, isSettingListSubView } from "./setting-picker-nav"
 import {
@@ -49,10 +48,6 @@ export type SettingPickerRowId =
   | "search-legend-text"
   | "search-legend-emoji"
   | "search-legend-text-emoji"
-  | "host-ui"
-  | "host-ui-auto"
-  | "host-ui-desktop"
-  | "host-ui-mobile"
   | "fg"
   | "fg-picker"
   | "bg-color"
@@ -155,16 +150,6 @@ function searchLegendModeStateLabel(mode: SearchLegendMode, locale: UiLocale): s
   return tSetting("setting.picker.searchLegendStateText", locale)
 }
 
-function hostUiModeStateLabel(mode: HostUiMode, locale: UiLocale): string {
-  if (mode === "mobile") {
-    return tSetting("setting.picker.hostUiStateMobile", locale)
-  }
-  if (mode === "desktop") {
-    return tSetting("setting.picker.hostUiStateDesktop", locale)
-  }
-  return tSetting("setting.picker.hostUiStateAuto", locale)
-}
-
 /** EN: Highlight index when entering a choice sub-list (current draft value). */
 export function settingPickerInitialHi(
   view: SettingListPickerView,
@@ -172,7 +157,6 @@ export function settingPickerInitialHi(
   appearance: UiAppearance,
   storageConfig?: UiSettingsStorageConfig,
   snapshotStorageConfig?: SnapshotStorageConfig,
-  hostUiMode: HostUiMode = "auto",
   imeCandidateHelp = true,
   promptFire = false,
   syncEnabled = true,
@@ -203,15 +187,6 @@ export function settingPickerInitialHi(
       return 1
     }
     if (searchLegendMode === "text_emoji") {
-      return 2
-    }
-    return 0
-  }
-  if (view === "hostUi") {
-    if (hostUiMode === "desktop") {
-      return 1
-    }
-    if (hostUiMode === "mobile") {
       return 2
     }
     return 0
@@ -415,7 +390,6 @@ export function buildSettingPickerRows(
   appearance: UiAppearance,
   storageConfig?: UiSettingsStorageConfig,
   snapshotStorageConfig?: SnapshotStorageConfig,
-  hostUiMode: HostUiMode = "auto",
   imeCandidateHelp = true,
   promptFire = false,
   syncEnabled = true,
@@ -508,14 +482,6 @@ export function buildSettingPickerRows(
         id: "search-legend-text-emoji",
         line: tSetting("setting.picker.searchLegendTextEmoji", locale)
       }
-    ]
-  }
-
-  if (view === "hostUi") {
-    return [
-      { id: "host-ui-auto", line: tSetting("setting.picker.hostUiAuto", locale) },
-      { id: "host-ui-desktop", line: tSetting("setting.picker.hostUiDesktop", locale) },
-      { id: "host-ui-mobile", line: tSetting("setting.picker.hostUiMobile", locale) }
     ]
   }
 
@@ -663,12 +629,6 @@ export function buildSettingPickerRows(
       id: "search-legend",
       line: tSetting("setting.picker.main.searchLegend", locale, {
         value: searchLegendModeStateLabel(searchLegendMode, locale)
-      })
-    },
-    {
-      id: "host-ui",
-      line: tSetting("setting.picker.main.hostUi", locale, {
-        value: hostUiModeStateLabel(hostUiMode, locale)
       })
     },
     {
@@ -852,7 +812,6 @@ export function settingPickerHeadline(
     syncEnabled: "setting.picker.headline.syncEnabled",
     syncAutoReconnect: "setting.picker.headline.syncAutoReconnect",
     searchLegend: "setting.picker.headline.searchLegend",
-    hostUi: "setting.picker.headline.hostUi",
     storageMode: "setting.picker.headline.storageMode",
     snapshotStorageMode: "setting.picker.headline.snapshotStorageMode",
     syncPanel: "setting.picker.headline.syncPanel",

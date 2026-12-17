@@ -356,7 +356,7 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 - **C5 Build / verify / multi-browser.**
 - **C6 Family / WebRTC / sync** (reconnect, mesh, banner).
 - **C7 CLI / daemon / MCP.**
-- **C8 Mobile / touch host-ui.**
+- **C8 Desktop-only UI.** Phone / mobile browsers are unsupported. The old `host-ui` switch and mobile chrome were retired; leftover `hostUiMode` / `extraKeysMode` values are ignored on import.
 
 ### A — Version notes (plain)
 

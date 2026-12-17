@@ -1,4 +1,4 @@
-BMXt is a keyboard-first command UI for managing tabs, tab groups, and windows in your browser.
+BMXt is a keyboard-first command UI for managing tabs, tab groups, and windows in desktop browsers. Phone / mobile browser versions are not supported.
 
 Have you ever experienced any of the following?
 

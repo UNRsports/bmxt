@@ -6,7 +6,6 @@ import {
   type UiAppearance,
   type UiAppearanceLayer
 } from "./appearance.ts"
-import { normalizeHostUiMode, type HostUiMode } from "./host-ui-mode.ts"
 import type { UiLocale } from "./locale.ts"
 import {
   normalizeSearchLegendMode,
@@ -65,9 +64,6 @@ export type SettingsExportJson = {
   version: 2
   exportedAt: string
   locale: UiLocale
-  /** EN: Optional; missing → auto. Legacy `extraKeysMode` accepted on import. */
-  hostUiMode?: HostUiMode
-  extraKeysMode?: unknown
   /** EN: Optional; missing → true (show IME candidate help). */
   imeCandidateHelp?: boolean
   /** EN: Optional; missing → false (prompt typing fire off). */
@@ -153,7 +149,6 @@ export function buildSettingsExportJson(settings: UiSettings): SettingsExportJso
   const {
     locale,
     appearance,
-    hostUiMode,
     imeCandidateHelp,
     promptFire,
     sync,
@@ -166,7 +161,6 @@ export function buildSettingsExportJson(settings: UiSettings): SettingsExportJso
     version: 2,
     exportedAt: new Date().toISOString(),
     locale,
-    hostUiMode,
     imeCandidateHelp,
     promptFire,
     sync,
@@ -357,9 +351,6 @@ export function parseSettingsExportJson(
   return {
     locale: o.locale,
     appearance,
-    hostUiMode: normalizeHostUiMode(
-      o.hostUiMode !== undefined ? o.hostUiMode : o.extraKeysMode
-    ),
     imeCandidateHelp: o.imeCandidateHelp !== false,
     promptFire: o.promptFire === true,
     sync: o.sync !== false,

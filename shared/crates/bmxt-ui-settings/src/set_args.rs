@@ -1,10 +1,8 @@
 //! EN: Closed-set parser for `setting -set <key> <value>` (match extension CUI).
 //! JA: `setting -set` の閉集合パーサ（拡張 CUI と一致）。
 
-use crate::normalize::{
-    normalize_host_ui_mode, normalize_search_legend_mode, DEFAULT_HOST_UI_MODE,
-};
-use crate::types::{HostUiMode, SearchLegendMode, UiLocale, UiSettings};
+use crate::normalize::normalize_search_legend_mode;
+use crate::types::{SearchLegendMode, UiLocale, UiSettings};
 
 /**
  * EN: Closed key tokens for `setting -set` candidates (order = menu order; match extension TS).
@@ -18,7 +16,6 @@ pub const SETTING_SET_KEY_TOKENS: &[&str] = &[
     "sync",
     "sync-auto-reconnect",
     "search-legend",
-    "host-ui",
     "fg",
     "bg-color",
     "size",
@@ -40,7 +37,6 @@ pub const SETTING_SET_KEY_TOKENS: &[&str] = &[
 const SETTING_SET_BOOL_VALUE_TOKENS: &[&str] = &["on", "off"];
 const SETTING_SET_CLEAR_VALUE_TOKENS: &[&str] = &["default", "reset"];
 const SETTING_SET_LOCALE_VALUE_TOKENS: &[&str] = &["ja", "en"];
-const SETTING_SET_HOST_UI_VALUE_TOKENS: &[&str] = &["auto", "desktop", "mobile", "default"];
 const SETTING_SET_SEARCH_LEGEND_VALUE_TOKENS: &[&str] = &["text", "emoji", "text_emoji"];
 const SETTING_SET_TIMING_VALUE_TOKENS: &[&str] = &["default"];
 
@@ -55,7 +51,6 @@ pub fn setting_set_value_candidates(key: &str) -> Option<&'static [&'static str]
             Some(SETTING_SET_BOOL_VALUE_TOKENS)
         }
         "search-legend" => Some(SETTING_SET_SEARCH_LEGEND_VALUE_TOKENS),
-        "host-ui" => Some(SETTING_SET_HOST_UI_VALUE_TOKENS),
         "sync-hold-ms" | "cli-door-retry-ms" => Some(SETTING_SET_TIMING_VALUE_TOKENS),
         "fg" | "bg-color" | "size" | "font" | "search-hit-highlight" | "search-jump-highlight"
         | "sync-link-bg" | "sync-link-fg" | "picker-fg" | "picker-bg-color" | "picker-size"
@@ -73,7 +68,6 @@ pub struct SettingSetPatch {
     pub sync_enabled: Option<bool>,
     pub sync_auto_reconnect: Option<bool>,
     pub search_legend_mode: Option<SearchLegendMode>,
-    pub host_ui_mode: Option<HostUiMode>,
     pub fg: Option<OptionalString>,
     pub bg_color: Option<OptionalString>,
     pub font_size: Option<OptionalString>,
@@ -232,17 +226,6 @@ pub fn setting_set_patch_from_args(key: &str, value: &str) -> Option<SettingSetP
             patch.search_legend_mode = Some(normalize_search_legend_mode(Some(v)));
             Some(patch)
         }
-        "host-ui" => {
-            if v == "auto" || v == "desktop" || v == "mobile" {
-                patch.host_ui_mode = Some(normalize_host_ui_mode(Some(v)));
-                Some(patch)
-            } else if v == "default" {
-                patch.host_ui_mode = Some(DEFAULT_HOST_UI_MODE.to_string());
-                Some(patch)
-            } else {
-                None
-            }
-        }
         "fg" => {
             patch.fg = Some(parse_optional_hex(v)?);
             Some(patch)
@@ -317,9 +300,6 @@ pub fn apply_setting_set_patch(settings: &mut UiSettings, patch: &SettingSetPatc
     if let Some(mode) = &patch.search_legend_mode {
         settings.search_legend_mode = mode.clone();
     }
-    if let Some(mode) = &patch.host_ui_mode {
-        settings.host_ui_mode = mode.clone();
-    }
     if let Some(v) = &patch.fg {
         apply_optional(&mut settings.appearance.layer.fg, v);
     }
@@ -364,12 +344,11 @@ mod tests {
     use crate::normalize::default_ui_settings;
 
     #[test]
-    fn set_locale_and_host_ui() {
+    fn set_locale_and_reject_retired_host_ui() {
         let patch = setting_set_patch_from_args("locale", "en").unwrap();
         assert_eq!(patch.locale.as_deref(), Some("en"));
-        let patch = setting_set_patch_from_args("host-ui", "desktop").unwrap();
-        assert_eq!(patch.host_ui_mode.as_deref(), Some("desktop"));
-        assert!(setting_set_patch_from_args("host-ui", "popup").is_none());
+        assert!(setting_set_patch_from_args("host-ui", "desktop").is_none());
+        assert!(setting_set_value_candidates("host-ui").is_none());
     }
 
     #[test]

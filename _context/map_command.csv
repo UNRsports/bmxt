@@ -84,8 +84,8 @@ translate,-setting,,none,,translate -setting | translate -setting --ja-en\|--en-
 translate,-setting,--ja-en,none,,translate -setting --ja-en,ペア ja-en。UiAction pair=ja-en。,
 translate,-setting,--en-ja,none,,translate -setting --en-ja,ペア en-ja。UiAction pair=en-ja。,
 setting,,,,,setting …,単独 `setting` + Enter: msgs + promptPrefix `setting `。第二候補に `help`。,
-setting,-list,,none,,setting -list,プレーン `setting.field`（読み取り専用・案内付き。locale / appearance / **host-ui** / storage 等）。ピッカーは `setting -list | browse`。,0.8.2: host-ui（auto|desktop|mobile）
-setting,-set,,rest,,setting -set <key> <value>,UiAction `setting_set`。即永続化（locale / edit-picker / ime-candidate-help / prompt-fire / search-legend / host-ui / sync-enabled / fg / bg-color / size / font / search-*-highlight / picker-* / bg-image clear）。列ピッカーは同形行を `submitConstructedLine`。,§7 CUI wizard。0.96.1: prompt-fire・コマンド実装改善。0.96.1: DEFAULT_UI_LOCALE=en。0.96.3: sync-enabled（即時反映）
+setting,-list,,none,,setting -list,プレーン `setting.field`（読み取り専用・案内付き。locale / appearance / storage 等）。ピッカーは `setting -list | browse`。,
+setting,-set,,rest,,setting -set <key> <value>,UiAction `setting_set`。即永続化（locale / edit-picker / ime-candidate-help / prompt-fire / search-legend / sync-enabled / fg / bg-color / size / font / search-*-highlight / picker-* / bg-image clear）。列ピッカーは同形行を `submitConstructedLine`。,§7 CUI wizard。0.96.1: prompt-fire・コマンド実装改善。0.96.1: DEFAULT_UI_LOCALE=en。0.96.3: sync-enabled（即時反映）
 setting,-export,,none,,setting -export,UiAction `setting_export`。設定 zip 書き出し。,§7
 setting,-import,,none,,setting -import,UiAction `setting_import`。zip ファイルピッカー→即保存。,§7
 setting,-bg-import,,rest,,setting -bg-import [--picker],UiAction `setting_bg_import`。背景画像ファイルピッカー（`--picker` はピッカー列レイヤ）。,§7
@@ -161,7 +161,6 @@ tab,-send,,rest,,tab -send <deviceId> <url…> [--group <title>] [--close] | …
 （内部）,job-runner,,,,lib/features/job/,JobRunner per scope（search-list/dom-list/run-cmd/tab-picker-refresh）。,
 （内部）,terminal-session-state,,,,lib/features/bmxt-window/terminal-sessions/,UI が session 正本。SW は SessionPatch[] のみ。,
 （内部）,detail-bar-ctrl-c,,,,lib/features/bmxt-window/detail-bar-focus.ts + use-detail-bar-keyboard.ts,"詳細バー上 **Ctrl+C**: picker 系は browse 列クローズ、nav は disarm（`close-nav-from-detail-bar.ts`）。",0.8.0
-（内部）,host-ui,,,,lib/features/setting/host-ui-mode.ts + lib/features/bmxt-window/extra-keys/,"`hostUiMode` auto|desktop|mobile（`bmxt_ui_settings_v1`）。`resolveHostUiFormFactor` + Android 検出。**mobile**: ExtraKeys・候補タップ確定・外タップ dismiss。**desktop**: 0.8.0 相当のキーボード中心候補閉じ。",0.8.2
 （内部）,build-toolchain,,,,wxt.config.ts / entrypoints/,"WXT + pnpm。TypeScript 6。build:wasm。CSP wasm-unsafe-eval。",0.8.0 TypeScript 6
 （内部）,compound-commands,,,,lib/features/command-line/compound/,&& || ; 。分割 WASM・実行 TS。exit status（EXIT_*）。segment の promptPrefix もホスト適用。,§13 / §15
 （内部）,pipe-commands,,,,lib/features/command-line/pipe/,| : ListResult→bmxtRule→閉じた consumer（acceptsKinds）。未知 consumer は misuse。`browse` は UI consumer（ListResult 必須・CLI NonInteractive 禁止）。`open` / `jump` も pipe consumer（§7 CUI 同等化）。,§13 / §15.5

@@ -4,7 +4,6 @@
 use serde::{Deserialize, Serialize};
 
 pub type UiLocale = String;
-pub type HostUiMode = String;
 pub type SearchLegendMode = String;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,7 +72,6 @@ impl Default for UiAppearanceFile {
 pub struct UiSettings {
     pub locale: UiLocale,
     pub appearance: UiAppearanceFile,
-    pub host_ui_mode: HostUiMode,
     pub ime_candidate_help: bool,
     #[serde(default)]
     pub prompt_fire: bool,
@@ -93,8 +91,10 @@ pub struct SettingsFileV2 {
     pub version: u32,
     pub exported_at: String,
     pub locale: UiLocale,
+    /// EN: Retired host-ui field. Accepted on read; omitted on write.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host_ui_mode: Option<HostUiMode>,
+    pub host_ui_mode: Option<String>,
+    /// EN: Retired extra-keys field. Accepted on read; omitted on write.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extra_keys_mode: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

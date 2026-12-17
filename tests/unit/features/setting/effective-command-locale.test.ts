@@ -10,7 +10,6 @@ import {
 
 const baseSettings: UiSettings = {
   locale: "ja",
-  hostUiMode: "auto",
   imeCandidateHelp: true,
   promptFire: false,
   sync: true,

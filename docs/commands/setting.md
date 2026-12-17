@@ -32,7 +32,6 @@ UI locale and **terminal + picker appearance** are edited in a dedicated **setti
 | **`locale`** | **`ja`** / **`en`** (default **`en`** since **0.96.1**) |
 | **`edit-picker`**, **`ime-candidate-help`**, **`prompt-fire`** | **`on`** / **`off`** |
 | **`search-legend`** | **`text`** / **`emoji`** / **`text_emoji`** |
-| **`host-ui`** | **`auto`** / **`desktop`** / **`mobile`** / **`default`** |
 | **`fg`**, **`bg-color`**, **`picker-fg`**, **`picker-bg-color`**, **`search-hit-highlight`**, **`search-jump-highlight`**, **`sync-link-bg`**, **`sync-link-fg`** | Hex color, or **`default`** / **`reset`** to clear |
 | **`size`**, **`picker-size`** | e.g. **`14px`**, or clear tokens |
 | **`font`**, **`picker-font`** | Font family string, or clear tokens |
@@ -88,7 +87,6 @@ When changing UI settings shape or on-disk format in a release:
 | **ime-candidate-help** | **`on`** (default, **since 0.8.7**) — show command usage help beside IME candidate tokens; **`off`** — token column only |
 | **prompt-fire** | **`off`** (default) — no typing/delete FX; **`on`** — fire wrap while typing, glitter shatter when deleting (Firefox: **menu-lite** while the candidate menu is open) |
 | **search-legend** | **`text`** (default) — scope brackets as text only (`[history]`); **`emoji`** — emoji only (`[⏱️]`); **`text_emoji`** — both (`[⏱️ history]`). Icons: history ⏱️, bookmark 🔖, page 📄, snapshot 📷️. Applies to search picker and `search -list` plain labels |
-| **host-ui** | **`auto`** (default) — install/runtime detect (**Android → mobile**, else desktop); **`desktop`** / **`mobile`** — force layout. **mobile** (since **0.8.2**): soft key bar; prompt candidate menus support tap-to-select and outside-tap dismiss. **desktop**: keyboard-centric candidate close (**Esc** / **↑** at top), matching **0.8.0** |
 | **fg**, **bg-color**, **size**, **font**, **bg-image** | Global appearance (terminal **and** picker when `edit-picker` is **off**) |
 | **fg (picker)**, … | Shown only when **`edit-picker: on`**; override picker column theme (unset fields inherit global) |
 | **reset-default** | Confirm, then reset appearance to defaults and save |

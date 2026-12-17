@@ -3,7 +3,6 @@
  * JA: `setting -set` の閉集合パーサ（ストレージ／Chrome 非依存）。
  */
 
-import { DEFAULT_HOST_UI_MODE, type HostUiMode } from "./host-ui-mode.ts"
 import {
   SEARCH_LEGEND_MODE_TOKENS,
   normalizeSearchLegendMode
@@ -30,7 +29,6 @@ export const SETTING_SET_KEY_TOKENS = [
   "sync",
   "sync-auto-reconnect",
   "search-legend",
-  "host-ui",
   "fg",
   "bg-color",
   "size",
@@ -55,12 +53,6 @@ const SETTING_SET_BOOL_VALUE_TOKENS = ["on", "off"] as const
 const SETTING_SET_CLEAR_VALUE_TOKENS = ["default", "reset"] as const
 const SETTING_SET_TIMING_VALUE_TOKENS = ["default"] as const
 const SETTING_SET_LOCALE_VALUE_TOKENS = ["ja", "en"] as const
-const SETTING_SET_HOST_UI_VALUE_TOKENS = [
-  "auto",
-  "desktop",
-  "mobile",
-  "default"
-] as const
 
 /**
  * EN: Discrete value tokens for `setting -set <key> ` IME candidates.
@@ -83,9 +75,6 @@ export function settingSetValueCandidates(key: string): readonly string[] | null
   }
   if (k === "search-legend") {
     return SEARCH_LEGEND_MODE_TOKENS
-  }
-  if (k === "host-ui") {
-    return SETTING_SET_HOST_UI_VALUE_TOKENS
   }
   if (k === "sync-hold-ms" || k === "cli-door-retry-ms") {
     return SETTING_SET_TIMING_VALUE_TOKENS
@@ -205,15 +194,6 @@ export function settingSetPatchFromArgs(
   }
   if (k === "search-legend") {
     return { searchLegendMode: normalizeSearchLegendMode(v) }
-  }
-  if (k === "host-ui") {
-    if (v === "auto" || v === "desktop" || v === "mobile") {
-      return { hostUiMode: v as HostUiMode }
-    }
-    if (v === "default") {
-      return { hostUiMode: DEFAULT_HOST_UI_MODE }
-    }
-    return null
   }
   if (k === "fg") {
     const fg = parseOptionalHex(v)

@@ -21,7 +21,7 @@ WXT’s Firefox MV3 **dev** runner is limited; preferred local loop:
 3. Select **`.output/firefox-mv3/manifest.json`**
 4. Open BMXt from the toolbar, or **Alt+Shift+C** while Firefox is focused (manifest uses Gecko key order; Chrome keeps **Shift+Alt+C**. Firefox has no OS-wide `commands.*.global` — check **about:addons** → gear → **Manage Extension Shortcuts** if it still does not fire)
 
-AMO reviewers: attach **`pnpm run package:firefox`** → **`.output/bmxt-<version>-firefox-sources.tar.gz`** and follow **[`hosts/firefox/AMO_SOURCE.md`](../hosts/firefox/AMO_SOURCE.md)** (`gecko.id` **`bmxt@unrsports`**, `gecko.strict_min_version` **140.0**, `gecko_android.strict_min_version` **142.0**).
+AMO reviewers: attach **`pnpm run package:firefox`** → **`.output/bmxt-<version>-firefox-sources.tar.gz`** and follow **[`hosts/firefox/AMO_SOURCE.md`](../hosts/firefox/AMO_SOURCE.md)** (`gecko.id` **`bmxt@unrsports`**, `gecko.strict_min_version` **140.0**). Firefox compatibility is **desktop only**; the manifest does not declare `gecko_android`. After upload, confirm in Developer Hub that the new version has **no Android** compatibility. Chrome Web Store has no phone-support toggle; list copy states that phone / mobile browsers are not supported.
 
 <a id="store-submission"></a>
 

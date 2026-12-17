@@ -131,9 +131,3 @@ export const FIREFOX_GECKO_ID = "bmxt@unrsports"
  * JA: data_collection_permissions 宣言時は desktop ≥140 が必要（AMO 警告回避）。
  */
 export const FIREFOX_STRICT_MIN_VERSION = "140.0"
-
-/**
- * EN: Android built-in data-collection consent starts at 142; set when shipping Fenix.
- * JA: Android の組み込み同意 UI は 142 以降。
- */
-export const FIREFOX_ANDROID_STRICT_MIN_VERSION = "142.0"

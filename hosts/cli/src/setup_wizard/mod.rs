@@ -107,9 +107,6 @@ fn count_custom_cli_settings() -> usize {
     if current.appearance != defaults.appearance {
         count += 1;
     }
-    if current.host_ui_mode != defaults.host_ui_mode {
-        count += 1;
-    }
     if current.ime_candidate_help != defaults.ime_candidate_help {
         count += 1;
     }

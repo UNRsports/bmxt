@@ -21,7 +21,7 @@ WXT の Firefox MV3 **dev** ランナーは制限が多いため、ローカル�
 3. **`.output/firefox-mv3/manifest.json`** を選択
 4. ツールバーから BMXt を開くか、Firefox フォーカス中に **Alt+Shift+C**（manifest は Gecko のキー順。Chrome は **Shift+Alt+C** のまま。Firefox に OS 全体の `commands.*.global` は無い — 効かないときは **about:addons** → 歯車 → **ショートカットの管理**）
 
-AMO レビュー用には **`pnpm run package:firefox`** → **`.output/bmxt-<version>-firefox-sources.tar.gz`** を添付し、**[`hosts/firefox/AMO_SOURCE.md`](../../hosts/firefox/AMO_SOURCE.md)** に従う（`gecko.id` **`bmxt@unrsports`**、`gecko.strict_min_version` **140.0**、`gecko_android.strict_min_version` **142.0**）。
+AMO レビュー用には **`pnpm run package:firefox`** → **`.output/bmxt-<version>-firefox-sources.tar.gz`** を添付し、**[`hosts/firefox/AMO_SOURCE.md`](../../hosts/firefox/AMO_SOURCE.md)** に従う（`gecko.id` **`bmxt@unrsports`**、`gecko.strict_min_version` **140.0**）。Firefox の互換は **デスクトップのみ**とし、manifest に `gecko_android` は置かない。アップロード後は Developer Hub で、その版の互換に **Android が無い**ことを確認する。Chrome ウェブストアにはスマホ可否の切替が無いので、説明文でスマホ版ブラウザ非対応を明示する。
 
 <a id="store-submission-ja"></a>
 

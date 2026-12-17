@@ -13,7 +13,7 @@ Paste this English body into AMO Developer Hub → Edit Listing → Privacy Poli
 
 3. Summary
 
-     BMXt is a local productivity tool: a command-style UI for tabs, tab groups, browser windows, and related tasks you initiate (including optional page inspection, search across history or bookmarks or open pages, an optional keyboard nav overlay, optional UI locale, host-ui, and appearance settings via setting -list, optional translation assist when you run translate -on, and optional Family local sync when you run sync commands). Command interpretation runs locally via a bundled Rust/WebAssembly module; the UI and Chrome API effects run in TypeScript on your device.
+     BMXt is a local productivity tool: a command-style UI for tabs, tab groups, browser windows, and related tasks you initiate (including optional page inspection, search across history or bookmarks or open pages, an optional keyboard nav overlay, optional UI locale and appearance settings via setting -list, optional translation assist when you run translate -on, and optional Family local sync when you run sync commands). Command interpretation runs locally via a bundled Rust/WebAssembly module; the UI and Chrome API effects run in TypeScript on your device.
      We do not sell your personal information. We do not run advertising analytics inside the Extension as shipped from our official builds.
      Data needed for the Extension to function is processed on your device, primarily using Chrome extension APIs and chrome.storage.local.
      We do not operate our own backend servers that receive your browsing data or extension state from BMXt for the purposes described in this policy.
@@ -49,7 +49,7 @@ Runtime source of truth for terminal sessions: while a BMXt popup window is open
     Last focused normal window — a window identifier used to route focus-related behavior within the Extension.
     BMXt window identifier / bounds — so the Extension can reopen or focus its UI window after a service worker restart, and remember the last outer size.
     Custom window display names — labels you set in the tab picker edit flow.
-    UI settings — display locale, host-ui form factor (auto / desktop / mobile; Android defaults to mobile layout), terminal and picker appearance (colors, fonts, sizes), optional prompt-fire typing/delete FX preference (on / off), and optional background images you import (bmxt_ui_settings_v1). Imported images are stored on your device as data URLs in this storage. Storage mode preference (internal extension storage vs. an external folder you pick where the browser provides the File System Access API—typically Chromium desktop; bmxt_ui_settings_storage_v1). When external mode is on, > save setting writes a settings bundle to that folder on your device.
+    UI settings — display locale, terminal and picker appearance (colors, fonts, sizes), optional prompt-fire typing/delete FX preference (on / off), and optional background images you import (bmxt_ui_settings_v1). Imported images are stored on your device as data URLs in this storage. Storage mode preference (internal extension storage vs. an external folder you pick where the browser provides the File System Access API—typically Chromium desktop; bmxt_ui_settings_storage_v1). When external mode is on, > save setting writes a settings bundle to that folder on your device.
     Tab picker page-active mode — whether highlight moves auto-activate tabs (--auto / --manual; bmxt_tabs_picker_settings_v1).
     Search picker page-active mode — same preference for the search list picker (bmxt_search_picker_settings_v1).
     DOM picker page-active mode — same preference for the DOM list picker (bmxt_dom_picker_settings_v1).
@@ -135,7 +135,7 @@ This storage remains on your device under Chrome’s extension storage rules.
 
 8. Legal bases and use limitations
 
- We process the information described above solely to provide the Extension’s stated functionality (managing tabs, groups, and windows; optional page inspection, search, nav overlay, UI locale, host-ui, and appearance settings; translation assist; and optional Family local sync through user-initiated commands) and to maintain minimal local UI state. We do not use this information for creditworthiness, lending decisions, or unrelated profiling.
+ We process the information described above solely to provide the Extension’s stated functionality (managing tabs, groups, and windows; optional page inspection, search, nav overlay, UI locale and appearance settings; translation assist; and optional Family local sync through user-initiated commands) and to maintain minimal local UI state. We do not use this information for creditworthiness, lending decisions, or unrelated profiling.
 
 9. Children’s privacy
 

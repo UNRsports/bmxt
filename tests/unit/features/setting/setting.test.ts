@@ -32,7 +32,10 @@ import {
   type UiSettingsStorageConfig
 } from "../../../../shared/lib/features/setting/settings-storage-mode.ts"
 import type { UiAppearance } from "../../../../shared/lib/features/setting/appearance.ts"
-import { parseSettingsExportJson } from "../../../../shared/lib/features/setting/settings-export.ts"
+import {
+  buildSettingsExportJson,
+  parseSettingsExportJson
+} from "../../../../shared/lib/features/setting/settings-export.ts"
 import {
   DEFAULT_CLI_DOOR_RETRY_MS,
   DEFAULT_SYNC_HOLD_INTERVAL_MS
@@ -64,7 +67,6 @@ function testAppearance(patch: Partial<UiAppearance> | null = null): UiAppearanc
 function testSettings(patch: Partial<UiSettings> = {}): UiSettings {
   return {
     locale: patch.locale ?? "ja",
-    hostUiMode: patch.hostUiMode ?? "auto",
     imeCandidateHelp: patch.imeCandidateHelp ?? true,
     promptFire: patch.promptFire ?? false,
     sync: patch.sync ?? true,
@@ -177,6 +179,45 @@ describe("parseSettingsExportJson search highlight colors", () => {
   })
 })
 
+describe("retired host-ui settings compatibility", () => {
+  it("imports leftover hostUiMode / extraKeysMode without failing", () => {
+    const json = JSON.stringify({
+      version: 2,
+      locale: "en",
+      hostUiMode: "mobile",
+      extraKeysMode: "on",
+      appearance: {
+        fg: null,
+        bgColor: null,
+        fontSize: null,
+        fontFamily: null,
+        bgImageFile: null,
+        searchHitHighlightBg: null,
+        searchJumpHighlightBg: null,
+        syncLinkBg: null,
+        syncLinkFg: null,
+        editPicker: false,
+        picker: {
+          fg: null,
+          bgColor: null,
+          fontSize: null,
+          fontFamily: null,
+          bgImageFile: null
+        }
+      }
+    })
+    const settings = parseSettingsExportJson(json, new Map())
+    assert.equal(settings.locale, "en")
+    assert.equal("hostUiMode" in settings, false)
+  })
+
+  it("omits hostUiMode from new exports", () => {
+    const exported = buildSettingsExportJson(testSettings({ locale: "en" }))
+    assert.equal("hostUiMode" in exported, false)
+    assert.equal("extraKeysMode" in exported, false)
+  })
+})
+
 describe("locale setting tokens", () => {
   it("maps --japanese and --english", () => {
     assert.equal(parseUiLocaleSettingToken("--japanese"), "ja")
@@ -206,7 +247,6 @@ describe("setting list picker draft", () => {
       })
     )
     assert.equal(state.draft.locale, "en")
-    assert.equal(state.draft.hostUiMode, "auto")
     assert.equal(state.draft.imeCandidateHelp, true)
     assert.equal(state.draft.promptFire, false)
     assert.equal(state.draft.sync, true)
@@ -228,14 +268,11 @@ describe("setting list picker draft", () => {
   })
 
   it("applies draft and returns to main atomically", () => {
-    const base = createSettingListPickerState(
-      testSettings({ locale: "en", hostUiMode: "desktop" })
-    )
+    const base = createSettingListPickerState(testSettings({ locale: "en" }))
     const next = settingPickerApplyDraftToMain(
       { ...base, view: "language", editing: true, editDraft: "#ff0000" },
       {
         locale: "ja",
-        hostUiMode: "mobile",
         imeCandidateHelp: false,
         promptFire: true,
         sync: false,
@@ -248,7 +285,6 @@ describe("setting list picker draft", () => {
     assert.equal(next.editing, false)
     assert.equal(next.editDraft, "")
     assert.equal(next.draft.locale, "ja")
-    assert.equal(next.draft.hostUiMode, "mobile")
     assert.equal(next.draft.imeCandidateHelp, false)
     assert.equal(next.draft.promptFire, true)
     assert.equal(next.draft.sync, false)
@@ -259,15 +295,13 @@ describe("setting list picker draft", () => {
   it("maps reset-default to confirm view", () => {
     assert.equal(settingMainRowTargetView("reset-default"), "resetConfirm")
   })
-  it("maps host-ui to hostUi view", () => {
-    assert.equal(settingMainRowTargetView("host-ui"), "hostUi")
-  })
-  it("setting -set host-ui accepts auto/desktop/mobile", () => {
-    assert.deepEqual(settingSetPatchFromArgs("host-ui", "auto"), { hostUiMode: "auto" })
-    assert.deepEqual(settingSetPatchFromArgs("host-ui", "desktop"), { hostUiMode: "desktop" })
-    assert.deepEqual(settingSetPatchFromArgs("host-ui", "mobile"), { hostUiMode: "mobile" })
-    assert.deepEqual(settingSetPatchFromArgs("host-ui", "default"), { hostUiMode: "auto" })
-    assert.equal(settingSetPatchFromArgs("host-ui", "popup"), null)
+  it("treats retired host-ui as an unknown setting -set key", () => {
+    assert.equal(settingMainRowTargetView("host-ui"), null)
+    assert.equal(settingSetPatchFromArgs("host-ui", "auto"), null)
+    assert.equal(settingSetPatchFromArgs("host-ui", "desktop"), null)
+    assert.equal(settingSetPatchFromArgs("host-ui", "mobile"), null)
+    assert.equal(SETTING_SET_KEY_TOKENS.includes("host-ui"), false)
+    assert.equal(settingSetValueCandidates("host-ui"), null)
   })
   it("maps ime-candidate-help to imeCandidateHelp view", () => {
     assert.equal(settingMainRowTargetView("ime-candidate-help"), "imeCandidateHelp")
@@ -303,12 +337,6 @@ describe("setting list picker draft", () => {
       "text",
       "emoji",
       "text_emoji"
-    ])
-    assert.deepEqual(settingSetValueCandidates("host-ui"), [
-      "auto",
-      "desktop",
-      "mobile",
-      "default"
     ])
     assert.deepEqual(settingSetValueCandidates("fg"), ["default", "reset"])
     assert.deepEqual(settingSetValueCandidates("sync-hold-ms"), ["default"])
