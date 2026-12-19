@@ -1,3 +1,5 @@
+import { matchCandidates } from "../command-line/ime-token-match.ts"
+
 /** Chrome `tabGroups.update` color enum order（API と同じ集合） */
 export const NEW_GROUP_COLORS = [
   "grey",
@@ -53,10 +55,9 @@ export const TAB_PICKER_COMMAND_COMPLETIONS = [
   "nohlsearch"
 ] as const
 
-/** `commandBuffer` の先頭一致で候補を絞る（大文字小文字無視）。 */
+/** `commandBuffer` の部分一致で候補を絞る（大文字小文字無視・先頭一致を上位）。 */
 export function filterTabPickerCommandCompletions(commandBuffer: string): string[] {
-  const p = commandBuffer.toLowerCase()
-  return TAB_PICKER_COMMAND_COMPLETIONS.filter((c) => c.startsWith(p))
+  return matchCandidates(TAB_PICKER_COMMAND_COMPLETIONS, commandBuffer, "contains")
 }
 
 export const ACTION_MENU_ITEMS_FOR_TAB = [

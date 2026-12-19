@@ -40,6 +40,74 @@ export function matchesOptionTokenFilter(
   return false
 }
 
+/** EN: Whole-token prefix (`fg` for `f`). */
+export const CANDIDATE_MATCH_RANK_PREFIX = 0
+/** EN: Option body / pipe consumer name prefix (`-enter` for `en`, `| browse` for `b`). */
+export const CANDIDATE_MATCH_RANK_BODY_PREFIX = 1
+/** EN: Substring anywhere (`prompt-fire` for `f`). */
+export const CANDIDATE_MATCH_RANK_SUBSTRING = 2
+
+/**
+ * EN: Contains-match rank for one candidate (lower = better), or null when `prefix` is absent.
+ *     Dash needles never match pipe tokens (`| browse`) and only substring-match literally.
+ * JA: 部分一致の順位（小さいほど優先）。不一致は null。`-` 始まりはパイプ候補に当てない。
+ */
+export function candidateMatchRank(candidate: string, prefix: string): number | null {
+  const p = prefix.toLowerCase()
+  if (p.length === 0) {
+    return CANDIDATE_MATCH_RANK_PREFIX
+  }
+  const cl = candidate.toLowerCase()
+  if (cl.startsWith(p)) {
+    return CANDIDATE_MATCH_RANK_PREFIX
+  }
+  const isPipeToken = cl.startsWith("|")
+  if (isPipeToken && p.startsWith("-")) {
+    return null
+  }
+  const pBody = optionTokenBody(p)
+  const body = isPipeToken ? cl.replace(/^\|\s*/, "") : optionTokenBody(cl)
+  const pName = isPipeToken ? p.replace(/^\|\s*/, "") : pBody
+  if (pName.length > 0 && body.startsWith(pName)) {
+    return CANDIDATE_MATCH_RANK_BODY_PREFIX
+  }
+  if (cl.includes(p)) {
+    return CANDIDATE_MATCH_RANK_SUBSTRING
+  }
+  if (!p.startsWith("-") && pName.length > 0 && body.includes(pName)) {
+    return CANDIDATE_MATCH_RANK_SUBSTRING
+  }
+  return null
+}
+
+/**
+ * EN: Stable-sort by `candidateMatchRank` (prefix hits first; original order kept within a rank).
+ * JA: 一致順位で安定ソート（先頭一致を上へ。同順位内は元の並びを維持）。
+ */
+export function sortCandidatesByMatchRank(
+  candidates: readonly string[],
+  prefix: string
+): string[] {
+  if (prefix.length === 0) {
+    return [...candidates]
+  }
+  const ranked = candidates.map((candidate, index) => {
+    const rank = candidateMatchRank(candidate, prefix)
+    return {
+      candidate,
+      index,
+      rank: rank === null ? Number.MAX_SAFE_INTEGER : rank
+    }
+  })
+  ranked.sort((a, b) => {
+    if (a.rank !== b.rank) {
+      return a.rank - b.rank
+    }
+    return a.index - b.index
+  })
+  return ranked.map((row) => row.candidate)
+}
+
 export function matchCandidates(
   candidates: readonly string[],
   prefix: string,
@@ -51,18 +119,8 @@ export function matchCandidates(
   const p = prefix.toLowerCase()
   const pBody = optionTokenBody(p)
   if (mode === "contains") {
-    return candidates.filter((c) => {
-      const cl = c.toLowerCase()
-      const body = optionTokenBody(cl)
-      if (p.startsWith("-")) {
-        return cl.startsWith(p) || cl.includes(p) || (pBody.length > 0 && body.startsWith(pBody))
-      }
-      if (body.startsWith(pBody)) {
-        return true
-      }
-      // Substring only for 2+ chars (avoid `p` matching `--snapshot`).
-      return pBody.length >= 2 && (body.includes(pBody) || cl.includes(p))
-    })
+    const hits = candidates.filter((c) => candidateMatchRank(c, prefix) !== null)
+    return sortCandidatesByMatchRank(hits, prefix)
   }
   return candidates.filter((c) => {
     const cl = c.toLowerCase()

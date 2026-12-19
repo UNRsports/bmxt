@@ -35,7 +35,7 @@ export function resolveSettingSetImeOverlay(
   }
 
   const prefix = line.slice(l, cursor)
-  const matchMode: CandidateMatchMode = opts?.candidateMatch ?? "prefix"
+  const matchMode: CandidateMatchMode = opts?.candidateMatch ?? "contains"
   const second = tokensBefore[1]!.toLowerCase()
 
   if (tokensBefore.length === 2) {

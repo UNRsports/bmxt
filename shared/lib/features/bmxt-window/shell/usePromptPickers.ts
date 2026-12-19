@@ -103,7 +103,7 @@ export function usePromptPickers(options: UsePromptPickersOptions) {
     return filterSessionSwitchPickerRows(
       options.sessionListRows,
       namePrefix,
-      incrementalPickerMatchMode(true)
+      incrementalPickerMatchMode()
     )
   }, [
     options.sessionListRows,
@@ -264,9 +264,7 @@ export function usePromptPickers(options: UsePromptPickersOptions) {
         }
         setSubCmdPicker(null)
         const namePrefix = switchState.namePrefix
-        const matchMode = incrementalPickerMatchMode(
-          sessionListPickerHiRef.current !== null || tabOpenRequested
-        )
+        const matchMode = incrementalPickerMatchMode()
         const filtered = filterSessionSwitchPickerRows(allRows, namePrefix, matchMode)
         setSessionPickerVariant("switch")
         setSessionListPickerHi((prev) => {
@@ -374,10 +372,7 @@ export function usePromptPickers(options: UsePromptPickersOptions) {
           setSubCmdPicker(null)
           return
         }
-        const pickerAlreadyOpenForPeers = subCmdPickerRef.current !== null
-        const matchMode = incrementalPickerMatchMode(
-          pickerAlreadyOpenForPeers || tabPickerOpenRequestRef.current
-        )
+        const matchMode = incrementalPickerMatchMode()
         const gen = ++syncPeerPickGenRef.current
         void scanReachableSyncPeers().then((peers) => {
           if (gen !== syncPeerPickGenRef.current) {
@@ -435,7 +430,7 @@ export function usePromptPickers(options: UsePromptPickersOptions) {
       const emptyFirstTab = allowEmptyFirstPickerSyncRef.current
       const resolved = resolveImeTokenPicker(ln, pos, completionCandidatesRef.current, {
         emptyFirstPrefixShowsAll: pickerAlreadyOpen || tabOpenRequested || emptyFirstTab,
-        candidateMatch: incrementalPickerMatchMode(pickerAlreadyOpen)
+        candidateMatch: incrementalPickerMatchMode()
       })
       // EN: Auto-open when `-list` is complete and `| browse`… are available (no Tab required).
       //     Still blocked after Esc until Tab via `isCandidateMenuSuppressedUntilTab` above.

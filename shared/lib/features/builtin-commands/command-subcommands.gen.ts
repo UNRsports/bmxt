@@ -156,7 +156,7 @@ export function getSubcommandBranches(canonicalName: string): readonly CommandSu
   return COMMAND_SUBCOMMAND_BRANCHES[canonicalName] ?? EMPTY_BRANCHES
 }
 
-/** Tab completion: second token after `canonicalName ` (prefix filter, canonical spelling). */
+/** Tab completion: second token after `canonicalName ` (substring filter, canonical spelling). */
 export function listSecondTokenCandidatesByCommand(
   canonicalName: string,
   prefix: string
@@ -164,7 +164,7 @@ export function listSecondTokenCandidatesByCommand(
   const branches = getSubcommandBranches(canonicalName)
   if (branches.length === 0) return []
   const p = prefix.toLowerCase()
-  return branches.map((b) => b.head).filter((h) => h.toLowerCase().startsWith(p))
+  return branches.map((b) => b.head).filter((h) => h.toLowerCase().includes(p))
 }
 
 /** Optional third fixed tokens after `secondTokenLower` (e.g. `-u` after `tab -list`). */
@@ -177,7 +177,7 @@ export function listThirdTokenCandidates(
   const br = branches.find((b) => b.head.toLowerCase() === secondTokenLower)
   if (!br?.trailingTokens?.length) return []
   const p = prefix.toLowerCase()
-  return [...br.trailingTokens].filter((t) => t.toLowerCase().startsWith(p))
+  return [...br.trailingTokens].filter((t) => t.toLowerCase().includes(p))
 }
 
 /** Enter with a single first token: restore `name ` when manifest declares subcommands. */

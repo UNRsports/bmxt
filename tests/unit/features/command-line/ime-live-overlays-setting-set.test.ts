@@ -18,6 +18,14 @@ describe("setting -set IME live overlay", () => {
     assert.deepEqual(model?.candidates, ["prompt-fire"])
   })
 
+  it("substring-filters keys by a single letter with prefix hits first", () => {
+    const line = "setting -set f"
+    const model = resolveSettingSetImeOverlay(line, line.length)
+    const cands = model?.candidates ?? []
+    assert.deepEqual(cands.slice(0, 2), ["fg", "font"])
+    assert.ok(cands.includes("prompt-fire"), `expected prompt-fire in ${cands.join(",")}`)
+  })
+
   it("offers discrete values after setting -set locale ", () => {
     const line = "setting -set locale "
     const model = resolveSettingSetImeOverlay(line, line.length)

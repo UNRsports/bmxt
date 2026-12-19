@@ -2,6 +2,7 @@
 
 import { resolveActiveCommandSegment } from "../command-line/compound/active-segment.ts"
 import { listSecondTokenCandidatesByCommand } from "../builtin-commands/command-subcommands.gen"
+import { matchCandidates } from "../command-line/ime-token-match.ts"
 import { optionTokenZoneAfterLead } from "../command-line/option-token-zone"
 import { parseTabsListLine } from "./tabs-list-parse.ts"
 
@@ -56,8 +57,7 @@ export function listTabsOptionCandidates(prefix: string): string[] {
 
 export function listTabsListThirdTokenCandidates(prefix: string): string[] {
   const tokens = ["-url"]
-  const normalized = prefix.toLowerCase()
-  return tokens.filter((token) => token.startsWith(normalized))
+  return matchCandidates(tokens, prefix, "contains")
 }
 
 function urlTokenEnd(line: string, urlStart: number): number {
@@ -113,5 +113,5 @@ export async function listTabsMoveUrlCandidates(prefix: string): Promise<string[
   if (!prefix) {
     return all
   }
-  return all.filter((u) => u.startsWith(prefix))
+  return matchCandidates(all, prefix, "contains")
 }

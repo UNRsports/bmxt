@@ -5,7 +5,11 @@
 
 import { wordBounds } from "../../format/word-bounds.ts"
 import { PICKER_LIST_PRODUCER_TOKENS } from "../../picker/list-producers.ts"
-import type { CandidateMatchMode } from "../ime-token-match.ts"
+import {
+  candidateMatchRank,
+  sortCandidatesByMatchRank,
+  type CandidateMatchMode
+} from "../ime-token-match.ts"
 import type { ImeTokenPickerModel, ResolveImeTokenPickerOptions } from "../ime-token-picker-model.ts"
 import { listPipeConsumerCompletionTokens } from "./consumers/completion-tokens.ts"
 
@@ -122,15 +126,13 @@ export function matchPipeContinuationCandidates(
   }
   const p = prefix.replace(/\s+/g, " ").toLowerCase()
   const pAfterPipe = p.replace(/^\|\s*/, "")
+  if (mode === "contains") {
+    const hits = candidates.filter((candidate) => candidateMatchRank(candidate, p) !== null)
+    return sortCandidatesByMatchRank(hits, p)
+  }
   return candidates.filter((candidate) => {
     const cl = candidate.toLowerCase()
     const name = cl.replace(/^\|\s*/, "")
-    if (mode === "contains") {
-      if (cl.includes(p)) {
-        return true
-      }
-      return pAfterPipe.length > 0 && name.includes(pAfterPipe)
-    }
     if (cl.startsWith(p)) {
       return true
     }
@@ -205,7 +207,7 @@ export function applyPipeContinuationCandidates(
     return effectiveHit
   }
 
-  const matchMode: CandidateMatchMode = opts?.candidateMatch ?? "prefix"
+  const matchMode: CandidateMatchMode = opts?.candidateMatch ?? "contains"
   const [l, r] = wordBounds(stageLine, cursor)
 
   let prefix: string

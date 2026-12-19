@@ -17,6 +17,7 @@ import {
   matchCandidates,
   pickThirdTokenCandidates,
   resolveOptionTokenFilterModes,
+  sortCandidatesByMatchRank,
   type CandidateMatchMode
 } from "./ime-token-match"
 import { resolveActiveCommandSegment } from "./compound/active-segment.ts"
@@ -110,9 +111,13 @@ function applyHostFilter(
   return { ...hit, candidates: filtered }
 }
 
-/** EN: All tiers — MRU (newest first), then unused A–Z. */
+/**
+ * EN: All tiers — prefix hits before substring hits; within each, MRU (newest first) then A–Z.
+ * JA: 先頭一致→部分一致の順。同順位内は MRU（新しい順）→未使用 A–Z。
+ */
 function finalizeCandidateOrder(hit: ImeTokenPickerModel): ImeTokenPickerModel {
-  return { ...hit, candidates: rankTokenCandidates(hit.candidates) }
+  const byMru = rankTokenCandidates(hit.candidates)
+  return { ...hit, candidates: sortCandidatesByMatchRank(byMru, hit.prefix) }
 }
 
 /** EN: Prefer WASM fixed-token complete; fall back to generated tables when WASM is cold. */
@@ -122,7 +127,7 @@ function resolveFixedTokenPicker(
   firstCommandTokens: readonly string[],
   opts?: ResolveImeTokenPickerOptions
 ): ImeTokenPickerModel | null {
-  const matchMode: CandidateMatchMode = opts?.candidateMatch ?? "prefix"
+  const matchMode: CandidateMatchMode = opts?.candidateMatch ?? "contains"
   if (isBmxtCoreReady()) {
     const hit = parseWasmCompleteHit(wasmComplete(line, cursor))
     if (hit !== null) {
@@ -231,7 +236,7 @@ function resolveFixedTokenPickerFallback(
   const tokensBefore = left.trim() ? left.trim().split(/\s+/) : []
   const tokenIndex = tokensBefore.length
   const prefix = line.slice(l, cursor)
-  const matchMode: CandidateMatchMode = opts?.candidateMatch ?? "prefix"
+  const matchMode: CandidateMatchMode = opts?.candidateMatch ?? "contains"
 
   if (tokenIndex === 0) {
     const cmdWord = line.slice(l, r)
@@ -524,7 +529,7 @@ export function listImeCandidateHelpsFromUsage(
   })
 }
 
-/** EN: Resolve dropdown candidates for the token under `cursor` (prefix-filtered). */
+/** EN: Resolve dropdown candidates for the token under `cursor` (substring-filtered, prefix hits first). */
 export function resolveImeTokenPicker(
   line: string,
   cursor: number,
@@ -574,7 +579,7 @@ function resolveImeTokenPickerInSegment(
   firstCommandTokens: readonly string[],
   opts?: ResolveImeTokenPickerOptions
 ): ImeTokenPickerModel | null {
-  const matchMode: CandidateMatchMode = opts?.candidateMatch ?? "prefix"
+  const matchMode: CandidateMatchMode = opts?.candidateMatch ?? "contains"
 
   const wasmPick = resolveFixedTokenPicker(line, cursor, firstCommandTokens, opts)
   if (wasmPick !== null) {

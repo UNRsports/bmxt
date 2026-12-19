@@ -52,13 +52,67 @@ fn word_bounds(line: &str, pos: usize) -> (usize, usize) {
     (l, r)
 }
 
-fn prefix_filter(candidates: &[String], prefix: &str) -> Vec<String> {
-    let p = prefix.to_ascii_lowercase();
-    candidates
-        .iter()
-        .filter(|c| c.to_ascii_lowercase().starts_with(&p))
-        .cloned()
-        .collect()
+/** EN: Whole-token prefix (`fg` for `f`). */
+pub const MATCH_RANK_PREFIX: u8 = 0;
+/** EN: Option body / pipe consumer name prefix (`-enter` for `en`, `| browse` for `b`). */
+pub const MATCH_RANK_BODY_PREFIX: u8 = 1;
+/** EN: Substring anywhere (`prompt-fire` for `f`). */
+pub const MATCH_RANK_SUBSTRING: u8 = 2;
+
+/**
+ * EN: Contains-match rank for one candidate (lower = better), or `None` when `needle` is absent.
+ *     Dash needles never match pipe tokens (`| browse`) and only substring-match literally.
+ *     Same contract as extension `candidateMatchRank` (`ime-token-match.ts`).
+ * JA: 部分一致の順位（小さいほど優先）。不一致は None。拡張 `candidateMatchRank` と同じ。
+ */
+pub fn candidate_match_rank(candidate: &str, needle: &str) -> Option<u8> {
+    let p = needle.to_ascii_lowercase();
+    if p.is_empty() {
+        return Some(MATCH_RANK_PREFIX);
+    }
+    let cl = candidate.to_ascii_lowercase();
+    if cl.starts_with(&p) {
+        return Some(MATCH_RANK_PREFIX);
+    }
+    let is_pipe_token = cl.starts_with('|');
+    if is_pipe_token && p.starts_with('-') {
+        return None;
+    }
+    let body: &str = if is_pipe_token {
+        cl.strip_prefix('|').unwrap_or(&cl).trim_start()
+    } else {
+        cl.trim_start_matches('-')
+    };
+    let p_name: &str = if is_pipe_token {
+        p.strip_prefix('|').unwrap_or(&p).trim_start()
+    } else {
+        p.trim_start_matches('-')
+    };
+    if !p_name.is_empty() && body.starts_with(p_name) {
+        return Some(MATCH_RANK_BODY_PREFIX);
+    }
+    if cl.contains(&p) {
+        return Some(MATCH_RANK_SUBSTRING);
+    }
+    if !p.starts_with('-') && !p_name.is_empty() && body.contains(p_name) {
+        return Some(MATCH_RANK_SUBSTRING);
+    }
+    None
+}
+
+/**
+ * EN: Keep candidates containing `needle`; stable-sort prefix hits before substring hits.
+ * JA: `needle` を含む候補のみ残し、先頭一致→部分一致の順に安定ソート。
+ */
+pub fn filter_candidates_by_match(candidates: &[String], needle: &str) -> Vec<String> {
+    let mut ranked: Vec<(u8, usize, &String)> = Vec::new();
+    for (index, candidate) in candidates.iter().enumerate() {
+        if let Some(rank) = candidate_match_rank(candidate, needle) {
+            ranked.push((rank, index, candidate));
+        }
+    }
+    ranked.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    ranked.into_iter().map(|(_, _, c)| c.clone()).collect()
 }
 
 fn second_token_heads(canonical: &str) -> Vec<String> {
@@ -191,7 +245,7 @@ fn complete_pipe_rhs(line: &str, cursor: usize, pipe_at: usize) -> Option<Comple
     let cands = if prefix.is_empty() {
         names
     } else {
-        prefix_filter(&names, &prefix)
+        filter_candidates_by_match(&names, &prefix)
     };
     if cands.is_empty() {
         return None;
@@ -306,23 +360,7 @@ fn match_pipe_continuation_candidates(candidates: &[String], prefix: &str) -> Ve
         return candidates.to_vec();
     }
     let p = prefix.split_whitespace().collect::<Vec<_>>().join(" ");
-    let p = p.to_ascii_lowercase();
-    let p_after_pipe = p.trim_start_matches('|').trim_start();
-    candidates
-        .iter()
-        .filter(|candidate| {
-            let cl = candidate.to_ascii_lowercase();
-            let name = cl.trim_start_matches('|').trim_start();
-            if cl.starts_with(&p) {
-                return true;
-            }
-            if p.starts_with('|') {
-                return name.starts_with(p_after_pipe);
-            }
-            name.starts_with(&p)
-        })
-        .cloned()
-        .collect()
+    filter_candidates_by_match(candidates, &p)
 }
 
 fn merge_option_and_pipe_continuation(option_candidates: &[String], prefix: &str) -> Vec<String> {
@@ -433,7 +471,7 @@ fn complete_line_fixed(line: &str, cursor: usize) -> Option<CompleteHit> {
             return None;
         }
         let all = all_completion_tokens();
-        let cands = prefix_filter(&all, &prefix);
+        let cands = filter_candidates_by_match(&all, &prefix);
         if cands.is_empty() {
             return None;
         }
@@ -474,7 +512,7 @@ fn complete_line_fixed(line: &str, cursor: usize) -> Option<CompleteHit> {
             return None;
         }
         let raw_second = second_token_heads(canonical);
-        let mut cands = prefix_filter(&raw_second, &prefix);
+        let mut cands = filter_candidates_by_match(&raw_second, &prefix);
         if second_complete {
             let second_lc = second_word.to_ascii_lowercase();
             cands.retain(|c| c.to_ascii_lowercase() != second_lc);
@@ -500,7 +538,7 @@ fn complete_line_fixed(line: &str, cursor: usize) -> Option<CompleteHit> {
         if all_third.is_empty() {
             return None;
         }
-        let cands = prefix_filter(&all_third, &prefix);
+        let cands = filter_candidates_by_match(&all_third, &prefix);
         if cands.is_empty() {
             return None;
         }
@@ -601,6 +639,34 @@ pub fn complete_json(line: &str, cursor: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn match_filter_ranks_prefix_then_body_then_substring() {
+        let all: Vec<String> = ["prompt-fire", "-fg", "fg", "| first", "font"]
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect();
+        let hit = filter_candidates_by_match(&all, "f");
+        assert_eq!(hit, vec!["fg", "font", "-fg", "| first", "prompt-fire"]);
+    }
+
+    #[test]
+    fn dash_needle_skips_pipe_tokens_and_body_substrings() {
+        let all: Vec<String> = ["| browse", "-url", "--peers"]
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect();
+        assert_eq!(filter_candidates_by_match(&all, "-u"), vec!["-url"]);
+        assert!(candidate_match_rank("--peers", "-r").is_none());
+    }
+
+    #[test]
+    fn completes_second_by_substring() {
+        let line = "tab url";
+        let hit = complete_line(line, line.len()).expect("hit");
+        assert_eq!(hit.tier, "second");
+        assert!(hit.candidates.iter().any(|c| c == "-nowurl"), "{:?}", hit.candidates);
+    }
 
     #[test]
     fn completes_first_token_prefix() {

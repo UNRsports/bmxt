@@ -1,6 +1,9 @@
 import type { CandidateMatchMode } from "./ime-token-match"
 
-/** EN: Subcommand / rest-arg picker — prefix while opening, contains while menu is open. */
-export function incrementalPickerMatchMode(pickerOpen: boolean): CandidateMatchMode {
-  return pickerOpen ? "contains" : "prefix"
+/**
+ * EN: Prompt candidate menus — substring (contains) both when opening and while open.
+ * JA: プロンプト候補メニュー。開く時も開中も部分一致。
+ */
+export function incrementalPickerMatchMode(): CandidateMatchMode {
+  return "contains"
 }

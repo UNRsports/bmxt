@@ -79,7 +79,7 @@ describe("pickThirdTokenCandidates", () => {
     )
   })
 
-  it("narrows p to --page", () => {
+  it("ranks --page (body prefix) before --snapshot (substring) for p", () => {
     const { useFullCandidateList, filterMode } = resolveOptionTokenFilterModes(
       SEARCH_LIST_OPTIONS,
       "p",
@@ -93,7 +93,7 @@ describe("pickThirdTokenCandidates", () => {
         useFullCandidateList,
         filterMode
       ),
-      ["--page"]
+      ["--page", "--snapshot"]
     )
   })
 })

@@ -43,9 +43,9 @@ export function listSearchListScopeCandidates(prefix: string): string[] {
   const { useFullCandidateList, filterMode } = resolveOptionTokenFilterModes(
     all,
     prefix,
-    "prefix"
+    "contains"
   )
-  return pickThirdTokenCandidates(all, prefix, "prefix", useFullCandidateList, filterMode)
+  return pickThirdTokenCandidates(all, prefix, "contains", useFullCandidateList, filterMode)
 }
 
 export type SearchListPickerState = {
