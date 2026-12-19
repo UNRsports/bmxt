@@ -1,6 +1,8 @@
 //! EN: Parse `bookmark -send` / SyncBookmarkSend trailing payload.
 //! JA: `bookmark -send` / SyncBookmarkSend の trailing payload を解釈する。
 
+use bmxt_core::line_parse::{split_shell_words, strip_wrapping_quotes};
+
 const MAX_URLS: usize = 20;
 const MAX_GROUP_TITLE_LEN: usize = 64;
 const MAX_PARENT_ID_LEN: usize = 64;
@@ -29,7 +31,12 @@ pub struct ParsedBookmarkSendPayload {
  * JA: トークン分割。http(s) URL のみ残し、`--group` / `--parent` を解釈する。
  */
 pub fn parse_bookmark_send_payload(payload: &str) -> ParsedBookmarkSendPayload {
-    let parts: Vec<&str> = payload.split_whitespace().filter(|p| !p.is_empty()).collect();
+    let words: Vec<String> = split_shell_words(payload)
+        .into_iter()
+        .map(|w| w.value)
+        .filter(|p| !p.is_empty())
+        .collect();
+    let parts: Vec<&str> = words.iter().map(String::as_str).collect();
     let mut group_title: Option<String> = None;
     let mut parent_id: Option<String> = None;
     let mut urls: Vec<String> = Vec::new();
@@ -61,7 +68,8 @@ pub fn parse_bookmark_send_payload(payload: &str) -> ParsedBookmarkSendPayload {
 }
 
 fn sanitize_group_title(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
+    let stripped = strip_wrapping_quotes(raw);
+    let trimmed = stripped.trim();
     if trimmed.is_empty() || trimmed.len() > MAX_GROUP_TITLE_LEN {
         return None;
     }
@@ -106,5 +114,12 @@ mod tests {
         );
         assert_eq!(parsed.group_title.as_deref(), Some("MyGroup"));
         assert_eq!(parsed.parent_id.as_deref(), Some("folder1"));
+    }
+
+    #[test]
+    fn quoted_group_title_is_unquoted() {
+        let parsed = parse_bookmark_send_payload("--group 'it'\\''s work' https://a.example/");
+        assert_eq!(parsed.group_title.as_deref(), Some("it's work"));
+        assert_eq!(parsed.urls, vec!["https://a.example/".to_string()]);
     }
 }

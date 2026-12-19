@@ -55,6 +55,11 @@ export function parseRedirects(segment: string): ParseRedirectResult {
       continue
     }
 
+    if (ch === "\\" && i + 1 < n && isQuoteOrBackslash(segment[i + 1]!)) {
+      i += 2
+      continue
+    }
+
     const op = matchRedirectOperator(segment, i)
     if (op !== null) {
       redirectStarts.push(i)
@@ -127,6 +132,10 @@ function matchRedirectOperator(
 
 function isRedirectOperatorStart(line: string, i: number): boolean {
   return matchRedirectOperator(line, i) !== null
+}
+
+function isQuoteOrBackslash(ch: string): boolean {
+  return ch === "'" || ch === '"' || ch === "\\"
 }
 
 function readSingleQuoted(line: string, start: number): number {

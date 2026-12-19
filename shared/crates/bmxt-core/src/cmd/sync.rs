@@ -1,4 +1,5 @@
 use crate::cmd::helpers;
+use crate::line_parse::unquote_words;
 use crate::ir::{msg_key, msg_param, msgs, ui, DispatchBundle, Msg, UiAction};
 
 const USAGE_KEYS: &[&str] = &[
@@ -161,7 +162,7 @@ pub fn run(args: &[String]) -> DispatchBundle {
             ui(UiAction::SyncPing { device_id })
         }
         "-setname" => {
-            let name = rest_join(args, 2);
+            let name = unquote_words(&rest_join(args, 2));
             if name.is_empty() || name.len() > 64 {
                 return usage_bundle(vec![msg_key("cmd.sync.error.setnameUsage")]);
             }

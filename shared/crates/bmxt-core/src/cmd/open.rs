@@ -1,5 +1,5 @@
 use crate::ir::{effects, msg_key, msgs, HostEffect, DispatchBundle};
-use crate::line_parse::parse_http_url_candidate;
+use crate::line_parse::{parse_http_url_candidate, unquote_token};
 
 const USAGE_KEYS: &[&str] = &[
     "cmd.open.usage.line1",
@@ -98,7 +98,7 @@ pub fn run(args: &[String]) -> DispatchBundle {
     let Some(raw) = url_arg else {
         return usage();
     };
-    let Some(url) = parse_http_url_candidate(raw) else {
+    let Some(url) = parse_http_url_candidate(&unquote_token(raw)) else {
         return usage();
     };
 

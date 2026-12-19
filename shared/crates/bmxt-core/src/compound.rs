@@ -65,6 +65,12 @@ pub fn should_run_after_operator(operator: &str, prior_exit_status: i32) -> bool
     }
 }
 
+/// EN: Outside quotes, `\'` `\"` `\\` are escapes (kept verbatim for the command tokenizer).
+/// JA: クォート外の `\'` `\"` `\\` はエスケープ（コマンドのトークナイザ用にそのまま残す）。
+fn is_quote_or_backslash(c: char) -> bool {
+    c == '\'' || c == '"' || c == '\\'
+}
+
 fn read_single_quoted(line: &str, start: usize) -> Option<usize> {
     let chars: Vec<char> = line.chars().collect();
     let mut i = start + 1;
@@ -152,6 +158,12 @@ pub fn parse_pipe_segments(line: &str) -> ParsePipeSegmentsResult {
         }
         if ch == '\\' && i + 1 < n && chars[i + 1] == '|' {
             current.push('|');
+            i += 2;
+            continue;
+        }
+        if ch == '\\' && i + 1 < n && is_quote_or_backslash(chars[i + 1]) {
+            current.push(ch);
+            current.push(chars[i + 1]);
             i += 2;
             continue;
         }
@@ -246,6 +258,12 @@ pub fn parse_compound_segments(line: &str) -> ParseCompoundSegmentsResult {
         }
         if ch == '\\' && i + 1 < n && chars[i + 1] == ';' {
             current.push(';');
+            i += 2;
+            continue;
+        }
+        if ch == '\\' && i + 1 < n && is_quote_or_backslash(chars[i + 1]) {
+            current.push(ch);
+            current.push(chars[i + 1]);
             i += 2;
             continue;
         }
@@ -383,6 +401,22 @@ mod tests {
         match parse_pipe_segments(r#"echo "日本語" | browse"#) {
             ParsePipeSegmentsResult::Ok { segments, .. } => {
                 assert_eq!(segments, vec![r#"echo "日本語""#, "browse"]);
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn parse_compound_accepts_shell_quote_escaped_apostrophe() {
+        match parse_compound_segments("group rename 5 'it'\\''s' && tab -list") {
+            ParseCompoundSegmentsResult::Ok(parsed) => {
+                assert_eq!(parsed.segments, vec!["group rename 5 'it'\\''s'", "tab -list"]);
+            }
+            other => panic!("{other:?}"),
+        }
+        match parse_pipe_segments("#t:1 | group new --title 'it'\\''s'") {
+            ParsePipeSegmentsResult::Ok { segments, .. } => {
+                assert_eq!(segments, vec!["#t:1", "group new --title 'it'\\''s'"]);
             }
             other => panic!("{other:?}"),
         }

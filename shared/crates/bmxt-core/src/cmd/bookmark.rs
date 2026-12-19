@@ -1,6 +1,6 @@
 use crate::cmd::helpers::{self, normalize_token};
 use crate::ir::{effects, msg_key, msgs, ui, HostEffect, DispatchBundle, UiAction};
-use crate::line_parse::parse_http_url_candidate;
+use crate::line_parse::{parse_http_url_candidate, quote_word, unquote_token};
 
 const USAGE_KEYS: &[&str] = &[
     "cmd.bookmark.usage.line1",
@@ -39,7 +39,8 @@ fn sanitize_id(raw: &str) -> Option<String> {
 }
 
 fn sanitize_title(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
+    let value = unquote_token(raw);
+    let trimmed = value.trim();
     if trimmed.is_empty() || trimmed.len() > MAX_TITLE_LEN {
         return None;
     }
@@ -47,7 +48,8 @@ fn sanitize_title(raw: &str) -> Option<String> {
 }
 
 fn sanitize_url(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
+    let value = unquote_token(raw);
+    let trimmed = value.trim();
     if trimmed.is_empty() || trimmed.len() > MAX_URL_LEN {
         return None;
     }
@@ -487,9 +489,11 @@ fn run_send(args: &[String]) -> DispatchBundle {
     }
     if !group_title.is_empty() {
         payload_parts.push("--group".to_string());
-        payload_parts.push(group_title);
+        payload_parts.push(quote_word(&group_title));
     }
-    payload_parts.extend(urls);
+    for url in &urls {
+        payload_parts.push(quote_word(url));
+    }
     let payload = payload_parts.join(" ");
     if payload.len() > MAX_PAYLOAD_LEN {
         return usage();

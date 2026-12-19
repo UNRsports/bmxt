@@ -463,9 +463,7 @@ export function buildSearchJumpCommandLine(
       parts.push("--line", String(match.lineNo))
     }
     // EN: Pass Sheets URL (with range when cellRef known) so jump uses Find/Name Box / tabs.update.
-    //     Do not quote `#` URLs — tokenizer is whitespace-only and would keep quote chars.
     // JA: Sheets URL（cellRef があれば range 付き）を渡し Find／Name Box／tabs.update へ。
-    //     `#` URL は引用しない（tokenize は空白分割のみで引用符が残る）。
     let url = normalizePickerOpenUrl(entry.url)
     if (url !== undefined && isGoogleSheetsUrl(url) && match?.cellRef) {
       const sheetParts = parseGoogleSheetsUrl(url)

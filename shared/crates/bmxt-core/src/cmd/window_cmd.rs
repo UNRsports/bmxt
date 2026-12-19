@@ -1,4 +1,5 @@
 use crate::ir::{effects, msgs, ui, DispatchBundle, HostEffect, Msg, UiAction};
+use crate::line_parse::unquote_token;
 
 const MAX_DEVICE_ID_LEN: usize = 64;
 
@@ -39,7 +40,7 @@ fn run_rename(args: &[String]) -> DispatchBundle {
     let Some(wid) = window_id else {
         return usage();
     };
-    let name = args.get(3).cloned().unwrap_or_default();
+    let name = args.get(3).map(|s| unquote_token(s)).unwrap_or_default();
     if args.len() > 4 {
         return usage();
     }

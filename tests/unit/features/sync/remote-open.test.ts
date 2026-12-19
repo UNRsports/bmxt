@@ -24,6 +24,13 @@ describe("sync remote open sanitize", () => {
     assert.equal(sanitizeGroupTitle(""), null)
   })
 
+  it("strips one wrapping quote pair left by older picker titles", () => {
+    assert.equal(sanitizeGroupTitle("'仕事'"), "仕事")
+    assert.equal(sanitizeGroupTitle('"仕事"'), "仕事")
+    assert.equal(sanitizeGroupTitle("don't"), "don't")
+    assert.equal(sanitizeGroupTitle("''"), null)
+  })
+
   it("accepts only chrome.tabGroups.Color enum values", () => {
     assert.equal(sanitizeGroupColor("blue"), "blue")
     assert.equal(sanitizeGroupColor("orange"), "orange")

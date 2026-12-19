@@ -1,4 +1,5 @@
 use crate::ir::{effects, msgs, ui, HostEffect, DispatchBundle, Msg, UiAction};
+use crate::line_parse::unquote_token;
 
 const GROUP_COLORS: &[&str] = &[
     "grey", "blue", "red", "yellow", "green", "pink", "purple", "cyan", "orange",
@@ -95,7 +96,7 @@ pub fn run(args: &[String]) -> DispatchBundle {
         let Some(gid) = group_id else {
             return usage();
         };
-        let title = args.get(3).cloned().unwrap_or_default();
+        let title = args.get(3).map(|s| unquote_token(s)).unwrap_or_default();
         if args.len() > 4 {
             return usage();
         }
@@ -141,7 +142,7 @@ fn run_group_new(args: &[String]) -> DispatchBundle {
             let Some(value) = args.get(i + 1) else {
                 return usage();
             };
-            title = value.clone();
+            title = unquote_token(value);
             i += 2;
             continue;
         }
@@ -201,6 +202,29 @@ fn run_group_new(args: &[String]) -> DispatchBundle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rename_and_new_unquote_picker_title() {
+        let args = crate::line_parse::tokenize("group rename 7 '仕事 メモ'");
+        match run(&args) {
+            DispatchBundle::Effects { effects, .. } => match &effects[0] {
+                HostEffect::GroupRename { group_id, title } => {
+                    assert_eq!(*group_id, 7);
+                    assert_eq!(title, "仕事 メモ");
+                }
+                other => panic!("unexpected: {other:?}"),
+            },
+            other => panic!("unexpected: {other:?}"),
+        }
+        let args = crate::line_parse::tokenize("group new 1 2 --title '仕事' --color blue");
+        match run(&args) {
+            DispatchBundle::Effects { effects, .. } => match &effects[0] {
+                HostEffect::GroupNew { title, .. } => assert_eq!(title, "仕事"),
+                other => panic!("unexpected: {other:?}"),
+            },
+            other => panic!("unexpected: {other:?}"),
+        }
+    }
 
     #[test]
     fn new_with_title_and_color() {

@@ -2,7 +2,7 @@ use crate::cmd::helpers::{self, normalize_token};
 use crate::ir::{
     effects, msg_key, msg_param, msgs, msgs_with_prompt, ui, HostEffect, DispatchBundle, UiAction,
 };
-use crate::line_parse::parse_http_url_candidate;
+use crate::line_parse::{parse_http_url_candidate, unquote_words};
 
 const USAGE_KEYS: &[&str] = &[
     "cmd.tabs.usage.line1",
@@ -402,7 +402,7 @@ pub fn run(args: &[String]) -> DispatchBundle {
             if url_part.is_empty() {
                 return usage_msgs(msg_key("cmd.tabs.error.usageMoveurl"));
             }
-            let Some(url) = parse_http_url_candidate(&url_part) else {
+            let Some(url) = parse_http_url_candidate(&unquote_words(&url_part)) else {
                 return usage_msgs(msg_key("cmd.tabs.error.usageMoveurl"));
             };
             effects(vec![HostEffect::TabsMoveUrl { url }])

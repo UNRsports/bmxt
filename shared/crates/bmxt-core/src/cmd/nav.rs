@@ -1,5 +1,6 @@
 use crate::cmd::helpers;
 use crate::ir::{effects, msg_key, msg_param, msgs, ui, HostEffect, DispatchBundle, UiAction};
+use crate::line_parse::unquote_token;
 
 const USAGE_KEYS: &[&str] = &[
     "cmd.nav.usage.line1",
@@ -52,7 +53,8 @@ fn sanitize_path(raw: &str) -> Option<String> {
 }
 
 fn sanitize_text(raw: &str) -> Option<String> {
-    let t = raw.trim();
+    let value = unquote_token(raw);
+    let t = value.trim();
     if t.is_empty() || t.len() > MAX_TEXT_LEN {
         return None;
     }

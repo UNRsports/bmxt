@@ -57,6 +57,10 @@ function matchPipeOperatorLength(line: string, i: number): number {
   return 1
 }
 
+function isEscapedPipeOrQuote(ch: string): boolean {
+  return ch === "|" || ch === "'" || ch === '"' || ch === "\\"
+}
+
 function readSingleQuotedEnd(line: string, start: number): number {
   let i = start + 1
   while (i < line.length) {
@@ -115,7 +119,7 @@ export function scanPipeStageSpans(segmentLine: string): PipeStageSpan[] {
       continue
     }
 
-    if (ch === "\\" && i + 1 < n && segmentLine[i + 1] === "|") {
+    if (ch === "\\" && i + 1 < n && isEscapedPipeOrQuote(segmentLine[i + 1]!)) {
       i += 2
       continue
     }

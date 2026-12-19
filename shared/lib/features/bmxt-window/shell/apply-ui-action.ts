@@ -1,4 +1,5 @@
 import { buildHelpLines } from "../../bmxt-core/registry/help"
+import { splitShellWords } from "../../bmxt-core/line-parse"
 import { clearCandidateMenuSuppressedUntilTab } from "../../command-line/candidate-menu-open-policy.ts"
 import {
   fetchListResultById,
@@ -1948,7 +1949,7 @@ function parseBookmarkSendPayload(payload: string): {
   groupTitle: string | null
   parentId: string | null
 } {
-  const parts = payload.trim().split(/\s+/).filter((p) => p.length > 0)
+  const parts = splitShellWords(payload.trim()).filter((p) => p.length > 0)
   let groupTitle: string | null = null
   let parentId: string | null = null
   const urls: string[] = []

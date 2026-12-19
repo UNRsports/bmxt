@@ -1,6 +1,8 @@
 //! EN: Parse `tab -send` / SyncOpen trailing payload (`urls… [--group title] [--close]`).
 //! JA: `tab -send` / SyncOpen の trailing payload を解釈する（拡張 `parse-open-payload.ts` 相当）。
 
+use bmxt_core::line_parse::{split_shell_words, strip_wrapping_quotes};
+
 const MAX_URLS: usize = 20;
 const MAX_GROUP_TITLE_LEN: usize = 64;
 
@@ -32,7 +34,12 @@ pub struct ParsedOpenPayload {
  * JA: トークン分割。http(s) URL のみ残し、`--group` / `--close` を解釈する。
  */
 pub fn parse_open_payload(payload: &str) -> ParsedOpenPayload {
-    let parts: Vec<&str> = payload.split_whitespace().filter(|p| !p.is_empty()).collect();
+    let words: Vec<String> = split_shell_words(payload)
+        .into_iter()
+        .map(|w| w.value)
+        .filter(|p| !p.is_empty())
+        .collect();
+    let parts: Vec<&str> = words.iter().map(String::as_str).collect();
     let mut group_title: Option<String> = None;
     let mut close_after = false;
     let mut urls: Vec<String> = Vec::new();
@@ -64,7 +71,8 @@ pub fn parse_open_payload(payload: &str) -> ParsedOpenPayload {
 }
 
 fn sanitize_group_title(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
+    let stripped = strip_wrapping_quotes(raw);
+    let trimmed = stripped.trim();
     if trimmed.is_empty() || trimmed.len() > MAX_GROUP_TITLE_LEN {
         return None;
     }
@@ -103,6 +111,20 @@ mod tests {
         assert_eq!(parsed.urls, vec!["https://ok.example/".to_string()]);
         assert!(parsed.group_title.is_none());
         assert!(!parsed.close_after);
+    }
+
+    #[test]
+    fn quoted_group_title_is_unquoted() {
+        let parsed = parse_open_payload("https://a.example/ --group '仕事 メモ' --close");
+        assert_eq!(parsed.group_title.as_deref(), Some("仕事 メモ"));
+        assert_eq!(parsed.urls, vec!["https://a.example/".to_string()]);
+        assert!(parsed.close_after);
+    }
+
+    #[test]
+    fn legacy_wrapped_group_title_is_stripped() {
+        let parsed = parse_open_payload("https://a.example/ --group \"'仕事'\"");
+        assert_eq!(parsed.group_title.as_deref(), Some("仕事"));
     }
 
     #[test]

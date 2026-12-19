@@ -584,6 +584,9 @@ fn first_pipe_byte_index(line: &str) -> Option<usize> {
             continue;
         }
         match b {
+            b'\\' if i + 1 < bytes.len() && matches!(bytes[i + 1], b'\'' | b'"' | b'\\' | b'|') => {
+                i += 2;
+            }
             b'\'' => {
                 in_single = true;
                 i += 1;

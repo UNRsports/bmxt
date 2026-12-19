@@ -1,5 +1,6 @@
 /** Tab picker: structured rows for interactive UI + same grouping as legacy tabs list. */
 
+import { stripWrappingQuotes } from "../bmxt-core/line-parse"
 import { displayTitle } from "../format/display-title"
 import { tTabs } from "../setting/i18n/ns/tabs"
 import { getRunLocale } from "../setting/i18n/run-locale"
@@ -78,7 +79,7 @@ function formatGroupLabel(g: chrome.tabGroups.TabGroup | undefined, locale: UiLo
   if (!g) {
     return tTabs("tabs.picker.unknownGroup", locale)
   }
-  const raw = (g.title || "").trim()
+  const raw = stripWrappingQuotes(g.title || "")
   if (!raw) {
     return tTabs("tabs.picker.untitledGroup", locale, { color: g.color })
   }

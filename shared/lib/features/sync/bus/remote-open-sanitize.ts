@@ -2,6 +2,7 @@ import {
   NEW_GROUP_COLORS,
   type NewGroupPaletteColor
 } from "../../tabs/tab-picker-overlay-constants.ts"
+import { stripWrappingQuotes } from "../../bmxt-core/line-parse.ts"
 import { parseOpenHttpUrl } from "../../url/parse-open-http-url.ts"
 
 const MAX_URLS = 20
@@ -25,7 +26,7 @@ export function sanitizeGroupTitle(raw: string | null | undefined): string | nul
   if (raw === null || raw === undefined) {
     return null
   }
-  const trimmed = raw.trim()
+  const trimmed = stripWrappingQuotes(raw)
   if (trimmed.length === 0 || trimmed.length > MAX_GROUP_TITLE_LEN) {
     return null
   }

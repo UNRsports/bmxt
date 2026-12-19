@@ -1,6 +1,6 @@
 use crate::cmd::helpers::{self, normalize_token};
 use crate::ir::{effects, msg_key, msgs, ui, HostEffect, DispatchBundle, UiAction};
-use crate::line_parse::parse_http_url_candidate;
+use crate::line_parse::{parse_http_url_candidate, unquote_token};
 
 const USAGE_KEYS: &[&str] = &[
     "cmd.history.usage.line1",
@@ -21,7 +21,8 @@ fn usage() -> DispatchBundle {
 }
 
 fn sanitize_url(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
+    let value = unquote_token(raw);
+    let trimmed = value.trim();
     if trimmed.is_empty() || trimmed.len() > MAX_URL_LEN {
         return None;
     }

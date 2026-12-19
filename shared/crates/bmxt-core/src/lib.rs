@@ -10,7 +10,7 @@ pub mod compound_eligibility;
 pub mod dispatch;
 mod generated;
 pub mod ir;
-mod line_parse;
+pub mod line_parse;
 pub mod pipe_consumer;
 #[cfg(feature = "wasm")]
 mod tabs_picker;

@@ -3,6 +3,8 @@
  * JA: `tab -send` / SyncOpen の trailing payload を解釈する。
  */
 
+import { splitShellWords } from "../../bmxt-core/line-parse.ts"
+
 export type ParsedOpenPayload = {
   urls: string[]
   groupTitle: string | null
@@ -10,7 +12,7 @@ export type ParsedOpenPayload = {
 }
 
 export function parseOpenPayload(payload: string): ParsedOpenPayload {
-  const parts = payload.trim().split(/\s+/).filter((p) => p.length > 0)
+  const parts = splitShellWords(payload.trim()).filter((p) => p.length > 0)
   let groupTitle: string | null = null
   let closeAfter = false
   const urls: string[] = []
