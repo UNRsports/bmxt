@@ -59,6 +59,26 @@
     "ja": "nav — リモート起動済み（{device} のタブ {tabId} を操作 · 入力と翻訳はこのブラウザで行い、確定時に相手へ流し込みます · nav -exit で終了）",
     "en": "nav — armed remotely (driving tab {tabId} on {device} · typing and translation stay in this browser and are sent on commit · nav -exit to quit)"
   },
+  "nav.remote.tabInfo": {
+    "ja": "  タブ {tabId}: {title} — {url}",
+    "en": "  tab {tabId}: {title} — {url}"
+  },
+  "nav.remote.urlUnknown": {
+    "ja": "（URL 不明）",
+    "en": "(URL unavailable)"
+  },
+  "nav.remote.urlDrift": {
+    "ja": "⚠ このタブの URL が前回の nav -enter から変わっています: 前回 {before} → 現在 {now}。タブ ID はブラウザ再起動で振り直されます。意図したタブか確認してください（違う場合は nav -exit）",
+    "en": "⚠ This tab's URL changed since the last nav -enter: before {before} → now {now}. Tab IDs are reassigned when the browser restarts; check this is the intended tab (nav -exit if not)"
+  },
+  "nav.remote.tabMissing": {
+    "ja": "⚠ 相手にタブ {tabId} が見つかりません（閉じられたか、ブラウザが再起動されました）。nav -enter --device {device} --tab の候補から選び直してください",
+    "en": "⚠ Tab {tabId} was not found on the peer (closed, or the browser restarted). Pick it again from the nav -enter --device {device} --tab candidates"
+  },
+  "nav.remote.tabLookupFailed": {
+    "ja": "⚠ 相手のタブを確認できませんでした（{detail}）",
+    "en": "⚠ Could not check the peer tab ({detail})"
+  },
   "nav.overlay.error.injectNoResult": {
     "ja": "注入結果なし",
     "en": "inject no result"

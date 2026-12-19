@@ -259,6 +259,10 @@ export function BmxtShell({
   const { settings: uiSettings, replaceSettings: replaceUiSettingsState } = useUiSettings()
   const navReloadTabMetaRef = useRef<Map<number, NavReloadTabChipMeta>>(new Map())
   const [navReloadTabMetaRev, setNavReloadTabMetaRev] = useState(0)
+  // EN: Must stay stable — `syncImeTokenPicker` depends on it and re-syncs on identity change.
+  const onNavReloadTabMetaUpdated = useCallback(() => {
+    setNavReloadTabMetaRev((n) => n + 1)
+  }, [])
   const appendLogLines = useCallback(
     async (
       newLines: string[],
@@ -934,7 +938,7 @@ export function BmxtShell({
     cursorMirrorCellRef,
     subCmdPickerHostRef,
     navReloadTabMetaRef,
-    onNavReloadTabMetaUpdated: () => setNavReloadTabMetaRev((n) => n + 1)
+    onNavReloadTabMetaUpdated
   })
 
   const tutorialTokenPicker =

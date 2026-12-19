@@ -118,5 +118,8 @@ export const SYNC_ROSTER_STORAGE_KEY = "bmxt_sync_roster_v1"
 /** Family sync: receiver policy for peer `nav_control` (`{ accept: boolean }`; default accept). */
 export const SYNC_REMOTE_NAV_KEY = "bmxt_sync_remote_nav_v1"
 
+/** Remote nav: last URL seen per (peer deviceId, tabId) for drift warnings on `nav -enter --device`. */
+export const NAV_REMOTE_TAB_URLS_KEY = "bmxt_nav_remote_tab_urls_v1"
+
 export const MAX_SESSION_LOG_LINES = 5000
 export const MAX_CMD_HISTORY_LINES = 300

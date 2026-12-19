@@ -66,6 +66,36 @@ export type UsePromptPickersOptions = {
   onNavReloadTabMetaUpdated: () => void
 }
 
+function sameOptionalStrings(
+  a: readonly string[] | undefined,
+  b: readonly string[] | undefined
+): boolean {
+  if (a === undefined || b === undefined) {
+    return a === b
+  }
+  return a.length === b.length && a.every((v, i) => v === b[i])
+}
+
+function sameCandidateRows(
+  a: readonly TokenPickerCandidateRow[] | undefined,
+  b: readonly TokenPickerCandidateRow[] | undefined
+): boolean {
+  if (a === undefined || b === undefined) {
+    return a === b
+  }
+  if (a.length !== b.length) {
+    return false
+  }
+  for (let i = 0; i < a.length; i += 1) {
+    const x = a[i]!
+    const y = b[i]!
+    if (x.title !== y.title || x.detail !== y.detail || x.faviconSrc !== y.faviconSrc) {
+      return false
+    }
+  }
+  return true
+}
+
 /** EN: IME / subcmd / session-list floating pickers on the prompt. */
 export function usePromptPickers(options: UsePromptPickersOptions) {
   const { settings: uiSettings } = useUiSettings()
@@ -455,6 +485,15 @@ export function usePromptPickers(options: UsePromptPickersOptions) {
               prev.tier === "third" &&
               prev.candidates.length === candidates.length &&
               prev.candidates.every((c, i) => c === candidates[i])
+            if (
+              sameSlot &&
+              prev !== null &&
+              sameOptionalStrings(prev.candidateLabels, candidateLabels) &&
+              sameCandidateRows(prev.candidateRows, candidateRows)
+            ) {
+              // EN: Keep identity — a fresh object re-renders and re-enters this sync.
+              return prev
+            }
             const hi = sameSlot && prev ? Math.min(prev.hi, candidates.length - 1) : 0
             return {
               tokenStart: navRemoteZone.tokenStart,

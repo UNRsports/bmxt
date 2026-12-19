@@ -893,25 +893,24 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
         }
       }
 
-      const reachable: Array<{
-        deviceId: string
-        displayName: string
-        rttMs: number | null
-      }> = []
-      for (const [deviceId, displayName] of byId) {
+      type ReachablePeerRow = { deviceId: string; displayName: string; rttMs: number | null }
+      // EN: Ping in parallel — one silent peer must not hold the others for its full timeout.
+      const probes = [...byId].map(async ([deviceId, displayName]): Promise<ReachablePeerRow | null> => {
         const state = await s.commandBus.connect(deviceId)
         if (state !== "connected") {
-          continue
+          return null
         }
         const ping = await s.commandBus.ping(deviceId)
         if (!ping.ok) {
-          continue
+          return null
         }
-        reachable.push({
-          deviceId,
-          displayName,
-          rttMs: ping.rttMs
-        })
+        return { deviceId, displayName, rttMs: ping.rttMs }
+      })
+      const reachable: ReachablePeerRow[] = []
+      for (const row of await Promise.all(probes)) {
+        if (row !== null) {
+          reachable.push(row)
+        }
       }
       return reachable
     },

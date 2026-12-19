@@ -61,6 +61,7 @@ import {
 import type { UiActionIR } from "../../dispatch/ui-action-types"
 import type { UiLocale } from "../../setting/locale"
 import type { NavRemoteTarget } from "../../nav/nav-tab-driver"
+import { checkRemoteNavTab } from "../../nav/nav-remote-tab-check"
 import { loadRemoteNavSettings, saveRemoteNavAccept } from "../../sync/bus/remote-nav-settings"
 import { reannouncePeerCompat } from "../../sync/compat/install-peer-compat"
 import {
@@ -1145,9 +1146,11 @@ function applyNavArmRemote(
     ctx.deps.setNavArmed(true)
     ctx.deps.setNavActive(false)
     ctx.deps.setModeToolbarOrder((prev) => activateModeToolbar(prev, "nav"))
+    const tabLines = await checkRemoteNavTab(deviceId, tabId, ctx.locale)
     await ctx.deps.appendLogLines([
       `> ${ctx.trimmed}`,
-      tNav("nav.remote.armedLog", ctx.locale, { device: deviceId, tabId: String(tabId) })
+      tNav("nav.remote.armedLog", ctx.locale, { device: deviceId, tabId: String(tabId) }),
+      ...tabLines
     ])
     ctx.deps.focusPrompt()
   })()
@@ -1163,8 +1166,10 @@ async function applyNavArmRemoteSegment(
   ctx.deps.setNavArmed(true)
   ctx.deps.setNavActive(false)
   ctx.deps.setModeToolbarOrder((prev) => activateModeToolbar(prev, "nav"))
+  const tabLines = await checkRemoteNavTab(deviceId, tabId, ctx.locale)
   return segmentSuccess([
-    tNav("nav.remote.armedLog", ctx.locale, { device: deviceId, tabId: String(tabId) })
+    tNav("nav.remote.armedLog", ctx.locale, { device: deviceId, tabId: String(tabId) }),
+    ...tabLines
   ])
 }
 
