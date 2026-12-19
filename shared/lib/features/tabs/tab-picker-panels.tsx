@@ -2,7 +2,7 @@ import { Fragment, type KeyboardEvent, type RefObject } from "react"
 import { tTabs, type TabsMessageKey } from "../setting/i18n/ns/tabs"
 import { useUiSettings } from "../setting/use-ui-settings"
 import { displayTitle } from "./picker-rows"
-import { actionMenuTargetDividerColor } from "./tab-picker-action-menu"
+import { actionMenuTargetDividerColor, pinActionTurnsOn } from "./tab-picker-action-menu"
 import { NEW_GROUP_COLORS } from "./tab-picker-overlay-constants"
 import { groupEditMenuItems, actionMenuItemsForKind } from "./tab-picker-overlay-constants"
 import {
@@ -26,6 +26,7 @@ export function TabPickerActionMenuPanel({
   const { settings: uiSettings } = useUiSettings()
   useTabPickerLiveFieldsRevision()
   const items = actionMenuItemsForKind(actionMenuPanel.targetKind)
+  const pinTurnsOn = pinActionTurnsOn(actionMenuPanel.tabTargets.map((target) => target.pinned))
   return (
     <div
       ref={panelRef}
@@ -86,7 +87,9 @@ export function TabPickerActionMenuPanel({
             className={`bmxt-tab-picker-group-row${
               idx === actionMenuPanel.pickIndex ? " bmxt-tab-picker-group-row--hi" : ""
             }`}>
-            {tTabs(item.messageKey as TabsMessageKey, uiSettings.locale)}
+            {item.id === "pin" && !pinTurnsOn
+              ? tTabs("tabs.picker.actionMenu.unpin", uiSettings.locale)
+              : tTabs(item.messageKey as TabsMessageKey, uiSettings.locale)}
           </div>
         ))}
       </div>

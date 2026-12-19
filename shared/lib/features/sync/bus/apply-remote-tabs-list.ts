@@ -59,30 +59,24 @@ export async function applyRemoteTabsList(options: {
         continue
       }
       const favIconUrl = rawFavIconByTabId.get(row.tabId) ?? null
-      // EN: Omit null favIconUrl — keep the wire compact; receivers treat missing as null.
-      // JA: null の favIconUrl は省略してワイヤをコンパクトに。受信側は欠落を null 扱い。
-      if (favIconUrl === null) {
-        rows.push({
-          kind: "tab",
-          tabId: row.tabId,
-          windowId: row.windowId,
-          groupId: row.groupId,
-          title: row.title,
-          url: row.url,
-          active: row.active
-        })
-      } else {
-        rows.push({
-          kind: "tab",
-          tabId: row.tabId,
-          windowId: row.windowId,
-          groupId: row.groupId,
-          title: row.title,
-          url: row.url,
-          active: row.active,
-          favIconUrl
-        })
+      const tabRow: Extract<SyncRemoteTabRow, { kind: "tab" }> = {
+        kind: "tab",
+        tabId: row.tabId,
+        windowId: row.windowId,
+        groupId: row.groupId,
+        title: row.title,
+        url: row.url,
+        active: row.active
       }
+      // EN: Omit null favIconUrl / false pinned — keep the wire compact; receivers treat missing as null / false.
+      // JA: null の favIconUrl・false の pinned は省略。受信側は欠落を null / false 扱い。
+      if (favIconUrl !== null) {
+        tabRow.favIconUrl = favIconUrl
+      }
+      if (row.pinned) {
+        tabRow.pinned = true
+      }
+      rows.push(tabRow)
     }
     return { ok: true, detail: `rows=${rows.length}`, rows }
   } catch (err) {

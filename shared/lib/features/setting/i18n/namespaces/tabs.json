@@ -39,6 +39,14 @@
     "ja": "再読み込み",
     "en": "Reload"
   },
+  "tabs.picker.actionMenu.pin": {
+    "ja": "ピン留め",
+    "en": "Pin"
+  },
+  "tabs.picker.actionMenu.unpin": {
+    "ja": "ピン留め解除",
+    "en": "Unpin"
+  },
   "tabs.picker.actionMenu.snapshot": {
     "ja": "スナップショット",
     "en": "Snapshot"

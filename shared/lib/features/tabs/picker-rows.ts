@@ -60,6 +60,7 @@ export type TabPickerRow =
       url: string
       faviconSrc: string | null
       active: boolean
+      pinned: boolean
       deviceId: string | null
       remote: boolean
       peerTabId: number | null
@@ -229,6 +230,7 @@ export async function buildTabPickerRowsBundle(
         url: rawUrl,
         faviconSrc,
         active: Boolean(t.active),
+        pinned: Boolean(t.pinned),
         deviceId: null,
         remote: false,
         peerTabId: null,

@@ -17,6 +17,7 @@ export type ActionMenuItemId =
   | "newTab"
   | "edit"
   | "reload"
+  | "pin"
   | "snapshot"
   | "bookmark"
 
@@ -30,6 +31,7 @@ export type ActionMenuTabTarget = {
   groupColor: NewGroupPaletteColor | null
   /** EN: Picker group-row label when the tab is in a group; null if ungrouped. */
   groupTitle: string | null
+  pinned: boolean
 }
 
 export type ActionMenuPanel = {

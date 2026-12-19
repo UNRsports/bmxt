@@ -181,6 +181,7 @@ export function tabPickerRowsFromListResult(listResult: ListResult): TabPickerRo
         url: stringField(record.fields.url),
         faviconSrc: remoteFavIconSrc,
         active: remote ? false : boolField(record.fields.active),
+        pinned: boolField(record.fields.pinned),
         deviceId,
         remote,
         peerTabId: remote ? peerTabIdRaw : null,

@@ -39,7 +39,8 @@ function tabTargetById(rows: TabPickerRow[], tabId: number): ActionMenuTabTarget
         url: row.url,
         faviconSrc: row.faviconSrc,
         groupColor: row.groupColor,
-        groupTitle: groupTitleForTab(rows, row.windowId, row.groupId)
+        groupTitle: groupTitleForTab(rows, row.windowId, row.groupId),
+        pinned: row.pinned
       }
     }
   }
@@ -49,8 +50,40 @@ function tabTargetById(rows: TabPickerRow[], tabId: number): ActionMenuTabTarget
     url: "",
     faviconSrc: null,
     groupColor: null,
-    groupTitle: null
+    groupTitle: null,
+    pinned: false
   }
+}
+
+/**
+ * EN: Pin action direction for the menu. Any unpinned target (mixed selection included) → pin ON;
+ *     only when every target is already pinned → pin OFF.
+ * JA: 未ピン留めが1つでもあれば（混在含む）ピン留め ON。全てピン留め済みのときだけ OFF。
+ */
+export function pinActionTurnsOn(pinnedStates: readonly boolean[]): boolean {
+  if (pinnedStates.length === 0) {
+    return true
+  }
+  for (const pinned of pinnedStates) {
+    if (!pinned) {
+      return true
+    }
+  }
+  return false
+}
+
+/** EN: Pinned flags for picker tab ids (unknown ids count as unpinned). */
+export function pinnedStatesForTabIds(
+  rows: readonly TabPickerRow[],
+  tabIds: readonly number[]
+): boolean[] {
+  const pinnedById = new Map<number, boolean>()
+  for (const row of rows) {
+    if (row.kind === "tab") {
+      pinnedById.set(row.tabId, row.pinned)
+    }
+  }
+  return tabIds.map((id) => pinnedById.get(id) === true)
 }
 
 /** EN: Divider accent — tab group color when set, else palette cycle for ungrouped rows. */

@@ -41,11 +41,13 @@ import {
   buildTabMoveCommandLine,
   buildTabNewBlankCommandLine,
   buildTabNewWindowCommandLine,
+  buildTabPinCommandLine,
   buildTabReloadCommandLine,
   buildWindowFocusCommandLine
 } from "../picker/build-picker-command-line.ts"
 import { chromeTabGroupIdsFromMarkedGroupKeys } from "./tab-picker-keyboard"
 import { isMoveHeaderDestMode } from "./move-dest-navigable"
+import { pinActionTurnsOn, pinnedStatesForTabIds } from "./tab-picker-action-menu"
 
 export type TabPickerExecutionParams = {
   rows: TabPickerRow[]
@@ -976,6 +978,37 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
     ]
   )
 
+  /**
+   * EN: Action-menu pin/unpin → typed `tab -pin-on|-pin-off` line (local chips or `--device`).
+   *     Direction: any unpinned target → pin ON; all pinned → pin OFF.
+   * JA: 操作メニューのピン留め。未ピン留めが1つでもあれば ON、全てピン留め済みなら OFF。
+   */
+  const executePinForTabIds = useCallback(
+    async (tabIds: readonly number[]) => {
+      const pinned = pinActionTurnsOn(pinnedStatesForTabIds(rows, tabIds))
+      const classified = classifyPickerSelection(rows, tabIds, [])
+      let line: string | null = null
+      if (classified.kind === "mixed") {
+        await onAppendLog?.([tTabs("tabs.picker.remote.mixedDevices", locale)])
+        return
+      }
+      if (classified.kind === "remote") {
+        line = buildTabPinCommandLine(classified.peerTabIds, pinned, {
+          deviceId: classified.deviceId
+        })
+      } else if (classified.kind === "local") {
+        line = buildTabPinCommandLine(classified.tabIds, pinned)
+      }
+      if (line === null || !submitLine) {
+        await onAppendLog?.([`error: ${tTabs("tabs.picker.error.executeFailed", locale)}`])
+        return
+      }
+      clearMarkedViaReducer()
+      submitLine(line)
+    },
+    [clearMarkedViaReducer, locale, onAppendLog, rows, submitLine]
+  )
+
   const runExecutionIntent = useCallback(
     async (intent: ExecutionIntent) => {
       await runExecutionIntentForSnapshot(
@@ -1015,6 +1048,7 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
     executeCreateNewGroup,
     executeOpenNewTabFromUrl,
     runExecutionIntent,
-    runExecutionIntentForSnapshot
+    runExecutionIntentForSnapshot,
+    executePinForTabIds
   }
 }

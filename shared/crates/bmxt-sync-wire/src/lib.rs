@@ -441,6 +441,9 @@ pub enum SyncRemoteTabRow {
         active: bool,
         #[serde(rename = "favIconUrl", default, skip_serializing_if = "Option::is_none")]
         fav_icon_url: Option<String>,
+        /// EN: Omitted by older peers (treat as false).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pinned: Option<bool>,
     },
 }
 

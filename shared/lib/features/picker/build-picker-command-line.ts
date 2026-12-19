@@ -243,6 +243,27 @@ export function buildTabReloadCommandLine(
   return `${ids.map((id) => `#t:${id}`).join(" ")} | reload`
 }
 
+/** EN: `#t:… | tab -pin-on|-pin-off` (local) or `tab -pin-on|-pin-off <peerTabId…> --device <id>` (remote). */
+export function buildTabPinCommandLine(
+  tabIds: readonly number[],
+  pinned: boolean,
+  opts?: { deviceId?: string }
+): string | null {
+  const ids = tabIds.filter((id) => id >= 0)
+  if (ids.length === 0) {
+    return null
+  }
+  const head = pinned ? "tab -pin-on" : "tab -pin-off"
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    return `${head} ${ids.join(" ")} --device ${deviceId}`
+  }
+  return `${ids.map((id) => `#t:${id}`).join(" ")} | ${head}`
+}
+
 /**
  * EN: `open --into-window <id> <url>` for new-tab URL panel.
  * Returns null when URL is empty or not http(s) — caller keeps Chrome create fallback.

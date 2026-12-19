@@ -164,6 +164,8 @@ export type SyncRemoteTabRow =
        *     `data:`・`blob:`・拡張オリジンは載せない。
        */
       favIconUrl?: string | null
+      /** EN: Omitted by older peers (treat as false). JA: 旧 peer は省略（false 扱い）。 */
+      pinned?: boolean
     }
 
 /** EN: Portable search hit over the command bus. */
