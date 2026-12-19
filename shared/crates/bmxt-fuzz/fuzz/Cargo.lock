@@ -89,6 +89,7 @@ dependencies = [
 name = "bmxt-cli-input"
 version = "0.1.0"
 dependencies = [
+ "bmxt-core",
  "serde",
  "serde_json",
  "thiserror",
