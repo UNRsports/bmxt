@@ -21,7 +21,7 @@ import {
 } from "../../session"
 import type { PaneFocusTarget } from "../../side-picker/panel/pane-focus-nav"
 import { useUiSettings } from "../../setting/use-ui-settings"
-import type { TokenPickerModel } from "../token-picker-panel"
+import type { TokenPickerCandidateRow, TokenPickerModel } from "../token-picker-panel"
 import { useCspDynamicStyle } from "../csp-dynamic-stylesheet"
 import { shouldKeepSessionSwitchPickerOpen, measureFloatingPickerHostPosition } from "./bmxt-shell-prompt-helpers"
 import { isHollowTokenPickerModel } from "./token-picker-hollow"
@@ -40,6 +40,13 @@ import {
   scanReachableSyncPeers
 } from "../../sync/connect/scan-reachable-peers.ts"
 import { syncPeerDeviceCompletionZone } from "../../sync/connect/sync-peer-completion-zone.ts"
+import { getPeerCompat } from "../../sync/compat/peer-compat-store.ts"
+import {
+  buildNavEnterRemoteTabCandidates,
+  navEnterRemoteCompletionZone,
+  peerOffersRemoteNav
+} from "../../nav/nav-enter-remote-completion.ts"
+import { listNavEnterRemoteTabRows } from "../../nav/nav-enter-remote-tabs.ts"
 
 export type UsePromptPickersOptions = {
   sessionId: string
@@ -416,6 +423,75 @@ export function usePromptPickers(options: UsePromptPickersOptions) {
               tier: "third"
             }
           })
+        })
+        return
+      }
+
+      const navRemoteZone = navEnterRemoteCompletionZone(ln, pos)
+      if (navRemoteZone !== null) {
+        if (imeTokenPickerDismissedRef.current && !tabOpenRequested) {
+          setSubCmdPicker(null)
+          return
+        }
+        tabPickerOpenRequestRef.current = false
+        const gen = ++syncPeerPickGenRef.current
+        const showLive = (
+          candidates: string[],
+          candidateLabels: string[] | undefined,
+          candidateRows: TokenPickerCandidateRow[] | undefined
+        ) => {
+          if (gen !== syncPeerPickGenRef.current) {
+            return
+          }
+          if (candidates.length === 0) {
+            setSubCmdPicker(null)
+            return
+          }
+          setSubCmdPicker((prev) => {
+            const sameSlot =
+              prev !== null &&
+              prev.tokenStart === navRemoteZone.tokenStart &&
+              prev.tokenEnd === navRemoteZone.tokenEnd &&
+              prev.tier === "third" &&
+              prev.candidates.length === candidates.length &&
+              prev.candidates.every((c, i) => c === candidates[i])
+            const hi = sameSlot && prev ? Math.min(prev.hi, candidates.length - 1) : 0
+            return {
+              tokenStart: navRemoteZone.tokenStart,
+              tokenEnd: navRemoteZone.tokenEnd,
+              candidates,
+              candidateLabels,
+              candidateRows,
+              hi,
+              tier: "third"
+            }
+          })
+        }
+        if (navRemoteZone.kind === "flag") {
+          showLive([...navRemoteZone.flags], undefined, undefined)
+          return
+        }
+        if (navRemoteZone.kind === "device") {
+          const matchMode = incrementalPickerMatchMode()
+          void scanReachableSyncPeers().then((peers) => {
+            const filtered = filterReachableSyncPeers(peers, navRemoteZone.prefix, matchMode).filter(
+              (p) => peerOffersRemoteNav(getPeerCompat(p.deviceId))
+            )
+            showLive(
+              filtered.map((p) => p.deviceId),
+              filtered.map((p) => labelReachableSyncPeer(p)),
+              undefined
+            )
+          })
+          return
+        }
+        void listNavEnterRemoteTabRows(navRemoteZone.deviceId).then((rows) => {
+          const cands = buildNavEnterRemoteTabCandidates(rows, navRemoteZone.prefix)
+          showLive(
+            cands.map((c) => c.insertToken),
+            undefined,
+            cands.map((c) => ({ title: c.title, detail: c.detail, faviconSrc: null }))
+          )
         })
         return
       }

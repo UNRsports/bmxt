@@ -25,6 +25,7 @@ import {
 } from "../../command-line/pipe/pipe-continuation-candidates.ts"
 import { shouldSubmitLoneFirstTokenFromPicker } from "./bmxt-shell-prompt-helpers"
 import { applyTabChipPickToLine, tabChipCompletionZone } from "../../nav/tab-chip-token"
+import { navEnterRemoteCompletionZone } from "../../nav/nav-enter-remote-completion.ts"
 import { parseNavReloadTabToken } from "../../nav/nav-reload-tab-token"
 import { moveNavReloadTabBlockCaret, deleteNavReloadTabBlockAtCursor, deleteNavReloadTabBlockForwardAtCursor } from "../../nav/nav-reload-tab-token"
 import { lockedPrefixBlocksDelete } from "./prompt-locked-prefix"
@@ -549,7 +550,10 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
           return
         }
         // EN: `tab:` / `tab::` (and chip continuation) — open live tab candidates.
-        if (tabChipCompletionZone(curLn, pos) !== null) {
+        if (
+          tabChipCompletionZone(curLn, pos) !== null ||
+          navEnterRemoteCompletionZone(curLn, pos) !== null
+        ) {
           options.tabPressSeqRef.current = 0
           options.tabPickerOpenRequestRef.current = true
           options.syncImeTokenPicker(curLn, pos)

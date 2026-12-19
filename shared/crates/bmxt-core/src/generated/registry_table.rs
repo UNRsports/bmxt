@@ -264,7 +264,7 @@ static BRANCHES_TAB: &[SubcommandBranch] = &[
 static BRANCHES_NAV: &[SubcommandBranch] = &[
     SubcommandBranch {
         head: "-enter",
-        trailing_tokens: &[],
+        trailing_tokens: &["--device", "--tab"],
     },
     SubcommandBranch {
         head: "-exit",

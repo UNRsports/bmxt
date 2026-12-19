@@ -256,7 +256,8 @@
       "subcommands": [
         {
           "head": "-enter",
-          "tail": "none"
+          "trailingTokens": ["--device", "--tab"],
+          "tail": "rest"
         },
         {
           "head": "-exit",

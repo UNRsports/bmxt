@@ -54,7 +54,7 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
     { head: "help", trailingTokens: [] as const, tail: "none" }
   ] as const,
   "nav": [
-    { head: "-enter", trailingTokens: [] as const, tail: "none" },
+    { head: "-enter", trailingTokens: ["--device","--tab"] as const, tail: "rest" },
     { head: "-exit", trailingTokens: [] as const, tail: "none" },
     { head: "-windowclose", trailingTokens: [] as const, tail: "none" },
     { head: "-click", trailingTokens: [] as const, tail: "rest" },

@@ -290,7 +290,15 @@
     },
     {
       "command": "nav",
-      "zones": [{ "tier": "second", "sources": [{ "kind": "manifest.static", "from": "manifest.subcommands.head" }] }]
+      "zones": [
+        { "tier": "second", "sources": [{ "kind": "manifest.static", "from": "manifest.subcommands.head" }] },
+        {
+          "when": { "second": "-enter" },
+          "tier": "third",
+          "sources": [{ "kind": "manifest.static", "from": "manifest.subcommands.trailingTokens" }]
+        }
+      ],
+      "notes": "`--device` value (reachable peers accepting remote nav), the second flag, and `--tab` value (peer https tabs) are host-side (navEnterRemoteCompletionZone)."
     },
     {
       "command": "translate",
