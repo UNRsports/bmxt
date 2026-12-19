@@ -116,6 +116,7 @@ import {
   useNavMode,
   type NavPositionsByTab
 } from "../nav"
+import type { NavRemoteTarget } from "../nav/nav-tab-driver"
 import { ModeStatusBarStack } from "./mode-status-bar-stack"
 import {
   activateModeToolbar,
@@ -591,6 +592,17 @@ export function BmxtShell({
 
   const navArmedRef = useRef(false)
   const navActiveRef = useRef(false)
+  const [navRemoteTarget, setNavRemoteTargetState] = useState<NavRemoteTarget | null>(null)
+  const navRemoteTargetRef = useRef<NavRemoteTarget | null>(null)
+  const setNavRemoteTarget = useCallback((target: NavRemoteTarget | null) => {
+    navRemoteTargetRef.current = target
+    setNavRemoteTargetState(target)
+  }, [])
+  useEffect(() => {
+    if (!navArmed) {
+      setNavRemoteTarget(null)
+    }
+  }, [navArmed, setNavRemoteTarget])
   const navConfirmClosePendingRef = useRef<
     import("../nav/nav-confirm-close").NavConfirmClosePending | null
   >(null)
@@ -806,7 +818,8 @@ export function BmxtShell({
     },
     uiLocale: uiSettings.locale,
     hostTabId: null,
-    submitConstructedLine: submitConstructedLineEarly
+    submitConstructedLine: submitConstructedLineEarly,
+    remoteTarget: navRemoteTarget
   })
 
   const navTextSelDone = navTextSelPhase === "done"
@@ -1235,6 +1248,8 @@ export function BmxtShell({
     setModeToolbarOrder,
     setNavArmed,
     setNavActive,
+    setNavRemoteTarget,
+    navRemoteTargetRef,
     setTranslateEnabled,
     setTranslatePairId,
     resetNavTranslateSession,

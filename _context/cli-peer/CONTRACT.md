@@ -61,9 +61,10 @@ Process separation: **one connection host** keeps Family WebRTC + the door; **fr
 
 ## Bus
 
-- Message body: UTF-8 JSON `SyncBusCommand` (see `shared/lib/features/sync/types.ts`).
+- **Normative wire spec: [BMXT-WIRE/1](../../docs/spec/bmxt-wire.md)** (JA: [docs/ja/spec/bmxt-wire.md](../../docs/ja/spec/bmxt-wire.md)). Frame rules, RPC / idempotency / disconnect norms, negotiation, and remote nav live there; this section only lists CLI-specific usage.
+- Message body: UTF-8 JSON `SyncBusCommand` — schema SoT `shared/manifest/bmxt-sync-wire.json` (generated TS `shared/lib/features/sync/wire/wire.gen.ts`, Rust `shared/crates/bmxt-sync-wire/src/generated/wire.rs`).
 - Soft size / timeouts: align with `remote-query-limits` / search wire soft cap.
-- Inbound max (extension): 200_000 UTF-16 code units per DataChannel text message.
+- Inbound max (all hosts): 200_000 UTF-16 code units per DataChannel text message (`INBOUND_MESSAGE_MAX_CHARS`). Unknown `type` → log + ignore; `from` must equal the DataChannel peer.
 - Bookmark / history (todo **§16**): CLI has no local browser inventory. Bare `bookmark -list` / `history -list` fan out via existing **`search_query`** (flat). `bookmark -send --open|--save|--both` uses **`open_tabs`** / **`bookmarks_import`**. Peer BM mutate uses **`bookmarks_ops`** (create / create_folder / folder_add / remove / move). Peer history delete is **out of scope**. Folder/date tree TUI and dedicated `bookmarks_list` RPC are **§16.7** (later).
 - **`--device` source pick:** `--device <id>` oneshot lists that peer. Bare `--device` (no id) is a valid plan; plain run → exit **2**; Interactive `| browse` → numbered connected-peer pick, then the existing URL/tab picker. Same for `tab` / `bookmark` / `history` / `search -list`.
 - **§17 / §28 RPC + shared `dom -list`:** `probe_capabilities` / `dom_list` / `nav_control` (+ results). CLI does **not** paint page overlays; Interactive `nav -enter` drives the peer overlay via `nav_control`. **Shared bmxt-core grammar** (extension + CLI): `dom -list [--device <id> --tab <n>] [--document|--viewport] [--scroll-scan …]` → `HostEffect::DomList` (empty `device_id` = local on extension; CLI requires `--device`+`--tab`). Optional **`--scroll-scan`** (peer/local scrolls by `--scroll-step-vh`, re-captures until capture fingerprint is stable `--scroll-stable` times, capped by `--scroll-max`) for lazy-load observe — `dom` owns inventory; `nav` stays path-only operate. Interactive **CLI-only** `dom -wizard` picks peer/tab/flavor then **assembles** the same typed line and re-enters `run_line` (no direct RPC).
@@ -246,7 +247,8 @@ Product semver tracks diverge by design (CLI `cli-v*` vs extension store). Compa
 | Axis | Rule |
 |------|------|
 | **A. `wireProtocol`** | Integer; must match. Bump only on breaking `SyncBusCommand` semantics |
-| **C. `features`** | Closed string vocabulary (keep TS `BMXT_COMPAT_FEATURES` ↔ Rust `BMXT_COMPAT_FEATURES` in sync). Missing expected tokens → warn |
+| **C. `features`** | Closed string vocabulary generated for both TS and Rust from `shared/manifest/bmxt-sync-wire.json`. Missing expected tokens → warn |
+| **D. `capabilities`** | Runtime vocabulary (e.g. `translator:ja-en`, `nav_remote_accept`) on `peer_announce`; may change mid-session (BMXT-WIRE/1 §5) |
 | Product version | Advertised for diagnostics only (`cliVersion` / `productVersion`) |
 
 **Exchange**

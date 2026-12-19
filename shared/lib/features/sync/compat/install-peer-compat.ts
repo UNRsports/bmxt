@@ -1,6 +1,6 @@
 /**
- * EN: Send peer_announce on connect; remember inbound adverts (§29).
- * JA: 接続時に peer_announce を送り、受信広告を保持する（§29）。
+ * EN: Send peer_announce on connect; remember inbound adverts (§29, §34 capabilities).
+ * JA: 接続時に peer_announce を送り、受信広告を保持する（§29・§34 capabilities）。
  */
 
 import { bytesToBase64Url, randomBytes } from "../crypto/bytes.ts"
@@ -10,6 +10,7 @@ import type { PeerHostStabilizer } from "../stabilizers/peer-host.ts"
 import type { SyncBusCommand, SyncDeviceId } from "../types.ts"
 import { BMXT_COMPAT_FEATURES, BMXT_WIRE_PROTOCOL } from "./constants.ts"
 import { advertFromOptionalFields } from "./evaluate-compat.ts"
+import { collectLocalCapabilities } from "./local-capabilities.ts"
 import { localExtensionProductVersion } from "./local-product-version.ts"
 import { clearPeerCompat, rememberPeerCompat } from "./peer-compat-store.ts"
 
@@ -18,14 +19,28 @@ export type PeerCompatDeps = {
   commandBus: CommandBusStabilizer
 }
 
-function buildLocalAnnounce(from: SyncDeviceId): SyncBusCommand {
+function buildLocalAnnounce(from: SyncDeviceId, capabilities: string[]): SyncBusCommand {
   return {
     type: "peer_announce",
     id: bytesToBase64Url(randomBytes(8)),
     from,
     wireProtocol: BMXT_WIRE_PROTOCOL,
     productVersion: localExtensionProductVersion(),
-    features: [...BMXT_COMPAT_FEATURES].sort()
+    features: [...BMXT_COMPAT_FEATURES].sort(),
+    capabilities
+  }
+}
+
+let reannounceAll: (() => Promise<void>) | null = null
+
+/**
+ * EN: Re-send peer_announce to every connected peer (e.g. after `sync -remote-nav` toggles).
+ *     No-op before installPeerCompat runs.
+ * JA: 接続中の全 peer へ peer_announce を再送（capability 変化時）。
+ */
+export async function reannouncePeerCompat(): Promise<void> {
+  if (reannounceAll !== null) {
+    await reannounceAll()
   }
 }
 
@@ -46,17 +61,22 @@ export function installPeerCompat(deps: PeerCompatDeps): void {
 
   async function sendAnnounce(remoteDeviceId: SyncDeviceId): Promise<void> {
     const device = await loadOrCreateDeviceIdentity()
-    const command = buildLocalAnnounce(device.deviceId)
+    const capabilities = await collectLocalCapabilities()
+    const command = buildLocalAnnounce(device.deviceId, capabilities)
     await deps.peerHost.sendCommand(remoteDeviceId, command)
   }
 
-  async function onConnectedSetChanged(): Promise<void> {
+  async function connectedPeers(): Promise<SyncDeviceId[]> {
     const device = await loadOrCreateDeviceIdentity()
-    const connected = deps.commandBus
+    return deps.commandBus
       .listStates()
       .filter((row) => row.state === "connected" && row.deviceId !== device.deviceId)
       .map((row) => row.deviceId)
       .sort()
+  }
+
+  async function onConnectedSetChanged(): Promise<void> {
+    const connected = await connectedPeers()
     const key = connected.join(",")
     if (key === lastConnectedKey) {
       return
@@ -84,6 +104,12 @@ export function installPeerCompat(deps: PeerCompatDeps): void {
     }
   }
 
+  reannounceAll = async () => {
+    for (const id of await connectedPeers()) {
+      await sendAnnounce(id)
+    }
+  }
+
   deps.commandBus.onCommand((command) => {
     if (command.type !== "peer_announce") {
       return
@@ -91,7 +117,8 @@ export function installPeerCompat(deps: PeerCompatDeps): void {
     const advert = advertFromOptionalFields({
       wireProtocol: command.wireProtocol,
       productVersion: command.productVersion,
-      features: command.features
+      features: command.features,
+      capabilities: command.capabilities
     })
     rememberPeerCompat(command.from, advert)
   })

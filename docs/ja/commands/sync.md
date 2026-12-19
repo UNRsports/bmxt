@@ -19,6 +19,8 @@
 
 **Family 一覧追従（`tabs_changed`）:** Family 経由のタブ変更（`open_tabs` / `tabs_ops`、および `--close` によるローカル閉じ）が成功すると、**いま接続中の全 Family ピア**へ軽量シグナル **`tabs_changed`** を广播する（送信元自身の購読者にも通知）。ペイロードの **`first`** は **第一コマンド選別符号**（現状は常に **`tab`**。旧ピアが欠落させたら **`tab`** 扱い）。受信側は符号が一致する開中 picker だけを再取得する（tab picker は **`first: "tab"`** のみ反応）。未接続ピアには届かない（次の `--peers` / `--device` 一覧で再取得）。
 
+**リモート nav の受け付け（`sync -remote-nav [--on|--off]`）:** Family ピアが **`nav -enter --device <id> --tab <id>`** でこのブラウザのタブを操作することを許可するかを切り替える。フラグなしで現在の状態を表示。既定は **on**。off のときは受信した `nav_control` を `remote_nav_disabled` で拒否し、このブラウザの `peer_announce` から capability **`nav_remote_accept`** を外す（変更時に即再告知）。リース・heartbeat・確定の冪等性・切断時の扱いは **[BMXT-WIRE/1](../spec/bmxt-wire.md)** を参照。
+
 **既定はローカル。** 任意第三者への `fetch` は禁止（`check:no-fetch`。例外は allowlist された **localhost 待ち受けクライアント**のみ）。CSP **`connect-src`** は **`'self'`** に加え CLI localhost 待ち受けの固定オリジンのみ（`http://127.0.0.1:17653` · `http://localhost:17653`）。Firefox **`data_collection_permissions: none`** は維持。ページ内操作（**nav** / **`dom`** / **`search --page`**）は従来どおり **https のみ**（一般 `http://` DOM は不可。localhost 向け host は接続確立専用）。
 
 **UX:** 初回 Family 参加は **`sync -setup`**（または `-pair`）。握手 UI は **`shared/lib/features/sync/wizard/`** の専用ウィザード（長いログダンプは本線にしない）。**COPY** で Family 招待（`bmxt1.…`）または握手（`bmxt-rtc1.…`）をクリップボードへ。相手はウィザードの貼付欄へコード本体を入れる。握手完了でウィザードは自動で閉じる。切断後は両側 **`sync -connect <peerDeviceId>`** のウィザード往復、**または** CLI localhost 待ち受け起動中に BMXt プロンプトを開き直して Family 認証付き自動再接続（**0.96.3**: ローカルハブ自動再接続・**`setting` `sync-enabled`** の ON/OFF は即時反映）。プロンプト上部の帯 UI で接続中ハブ種類を表示し、**`sync -status`** に拡張↔CLI バージョン整合行を含む。setting picker の sync は案内・表示名編集・同期有効化を扱う。

@@ -647,6 +647,7 @@ impl BusClient {
                     id,
                     from: from.to_string(),
                     op,
+                    idempotency_key: None,
                 },
             )
             .await?;
@@ -733,6 +734,7 @@ impl BusClient {
                     group_title,
                     group_color: None,
                     window_id,
+                    idempotency_key: None,
                 },
             )
             .await?;
@@ -795,6 +797,7 @@ impl BusClient {
                     from: from.to_string(),
                     parent_id,
                     items,
+                    idempotency_key: None,
                 },
             )
             .await?;
@@ -857,6 +860,7 @@ impl BusClient {
                         seq,
                         total,
                         data: chunk.to_string(),
+                        idempotency_key: None,
                     },
                 )
                 .await?;
@@ -908,6 +912,7 @@ impl BusClient {
                     id,
                     from: from.to_string(),
                     op,
+                    idempotency_key: None,
                 },
             )
             .await?;
@@ -1199,6 +1204,7 @@ impl BusClient {
                     from: from.to_string(),
                     tab_id,
                     op,
+                    idempotency_key: None,
                 },
             )
             .await?;
@@ -1500,6 +1506,16 @@ async fn dispatch_loop(
 }
 
 async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: SyncBusCommand) {
+    // EN: BMXT-WIRE/1 L2 sender binding — `from` must name the DataChannel peer it arrived on.
+    // JA: BMXT-WIRE/1 L2 送信元照合 — `from` は到着した DataChannel の相手と一致しなければならない。
+    if cmd.from() != via_remote {
+        crate::repl_log::line(&format!(
+            "bmxt-wire: drop {} (from {} != via {via_remote})",
+            cmd.type_name(),
+            cmd.from()
+        ));
+        return;
+    }
     // EN: search/dom result+chunk → pending_* (accumulate until eof).
     // JA: search/dom 結果は pending_* で eof まで蓄積する。
     match &cmd {
@@ -1963,13 +1979,13 @@ async fn reply_fail_nav_control(inner: Arc<Mutex<HubInner>>, via_remote: &str, i
     let Some(session) = session else {
         return;
     };
-    let reply = SyncBusCommand::NavControlResult {
-        id: new_id("nav-r"),
-        reply_to: id,
-        from: self_id,
-        ok: false,
-        detail: Some(CLI_NO_BROWSER.into()),
-    };
+    let reply = SyncBusCommand::nav_control_result_basic(
+        new_id("nav-r"),
+        id,
+        self_id,
+        false,
+        Some(CLI_NO_BROWSER.into()),
+    );
     let _ = session.send_command(&reply).await;
 }
 
@@ -2060,6 +2076,7 @@ async fn send_peer_announce(inner: Arc<Mutex<HubInner>>, neighbor_id: &str) {
                 .iter()
                 .map(|s| (*s).to_string())
                 .collect(),
+            capabilities: None,
         }
     };
     let guard = inner.lock().await;

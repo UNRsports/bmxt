@@ -61,6 +61,7 @@ export type DispatchMsg = { key: string; params?: Record<string, string> }
 export type UiActionIR =
   | { kind: "show_help" }
   | { kind: "nav_arm" }
+  | { kind: "nav_arm_remote"; device_id: string; tab_id: number }
   | { kind: "nav_disarm" }
   | { kind: "nav_confirm_close"; target: string }
   | { kind: "open_plain_list"; device_id: string; device_scope: string; line: string; list_id: string; show_url: string }

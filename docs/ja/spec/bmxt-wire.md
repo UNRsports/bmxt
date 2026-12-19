@@ -1,0 +1,168 @@
+# BMXT-WIRE/1 — BMXt 異種ブラウザ間ピア通信規格
+
+位置づけ: Family DataChannel で通信するすべての BMXt ホスト（Chrome 拡張・Firefox 拡張・端末 `bmxt` CLI / daemon）に対する **規範**。
+
+English: [docs/spec/bmxt-wire.md](../../spec/bmxt-wire.md)
+
+## 0. 目的と設計方針
+
+BMXt は持ち味の異なる複数のホストで動きます。Chrome には内蔵 Translator があり、Firefox にはありません。CLI にはページそのものがありません。BMXT-WIRE/1 は、その違いを消さずに、あるホストが別のホストを **操作** できるようにするコンポーネント単位の契約です。
+
+- **操作側（controller）** は自分の能力（入力バッファ・Translator・ピッカー）を手元に持ち、結果だけを wire に流します。
+- **受信側（receiver）** はページ・overlay・受け付け方針を自分で持ちます（リモート nav を拒否してもよい）。
+- 各ホストは自分にできることを **申告** します（`features` / `capabilities`）。UA 判定には頼りません。
+
+## 1. 正本
+
+| 成果物 | 役割 |
+|--------|------|
+| `shared/manifest/bmxt-sync-wire.json` | **スキーマ正本**: 定数・feature / capability 語彙・全メッセージ / struct / union / enum・フィールド上限 |
+| `scripts/codegen/sync-wire.mjs` | 生成器（`pnpm run codegen`） |
+| `shared/lib/features/sync/wire/wire.gen.ts` | 生成 TS（型・定数・厳格リーダ） |
+| `shared/crates/bmxt-sync-wire/src/generated/wire.rs` | 生成 Rust（serde 型・定数・`validate_structure()`） |
+| `shared/manifest/wire-fixtures/{valid,invalid}.json` | **適合 fixture** — 両言語で同じ判定にすること |
+
+生成物は手で編集しません。ずれは `pnpm run check:generated` が検出します。
+
+## 2. 階層
+
+| 層 | 内容 |
+|----|------|
+| **L0 Transport** | WebRTC `RTCDataChannel`、ラベル `bmxt-sync`（`DATA_CHANNEL_LABEL`）、ordered、host 候補のみ（`iceServers: []`）、非 trickle SDP |
+| **L1 Handshake** | `bmxt-rtc1.` + base64url（封緘 envelope v2、AES-256-GCM、Family seed）。`_context/cli-peer/CONTRACT.md` § Family crypto |
+| **L2 Frame** | DataChannel テキスト 1 件 = UTF-8 JSON 1 オブジェクト。サイズ上限・厳格スキーマ・送信元照合 |
+| **L3 RPC** | 要求 / 応答の対応付け・タイムアウト・ストリーム・冪等性・切断時の扱い |
+| **L4 Negotiation** | `peer_announce`（と door hello）による `wireProtocol` / `features` / `capabilities` |
+| **L5 Operations** | `open_tabs`・`tabs_ops`・`nav_control`・`search_query`・`dom_list`・`tab_capture`・`settings_apply` など |
+
+## 3. L2 Frame
+
+1. フレームは文字列 `type` を持つ JSON オブジェクト 1 つ。それ以外は破棄します。
+2. サイズ: 受信側は `INBOUND_MESSAGE_MAX_CHARS`（200 000）を超えるテキストを `JSON.parse` の **前に** 破棄しなければなりません。送信側は `WIRE_SOFT_CAP_BYTES`（180 000）以内に収め、超える場合は chunk 系ストリームを使います。
+3. 長さは両言語とも **UTF-16 コード単位** で数えます（TS `.length` / Rust `encode_utf16().count()`）。
+4. **未知の `type`**: debug ログを出して無視します。エラーではなく、応答してはいけません。
+5. **既知の `type` で本文が不正**: 破棄して warn ログ（`code` と JSON パス）。応答しません。
+6. フィールド規則（serde と同じ）:
+
+   | スキーマ | 欠落 | 明示 `null` |
+   |----------|------|-------------|
+   | 必須 | 拒否 | 拒否（nullable でない限り） |
+   | nullable | → `null` | `null` |
+   | optional | → 欠落扱い | → 欠落扱い |
+   | 既定値あり | → 既定値 | **拒否** |
+
+   未知のキーは無視します。`id` と `from` は空文字不可。文字列 `maxLen`・配列 `maxItems`・整数 `min`/`max` はマニフェストの宣言どおりに検証します。
+7. フィールド単位のスキーマで表せない横断規則は §8 にあり、両リーダが適用します（例: `settings_apply` の `0 ≤ seq < total ≤ SETTINGS_APPLY_MAX_CHUNKS`）。
+8. **送信元照合**: 受信側は DataChannel がどのピアのものか（`via`）を知っています。`from !== via` のフレームは破棄します。まだピアが確定していない DataChannel 上のフレームも破棄します（最初のメッセージでセッションを確定させることは **しません**）。
+
+## 4. L3 RPC
+
+### 4.1 対応付け
+
+- 要求は新しい `id`（不透明、64 文字以内推奨）を持ちます。応答とストリームフレームは `replyTo` = 要求 `id` を持ちます。
+- 応答は、要求を送った相手からのものだけを受け付けます。それ以外は破棄します。
+- タイムアウト: 照会系は `SYNC_REMOTE_QUERY_TIMEOUT_MS`（20 000）。ストリームは個別のより長いタイムアウト。ストリームフレームは `seq`（0 起点・連番）と最後の `eof` を持ちます。期待した次の `seq` でないフレームは無視します（チャネルは ordered なので、送信側の不具合でしか起きません）。要求は `eof` で完了するか、タイムアウトで終わります。
+
+### 4.2 冪等性
+
+マニフェストで `idempotent: false` の要求（`open_tabs`・`tabs_ops`・`bookmarks_import`・`bookmarks_ops`・`settings_apply`・`nav_control`）は `idempotencyKey`（≤ `IDEMPOTENCY_KEY_MAX_CHARS` = 64）を付けてもかまいません。
+
+受信側（feature `idempotency_key`）:
+
+| 状況（同じ `from` + キー） | 動作 |
+|----------------------------|------|
+| 初見 | 実行し、キーを記憶 |
+| 既出・応答送信済み | 実行 **しない**。保存した応答を新しい `id` 宛てに送り直す |
+| 既出・実行中 | 実行しない。応答ができ次第、この `id` にも送る |
+
+キーは 120 秒、受信側あたり最大 256 件まで記憶します（古い順に破棄）。再送する送信側は元の試行と **同じ** キーを使わなければなりません。
+
+### 4.3 切断時の規範
+
+| 事象 | 操作側の動作 |
+|------|--------------|
+| 接続状態 `failed` / `closed` | そのピア宛ての保留中要求を **即座に** `detail: "disconnected"` で失敗させる |
+| 一時的な `disconnected` | `DISCONNECTED_GRACE_MS`（5 000）待ち、それまでに `connected` に戻らなければ上と同様に失敗 |
+| 再接続 | 自動再送はしない。ストリームは **再開しない**（呼び出し側が照会をやり直す） |
+| 非冪等の再送 | ユーザーの明示操作でのみ、**同じ** `idempotencyKey` で |
+
+操作側を失ったときの受信側の動作は nav リース（§6.2）を参照。
+
+## 5. L4 Negotiation
+
+`peer_announce` は DataChannel 確立後に双方が送り、capability が変わったときにも再送します:
+
+| フィールド | 意味 |
+|------------|------|
+| `wireProtocol` | 整数。現在 `BMXT_WIRE_PROTOCOL = 1`。不一致は **警告のみ**（接続は継続） |
+| `productVersion` | 診断用のみ |
+| `features` | このビルドの **プロトコル** 能力（静的）の閉じた語彙 |
+| `capabilities` | **実行時** 能力（セッション中に変わりうる）の閉じた語彙 |
+
+未知のトークンは受信時に捨てます。`capabilities` を省略したピアは「なし」ではなく「不明」として扱います。
+
+### 5.1 版の規則
+
+- **任意** フィールド・新しいメッセージ `type`・新しい feature / capability トークンの追加では `wireProtocol` を上げません。
+- 新しいメッセージ型や union の新しい variant は、対応する feature（`SYNC_WIRE_VARIANT_FEATURE`）を申告したピアにだけ送ります（古い受信側は未知 variant を破棄するため）。
+- フィールドの改名・削除・型変更、または意味の変更では `wireProtocol` を 2 に **上げます**。
+
+### 5.2 BMXT-WIRE/1 での追加（§34）
+
+| Feature | 追加内容 |
+|---------|----------|
+| `idempotency_key` | 受信側が `idempotencyKey` で重複排除（§4.2） |
+| `nav_lease` | `nav_control` の `start.leaseMs` と `heartbeat` 操作（§6.2） |
+| `nav_result_typing` | `nav_control_result` の任意詳細フィールド（§6.3） |
+| `capabilities` | `peer_announce.capabilities` |
+
+| Capability | 意味 |
+|------------|------|
+| `translator:ja-en`, `translator:en-ja` | このホストにその言語対で使える内蔵 Translator がある（Chrome） |
+| `nav_remote_accept` | このホストは現在ピアからの `nav_control` を受け付ける（`sync -remote-nav --on`） |
+
+## 6. リモート nav（最初の L5 利用者）
+
+### 6.1 役割
+
+操作側で `nav -enter --device <id> --tab <tabId>` を実行すると、相手のタブに対して nav を起動します。操作側の overlay キー操作は `nav_control` の操作になります。入力は操作側のプロンプトに留まり、`translate -on`（Chrome の Translator）で書き換えられます。wire を通るのは確定時の最終テキスト（`apply_typing`）だけで、受信側のページに途中の打鍵は届きません。
+
+受信側の方針: `sync -remote-nav --on|--off`（既定 **on**。既存の CLI / MCP `nav -click --device` を壊さないため）。off のときは、すべての `nav_control` に `ok: false, detail: "remote_nav_disabled"` を返し、`nav_remote_accept` を申告しません。
+
+### 6.2 リース
+
+- `start.leaseMs` ∈ [`NAV_LEASE_MIN_MS` 2 000, `NAV_LEASE_MAX_MS` 60 000]。範囲外は `detail: "bad_lease"`。
+- リースは（送信元, タブ）単位です。同じ送信元からそのタブへの後続 `nav_control` で延長されます。`heartbeat` は他の作用なしに延長します（有効なリースがなければ `detail: "no_lease"`）。`stop` で解放します。
+- 期限切れ時、受信側は入力中の内容を破棄して overlay を止めます。操作側が消えてもページが書きかけのまま残りません。
+- 操作側はリースの約 1/3 間隔で `heartbeat` を送ります（リース 15 秒・heartbeat 5 秒）。
+
+### 6.3 応答の詳細
+
+`nav_control_result` には次を含めてもかまいません: `editableFocused`・`typingMultiline`・`initialValue`（≤ 8 000）・`targetLabel`（≤ 512）・`pageOrigin`（≤ 512）・`activatedKind`（≤ 64）・`activateError`（≤ 512）・`jumpMatchCount`・`jumpMatchIndex`・`selectedPath`（≤ 128 要素）。`editableFocused` が true のとき、操作側は `initialValue` を持って入力モードに入ります。
+
+### 6.4 上限
+
+- `apply_typing.text` / `type_path.text` ≤ `NAV_TEXT_MAX_CHARS`（8 000）。`jump_query.query` ≤ 512。`key` / `code` ≤ 64。パスは 128 区間まで。
+- overlay メニュー・テキスト選択・空間再同期は BMXT-WIRE/1 では運びません。操作側は利用不可（`remote-unsupported`）として表示します。
+
+### 6.5 リモート nav 中の切断
+
+| 段階 | 結果 |
+|------|------|
+| 移動 / クリック中 | 保留中の操作は即時失敗（§4.3）。overlay エラーで相手を見失ったことを表示 |
+| 入力中（バッファは操作側） | まだ何も送っていない。バッファはプロンプトに残る |
+| 確定の送信中 | `disconnected` で失敗し、操作側は **入力モードのまま**。再接続後にもう一度確定すると同じテキストを **同じ** `idempotencyKey` で再送するため、二重に反映されない |
+| 操作側が消えた | 受信側のリースが切れ、入力破棄・overlay 停止 |
+
+## 7. 適合性
+
+- Fixture: `shared/manifest/wire-fixtures/valid.json`（受理必須）、`invalid.json`（拒否必須。`unknownType: true` は未知 type と分類すること）。
+- TS: `tests/unit/features/sync/wire-conformance.test.ts`。Rust: `shared/crates/bmxt-sync-wire/tests/conformance.rs`（valid fixture の往復変換も検査）。
+- L3 の挙動: `tests/unit/features/sync/wire-l3-disconnect.test.ts`。
+- `pnpm run verify` が `cargo test -p bmxt-core -p bmxt-sync-wire -p bmxt-family` と unit テストを実行します。fuzz の seed には valid fixture をすべて含みます（`sync_wire_parse_text`）。
+
+## 8. 横断規則
+
+| メッセージ | 規則 |
+|------------|------|
+| `settings_apply` | `setupSessionId`・`transferId` は空でない。`0 < total ≤ 100`。`seq < total`。`data.length ≤ SETTINGS_APPLY_CHUNK_CHARS`（120 000） |

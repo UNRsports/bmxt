@@ -64,7 +64,7 @@ export const COMMANDS: readonly CmdMeta[] = [
   {
     name: "nav",
     aliases: [] as const,
-    usagePrimary: "nav -enter | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>]"
+    usagePrimary: "nav -enter [--device <id> --tab <id>] | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>]"
   },
   {
     name: "translate",
@@ -104,7 +104,7 @@ export const COMMANDS: readonly CmdMeta[] = [
   {
     name: "sync",
     aliases: [] as const,
-    usagePrimary: "sync -setup | sync -status | sync -pair [invite] | sync -members | sync -connect <deviceId> | sync -setname <name> | sync -offer | sync -answer <code> | sync -accept <code> | sync -ping <deviceId> | sync help"
+    usagePrimary: "sync -setup | sync -status | sync -pair [invite] | sync -members | sync -connect <deviceId> | sync -setname <name> | sync -offer | sync -answer <code> | sync -accept <code> | sync -ping <deviceId> | sync -remote-nav [--on|--off] | sync help"
   },
   {
     name: "bookmark",

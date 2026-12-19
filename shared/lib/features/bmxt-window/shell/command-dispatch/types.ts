@@ -68,6 +68,11 @@ export type CommandDispatchDeps = {
   setModeToolbarOrder: React.Dispatch<React.SetStateAction<any>>
   setNavArmed: (armed: boolean) => void
   setNavActive: (active: boolean) => void
+  /** EN: null = local tab nav; set = drive a Family peer's tab (`nav -enter --device --tab`). */
+  setNavRemoteTarget: (target: import("../../../nav/nav-tab-driver").NavRemoteTarget | null) => void
+  navRemoteTargetRef: React.MutableRefObject<
+    import("../../../nav/nav-tab-driver").NavRemoteTarget | null
+  >
   setTranslateEnabled: (enabled: boolean) => void
   setTranslatePairId: (id: TranslationPairId) => void
   resetNavTranslateSession: () => void

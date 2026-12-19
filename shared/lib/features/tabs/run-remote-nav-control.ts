@@ -1,4 +1,6 @@
 import { getSyncService } from "../sync/facade/sync-service.ts"
+import type { SyncNavControlOutcome } from "../sync/bus/nav-control-detail.ts"
+import type { SyncNavControlSendOptions } from "../sync/stabilizers/command-bus.ts"
 import type { SyncNavControlOp } from "../sync/types.ts"
 
 /**
@@ -8,7 +10,8 @@ import type { SyncNavControlOp } from "../sync/types.ts"
 export async function runRemoteNavControl(
   deviceId: string,
   tabId: number,
-  op: SyncNavControlOp
-): Promise<{ ok: boolean; detail: string | null }> {
-  return getSyncService().navControl(deviceId, tabId, op)
+  op: SyncNavControlOp,
+  options?: SyncNavControlSendOptions
+): Promise<SyncNavControlOutcome> {
+  return getSyncService().navControl(deviceId, tabId, op, options)
 }

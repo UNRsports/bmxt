@@ -1,0 +1,168 @@
+# BMXT-WIRE/1 — BMXt cross-browser peer wire
+
+Status: **normative** for every BMXt host that speaks on the Family DataChannel (Chrome extension, Firefox extension, terminal `bmxt` CLI / daemon).
+
+日本語版: [docs/ja/spec/bmxt-wire.md](../ja/spec/bmxt-wire.md)
+
+## 0. Purpose and design stance
+
+BMXt runs in several hosts that have different strengths. Chrome has a built-in Translator, Firefox does not, and the CLI has no page at all. BMXT-WIRE/1 is the component-level contract that lets one host **drive** another without erasing those differences:
+
+- The **controller** keeps its own capabilities (typing buffer, Translator, pickers) and sends only results over the wire.
+- The **receiver** keeps its page, its overlay, and its policy (it may refuse remote nav).
+- Each host **advertises** what it can do (`features`, `capabilities`) instead of being sniffed.
+
+## 1. Single source of truth
+
+| Artifact | Role |
+|----------|------|
+| `shared/manifest/bmxt-sync-wire.json` | **Schema SoT**: constants, feature and capability vocabulary, every message / struct / union / enum, field limits |
+| `scripts/codegen/sync-wire.mjs` | Generator (`pnpm run codegen`) |
+| `shared/lib/features/sync/wire/wire.gen.ts` | Generated TS types, constants, strict readers |
+| `shared/crates/bmxt-sync-wire/src/generated/wire.rs` | Generated Rust serde types, constants, `validate_structure()` |
+| `shared/manifest/wire-fixtures/{valid,invalid}.json` | **Conformance fixtures** — both languages MUST classify them identically |
+
+Do not hand-edit generated files; `pnpm run check:generated` fails on drift.
+
+## 2. Layers
+
+| Layer | Contents |
+|-------|----------|
+| **L0 Transport** | WebRTC `RTCDataChannel`, label `bmxt-sync` (`DATA_CHANNEL_LABEL`), ordered, host-only ICE (`iceServers: []`), non-trickle SDP |
+| **L1 Handshake** | `bmxt-rtc1.` + base64url(sealed envelope v2, AES-256-GCM, Family seed). See `_context/cli-peer/CONTRACT.md` § Family crypto |
+| **L2 Frame** | One UTF-8 JSON object per DataChannel text message; size cap; strict schema; sender binding |
+| **L3 RPC** | Request / response correlation, timeouts, streams, idempotency, disconnect handling |
+| **L4 Negotiation** | `wireProtocol`, `features`, `capabilities` via `peer_announce` (and door hello) |
+| **L5 Operations** | `open_tabs`, `tabs_ops`, `nav_control`, `search_query`, `dom_list`, `tab_capture`, `settings_apply`, … |
+
+## 3. L2 Frame
+
+1. A frame is one JSON object with a string `type`. Anything else is dropped.
+2. Size: a receiver MUST drop text longer than `INBOUND_MESSAGE_MAX_CHARS` (200 000) **before** `JSON.parse`. Senders SHOULD stay under `WIRE_SOFT_CAP_BYTES` (180 000) and use the chunked stream messages above that.
+3. Lengths are counted in **UTF-16 code units** in both languages (TS `.length`, Rust `encode_utf16().count()`).
+4. **Unknown `type`**: log at debug level and ignore. It is not an error, and it MUST NOT be answered.
+5. **Known `type`, invalid body**: drop and log a warning (`code` + JSON path). Do not reply.
+6. Field rules (mirror serde):
+
+   | Schema | Absent | Explicit `null` |
+   |--------|--------|-----------------|
+   | required | reject | reject (unless also nullable) |
+   | nullable | → `null` | `null` |
+   | optional | → absent | → absent |
+   | defaulted | → default | **reject** |
+
+   Unknown keys are ignored. `id` and `from` MUST be non-empty. String `maxLen`, array `maxItems`, and integer `min`/`max` are enforced as declared in the manifest.
+7. Cross-field rules that the per-field schema cannot express are listed in §8 and MUST be applied by both readers (e.g. `settings_apply`: `0 ≤ seq < total ≤ SETTINGS_APPLY_MAX_CHUNKS`).
+8. **Sender binding**: the receiver knows which peer a DataChannel belongs to (`via`). A frame with `from !== via` MUST be dropped. Frames on a DataChannel whose peer is not yet bound are dropped as well (the first message does **not** bind a session).
+
+## 4. L3 RPC
+
+### 4.1 Correlation
+
+- Requests carry a fresh `id` (opaque, ≤ 64 chars recommended). Responses and stream frames carry `replyTo` = the request `id`.
+- A response is accepted only from the peer the request was sent to. Otherwise it is dropped.
+- Timeouts: `SYNC_REMOTE_QUERY_TIMEOUT_MS` (20 000) for queries; stream messages use their own longer timeouts. Stream frames carry `seq` (0-based, contiguous) and a final `eof`. A frame whose `seq` is not the next expected one is ignored (the channel is ordered, so this only happens with a faulty sender); the request completes on `eof` or ends by timeout.
+
+### 4.2 Idempotency
+
+Requests marked `idempotent: false` in the manifest (`open_tabs`, `tabs_ops`, `bookmarks_import`, `bookmarks_ops`, `settings_apply`, `nav_control`) MAY carry `idempotencyKey` (≤ `IDEMPOTENCY_KEY_MAX_CHARS` = 64).
+
+Receiver (feature `idempotency_key`):
+
+| Situation (same `from` + key) | Action |
+|-------------------------------|--------|
+| First sight | Execute; remember the key |
+| Seen, reply already sent | Do **not** execute; re-send the stored reply re-addressed to the new `id` |
+| Seen, still executing | Do not execute; send the reply to this `id` too once it exists |
+
+Keys are remembered for 120 s, at most 256 per receiver (oldest first evicted). Senders that retry MUST reuse the key of the original attempt.
+
+### 4.3 Disconnect norms
+
+| Event | Controller behaviour |
+|-------|---------------------|
+| Connection state `failed` / `closed` | Fail every pending request to that peer **immediately** with `detail: "disconnected"` |
+| Transient `disconnected` | Wait `DISCONNECTED_GRACE_MS` (5 000). If not `connected` again by then, fail as above |
+| Reconnected | Nothing is replayed automatically. Streams are **not** resumed; the caller re-issues the query |
+| Non-idempotent retry | Only on explicit user action, with the **same** `idempotencyKey` |
+
+Receiver behaviour on loss of the controller: see the nav lease (§6.2).
+
+## 5. L4 Negotiation
+
+`peer_announce` is sent by both sides after the DataChannel opens (and again when capabilities change):
+
+| Field | Meaning |
+|-------|---------|
+| `wireProtocol` | Integer, currently `BMXT_WIRE_PROTOCOL = 1`. Mismatch → **warn**, keep the connection |
+| `productVersion` | Diagnostics only |
+| `features` | Closed vocabulary of **protocol** abilities of this build (static) |
+| `capabilities` | Closed vocabulary of **runtime** abilities (may change during a session) |
+
+Unknown tokens are dropped on receipt. A peer that omits `capabilities` is "unknown", not "none".
+
+### 5.1 Version rules
+
+- Adding an **optional** field, a new message `type`, or a new feature / capability token does **not** bump `wireProtocol`.
+- A new message type or union variant is sent only to peers that advertise the corresponding feature (`SYNC_WIRE_VARIANT_FEATURE`), because older receivers drop unknown variants.
+- Renaming, removing, re-typing a field, or changing semantics **bumps** `wireProtocol` to 2.
+
+### 5.2 BMXT-WIRE/1 additions (§34)
+
+| Feature | Adds |
+|---------|------|
+| `idempotency_key` | Receiver de-duplicates by `idempotencyKey` (§4.2) |
+| `nav_lease` | `nav_control` `start.leaseMs` and the `heartbeat` op (§6.2) |
+| `nav_result_typing` | Optional detail fields on `nav_control_result` (§6.3) |
+| `capabilities` | `peer_announce.capabilities` |
+
+| Capability | Meaning |
+|------------|---------|
+| `translator:ja-en`, `translator:en-ja` | This host has a usable built-in Translator for the pair (Chrome) |
+| `nav_remote_accept` | This host currently accepts `nav_control` from peers (`sync -remote-nav --on`) |
+
+## 6. Remote nav (first L5 consumer)
+
+### 6.1 Roles
+
+`nav -enter --device <id> --tab <tabId>` on the controller arms nav against a peer tab. The controller's overlay keys become `nav_control` ops. Typing stays in the controller's prompt, where `translate -on` (Chrome Translator) may rewrite it. Only the final text crosses the wire, as `apply_typing`, when the user commits. The receiver's page never sees intermediate keystrokes.
+
+Receiver policy: `sync -remote-nav --on|--off` (default **on**, so existing CLI / MCP `nav -click --device` flows keep working). When off, every `nav_control` is answered `ok: false, detail: "remote_nav_disabled"` and `nav_remote_accept` is not advertised.
+
+### 6.2 Lease
+
+- `start.leaseMs` ∈ [`NAV_LEASE_MIN_MS` 2 000, `NAV_LEASE_MAX_MS` 60 000]; outside → `detail: "bad_lease"`.
+- The lease is keyed by (sender, tab). Any later `nav_control` from the same sender for that tab renews it; `heartbeat` renews it without other effects (`detail: "no_lease"` when none is active); `stop` releases it.
+- On expiry the receiver clears pending typing and stops the overlay, so a vanished controller never leaves a page half-edited.
+- Controllers send `heartbeat` at roughly a third of the lease (15 s lease, 5 s heartbeat).
+
+### 6.3 Result detail
+
+`nav_control_result` MAY include `editableFocused`, `typingMultiline`, `initialValue` (≤ 8 000), `targetLabel` (≤ 512), `pageOrigin` (≤ 512), `activatedKind` (≤ 64), `activateError` (≤ 512), `jumpMatchCount`, `jumpMatchIndex`, `selectedPath` (≤ 128 items). When `editableFocused` is true the controller enters typing mode with `initialValue`.
+
+### 6.4 Limits
+
+- `apply_typing.text` and `type_path.text` ≤ `NAV_TEXT_MAX_CHARS` (8 000); `jump_query.query` ≤ 512; `key` / `code` ≤ 64; paths ≤ 128 segments.
+- Overlay menu, text selection, and spatial resync are not carried by BMXT-WIRE/1; controllers report them as unavailable (`remote-unsupported`).
+
+### 6.5 Disconnect during remote nav
+
+| Phase | Outcome |
+|-------|---------|
+| Moving / clicking | Pending op fails fast (§4.3); the overlay error says the peer was lost |
+| Typing (buffer in controller) | Nothing was sent yet; the buffer stays in the prompt |
+| Commit in flight | Fails with `disconnected`; the controller **stays in typing mode**. Committing again after reconnect re-sends the same text with the **same** `idempotencyKey`, so it is never applied twice |
+| Controller gone | Receiver lease expires → typing cleared, overlay stopped |
+
+## 7. Conformance
+
+- Fixtures: `shared/manifest/wire-fixtures/valid.json` (MUST accept), `invalid.json` (MUST reject; `unknownType: true` cases MUST be classified as unknown type).
+- TS: `tests/unit/features/sync/wire-conformance.test.ts`. Rust: `shared/crates/bmxt-sync-wire/tests/conformance.rs` (also round-trips every valid fixture).
+- L3 behaviour: `tests/unit/features/sync/wire-l3-disconnect.test.ts`.
+- `pnpm run verify` runs `cargo test -p bmxt-core -p bmxt-sync-wire -p bmxt-family` and the unit suite. Fuzz seeds include every valid fixture (`sync_wire_parse_text`).
+
+## 8. Cross-field rules
+
+| Message | Rule |
+|---------|------|
+| `settings_apply` | `setupSessionId`, `transferId` non-empty; `0 < total ≤ 100`; `seq < total`; `data.length ≤ SETTINGS_APPLY_CHUNK_CHARS` (120 000) |

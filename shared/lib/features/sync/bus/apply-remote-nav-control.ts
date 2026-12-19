@@ -1,11 +1,14 @@
 /**
  * EN: Handle peer `nav_control` — drive nav overlay via nav-tab-bridge.
  *     Does not activate the tab or focus the browser window (CLI keeps TTY focus).
+ *     Enforces the receiver accept policy, the nav lease, and wire length limits.
  * JA: peer `nav_control` — nav-tab-bridge で overlay を駆動。
  *     タブ activate / ウィンドウ focus はしない（CLI は端末フォーカスのまま）。
+ *     受け付け設定・リース・wire 長さ上限を受信側で守る。
  */
 
 import type { SyncNavControlOp } from "../types.ts"
+import { NAV_TEXT_MAX_CHARS } from "../wire/wire.gen.ts"
 import {
   applyNavTypingOnTab,
   clearNavTypingOnTab,
@@ -14,9 +17,31 @@ import {
   jumpQueryNavOverlayOnTab,
   moveNavOverlayOnTab,
   startNavOverlayOnTab,
-  stopNavOverlayOnTab
+  stopNavOverlayOnTab,
+  type NavControlResult
 } from "../../nav/nav-tab-bridge.ts"
 import { runDomNavPathOnTab } from "../../page-dom/run-dom-in-page.ts"
+import { navDetailFromLocal, type SyncNavControlOutcome } from "./nav-control-detail.ts"
+import { createNavRemoteLeaseTracker, type NavRemoteLeaseTracker } from "./nav-remote-lease.ts"
+import { loadRemoteNavSettings } from "./remote-nav-settings.ts"
+
+export const REMOTE_NAV_REJECTED_DETAIL = "remote_nav_disabled"
+export const REMOTE_NAV_NO_LEASE_DETAIL = "no_lease"
+export const REMOTE_NAV_BAD_LEASE_DETAIL = "bad_lease"
+
+async function expireLease(tabId: number): Promise<void> {
+  await clearNavTypingOnTab(tabId)
+  await stopNavOverlayOnTab(tabId)
+}
+
+let leaseTracker: NavRemoteLeaseTracker | null = null
+
+function leases(): NavRemoteLeaseTracker {
+  if (leaseTracker === null) {
+    leaseTracker = createNavRemoteLeaseTracker(expireLease)
+  }
+  return leaseTracker
+}
 
 function sanitizePath(raw: readonly number[]): number[] | null {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 128) {
@@ -32,30 +57,32 @@ function sanitizePath(raw: readonly number[]): number[] | null {
   return out
 }
 
-export async function applyRemoteNavControl(
-  tabId: number,
-  op: SyncNavControlOp
-): Promise<{ ok: boolean; detail: string | null }> {
-  if (!Number.isFinite(tabId) || tabId < 0) {
-    return { ok: false, detail: "invalid tabId" }
+function outcomeFromResult(result: NavControlResult): SyncNavControlOutcome {
+  if (result.ok === true) {
+    return { ok: true, detail: null, extra: navDetailFromLocal(result) }
   }
-  try {
-    let result: { ok: boolean; reason?: string }
-    switch (op.kind) {
-      case "start":
-        result = await startNavOverlayOnTab(tabId, null, op.useCenter === true)
-        break
-      case "stop":
-        await stopNavOverlayOnTab(tabId)
-        return { ok: true, detail: null }
-      case "move":
-        result = await moveNavOverlayOnTab(tabId, op.dx, op.dy, op.freeMove === true)
-        break
-      case "click":
-        result = await clickNavOverlayOnTab(tabId)
-        break
-      case "key":
-        result = await forwardNavKeyOnTab(tabId, {
+  const reason = "reason" in result ? result.reason : undefined
+  return { ok: false, detail: reason ?? "nav_control failed", extra: null }
+}
+
+async function runOp(tabId: number, op: SyncNavControlOp): Promise<SyncNavControlOutcome> {
+  switch (op.kind) {
+    case "start":
+      return outcomeFromResult(await startNavOverlayOnTab(tabId, null, op.useCenter === true))
+    case "stop":
+      await stopNavOverlayOnTab(tabId)
+      return { ok: true, detail: null, extra: null }
+    case "heartbeat":
+      return { ok: true, detail: null, extra: null }
+    case "move":
+      return outcomeFromResult(
+        await moveNavOverlayOnTab(tabId, op.dx, op.dy, op.freeMove === true)
+      )
+    case "click":
+      return outcomeFromResult(await clickNavOverlayOnTab(tabId))
+    case "key":
+      return outcomeFromResult(
+        await forwardNavKeyOnTab(tabId, {
           key: op.key,
           code: op.code,
           ctrlKey: op.ctrlKey === true,
@@ -63,44 +90,85 @@ export async function applyRemoteNavControl(
           altKey: op.altKey === true,
           metaKey: op.metaKey === true
         })
-        break
-      case "jump_query":
-        result = await jumpQueryNavOverlayOnTab(tabId, op.query, [], 0, op.preview === true)
-        break
-      case "apply_typing":
-        result = await applyNavTypingOnTab(tabId, op.text)
-        break
-      case "clear_typing":
-        result = await clearNavTypingOnTab(tabId)
-        break
-      case "click_path":
-      case "move_path":
-      case "type_path": {
-        const path = sanitizePath(op.path)
-        if (path === null) {
-          return { ok: false, detail: "bad_path" }
-        }
-        const action =
-          op.kind === "click_path" ? "click" : op.kind === "move_path" ? "move" : "type"
-        const text = op.kind === "type_path" ? op.text : ""
-        const pathResult = await runDomNavPathOnTab(tabId, action, path, text)
-        if (pathResult.ok) {
-          return { ok: true, detail: null }
-        }
-        return { ok: false, detail: pathResult.reason ?? "path_action_failed" }
+      )
+    case "jump_query":
+      return outcomeFromResult(
+        await jumpQueryNavOverlayOnTab(tabId, op.query, [], 0, op.preview === true)
+      )
+    case "apply_typing":
+      if (op.text.length > NAV_TEXT_MAX_CHARS) {
+        return { ok: false, detail: "text_too_long", extra: null }
       }
-      default: {
-        const _exhaustive: never = op
-        void _exhaustive
-        return { ok: false, detail: "unknown nav op" }
+      return outcomeFromResult(await applyNavTypingOnTab(tabId, op.text))
+    case "clear_typing":
+      return outcomeFromResult(await clearNavTypingOnTab(tabId))
+    case "click_path":
+    case "move_path":
+    case "type_path": {
+      const path = sanitizePath(op.path)
+      if (path === null) {
+        return { ok: false, detail: "bad_path", extra: null }
       }
+      const text = op.kind === "type_path" ? op.text : ""
+      if (text.length > NAV_TEXT_MAX_CHARS) {
+        return { ok: false, detail: "text_too_long", extra: null }
+      }
+      const action =
+        op.kind === "click_path" ? "click" : op.kind === "move_path" ? "move" : "type"
+      const pathResult = await runDomNavPathOnTab(tabId, action, path, text)
+      if (pathResult.ok) {
+        return { ok: true, detail: null, extra: null }
+      }
+      return { ok: false, detail: pathResult.reason ?? "path_action_failed", extra: null }
     }
-    if (result.ok) {
-      return { ok: true, detail: null }
+    default: {
+      const _exhaustive: never = op
+      void _exhaustive
+      return { ok: false, detail: "unknown nav op", extra: null }
     }
-    return { ok: false, detail: result.reason ?? "nav_control failed" }
+  }
+}
+
+/**
+ * EN: `from` is the bound sender device id (already checked `from === via` by the peer host).
+ * JA: `from` は送信元照合済みの device id。
+ */
+export async function applyRemoteNavControl(
+  from: string,
+  tabId: number,
+  op: SyncNavControlOp
+): Promise<SyncNavControlOutcome> {
+  if (!Number.isInteger(tabId) || tabId < 0) {
+    return { ok: false, detail: "invalid tabId", extra: null }
+  }
+  const settings = await loadRemoteNavSettings()
+  if (!settings.accept) {
+    return { ok: false, detail: REMOTE_NAV_REJECTED_DETAIL, extra: null }
+  }
+
+  const tracker = leases()
+  if (op.kind === "start") {
+    if (op.leaseMs !== undefined) {
+      if (!tracker.arm(from, tabId, op.leaseMs)) {
+        return { ok: false, detail: REMOTE_NAV_BAD_LEASE_DETAIL, extra: null }
+      }
+    } else {
+      tracker.release(from, tabId)
+    }
+  } else if (op.kind === "stop") {
+    tracker.release(from, tabId)
+  } else if (op.kind === "heartbeat") {
+    if (!tracker.renew(from, tabId)) {
+      return { ok: false, detail: REMOTE_NAV_NO_LEASE_DETAIL, extra: null }
+    }
+  } else {
+    tracker.renew(from, tabId)
+  }
+
+  try {
+    return await runOp(tabId, op)
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    return { ok: false, detail: message }
+    return { ok: false, detail: message, extra: null }
   }
 }

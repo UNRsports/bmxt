@@ -40,6 +40,8 @@ import type {
   TabsChangedSignal
 } from "../types"
 import type { FamilySignalFirstCommand } from "../bus/family-signal-first.ts"
+import type { SyncNavControlOutcome } from "../bus/nav-control-detail.ts"
+import type { SyncNavControlSendOptions } from "../stabilizers/command-bus.ts"
 import {
   sanitizeGroupColor,
   sanitizeGroupTitle,
@@ -129,8 +131,9 @@ export type SyncService = {
   navControl(
     deviceId: string,
     tabId: number,
-    op: SyncNavControlOp
-  ): Promise<{ ok: boolean; detail: string | null }>
+    op: SyncNavControlOp,
+    options?: SyncNavControlSendOptions
+  ): Promise<SyncNavControlOutcome>
   /**
    * EN: Peer DOM inventory (`dom -list --device --tab` [+ `--scroll-scan`]).
    * JA: peer の DOM 一覧（`dom -list --device --tab`［+ `--scroll-scan`]）。
@@ -790,14 +793,14 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       return s.commandBus.bookmarksOps(deviceId, op)
     },
 
-    async navControl(deviceId: string, tabId: number, op: SyncNavControlOp) {
+    async navControl(deviceId: string, tabId: number, op: SyncNavControlOp, options) {
       await ensurePeerDocument()
       await s.peerHost.ensureReady()
       const state = await s.commandBus.connect(deviceId)
       if (state !== "connected") {
-        return { ok: false, detail: `not_connected:${state}` }
+        return { ok: false, detail: `not_connected:${state}`, extra: null }
       }
-      return s.commandBus.navControl(deviceId, tabId, op)
+      return s.commandBus.navControl(deviceId, tabId, op, options)
     },
 
     async domList(deviceId, req) {

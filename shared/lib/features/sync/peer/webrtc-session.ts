@@ -1,6 +1,8 @@
 import { bytesToBase64Url, randomBytes } from "../crypto/bytes"
 import { SEARCH_WIRE_BUFFERED_AMOUNT_HIGH } from "../../search/peer/remote-search-wire-limits.ts"
 import type { SyncBusCommand, SyncDeviceId } from "../types"
+import { parseSyncBusCommandText } from "../wire/parse-bus-command.ts"
+import { DATA_CHANNEL_LABEL } from "../wire/wire.gen.ts"
 import { waitForIceGatheringComplete } from "./wait-ice-gathering.ts"
 
 /** EN: Host-candidate-only RTC — no public STUN/TURN (keeps connect-src / no external send). */
@@ -8,10 +10,8 @@ const RTC_CONFIG: RTCConfiguration = {
   iceServers: []
 }
 
-/** EN: Reject inbound DataChannel text above this UTF-16 length (defense). */
-const INBOUND_MESSAGE_MAX_CHARS = 200_000
-
 export type WebrtcSessionCallbacks = {
+  /** EN: Called only for messages that pass BMXT-WIRE/1 structural validation. */
   onCommand: (command: SyncBusCommand) => void
   onConnectionState: (state: string) => void
 }
@@ -19,14 +19,6 @@ export type WebrtcSessionCallbacks = {
 export type WebrtcLocalDescriptionBundle = {
   sdp: string
   ice: string[]
-}
-
-function isBusCommand(value: unknown): value is SyncBusCommand {
-  if (value === null || typeof value !== "object") {
-    return false
-  }
-  const o = value as Record<string, unknown>
-  return typeof o.type === "string" && typeof o.id === "string"
 }
 
 export class WebrtcPeerSession {
@@ -75,18 +67,20 @@ export class WebrtcPeerSession {
     channel.binaryType = "arraybuffer"
     channel.bufferedAmountLowThreshold = SEARCH_WIRE_BUFFERED_AMOUNT_HIGH
     channel.onmessage = (ev) => {
-      try {
-        const text = typeof ev.data === "string" ? ev.data : ""
-        if (text.length === 0 || text.length > INBOUND_MESSAGE_MAX_CHARS) {
-          return
-        }
-        const parsed: unknown = JSON.parse(text)
-        if (isBusCommand(parsed)) {
-          this.callbacks.onCommand(parsed)
-        }
-      } catch {
-        /* ignore malformed */
+      const text = typeof ev.data === "string" ? ev.data : ""
+      const parsed = parseSyncBusCommandText(text)
+      if (parsed.ok === true) {
+        this.callbacks.onCommand(parsed.command)
+        return
       }
+      if (parsed.ok !== false) {
+        return
+      }
+      if (parsed.code === "unknown_type") {
+        console.debug(`[bmxt-wire] ignore unknown type ${parsed.unknownType ?? "?"}`)
+        return
+      }
+      console.warn(`[bmxt-wire] drop invalid inbound message: ${parsed.code} at ${parsed.path}`)
     }
   }
 
@@ -96,7 +90,7 @@ export class WebrtcPeerSession {
   }
 
   async createOffer(): Promise<WebrtcLocalDescriptionBundle> {
-    this.bindChannel(this.pc.createDataChannel("bmxt-sync", { ordered: true }))
+    this.bindChannel(this.pc.createDataChannel(DATA_CHANNEL_LABEL, { ordered: true }))
     const offer = await this.pc.createOffer()
     await this.pc.setLocalDescription(offer)
     await waitForIceGatheringComplete(this.pc)

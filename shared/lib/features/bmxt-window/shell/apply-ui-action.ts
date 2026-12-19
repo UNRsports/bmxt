@@ -51,6 +51,7 @@ import {
   settingTokenForPageActiveMode
 } from "../../tabs/page-active-setting"
 import {
+  isBuiltInTranslatorSupported,
   pairIdFromSettingToken,
   saveTranslateEnabled,
   saveTranslatePair,
@@ -58,6 +59,10 @@ import {
   type TranslationPairId
 } from "../../translate"
 import type { UiActionIR } from "../../dispatch/ui-action-types"
+import type { UiLocale } from "../../setting/locale"
+import type { NavRemoteTarget } from "../../nav/nav-tab-driver"
+import { loadRemoteNavSettings, saveRemoteNavAccept } from "../../sync/bus/remote-nav-settings"
+import { reannouncePeerCompat } from "../../sync/compat/install-peer-compat"
 import {
   applySyncUiLog,
   runSyncAccept,
@@ -320,6 +325,8 @@ export function applyUiAction(action: UiActionIR, ctx: CommandDispatchContext): 
       return applyShowHelp(ctx)
     case "nav_arm":
       return applyNavArm(ctx)
+    case "nav_arm_remote":
+      return applyNavArmRemote(ctx, action.device_id, action.tab_id)
     case "nav_disarm":
       return applyNavDisarm(ctx)
     case "nav_confirm_close":
@@ -461,6 +468,8 @@ export async function applyUiActionForSegment(
       return segmentSuccess(buildHelpLines(ctx.deps.uiSettings.locale))
     case "nav_arm":
       return applyNavArmSegment(ctx)
+    case "nav_arm_remote":
+      return applyNavArmRemoteSegment(ctx, action.device_id, action.tab_id)
     case "nav_disarm":
       return applyNavDisarmSegment(ctx)
     case "nav_confirm_close":
@@ -1107,8 +1116,61 @@ function applyShowHelp(ctx: CommandDispatchContext): boolean {
   return true
 }
 
+/** EN: Switching nav target (local ↔ remote, or remote peer) tears down the previous overlay. */
+async function switchNavTarget(
+  ctx: CommandDispatchContext,
+  target: NavRemoteTarget | null
+): Promise<void> {
+  const current = ctx.deps.navRemoteTargetRef.current
+  const same =
+    (current === null && target === null) ||
+    (current !== null &&
+      target !== null &&
+      current.deviceId === target.deviceId &&
+      current.tabId === target.tabId)
+  if (!same && ctx.deps.navArmedRef.current) {
+    await ctx.deps.teardownNav()
+  }
+  ctx.deps.setNavRemoteTarget(target)
+}
+
+function applyNavArmRemote(
+  ctx: CommandDispatchContext,
+  deviceId: string,
+  tabId: number
+): boolean {
+  finishCommand(ctx)
+  void (async () => {
+    await switchNavTarget(ctx, { deviceId, tabId })
+    ctx.deps.setNavArmed(true)
+    ctx.deps.setNavActive(false)
+    ctx.deps.setModeToolbarOrder((prev) => activateModeToolbar(prev, "nav"))
+    await ctx.deps.appendLogLines([
+      `> ${ctx.trimmed}`,
+      tNav("nav.remote.armedLog", ctx.locale, { device: deviceId, tabId: String(tabId) })
+    ])
+    ctx.deps.focusPrompt()
+  })()
+  return true
+}
+
+async function applyNavArmRemoteSegment(
+  ctx: CommandDispatchContext,
+  deviceId: string,
+  tabId: number
+): Promise<SegmentOutcome> {
+  await switchNavTarget(ctx, { deviceId, tabId })
+  ctx.deps.setNavArmed(true)
+  ctx.deps.setNavActive(false)
+  ctx.deps.setModeToolbarOrder((prev) => activateModeToolbar(prev, "nav"))
+  return segmentSuccess([
+    tNav("nav.remote.armedLog", ctx.locale, { device: deviceId, tabId: String(tabId) })
+  ])
+}
+
 function applyNavArm(ctx: CommandDispatchContext): boolean {
   finishCommand(ctx)
+  void switchNavTarget(ctx, null)
   ctx.deps.setNavArmed(true)
   ctx.deps.setNavActive(false)
   ctx.deps.setModeToolbarOrder((prev) => activateModeToolbar(prev, "nav"))
@@ -1125,6 +1187,7 @@ function applyNavArm(ctx: CommandDispatchContext): boolean {
 }
 
 async function applyNavArmSegment(ctx: CommandDispatchContext): Promise<SegmentOutcome> {
+  await switchNavTarget(ctx, null)
   ctx.deps.setNavArmed(true)
   ctx.deps.setNavActive(false)
   ctx.deps.setModeToolbarOrder((prev) => activateModeToolbar(prev, "nav"))
@@ -1147,6 +1210,7 @@ function applyNavDisarm(ctx: CommandDispatchContext): boolean {
     } else {
       await ctx.deps.teardownNav()
       ctx.deps.navPositionsRef.current = {}
+      ctx.deps.setNavRemoteTarget(null)
       ctx.deps.setNavArmed(false)
       ctx.deps.setNavActive(false)
       ctx.deps.setModeToolbarOrder((prev) => deactivateModeToolbar(prev, "nav"))
@@ -1167,6 +1231,7 @@ async function applyNavDisarmSegment(ctx: CommandDispatchContext): Promise<Segme
   }
   await ctx.deps.teardownNav()
   ctx.deps.navPositionsRef.current = {}
+  ctx.deps.setNavRemoteTarget(null)
   ctx.deps.setNavArmed(false)
   ctx.deps.setNavActive(false)
   ctx.deps.setModeToolbarOrder((prev) => deactivateModeToolbar(prev, "nav"))
@@ -1217,9 +1282,60 @@ function applySetMode(ctx: CommandDispatchContext, featureId: string, modeRaw: s
       return false
     case "tutorial":
       return applyTutorialMode(ctx, modeRaw)
+    case "sync_remote_nav":
+      return applySyncRemoteNav(ctx, modeRaw)
     default:
       return false
   }
+}
+
+function syncRemoteNavMode(modeRaw: string): "on" | "off" | "status" | null {
+  if (modeRaw === "on" || modeRaw === "off" || modeRaw === "status") {
+    return modeRaw
+  }
+  return null
+}
+
+/** EN: Persist (unless status) and return the log line; re-announces capabilities on change. */
+async function runSyncRemoteNav(
+  mode: "on" | "off" | "status",
+  locale: UiLocale
+): Promise<string> {
+  let accept: boolean
+  if (mode === "status") {
+    accept = (await loadRemoteNavSettings()).accept
+  } else {
+    accept = mode === "on"
+    await saveRemoteNavAccept(accept)
+    await reannouncePeerCompat()
+  }
+  return tCmd(accept ? "cmd.sync.remoteNav.on" : "cmd.sync.remoteNav.off", locale)
+}
+
+function applySyncRemoteNav(ctx: CommandDispatchContext, modeRaw: string): boolean {
+  const mode = syncRemoteNavMode(modeRaw)
+  if (mode === null) {
+    return false
+  }
+  finishCommand(ctx)
+  ctx.deps.lineRef.current = ""
+  void (async () => {
+    const line = await runSyncRemoteNav(mode, ctx.locale)
+    await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, line])
+    ctx.deps.focusPrompt()
+  })()
+  return true
+}
+
+async function applySyncRemoteNavSegment(
+  ctx: CommandDispatchContext,
+  modeRaw: string
+): Promise<SegmentOutcome> {
+  const mode = syncRemoteNavMode(modeRaw)
+  if (mode === null) {
+    return segmentFailure("usage", [tCmd("cmd.sync.error.remoteNavUsage", ctx.locale)])
+  }
+  return segmentSuccess([await runSyncRemoteNav(mode, ctx.locale)])
 }
 
 async function applySetModeSegment(
@@ -1245,6 +1361,8 @@ async function applySetModeSegment(
       return segmentFailure("usage", [tError("error.generic", ctx.locale, { message: ctx.trimmed })])
     case "tutorial":
       return segmentFailure("usage", [tCmd("cmd.tutorial.usage.line1", ctx.locale)])
+    case "sync_remote_nav":
+      return applySyncRemoteNavSegment(ctx, modeRaw)
     default:
       return segmentFailure("usage", [tError("error.generic", ctx.locale, { message: ctx.trimmed })])
   }
@@ -1517,6 +1635,16 @@ async function applyGroupNewSegment(ctx: CommandDispatchContext): Promise<Segmen
 function applyTranslateOn(ctx: CommandDispatchContext): boolean {
   finishCommand(ctx)
   ctx.deps.lineRef.current = ""
+  if (!isBuiltInTranslatorSupported()) {
+    void (async () => {
+      await ctx.deps.appendLogLines([
+        `> ${ctx.trimmed}`,
+        tTranslate("translate.hostUnsupported", ctx.locale)
+      ])
+      ctx.deps.focusPrompt()
+    })()
+    return true
+  }
   void (async () => {
     await saveTranslateEnabled(true)
     ctx.deps.setTranslateEnabled(true)
@@ -1534,6 +1662,9 @@ function applyTranslateOn(ctx: CommandDispatchContext): boolean {
 }
 
 async function applyTranslateOnSegment(ctx: CommandDispatchContext): Promise<SegmentOutcome> {
+  if (!isBuiltInTranslatorSupported()) {
+    return segmentFailure("runtime", [tTranslate("translate.hostUnsupported", ctx.locale)])
+  }
   await saveTranslateEnabled(true)
   ctx.deps.setTranslateEnabled(true)
   ctx.deps.setModeToolbarOrder((prev) => activateModeToolbar(prev, "translate"))

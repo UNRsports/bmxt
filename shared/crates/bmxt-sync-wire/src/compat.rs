@@ -1,7 +1,7 @@
 //! EN: Pure CLI↔extension compat evaluation (§29).
 //! JA: CLI↔拡張互換の純関数評価（§29）。
 
-use crate::{BMXT_COMPAT_FEATURES, BMXT_WIRE_PROTOCOL};
+use crate::{BMXT_CAPABILITIES, BMXT_COMPAT_FEATURES, BMXT_WIRE_PROTOCOL};
 
 /// EN: Peer advertisement (nulls = legacy / omitted).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +42,29 @@ pub fn normalize_peer_features(raw: &[String]) -> Vec<String> {
             continue;
         }
         if out.iter().any(|f| f == token) {
+            continue;
+        }
+        out.push(token.to_string());
+    }
+    out.sort();
+    out
+}
+
+/**
+ * EN: Drop unknown capability tokens; unique + sorted (same rules as features).
+ * JA: 未知の能力トークンを落とし、一意ソートする（features と同じ規則）。
+ */
+pub fn normalize_peer_capabilities(raw: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for item in raw {
+        let token = item.trim();
+        if token.is_empty() || token.len() > 64 {
+            continue;
+        }
+        if !BMXT_CAPABILITIES.iter().any(|c| *c == token) {
+            continue;
+        }
+        if out.iter().any(|c| c == token) {
             continue;
         }
         out.push(token.to_string());

@@ -187,7 +187,10 @@ pub async fn run_nav_enter_session(client: &BusClient, self_device_id: &str) -> 
             self_device_id,
             &remote_id,
             tab_id,
-            SyncNavControlOp::Start { use_center: true },
+            SyncNavControlOp::Start {
+                use_center: true,
+                lease_ms: None,
+            },
         )
         .await?;
     eprintln!("{}", t_cli("cmd.cli.nav.sessionHelp", &[]));

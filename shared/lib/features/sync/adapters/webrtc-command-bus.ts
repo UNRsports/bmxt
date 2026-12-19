@@ -24,6 +24,7 @@ import { applyRemoteProbeCapabilities } from "../bus/apply-remote-probe-capabili
 import { applyRemoteDomList } from "../bus/apply-remote-dom-list.ts"
 import { applyRemoteTabCapture } from "../bus/apply-remote-tab-capture.ts"
 import { applyRemoteNavControl } from "../bus/apply-remote-nav-control.ts"
+import { navDetailFromResult, type SyncNavControlOutcome } from "../bus/nav-control-detail.ts"
 import { applyRemoteBookmarksImport } from "../bus/remote-bookmarks-import.ts"
 import { applyRemoteSettingsChunk } from "../../cli-setup/settings-apply-receiver.ts"
 import {
@@ -32,6 +33,8 @@ import {
   listTabsChangedAnnounceTargets
 } from "../bus/tabs-changed-announce.ts"
 import { createCommandHandlerFanout } from "../bus/command-handler-fanout.ts"
+import { createIdempotencyCache } from "../bus/idempotency-cache.ts"
+import { DISCONNECTED_GRACE_MS } from "../wire/wire.gen.ts"
 import type { FamilySignalFirstCommand } from "../bus/family-signal-first.ts"
 import {
   SYNC_REMOTE_QUERY_TIMEOUT_MS,
@@ -187,7 +190,7 @@ type PendingTabCapture = {
 type PendingNavControl = {
   kind: "nav_control"
   at: number
-  resolve: (value: { ok: boolean; detail: string | null; rttMs: number | null }) => void
+  resolve: (value: SyncNavControlOutcome & { rttMs: number | null }) => void
 }
 
 type PendingWaiter =
@@ -203,6 +206,24 @@ type PendingWaiter =
   | PendingTabCapture
   | PendingNavControl
 
+/** EN: Opaque per-request key so a receiver can de-duplicate retried non-idempotent requests. */
+function newIdempotencyKey(): string {
+  return bytesToBase64Url(randomBytes(12))
+}
+
+/** EN: nav ops whose replay would double an effect (click / typing) carry a key. */
+function navOpIdempotencyKey(op: SyncNavControlOp): string | undefined {
+  switch (op.kind) {
+    case "click":
+    case "click_path":
+    case "type_path":
+    case "apply_typing":
+      return newIdempotencyKey()
+    default:
+      return undefined
+  }
+}
+
 export function createWebrtcCommandBusStabilizer(
   peerHost: PeerHostStabilizer,
   commandQueue: CommandQueueStabilizer
@@ -212,6 +233,19 @@ export function createWebrtcCommandBusStabilizer(
   const tabsChangedListeners = new Set<(signal: TabsChangedSignal) => void>()
   const commandFanout = createCommandHandlerFanout()
   const pending = new Map<string, PendingWaiter>()
+  /** EN: Request id → remote it was sent to (reply sender check + fail-fast on disconnect). */
+  const pendingRemote = new Map<string, SyncDeviceId>()
+  /** EN: Remote → timer that fails its pending requests if a transient disconnect persists. */
+  const disconnectGraceTimers = new Map<SyncDeviceId, ReturnType<typeof setTimeout>>()
+  const idempotency = createIdempotencyCache<SyncBusCommand>()
+
+  /** EN: Re-address a stored reply to a retried request id (fresh message id). */
+  function readdressReply(reply: SyncBusCommand, requestId: string): SyncBusCommand | null {
+    if (!("replyTo" in reply)) {
+      return null
+    }
+    return { ...reply, id: bytesToBase64Url(randomBytes(8)), replyTo: requestId }
+  }
 
   function notifyStates(): void {
     for (const listener of stateListeners) {
@@ -262,6 +296,24 @@ export function createWebrtcCommandBusStabilizer(
   }
 
   async function replyTo(
+    remoteDeviceId: SyncDeviceId,
+    command: SyncBusCommand
+  ): Promise<void> {
+    await sendOrQueueReply(remoteDeviceId, command)
+    if (!("replyTo" in command)) {
+      return
+    }
+    // EN: Retries that arrived while the first execution was in flight get the same reply.
+    // JA: 初回実行中に届いた再送にも同じ応答を返す。
+    for (const retryId of idempotency.complete(command.replyTo, command)) {
+      const copy = readdressReply(command, retryId)
+      if (copy !== null) {
+        await sendOrQueueReply(remoteDeviceId, copy)
+      }
+    }
+  }
+
+  async function sendOrQueueReply(
     remoteDeviceId: SyncDeviceId,
     command: SyncBusCommand
   ): Promise<void> {
@@ -325,7 +377,31 @@ export function createWebrtcCommandBusStabilizer(
     return peerHost.sendCommand(remoteDeviceId, command)
   }
 
-  async function handleIncoming(command: SyncBusCommand): Promise<void> {
+  async function handleIncoming(command: SyncBusCommand, via: SyncDeviceId): Promise<void> {
+    // EN: L3 — a reply must come from the remote the request was sent to.
+    // JA: L3 — 応答は依頼を送った相手から届かなければならない。
+    if ("replyTo" in command) {
+      const expected = pendingRemote.get(command.replyTo)
+      if (expected !== undefined && expected !== via) {
+        console.warn(`[bmxt-wire] drop ${command.type}: reply from ${via}, expected ${expected}`)
+        return
+      }
+    }
+    // EN: L3 — de-duplicate retried non-idempotent requests (idempotencyKey).
+    // JA: L3 — 非冪等リクエストの再送を idempotencyKey で重複排除する。
+    if ("idempotencyKey" in command && typeof command.idempotencyKey === "string") {
+      const decision = idempotency.begin(command.from, command.idempotencyKey, command.id, Date.now())
+      if (decision.kind === "wait") {
+        return
+      }
+      if (decision.kind === "replay") {
+        const copy = readdressReply(decision.reply, command.id)
+        if (copy !== null) {
+          await sendOrQueueReply(command.from, copy)
+        }
+        return
+      }
+    }
     if (command.type === "ack") {
       const waiter = pending.get(command.replyTo)
       if (waiter && waiter.kind === "ack") {
@@ -994,7 +1070,7 @@ export function createWebrtcCommandBusStabilizer(
         }
       }
     } else if (command.type === "nav_control") {
-      const result = await applyRemoteNavControl(command.tabId, command.op)
+      const result = await applyRemoteNavControl(command.from, command.tabId, command.op)
       const device = await loadOrCreateDeviceIdentity()
       const reply: SyncBusCommand = {
         type: "nav_control_result",
@@ -1002,7 +1078,8 @@ export function createWebrtcCommandBusStabilizer(
         replyTo: command.id,
         from: device.deviceId,
         ok: result.ok,
-        detail: result.detail
+        detail: result.detail,
+        ...(result.extra ?? {})
       }
       await replyTo(command.from, reply)
     } else if (command.type === "nav_control_result") {
@@ -1012,6 +1089,7 @@ export function createWebrtcCommandBusStabilizer(
         waiter.resolve({
           ok: command.ok,
           detail: command.detail,
+          extra: navDetailFromResult(command),
           rttMs: Math.max(0, Date.now() - waiter.at)
         })
       }
@@ -1029,15 +1107,109 @@ export function createWebrtcCommandBusStabilizer(
     await commandFanout.dispatch(command)
   }
 
+  /**
+   * EN: Resolve a pending request as failed (`timeout` / `disconnected`). Partial stream data
+   *     received so far is kept (BMXT-WIRE/1 L3: streams are not resumed).
+   * JA: 保留リクエストを失敗で確定する。受信済みのストリーム分は部分結果として残す。
+   */
+  function failWaiter(id: string, detail: string): void {
+    const waiter = pending.get(id)
+    pendingRemote.delete(id)
+    if (!waiter) {
+      return
+    }
+    pending.delete(id)
+    if (
+      (waiter.kind === "search_query" || waiter.kind === "dom_list" || waiter.kind === "tab_capture") &&
+      waiter.timeoutId !== null
+    ) {
+      clearTimeout(waiter.timeoutId)
+    }
+    if (waiter.kind === "tabs_list") {
+      waiter.resolve({ ok: false, detail, rows: [], rttMs: null })
+      return
+    }
+    if (waiter.kind === "search_query") {
+      waiter.resolve({ ok: false, detail, hits: waiter.hits, rttMs: null })
+      return
+    }
+    if (waiter.kind === "open") {
+      waiter.resolve({ ok: false, detail, openedUrls: [], rttMs: null })
+      return
+    }
+    if (waiter.kind === "bookmarks_import") {
+      waiter.resolve({ ok: false, detail, created: 0, rttMs: null })
+      return
+    }
+    if (waiter.kind === "probe_capabilities") {
+      waiter.resolve({ ok: false, detail, lines: [], rttMs: null })
+      return
+    }
+    if (waiter.kind === "dom_list") {
+      waiter.resolve({ ok: false, detail, lines: waiter.lines, rttMs: null })
+      return
+    }
+    if (waiter.kind === "tab_capture") {
+      waiter.resolve({
+        ok: false,
+        detail,
+        mime: waiter.mime,
+        data: waiter.dataParts.join(""),
+        inventory: waiter.inventory,
+        rttMs: null
+      })
+      return
+    }
+    if (waiter.kind === "nav_control") {
+      waiter.resolve({ ok: false, detail, rttMs: null, extra: null })
+      return
+    }
+    waiter.resolve({ ok: false, detail, rttMs: null })
+  }
+
+  /** EN: L3 fail-fast — every pending request to `remoteDeviceId` ends with `detail`. */
+  function failPendingForRemote(remoteDeviceId: SyncDeviceId, detail: string): void {
+    for (const [id, remote] of [...pendingRemote.entries()]) {
+      if (remote === remoteDeviceId) {
+        failWaiter(id, detail)
+      }
+    }
+  }
+
+  function clearDisconnectGrace(remoteDeviceId: SyncDeviceId): void {
+    const timer = disconnectGraceTimers.get(remoteDeviceId)
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      disconnectGraceTimers.delete(remoteDeviceId)
+    }
+  }
+
   peerHost.setHandlers({
-    onCommand: (command) => {
-      void handleIncoming(command)
+    onCommand: (command, via) => {
+      void handleIncoming(command, via)
     },
     onConnectionState: (deviceId, state) => {
       setMappedState(deviceId, mapPeerState(state))
+      if (state === "connected") {
+        clearDisconnectGrace(deviceId)
+      } else if (state === "disconnected" && !disconnectGraceTimers.has(deviceId)) {
+        // EN: Transient ICE drop — wait a bounded grace period before failing pending requests.
+        // JA: 一時的な ICE 断 — 上限付きの猶予を置いてから保留リクエストを失敗させる。
+        disconnectGraceTimers.set(
+          deviceId,
+          setTimeout(() => {
+            disconnectGraceTimers.delete(deviceId)
+            if (peerHost.getConnectionState(deviceId) !== "connected") {
+              failPendingForRemote(deviceId, "disconnected")
+            }
+          }, DISCONNECTED_GRACE_MS)
+        )
+      }
       // EN: Drop dead PCs so mesh remesh is not blocked by zombie "connected"/"connecting".
       // JA: 死んだ PC を捨て、ゾンビ状態でメッシュ再結合が止まらないようにする。
       if (state === "failed" || state === "closed") {
+        clearDisconnectGrace(deviceId)
+        failPendingForRemote(deviceId, "disconnected")
         void peerHost.closeSession(deviceId).then(() => {
           setMappedState(deviceId, "disconnected")
         })
@@ -1045,64 +1217,15 @@ export function createWebrtcCommandBusStabilizer(
     }
   })
 
-  function armTimeout(id: string, timeoutMs: number): void {
+  function armTimeout(id: string, timeoutMs: number, remoteDeviceId: SyncDeviceId): void {
+    for (const trackedId of pendingRemote.keys()) {
+      if (!pending.has(trackedId)) {
+        pendingRemote.delete(trackedId)
+      }
+    }
+    pendingRemote.set(id, remoteDeviceId)
     const timeoutId = setTimeout(() => {
-      const waiter = pending.get(id)
-      if (!waiter) {
-        return
-      }
-      pending.delete(id)
-      if (waiter.kind === "tabs_list") {
-        waiter.resolve({ ok: false, detail: "timeout", rows: [], rttMs: null })
-        return
-      }
-      if (waiter.kind === "search_query") {
-        waiter.resolve({
-          ok: false,
-          detail: "timeout",
-          hits: waiter.hits,
-          rttMs: null
-        })
-        return
-      }
-      if (waiter.kind === "open") {
-        waiter.resolve({
-          ok: false,
-          detail: "timeout",
-          openedUrls: [],
-          rttMs: null
-        })
-        return
-      }
-      if (waiter.kind === "bookmarks_import") {
-        waiter.resolve({ ok: false, detail: "timeout", created: 0, rttMs: null })
-        return
-      }
-      if (waiter.kind === "probe_capabilities") {
-        waiter.resolve({ ok: false, detail: "timeout", lines: [], rttMs: null })
-        return
-      }
-      if (waiter.kind === "dom_list") {
-        waiter.resolve({
-          ok: false,
-          detail: "timeout",
-          lines: waiter.lines,
-          rttMs: null
-        })
-        return
-      }
-      if (waiter.kind === "tab_capture") {
-        waiter.resolve({
-          ok: false,
-          detail: "timeout",
-          mime: waiter.mime,
-          data: waiter.dataParts.join(""),
-          inventory: waiter.inventory,
-          rttMs: null
-        })
-        return
-      }
-      waiter.resolve({ ok: false, detail: "timeout", rttMs: null })
+      failWaiter(id, "timeout")
     }, timeoutMs)
     const waiter = pending.get(id)
     if (
@@ -1144,7 +1267,7 @@ export function createWebrtcCommandBusStabilizer(
         rttMs: number | null
       }>((resolve) => {
         pending.set(id, { kind: "ack", resolve, at: Date.now() })
-        armTimeout(id, 8000)
+        armTimeout(id, 8000, remoteDeviceId)
       })
       const sent = await peerHost.sendCommand(remoteDeviceId, command)
       if (!sent) {
@@ -1162,6 +1285,7 @@ export function createWebrtcCommandBusStabilizer(
         type: "open_tabs",
         id,
         from: device.deviceId,
+        idempotencyKey: newIdempotencyKey(),
         urls,
         groupTitle,
         groupColor,
@@ -1174,7 +1298,7 @@ export function createWebrtcCommandBusStabilizer(
         rttMs: number | null
       }>((resolve) => {
         pending.set(id, { kind: "open", resolve, at: Date.now() })
-        armTimeout(id, 15_000)
+        armTimeout(id, 15_000, remoteDeviceId)
       })
       const sent = await peerHost.sendCommand(remoteDeviceId, command)
       if (!sent) {
@@ -1205,7 +1329,7 @@ export function createWebrtcCommandBusStabilizer(
         rttMs: number | null
       }>((resolve) => {
         pending.set(id, { kind: "tabs_list", resolve, at: Date.now() })
-        armTimeout(id, SYNC_REMOTE_QUERY_TIMEOUT_MS)
+        armTimeout(id, SYNC_REMOTE_QUERY_TIMEOUT_MS, remoteDeviceId)
       })
       const sent = await peerHost.sendCommand(remoteDeviceId, command)
       if (!sent) {
@@ -1239,7 +1363,7 @@ export function createWebrtcCommandBusStabilizer(
           nextSeq: 0,
           timeoutId: null
         })
-        armTimeout(id, SEARCH_STREAM_TIMEOUT_MS)
+        armTimeout(id, SEARCH_STREAM_TIMEOUT_MS, remoteDeviceId)
       })
       const sent = await peerHost.sendCommand(remoteDeviceId, command)
       if (!sent) {
@@ -1261,6 +1385,7 @@ export function createWebrtcCommandBusStabilizer(
         type: "tabs_ops",
         id,
         from: device.deviceId,
+        idempotencyKey: newIdempotencyKey(),
         op
       }
       const resultPromise = new Promise<{
@@ -1269,7 +1394,7 @@ export function createWebrtcCommandBusStabilizer(
         rttMs: number | null
       }>((resolve) => {
         pending.set(id, { kind: "tabs_ops", resolve, at: Date.now() })
-        armTimeout(id, SYNC_REMOTE_QUERY_TIMEOUT_MS)
+        armTimeout(id, SYNC_REMOTE_QUERY_TIMEOUT_MS, remoteDeviceId)
       })
       const sent = await peerHost.sendCommand(remoteDeviceId, command)
       if (!sent) {
@@ -1290,6 +1415,7 @@ export function createWebrtcCommandBusStabilizer(
         type: "bookmarks_import",
         id,
         from: device.deviceId,
+        idempotencyKey: newIdempotencyKey(),
         parentId,
         items
       }
@@ -1300,7 +1426,7 @@ export function createWebrtcCommandBusStabilizer(
         rttMs: number | null
       }>((resolve) => {
         pending.set(id, { kind: "bookmarks_import", resolve, at: Date.now() })
-        armTimeout(id, 15_000)
+        armTimeout(id, 15_000, remoteDeviceId)
       })
       const sent = await peerHost.sendCommand(remoteDeviceId, command)
       if (!sent) {
@@ -1318,6 +1444,7 @@ export function createWebrtcCommandBusStabilizer(
         type: "bookmarks_ops",
         id,
         from: device.deviceId,
+        idempotencyKey: newIdempotencyKey(),
         op
       }
       const resultPromise = new Promise<{
@@ -1326,7 +1453,7 @@ export function createWebrtcCommandBusStabilizer(
         rttMs: number | null
       }>((resolve) => {
         pending.set(id, { kind: "bookmarks_ops", resolve, at: Date.now() })
-        armTimeout(id, SYNC_REMOTE_QUERY_TIMEOUT_MS)
+        armTimeout(id, SYNC_REMOTE_QUERY_TIMEOUT_MS, remoteDeviceId)
       })
       const sent = await peerHost.sendCommand(remoteDeviceId, command)
       if (!sent) {
@@ -1353,7 +1480,7 @@ export function createWebrtcCommandBusStabilizer(
         rttMs: number | null
       }>((resolve) => {
         pending.set(id, { kind: "probe_capabilities", resolve, at: Date.now() })
-        armTimeout(id, SYNC_REMOTE_QUERY_TIMEOUT_MS)
+        armTimeout(id, SYNC_REMOTE_QUERY_TIMEOUT_MS, remoteDeviceId)
       })
       const sent = await peerHost.sendCommand(remoteDeviceId, command)
       if (!sent) {
@@ -1395,7 +1522,7 @@ export function createWebrtcCommandBusStabilizer(
           nextSeq: 0,
           timeoutId: null
         })
-        armTimeout(id, DOM_STREAM_TIMEOUT_MS)
+        armTimeout(id, DOM_STREAM_TIMEOUT_MS, remoteDeviceId)
       })
       const sent = await peerHost.sendCommand(remoteDeviceId, command)
       if (!sent) {
@@ -1434,7 +1561,7 @@ export function createWebrtcCommandBusStabilizer(
           nextSeq: 0,
           timeoutId: null
         })
-        armTimeout(id, TAB_CAPTURE_STREAM_TIMEOUT_MS)
+        armTimeout(id, TAB_CAPTURE_STREAM_TIMEOUT_MS, remoteDeviceId)
       })
       const sent = await peerHost.sendCommand(remoteDeviceId, command)
       if (!sent) {
@@ -1451,31 +1578,31 @@ export function createWebrtcCommandBusStabilizer(
       }
     },
 
-    async navControl(remoteDeviceId, tabId: number, op: SyncNavControlOp) {
+    async navControl(remoteDeviceId, tabId: number, op: SyncNavControlOp, options) {
       const device = await loadOrCreateDeviceIdentity()
       const id = bytesToBase64Url(randomBytes(8))
+      const idempotencyKey = options?.idempotencyKey ?? navOpIdempotencyKey(op)
       const command: SyncBusCommand = {
         type: "nav_control",
         id,
         from: device.deviceId,
         tabId,
-        op
+        op,
+        ...(idempotencyKey !== undefined ? { idempotencyKey } : {})
       }
-      const resultPromise = new Promise<{
-        ok: boolean
-        detail: string | null
-        rttMs: number | null
-      }>((resolve) => {
-        pending.set(id, { kind: "nav_control", resolve, at: Date.now() })
-        armTimeout(id, 15_000)
-      })
+      const resultPromise = new Promise<SyncNavControlOutcome & { rttMs: number | null }>(
+        (resolve) => {
+          pending.set(id, { kind: "nav_control", resolve, at: Date.now() })
+          armTimeout(id, 15_000, remoteDeviceId)
+        }
+      )
       const sent = await peerHost.sendCommand(remoteDeviceId, command)
       if (!sent) {
         pending.delete(id)
-        return { ok: false, detail: "not_connected" }
+        return { ok: false, detail: "not_connected", extra: null }
       }
       const result = await resultPromise
-      return { ok: result.ok, detail: result.detail }
+      return { ok: result.ok, detail: result.detail, extra: result.extra }
     },
 
     announceTabsChanged,
@@ -1516,7 +1643,8 @@ export function createWebrtcCommandBusStabilizer(
       const device = await loadOrCreateDeviceIdentity()
       const commands = await commandQueue.dequeueFor(device.deviceId)
       for (const command of commands) {
-        await handleIncoming(command)
+        // EN: Locally queued commands have no transport peer; their recorded sender stands in.
+        await handleIncoming(command, command.from)
       }
       return commands.length
     },

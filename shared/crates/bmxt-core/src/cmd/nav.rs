@@ -4,6 +4,7 @@ use crate::line_parse::unquote_token;
 
 const USAGE_KEYS: &[&str] = &[
     "cmd.nav.usage.line1",
+    "cmd.nav.usage.lineRemote",
     "cmd.nav.usage.line2",
     "cmd.nav.usage.line3",
     "cmd.nav.usage.line4",
@@ -154,6 +155,46 @@ fn parse_path_action_args(args: &[String], require_text: bool) -> Result<PathAct
     })
 }
 
+/// EN: `nav -enter` (local) or `nav -enter --device <id> --tab <id>` (remote; both required).
+fn parse_enter_args(args: &[String]) -> Result<Option<(String, i64)>, ()> {
+    if args.len() == 2 {
+        return Ok(None);
+    }
+    let mut device_id: Option<String> = None;
+    let mut tab_id: Option<i64> = None;
+    let mut i = 2usize;
+    while i < args.len() {
+        let tok = args[i].as_str();
+        let Some(raw) = args.get(i + 1) else {
+            return Err(());
+        };
+        match tok {
+            "--device" => {
+                if device_id.is_some() {
+                    return Err(());
+                }
+                device_id = Some(sanitize_device_id(raw).ok_or(())?);
+            }
+            "--tab" => {
+                if tab_id.is_some() {
+                    return Err(());
+                }
+                let id = raw.parse::<i64>().map_err(|_| ())?;
+                if id < 0 || id > i64::from(i32::MAX) {
+                    return Err(());
+                }
+                tab_id = Some(id);
+            }
+            _ => return Err(()),
+        }
+        i += 2;
+    }
+    match (device_id, tab_id) {
+        (Some(device_id), Some(tab_id)) => Ok(Some((device_id, tab_id))),
+        _ => Err(()),
+    }
+}
+
 fn usage() -> DispatchBundle {
     let mut msgs_vec = Vec::new();
     for key in USAGE_KEYS {
@@ -169,7 +210,11 @@ pub fn run(args: &[String]) -> DispatchBundle {
     };
 
     match first_lc.as_str() {
-        "-enter" => ui(UiAction::NavArm),
+        "-enter" => match parse_enter_args(args) {
+            Ok(None) => ui(UiAction::NavArm),
+            Ok(Some((device_id, tab_id))) => ui(UiAction::NavArmRemote { device_id, tab_id }),
+            Err(()) => usage(),
+        },
         "-exit" => ui(UiAction::NavDisarm),
         "-windowclose" => {
             if args.iter().any(|a| a == "--confirmed") {
@@ -220,6 +265,40 @@ pub fn run(args: &[String]) -> DispatchBundle {
 mod tests {
     use super::*;
     use crate::ir::DispatchBundle;
+
+    fn strs(args: &[&str]) -> Vec<String> {
+        args.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn enter_remote_requires_device_and_tab() {
+        match run(&strs(&["nav", "-enter", "--device", "dev-1", "--tab", "42"])) {
+            DispatchBundle::Ui {
+                action: UiAction::NavArmRemote { device_id, tab_id },
+                ..
+            } => {
+                assert_eq!(device_id, "dev-1");
+                assert_eq!(tab_id, 42);
+            }
+            other => panic!("unexpected bundle: {other:?}"),
+        }
+        assert!(matches!(
+            run(&strs(&["nav", "-enter"])),
+            DispatchBundle::Ui { action: UiAction::NavArm, .. }
+        ));
+        for bad in [
+            vec!["nav", "-enter", "--device", "dev-1"],
+            vec!["nav", "-enter", "--tab", "3"],
+            vec!["nav", "-enter", "--device", "bad id", "--tab", "3"],
+            vec!["nav", "-enter", "--device", "d", "--tab", "-1"],
+            vec!["nav", "-enter", "--device", "d", "--tab", "3", "--tab", "4"],
+        ] {
+            assert!(
+                !matches!(run(&strs(&bad)), DispatchBundle::Ui { .. }),
+                "expected usage for {bad:?}"
+            );
+        }
+    }
 
     #[test]
     fn windowclose_emits_confirm_ui() {

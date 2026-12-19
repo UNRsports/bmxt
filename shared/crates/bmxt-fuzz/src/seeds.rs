@@ -56,15 +56,35 @@ fn text_seeds(items: &[&str]) -> Vec<Vec<u8>> {
     items.iter().map(|item| item.as_bytes().to_vec()).collect()
 }
 
+const WIRE_VALID_FIXTURES_JSON: &str =
+    include_str!("../../../manifest/wire-fixtures/valid.json");
+
+/// EN: Every BMXT-WIRE/1 conformance "valid" message as a parse_text seed.
+fn wire_conformance_valid_seeds() -> Vec<Vec<u8>> {
+    let root = fixture(WIRE_VALID_FIXTURES_JSON);
+    let Some(cases) = root.get("cases").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    cases
+        .iter()
+        .filter_map(|case| case.get("message"))
+        .map(|message| message.to_string().into_bytes())
+        .collect()
+}
+
 /// EN: Seeds for one target (empty for unknown names).
 pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
     match target {
-        "sync_wire_parse_text" => text_seeds(&[
-            PING_JSON.trim(),
-            ACK_JSON.trim(),
-            r#"{"type":"settings_apply","id":"a","from":"cli","setupSessionId":"s","transferId":"t","seq":0,"total":2,"data":"{}"}"#,
-            r#"{"type":"settings_apply_result","id":"r","replyTo":"a","from":"ext","ok":true,"detail":null,"applied":true}"#,
-        ]),
+        "sync_wire_parse_text" => {
+            let mut seeds = text_seeds(&[
+                PING_JSON.trim(),
+                ACK_JSON.trim(),
+                r#"{"type":"settings_apply","id":"a","from":"cli","setupSessionId":"s","transferId":"t","seq":0,"total":2,"data":"{}"}"#,
+                r#"{"type":"settings_apply_result","id":"r","replyTo":"a","from":"ext","ok":true,"detail":null,"applied":true}"#,
+            ]);
+            seeds.extend(wire_conformance_valid_seeds());
+            seeds
+        }
         "sync_wire_compat" => {
             let all: Vec<&str> = bmxt_sync_wire::BMXT_COMPAT_FEATURES.to_vec();
             vec![join_fields(&all), join_fields(&["dom_list", "future_token_xyz", "dom_list"])]

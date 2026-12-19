@@ -252,7 +252,7 @@
       "module": "nav",
       "canonicalName": "nav",
       "aliases": [],
-      "usagePrimary": "nav -enter | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>]",
+      "usagePrimary": "nav -enter [--device <id> --tab <id>] | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>]",
       "subcommands": [
         {
           "head": "-enter",
@@ -481,7 +481,7 @@
       "module": "sync",
       "canonicalName": "sync",
       "aliases": [],
-      "usagePrimary": "sync -setup | sync -status | sync -pair [invite] | sync -members | sync -connect <deviceId> | sync -setname <name> | sync -offer | sync -answer <code> | sync -accept <code> | sync -ping <deviceId> | sync help",
+      "usagePrimary": "sync -setup | sync -status | sync -pair [invite] | sync -members | sync -connect <deviceId> | sync -setname <name> | sync -offer | sync -answer <code> | sync -accept <code> | sync -ping <deviceId> | sync -remote-nav [--on|--off] | sync help",
       "subcommands": [
         {
           "head": "-setup",
@@ -522,6 +522,14 @@
         {
           "head": "-ping",
           "tail": "rest"
+        },
+        {
+          "head": "-remote-nav",
+          "trailingTokens": [
+            "--on",
+            "--off"
+          ],
+          "tail": "none"
         },
         {
           "head": "help",
@@ -1256,6 +1264,15 @@
       "kind": "nav_arm",
       "rustVariant": "NavArm",
       "shape": "unit"
+    },
+    {
+      "kind": "nav_arm_remote",
+      "rustVariant": "NavArmRemote",
+      "shape": "record",
+      "fields": {
+        "device_id": "string",
+        "tab_id": "i32"
+      }
     },
     {
       "kind": "nav_disarm",

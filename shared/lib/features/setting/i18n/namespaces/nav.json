@@ -39,6 +39,26 @@
     "ja": "オーバーレイエラー",
     "en": "overlay failed"
   },
+  "nav.overlay.error.remoteDisabled": {
+    "ja": "相手ブラウザがリモート nav を受け付けていません（相手側で sync -remote-nav --on）",
+    "en": "The peer browser does not accept remote nav (run sync -remote-nav --on there)"
+  },
+  "nav.overlay.error.remoteDisconnected": {
+    "ja": "相手ブラウザとの接続が切れました（再接続後、確定をもう一度行うと同じ入力を再送します）",
+    "en": "Lost the connection to the peer browser (after reconnecting, commit again to resend the same text)"
+  },
+  "nav.overlay.error.remoteUnsupported": {
+    "ja": "この操作はリモート nav では使えません",
+    "en": "This action is not available in remote nav"
+  },
+  "nav.remote.tabTitle": {
+    "ja": "リモート {device} · タブ {tabId}",
+    "en": "Remote {device} · tab {tabId}"
+  },
+  "nav.remote.armedLog": {
+    "ja": "nav — リモート起動済み（{device} のタブ {tabId} を操作 · 入力と翻訳はこのブラウザで行い、確定時に相手へ流し込みます · nav -exit で終了）",
+    "en": "nav — armed remotely (driving tab {tabId} on {device} · typing and translation stay in this browser and are sent on commit · nav -exit to quit)"
+  },
   "nav.overlay.error.injectNoResult": {
     "ja": "注入結果なし",
     "en": "inject no result"

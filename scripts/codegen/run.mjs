@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs"
 import { dirname, join, posix, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { collectSyncWireOutputs, loadSyncWireManifest } from "./sync-wire.mjs"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 export const repoRoot = join(__dirname, "..", "..")
@@ -699,7 +700,8 @@ export function collectGeneratedOutputs(m) {
     {
       relPath: posix.join("shared", "lib", "features", "dispatch", "ui-action-types.ts"),
       content: emitTsUiActionTypes(m.uiActions)
-    }
+    },
+    ...collectSyncWireOutputs(loadSyncWireManifest(repoRoot))
   ]
 }
 
@@ -723,7 +725,7 @@ function main() {
   const outputs = collectGeneratedOutputs(m)
   writeGeneratedOutputs(outputs)
   console.log(
-    "codegen ok: registry/table.gen.ts, effect-types, ui-action-types, apply-dispatch.gen, completion-fallback, command-subcommands.gen.ts, crates/bmxt-core/src/generated/{host_effect,ui_action,registry_table}.rs"
+    "codegen ok: registry/table.gen.ts, effect-types, ui-action-types, apply-dispatch.gen, completion-fallback, command-subcommands.gen.ts, crates/bmxt-core/src/generated/{host_effect,ui_action,registry_table}.rs, sync/wire/wire.gen.ts, crates/bmxt-sync-wire/src/generated/wire.rs"
   )
 }
 

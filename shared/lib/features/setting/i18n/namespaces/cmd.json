@@ -175,6 +175,10 @@
     "ja": "usage: nav -enter       — この BMXt ペインで nav を起動（詳細バーで Alt がオーバーレイ ON/OFF）",
     "en": "usage: nav -enter       — arm nav mode in this BMXt pane (Alt on the detail bar toggles overlay on/off)"
   },
+  "cmd.nav.usage.lineRemote": {
+    "ja": "       nav -enter --device <id> --tab <id> — Family ピアのタブを nav 操作（入力・翻訳はこのブラウザ、確定時に相手へ流し込み）",
+    "en": "       nav -enter --device <id> --tab <id> — drive nav on a Family peer's tab (typing/translation here, sent on commit)"
+  },
   "cmd.nav.usage.line2": {
     "ja": "       nav -exit        — nav を終了（先に Alt で OFF）",
     "en": "       nav -exit        — disarm nav (turn Alt off first)"
@@ -766,6 +770,22 @@
   "cmd.sync.usage.line8": {
     "ja": "  タブ送信は `tab -send <deviceId> …`（パイプ: `tab -list | tab -send <deviceId> [--close]`）",
     "en": "  Tab send: `tab -send <deviceId> …` (pipe: `tab -list | tab -send <deviceId> [--close]`)"
+  },
+  "cmd.sync.usage.line9": {
+    "ja": "  sync -remote-nav [--on|--off] — Family ピアからの nav 操作（リモート nav）を受け付けるか（既定: on）",
+    "en": "  sync -remote-nav [--on|--off] — accept nav control from Family peers (remote nav; default: on)"
+  },
+  "cmd.sync.remoteNav.on": {
+    "ja": "リモート nav: on（Family ピアがこのブラウザのタブを nav 操作できます）",
+    "en": "Remote nav: on (Family peers may drive nav on this browser's tabs)"
+  },
+  "cmd.sync.remoteNav.off": {
+    "ja": "リモート nav: off（ピアからの nav 操作は拒否されます）",
+    "en": "Remote nav: off (nav control from peers is rejected)"
+  },
+  "cmd.sync.error.remoteNavUsage": {
+    "ja": "error: sync -remote-nav には --on / --off のどちらか 1 つを指定してください（省略で現在値を表示）",
+    "en": "error: sync -remote-nav takes exactly one of --on / --off (omit to show the current value)"
   },
   "cmd.sync.error.openMovedToTabSend": {
     "ja": "error: `sync -open` は廃止しました。`tab -send <deviceId> …` を使ってください。",

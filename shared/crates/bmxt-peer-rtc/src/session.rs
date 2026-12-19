@@ -334,8 +334,11 @@ async fn bind_channel(
                 Ok(cmd) => {
                     let _ = events.send(PeerSessionEvent::Command(cmd));
                 }
-                Err(_) => {
-                    let _: Result<Value, _> = serde_json::from_str(&text);
+                Err(err) if err.is_unknown_type() => {
+                    log::debug!("bmxt-wire: ignoring {err}");
+                }
+                Err(err) => {
+                    log::warn!("bmxt-wire: dropping invalid inbound message: {err}");
                 }
             }
         })

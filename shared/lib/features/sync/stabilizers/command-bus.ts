@@ -11,6 +11,12 @@ import type {
   TabsChangedSignal
 } from "../types"
 import type { FamilySignalFirstCommand } from "../bus/family-signal-first.ts"
+import type { SyncNavControlOutcome } from "../bus/nav-control-detail.ts"
+
+export type SyncNavControlSendOptions = {
+  /** EN: Reuse the same key when re-sending after a reconnect so the receiver de-duplicates. */
+  idempotencyKey?: string
+}
 
 /**
  * EN: Stabilizer — low-latency command bus over DataChannel (+ queue fallback).
@@ -82,8 +88,9 @@ export type CommandBusStabilizer = {
   navControl(
     remoteDeviceId: SyncDeviceId,
     tabId: number,
-    op: SyncNavControlOp
-  ): Promise<{ ok: boolean; detail: string | null }>
+    op: SyncNavControlOp,
+    options?: SyncNavControlSendOptions
+  ): Promise<SyncNavControlOutcome>
   /**
    * EN: Broadcast tabs_changed to all connected Family peers and notify local subscribers.
    * JA: 接続中 Family ピアへ tabs_changed を广播し、ローカル購読者にも通知する。

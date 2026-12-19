@@ -14,7 +14,11 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.sync.usage.line6",
     "cmd.sync.usage.line7",
     "cmd.sync.usage.line8",
+    "cmd.sync.usage.line9",
 ];
+
+/** EN: `SetMode` feature id handled by the TS host (`sync -remote-nav`). */
+const REMOTE_NAV_FEATURE_ID: &str = "sync_remote_nav";
 
 const MAX_INVITE_LEN: usize = 8192;
 const MAX_RTC_CODE_LEN: usize = 48_000;
@@ -161,6 +165,24 @@ pub fn run(args: &[String]) -> DispatchBundle {
             };
             ui(UiAction::SyncPing { device_id })
         }
+        "-remote-nav" => {
+            let mode = match args.len() {
+                2 => Some("status"),
+                3 => match helpers::normalize_token(&args[2]).as_str() {
+                    "--on" => Some("on"),
+                    "--off" => Some("off"),
+                    _ => None,
+                },
+                _ => None,
+            };
+            match mode {
+                Some(mode) => ui(UiAction::SetMode {
+                    feature_id: REMOTE_NAV_FEATURE_ID.to_string(),
+                    mode: mode.to_string(),
+                }),
+                None => usage_bundle(vec![msg_key("cmd.sync.error.remoteNavUsage")]),
+            }
+        }
         "-setname" => {
             let name = unquote_words(&rest_join(args, 2));
             if name.is_empty() || name.len() > 64 {
@@ -225,6 +247,29 @@ mod tests {
             sanitize_rtc_code(code).as_deref(),
             Some("bmxt-rtc1.abcdef0123456789")
         );
+    }
+
+    fn remote_nav_mode(args: &[&str]) -> Option<String> {
+        let owned: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        match run(&owned) {
+            DispatchBundle::Ui {
+                action: UiAction::SetMode { feature_id, mode },
+                ..
+            } => {
+                assert_eq!(feature_id, REMOTE_NAV_FEATURE_ID);
+                Some(mode)
+            }
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn remote_nav_modes() {
+        assert_eq!(remote_nav_mode(&["sync", "-remote-nav"]).as_deref(), Some("status"));
+        assert_eq!(remote_nav_mode(&["sync", "-remote-nav", "--on"]).as_deref(), Some("on"));
+        assert_eq!(remote_nav_mode(&["sync", "-remote-nav", "--off"]).as_deref(), Some("off"));
+        assert_eq!(remote_nav_mode(&["sync", "-remote-nav", "--maybe"]), None);
+        assert_eq!(remote_nav_mode(&["sync", "-remote-nav", "--on", "--off"]), None);
     }
 
     #[test]

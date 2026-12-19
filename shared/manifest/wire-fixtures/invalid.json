@@ -1,0 +1,100 @@
+{
+  "spec": "BMXT-WIRE/1",
+  "doc": "Messages every conforming receiver MUST reject. `unknownType: true` cases MUST be reported as unknown type (log + ignore), not as invalid.",
+  "cases": [
+    {
+      "name": "unknown type",
+      "unknownType": true,
+      "message": { "type": "future_op", "id": "x1", "from": "dev-a" }
+    },
+    {
+      "name": "not an object",
+      "message": ["ping"]
+    },
+    {
+      "name": "missing type",
+      "message": { "id": "x2", "from": "dev-a", "at": 1 }
+    },
+    {
+      "name": "empty from",
+      "message": { "type": "ping", "id": "x3", "from": "", "at": 1 }
+    },
+    {
+      "name": "empty id",
+      "message": { "type": "ping", "id": "", "from": "dev-a", "at": 1 }
+    },
+    {
+      "name": "wrong field type",
+      "message": { "type": "ping", "id": "x4", "from": "dev-a", "at": "now" }
+    },
+    {
+      "name": "missing required field",
+      "message": { "type": "ack", "id": "x5", "from": "dev-b", "at": 1 }
+    },
+    {
+      "name": "unknown union variant",
+      "message": { "type": "nav_control", "id": "x6", "from": "dev-a", "tabId": 1, "op": { "kind": "teleport" } }
+    },
+    {
+      "name": "typing text over NAV_TEXT_MAX_CHARS",
+      "repeat": { "path": ["op", "text"], "char": "a", "count": 8001 },
+      "message": { "type": "nav_control", "id": "x7", "from": "dev-a", "tabId": 1, "op": { "kind": "apply_typing", "text": "" } }
+    },
+    {
+      "name": "idempotencyKey over 64 chars",
+      "repeat": { "path": ["idempotencyKey"], "char": "k", "count": 65 },
+      "message": {
+        "type": "open_tabs",
+        "id": "x8",
+        "from": "dev-a",
+        "idempotencyKey": "",
+        "urls": [],
+        "groupTitle": null,
+        "windowId": null
+      }
+    },
+    {
+      "name": "lease below NAV_LEASE_MIN_MS",
+      "message": {
+        "type": "nav_control",
+        "id": "x9",
+        "from": "dev-a",
+        "tabId": 1,
+        "op": { "kind": "start", "useCenter": false, "leaseMs": 100 }
+      }
+    },
+    {
+      "name": "mesh_signal role outside enum",
+      "message": {
+        "type": "mesh_signal",
+        "id": "x10",
+        "from": "dev-a",
+        "targetDeviceId": "dev-b",
+        "originDeviceId": "dev-a",
+        "originDisplayName": "A",
+        "familyId": "fam",
+        "role": "pranswer",
+        "sessionId": "s",
+        "sdp": "v=0",
+        "ice": []
+      }
+    },
+    {
+      "name": "explicit null for defaulted field",
+      "message": { "type": "tabs_changed", "id": "x11", "from": "dev-a", "at": 5, "reason": "open_tabs", "first": null }
+    },
+    {
+      "name": "settings_apply seq >= total",
+      "message": {
+        "type": "settings_apply",
+        "id": "x12",
+        "from": "dev-a",
+        "setupSessionId": "sess",
+        "transferId": "tr",
+        "seq": 3,
+        "total": 3,
+        "data": "e30="
+      }
+    }
+  ]
+}

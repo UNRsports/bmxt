@@ -1,0 +1,612 @@
+{
+  "spec": "BMXT-WIRE/1",
+  "doc": "Single source of truth for the Family sync DataChannel wire (BMXT-WIRE/1). Run `pnpm run codegen`; see docs/spec/bmxt-wire.md.",
+  "constants": [
+    { "name": "BMXT_WIRE_PROTOCOL", "rust": "u32", "value": 1, "doc": "Integer wire protocol — bump only on breaking SyncBusCommand semantics." },
+    { "name": "WIRE_SOFT_CAP_BYTES", "rust": "usize", "value": 180000, "doc": "Outbound soft cap (UTF-8 bytes) per message." },
+    { "name": "INBOUND_MESSAGE_MAX_CHARS", "rust": "usize", "value": 200000, "doc": "Inbound hard cap (UTF-16 code units) per message." },
+    { "name": "SYNC_REMOTE_QUERY_TIMEOUT_MS", "rust": "u64", "value": 20000, "doc": "Default request timeout." },
+    { "name": "DATA_CHANNEL_LABEL", "rust": "&str", "value": "bmxt-sync", "doc": "RTCDataChannel label (ordered)." },
+    { "name": "SETTINGS_APPLY_CHUNK_CHARS", "rust": "usize", "value": 120000, "doc": "settings_apply chunk payload cap (chars, ASCII JSON/base64)." },
+    { "name": "SETTINGS_APPLY_MAX_CHUNKS", "rust": "u32", "value": 100, "doc": "Max chunks per settings transfer." },
+    { "name": "IDEMPOTENCY_KEY_MAX_CHARS", "rust": "usize", "value": 64, "doc": "Max length of idempotencyKey." },
+    { "name": "NAV_TEXT_MAX_CHARS", "rust": "usize", "value": 8000, "doc": "Max text for nav apply_typing / type_path and initialValue." },
+    { "name": "NAV_LEASE_MIN_MS", "rust": "u32", "value": 2000, "doc": "Lower bound for nav start leaseMs." },
+    { "name": "NAV_LEASE_MAX_MS", "rust": "u32", "value": 60000, "doc": "Upper bound for nav start leaseMs." },
+    { "name": "DISCONNECTED_GRACE_MS", "rust": "u64", "value": 5000, "doc": "Max wait while a peer is transiently disconnected before pending requests fail." }
+  ],
+  "features": [
+    "tabs_list",
+    "tabs_ops",
+    "open_tabs",
+    "search_query",
+    "bookmarks_ops",
+    "bookmarks_import",
+    "dom_list",
+    "nav_control",
+    "probe_capabilities",
+    "mesh_peers",
+    "peer_announce",
+    "tab_capture",
+    "envelope_v2",
+    "setup_session",
+    "settings_apply",
+    "idempotency_key",
+    "nav_lease",
+    "nav_result_typing",
+    "capabilities"
+  ],
+  "capabilities": [
+    { "token": "translator:ja-en", "doc": "Peer can translate ja→en locally (Chrome Translator API)." },
+    { "token": "translator:en-ja", "doc": "Peer can translate en→ja locally (Chrome Translator API)." },
+    { "token": "nav_remote_accept", "doc": "Peer accepts nav_control from Family members (user setting)." }
+  ],
+  "enums": [
+    {
+      "name": "TabsChangedReason",
+      "doc": "Why a Family tabs_changed signal was emitted (refresh hint only).",
+      "values": ["open_tabs", "tabs_ops", "local_close", "local_inventory"]
+    }
+  ],
+  "structs": [
+    {
+      "name": "SyncRemoteSearchHit",
+      "doc": "Portable search hit over the command bus.",
+      "fields": [
+        { "name": "index", "type": "i64" },
+        { "name": "source", "type": "string" },
+        { "name": "title", "type": "string" },
+        { "name": "url", "type": "string" },
+        { "name": "tabId", "type": "i64", "nullable": true },
+        { "name": "hitCount", "type": "i64" },
+        { "name": "pattern", "type": "string" },
+        { "name": "windowId", "type": "i64", "nullable": true },
+        { "name": "bookmarkId", "type": "string", "nullable": true, "optional": true, "doc": "Present when source is bookmark (peer remove/move)." },
+        { "name": "parentId", "type": "string", "nullable": true, "optional": true }
+      ]
+    },
+    {
+      "name": "MeshPeerEntry",
+      "fields": [
+        { "name": "deviceId", "type": "string" },
+        { "name": "displayName", "type": "string" }
+      ]
+    },
+    {
+      "name": "BookmarkImportItem",
+      "fields": [
+        { "name": "url", "type": "string" },
+        { "name": "title", "type": "string" }
+      ]
+    }
+  ],
+  "unions": [
+    {
+      "name": "SyncRemoteTabRow",
+      "tag": "kind",
+      "doc": "Portable tab-list rows over the command bus (IDs are peer-local).",
+      "variants": [
+        {
+          "tag": "window",
+          "rust": "Window",
+          "fields": [
+            { "name": "windowId", "type": "i64" },
+            { "name": "title", "type": "string" },
+            { "name": "focused", "type": "bool" }
+          ]
+        },
+        {
+          "tag": "group",
+          "rust": "Group",
+          "fields": [
+            { "name": "windowId", "type": "i64" },
+            { "name": "groupId", "type": "i64", "nullable": true },
+            { "name": "label", "type": "string", "doc": "Display label (may include UI wrappers). Prefer title when present." },
+            { "name": "title", "type": "string", "optional": true, "doc": "Raw tab group title (empty when untitled). Optional for older peers." },
+            { "name": "color", "type": "string", "optional": true, "doc": "tabGroups.Color enum string. Optional for older peers." }
+          ]
+        },
+        {
+          "tag": "tab",
+          "rust": "Tab",
+          "fields": [
+            { "name": "tabId", "type": "i64" },
+            { "name": "windowId", "type": "i64" },
+            { "name": "groupId", "type": "i64", "nullable": true },
+            { "name": "title", "type": "string" },
+            { "name": "url", "type": "string" },
+            { "name": "active", "type": "bool" },
+            { "name": "favIconUrl", "type": "string", "nullable": true, "optional": true, "doc": "Portable https favicon URL; never host-local, data:, blob:, or extension-origin URLs." },
+            { "name": "pinned", "type": "bool", "optional": true, "doc": "Omitted by older peers (treat as false)." }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SyncTabsOp",
+      "tag": "kind",
+      "doc": "Peer-local tab mutations requested over the command bus.",
+      "variants": [
+        {
+          "tag": "move",
+          "rust": "Move",
+          "fields": [
+            { "name": "tabIds", "type": "i64", "array": true },
+            { "name": "windowId", "type": "i64" },
+            { "name": "index", "type": "i64", "doc": "Absolute index, or -1 for end-of-window when beforeTabId is null." },
+            { "name": "beforeTabId", "type": "i64", "nullable": true, "doc": "When set, move immediately before this peer-local tab id (index ignored)." },
+            { "name": "groupId", "type": "i64", "nullable": true },
+            { "name": "ungroup", "type": "bool" },
+            { "name": "groupAfter", "type": "bool" }
+          ]
+        },
+        {
+          "tag": "activate",
+          "rust": "Activate",
+          "fields": [
+            { "name": "tabId", "type": "i64" },
+            { "name": "windowId", "type": "i64" },
+            { "name": "focusWindow", "type": "bool", "optional": true, "default": true, "doc": "Also focus the browser window. Default true when omitted (wire compat)." }
+          ]
+        },
+        { "tag": "close_tabs", "rust": "CloseTabs", "fields": [{ "name": "tabIds", "type": "i64", "array": true }] },
+        { "tag": "close_windows", "rust": "CloseWindows", "fields": [{ "name": "windowIds", "type": "i64", "array": true }] },
+        { "tag": "close_group", "rust": "CloseGroup", "fields": [{ "name": "groupId", "type": "i64" }] },
+        { "tag": "reload", "rust": "Reload", "fields": [{ "name": "tabIds", "type": "i64", "array": true }] },
+        {
+          "tag": "pin",
+          "rust": "Pin",
+          "fields": [
+            { "name": "tabIds", "type": "i64", "array": true },
+            { "name": "pinned", "type": "bool" }
+          ]
+        },
+        { "tag": "focus_window", "rust": "FocusWindow", "fields": [{ "name": "windowId", "type": "i64" }] },
+        {
+          "tag": "create_tab",
+          "rust": "CreateTab",
+          "fields": [
+            { "name": "windowId", "type": "i64", "nullable": true },
+            { "name": "url", "type": "string", "nullable": true },
+            { "name": "active", "type": "bool" }
+          ]
+        },
+        {
+          "tag": "group_add",
+          "rust": "GroupAdd",
+          "fields": [
+            { "name": "groupId", "type": "i64" },
+            { "name": "tabIds", "type": "i64", "array": true }
+          ]
+        },
+        {
+          "tag": "group_new",
+          "rust": "GroupNew",
+          "fields": [
+            { "name": "tabIds", "type": "i64", "array": true },
+            { "name": "title", "type": "string" },
+            { "name": "color", "type": "string" }
+          ]
+        },
+        {
+          "tag": "new_window",
+          "rust": "NewWindow",
+          "fields": [
+            { "name": "tabIds", "type": "i64", "array": true },
+            { "name": "groupIds", "type": "i64", "array": true }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SyncBookmarksOp",
+      "tag": "kind",
+      "doc": "Peer-local bookmark mutations requested over the command bus.",
+      "variants": [
+        {
+          "tag": "create",
+          "rust": "Create",
+          "fields": [
+            { "name": "url", "type": "string" },
+            { "name": "title", "type": "string" },
+            { "name": "parentId", "type": "string", "nullable": true }
+          ]
+        },
+        {
+          "tag": "create_folder",
+          "rust": "CreateFolder",
+          "fields": [
+            { "name": "title", "type": "string" },
+            { "name": "parentId", "type": "string", "nullable": true }
+          ]
+        },
+        { "tag": "remove", "rust": "Remove", "fields": [{ "name": "bookmarkIds", "type": "string", "array": true }] },
+        {
+          "tag": "move",
+          "rust": "Move",
+          "fields": [
+            { "name": "bookmarkIds", "type": "string", "array": true },
+            { "name": "parentId", "type": "string" },
+            { "name": "index", "type": "i64", "nullable": true, "optional": true }
+          ]
+        },
+        {
+          "tag": "folder_add",
+          "rust": "FolderAdd",
+          "fields": [
+            { "name": "title", "type": "string" },
+            { "name": "parentId", "type": "string", "nullable": true },
+            { "name": "dupMode", "type": "string", "default": "", "doc": "`force` | `skip` | empty." },
+            { "name": "entries", "type": "BookmarkImportItem", "array": true }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SyncNavControlOp",
+      "tag": "kind",
+      "doc": "Peer nav overlay control ops (CLI / Family remote drive).",
+      "variants": [
+        {
+          "tag": "start",
+          "rust": "Start",
+          "fields": [
+            { "name": "useCenter", "type": "bool", "default": false },
+            { "name": "leaseMs", "type": "u32", "optional": true, "min": 2000, "max": 60000, "doc": "When set, the receiver stops the overlay if no nav_control from the sender arrives within leaseMs (feature nav_lease)." }
+          ]
+        },
+        { "tag": "stop", "rust": "Stop", "fields": [] },
+        {
+          "tag": "move",
+          "rust": "Move",
+          "fields": [
+            { "name": "dx", "type": "i64" },
+            { "name": "dy", "type": "i64" },
+            { "name": "freeMove", "type": "bool", "default": false }
+          ]
+        },
+        { "tag": "click", "rust": "Click", "fields": [] },
+        {
+          "tag": "key",
+          "rust": "Key",
+          "fields": [
+            { "name": "key", "type": "string", "maxLen": 64 },
+            { "name": "code", "type": "string", "maxLen": 64 },
+            { "name": "ctrlKey", "type": "bool", "default": false },
+            { "name": "shiftKey", "type": "bool", "default": false },
+            { "name": "altKey", "type": "bool", "default": false },
+            { "name": "metaKey", "type": "bool", "default": false }
+          ]
+        },
+        {
+          "tag": "jump_query",
+          "rust": "JumpQuery",
+          "fields": [
+            { "name": "query", "type": "string", "maxLen": 512 },
+            { "name": "preview", "type": "bool", "default": false }
+          ]
+        },
+        { "tag": "apply_typing", "rust": "ApplyTyping", "fields": [{ "name": "text", "type": "string", "maxLen": 8000 }] },
+        { "tag": "clear_typing", "rust": "ClearTyping", "fields": [] },
+        { "tag": "click_path", "rust": "ClickPath", "fields": [{ "name": "path", "type": "i64", "array": true, "maxItems": 128 }] },
+        { "tag": "move_path", "rust": "MovePath", "fields": [{ "name": "path", "type": "i64", "array": true, "maxItems": 128 }] },
+        {
+          "tag": "type_path",
+          "rust": "TypePath",
+          "fields": [
+            { "name": "path", "type": "i64", "array": true, "maxItems": 128 },
+            { "name": "text", "type": "string", "maxLen": 8000 }
+          ]
+        },
+        { "tag": "heartbeat", "rust": "Heartbeat", "fields": [], "feature": "nav_lease", "doc": "Renew the nav lease without other effects (feature nav_lease)." }
+      ]
+    }
+  ],
+  "messages": [
+    {
+      "type": "ping",
+      "rust": "Ping",
+      "role": "request",
+      "reply": "ack",
+      "idempotent": true,
+      "fields": [{ "name": "at", "type": "i64" }]
+    },
+    {
+      "type": "ack",
+      "rust": "Ack",
+      "role": "response",
+      "fields": [{ "name": "at", "type": "i64" }]
+    },
+    {
+      "type": "open_tabs",
+      "rust": "OpenTabs",
+      "role": "request",
+      "reply": "open_tabs_result",
+      "idempotent": false,
+      "fields": [
+        { "name": "urls", "type": "string", "array": true },
+        { "name": "groupTitle", "type": "string", "nullable": true, "doc": "Raw group title; null when ungrouped or untitled (pair with groupColor)." },
+        { "name": "groupColor", "type": "string", "nullable": true, "optional": true, "doc": "tabGroups.Color when recreating a group (including untitled)." },
+        { "name": "windowId", "type": "i64", "nullable": true, "doc": "Optional peer-local window id (older peers ignore)." }
+      ]
+    },
+    {
+      "type": "open_tabs_result",
+      "rust": "OpenTabsResult",
+      "role": "response",
+      "fields": [
+        { "name": "openedUrls", "type": "string", "array": true, "doc": "URLs successfully opened on the peer (for --close mapping)." }
+      ]
+    },
+    {
+      "type": "tabs_list",
+      "rust": "TabsList",
+      "role": "request",
+      "reply": "tabs_list_result",
+      "idempotent": true,
+      "fields": [{ "name": "showUrl", "type": "bool" }]
+    },
+    {
+      "type": "tabs_list_result",
+      "rust": "TabsListResult",
+      "role": "response",
+      "fields": [{ "name": "rows", "type": "SyncRemoteTabRow", "array": true }]
+    },
+    {
+      "type": "search_query",
+      "rust": "SearchQuery",
+      "role": "request",
+      "reply": "search_query_result",
+      "stream": "search_query_chunk",
+      "idempotent": true,
+      "fields": [{ "name": "dispatchLine", "type": "string", "maxLen": 2000 }]
+    },
+    {
+      "type": "search_query_result",
+      "rust": "SearchQueryResult",
+      "role": "response",
+      "fields": [{ "name": "hits", "type": "SyncRemoteSearchHit", "array": true }]
+    },
+    {
+      "type": "search_query_chunk",
+      "rust": "SearchQueryChunk",
+      "role": "stream",
+      "doc": "Ordered search hit fragment (eof closes the stream for replyTo).",
+      "fields": [
+        { "name": "seq", "type": "u32" },
+        { "name": "eof", "type": "bool" },
+        { "name": "hits", "type": "SyncRemoteSearchHit", "array": true }
+      ]
+    },
+    {
+      "type": "tabs_ops",
+      "rust": "TabsOps",
+      "role": "request",
+      "reply": "tabs_ops_result",
+      "idempotent": false,
+      "fields": [{ "name": "op", "type": "SyncTabsOp" }]
+    },
+    {
+      "type": "tabs_ops_result",
+      "rust": "TabsOpsResult",
+      "role": "response",
+      "fields": []
+    },
+    {
+      "type": "tabs_changed",
+      "rust": "TabsChanged",
+      "role": "broadcast",
+      "doc": "Lightweight Family broadcast — inventory changed; peers refresh matching open pickers.",
+      "fields": [
+        { "name": "at", "type": "i64" },
+        { "name": "reason", "type": "TabsChangedReason" },
+        { "name": "first", "type": "string", "default": "tab", "doc": "First-command selection code. Older peers may omit → `tab`." }
+      ]
+    },
+    {
+      "type": "settings_apply",
+      "rust": "SettingsApply",
+      "role": "request",
+      "reply": "settings_apply_result",
+      "idempotent": false,
+      "doc": "`bmxt setup` settings push chunk (§33.5). Applied on the last chunk only while setupSessionId is the active CLI setup session granted by `from`.",
+      "fields": [
+        { "name": "setupSessionId", "type": "string" },
+        { "name": "transferId", "type": "string" },
+        { "name": "seq", "type": "u32" },
+        { "name": "total", "type": "u32" },
+        { "name": "data", "type": "string" }
+      ]
+    },
+    {
+      "type": "settings_apply_result",
+      "rust": "SettingsApplyResult",
+      "role": "response",
+      "fields": [{ "name": "applied", "type": "bool", "default": false }]
+    },
+    {
+      "type": "bookmarks_import",
+      "rust": "BookmarksImport",
+      "role": "request",
+      "reply": "bookmarks_import_result",
+      "idempotent": false,
+      "fields": [
+        { "name": "parentId", "type": "string", "nullable": true, "doc": "Destination folder id; null = Bookmarks Bar root." },
+        { "name": "items", "type": "BookmarkImportItem", "array": true }
+      ]
+    },
+    {
+      "type": "bookmarks_import_result",
+      "rust": "BookmarksImportResult",
+      "role": "response",
+      "fields": [{ "name": "created", "type": "u32", "doc": "Number of bookmarks successfully created." }]
+    },
+    {
+      "type": "bookmarks_ops",
+      "rust": "BookmarksOps",
+      "role": "request",
+      "reply": "bookmarks_ops_result",
+      "idempotent": false,
+      "fields": [{ "name": "op", "type": "SyncBookmarksOp" }]
+    },
+    {
+      "type": "bookmarks_ops_result",
+      "rust": "BookmarksOpsResult",
+      "role": "response",
+      "fields": []
+    },
+    {
+      "type": "probe_capabilities",
+      "rust": "ProbeCapabilities",
+      "role": "request",
+      "reply": "probe_capabilities_result",
+      "idempotent": true,
+      "doc": "Ask peer to run browser capability probe (`aboutbmxt -system`).",
+      "fields": [{ "name": "locale", "type": "string", "doc": "Locale hint (`en` / `ja`)." }]
+    },
+    {
+      "type": "probe_capabilities_result",
+      "rust": "ProbeCapabilitiesResult",
+      "role": "response",
+      "fields": [{ "name": "lines", "type": "string", "array": true }]
+    },
+    {
+      "type": "dom_list",
+      "rust": "DomList",
+      "role": "request",
+      "reply": "dom_list_result",
+      "stream": "dom_list_chunk",
+      "idempotent": true,
+      "doc": "Capture DOM lines for a peer tab.",
+      "fields": [
+        { "name": "tabId", "type": "i64" },
+        { "name": "scope", "type": "string", "doc": "`document` | `viewport`" },
+        { "name": "flavor", "type": "string", "doc": "`--html` | `--react`" },
+        { "name": "showTag", "type": "bool" },
+        { "name": "pattern", "type": "string" },
+        { "name": "scrollScan", "type": "bool", "optional": true, "default": false, "doc": "Lazy-load observe via scroll + fingerprint stability." },
+        { "name": "scrollStepVh", "type": "u32", "nullable": true, "optional": true },
+        { "name": "scrollMax", "type": "u32", "nullable": true, "optional": true },
+        { "name": "scrollStable", "type": "u32", "nullable": true, "optional": true }
+      ]
+    },
+    {
+      "type": "dom_list_result",
+      "rust": "DomListResult",
+      "role": "response",
+      "fields": [{ "name": "lines", "type": "string", "array": true }]
+    },
+    {
+      "type": "dom_list_chunk",
+      "rust": "DomListChunk",
+      "role": "stream",
+      "doc": "Ordered DOM line fragment (eof closes the stream for replyTo).",
+      "fields": [
+        { "name": "seq", "type": "u32" },
+        { "name": "eof", "type": "bool" },
+        { "name": "lines", "type": "string", "array": true }
+      ]
+    },
+    {
+      "type": "tab_capture",
+      "rust": "TabCapture",
+      "role": "request",
+      "reply": "tab_capture_result",
+      "stream": "tab_capture_chunk",
+      "idempotent": true,
+      "doc": "Peer DOM view-map JPEG + path inventory.",
+      "fields": [
+        { "name": "tabId", "type": "i64" },
+        { "name": "quality", "type": "u32", "max": 100, "doc": "JPEG quality 0..=100." }
+      ]
+    },
+    {
+      "type": "tab_capture_result",
+      "rust": "TabCaptureResult",
+      "role": "response",
+      "fields": [
+        { "name": "mime", "type": "string" },
+        { "name": "data", "type": "string", "doc": "Full base64 when small enough for one message." },
+        { "name": "inventory", "type": "string", "default": "", "doc": "Newline-joined `tab-shot-target:` lines (nav paths)." }
+      ]
+    },
+    {
+      "type": "tab_capture_chunk",
+      "rust": "TabCaptureChunk",
+      "role": "stream",
+      "doc": "Ordered base64 fragment (eof closes the stream for replyTo).",
+      "fields": [
+        { "name": "seq", "type": "u32" },
+        { "name": "eof", "type": "bool" },
+        { "name": "mime", "type": "string" },
+        { "name": "data", "type": "string" },
+        { "name": "inventory", "type": "string", "default": "", "doc": "Inventory on first chunk only (seq 0); empty later." }
+      ]
+    },
+    {
+      "type": "nav_control",
+      "rust": "NavControl",
+      "role": "request",
+      "reply": "nav_control_result",
+      "idempotent": false,
+      "doc": "Drive peer nav overlay.",
+      "fields": [
+        { "name": "tabId", "type": "i64" },
+        { "name": "op", "type": "SyncNavControlOp" }
+      ]
+    },
+    {
+      "type": "nav_control_result",
+      "rust": "NavControlResult",
+      "role": "response",
+      "doc": "Optional fields mirror the local nav overlay result (feature nav_result_typing).",
+      "fields": [
+        { "name": "editableFocused", "type": "bool", "optional": true },
+        { "name": "typingMultiline", "type": "bool", "optional": true },
+        { "name": "initialValue", "type": "string", "optional": true, "maxLen": 8000 },
+        { "name": "targetLabel", "type": "string", "optional": true, "maxLen": 512 },
+        { "name": "pageOrigin", "type": "string", "optional": true, "maxLen": 512 },
+        { "name": "activatedKind", "type": "string", "optional": true, "maxLen": 64 },
+        { "name": "activateError", "type": "string", "optional": true, "maxLen": 512 },
+        { "name": "jumpMatchCount", "type": "u32", "optional": true },
+        { "name": "jumpMatchIndex", "type": "u32", "optional": true },
+        { "name": "selectedPath", "type": "i64", "array": true, "optional": true, "maxItems": 128 }
+      ]
+    },
+    {
+      "type": "mesh_peers",
+      "rust": "MeshPeers",
+      "role": "broadcast",
+      "doc": "Announce other live DataChannel peers so the receiver can mesh.",
+      "fields": [{ "name": "peers", "type": "MeshPeerEntry", "array": true }]
+    },
+    {
+      "type": "mesh_signal",
+      "rust": "MeshSignal",
+      "role": "broadcast",
+      "doc": "One-hop relay of a directed WebRTC offer/answer for mesh completion. `from` is the relay; originDeviceId is the SDP author.",
+      "fields": [
+        { "name": "targetDeviceId", "type": "string", "doc": "Final destination of this signal." },
+        { "name": "originDeviceId", "type": "string", "doc": "Device that created the SDP (offer/answer originator)." },
+        { "name": "originDisplayName", "type": "string" },
+        { "name": "familyId", "type": "string" },
+        { "name": "role", "type": "string", "enum": ["offer", "answer"] },
+        { "name": "sessionId", "type": "string" },
+        { "name": "sdp", "type": "string" },
+        { "name": "ice", "type": "string", "array": true }
+      ]
+    },
+    {
+      "type": "peer_announce",
+      "rust": "PeerAnnounce",
+      "role": "broadcast",
+      "doc": "Advertise wire protocol + feature set (+ optional capabilities).",
+      "fields": [
+        { "name": "wireProtocol", "type": "u32" },
+        { "name": "productVersion", "type": "string", "doc": "Product semver for diagnostics only." },
+        { "name": "features", "type": "string", "array": true },
+        { "name": "capabilities", "type": "string", "array": true, "optional": true, "maxItems": 64, "doc": "Closed capability tokens (unknown tokens are dropped by receivers)." }
+      ]
+    }
+  ]
+}

@@ -40,6 +40,11 @@ pub enum UiAction {
     },
     #[serde(rename = "nav_arm")]
     NavArm,
+    #[serde(rename = "nav_arm_remote")]
+    NavArmRemote {
+    device_id: String,
+    tab_id: i64,
+    },
     #[serde(rename = "nav_confirm_close")]
     NavConfirmClose {
     target: String,

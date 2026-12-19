@@ -4,6 +4,7 @@
  */
 
 import {
+  BMXT_CAPABILITY_ALLOWLIST,
   BMXT_COMPAT_FEATURE_ALLOWLIST,
   BMXT_COMPAT_FEATURES,
   BMXT_WIRE_PROTOCOL
@@ -45,6 +46,31 @@ export function normalizePeerFeatures(raw: unknown): string[] | null {
 }
 
 /**
+ * EN: Normalize peer capability list — drop unknown tokens; sort uniquely.
+ * JA: peer capability 一覧を正規化（未知トークン破棄・一意ソート）。
+ */
+export function normalizePeerCapabilities(raw: unknown): string[] | null {
+  if (raw === null || raw === undefined || !Array.isArray(raw)) {
+    return null
+  }
+  const out = new Set<string>()
+  for (const item of raw) {
+    if (typeof item !== "string") {
+      continue
+    }
+    const token = item.trim()
+    if (token.length === 0 || token.length > 64) {
+      continue
+    }
+    if (!BMXT_CAPABILITY_ALLOWLIST.has(token)) {
+      continue
+    }
+    out.add(token)
+  }
+  return [...out].sort()
+}
+
+/**
  * EN: Build advert from optional wire fields (missing → legacy nulls).
  * JA: 任意ワイヤ欄から広告を構築（欠落は legacy null）。
  */
@@ -52,6 +78,7 @@ export function advertFromOptionalFields(input: {
   wireProtocol?: unknown
   productVersion?: unknown
   features?: unknown
+  capabilities?: unknown
 }): CompatAdvert {
   let wireProtocol: number | null = null
   if (typeof input.wireProtocol === "number" && Number.isInteger(input.wireProtocol)) {
@@ -65,7 +92,8 @@ export function advertFromOptionalFields(input: {
     }
   }
   const features = normalizePeerFeatures(input.features)
-  return { wireProtocol, productVersion, features }
+  const capabilities = normalizePeerCapabilities(input.capabilities)
+  return { wireProtocol, productVersion, features, capabilities }
 }
 
 /**

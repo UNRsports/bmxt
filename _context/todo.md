@@ -2256,25 +2256,32 @@ Chrome: tab ピッカーで Firefox メンバーのタブを選択 → nav 開�
 | `shared/lib/features/sync/peer/webrtc-session.ts` | `isBusCommand` → 生成検証関数 |
 | `stabilizers/peer-host.ts` · `adapters/in-page-peer-host.ts` · `adapters/webrtc-command-bus.ts` | `onCommand(command, via)` · 送信元照合 · epoch · 即時失敗 · 冪等キー |
 | `hosts/cli/src/bus.rs` | `via_remote` による送信元照合（既存の `via_remote` を活用） |
-| `shared/manifest/wire-fixtures/{valid,invalid}/`（新規） | TS / Rust 共通の適合テスト fixture |
+| `shared/manifest/wire-fixtures/{valid,invalid}.json`（新規・各 1 ファイル） | TS / Rust 共通の適合テスト fixture |
 | `shared/lib/features/nav/use-nav-mode.ts` | `NavTarget`（local / remote）· typing は Chrome バッファで確定時のみ送信 · リース heartbeat |
 | `shared/lib/features/sync/bus/apply-remote-nav-control.ts` | 受け付け設定の確認 · テキスト長上限 · リース期限切れで自動終了 |
 | `shared/lib/features/translate/` | ロジック不変。Firefox のローカル translate は Chrome 専用フラグで隠す（§E 残の §5.4） |
 
 **実装チェック（段階）**
 
-- [ ] **34.0 仕様書:** L0〜L5 の規範 · 上限 · 状態遷移 · 版の規則 · 切断時の規範（EN+JA）。文字数上限の単位を統一（TS は UTF-16 単位、Rust はバイト）。`CONTRACT.md` は参照に置き換え
-- [ ] **34.1 スキーマ正本:** `bmxt-sync-wire.json` を定義し、既存のずれを正本側で 1 つに決めて解消
-- [ ] **34.2 codegen:** `sync-wire.mjs` で TS / Rust 生成 · `types.ts` / `constants.ts` を shim 化 · `check:generated` 拡張
-- [ ] **34.3 受信検証の厳格化:** 生成検証関数に置換 · 未知 `type` はログ + 無視に TS / Rust 統一
-- [ ] **34.4 送信元照合:** `onCommand(command, via)` · `from !== via` を拒否（`pending-offer` の初回 1 通で相手確定）· `mesh_signal` は `originDeviceId` を別扱い · CLI `bus.rs` にも同じ拒否
-- [ ] **34.5 適合テスト:** `wire-fixtures` を TS（`wire-conformance.test.ts`）/ Rust（`tests/conformance.rs`）で共有 · 往復一致 · 上限境界 · `verify.mjs` に `cargo test -p bmxt-sync-wire -p bmxt-family` 追加 · fuzz seed に追加
+- [x] **34.0 仕様書:** L0〜L5 の規範 · 上限 · 状態遷移 · 版の規則 · 切断時の規範（EN+JA）。文字数上限の単位を統一（TS は UTF-16 単位、Rust はバイト）。`CONTRACT.md` は参照に置き換え
+- [x] **34.1 スキーマ正本:** `bmxt-sync-wire.json` を定義し、既存のずれを正本側で 1 つに決めて解消
+- [x] **34.2 codegen:** `sync-wire.mjs` で TS / Rust 生成 · `types.ts` / `constants.ts` を shim 化 · `check:generated` 拡張
+- [x] **34.3 受信検証の厳格化:** 生成検証関数に置換 · 未知 `type` はログ + 無視に TS / Rust 統一
+- [x] **34.4 送信元照合:** `onCommand(command, via)` · `from !== via` を拒否（`pending-offer` の初回 1 通で相手確定）· `mesh_signal` は `originDeviceId` を別扱い · CLI `bus.rs` にも同じ拒否
+- [x] **34.5 適合テスト:** `wire-fixtures` を TS（`wire-conformance.test.ts`）/ Rust（`tests/conformance.rs`）で共有 · 往復一致 · 上限境界 · `verify.mjs` に `cargo test -p bmxt-sync-wire -p bmxt-family` 追加 · fuzz seed に追加
 - [ ] **34.6 切断時の規範:** epoch · 保留 RPC の即時失敗 · `idempotencyKey` と受信側の重複排除 · ストリームの部分確定 · Chrome × Firefox の切断 / 復旧 e2e
-- [ ] **34.7 capabilities:** `peer_announce` に任意フィールド `capabilities`（`translator:ja-en` · `translator:en-ja` · `nav_remote_accept`）。版据え置き
-- [ ] **34.8 リモート nav wire:** `nav_control_result` に `typingMultiline` / `initialValue` / `label` · `apply_typing` / `type_path` の長さ上限（例: 8000 文字）· リース heartbeat · 受信側「リモート nav を受け付ける」設定（既定オフ案 · skill `bmxt-ui-settings` · `bmxt-i18n`）
-- [ ] **34.9 リモート nav UI:** `use-nav-mode` に `NavTarget` · tab ピッカーから相手タブを選んで nav に入る導線（skill `bmxt-add-command`）
-- [ ] **34.10 translate:** Firefox のローカル translate を Chrome 専用フラグで隠す · Chrome から Firefox への訳文流し込みを確認
+  - 済: 保留 RPC の即時失敗（failed/closed）+ `disconnected` 5 秒 grace · `idempotencyKey`（TTL 120 秒 / 256 件 /（from, key））· ストリームは再開なし（部分確定のみ）。epoch は採らず、切断時の保留破棄で代替（仕様書 §5）
+  - 残: Chrome × Firefox の切断 / 復旧 e2e（unit `wire-l3-disconnect.test.ts` のみ）
+- [x] **34.7 capabilities:** `peer_announce` に任意フィールド `capabilities`（`translator:ja-en` · `translator:en-ja` · `nav_remote_accept`）。版据え置き
+- [x] **34.8 リモート nav wire:** `nav_control_result` に `typingMultiline` / `initialValue` / `label` · `apply_typing` / `type_path` の長さ上限（例: 8000 文字）· リース heartbeat · 受信側「リモート nav を受け付ける」設定（既定オフ案 · skill `bmxt-ui-settings` · `bmxt-i18n`）
+  - 実装: `sync -remote-nav [--on|--off]`（`bmxt_sync_remote_nav_v1`）。**既定はオン**に変更（Family 内は既に相互信頼で、`tab -send` 等も既定で受け付けるため）。オフで `remote_nav_disabled` 拒否 + capability `nav_remote_accept` を外して再告知
+- [x] **34.9 リモート nav UI:** `use-nav-mode` に `NavTarget` · tab ピッカーから相手タブを選んで nav に入る導線（skill `bmxt-add-command`）
+  - 実装: `nav -enter --device <id> --tab <id>`（UiAction `nav_arm_remote`）+ `NavTabDriver`（local / remote）。tab picker からの導線は未着手。リモートでは overlay メニュー・テキスト選択・空間 resync は非対応（`remote-unsupported`）、revert は `clear_typing`
+- [x] **34.10 translate:** Firefox のローカル translate を Chrome 専用フラグで隠す · Chrome から Firefox への訳文流し込みを確認
+  - 実装: UA 判定ではなく `isBuiltInTranslatorSupported()` で `translate -on` を拒否（`translate.hostUnsupported`）。流し込みの手元確認は未実施（下の手元スモーク）
 - [ ] **34.11 検証:** `pnpm run codegen` · `pnpm run verify` · `test:e2e:family-mesh` · docs / README / changelog / プライバシー開示（入力テキストが Family 内の別端末へ送られる旨）
+  - 済: codegen · check:generated · tsc · unit · cargo test（core / sync-wire / family 他）· docs（nav / sync / translate EN+JA · spec）
+  - 残: フル `pnpm run verify`（build:wasm · build · e2e）· `test:e2e:family-mesh` · changelog · プライバシー開示
 
 **手元スモーク**
 

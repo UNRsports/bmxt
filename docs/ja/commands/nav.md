@@ -23,6 +23,7 @@
 |------|------|
 | 単独 `nav` + **Enter** | 利用案内を表示し、プロンプトを **`nav `** に復元（continuation）。 |
 | **`nav -enter`** | 当該セッションペインで nav を **起動（armed）**。宣言済みの必須 https **`host_permissions`** を使う（`dom -list` と同系）。この時点ではページ上にオーバーレイは出ない。**Interactive のみ** — NonInteractive / MCP はキーループを拒否する。 |
+| **`nav -enter --device <id> --tab <tabId>`** | **リモート nav**（拡張）: 同じ HUD を **Family ピアのタブ** に対して [BMXT-WIRE/1](../spec/bmxt-wire.md#6-リモート-nav最初の-l5-利用者) で起動。入力はこのプロンプトに留まり（`translate -on` なら Chrome の Translator がここで書き換え）、確定したテキストだけを相手へ送る。確定の途中で相手が切れても入力モードは閉じない。再接続後にもう一度確定すると同じテキストを再送し、二重には反映されない。overlay メニュー・テキスト選択はリモートでは使えない。相手側は `sync -remote-nav --off` で拒否できる。 |
 | **`nav -exit`** | nav を **完全終了**（タブごとの位置記憶を消し、オーバーレイを除去）。オーバーレイがまだ **ON** のときはエラー — 先に **Alt** で **OFF** にする。 |
 
 #### 離散 path ops（MCP / ワンショット）

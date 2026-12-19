@@ -1,0 +1,126 @@
+{
+  "spec": "BMXT-WIRE/1",
+  "doc": "Messages every conforming receiver MUST accept (TS: parseSyncBusCommandValue, Rust: bmxt_sync_wire::parse_text).",
+  "cases": [
+    {
+      "name": "ping",
+      "message": { "type": "ping", "id": "p1", "from": "dev-a", "at": 1700000000000 }
+    },
+    {
+      "name": "ack",
+      "message": { "type": "ack", "id": "a1", "replyTo": "p1", "from": "dev-b", "at": 1700000000001 }
+    },
+    {
+      "name": "unknown keys are ignored",
+      "message": { "type": "ping", "id": "p2", "from": "dev-a", "at": 1, "futureField": { "x": 1 } }
+    },
+    {
+      "name": "open_tabs with idempotencyKey and nullable fields",
+      "message": {
+        "type": "open_tabs",
+        "id": "o1",
+        "from": "dev-a",
+        "idempotencyKey": "k-0123456789",
+        "urls": ["https://example.com/"],
+        "groupTitle": null,
+        "windowId": null
+      }
+    },
+    {
+      "name": "open_tabs without idempotencyKey (legacy sender)",
+      "message": {
+        "type": "open_tabs",
+        "id": "o2",
+        "from": "dev-a",
+        "urls": [],
+        "groupTitle": "g",
+        "groupColor": "blue",
+        "windowId": 7
+      }
+    },
+    {
+      "name": "tabs_ops activate defaults focusWindow",
+      "message": {
+        "type": "tabs_ops",
+        "id": "t1",
+        "from": "dev-a",
+        "op": { "kind": "activate", "tabId": 3, "windowId": 1 }
+      }
+    },
+    {
+      "name": "tabs_changed defaults first",
+      "message": { "type": "tabs_changed", "id": "c1", "from": "dev-a", "at": 5, "reason": "open_tabs" }
+    },
+    {
+      "name": "nav_control start with lease",
+      "message": {
+        "type": "nav_control",
+        "id": "n1",
+        "from": "dev-a",
+        "tabId": 12,
+        "op": { "kind": "start", "useCenter": true, "leaseMs": 15000 }
+      }
+    },
+    {
+      "name": "nav_control heartbeat",
+      "message": { "type": "nav_control", "id": "n2", "from": "dev-a", "tabId": 12, "op": { "kind": "heartbeat" } }
+    },
+    {
+      "name": "nav_control apply_typing",
+      "message": {
+        "type": "nav_control",
+        "id": "n3",
+        "from": "dev-a",
+        "idempotencyKey": "typing-1",
+        "tabId": 12,
+        "op": { "kind": "apply_typing", "text": "Hello from Chrome" }
+      }
+    },
+    {
+      "name": "nav_control_result minimal (legacy receiver)",
+      "message": { "type": "nav_control_result", "id": "r1", "replyTo": "n1", "from": "dev-b", "ok": true, "detail": null }
+    },
+    {
+      "name": "nav_control_result with typing detail",
+      "message": {
+        "type": "nav_control_result",
+        "id": "r2",
+        "replyTo": "n4",
+        "from": "dev-b",
+        "ok": true,
+        "detail": null,
+        "editableFocused": true,
+        "typingMultiline": false,
+        "initialValue": "",
+        "targetLabel": "input:q",
+        "pageOrigin": "https://example.org",
+        "selectedPath": [0, 1, 2]
+      }
+    },
+    {
+      "name": "peer_announce with capabilities",
+      "message": {
+        "type": "peer_announce",
+        "id": "pa1",
+        "from": "dev-a",
+        "wireProtocol": 1,
+        "productVersion": "0.96.7",
+        "features": ["capabilities", "nav_lease"],
+        "capabilities": ["translator:ja-en", "nav_remote_accept"]
+      }
+    },
+    {
+      "name": "settings_apply at bounds",
+      "message": {
+        "type": "settings_apply",
+        "id": "s1",
+        "from": "dev-a",
+        "setupSessionId": "sess",
+        "transferId": "tr",
+        "seq": 99,
+        "total": 100,
+        "data": "e30="
+      }
+    }
+  ]
+}
