@@ -315,6 +315,7 @@ dependencies = [
  "anyhow",
  "axum",
  "base64 0.22.1",
+ "bmxt-cli-input",
  "bmxt-core",
  "bmxt-family",
  "bmxt-peer-rtc",
@@ -336,6 +337,15 @@ dependencies = [
  "tower-http",
  "unicode-width 0.2.0",
  "windows-sys 0.59.0",
+]
+
+[[package]]
+name = "bmxt-cli-input"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
 ]
 
 [[package]]
@@ -363,6 +373,18 @@ dependencies = [
  "sha2 0.10.9",
  "subtle",
  "thiserror 1.0.69",
+]
+
+[[package]]
+name = "bmxt-fuzz"
+version = "0.1.0"
+dependencies = [
+ "bmxt-cli-input",
+ "bmxt-core",
+ "bmxt-family",
+ "bmxt-sync-wire",
+ "bmxt-ui-settings",
+ "serde_json",
 ]
 
 [[package]]

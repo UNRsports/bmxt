@@ -12,6 +12,7 @@ name = "bmxt"
 path = "src/main.rs"
 
 [dependencies]
+bmxt-cli-input = { path = "../../shared/crates/bmxt-cli-input" }
 bmxt-core = { path = "../../shared/crates/bmxt-core", default-features = false }
 bmxt-family = { path = "../../shared/crates/bmxt-family" }
 bmxt-peer-rtc = { path = "../../shared/crates/bmxt-peer-rtc" }

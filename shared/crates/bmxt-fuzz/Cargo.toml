@@ -1,0 +1,20 @@
+[package]
+name = "bmxt-fuzz"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.78"
+description = "BMXt fuzz harness bodies shared by cargo-fuzz (nightly, local) and the stable random-input smoke test"
+license = "Apache-2.0"
+publish = false
+
+[[bin]]
+name = "bmxt-fuzz-seed"
+path = "src/bin/bmxt-fuzz-seed.rs"
+
+[dependencies]
+bmxt-cli-input = { path = "../bmxt-cli-input" }
+bmxt-core = { path = "../bmxt-core", default-features = false }
+bmxt-family = { path = "../bmxt-family" }
+bmxt-sync-wire = { path = "../bmxt-sync-wire" }
+bmxt-ui-settings = { path = "../bmxt-ui-settings" }
+serde_json = "1.0"

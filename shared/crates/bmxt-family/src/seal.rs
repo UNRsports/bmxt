@@ -241,18 +241,30 @@ fn chrono_parse_ms(iso: &str) -> Option<i64> {
     let second: i64 = time_parts.next()?.parse().ok()?;
     let millis: i64 = match frac {
         Some(f) => {
-            let padded = format!("{:0<3}", &f[..f.len().min(3)]);
+            // EN: Untrusted header text — take chars, never byte-slice (multi-byte input).
+            let head: String = f.chars().take(3).collect();
+            let padded = format!("{head:0<3}");
             padded.parse().ok()?
         }
         None => 0,
     };
     let days = days_from_civil(year, month, day)?;
-    let secs = days * 86_400 + hour * 3600 + minute * 60 + second;
-    Some(secs * 1000 + millis)
+    let secs = days
+        .checked_mul(86_400)?
+        .checked_add(hour.checked_mul(3600)?)?
+        .checked_add(minute.checked_mul(60)?)?
+        .checked_add(second)?;
+    secs.checked_mul(1000)?.checked_add(millis)
 }
+
+/// EN: JS `Date` range limit (±275760 years); also keeps civil-day math overflow-free.
+const MAX_ABS_YEAR: i64 = 275_760;
 
 fn days_from_civil(y: i64, m: i64, d: i64) -> Option<i64> {
     if m < 1 || m > 12 || d < 1 || d > 31 {
+        return None;
+    }
+    if y < -MAX_ABS_YEAR || y > MAX_ABS_YEAR {
         return None;
     }
     // Howard Hinnant civil_from_days inverse (UTC days since 1970-01-01).
@@ -370,5 +382,37 @@ mod tests {
         env.version = 1;
         let err = unseal_json_payload(&env, &seed, 1_700_000_000_000).unwrap_err();
         assert!(matches!(err, FamilyError::LegacyEnvelope));
+    }
+
+    #[test]
+    fn expiry_parse_accepts_emitted_iso() {
+        assert_eq!(chrono_parse_ms("2026-01-15T12:30:00.000Z"), Some(1_768_480_200_000));
+        assert_eq!(chrono_parse_ms("2026-01-15T12:30:00.5Z"), Some(1_768_480_200_500));
+        assert_eq!(chrono_parse_ms("2026-01-15T12:30:00Z"), Some(1_768_480_200_000));
+        assert_eq!(chrono_parse_ms(&ms_to_iso(1_700_000_000_123)), Some(1_700_000_000_123));
+    }
+
+    #[test]
+    fn expiry_parse_rejects_multibyte_fraction_without_panic() {
+        // EN: Found by fuzz target `family_envelope` (byte slice inside a 4-byte char).
+        assert_eq!(chrono_parse_ms("2026-01-15T12:30:00.\u{1F600}000Z"), None);
+        assert_eq!(chrono_parse_ms("2026-01-15T12:30:00.1é9Z"), None);
+        let (mut env, seed) = sample_envelope();
+        env.expires_at = "2026-01-15T12:30:00.\u{1F600}000Z".into();
+        assert!(is_envelope_expired(&env, 0));
+        assert!(matches!(
+            unseal_json_payload(&env, &seed, 0).unwrap_err(),
+            FamilyError::Expired
+        ));
+    }
+
+    #[test]
+    fn expiry_parse_rejects_overflowing_values_without_panic() {
+        assert_eq!(chrono_parse_ms("9223372036854775807-01-01T00:00:00.000Z"), None);
+        assert_eq!(chrono_parse_ms("-9223372036854775808-01-01T00:00:00.000Z"), None);
+        assert_eq!(chrono_parse_ms("2026-01-15T9223372036854775807:00:00.000Z"), None);
+        assert_eq!(chrono_parse_ms("2026-01-15T00:9223372036854775807:00.000Z"), None);
+        assert!(chrono_parse_ms("275760-12-31T00:00:00.000Z").is_some());
+        assert_eq!(chrono_parse_ms("275761-01-01T00:00:00.000Z"), None);
     }
 }

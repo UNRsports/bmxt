@@ -1,0 +1,178 @@
+//! EN: Seed corpus (valid examples) per target + a mutation dictionary. Seeds come from the
+//!     committed cross-language fixtures where possible so fuzzing starts from real wire shapes.
+//! JA: ターゲットごとの初期コーパス（正しい入力例）と変異用辞書。可能な限りコミット済みの
+//!     言語間共通フィクスチャを使い、実際のワイヤ形状から探索を始める。
+
+use bmxt_ui_settings::SETTING_SET_KEY_TOKENS;
+use serde_json::Value;
+
+use crate::targets::FIELD_SEPARATOR;
+
+/// EN: Family seed of `_context/cli-peer/fixtures/sealed-handshake.json`.
+pub const FIXTURE_SEED_B64: &str = "ASNFZ4mrze8BI0VniavN7wEjRWeJq83vASNFZ4mrze8";
+/// EN: `nowMs` of the same fixture (2026-01-15T12:00:00.000Z).
+pub const FIXTURE_NOW_MS: i64 = 1_768_478_400_000;
+
+const PING_JSON: &str = include_str!("../../../../_context/cli-peer/fixtures/ping.json");
+const ACK_JSON: &str = include_str!("../../../../_context/cli-peer/fixtures/ack.json");
+const INVITE_JSON: &str = include_str!("../../../../_context/cli-peer/fixtures/invite.json");
+const SEALED_HANDSHAKE_JSON: &str =
+    include_str!("../../../../_context/cli-peer/fixtures/sealed-handshake.json");
+const SETUP_CLAIM_VECTOR_JSON: &str =
+    include_str!("../../../../_context/cli-peer/fixtures/setup-claim-vector.json");
+
+/**
+ * EN: Tokens the mutator splices in (structure characters, boundary numbers, multi-byte and
+ *     bidi characters, protocol prefixes, command-line operators).
+ * JA: 変異で差し込むトークン（構造文字・境界値・マルチバイト／双方向制御文字・
+ *     プロトコル接頭辞・コマンドライン演算子）。
+ */
+pub const DICTIONARY: &[&str] = &[
+    "\0", "{", "}", "[", "]", "\"", ":", ",", "null", "true", "false", "0", "-1",
+    "4294967296", "9223372036854775807", "-9223372036854775808", "99999999999999999999",
+    "1e309", "é", "あ", "😀", "\u{202E}", "\u{FEFF}", " ", "\t", "\n", "&&", "||", ";", "|",
+    "'", "\\", "--group", "--close", "--parent", "https://", "http://", "bmxt1.", "bmxt-rtc1.",
+    "T", "Z", ".", "-", "_", "=",
+];
+
+fn fixture(raw: &str) -> Value {
+    serde_json::from_str(raw).expect("committed fixture must be valid JSON")
+}
+
+fn fixture_str(value: &Value, key: &str) -> String {
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .unwrap_or_else(|| panic!("fixture field `{key}` must be a string"))
+        .to_string()
+}
+
+fn join_fields(fields: &[&str]) -> Vec<u8> {
+    let separator = FIELD_SEPARATOR.to_string();
+    fields.join(separator.as_str()).into_bytes()
+}
+
+fn text_seeds(items: &[&str]) -> Vec<Vec<u8>> {
+    items.iter().map(|item| item.as_bytes().to_vec()).collect()
+}
+
+/// EN: Seeds for one target (empty for unknown names).
+pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
+    match target {
+        "sync_wire_parse_text" => text_seeds(&[
+            PING_JSON.trim(),
+            ACK_JSON.trim(),
+            r#"{"type":"settings_apply","id":"a","from":"cli","setupSessionId":"s","transferId":"t","seq":0,"total":2,"data":"{}"}"#,
+            r#"{"type":"settings_apply_result","id":"r","replyTo":"a","from":"ext","ok":true,"detail":null,"applied":true}"#,
+        ]),
+        "sync_wire_compat" => {
+            let all: Vec<&str> = bmxt_sync_wire::BMXT_COMPAT_FEATURES.to_vec();
+            vec![join_fields(&all), join_fields(&["dom_list", "future_token_xyz", "dom_list"])]
+        }
+        "family_invite" => {
+            let invite = fixture(INVITE_JSON);
+            vec![fixture_str(&invite, "inviteCode").into_bytes()]
+        }
+        "family_handshake_code" => {
+            let sealed = fixture(SEALED_HANDSHAKE_JSON);
+            let code = fixture_str(&sealed, "handshakeCode");
+            let ticket = serde_json::json!({
+                "v": 1,
+                "kind": "bmxt-rtc-handshake",
+                "role": "offer",
+                "code": code,
+            });
+            vec![
+                code.clone().into_bytes(),
+                ticket.to_string().into_bytes(),
+                format!("pasted: {code}\n").into_bytes(),
+            ]
+        }
+        "family_envelope" => {
+            let sealed = fixture(SEALED_HANDSHAKE_JSON);
+            let envelope = sealed
+                .get("envelope")
+                .expect("fixture field `envelope` must exist")
+                .to_string();
+            vec![envelope.into_bytes()]
+        }
+        "family_base64" => text_seeds(&[FIXTURE_SEED_B64, "AA", "ZW52ZWxvcGUtaWQtMTZiIQ", "@@"]),
+        "family_setup_claim" => {
+            let vector = fixture(SETUP_CLAIM_VECTOR_JSON);
+            let token = fixture_str(&vector, "token");
+            let ext_public = fixture_str(&vector, "extPublicB64");
+            vec![join_fields(&[
+                token.as_str(),
+                token.as_str(),
+                ext_public.as_str(),
+                "ZW52ZWxvcGUtaWQtMTZiIQ",
+                "AAAAAAAAAAAAAAAA",
+                "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            ])]
+        }
+        "family_replay_guard" => vec![vec![
+            1, 10, 0, 1, 10, 1, 2, 0, 3, 32, 5, 0, 34, 9, 0, 1, 200, 0, 3, 255, 3,
+        ]],
+        "ui_settings_file" => text_seeds(&[
+            r##"{"version":2,"exportedAt":"2026-01-15T12:00:00.000Z","locale":"en","imeCandidateHelp":false,"promptFire":true,"sync":false,"syncAutoReconnect":false,"searchLegendMode":"emoji","appearance":{"fg":"#ffffff","bgColor":"#000000","fontSize":"14px","fontFamily":"monospace","searchHitHighlightBg":"#333333","editPicker":true,"picker":{"fg":"#eeeeee"}}}"##,
+            r#"{"version":1,"exportedAt":"","locale":"ja","hostUiMode":"legacy","extraKeysMode":{"x":1}}"#,
+            r#"{"version":3,"exportedAt":"","locale":"ja"}"#,
+        ]),
+        "ui_settings_set_args" => {
+            let mut seeds = Vec::new();
+            for key in SETTING_SET_KEY_TOKENS.iter().copied() {
+                let values = bmxt_ui_settings::setting_set_value_candidates(key).unwrap_or(&[]);
+                for value in values.iter().copied() {
+                    seeds.push(join_fields(&[key, value]));
+                }
+            }
+            seeds.push(join_fields(&["fg", "#ff0000"]));
+            seeds.push(join_fields(&["picker-font", "Noto Sans JP"]));
+            seeds
+        }
+        "core_dispatch" => {
+            let mut seeds: Vec<Vec<u8>> = bmxt_core::all_completion_tokens()
+                .into_iter()
+                .map(String::into_bytes)
+                .collect();
+            seeds.extend(text_seeds(&[
+                "tab -list",
+                "tab -list | browse",
+                "tab -send dev https://example.com/ --group g --close",
+                "bookmark -send dev https://example.com/ --parent folder1",
+                "setting -set locale en",
+                "help",
+            ]));
+            seeds
+        }
+        "core_compound" => text_seeds(&[
+            "tab -list && help",
+            "a || b ; c",
+            "'x && y' | z",
+            "\"q\" \\&& r \\; s \\|| t",
+            "a &&",
+            "&& a",
+            "tab -list | browse | close",
+        ]),
+        "core_complete" => vec![
+            join_fields(&["tab -l", "tab -l"]),
+            join_fields(&["tab -list | b", "tab -list | b"]),
+            join_fields(&["setting -set ", "setting -set "]),
+            join_fields(&["", ""]),
+        ],
+        "cli_open_payload" => text_seeds(&[
+            "https://a.example/ https://b.example/ --group MyGroup --close",
+            "ftp://x https://ok.example/ javascript:alert(1)",
+        ]),
+        "cli_bookmark_send_payload" => text_seeds(&[
+            "https://a.example/ https://b.example/ --group MyGroup --parent folder1",
+            "--parent ../etc --group",
+        ]),
+        "cli_delivery_token" => text_seeds(&["code", "file", "c", "2", " F ", "ask"]),
+        "cli_setup_answers" => text_seeds(&[
+            r#"{"version":1,"autostart":true}"#,
+            r#"{"version":1,"pushSettings":false,"includeBackgroundImage":true,"removeAutostart":true,"mcpCursor":true,"openBrowser":true,"locale":"en","host":"repl"}"#,
+        ]),
+        _ => Vec::new(),
+    }
+}

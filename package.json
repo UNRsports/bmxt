@@ -45,7 +45,9 @@
     "test:e2e:cli-setup": "BMXT_E2E_BROWSER=chrome BMXT_E2E_CLI_SETUP=1 node --experimental-strip-types --test-timeout=300000 --test-concurrency=1 --test tests/e2e/cli-setup.test.ts",
     "test:e2e:picker-peer": "BMXT_E2E_BROWSER=chrome BMXT_E2E_PICKER_PEER=1 node --experimental-strip-types --test-timeout=300000 --test-concurrency=1 --test \"tests/e2e/family-mesh.test.ts\" \"tests/e2e/picker-peer.test.ts\"",
     "test": "node --experimental-strip-types --test \"tests/unit/**/*.test.ts\" \"tests/unit/**/*.test.mjs\" \"tests/property/**/*.test.ts\"",
-    "benchmark:launch": "node scripts/benchmark-launch-perf.mjs"
+    "benchmark:launch": "node scripts/benchmark-launch-perf.mjs",
+    "fuzz": "node scripts/fuzz.mjs",
+    "fuzz:smoke": "cargo test -p bmxt-cli-input -p bmxt-fuzz"
   },
   "dependencies": {
     "react": "18.2.0",

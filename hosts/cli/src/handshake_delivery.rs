@@ -10,26 +10,7 @@ use crate::config::CliConfig;
 use crate::msgs::t_cli;
 use crate::paste;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HandshakeDelivery {
-    Code,
-    File,
-}
-
-pub fn parse_delivery_token(raw: &str) -> Option<HandshakeDelivery> {
-    match raw.trim().to_ascii_lowercase().as_str() {
-        "code" | "c" | "1" => Some(HandshakeDelivery::Code),
-        "file" | "f" | "2" => Some(HandshakeDelivery::File),
-        _ => None,
-    }
-}
-
-pub fn delivery_token(mode: HandshakeDelivery) -> &'static str {
-    match mode {
-        HandshakeDelivery::Code => "code",
-        HandshakeDelivery::File => "file",
-    }
-}
+pub use bmxt_cli_input::handshake_delivery::{delivery_token, parse_delivery_token, HandshakeDelivery};
 
 fn read_line_prompt(prompt: &str) -> Result<String> {
     print!("{prompt}");

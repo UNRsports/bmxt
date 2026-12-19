@@ -1,0 +1,666 @@
+//! EN: Fuzz targets (one per external-input boundary). Multi-field targets split UTF-8 input on
+//!     NUL (`\0`). Inputs that are not valid UTF-8 are skipped for text targets because every
+//!     production caller receives `&str`.
+//! JA: ファズターゲット（外部入力境界ごとに 1 つ）。複数フィールドのターゲットは UTF-8 入力を
+//!     NUL（`\0`）で分割する。本番の呼び出し元はすべて `&str` を受けるため、テキスト系ターゲットは
+//!     不正な UTF-8 を読み飛ばす。
+
+use std::collections::HashMap;
+
+use bmxt_cli_input::bookmark_send_payload::parse_bookmark_send_payload;
+use bmxt_cli_input::handshake_delivery::{delivery_token, parse_delivery_token};
+use bmxt_cli_input::open_payload::parse_open_payload;
+use bmxt_cli_input::setup_answers::{parse_answers, ANSWERS_VERSION};
+use bmxt_core::complete::complete_json;
+use bmxt_core::compound::{
+    parse_compound_segments, parse_pipe_segments, plan_compound_line, plan_compound_line_json,
+    CompoundPlanResult, ParseCompoundSegmentsResult, ParsePipeSegmentsResult,
+};
+use bmxt_core::compound_eligibility::classify_segment;
+use bmxt_core::pipe_consumer::classify_pipe_consumer;
+use bmxt_core::{
+    candidate_match_rank, complete_line, filter_candidates_by_match, is_pipe_continuation_token,
+    run_line,
+};
+use bmxt_family::{
+    base64url_looks_corrupted, base64url_to_bytes, bytes_to_base64url, claim_token_digest,
+    claim_token_matches, compact_rtc_handshake_code, derive_setup_keys_from_shared,
+    envelope_aad, envelope_expires_at_ms, extract_rtc_handshake_code, format_invite,
+    is_envelope_expired, is_well_formed_claim_token, is_well_formed_opaque_id, parse_invite,
+    parse_rtc_handshake_code, parse_seed_b64, unseal_json_payload, FamilyError, ReplayGuard,
+    SealKind, SealedEnvelope, SetupClaimResultPlain, SetupEphemeral, SetupSealedResult,
+    ENVELOPE_VERSION, INVITE_PREFIX, RTC_HANDSHAKE_PREFIX, SEED_BYTES,
+};
+use bmxt_sync_wire::{
+    evaluate_compat, normalize_peer_features, CompatAdvert, SyncBusCommand, WireError,
+    BMXT_COMPAT_FEATURES,
+};
+use bmxt_ui_settings::{
+    apply_setting_set_patch, default_ui_settings, format_setting_list_lines,
+    setting_set_patch_from_args, setting_set_value_candidates, settings_from_file,
+    settings_to_file, SettingsFileV2, StoreError, UiSettings,
+};
+
+use crate::seeds::{FIXTURE_NOW_MS, FIXTURE_SEED_B64};
+
+/// EN: Field separator for multi-argument targets.
+pub const FIELD_SEPARATOR: char = '\0';
+
+/// EN: Mirrors `MAX_CODE_CHARS` in `bmxt-family/src/handshake.rs` (private there).
+const HANDSHAKE_CODE_MIN_LEN: usize = 16;
+const HANDSHAKE_CODE_MAX_LEN: usize = 48_000;
+/// EN: Mirror the payload caps in `bmxt-cli-input` (private there).
+const PAYLOAD_MAX_URLS: usize = 20;
+const PAYLOAD_MAX_GROUP_TITLE_LEN: usize = 64;
+const PAYLOAD_MAX_PARENT_ID_LEN: usize = 64;
+const CLAIM_TOKEN_LEN: usize = 43;
+
+pub struct FuzzTarget {
+    pub name: &'static str,
+    pub run: fn(&[u8]),
+}
+
+/// EN: Registry; every name must have `fuzz/fuzz_targets/<name>.rs` (checked by `tests/registry.rs`).
+pub const TARGETS: &[FuzzTarget] = &[
+    FuzzTarget { name: "sync_wire_parse_text", run: sync_wire_parse_text },
+    FuzzTarget { name: "sync_wire_compat", run: sync_wire_compat },
+    FuzzTarget { name: "family_invite", run: family_invite },
+    FuzzTarget { name: "family_handshake_code", run: family_handshake_code },
+    FuzzTarget { name: "family_envelope", run: family_envelope },
+    FuzzTarget { name: "family_base64", run: family_base64 },
+    FuzzTarget { name: "family_setup_claim", run: family_setup_claim },
+    FuzzTarget { name: "family_replay_guard", run: family_replay_guard },
+    FuzzTarget { name: "ui_settings_file", run: ui_settings_file },
+    FuzzTarget { name: "ui_settings_set_args", run: ui_settings_set_args },
+    FuzzTarget { name: "core_dispatch", run: core_dispatch },
+    FuzzTarget { name: "core_compound", run: core_compound },
+    FuzzTarget { name: "core_complete", run: core_complete },
+    FuzzTarget { name: "cli_open_payload", run: cli_open_payload },
+    FuzzTarget { name: "cli_bookmark_send_payload", run: cli_bookmark_send_payload },
+    FuzzTarget { name: "cli_delivery_token", run: cli_delivery_token },
+    FuzzTarget { name: "cli_setup_answers", run: cli_setup_answers },
+];
+
+pub fn find_target(name: &str) -> Option<&'static FuzzTarget> {
+    TARGETS.iter().find(|target| target.name == name)
+}
+
+fn as_text(data: &[u8]) -> Option<&str> {
+    std::str::from_utf8(data).ok()
+}
+
+fn split_fields(text: &str, count: usize) -> Vec<&str> {
+    let mut fields: Vec<&str> = text.splitn(count, FIELD_SEPARATOR).collect();
+    while fields.len() < count {
+        fields.push("");
+    }
+    fields
+}
+
+fn is_control_char(ch: char) -> bool {
+    let code = ch as u32;
+    code < 0x20 || code == 0x7f
+}
+
+fn assert_http_url_token(url: &str, payload: &str) {
+    assert!(!url.is_empty(), "empty url accepted");
+    assert!(!url.chars().any(char::is_whitespace), "url contains whitespace: {url:?}");
+    let lower = url.to_ascii_lowercase();
+    assert!(
+        lower.starts_with("http://") || lower.starts_with("https://"),
+        "non-http(s) url accepted: {url:?}"
+    );
+    assert!(
+        payload.split_whitespace().any(|part| part == url),
+        "url is not a payload token: {url:?}"
+    );
+}
+
+fn assert_group_title(title: &str) {
+    assert!(!title.is_empty(), "empty group title accepted");
+    assert!(title.len() <= PAYLOAD_MAX_GROUP_TITLE_LEN, "group title too long");
+    assert_eq!(title, title.trim(), "group title not trimmed");
+    assert!(!title.chars().any(is_control_char), "group title has control chars");
+}
+
+// ---------------------------------------------------------------------------
+// bmxt-sync-wire
+// ---------------------------------------------------------------------------
+
+/// EN: Remote peer → `SyncBusCommand` (WebRTC DataChannel text).
+pub fn sync_wire_parse_text(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let Ok(command) = SyncBusCommand::parse_text(text) else {
+        return;
+    };
+    assert!(command.validate().is_ok(), "parse_text accepted an invalid command");
+    assert!(!command.id().is_empty(), "parse_text accepted an empty id");
+    match command.to_text() {
+        Ok(encoded) => {
+            let again = SyncBusCommand::parse_text(&encoded)
+                .expect("parse_text must accept its own to_text output");
+            assert_eq!(again, command, "to_text → parse_text round trip changed the command");
+        }
+        // EN: Inbound cap (chars) is larger than the outbound soft cap (bytes) by design.
+        Err(WireError::TooLarge) => {}
+        Err(other) => panic!("to_text failed on an accepted command: {other}"),
+    }
+}
+
+/// EN: Peer compat advert (`features` list + wire protocol) from door hello / peer_announce.
+pub fn sync_wire_compat(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let raw_features: Vec<String> = text.split(FIELD_SEPARATOR).map(str::to_string).collect();
+    let normalized = normalize_peer_features(&raw_features);
+    for pair in normalized.windows(2) {
+        assert!(pair[0] < pair[1], "normalized features not sorted/unique: {normalized:?}");
+    }
+    for feature in &normalized {
+        assert!(BMXT_COMPAT_FEATURES.contains(&feature.as_str()), "unknown feature kept");
+    }
+
+    let wire_protocol = data.first().map(|byte| u32::from(*byte));
+    let advert = CompatAdvert {
+        wire_protocol,
+        product_version: Some(text.to_string()),
+        features: Some(raw_features),
+    };
+    let verdict = evaluate_compat(&advert);
+    assert!(verdict.continue_connection, "compat must stay warn-only");
+    for missing in &verdict.missing_features {
+        assert!(BMXT_COMPAT_FEATURES.contains(&missing.as_str()), "unknown missing feature");
+    }
+    if verdict.ok {
+        assert!(!verdict.wire_mismatch, "ok with wire mismatch");
+        assert!(verdict.missing_features.is_empty(), "ok with missing features");
+        assert!(!verdict.legacy_peer, "ok for legacy peer");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// bmxt-family
+// ---------------------------------------------------------------------------
+
+/// EN: Pasted Family invite code (`bmxt1.` + base64url JSON).
+pub fn family_invite(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let Ok(invite) = parse_invite(text) else {
+        return;
+    };
+    assert!(invite.validate().is_ok(), "parse_invite accepted an invalid invite");
+    let code = format_invite(&invite).expect("format_invite must accept a parsed invite");
+    assert!(code.starts_with(INVITE_PREFIX));
+    let again = parse_invite(&code).expect("parse_invite must accept its own format_invite output");
+    assert_eq!(again, invite, "format_invite → parse_invite round trip changed the invite");
+}
+
+/// EN: Pasted RTC handshake code / JSON ticket (offer / answer).
+pub fn family_handshake_code(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let compact = compact_rtc_handshake_code(text);
+    assert!(!compact.chars().any(char::is_whitespace), "compact code keeps whitespace");
+    assert_eq!(compact_rtc_handshake_code(&compact), compact, "compact is not idempotent");
+
+    if let Some(code) = extract_rtc_handshake_code(text) {
+        assert!(code.starts_with(RTC_HANDSHAKE_PREFIX), "extracted code lacks prefix");
+        assert!(
+            code.len() >= HANDSHAKE_CODE_MIN_LEN && code.len() <= HANDSHAKE_CODE_MAX_LEN,
+            "extracted code length out of bounds: {}",
+            code.len()
+        );
+        assert!(!code.chars().any(char::is_whitespace), "extracted code keeps whitespace");
+    }
+
+    if let Ok(parsed) = parse_rtc_handshake_code(text, FIXTURE_SEED_B64, FIXTURE_NOW_MS) {
+        assert!(parsed.plain.validate().is_ok(), "accepted handshake fails validate");
+        assert_eq!(parsed.plain.family_id, parsed.envelope.family_id);
+        assert_eq!(parsed.plain.from_device_id, parsed.envelope.from_device_id);
+        assert!(
+            !is_envelope_expired(&parsed.envelope, FIXTURE_NOW_MS),
+            "expired handshake accepted"
+        );
+    }
+}
+
+/// EN: Sealed envelope JSON (header parsing, expiry, AAD-bound decrypt, replay guard).
+pub fn family_envelope(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let Ok(envelope) = serde_json::from_str::<SealedEnvelope>(text) else {
+        return;
+    };
+    let aad = envelope_aad(&envelope);
+    assert!(aad.starts_with("bmxt-env-v2\n"), "aad lost its tag");
+
+    let expires_at = envelope_expires_at_ms(&envelope);
+    let expired = is_envelope_expired(&envelope, FIXTURE_NOW_MS);
+    match expires_at {
+        Some(ms) => assert_eq!(expired, ms <= FIXTURE_NOW_MS, "expiry disagrees with expires_at"),
+        None => assert!(expired, "unparsable expiresAt must count as expired"),
+    }
+
+    if unseal_json_payload(&envelope, FIXTURE_SEED_B64, FIXTURE_NOW_MS).is_ok() {
+        assert_eq!(envelope.version, ENVELOPE_VERSION, "non-v2 envelope unsealed");
+        assert!(!expired, "expired envelope unsealed");
+        let mut guard = ReplayGuard::new();
+        guard
+            .check_and_remember(&envelope, FIXTURE_NOW_MS)
+            .expect("first use of an unsealed envelope must be accepted");
+        assert!(
+            matches!(
+                guard.check_and_remember(&envelope, FIXTURE_NOW_MS),
+                Err(FamilyError::Replayed)
+            ),
+            "second use of an envelope must be rejected as replay"
+        );
+    }
+}
+
+/// EN: base64url codec shared by seeds, ids, invites, and handshake codes.
+pub fn family_base64(data: &[u8]) {
+    let encoded = bytes_to_base64url(data);
+    let decoded = base64url_to_bytes(&encoded);
+    if data.is_empty() {
+        assert_eq!(decoded, None, "empty input must decode to None");
+    } else {
+        assert_eq!(decoded.as_deref(), Some(data), "encode → decode round trip failed");
+    }
+
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    if let Some(bytes) = base64url_to_bytes(text) {
+        assert!(!base64url_looks_corrupted(text), "decodable text flagged as corrupted");
+        if !bytes.is_empty() {
+            let reencoded = bytes_to_base64url(&bytes);
+            assert_eq!(base64url_to_bytes(&reencoded), Some(bytes));
+        }
+    }
+    if let Some(seed) = parse_seed_b64(text) {
+        assert_eq!(seed.len(), SEED_BYTES, "seed with wrong length accepted");
+    }
+}
+
+/// EN: `bmxt setup` claim (claim token, extension public key, sealed result).
+///     Fields: token \0 presented \0 extPubB64 \0 claimId \0 ivB64 \0 ciphertextB64
+pub fn family_setup_claim(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let fields = split_fields(text, 6);
+    let token = fields[0];
+    let presented = fields[1];
+    let ext_pub_b64 = fields[2];
+    let claim_id = fields[3];
+    let iv_b64 = fields[4];
+    let ciphertext_b64 = fields[5];
+
+    let well_formed = is_well_formed_claim_token(token);
+    if well_formed {
+        assert_eq!(token.len(), CLAIM_TOKEN_LEN, "claim token with wrong length accepted");
+    }
+    let digest = claim_token_digest(token);
+    assert_eq!(claim_token_matches(&digest, token), well_formed);
+    if claim_token_matches(&digest, presented) {
+        assert_eq!(presented, token, "different token matched the digest");
+    }
+    let _ = is_well_formed_opaque_id(claim_id);
+
+    let keys = derive_setup_keys_from_shared(
+        token.as_bytes(),
+        &digest,
+        ext_pub_b64.as_bytes(),
+        claim_id.as_bytes(),
+    )
+    .expect("HKDF expand of 4 + 32 bytes cannot fail");
+    assert_eq!(keys.sas.len(), 6, "SAS must be 6 digits");
+    assert!(keys.sas.chars().all(|ch| ch.is_ascii_digit()), "SAS must be digits");
+
+    let forged = SetupSealedResult {
+        iv_b64: iv_b64.to_string(),
+        ciphertext_b64: ciphertext_b64.to_string(),
+    };
+    let _ = keys.open_result(claim_id, &forged);
+
+    let plain = SetupClaimResultPlain {
+        v: 1,
+        family_id: token.to_string(),
+        seed_b64: presented.to_string(),
+        from_device_id: ext_pub_b64.to_string(),
+        from_display_name: claim_id.to_string(),
+        setup_session_id: iv_b64.to_string(),
+        session_expires_at_ms: FIXTURE_NOW_MS,
+        cli_version: ciphertext_b64.to_string(),
+        features: Vec::new(),
+    };
+    let sealed = keys
+        .seal_result(claim_id, &plain)
+        .expect("seal_result must succeed for any serializable plain");
+    let opened = keys
+        .open_result(claim_id, &sealed)
+        .expect("open_result must open its own seal_result output");
+    let reopened: SetupClaimResultPlain =
+        serde_json::from_value(opened).expect("opened result must deserialize");
+    assert_eq!(reopened, plain, "seal → open round trip changed the result");
+    let other_claim_id = format!("{claim_id}x");
+    assert!(
+        keys.open_result(&other_claim_id, &sealed).is_err(),
+        "sealed result opened under a different claim id"
+    );
+
+    if !ext_pub_b64.is_empty() {
+        let ephemeral = SetupEphemeral::generate();
+        let _ = ephemeral.derive(&digest, ext_pub_b64);
+    }
+}
+
+fn replay_test_envelope(envelope_id: String, expires_at: String) -> SealedEnvelope {
+    SealedEnvelope {
+        version: ENVELOPE_VERSION,
+        envelope_id,
+        family_id: "ZmFtaWx5LWlkLTE2Ynl0ZSE".to_string(),
+        from_device_id: "ZGV2aWNlLWFhYS1ieXRlcyE".to_string(),
+        to_device_id: "*".to_string(),
+        kind: SealKind::Signal,
+        created_at: "2026-01-15T12:00:00.000Z".to_string(),
+        expires_at,
+        ciphertext_b64: String::new(),
+        iv_b64: String::new(),
+    }
+}
+
+/// EN: `ReplayGuard` against a straightforward reference model (differential).
+///     Each 3-byte chunk = (envelope id selector, expiry minute, clock advance minutes).
+///     Clock and expiry stay within 2026-01-15 (12:00 + up to 255 + 255 minutes ≤ 20:30).
+pub fn family_replay_guard(data: &[u8]) {
+    const BASE_MINUTE_OF_DAY: i64 = 12 * 60;
+    const MINUTE_MS: i64 = 60_000;
+    let day_start_ms = FIXTURE_NOW_MS - BASE_MINUTE_OF_DAY * MINUTE_MS;
+
+    let mut guard = ReplayGuard::new();
+    let mut model: HashMap<String, i64> = HashMap::new();
+    let mut now_minute: i64 = BASE_MINUTE_OF_DAY;
+
+    for chunk in data.chunks(3) {
+        let id_selector = chunk[0];
+        let expiry_offset = i64::from(chunk.get(1).copied().unwrap_or(0));
+        let advance = i64::from(chunk.get(2).copied().unwrap_or(0) % 4);
+        now_minute += advance;
+        let now_ms = day_start_ms + now_minute * MINUTE_MS;
+
+        let envelope_id = match id_selector % 40 {
+            32 => String::new(),
+            33 => "   ".to_string(),
+            34 => " id1 ".to_string(),
+            selector => format!("id{selector}"),
+        };
+        let expiry_minute = BASE_MINUTE_OF_DAY + expiry_offset;
+        let expires_at = format!(
+            "2026-01-15T{:02}:{:02}:00.000Z",
+            expiry_minute / 60,
+            expiry_minute % 60
+        );
+        let expires_at_ms = day_start_ms + expiry_minute * MINUTE_MS;
+        let envelope = replay_test_envelope(envelope_id, expires_at);
+
+        model.retain(|_, expires| *expires > now_ms);
+        let key = envelope.envelope_id.trim().to_string();
+        let expected = if key.is_empty() {
+            "invalid"
+        } else if model.contains_key(&key) {
+            "replayed"
+        } else {
+            model.insert(key, expires_at_ms);
+            "ok"
+        };
+
+        let actual = match guard.check_and_remember(&envelope, now_ms) {
+            Ok(()) => "ok",
+            Err(FamilyError::Replayed) => "replayed",
+            Err(FamilyError::InvalidEnvelope) => "invalid",
+            Err(other) => panic!("unexpected replay guard error: {other}"),
+        };
+        assert_eq!(actual, expected, "ReplayGuard diverged from the reference model");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// bmxt-ui-settings
+// ---------------------------------------------------------------------------
+
+fn assert_settings_invariants(settings: &UiSettings) {
+    assert!(
+        settings.locale == "ja" || settings.locale == "en",
+        "locale not normalized: {:?}",
+        settings.locale
+    );
+    assert!(
+        matches!(settings.search_legend_mode.as_str(), "text" | "emoji" | "text_emoji"),
+        "search legend not normalized: {:?}",
+        settings.search_legend_mode
+    );
+}
+
+/// EN: Imported / on-disk `settings.json` (v1 / v2).
+pub fn ui_settings_file(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let Ok(file) = serde_json::from_str::<SettingsFileV2>(text) else {
+        return;
+    };
+    let version = file.version;
+    match settings_from_file(file) {
+        Ok(settings) => {
+            assert!(version == 1 || version == 2, "unsupported version accepted: {version}");
+            assert_settings_invariants(&settings);
+            let exported = settings_to_file(&settings);
+            let json = serde_json::to_string(&exported).expect("settings file must serialize");
+            let reparsed: SettingsFileV2 =
+                serde_json::from_str(&json).expect("exported settings file must parse");
+            let again = settings_from_file(reparsed).expect("exported settings file must load");
+            assert_eq!(again, settings, "export → import round trip changed settings");
+            assert!(!format_setting_list_lines(&settings).is_empty());
+        }
+        Err(StoreError::UnsupportedVersion(rejected)) => assert_eq!(rejected, version),
+        Err(other) => panic!("unexpected settings_from_file error: {other}"),
+    }
+}
+
+/// EN: `setting -set <key> <value>`. Fields: key \0 value
+pub fn ui_settings_set_args(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let fields = split_fields(text, 2);
+    let key = fields[0];
+    let value = fields[1];
+    let _ = setting_set_value_candidates(key);
+    let Some(patch) = setting_set_patch_from_args(key, value) else {
+        return;
+    };
+    let mut once = default_ui_settings();
+    apply_setting_set_patch(&mut once, &patch);
+    assert_settings_invariants(&once);
+    let mut twice = once.clone();
+    apply_setting_set_patch(&mut twice, &patch);
+    assert_eq!(twice, once, "applying the same patch twice is not idempotent");
+}
+
+// ---------------------------------------------------------------------------
+// bmxt-core
+// ---------------------------------------------------------------------------
+
+/// EN: Typed command line → dispatch bundle (extension WASM `run` + CLI).
+pub fn core_dispatch(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let bundle = run_line(text);
+    serde_json::to_string(&bundle).expect("DispatchBundle must serialize (WASM `run` relies on it)");
+    let _ = classify_segment(text);
+    let _ = classify_pipe_consumer(text);
+}
+
+/// EN: Compound (`&&` / `||` / `;`) and pipe (`|`) splitting + plan.
+pub fn core_compound(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let compound = parse_compound_segments(text);
+    if let ParseCompoundSegmentsResult::Ok(parsed) = &compound {
+        assert_eq!(
+            parsed.segments.len(),
+            parsed.operators.len() + 1,
+            "segments / operators count mismatch"
+        );
+        for segment in &parsed.segments {
+            assert!(!segment.is_empty(), "empty compound segment");
+            assert_eq!(segment.as_str(), segment.trim(), "compound segment not trimmed");
+        }
+        for operator in &parsed.operators {
+            assert!(matches!(operator.as_str(), "&&" | "||" | ";"), "unknown operator");
+        }
+    }
+
+    let pipe = parse_pipe_segments(text);
+    if let ParsePipeSegmentsResult::Ok { segments, .. } = &pipe {
+        for segment in segments {
+            assert!(!segment.is_empty(), "empty pipe segment");
+        }
+    }
+
+    let plan = plan_compound_line(text);
+    match (&compound, &plan) {
+        (ParseCompoundSegmentsResult::Ok(parsed), CompoundPlanResult::Ok(planned)) => {
+            assert_eq!(planned.pipes.len(), parsed.segments.len(), "plan lost segments");
+            assert_eq!(planned.operators, parsed.operators, "plan changed operators");
+        }
+        (ParseCompoundSegmentsResult::Err { .. }, CompoundPlanResult::Ok(_)) => {
+            panic!("plan succeeded although compound parsing failed");
+        }
+        _ => {}
+    }
+
+    let plan_json = plan_compound_line_json(text);
+    let value: serde_json::Value =
+        serde_json::from_str(&plan_json).expect("plan JSON must be valid JSON");
+    let ok_flag = value.get("ok").and_then(serde_json::Value::as_bool);
+    assert_eq!(ok_flag, Some(matches!(plan, CompoundPlanResult::Ok(_))), "plan JSON ok flag");
+}
+
+/// EN: Tab completion. Fields: line \0 needle (cursor = needle byte length, may exceed line).
+pub fn core_complete(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let fields = split_fields(text, 2);
+    let line = fields[0];
+    let needle = fields[1];
+    let cursor = needle.len() % (line.len() + 2);
+
+    if let Some(hit) = complete_line(line, cursor) {
+        serde_json::to_string(&hit).expect("CompleteHit must serialize");
+    }
+    let json = complete_json(line, cursor);
+    serde_json::from_str::<serde_json::Value>(&json).expect("complete JSON must be valid JSON");
+
+    let candidates: Vec<String> = line.split_whitespace().map(str::to_string).collect();
+    let filtered = filter_candidates_by_match(&candidates, needle);
+    assert!(filtered.len() <= candidates.len(), "filter added candidates");
+    for candidate in &filtered {
+        assert!(candidates.contains(candidate), "filter invented a candidate");
+        assert!(
+            candidate_match_rank(candidate, needle).is_some(),
+            "filter kept a non-matching candidate"
+        );
+    }
+    let _ = is_pipe_continuation_token(needle);
+}
+
+// ---------------------------------------------------------------------------
+// bmxt-cli-input
+// ---------------------------------------------------------------------------
+
+/// EN: `tab -send` / SyncOpen trailing payload (remote peer controlled).
+pub fn cli_open_payload(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let parsed = parse_open_payload(text);
+    assert!(parsed.urls.len() <= PAYLOAD_MAX_URLS, "too many urls");
+    for url in &parsed.urls {
+        assert_http_url_token(url, text);
+    }
+    if let Some(title) = &parsed.group_title {
+        assert_group_title(title);
+    }
+    if parsed.close_after {
+        assert!(text.split_whitespace().any(|part| part == "--close"), "close without flag");
+    }
+}
+
+/// EN: `bookmark -send` / SyncBookmarkSend trailing payload (remote peer controlled).
+pub fn cli_bookmark_send_payload(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let parsed = parse_bookmark_send_payload(text);
+    assert!(parsed.urls.len() <= PAYLOAD_MAX_URLS, "too many urls");
+    for url in &parsed.urls {
+        assert_http_url_token(url, text);
+    }
+    if let Some(title) = &parsed.group_title {
+        assert_group_title(title);
+    }
+    if let Some(parent_id) = &parsed.parent_id {
+        assert!(!parent_id.is_empty(), "empty parent id accepted");
+        assert!(parent_id.len() <= PAYLOAD_MAX_PARENT_ID_LEN, "parent id too long");
+        assert!(
+            parent_id
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-'),
+            "parent id has forbidden chars: {parent_id:?}"
+        );
+    }
+}
+
+/// EN: `setting -set handshake-delivery` / interactive delivery prompt.
+pub fn cli_delivery_token(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    if let Some(mode) = parse_delivery_token(text) {
+        assert_eq!(parse_delivery_token(delivery_token(mode)), Some(mode));
+    }
+}
+
+/// EN: `bmxt setup --answers <file>` document.
+pub fn cli_setup_answers(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let Ok(answers) = parse_answers(text) else {
+        return;
+    };
+    assert_eq!(answers.version, ANSWERS_VERSION);
+    assert!(!(answers.autostart && answers.remove_autostart), "conflicting autostart accepted");
+    if let Some(host) = answers.host.as_deref() {
+        assert!(host == "daemon" || host == "repl", "invalid host accepted");
+    }
+    if let Some(locale) = answers.locale.as_deref() {
+        assert!(locale == "ja" || locale == "en", "invalid locale accepted");
+    }
+    let json = serde_json::to_string(&answers).expect("answers must serialize");
+    let again = parse_answers(&json).expect("serialized answers must parse");
+    assert_eq!(again, answers, "serialize → parse round trip changed answers");
+}

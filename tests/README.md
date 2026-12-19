@@ -24,6 +24,25 @@ JA: BMXt の **JS/TS** 自動テストはすべてこのディレクトリ配下
 - **EN:** Do **not** move Rust tests into this `tests/` tree. `pnpm test` does not run them; use **`cargo test -p bmxt-core`** (also part of **`pnpm run verify`**).
 - **JA:** Rust テストをこの `tests/` へ移さない。`pnpm test` の対象外。**`cargo test -p bmxt-core`**（**`pnpm run verify`** にも含まれる）で実行する。
 
+## Fuzzing / ファジング
+
+Harness bodies live in **`shared/crates/bmxt-fuzz/src/targets.rs`** (one target per external-input boundary: sync wire, Family invite / handshake / envelope / setup claim, UI settings, command line, CLI payloads). The same functions run in two modes:
+
+| Mode | Command | Toolchain | Where |
+|------|---------|-----------|-------|
+| Smoke (seeds + deterministic mutations) | `pnpm run fuzz:smoke` | stable | part of `pnpm run verify` / CI |
+| Coverage-guided (cargo-fuzz / libFuzzer) | `pnpm run fuzz -- <target> [--time <sec>] [--jobs <n>]` | nightly | **local only** |
+
+- **EN:** `pnpm run fuzz -- --list` lists targets; `pnpm run fuzz -- all --time 300` runs each for 5 minutes. Prerequisites (`pnpm run fuzz -- --check`): `rustup toolchain install nightly`, `cargo install cargo-fuzz`, and a C++ compiler (libFuzzer is compiled from source). Corpus / crash artifacts stay under `shared/crates/bmxt-fuzz/fuzz/` (git-ignored).
+- **JA:** `pnpm run fuzz -- --list` でターゲット一覧、`pnpm run fuzz -- all --time 300` で各 5 分ずつ実行。前提（`pnpm run fuzz -- --check`）は nightly・cargo-fuzz・C++ コンパイラ（libFuzzer をソースからビルドするため）。コーパスとクラッシュ入力は `shared/crates/bmxt-fuzz/fuzz/` 配下（git 管理外）。
+- **Linker / リンカ:** on Linux the launcher sets `CARGO_TARGET_<host>_LINKER=cc` for fuzz runs only, because custom linkers from `~/.cargo/config.toml` (e.g. zig cc) cannot link the sanitizer runtime; export the variable yourself to override. / Linux ではファジング実行時のみホストのリンカを `cc` に固定する（zig cc 等はサニタイザのランタイムをリンクできない）。環境変数を自分で指定すればそちらが優先。
+- **Overnight / 長時間実行:** `pnpm run fuzz -- all --time 3600 --jobs 4 --keep-going`
+  - `--time` caps each target (`-max_total_time`). / ターゲットごとの上限時間。
+  - `--keep-going` uses libFuzzer fork mode (`-fork=<jobs> -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1`): a crash does not stop the target, and a crashing target never stops the next one. / 最初のクラッシュで止まらない（他ターゲットも続行）。
+  - Output is tee'd to `fuzz/logs/<run-id>/<target>.log`; `fuzz/logs/latest/summary.txt` gives the morning verdict (`overall: OK` or `ATTENTION`), execs per target, and crash inputs grouped by panic site (replayed on the stable harness), each with reproduce / promote commands. Exit code: 0 OK, 1 crash/error, 130 interrupted. / ログは `fuzz/logs/<run-id>/`、朝は `fuzz/logs/latest/summary.txt` だけ見れば判定できる（panic 発生箇所ごとに集約、再現・取り込みコマンド付き）。
+- **Regression inputs / 回帰入力:** `pnpm run fuzz -- --promote <artifact> [--target <name>] [--name <file>]` copies a crash input to `shared/crates/bmxt-fuzz/regressions/<target>/` (committed) and runs `cargo test -p bmxt-fuzz --test regressions`, which replays every file there on stable (so CI / `verify` keep it fixed). Fix the bug until that test passes, then commit the file. / クラッシュ入力を `regressions/<target>/` へ取り込み、通常の `cargo test`（verify / CI）で再発を防ぐ。修正してテストが通ったらファイルをコミットする。
+- New target: add a function + `TARGETS` entry + seeds (`seeds.rs`) + `fuzz/fuzz_targets/<name>.rs` + `[[bin]]` in `fuzz/Cargo.toml` (`tests/registry.rs` checks the sync).
+
 ## Commands / コマンド
 
 ```bash
@@ -33,6 +52,8 @@ pnpm run test:e2e:firefox # WebDriver Firefox headless (requires pnpm run build:
 pnpm run test:e2e:all     # Chrome then Firefox
 pnpm run test:e2e:picker-peer  # Family mesh + peer picker (opt-in; BMXT_E2E_PICKER_PEER=1; needs free :17653 + bmxt)
 cargo test -p bmxt-core   # Rust (crates/bmxt-core — not under tests/)
+pnpm run fuzz:smoke       # stable fuzz smoke (all targets; also in verify)
+pnpm run fuzz -- <target> # nightly cargo-fuzz, local only (see Fuzzing above)
 pnpm run verify           # full CI gate (includes Chrome + Firefox e2e)
 ```
 

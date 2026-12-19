@@ -6,6 +6,8 @@ members = [
   "shared/crates/bmxt-sync-wire",
   "shared/crates/bmxt-peer-rtc",
   "shared/crates/bmxt-ui-settings",
+  "shared/crates/bmxt-cli-input",
+  "shared/crates/bmxt-fuzz",
   "hosts/cli",
 ]
 

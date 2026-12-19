@@ -599,7 +599,7 @@ impl Runtime {
         }
         if model.choices.save_answers {
             let saved = answers::default_answers_path().and_then(|path| {
-                let doc = answers::SetupAnswers::from_choices(&model.choices, self.open_browser_auto);
+                let doc = answers::answers_from_choices(&model.choices, self.open_browser_auto);
                 answers::save_answers(&path, &doc)?;
                 Ok(path)
             });
@@ -667,7 +667,7 @@ async fn run_with_host(
     };
     let choices = loaded_answers
         .as_ref()
-        .map(|a| a.to_choices())
+        .map(answers::answers_to_choices)
         .unwrap_or_default();
     let mut model = Model::new(env, choices);
     if let Some(loaded) = loaded_answers.as_ref() {
