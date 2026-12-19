@@ -33,7 +33,8 @@ LLMでMCPを通したブラウザ操作や、ブラウザ同士の接続を簡�
 お使いのブラウザの公式ストアからインストールしてください。
 
 Chrome ウェブストア経由の Chromium 系、および Mozilla アドオン経由の Firefox用が用意されています。\
-※Safari用については、技術的な制約のため現段階で開発の予定はありません。
+※Safari用については、技術的な制約のため現段階で開発の予定はありません。\
+※BMXt はデスクトップ版ブラウザ向けです。スマホ版ブラウザには対応していません（0.96.7 でサポートを終了）。
 
 - **[Chrome ウェブストア](https://chromewebstore.google.com/detail/bmxtdemobrowser-manipulat/ljadfdncbodcdkmhfneeopomipanafil)**
 - **[Firefox アドオン](https://addons.mozilla.org/ja/firefox/addon/bmxt/)**
@@ -103,10 +104,10 @@ BMXt のターミナル画面に入力します。\
 ### CLI
 
 拡張と同じコマンド文法を、端末から使います。\
-先に拡張と CLI で同じ Family に参加し、推奨は常駐を 1 本立ててから操作します。\
+先に拡張と CLI で同じ Family に参加し、推奨は常駐を 1 本立ててから操作します。
 
 詳細(英語): [`hosts/cli/README.md`](hosts/cli/README.md)\
-詳細(日本語):[`docs/ja/commands/cli.md`](docs/ja/commands/cli.md)
+詳細(日本語): [`docs/ja/commands/cli.md`](docs/ja/commands/cli.md)
 
 #### 初回セットアップ（`bmxt setup`）
 
@@ -179,6 +180,7 @@ pnpm run dev
 | [コマンド](docs/ja/commands.md)           | トークン仕様、コマンド一覧、[`docs/ja/commands/`](docs/ja/commands/) 配下の個別仕様 |
 | [アーキテクチャ](docs/ja/architecture.md)    | プロンプト意味論、閉じた IR、bmxtRule / bmxtCandidate、ジョブ、コマンド追加            |
 | [キーバインド](docs/ja/keybindings.md)      | プロンプトのキーバインド                                                   |
+| [BMXT-WIRE/1](docs/ja/spec/bmxt-wire.md) | Family ピア間通信の規範仕様（Chrome / Firefox / CLI）                          |
 | [開発](docs/ja/development.md)          | 開発手順、テスト、レイアウト、ソース、リリースノート手順                                   |
 | [変更履歴](docs/ja/changelog.md)           | 拡張機能と CLI のバージョン履歴（対応リリース）                                      |
 | [changeReport](docs/ja/change-report.md) | 実装俯瞰（バージョン / 時代 / 機能テーマ）と平易な技術解説                          |

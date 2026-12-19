@@ -4,7 +4,7 @@
 
 **Language:** English (canonical for agents). Japanese human mirrors: `README.ja.md`, `docs/ja/*`.
 
-**License:** Apache-2.0 · **Current pairing:** CLI **0.4.0** ↔ extension **0.96.6** (semvers independent; runtime compat = `wireProtocol` + `features` via `sync -status`).
+**License:** Apache-2.0 · **Current pairing:** CLI **0.4.1** ↔ extension **0.96.7** (semvers independent; runtime compat = `wireProtocol` + `features` via `sync -status`).
 
 ---
 
@@ -177,18 +177,18 @@ Prefer reuse of existing Effect / UiAction / ListRecordKind / pipe `acceptsKinds
 | `tutorial` | Interactive coach |
 | `clear` | Clear active session log |
 | `exit` | Close session; last session closes window / ends process |
-| `tab …` | Tabs: `-list` [`-url`] [`--device`/`--peers`], `\| browse`, `-send`, `-shot`, `-moveurl`, `-nowurl`, `-setting -page-active`, `-exit -list`, activate, … |
+| `tab …` | Tabs: `-list` [`-url`] [`--device`/`--peers`], `\| browse`, `-send`, `-shot`, `-pin-on`/`-pin-off` [`<tabId>…`] [`--device`] (pipe consumer too), `-moveurl`, `-nowurl`, `-setting -page-active`, `-exit -list`, activate, … |
 | `dom -list …` | DOM inventory [`--normal`/`--with`] [`--html`/`--react`] [`--scroll-scan`…]; `\| browse`; paths for nav |
 | `search -list …` | `--all`/`--history`/`--bookmark`/`--page`/`--snapshot`; peers; `\| browse` |
 | `bookmark` / `history` | list / add / remove / move / send / backup-restore (backup-restore extension-focused) |
-| `nav -enter` / `-exit` / `-windowclose` | Interactive HUD (extension/REPL) |
+| `nav -enter` / `-exit` / `-windowclose` | Interactive HUD (extension/REPL). Extension: `nav -enter --device <id> --tab <tabId>` = remote nav on a Family peer's tab over BMXT-WIRE/1 (`docs/spec/bmxt-wire.md`) |
 | `nav -click\|-move\|-type --tab --path …` | Discrete path ops (**MCP / exec use these**) |
 | `back` / `forward` / `reload` / `close` | Tab ops; pipe batch from `tab -list` |
 | `translate` | `-on`/`-off`/`-setting --ja-en|--en-ja` |
 | `setting` | `-list` [`\| browse`], `-set`, export/import/storage/snapshot-storage/sync-guide, `-reset-default`, `-restore-setup` (undo the last `bmxt setup` push), … |
 | `snapshot -save` | Markdown snapshot (Obsidian-compatible frontmatter) |
 | `session` | `-new`/`-list`/`-switch`/`-next`/`-prev`/`-setting-name` |
-| `sync` | Family: `-setup`/`-pair`/`-status`/`-members`/`-connect`/`-offer`/`-accept`/`-ping`, … |
+| `sync` | Family: `-setup`/`-pair`/`-status`/`-members`/`-connect`/`-offer`/`-accept`/`-ping`, `-remote-nav [--on\|--off]` (accept peer remote nav; default on), … |
 | `setup` | Setup wizard (extension 0.96.6+ / CLI 0.4.0+): runs only as `bmxt setup` or `setup` in the interactive REPL; extension prompt / `bmxt exec` print guidance (exit 1). `setup --answers <file>`, `setup help` |
 | `group new` / `move` / `new-window` | Tab groups / window moves |
 
@@ -342,10 +342,11 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 | B2 | 2026-05 | Keyboard surface: nav, dom, side-panel pickers, IME, welcome, translate (~0.3.5–0.4.x) |
 | B3 | 2026-05→06 | setting, search, i18n; Plasmo→WXT, npm→pnpm; welcome externalized; drop sqlite/WASM (0.5–0.6.9) |
 | B4 | 2026-06→07 | snapshot, `&&`, float prompt; bmxt-core WASM SoT; tab/nav/browse (0.7.5–**0.8.0**) |
-| B5 | 2026-09→10 | Mobile UI, caret UTF fix, host_permissions, https-only in-page, Firefox/e2e (0.8.2–0.8.5) |
+| B5 | 2026-09→10 | Mobile UI (retired 0.96.7), caret UTF fix, host_permissions, https-only in-page, Firefox/e2e (0.8.2–0.8.5) |
 | B6 | 2026-11 early | WebRTC Family / sync (0.9.0+); tutorial / candidate help |
 | B7 | 2026-11 late | BMXtCLI, daemon, MCP (`cli-v0.1`–`0.3.3`); pickers/system check on extension |
-| B8 | 2026-12 | Command normalization, multi-peer, mesh harden, `tab -shot` / MCP visual loop, `bmxt setup` wizard (0.96.3–**0.96.6** / CLI **0.3.4–0.4.0**) |
+| B8 | 2026-12 | Command normalization, multi-peer, mesh harden, `tab -shot` / MCP visual loop, `bmxt setup` wizard (0.96.3–0.96.6 / CLI 0.3.4–0.4.0) |
+| B9 | 2026-12 mid | BMXT-WIRE/1 (manifest → generated TS/Rust, conformance fixtures), remote nav, fuzzing, desktop-only, tab pin, quoted args (**0.96.7** / CLI **0.4.1**) |
 
 ### C — Themes
 
@@ -354,7 +355,7 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 - **C3 In-page:** nav / dom / search --page / snapshot / tab -shot; https + host_permissions.
 - **C4 Settings / i18n / welcome / release notes.**
 - **C5 Build / verify / multi-browser.**
-- **C6 Family / WebRTC / sync** (reconnect, mesh, banner).
+- **C6 Family / WebRTC / sync** (reconnect, mesh, banner; BMXT-WIRE/1 normative spec since 0.96.7).
 - **C7 CLI / daemon / MCP.**
 - **C8 Desktop-only UI.** Phone / mobile browsers are unsupported. The old `host-ui` switch and mobile chrome were retired; leftover `hostUiMode` / `extraKeysMode` values are ignored on import.
 
@@ -362,6 +363,7 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 
 **Extension**
 
+- **0.96.7** — phone / mobile support ended (`host-ui` removed); substring candidate matching; `tab -pin-on` / `-pin-off`; quoted / escaped arguments (tab-group-name fix); BMXT-WIRE/1 (strict frames, `from` must equal the DataChannel peer, idempotency keys, `capabilities`); remote nav `nav -enter --device --tab` + `sync -remote-nav`; `translate -on` guidance where the Translator is missing (Firefox). `wireProtocol` stays 1.
 - **0.96.6** — `bmxt setup` claim page script + one-time settings receiver; `setting -restore-setup`; `setup` command (guidance + `setup help`); envelope v2 only; Firefox door permission; window-focus fix after restart.
 - **0.96.4** — `tab -shot` schematic + paths (incl. Family peers) for agent loops.
 - **0.96.3** — hub auto-reconnect, sync ON/OFF, command SoT, multi-peer close, delayed/infinite-scroll dom, peer ops from extension, version checks, mesh recovery, connection banner.
@@ -370,7 +372,7 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 - **0.8.7** — candidate descriptions; tutorial.
 - **0.8.5** — host_permissions; https-only page ops; RUN_CMD/NAV_CONTROL sender lock-down.
 - **0.8.3–0.8.4** — CJK caret / search picker.
-- **0.8.2** — mobile host-ui.
+- **0.8.2** — mobile host-ui (retired in 0.96.7).
 - **0.8.0** — float prompt; browse; WASM core; tab/nav split; TS6.
 - **0.7.5** — snapshot; dom `--with`; `&&`; setting export targets.
 - **0.6.9** — WXT/pnpm; external welcome; drop sqlite/WASM.
@@ -379,6 +381,7 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 
 **CLI**
 
+- **0.4.1** — `tab -pin-on` / `-pin-off` (`--device`, pipes); substring REPL candidates; quoted arguments; `host-ui` removed; BMXT-WIRE/1 sender check; fuzz-found crash fix on malformed Family expiry (pairs with extension 0.96.7).
 - **0.4.0** — `bmxt setup` wizard (also `setup` in the REPL); envelope v2 only (pairs with extension 0.96.6).
 - **0.3.6** — security fix: door token for CLI routes, CORS limited to extension origins, loopback `Host` only (extension 0.96.4 unchanged).
 - **0.3.5** — MCP `tab_shot` (+ extension 0.96.4).

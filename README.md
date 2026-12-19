@@ -33,7 +33,8 @@ Consider adding the CLI when you want LLM-driven browser control via MCP, or eas
 Install from your browser’s official store.
 
 Chromium-based browsers via the Chrome Web Store, and Firefox via Mozilla Add-ons, are available.\
-※Safari is not planned at this stage because of technical constraints.
+※Safari is not planned at this stage because of technical constraints.\
+※BMXt is for desktop browsers; phone / mobile browser editions are not supported (support ended in 0.96.7).
 
 - **[Chrome Web Store](https://chromewebstore.google.com/detail/bmxtdemobrowser-manipulat/ljadfdncbodcdkmhfneeopomipanafil)**
 - **[Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/bmxt/)**
@@ -103,7 +104,7 @@ Press Tab in the terminal to open a command-candidate menu with help—use it as
 ### CLI
 
 Use the same command grammar from a terminal.\
-First join the same Family on the extension and CLI; preferably start one resident process, then operate.\
+First join the same Family on the extension and CLI; preferably start one resident process, then operate.
 
 Details (English): [`hosts/cli/README.md`](hosts/cli/README.md)\
 Details (Japanese): [`docs/ja/commands/cli.md`](docs/ja/commands/cli.md)
@@ -179,6 +180,7 @@ Load unpacked from **`.output/chrome-mv3-dev`** in `chrome://extensions` (Develo
 | [Commands](docs/commands.md) | Token model, command list, and per-command specs under [`docs/commands/`](docs/commands/) |
 | [Architecture](docs/architecture.md) | Prompt semantics, closed IR, bmxtRule / bmxtCandidate, jobs, adding commands |
 | [Key bindings](docs/keybindings.md) | Prompt key bindings |
+| [BMXT-WIRE/1](docs/spec/bmxt-wire.md) | Normative spec for Family peer traffic (Chrome / Firefox / CLI) |
 | [Development](docs/development.md) | Dev startup, testing, layout, sources, release notes procedure |
 | [Changelog](docs/changelog.md) | Extension and CLI version history (paired releases) |
 | [changeReport](docs/change-report.md) | Implementation overview (versions / eras / themes) with plain technical notes |

@@ -21,12 +21,24 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 
 | CLI | Extension | Notes |
 |-----|------------|-------|
-| **0.4.0** | **0.96.6** | `bmxt setup` wizard; Family envelopes v2 only — update both together |
+| **0.4.1** | **0.96.7** | BMXT-WIRE/1 (strict frames, sender check), `tab -pin-on` / `-pin-off`, desktop-only. `wireProtocol` stays 1 |
+| 0.4.0 | 0.96.6 | `bmxt setup` wizard; Family envelopes v2 only — update both together |
 | 0.3.6 | 0.96.4 | Security fix for the localhost door; no extension update needed |
 | 0.3.5 | 0.96.4 | Recorded in `hosts/cli/release-notes.json` → `extension` |
 | 0.3.4 and earlier | *(not recorded in CLI notes)* | Pairing field started at CLI 0.3.5 |
 
 ## Extension
+
+### 0.96.7
+
+- Phone / mobile browser support ended: the `host-ui` setting and the mobile UI (soft key bar, tap-to-select candidates) were removed. Leftover `hostUiMode` / `extraKeysMode` values are ignored on import. Firefox no longer declares `gecko_android`
+- Candidate menu: substring matching from the first character (prefix matches ranked first; shared with the CLI via bmxt-core)
+- Added `tab -pin-on` / `tab -pin-off` (`[<tabId>…] [--device <id>]`; no id = operation-target tab; also as a pipe consumer, e.g. `tab -list | tab -pin-on`). The tab picker action menu offers pin / unpin
+- Arguments such as group names, display names, and URLs honor quotes (`'…'` / `"…"`) and escapes; fixed extra symbols being added to tab group names
+- Defined **[BMXT-WIRE/1](spec/bmxt-wire.md)**, the normative Family DataChannel spec, generated for TS and Rust from `shared/manifest/bmxt-sync-wire.json`: strict frame reader, frames whose `from` does not match the DataChannel peer are dropped, idempotency keys, disconnect rules, and runtime `capabilities` on `peer_announce`
+- Remote nav: `nav -enter --device <id> --tab <tabId>` drives nav on a Family peer's tab. Typing (and `translate -on` in Chrome) stays in this prompt; only the committed text is sent. The candidate menu offers peers that accept remote nav, then their https tabs
+- Added `sync -remote-nav [--on|--off]` to allow or refuse remote nav from peers (default on)
+- `translate -on` explains instead of enabling where the built-in Translator is missing (Firefox)
 
 ### 0.96.6
 
@@ -203,6 +215,17 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 ## CLI (BMXtCLI)
 
 GitHub Releases: tags `cli-v*` · [releases](https://github.com/UNRsports/bmxt/releases).
+
+### 0.4.1
+
+Paired extension: **0.96.7**
+
+- Added `tab -pin-on` / `tab -pin-off` to pin or unpin tabs in a connected browser (`tab -pin-on <tabId>… --device <id>`, or via a pipe such as `tab -list --device <id> | tab -pin-on`)
+- REPL candidate menu uses substring matching instead of prefix matching (filters from the first character; prefix matches are listed first)
+- Arguments such as group names, display names, and URLs honor quotes (`'…'` / `"…"`) and escapes; fixed extra symbols being added to tab group names
+- Removed the `host-ui` setting following the end of smartphone support (existing settings files still load)
+- Traffic between connected devices follows **[BMXT-WIRE/1](spec/bmxt-wire.md)**; messages whose sender does not match the connection are dropped
+- Fixed a crash, found by fuzz testing, when receiving a Family message with a malformed expiry time
 
 ### 0.4.0
 

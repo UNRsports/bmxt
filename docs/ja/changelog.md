@@ -21,12 +21,24 @@
 
 | CLI | 拡張 | 備考 |
 |-----|------|------|
-| **0.4.0** | **0.96.6** | `bmxt setup` ウィザード。Family の envelope は v2 のみ — 両方を一緒に更新 |
+| **0.4.1** | **0.96.7** | BMXT-WIRE/1（厳格なフレーム検証・送信元照合）、`tab -pin-on` / `-pin-off`、デスクトップ専用化。`wireProtocol` は 1 のまま |
+| 0.4.0 | 0.96.6 | `bmxt setup` ウィザード。Family の envelope は v2 のみ — 両方を一緒に更新 |
 | 0.3.6 | 0.96.4 | localhost の door のセキュリティ修正。拡張機能の更新は不要 |
 | 0.3.5 | 0.96.4 | `hosts/cli/release-notes.json` の `extension` に記録 |
 | 0.3.4 以前 | *（CLI ノート未記録）* | 対応欄は CLI 0.3.5 から |
 
 ## 拡張機能
+
+### 0.96.7
+
+- スマホ版ブラウザのサポートを廃止: 設定 `host-ui` とモバイル UI（補助キーバー・候補のタップ確定）を削除。設定に残る `hostUiMode` / `extraKeysMode` は読み込み時に無視する。Firefox の manifest から `gecko_android` を外した
+- 候補メニュー: 1 文字目から部分一致で絞り込み（前方一致を上位に表示。bmxt-core で CLI と共通）
+- `tab -pin-on` / `tab -pin-off` を追加（`[<tabId>…] [--device <id>]`。ID 省略時は操作先タブ。`tab -list | tab -pin-on` のようにパイプの受け手としても使える）。タブピッカーの操作メニューにもピン留め／解除を追加
+- グループ名・表示名・URL などの引数でクォート（`'…'` / `"…"`）とエスケープを解釈。タブグループ名に余計な記号が付く不具合を修正
+- Family DataChannel の規範仕様 **[BMXT-WIRE/1](spec/bmxt-wire.md)** を制定（`shared/manifest/bmxt-sync-wire.json` から TS / Rust を生成）: 厳格なフレーム検証、DataChannel の相手と `from` が一致しないフレームの破棄、冪等キー、切断時の規範、`peer_announce` の実行時 `capabilities`
+- リモート nav: `nav -enter --device <id> --tab <tabId>` で Family ピアのタブを nav 操作できるように。入力（Chrome では `translate -on` の翻訳も）は手元のプロンプトに留まり、確定したテキストだけを送る。候補メニューはリモート nav を受け付けるピア、続けてそのピアの https タブを案内する
+- `sync -remote-nav [--on|--off]` を追加し、ピアからのリモート nav を許可／拒否できるように（既定 on）
+- 内蔵 Translator が無いブラウザ（Firefox）では、`translate -on` は有効化せずに案内を表示する
 
 ### 0.96.6
 
@@ -203,6 +215,17 @@
 ## CLI（BMXtCLI）
 
 GitHub Releases: タグ `cli-v*` · [releases](https://github.com/UNRsports/bmxt/releases)。
+
+### 0.4.1
+
+対応拡張: **0.96.7**
+
+- `tab -pin-on` / `tab -pin-off` を追加。接続中ブラウザのタブをピン留め／解除できる（`tab -pin-on <tabId>… --device <id>`、または `tab -list --device <id> | tab -pin-on` のようにパイプで指定）
+- REPL の候補メニューを前方一致から部分一致に変更（1 文字から絞り込み、前方一致する候補を上位に表示）
+- グループ名・表示名・URL などの引数でクォート（`'…'` / `"…"`）とエスケープを解釈するように。タブグループ名に余計な記号が付く不具合を修正
+- スマホ版サポートの廃止に伴い、設定 `host-ui` を削除（以前の設定ファイルはそのまま読み込める）
+- 接続した端末間の通信を **[BMXT-WIRE/1](spec/bmxt-wire.md)** に準拠させ、送信元が一致しないメッセージを破棄するように
+- ファジングテストで見つかった、不正な有効期限を含む Family メッセージの受信時に異常終了する問題を修正
 
 ### 0.4.0
 
