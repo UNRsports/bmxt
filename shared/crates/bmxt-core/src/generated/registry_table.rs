@@ -68,7 +68,7 @@ pub const COMMANDS: &[CmdMeta] = &[
     CmdMeta {
         name: "tab",
         aliases: &[],
-        usage_primary: "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -shot --device <id> --tab <n> [--quality <0-100>] | tab -new [--window <id>] [--device <id>] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab help",
+        usage_primary: "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -shot --device <id> --tab <n> [--quality <0-100>] | tab -new [--window <id>] [--device <id>] | tab -pin-on [<tabId>…] [--device <id>] | tab -pin-off [<tabId>…] [--device <id>] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab help",
     },
     CmdMeta {
         name: "nav",
@@ -234,6 +234,14 @@ static BRANCHES_TAB: &[SubcommandBranch] = &[
     SubcommandBranch {
         head: "-new",
         trailing_tokens: &["--window", "--device"],
+    },
+    SubcommandBranch {
+        head: "-pin-on",
+        trailing_tokens: &["--device"],
+    },
+    SubcommandBranch {
+        head: "-pin-off",
+        trailing_tokens: &["--device"],
     },
     SubcommandBranch {
         head: "-moveurl",
@@ -601,7 +609,7 @@ pub fn is_second_token(canonical: &str, token: &str) -> bool {
         "help" => false,
         "forward" => false,
         "reload" => false,
-        "tab" => matches!(lower.as_str(), "-list" | "-exit" | "-setting" | "-activate" | "-shot" | "-new" | "-moveurl" | "-nowurl" | "-send" | "help"),
+        "tab" => matches!(lower.as_str(), "-list" | "-exit" | "-setting" | "-activate" | "-shot" | "-new" | "-pin-on" | "-pin-off" | "-moveurl" | "-nowurl" | "-send" | "help"),
         "nav" => matches!(lower.as_str(), "-enter" | "-exit" | "-windowclose" | "-click" | "-move" | "-type"),
         "translate" => matches!(lower.as_str(), "-on" | "-off" | "-setting" | "help"),
         "aboutbmxt" => matches!(lower.as_str(), "-system"),

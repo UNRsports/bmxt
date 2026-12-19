@@ -66,6 +66,8 @@ tab,-setting,-page-active,--auto,none,,（同上）,第四 `--auto`（既定）�
 tab,-setting,-page-active,--manual,none,,（同上）,第四 `--manual`。mode=manual。,
 tab,-list,-url,none,,（同上）,`-url` 表示。,
 tab,-exit,-list,none,,tab -exit -list,UiAction `tabs_exit_list`。,
+tab,-pin-on,,rest,,tab -pin-on [<tabId>…] [--device <id>],Effect `tab_pin` { pinned: "true" }。ID 省略=操作先タブ（reload と同じ）。`--device` は peer `tabs_ops` `pin`（Chrome/Firefox 共通 `tabs.update({pinned})`）。CLI は tabId 必須。パイプ `… | tab -pin-on [--device <id>]`（拡張: page.open → タブごとに `tab -pin-on <id>`。CLI: tab 行をピア別に `tabs_ops` `pin`）。,
+tab,-pin-off,,rest,,tab -pin-off [<tabId>…] [--device <id>],Effect `tab_pin` { pinned: "false" }。それ以外は -pin-on と同じ。,
 tab,-moveurl,,rest_http_url,,tab -moveurl <url>,Effect: tabs_move_url。,
 tab,-nowurl,,none,,tab -nowurl,Effect: tabs_nu。,
 tab,help,,none,,tab help,msgs `help.section.tabs`（コマンド別マニュアル）。,

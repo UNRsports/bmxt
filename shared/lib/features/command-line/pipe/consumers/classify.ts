@@ -18,6 +18,7 @@ export type PipeConsumerClass =
   | { id: "jump" }
   | { id: "new-window"; asGroupIds: number[] }
   | { id: "tab-send"; deviceId: string; closeAfter: boolean }
+  | { id: "tab-pin"; pinned: boolean; deviceId: string }
   | {
       id: "open"
       mode: OpenPipeMode
@@ -47,6 +48,7 @@ const KNOWN_IDS = new Set([
   "jump",
   "new-window",
   "tab-send",
+  "tab-pin",
   "open",
   "move",
   "bookmark-remove",
@@ -104,6 +106,12 @@ function parseClass(raw: unknown): PipeConsumerClass | null {
         return null
       }
       return { id: "tab-send", deviceId: o.deviceId, closeAfter: o.closeAfter }
+    }
+    case "tab-pin": {
+      if (typeof o.pinned !== "boolean" || typeof o.deviceId !== "string") {
+        return null
+      }
+      return { id: "tab-pin", pinned: o.pinned, deviceId: o.deviceId }
     }
     case "open": {
       if (!isOpenMode(o.mode)) {

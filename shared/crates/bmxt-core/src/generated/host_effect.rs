@@ -198,6 +198,12 @@ pub enum HostEffect {
     TabGoForward {
     tab_ids: Vec<i64>,
     },
+    #[serde(rename = "tab_pin")]
+    TabPin {
+    device_id: String,
+    pinned: String,
+    tab_ids: Vec<i64>,
+    },
     #[serde(rename = "tab_reload")]
     TabReload {
     device_id: String,

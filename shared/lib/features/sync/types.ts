@@ -604,6 +604,11 @@ export type SyncTabsOp =
       tabIds: number[]
     }
   | {
+      kind: "pin"
+      tabIds: number[]
+      pinned: boolean
+    }
+  | {
       kind: "focus_window"
       windowId: number
     }

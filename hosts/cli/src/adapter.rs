@@ -399,6 +399,31 @@ impl<'a> CliHostAdapter<'a> {
                 self.out("ok");
                 Ok(RunOutcome::status(EXIT_SUCCESS))
             }
+            PipeConsumerClass::TabPin { pinned, device_id } => {
+                let rows = self.materialize_tab_rows(&producer_bundle).await?;
+                let mut by_peer = tab_ids_by_peer(&rows);
+                let device = device_id.trim();
+                if !device.is_empty() {
+                    let remote = self.require_client()?.resolve_remote_id(device).await?;
+                    by_peer.retain(|(peer, _)| *peer == remote);
+                }
+                if by_peer.is_empty() {
+                    self.err("error: no tab ids in pipe list for tab -pin-on / -pin-off");
+                    return Ok(RunOutcome::status(EXIT_FAILURE));
+                }
+                let client = self.require_client()?;
+                for (peer, tab_ids) in by_peer {
+                    client
+                        .tabs_ops_on(
+                            &self.cfg.device_id,
+                            &peer,
+                            SyncTabsOp::Pin { tab_ids, pinned },
+                        )
+                        .await?;
+                }
+                self.out("ok");
+                Ok(RunOutcome::status(EXIT_SUCCESS))
+            }
             PipeConsumerClass::Open { .. } => {
                 let rows = self.materialize_tab_rows(&producer_bundle).await?;
                 let urls = urls_from_rows(&rows);
@@ -501,6 +526,33 @@ impl<'a> CliHostAdapter<'a> {
                             SyncTabsOp::Reload { tab_ids },
                         )
                         .await?;
+                }
+                self.out("ok");
+                Ok(())
+            }
+            HostEffect::TabPin {
+                tab_ids,
+                pinned,
+                device_id,
+            } => {
+                let pinned = match pinned.trim() {
+                    "true" => true,
+                    "false" => false,
+                    other => return Err(anyhow!("tab pin: invalid pinned value: {other}")),
+                };
+                if tab_ids.is_empty() {
+                    return Err(anyhow!(
+                        "tab -pin-on/-pin-off on CLI needs <tabId>… — use `tab -list --device <id>` to find ids"
+                    ));
+                }
+                let device = device_id.trim();
+                let client = self.require_client()?;
+                let op = SyncTabsOp::Pin { tab_ids, pinned };
+                if device.is_empty() {
+                    client.tabs_ops(&self.cfg.device_id, op).await?;
+                } else {
+                    let remote = client.resolve_remote_id(device).await?;
+                    client.tabs_ops_on(&self.cfg.device_id, &remote, op).await?;
                 }
                 self.out("ok");
                 Ok(())
@@ -2637,6 +2689,7 @@ fn effect_kind(effect: &HostEffect) -> &'static str {
         HostEffect::TabGoBack { .. } => "tab_go_back",
         HostEffect::TabGoForward { .. } => "tab_go_forward",
         HostEffect::TabReload { .. } => "tab_reload",
+        HostEffect::TabPin { .. } => "tab_pin",
         HostEffect::TabsActivate { .. } => "tabs_activate",
         HostEffect::TabsList { .. } => "tabs_list",
         HostEffect::TabsMove { .. } => "tabs_move",

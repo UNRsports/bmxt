@@ -36,6 +36,13 @@ pub enum PipeConsumerClass {
         #[serde(rename = "asGroupIds", default, skip_serializing_if = "Vec::is_empty")]
         as_group_ids: Vec<i64>,
     },
+    #[serde(rename = "tab-pin")]
+    TabPin {
+        pinned: bool,
+        /// EN: Empty = local browser. JA: 空はローカル。
+        #[serde(rename = "deviceId")]
+        device_id: String,
+    },
     #[serde(rename = "tab-send")]
     TabSend {
         #[serde(rename = "deviceId")]
@@ -156,6 +163,30 @@ fn parse_tab_send(parts: &[String]) -> Option<PipeConsumerClass> {
         device_id,
         close_after,
     })
+}
+
+/// EN: `tab -pin-on|-pin-off [--device <id>]` (tab ids come from stdin).
+/// JA: タブ id は stdin から受け取る。
+fn parse_tab_pin(parts: &[String]) -> Option<PipeConsumerClass> {
+    if parts.len() != 2 && parts.len() != 4 {
+        return None;
+    }
+    if normalize_token(&parts[0]) != "tab" {
+        return None;
+    }
+    let pinned = match normalize_token(&parts[1]).as_str() {
+        "-pin-on" => true,
+        "-pin-off" => false,
+        _ => return None,
+    };
+    let mut device_id = String::new();
+    if parts.len() == 4 {
+        if normalize_token(&parts[2]) != "--device" {
+            return None;
+        }
+        device_id = sanitize_device_id(parts[3].trim())?;
+    }
+    Some(PipeConsumerClass::TabPin { pinned, device_id })
 }
 
 fn parse_open(parts: &[String]) -> Option<PipeConsumerClass> {
@@ -459,6 +490,9 @@ pub fn classify_pipe_consumer(segment: &str) -> Option<PipeConsumerClass> {
     if let Some(c) = parse_tab_send(&parts) {
         return Some(c);
     }
+    if let Some(c) = parse_tab_pin(&parts) {
+        return Some(c);
+    }
     if let Some(c) = parse_bookmark_remove(&parts) {
         return Some(c);
     }
@@ -555,6 +589,32 @@ mod tests {
                 group_title: None,
             })
         );
+    }
+
+    #[test]
+    fn tab_pin_pipe_form() {
+        assert_eq!(
+            classify_pipe_consumer("tab -pin-on"),
+            Some(PipeConsumerClass::TabPin {
+                pinned: true,
+                device_id: String::new(),
+            })
+        );
+        assert_eq!(
+            classify_pipe_consumer("tab -pin-off --device peer_a"),
+            Some(PipeConsumerClass::TabPin {
+                pinned: false,
+                device_id: "peer_a".to_string(),
+            })
+        );
+        assert_eq!(classify_pipe_consumer("tab -pin-on 12"), None);
+        assert_eq!(classify_pipe_consumer("tab -pin-on --device"), None);
+        assert_eq!(classify_pipe_consumer("tab -pin-on --focus x"), None);
+        let raw = classify_pipe_consumer_json("tab -pin-off --device peer_a");
+        let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(v["id"], "tab-pin");
+        assert_eq!(v["pinned"], false);
+        assert_eq!(v["deviceId"], "peer_a");
     }
 
     #[test]

@@ -19,6 +19,7 @@ import { newWindowPipeConsumer } from "./new-window-from-stream.ts"
 import { openPipeConsumer } from "./open-from-stream.ts"
 import { reloadPipeConsumer } from "./reload-from-stream.ts"
 import { tabSendPipeConsumer } from "./tab-send-from-stream.ts"
+import { tabPinPipeConsumer } from "./tab-pin-from-stream.ts"
 import { bmxtRuleStreamAcceptsKinds } from "./stream-accepts-kinds.ts"
 import { pipeConsumerId } from "./classify.ts"
 import type { PipeConsumerEntry, PipeConsumerRunContext } from "./types.ts"
@@ -47,6 +48,7 @@ export const PIPE_CONSUMER_ENTRIES: readonly PipeConsumerEntry[] = [
   reloadPipeConsumer,
   closePipeConsumer,
   tabSendPipeConsumer,
+  tabPinPipeConsumer,
   bookmarkRemovePipeConsumer,
   bookmarkAddPipeConsumer,
   bookmarkMovePipeConsumer,

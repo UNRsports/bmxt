@@ -2727,6 +2727,14 @@
     "ja": "        tab -shot --device <id> --tab <n> [--quality <0-100>] — DOM 模式図 JPEG + path inventory（MCP / LLM 視覚操作）",
     "en": "        tab -shot --device <id> --tab <n> [--quality <0-100>] — DOM schematic JPEG + path inventory (MCP / LLM visual ops)"
   },
+  "cmd.tabs.usage.line10": {
+    "ja": "        tab -pin-on|-pin-off [<tabId>…] [--device <id>] — タブをピン留め／解除（ID 省略時は操作先タブ）",
+    "en": "        tab -pin-on|-pin-off [<tabId>…] [--device <id>] — pin / unpin tabs (no id = operation-target tab)"
+  },
+  "cmd.tabs.error.pinUsage": {
+    "ja": "usage: tab -pin-on|-pin-off [<tabId>…] [--device <id>]",
+    "en": "usage: tab -pin-on|-pin-off [<tabId>…] [--device <id>]"
+  },
   "cmd.tabs.error.shotUsage": {
     "ja": "usage: tab -shot --device <id> --tab <n> [--quality <0-100>]",
     "en": "usage: tab -shot --device <id> --tab <n> [--quality <0-100>]"

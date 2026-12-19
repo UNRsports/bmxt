@@ -526,6 +526,12 @@ pub enum SyncTabsOp {
         #[serde(rename = "tabIds")]
         tab_ids: Vec<i64>,
     },
+    #[serde(rename = "pin")]
+    Pin {
+        #[serde(rename = "tabIds")]
+        tab_ids: Vec<i64>,
+        pinned: bool,
+    },
     #[serde(rename = "focus_window")]
     FocusWindow {
         #[serde(rename = "windowId")]

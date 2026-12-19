@@ -14,6 +14,7 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.tabs.usage.line7",
     "cmd.tabs.usage.line8",
     "cmd.tabs.usage.line9",
+    "cmd.tabs.usage.line10",
 ];
 
 /** EN: Host fills this param from live UI state before expand-msgs. */
@@ -31,6 +32,8 @@ fn norm_tabs_flag(arg: &str) -> Option<&'static str> {
         "-activate" => Some("-activate"),
         "-shot" => Some("-shot"),
         "-new" => Some("-new"),
+        "-pin-on" => Some("-pin-on"),
+        "-pin-off" => Some("-pin-off"),
         "-moveurl" => Some("-moveurl"),
         "-nowurl" => Some("-nowurl"),
         "-send" => Some("-send"),
@@ -153,6 +156,54 @@ fn parse_tabs_new_args(args: &[String]) -> Result<(i64, String), ()> {
         return Err(());
     }
     Ok((window_id, device_id))
+}
+
+/// EN: Parsed `tab -pin-on|-pin-off [<tabId>…] [--device <id>]`.
+///     Empty `tab_ids` means the host's operation-target tab (same as `reload`).
+/// JA: `tab_ids` が空なら操作先タブ（`reload` と同じ）。
+struct TabsPinPlan {
+    tab_ids: Vec<i64>,
+    device_id: String,
+}
+
+fn parse_tabs_pin_args(args: &[String]) -> Result<TabsPinPlan, ()> {
+    let mut tab_ids: Vec<i64> = Vec::new();
+    let mut device_id = String::new();
+    let mut i = 2usize;
+    while i < args.len() {
+        let token = normalize_token(&args[i]);
+        if token.is_empty() {
+            i += 1;
+            continue;
+        }
+        if token == "--device" {
+            let Some(raw) = args.get(i + 1) else {
+                return Err(());
+            };
+            let Some(id) = sanitize_device_id(raw) else {
+                return Err(());
+            };
+            if !device_id.is_empty() {
+                return Err(());
+            }
+            device_id = id;
+            i += 2;
+            continue;
+        }
+        if token.starts_with('-') {
+            return Err(());
+        }
+        match token.parse::<i64>() {
+            Ok(id) if id >= 0 => {
+                if !tab_ids.contains(&id) {
+                    tab_ids.push(id);
+                }
+            }
+            _ => return Err(()),
+        }
+        i += 1;
+    }
+    Ok(TabsPinPlan { tab_ids, device_id })
 }
 
 fn parse_tabs_activate_args(args: &[String]) -> Result<TabsActivatePlan, ()> {
@@ -384,6 +435,17 @@ pub fn run(args: &[String]) -> DispatchBundle {
             }]),
             Err(()) => usage_msgs(msg_key("cmd.tabs.error.newUsage")),
         },
+        "-pin-on" | "-pin-off" => match parse_tabs_pin_args(args) {
+            Ok(plan) => {
+                let pinned = if sub == "-pin-on" { "true" } else { "false" };
+                effects(vec![HostEffect::TabPin {
+                    tab_ids: plan.tab_ids,
+                    pinned: pinned.to_string(),
+                    device_id: plan.device_id,
+                }])
+            }
+            Err(()) => usage_msgs(msg_key("cmd.tabs.error.pinUsage")),
+        },
         "-nowurl" => {
             if args.len() > 2 {
                 return usage_msgs(msg_key("cmd.tabs.error.tooManyArgs"));
@@ -576,6 +638,79 @@ mod tests {
             }
             other => panic!("expected OpenPlainList, got {other:?}"),
         }
+    }
+
+    fn expect_tab_pin(bundle: DispatchBundle) -> (Vec<i64>, String, String) {
+        match bundle {
+            DispatchBundle::Effects { effects, .. } => {
+                assert_eq!(effects.len(), 1);
+                match &effects[0] {
+                    HostEffect::TabPin {
+                        tab_ids,
+                        pinned,
+                        device_id,
+                    } => (tab_ids.clone(), pinned.clone(), device_id.clone()),
+                    other => panic!("expected TabPin, got {other:?}"),
+                }
+            }
+            other => panic!("expected Effects, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn pin_on_bare_targets_operation_tab() {
+        let (tab_ids, pinned, device_id) = expect_tab_pin(run(&["tab".into(), "-pin-on".into()]));
+        assert!(tab_ids.is_empty());
+        assert_eq!(pinned, "true");
+        assert!(device_id.is_empty());
+    }
+
+    #[test]
+    fn pin_off_parses_ids_and_device() {
+        let (tab_ids, pinned, device_id) = expect_tab_pin(run(&[
+            "tab".into(),
+            "-pin-off".into(),
+            "12".into(),
+            "--device".into(),
+            "peer_a".into(),
+            "34".into(),
+            "12".into(),
+        ]));
+        assert_eq!(tab_ids, vec![12, 34]);
+        assert_eq!(pinned, "false");
+        assert_eq!(device_id, "peer_a");
+    }
+
+    #[test]
+    fn pin_rejects_bad_args() {
+        assert!(is_usage_msgs(&run(&[
+            "tab".into(),
+            "-pin-on".into(),
+            "-1".into()
+        ])));
+        assert!(is_usage_msgs(&run(&[
+            "tab".into(),
+            "-pin-on".into(),
+            "abc".into()
+        ])));
+        assert!(is_usage_msgs(&run(&[
+            "tab".into(),
+            "-pin-off".into(),
+            "--device".into()
+        ])));
+        assert!(is_usage_msgs(&run(&[
+            "tab".into(),
+            "-pin-off".into(),
+            "--device".into(),
+            "a".into(),
+            "--device".into(),
+            "b".into()
+        ])));
+        assert!(is_usage_msgs(&run(&[
+            "tab".into(),
+            "-pin-on".into(),
+            "--focus".into()
+        ])));
     }
 
     #[test]

@@ -131,6 +131,15 @@ export async function applyRemoteTabsOps(op: SyncTabsOp): Promise<{ ok: boolean;
       await Promise.all(tabIds.map((tabId) => chrome.tabs.reload(tabId)))
       return { ok: true, detail: null }
     }
+    if (op.kind === "pin") {
+      const tabIds = sanitizeIds(op.tabIds)
+      if (tabIds.length === 0 || typeof op.pinned !== "boolean") {
+        return { ok: false, detail: "bad_pin_args" }
+      }
+      const pinned = op.pinned
+      await Promise.all(tabIds.map((tabId) => chrome.tabs.update(tabId, { pinned })))
+      return { ok: true, detail: null }
+    }
     if (op.kind === "focus_window") {
       if (!Number.isInteger(op.windowId) || op.windowId < 0) {
         return { ok: false, detail: "bad_window" }

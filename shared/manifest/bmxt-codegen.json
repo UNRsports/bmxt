@@ -166,7 +166,7 @@
       "module": "tabs",
       "canonicalName": "tab",
       "aliases": [],
-      "usagePrimary": "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -shot --device <id> --tab <n> [--quality <0-100>] | tab -new [--window <id>] [--device <id>] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab help",
+      "usagePrimary": "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -shot --device <id> --tab <n> [--quality <0-100>] | tab -new [--window <id>] [--device <id>] | tab -pin-on [<tabId>…] [--device <id>] | tab -pin-off [<tabId>…] [--device <id>] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab help",
       "subcommands": [
         {
           "head": "-list",
@@ -212,6 +212,20 @@
           "head": "-new",
           "trailingTokens": [
             "--window",
+            "--device"
+          ],
+          "tail": "rest"
+        },
+        {
+          "head": "-pin-on",
+          "trailingTokens": [
+            "--device"
+          ],
+          "tail": "rest"
+        },
+        {
+          "head": "-pin-off",
+          "trailingTokens": [
             "--device"
           ],
           "tail": "rest"
@@ -972,6 +986,18 @@
       },
       "tsHandlerFile": "tab-reload",
       "tsHandlerExport": "applyTabReloadEffect"
+    },
+    {
+      "kind": "tab_pin",
+      "rustVariant": "TabPin",
+      "shape": "record",
+      "fields": {
+        "tab_ids": "vec_i32",
+        "pinned": "string",
+        "device_id": "string"
+      },
+      "tsHandlerFile": "tab-pin",
+      "tsHandlerExport": "applyTabPinEffect"
     },
     {
       "kind": "open_url_new_tab",

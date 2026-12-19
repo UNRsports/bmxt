@@ -243,6 +243,38 @@
     "ja": "遠隔タブを再読み込みできません（peer={device}）: {reason}",
     "en": "failed to reload remote tab(s) (peer={device}): {reason}"
   },
+  "effect.tabPin.pinned": {
+    "ja": "ピン留め: {tab}",
+    "en": "pinned: {tab}"
+  },
+  "effect.tabPin.unpinned": {
+    "ja": "ピン留め解除: {tab}",
+    "en": "unpinned: {tab}"
+  },
+  "effect.tabPin.failed": {
+    "ja": "error: {tab} のピン留め状態を変更できませんでした",
+    "en": "error: could not change pin state of {tab}"
+  },
+  "effect.tabPin.noTarget": {
+    "ja": "ピン留めの対象タブがありません（通常ウィンドウでページを開いてください）",
+    "en": "no target tab for pin (focus a normal window with a page)"
+  },
+  "effect.tabPin.badArgs": {
+    "ja": "error: ピン留めの指定が不正です（-pin-on / -pin-off）",
+    "en": "error: invalid pin mode (use -pin-on / -pin-off)"
+  },
+  "effect.tabPin.remotePinned": {
+    "ja": "遠隔タブ {count} 件をピン留めしました（peer={device}）",
+    "en": "pinned {count} remote tab(s) (peer={device})"
+  },
+  "effect.tabPin.remoteUnpinned": {
+    "ja": "遠隔タブ {count} 件のピン留めを解除しました（peer={device}）",
+    "en": "unpinned {count} remote tab(s) (peer={device})"
+  },
+  "effect.tabPin.remoteFailed": {
+    "ja": "遠隔タブのピン留め状態を変更できません（peer={device}）: {reason}",
+    "en": "failed to change pin state of remote tab(s) (peer={device}): {reason}"
+  },
   "effect.closeCurrentTab.done": {
     "ja": "{tab}",
     "en": "{tab}"
