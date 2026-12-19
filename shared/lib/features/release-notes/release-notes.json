@@ -2,11 +2,15 @@
   "0.96.7": {
     "ja": [
       "スマホ版サポートを廃止",
-      "候補メニューの動作を改善"
+      "候補メニューの動作を改善",
+      "タブのピン留めオプションを実装",
+      "タブグループ名に関する処理の改善"
     ],
     "en": [
       "Stopped support for the smartphone version",
-      "Improved the operation of the candidate menu"
+      "Improved the operation of the candidate menu",
+      "Implemented the pin option for tabs",
+      "Improved the processing of tab group names"
     ]
   }
 }
