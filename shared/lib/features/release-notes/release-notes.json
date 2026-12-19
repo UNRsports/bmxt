@@ -4,13 +4,15 @@
       "スマホ版サポートを廃止",
       "候補メニューの動作を改善",
       "タブのピン留めオプションを実装",
-      "タブグループ名に関する処理の改善"
+      "タブグループ名に関する処理の改善",
+      "BMXt-wire規格の制定とnavコマンドへの適用"
     ],
     "en": [
       "Stopped support for the smartphone version",
       "Improved the operation of the candidate menu",
       "Implemented the pin option for tabs",
-      "Improved the processing of tab group names"
+      "Improved the processing of tab group names",
+      "Developed the BMXt-wire specification and applied it to the nav command"
     ]
   }
 }
