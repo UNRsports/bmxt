@@ -2194,6 +2194,104 @@ bmxt setup (TUI) → hub rpc setup.begin (Bearer) → claimToken
 
 **参照:** plan `cli_setup_wizard_considerations` · §10 · §11 · §21 · §29 · `hosts/cli/src/door.rs` · `door_auth.rs` · `shared/crates/bmxt-family/` · `shared/crates/bmxt-sync-wire/` · `shared/lib/features/sync/` · skill `bmxt-ui-settings` · skill `bmxt-i18n` · `_context/cli-peer/CONTRACT.md`
 
+### 34. BMXt Wire 規格化（BMXT-WIRE/1 · 異種ブラウザ間 WebRTC · Chrome→Firefox リモート nav + 翻訳流し込み）
+
+**前提:** §6（Family · コマンドバス）· §10（CLI peer）· §17（`nav_control` RPC）· §29（compat `wireProtocol` + `features`）· §33（envelope v2）· plan `bmxt_wire_規格化`。
+
+**目標:** Family 同期の WebRTC 通信を、Chrome・Firefox・Rust CLI の 3 実装が対等に従う **BMXt 規格（BMXT-WIRE/1）** に引き上げる。スキーマの正本を 1 つにして TS / Rust を生成し、同じ適合テストを両方で回す。最初の適用例として、**Chrome で操作し、Firefox は WebRTC 越しに操作される側**（`tab` コマンドでタブ位置を変えられるのと同じ立場）として nav と翻訳結果の流し込みを実現する。各ブラウザの持ち味は消さない（Firefox 単体の BMXt は従来どおり動く）。
+
+**現状の問題**
+
+| 項目 | 内容 |
+|------|------|
+| 二重定義 | `sync/types.ts`（正本）を `bmxt-sync-wire/src/lib.rs` に手写し。一致チェックなし、ずれ既発生（`mesh_signal.role` · `nav_control` 真偽値 · `tabs_changed.first` · `activate.focusWindow`） |
+| 受信検証 | `isBusCommand` は `type` / `id` が文字列かのみ |
+| 送信元 | `from` を自己申告のまま信用（返信先 · メッシュ · compat 記録）。`in-page-peer-host.ts` が `via` を捨てている |
+| テスト | 共通 fixture は `ping` / `ack` のみ。`verify` が `bmxt-sync-wire` / `bmxt-family` の cargo test を回していない |
+| 仕様 | `CONTRACT.md` のみ。到達保証 · `seq` 欠落 · 未知 `type` · 切断時の挙動が未記述 |
+| 切断 | 保留 RPC はタイムアウト（8〜60 秒）まで待つ。リモート nav のオーバーレイ / typing に期限なし |
+
+**規格の層（決定済み）**
+
+| 層 | 内容 |
+|----|------|
+| L0 Transport | `RTCDataChannel` `bmxt-sync` ordered · host-only ICE · non-trickle SDP |
+| L1 Handshake | `bmxt-rtc1.` · Family AES-GCM envelope v2 · replay guard |
+| L2 Frame | JSON text · サイズ上限 · 厳格スキーマ · **送信元照合（`from === via`）** |
+| L3 RPC | `id` / `replyTo` · タイムアウト · ストリーム `seq` / `eof` · backpressure · キュー · **切断時の規範** |
+| L4 Negotiation | `wireProtocol` · `features` · **`capabilities`** |
+| L5 Operations | tabs · search · bookmarks · dom · nav_control ほか |
+
+**版の規則:** 任意フィールド / 新しい型 / 新しい feature の追加は版据え置き（新しい型は相手が feature を広告している場合のみ送る）。必須フィールド追加 · 意味変更 · 旧メッセージを拒否する厳格化は `BMXT_WIRE_PROTOCOL` を 2 へ。未知 `type` は TS / Rust ともログに残して無視。
+
+**切断時の規範（L3）**
+
+| 項目 | 内容 |
+|------|------|
+| セッション世代 | 再接続ごとに epoch を進め、旧世代宛ての応答は捨てる |
+| 即時失敗 | `failed` / `closed` で該当相手の保留 RPC を `detail: "disconnected"` で終了。一時的な `disconnected` の待機は上限あり（例: 5 秒） |
+| 再送 | 操作ごとに冪等かを正本で宣言。冪等（`tabs_list` · `dom_list` · `probe_capabilities` 等）は自動再送可。非冪等（`open_tabs` · `tabs_ops` · `apply_typing` · `click` 等）は `idempotencyKey` 付き、受信側は重複を実行せず前回結果を返す |
+| ストリーム | 途中再開なし。受信分を部分結果として確定し、必要なら最初からやり直す |
+| リモート nav リース | Chrome が数秒おきに heartbeat。途絶（例: 10 秒）で Firefox はオーバーレイと typing を自動終了 |
+| 入力途中の文字 | Chrome が typing バッファと訳文を保持。再接続後はユーザー確認のうえ `idempotencyKey` 付きで再送（黙って自動送信しない） |
+
+（数値はたたき台。34.0 で確定）
+
+**リモート nav + 翻訳の流れ（要約）**
+
+```
+Chrome: tab ピッカーで Firefox メンバーのタブを選択 → nav 開始（NavTarget remote）
+  → nav_control start / move / click → Firefox がオーバーレイ駆動
+  → nav_control_result に typingMultiline / initialValue → Chrome で typing 開始
+  → Chrome の Translator でプレビュー（翻訳は Chrome 内で完結）
+  → Alt 長押し → nav_control apply_typing（訳文 · idempotencyKey）→ Firefox の入力欄へ
+```
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `docs/spec/bmxt-wire.md` · `docs/ja/spec/bmxt-wire.md`（新規） | 規範（MUST / SHOULD）· 上限 · 状態遷移 · 版の規則 · 切断時の規範 |
+| `shared/manifest/bmxt-sync-wire.json`（新規） | 正本: 定数 · feature / capability 語彙 · 全メッセージ型 · サブ型 · 必須 / 任意 / 既定値 · 長さ上限 · 列挙 · 冪等性 |
+| `scripts/codegen/sync-wire.mjs`（新規） | TS（型 · 定数 · 検証関数）/ Rust（serde · `validate()`）生成。`check-generated.mjs` に統合 |
+| `shared/lib/features/sync/types.ts` · `compat/constants.ts` | 生成物の再エクスポート shim |
+| `shared/lib/features/sync/peer/webrtc-session.ts` | `isBusCommand` → 生成検証関数 |
+| `stabilizers/peer-host.ts` · `adapters/in-page-peer-host.ts` · `adapters/webrtc-command-bus.ts` | `onCommand(command, via)` · 送信元照合 · epoch · 即時失敗 · 冪等キー |
+| `hosts/cli/src/bus.rs` | `via_remote` による送信元照合（既存の `via_remote` を活用） |
+| `shared/manifest/wire-fixtures/{valid,invalid}/`（新規） | TS / Rust 共通の適合テスト fixture |
+| `shared/lib/features/nav/use-nav-mode.ts` | `NavTarget`（local / remote）· typing は Chrome バッファで確定時のみ送信 · リース heartbeat |
+| `shared/lib/features/sync/bus/apply-remote-nav-control.ts` | 受け付け設定の確認 · テキスト長上限 · リース期限切れで自動終了 |
+| `shared/lib/features/translate/` | ロジック不変。Firefox のローカル translate は Chrome 専用フラグで隠す（§E 残の §5.4） |
+
+**実装チェック（段階）**
+
+- [ ] **34.0 仕様書:** L0〜L5 の規範 · 上限 · 状態遷移 · 版の規則 · 切断時の規範（EN+JA）。文字数上限の単位を統一（TS は UTF-16 単位、Rust はバイト）。`CONTRACT.md` は参照に置き換え
+- [ ] **34.1 スキーマ正本:** `bmxt-sync-wire.json` を定義し、既存のずれを正本側で 1 つに決めて解消
+- [ ] **34.2 codegen:** `sync-wire.mjs` で TS / Rust 生成 · `types.ts` / `constants.ts` を shim 化 · `check:generated` 拡張
+- [ ] **34.3 受信検証の厳格化:** 生成検証関数に置換 · 未知 `type` はログ + 無視に TS / Rust 統一
+- [ ] **34.4 送信元照合:** `onCommand(command, via)` · `from !== via` を拒否（`pending-offer` の初回 1 通で相手確定）· `mesh_signal` は `originDeviceId` を別扱い · CLI `bus.rs` にも同じ拒否
+- [ ] **34.5 適合テスト:** `wire-fixtures` を TS（`wire-conformance.test.ts`）/ Rust（`tests/conformance.rs`）で共有 · 往復一致 · 上限境界 · `verify.mjs` に `cargo test -p bmxt-sync-wire -p bmxt-family` 追加 · fuzz seed に追加
+- [ ] **34.6 切断時の規範:** epoch · 保留 RPC の即時失敗 · `idempotencyKey` と受信側の重複排除 · ストリームの部分確定 · Chrome × Firefox の切断 / 復旧 e2e
+- [ ] **34.7 capabilities:** `peer_announce` に任意フィールド `capabilities`（`translator:ja-en` · `translator:en-ja` · `nav_remote_accept`）。版据え置き
+- [ ] **34.8 リモート nav wire:** `nav_control_result` に `typingMultiline` / `initialValue` / `label` · `apply_typing` / `type_path` の長さ上限（例: 8000 文字）· リース heartbeat · 受信側「リモート nav を受け付ける」設定（既定オフ案 · skill `bmxt-ui-settings` · `bmxt-i18n`）
+- [ ] **34.9 リモート nav UI:** `use-nav-mode` に `NavTarget` · tab ピッカーから相手タブを選んで nav に入る導線（skill `bmxt-add-command`）
+- [ ] **34.10 translate:** Firefox のローカル translate を Chrome 専用フラグで隠す · Chrome から Firefox への訳文流し込みを確認
+- [ ] **34.11 検証:** `pnpm run codegen` · `pnpm run verify` · `test:e2e:family-mesh` · docs / README / changelog / プライバシー開示（入力テキストが Family 内の別端末へ送られる旨）
+
+**手元スモーク**
+
+- [ ] Chrome + Firefox の 2 窓で、Firefox のタブを選んで nav 開始 → typing 中に Chrome で翻訳プレビュー → Alt 長押しで Firefox の入力欄に訳文が入る
+- [ ] Firefox 側で受け付け設定がオフのとき、リモート nav が拒否される
+- [ ] typing 中に Firefox の窓をリロード → Chrome の保留 RPC がタイムアウトを待たずに失敗 · Firefox のオーバーレイがリース切れで消える · 再接続後の再送で文字が二重入力されない
+- [ ] `from` を偽装したメッセージが拒否される
+
+**スコープ外（本節）**
+
+- ストリームの途中再開
+- Firefox への翻訳エンジン（Bergamot 等）同梱 · クラウド翻訳
+- インターネット越しの relay / TURN
+- typing 中の文字を 1 文字ずつ相手へ送る方式
+
+**参照:** plan `bmxt_wire_規格化` · §6 · §10 · §17 · §29 · §33 · `_context/cli-peer/CONTRACT.md` · `shared/lib/features/sync/` · `shared/crates/bmxt-sync-wire/` · `shared/crates/bmxt-family/` · `shared/crates/bmxt-peer-rtc/` · `shared/lib/features/nav/` · `shared/lib/features/translate/`
+
 ---
 
 ## Archive（ポインタのみ）
