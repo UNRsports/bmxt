@@ -2507,6 +2507,88 @@ Chrome: tab ピッカーで Firefox メンバーのタブを選択 → nav 開�
 
 ---
 
+### 37. パスワード操作と sync セットアップのコマンド化（秘密入力モード · 対話式手順 · 後の GUI 化に備えた状態機械）
+
+**前提:** §36（金庫 · 承認セッション · 改ざん検知）· §35 · 旧プロンプト対話版 `sync -setup`（commit `f8055bb`、`d683cdc` でウィザード GUI に置換）。
+
+**目標:** 拡張でのパスワード操作（設定 · 解錠 · 変更 · ロック · 承認セッション · 旧データ破棄）と sync のセットアップを、専用パネルや GUI ウィザードではなく **プロンプトのコマンドと対話** だけで完結させる。手順は表示から切り離した状態機械として作り、後で GUI をその上に載せられるようにする。
+
+**決定済み（2026-12-20）**
+
+| 項目 | 決定 |
+|------|------|
+| パスワードパネル | **廃止**（`vault.html` · `VaultPage` · `open-vault-page` · 帯の「パスワードパネル」ボタン）。§36 の「パスワードの入力経路」は「拡張のプロンプトの秘密入力モード と CLI の TTY だけ」に改める |
+| sync ウィザード GUI | **廃止して対話式コマンドに置換**（`sync-wizard-panel.tsx` ほか）。GUI は後で同じ状態機械の上に作り直す |
+| 進め方 | 本節の設計を確認してから実装 |
+
+**調査で判明した前提（2026-12-20）**
+
+| 項目 | 内容 |
+|------|------|
+| プロンプトの実体 | 透明な `<textarea>`（`PromptInput.tsx`）の上に、平文を描く表示用の `<div>`（mirror）を重ねている。`type=password` は使えず、mirror に平文が出る |
+| 入力値を見る経路 | 候補 · ゴーストヒント · IME 候補（`usePromptPickers.syncImeTokenPicker` は入力のたびに実行し、`nav -enter` の補完では **相手端末へ問い合わせる**）· Tab 補完の問い合わせ · Ctrl+R / 上下キーの履歴（`histDraft` に保持）· `beforeinput` の自動空白挿入 · nav 入力モード（相手のページへ送る）· 翻訳アシスト · `#t:` チップ解決 · キー記録（`bmxt_debug_keys`）· フォーカス回収時の文字挿入（`usePromptTypingFocus`） |
+| 履歴 | `appendCommandToHistory` は呼び出し元が 10 か所以上。保存先 `bmxt_cmd_history` と候補 MRU は **`SYNC_PREFS_ALLOWLIST` に入っており Family の他端末へ同期される**。全 BMXt 窓にも `storage.onChanged` で配られる |
+| ログ | 実行行は `> 行` としてログへ（`apply-ui-action.ts` だけで約 40 か所）。service worker 経由のコマンドは `runtime.sendMessage` で行全体を送り、ジョブ監査の `meta.line` にも入る |
+| 使える仕組み | 「次の Enter はコマンドではない」前例として `sessionNameTyping`（UiAction `session_setting_name`）· 送信前に横取りする処理の連鎖（`useCommandDispatch.submitLine`: 外部設定の復旧 → nav の確認 → sync セットアップ → 受信貼り付け → セッション名）· y/N 確認（`handle-nav-confirm-close.ts`）· 旧対話版の解析部品（`sync-setup-pending.ts` の `parseSyncSetupFamilyChoice` ほか · 未使用の `cmd.sync.setup.*` 文言）· CLI `bmxt setup` の純粋な状態機械（`hosts/cli/src/setup_wizard/model.rs`、入力 → 効果） |
+| ウィザードの手順 | `family` → `joinInvite` / `showInvite` → `role` → `showOffer` / `pasteOffer` → `showAnswer` → `done`。各交換手順で「クリップボード / ファイル」を選ぶ。戻る · 中止あり。コードは伏せ字表示（表示切替あり） |
+
+**設計**
+
+1. **秘密入力モード（プロンプト）**
+   - 入口は UiAction（例 `secret_input { purpose }`）だけ。パスワードを引数に取るコマンドは作らない。複合行（`&&` 等）· パイプ · ピッカー経由では開かない（`compoundBlocked` と同じ扱い）
+   - 表示は `<textarea>` と mirror の代わりに専用の `<input type="password" autocomplete="off" maxlength=256>` を出し、ラベルを「パスワード:」等にする（mirror · 粒子効果 · チップ · 補完の監視が入力値に触れない）。値は React の共有状態に置かず ref のみ。確定 · 中止 · 窓を閉じる · セッション切替で即座に消す
+   - キー: Enter = 確定、Esc / Ctrl+C = 中止。他のショートカット（Ctrl+R · Tab · 上下 · Alt の nav 切替 · 右端からの移動）は無効。`isTrusted` でないイベントは無視
+   - 遮断: `submitLine` の先頭で秘密入力を最優先に横取りし、履歴 · 候補 MRU · ログの `> 行` · `runDispatch` · service worker · ジョブ監査へ一切渡さない（ログには固定文「パスワードを受け付けました」等のみ）。`syncImeTokenPicker` · `usePromptTypingFocus` の文字挿入 · `NAV_ENTER_TYPING_EVENT` · 翻訳はモード中は停止。nav 入力モード中は開始を拒否
+   - 多重防御: 履歴への追記とログ追記の入口で「秘密入力中なら記録しない」を確認（将来の呼び出し元の追加に備える）
+   - IME: `type=password` で無効化されることを Chrome / Firefox で確認する
+2. **対話（質問 → 回答）の共通部品**
+   - 手順は表示から切り離した純粋な状態機械（`shared/lib/features/prompt-dialogue/`。状態 + 入力 → 次の状態 + 効果）。各手順の種類: 選択（番号 / 語）· 文字（コード貼り付け）· 秘密（上の秘密入力モード）· 待機（非同期処理中）· 完了
+   - プロンプト表示用の描画: 質問と選択肢をログに出し、プロンプトのラベルを質問の短い名前にする。共通の答え「戻る」（`b` / `back` / `戻る`）· 「中止」（`q` / `cancel` / `キャンセル` · Esc）
+   - 回答の記録: 選択の答えは履歴に残さない（対話の外で意味を持たないため）。コード（`bmxt-inv2.` · `bmxt-rtc1.`）は **履歴 · ログに平文で残さない**（ログは `bmxt-inv2.…（1234 文字）` のように要約）
+   - 後の GUI: 同じ状態機械に、GUI 用の描画（ボタン · 入力欄）を足すだけにする
+3. **パスワードのコマンド**（第 1 コマンド名 `password`）
+   - `password -status`: 状態（旧データ · 未設定 · ロック中 · 解錠中 · 承認セッションの残り）
+   - `password -set`: 新しいパスワード（秘密入力を 2 回 · 条件の検査）。旧データがあれば先に破棄を案内
+   - `password -unlock` / `password -lock`
+   - `password -change`: 現在のパスワード → 新しいパスワード 2 回。許可の MAC は §36 V6 のとおり付け直す
+   - `password -session 5|15`: パスワードで承認セッションを開く（数値引数。5 と 15 以外は拒否）。閉じる操作は `password -lock` に含める（ロックでセッションも終わる）
+   - `password -purge-legacy`: 破棄対象と残すものを表示し、確認語（例 `discard`）の入力で破棄。バックアップ（`setting -export`）を案内
+   - 参加待ちの招待（`sync -pair <コード>` で預けたもの）: `password -join`（招待側のパスワード）。§36 の参加待ち（`pending-join`）をそのまま使う
+   - `password -reset`: パスワードを忘れたときのリセット。破棄対象（金庫 · Family の鍵と所属 · 相手端末の許可 · 窓の許可 · 名簿 · 参加待ち）を表示し、確認語（例 `reset`）の入力で破棄 → 新しいパスワードの設定へ続ける。人の打鍵（`isTrusted` の Enter）のみ · 複合行は拒否 · Family への再参加が必要と案内。エージェントが勝手に実行して自分のパスワードを設定する危険は、確認語と打鍵の確認で抑える（同一 OS ユーザーの合成入力は §36 と同じく範囲外）
+   - CLI の `password`: 案内のみ（「CLI は起動時に端末で入力」）。CLI 側のパスワード変更 · ロックは本節の範囲外
+4. **sync の対話式セットアップ**（ウィザード GUI を置換）
+   - `sync -setup`: 金庫を確認（旧データ → `password -purge-legacy` の案内で終了 · 未設定 → その場でパスワード設定の手順 · ロック中 → その場で解錠の手順）→ Family の作成 / 参加 / 継続 → 招待の表示（作成時）/ 招待の入力（参加時。続けて招待側のパスワードを秘密入力）→ 役割（offer / answer）→ コードの交換 → 接続待ち → 完了
+   - `sync -connect <deviceId>`: 接続モード（offer の表示 / 貼り付け → 応答）
+   - 交換方法: 「クリップボード / ファイル」の選択を残す。コピー · ファイル保存 · ファイル選択は Enter（利用者の操作）を起点に行う。Firefox / Chrome でファイル選択がキー操作から開けるかを確認し、開けなければファイルの手順だけ「ボタンを押す」小さな UI を残すか、貼り付けのみにする
+   - 旧ウィザードの戻る規則（`sync-wizard-nav.ts`）と非同期処理（`pair` · `offer` · `answer` · `accept` · `waitForPendingJoin` · `waitForSyncLinkConnected`）は流用する
+5. **取り除くもの · 置き換えるもの**
+   - `shared/entrypoints/vault/` · `security/ui/VaultPage.tsx` · `security/vault/open-vault-page.ts` · `BMXT_UI_PAGE_PATHS.vault` · `.bmxt-vault-*` CSS
+   - `VaultStatusBar`: 状態表示は残し、ボタンは外して「`password -unlock` を実行」等の案内文にする（改ざん警告の帯は残す）
+   - `HoldRequestPanel`: 承認ボタンは残す（承認はクリック）。セッション外の案内を「`password -session 5` を実行」に変更
+   - `sync/wizard/*`（パネル · 状態 · 送信処理）· ウィザード用 CSS · 不要になる `cmd.sync.wizard.*` · `security.vault.page.*` · `security.vault.wizard.*` 文言。`prompt-key-sot.test.ts` の許可一覧を更新
+   - 案内文（`security.vault.guidance.*` · sync の状態行）の「パスワードパネルで…」を「`password -…` を実行」に変更
+
+**工程（チェックリスト）**
+
+- [ ] **37.A 秘密入力モード:** UiAction · 専用入力欄 · `submitLine` の最優先の横取り · 各経路の停止（候補 · 履歴 · ログ · nav · 翻訳 · フォーカス回収 · キー記録）· 多重防御 · 単体テスト（履歴 · ログ · 同期対象の設定 · ジョブ監査に入力値が現れない）· e2e（Chrome / Firefox で入力 → `bmxt_cmd_history` · ログ DOM に現れない · IME 無効）
+- [ ] **37.B 対話の共通部品:** 状態機械 · プロンプト描画 · 戻る / 中止 · コードの要約表示 · 単体テスト
+- [ ] **37.C パスワードのコマンド:** `password` の manifest · Rust（`cmd/<名前>.rs`、複合行の拒否）· codegen · TS の実行部 · i18n EN+JA · パネル廃止 · 帯 / 承認パネルの案内の変更 · テスト（`vault-flow` 系の流用）
+- [ ] **37.D sync の対話式セットアップ:** `sync -setup` / `sync -connect` を対話に置換 · ウィザード GUI の撤去 · ファイル交換の可否の確認 · テスト（旧ウィザードの単体テストを状態機械へ移す）
+- [ ] **37.F 仕上げ:** 文書（`sync.md` · `cli.md` · README · changelog、EN+JA。§36 で書いた「パスワードパネル」の記述を置換）· `pnpm run verify` · 手元スモーク
+
+**決定済み（2026-12-20、追加）**
+
+| 項目 | 決定 |
+|------|------|
+| 第 1 コマンド名 | `password` |
+| 承認セッションの形 | `password -session 5` / `password -session 15`（数値引数） |
+| パスワードを忘れた場合のリセット | 本節に含める（`password -reset`） |
+| ファイル交換 | 残す。キー操作からファイル選択を開けるか確認し、開けなければ貼り付けのみ |
+
+**参照:** §36 · `shared/lib/features/bmxt-window/shell/`（`PromptInput.tsx` · `useShellKeyboard.ts` · `useCommandDispatch.ts` · `usePromptPickers.ts` · `useNavPromptBridge.ts` · `command-dispatch/`）· `shared/lib/features/bmxt-window/use-command-history.ts` · `shared/lib/features/sync/payload/prefs-allowlist.ts` · `shared/lib/features/sync/wizard/` · `shared/lib/features/sync/setup/sync-setup-pending.ts` · `hosts/cli/src/setup_wizard/model.rs`
+
+---
+
 ## Archive（ポインタのみ）
 
 | 旧節 | 要約 |
