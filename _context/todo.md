@@ -2638,6 +2638,41 @@ Chrome: tab ピッカーで Firefox メンバーのタブを選択 → nav 開�
 | 38.B | `gate.ts` の `AdmittedCommand`（不透明な型。作れるのは gate 内の `admitCommand` だけ。`takeAdmittedCommand` で一度だけ取り出せ、偽造 · 再利用は `null`）。`webrtc-command-bus.ts` の `executeCommand` と保留の `HeldExecute` はこの型だけを受け取る。受信経路: (1) DataChannel `onCommand` → `handleIncoming` → gate、(2) ローカルキュー `drainQueue` → `handleIncoming` → gate、(3) 保留の承認 → `gate.approve` → `admitCommand`、(4) fan-out（auto-mesh · peer-compat）は `executeCommand` の中（通過後）。CLI は受信した要求を実行せず固定の応答（`cli_no_browser` など）だけ返すため対象外 |
 | 38.C | `bmxt-security::audit`（記録の形式 · 検証 · 500 件 / 30 日 · MAC 用の正規形 · `audit_worthy`）。保存は `chrome.storage.local` `bmxt_security_audit_v1`、MAC は `bmxt-vault` の grants 鍵（scope `audit`）。理由などは `[a-z0-9_:,]` の記号だけで URL · 文章は入らない。改ざんを検知したら破棄して `tamper` 1 件から始め直す。パスワード変更で付け直す。書き込みは直列化。閲覧は **`sync -audit`**（UiAction `sync_audit` · 新しい順 50 件 · 判定名だけ訳す · 承認中の記録は `!!!`）。応答 · 読み取り · 受け身の操作（heartbeat）の許可は記録しない（上限を埋めないため）。fuzz `security_audit_append` |
 
+#### 38.E 以降 — 判断はすべて Rust、TS は表示と入出力の実行だけ（BMXt-gate から先行）
+
+**方針（2026-12-20 決定）:** TypeScript は **表示** と、Rust が返した指示どおりに **入出力を実行するだけ**（分岐は指示の種類での振り分けのみ）。処理と判断は Rust が全責任を持つ。まず BMXt-gate（`shared/lib/features/security/`）で完全に移し、他の機能は後で同じ方針を適用する。
+
+**TS から外せないもの（理由）:** `chrome.storage` · WebRTC DataChannel · タブ操作 · タイマーはブラウザの JS からしか呼べない。WASM はそれらを JS 経由でしか触れないため、TS には「表示」と「入出力の実行」が残る（今のコマンドの `DispatchBundle` と同じ形: Rust が計画を返し、TS が実行する）。
+
+**現状 TS が持っている判断（38.C 時点の調査）**
+
+| 箇所 | TS の判断 | 影響 |
+|------|-----------|------|
+| `gate/gate.ts` `isRequest` | 要求の役割（request か）で Rust の判定を呼ぶかを決める | 判定の手前の分かれ道 |
+| `gate/sender-info.ts` `resolveSenderInfo` | 名簿（MAC なし）から送り主の種類（browser / cli / unknown）を決める | 期限付き許可の可否。名簿の書き換えで偽装の余地 |
+| `hold/summarize-held.ts` `opKindOf` | 要求から操作の種類を取り出す | 受け身の操作の扱い |
+| `vault/vault-types.ts` `deriveVaultStatus` · `loadTrustedUnlockedState` | 鍵の状態（旧データ · 未設定 · ロック中 · オープン）と承認の期限を決める | `authorize` の入力 |
+| `grant-mac/grant-mac.ts` `verifyStoredGrants` | 「MAC の無い空の許可は正常」「ロック中は許可なし」 | 許可の扱いの方針 |
+| `audit/audit-store.ts` | 改ざん時の作り直し · ロック中は書かない · 記録の組み立て | 記録の方針 |
+| `gate/gate.ts` 全体 | 保留 · 承認 · 拒否 · 期限切れの流れ、凍結した要求の保持、返事と通知の組み立て | 門番の状態の流れ |
+
+**目標の形（sans-IO の状態機械）**
+
+- 入力（TS → Rust、判断なし）: 届いた要求の生 JSON · 名簿 / 許可 / 鍵の状態の生データ（保存領域から読んだまま）· 現在時刻 · 人のクリック（承認 / 拒否 / 期限付き許可）· タイマーの発火。
+- Rust（`bmxt-security`）: 要求の解釈（`bmxt-sync-wire` の型）· request か · 操作の種類 · 送り主の種類 · 鍵の状態 · 許可の検証結果の扱い · 許可 / 保留 / 拒否 · 承認の可否 · 保留の待ち行列と凍結した要求の保持 · 返事と通知の中身 · 監査記録の組み立てと改ざん時の扱い。
+- 出力（Rust → TS、指示の閉じた一覧）: `run`（実行する要求の JSON。Rust が解釈し直したもの）· `reply` · `notify` · `save_window_grant` · `save_audit` · `schedule_timer` · `view`（保留パネルの表示内容）。TS はこの一覧を実行するだけ。
+- 実行してよい要求は Rust が `run` で返したものだけ。`AdmittedCommand` は `run` 指示からだけ作る（TS 側の発行判断をなくす）。
+
+**工程（チェックリスト）**
+
+- [ ] **38.E 要求の解釈と前提を Rust へ:** 生 JSON を受けて request か · 操作の種類 · 送り主の種類（名簿の生データから）を Rust で決める。`isRequest` · `opKindOf` · `resolveSenderInfo` の種類判定を削除（表示名の整形は表示として TS に残す）。単体テスト · fuzz
+- [ ] **38.F 名簿の改ざん検知:** 名簿に grants 鍵の MAC（scope `roster`）。改ざん · ロック中は送り主を `unknown` として扱う（安全側）。パスワード変更で付け直す
+- [ ] **38.G 鍵と許可の状態判定を Rust へ:** `deriveVaultStatus` · `verifyStoredGrants` の方針（空なら正常 · ロック中は許可なし）· 監査記録の改ざん時の扱いを Rust の関数に。TS は保存領域の読み書きだけ
+- [ ] **38.H 門番の状態機械を Rust へ:** 保留 · 承認 · 拒否 · 期限切れ · 返事 / 通知の組み立て · 凍結した要求の保持を Rust の `gate_step(state, event, now) -> (state, effects)` に。`gate.ts` は入力の受け渡しと指示の実行だけ。既存の `gate.test.ts` の振る舞いを Rust のテストへ移す
+- [ ] **38.I 機械的な確認:** CI の検査（例 `check:security-host-blind`）で `shared/lib/features/security/` の TS に判断が無いことを確認（判定に使う比較 · 分岐の禁止パターン、許可された指示の振り分けのみ）。WASM サイズの記録
+- [ ] **38.J 仕上げ:** 文書（`sync.md` の BMXt-gate 節に「判断は Rust · TS は表示と実行」を明記、EN+JA）· `pnpm run verify` · 手元スモーク
+- [ ] **38.K 他機能への展開（計画のみ）:** BMXt-gate 完了後、同じ方針を他の機能（sync のセットアップ · vault の操作 · コマンドの実行など）へ当てる順序を決める
+
 **参照:** `shared/crates/bmxt-security/`（`policy.rs` · `hold.rs` · `grant.rs` · `json_api.rs`）· `shared/lib/features/security/`（`gate/gate.ts` · `runtime.ts` · `policy/policy-glue.ts` · `peer-grants/run-peer-grant-command.ts` · `vault/vault-actions.ts`）· `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/security/`
 
 ---
