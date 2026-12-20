@@ -5,7 +5,7 @@
 //!     NUL（`\0`）で分割する。本番の呼び出し元はすべて `&str` を受けるため、テキスト系ターゲットは
 //!     不正な UTF-8 を読み飛ばす。
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use bmxt_cli_input::bookmark_send_payload::parse_bookmark_send_payload;
 use bmxt_cli_input::handshake_delivery::{delivery_token, parse_delivery_token};
@@ -37,7 +37,7 @@ use bmxt_vault::{
     seal_invite, VaultDoc, VaultError, VaultKeys, VaultKeysWire, FAMILY_KEY_GENERATION,
     INVITE_V2_PREFIX, LEGACY_INVITE_PREFIX, NONCE_BYTES,
 };
-use bmxt_gate::json_api::{gate_step_json, gate_view_json};
+use bmxt_gate::json_api::{gate_roster_upsert_json, gate_step_json, gate_view_json};
 use bmxt_security::json_api::{audit_append_json, authorize_json, evaluate_json};
 use bmxt_security::{
     classify, AdmitOutcome, HoldQueue, InboundMeta, PolicyClass, PolicyState, SenderKind,
@@ -99,6 +99,7 @@ pub const TARGETS: &[FuzzTarget] = &[
     FuzzTarget { name: "security_audit_append", run: security_audit_append },
     FuzzTarget { name: "security_gate_step", run: security_gate_step },
     FuzzTarget { name: "security_gate_view", run: security_gate_view },
+    FuzzTarget { name: "security_gate_roster_upsert", run: security_gate_roster_upsert },
 ];
 
 pub fn find_target(name: &str) -> Option<&'static FuzzTarget> {
@@ -1012,4 +1013,76 @@ pub fn security_gate_view(data: &[u8]) {
     assert_eq!(view["windowGrants"], serde_json::json!({}), "window grants visible while locked");
     assert_eq!(view["audit"]["status"], "locked", "audit readable while locked");
     assert_eq!(view["roster"]["verified"], false, "roster verified while locked");
+}
+
+/// EN: `deviceId` → sender kind BMXt-gate derives from `snapshot` (empty when unreadable).
+fn roster_sender_kinds(snapshot: &serde_json::Value, now: f64) -> BTreeMap<String, String> {
+    let raw = gate_view_json(&snapshot.to_string(), now);
+    let out: serde_json::Value = serde_json::from_str(&raw).expect("gate_view_json must emit JSON");
+    let mut kinds = BTreeMap::new();
+    if let Some(members) = out["view"]["roster"]["members"].as_array() {
+        for m in members {
+            if let (Some(id), Some(kind)) = (m["deviceId"].as_str(), m["senderKind"].as_str()) {
+                kinds.insert(id.to_string(), kind.to_string());
+            }
+        }
+    }
+    kinds
+}
+
+fn declares_browser(value: &serde_json::Value) -> bool {
+    matches!(value["browser"].as_str(), Some("chrome" | "brave" | "firefox"))
+}
+
+/// EN: Roster merge over JSON (`snapshot \0 self \0 member \0 now`). Invariants: only the roster
+///     slot is written, at most once, with at most 256 members; nothing is sealed while locked;
+///     and the merge never launders a kind: a device is a `browser` sender after the merge only
+///     if it already was one, or it is this device / the incoming member declaring a browser.
+pub fn security_gate_roster_upsert(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let fields = split_fields(text, 4);
+    let now: f64 = fields[3].trim().parse().unwrap_or(0.0);
+    let raw = gate_roster_upsert_json(fields[0], fields[1], fields[2], now);
+    let out: serde_json::Value =
+        serde_json::from_str(&raw).expect("gate_roster_upsert_json must emit JSON");
+    let effects = out["effects"].as_array().expect("effects array");
+    if out["ok"] != serde_json::Value::Bool(true) {
+        assert!(effects.is_empty(), "failed upsert must not store");
+        return;
+    }
+    assert!(effects.len() <= 1, "more than one store");
+    let Some(effect) = effects.first() else {
+        return;
+    };
+    assert_eq!(effect["kind"], "store");
+    assert_eq!(effect["slot"], "roster", "upsert wrote another slot");
+    assert_eq!(out["result"]["status"], "done", "store without done");
+    let stored = &effect["value"];
+    let members = stored["members"].as_array().expect("stored members");
+    assert!(members.len() <= 256, "roster over the cap");
+
+    let snapshot: serde_json::Value = serde_json::from_str(fields[0]).expect("ok needs a snapshot");
+    if !snapshot.get("unlocked").is_some_and(|v| !v.is_null()) {
+        assert!(stored.get("mac").is_none(), "roster sealed while locked");
+    }
+    let mut after_snapshot = snapshot.clone();
+    after_snapshot["roster"] = stored.clone();
+    let before = roster_sender_kinds(&snapshot, now);
+    let after = roster_sender_kinds(&after_snapshot, now);
+    let self_device: serde_json::Value = serde_json::from_str(fields[1]).expect("ok needs self");
+    let member: serde_json::Value = serde_json::from_str(fields[2]).expect("ok needs member");
+    for (id, kind) in &after {
+        if kind != "browser" || before.get(id).is_some_and(|k| k == "browser") {
+            continue;
+        }
+        let is_self = self_device["deviceId"].as_str() == Some(id.as_str());
+        let is_incoming = member["deviceId"].as_str() == Some(id.as_str());
+        assert!(
+            (is_self && declares_browser(&self_device))
+                || (is_incoming && !is_self && declares_browser(&member)),
+            "roster merge laundered a browser kind for {id}"
+        );
+    }
 }

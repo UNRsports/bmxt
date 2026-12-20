@@ -17,6 +17,7 @@ import init, {
   security_gate_peer_grant,
   security_gate_rekey,
   security_gate_roster_seal,
+  security_gate_roster_upsert,
   security_gate_step,
   security_gate_view,
   security_gate_window_revoke,
@@ -257,6 +258,16 @@ export function wasmSecurityGateWindowRevoke(snapshotJson: string, deviceId: str
 export function wasmSecurityGateRosterSeal(snapshotJson: string, docJson: string, nowMs: number): string {
   assertReady()
   return security_gate_roster_seal(snapshotJson, docJson, nowMs)
+}
+
+export function wasmSecurityGateRosterUpsert(
+  snapshotJson: string,
+  selfJson: string,
+  memberJson: string,
+  nowMs: number
+): string {
+  assertReady()
+  return security_gate_roster_upsert(snapshotJson, selfJson, memberJson, nowMs)
 }
 
 export function wasmSecurityGateRekey(

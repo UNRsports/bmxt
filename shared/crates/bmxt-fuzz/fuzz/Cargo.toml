@@ -192,3 +192,10 @@ path = "fuzz_targets/security_gate_view.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "security_gate_roster_upsert"
+path = "fuzz_targets/security_gate_roster_upsert.rs"
+test = false
+doc = false
+bench = false

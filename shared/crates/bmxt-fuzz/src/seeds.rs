@@ -250,6 +250,22 @@ pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
             join_fields(&[r#"{"selfId":"self","legacyMembership":false}"#, "1768478400000"]),
             join_fields(&[r#"{"selfId":"self","peerGrants":{"version":2,"peers":{"dev-a":{"dom":true,"capture":false}}},"audit":null,"roster":{"version":1,"familyId":"fam","members":[]}}"#, "1"]),
         ],
+        "security_gate_roster_upsert" => {
+            let key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+            let vault = format!(
+                r#""vaultRecord":{{"version":1,"joinedAt":"","doc":{{"v":1,"keyGen":2,"familyId":"fam","kdf":{{"alg":"argon2id","mKib":19456,"t":2,"p":1,"salt":"AAAAAAAAAAAAAAAAAAAAAA"}},"nonce":"AAAAAAAAAAAAAAAA","ct":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}}},"unlocked":{{"v":1,"keyGen":2,"familyId":"fam","seedB64":"{key}","keys":{{"vault":"{key}","grants":"{key}","invite":"{key}"}},"approvalExpiresAtMs":null,"unlockedAt":1}}"#
+            );
+            let forged = format!(
+                r#""roster":{{"version":1,"familyId":"fam","updatedAt":"","members":[{{"deviceId":"dev-a","displayName":"desk","browser":"chrome","familyId":"fam","updatedAt":"","endpointHint":null}}],"mac":"{key}"}}"#
+            );
+            let self_device = r#"{"deviceId":"self","displayName":"me","browser":"firefox"}"#;
+            let announce = r#"{"deviceId":"dev-a","displayName":"desk","browser":"unknown","familyId":"fam","updatedAt":"","endpointHint":null}"#;
+            vec![
+                join_fields(&[r#"{"selfId":"self"}"#, self_device, announce, "1768478400000"]),
+                join_fields(&[&format!("{{\"selfId\":\"self\",{vault},{forged}}}"), self_device, announce, "1768478400000"]),
+                join_fields(&[&format!("{{\"selfId\":\"self\",{vault}}}"), self_device, r#"{"deviceId":"self","displayName":"x","browser":"chrome","familyId":"f"}"#, "1"]),
+            ]
+        }
         "security_hold_queue" => vec![vec![
             0, 1, 0, 0, 1, 0, 0, 2, 0, 1, 1, 0, 3, 61, 0, 1, 2, 0, 0, 9, 1, 2, 0, 0,
         ]],

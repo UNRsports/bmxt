@@ -2685,12 +2685,24 @@ Chrome: tab ピッカーで Firefox メンバーのタブを選択 → nav 開�
 
 **38.K 展開計画（同じ方針を他の機能へ。順序と理由）**
 
-1. **名簿の更新（sync の roster merge）:** `upsertLocalRosterMember` の結合（前の名簿を引き継ぐ · 自分を足す · 並べる）を Rust へ。今は検証していない前の名簿を封印し直すため、引き継ぐのは検証済みの名簿だけ、という方針を Rust で決める。BMXt-gate の信頼の根に直結するため最優先。
+1. [x] **名簿の更新（sync の roster merge）:** `upsertLocalRosterMember` の結合（前の名簿を引き継ぐ · 自分を足す · 並べる）を Rust へ。今は検証していない前の名簿を封印し直すため、引き継ぐのは検証済みの名簿だけ、という方針を Rust で決める。BMXt-gate の信頼の根に直結するため最優先。（2026-12-20 実装。下の「38.K-1 結果」）
 2. **金庫の操作（`vault-actions.ts` · `pending-join.ts` · `legacy-purge.ts`）:** パスワード変更 · 参加 · 旧データ削除の手順と可否を Rust の状態機械（保存値 → 指示）に。暗号は既に Rust、残るのは手順の判断。
-3. **sync のセットアップ / 接続の対話（`sync-dialogue.ts`）:** 段階の遷移 · 入力の解釈 · 案内の選択を Rust へ。TS はパスワード欄 · 表示 · ファイルの入出力だけ。
-4. **sync の窓口（`sync-service.ts` · `auto-mesh.ts`）:** 接続の可否 · 再接続 · メッシュの相手選びを Rust へ。WebRTC の呼び出しは TS に残す。
-5. **コマンドの実行の残り:** 既に `DispatchBundle` で Rust が計画を返す。TS に残る分岐（設定の取り込み · ピッカーの絞り込み後の処理など）を洗い出して移す。
+3. **パスワードの対話（`security/password-dialogue/password-dialogue.ts`）:** `password -set|-unlock|-change|-join|-reset` などの段階の遷移 · 入力の解釈 · 案内の選択を Rust へ。TS はパスワード欄（secret）· 表示だけ。パスワードの値は従来どおり secret 欄か CLI の TTY からだけ受け取り、Rust の状態（不透明な文字列）には入れない。（2026-12-20 追記）
+4. **sync のセットアップ / 接続の対話（`sync-dialogue.ts`）:** 段階の遷移 · 入力の解釈 · 案内の選択を Rust へ。TS はパスワード欄 · 表示 · ファイルの入出力だけ。
+5. **sync の窓口（`sync-service.ts` · `auto-mesh.ts`）:** 接続の可否 · 再接続 · メッシュの相手選びを Rust へ。WebRTC の呼び出しは TS に残す。
+6. **コマンドの実行の残り:** 既に `DispatchBundle` で Rust が計画を返す。TS に残る分岐（設定の取り込み · ピッカーの絞り込み後の処理など）を洗い出して移す。
 - 各段で `check:*-host-blind` 相当の検査を足し、TS に判断が戻らないことを CI で止める。WASM の大きさは各段で記録する（上限 1024 KiB）。
+
+**38.K-1 結果（2026-12-20）**
+
+- Rust `bmxt-gate::roster::roster_upsert(snapshot, self, member, now)` → JSON `gate_roster_upsert_json` → WASM `security_gate_roster_upsert` → TS `security-ops.ts` `upsertRosterMemberOp`。`local-roster-store.ts` の `upsertLocalRosterMember` は自端末の情報（`device-identity`）と端末をそのまま渡すだけ（`saveLocalRoster` は削除）。
+- 規則（Rust）: 引き継ぐのは同じ Family の形の正しい名簿だけ。ブラウザ種別を引き継ぐのは MAC を検証できた名簿だけで、未封印 · 改ざん · ロック中の名簿の端末は一覧に残すが `unknown`（封印し直しで種別を洗浄しない）。届いた `unknown` は記録済みの種別を消さない（family-mesh 修正の移植）。自端末は常に自分の情報。Family ID は解錠中の金庫（seed あり）を優先、なければ届いた値。表示名は制御文字を除き 256 文字まで、`endpointHint` は 256 文字以内の制御文字なし文字列以外は `null`、`updatedAt` は Rust が `now` から ISO 形式で付ける。256 台を超えると `full`（保存しない）。不正な入力は `invalid`。
+- テスト: Rust `bmxt-gate` 34 件（+7: 名簿 5 · ISO 時刻 · 表示名）。TS `gate.test.ts` 11 件（+1: 封印済み名簿へ `unknown` の告知を結合しても送り主は `browser`）。fuzz `security_gate_roster_upsert`（保存は roster だけ · 256 台以内 · ロック中は封印しない · 結合後に `browser` になるのは前から `browser` か、自端末 / 届いた端末が自分で種別を宣言した場合だけ）。
+- CI: `check:security-host-blind` に `roster-compose`（TS で `SyncRosterDocument` / `SyncRosterMember` を組み立てる · `saveLocalRoster` の復活を禁止）と `roster-seal`（名簿の封印 / 結合の呼び出しは `security-ops.ts` だけ）を追加。対象は `shared/lib` 全体。
+- WASM: 770.9 → **785.5 KiB**（上限 1024 KiB）。
+- `pnpm run verify` ok（2026-12-20）: unit 1224/1224 · e2e chrome 37/37 · family-mesh 4/4。
+- **仕様が不明確（未対応 · 要判断）:** 本番の経路（`sync-service.ts` のペアリング 2 か所 · `invite-peer.ts` · `cli-setup/setup-port.ts` · `auto-mesh.ts`）はどれも相手を `browser: "unknown"` で記録する。相手が `browser` として名簿に載るのは e2e の `seedSecurityGrants` が封印済み名簿を直接書く場合だけで、実運用では期限付き許可を選べる相手が生まれない。相手の種別をどこから得るか（ハンドシェイクの平文に載せる · メッシュ告知に載せる · 人が `sync -…` で指定する等）は未決定。
+- 既存の不具合（今回の変更とは無関係）: `BMXT_FUZZ_SMOKE_ITERS=30000` で `security_audit_append` が失敗（`kind` が `"dom_list "` の既存記録を `audit_append_json` が検証せずに残す）。`audit_append_json` は本番の WASM 出口から外れており fuzz とテストからだけ呼ばれる。既定回数（1500）の verify では再現しない。
 
 **参照:** `shared/crates/bmxt-security/`（`policy.rs` · `hold.rs` · `grant.rs` · `json_api.rs`）· `shared/lib/features/security/`（`gate/gate.ts` · `runtime.ts` · `policy/policy-glue.ts` · `peer-grants/run-peer-grant-command.ts` · `vault/vault-actions.ts`）· `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/security/`
 

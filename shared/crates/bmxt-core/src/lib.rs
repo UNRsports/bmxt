@@ -275,6 +275,12 @@ mod wasm_vault_api {
         bmxt_gate::json_api::gate_roster_seal_json(snapshot_json, doc_json, now_ms)
     }
 
+    /** EN: Merge one member into the roster; carried-over kinds and sealing decided by Rust (todo §38.K). */
+    #[wasm_bindgen]
+    pub fn security_gate_roster_upsert(snapshot_json: &str, self_json: &str, member_json: &str, now_ms: f64) -> String {
+        bmxt_gate::json_api::gate_roster_upsert_json(snapshot_json, self_json, member_json, now_ms)
+    }
+
     /** EN: Re-MAC every protected slot after a password change. */
     #[wasm_bindgen]
     pub fn security_gate_rekey(snapshot_json: &str, previous_key: &str, next_key: &str, now_ms: f64) -> String {

@@ -10,6 +10,7 @@ use crate::effect::Effect;
 use crate::gate::{step, GateEvent, GateState};
 use crate::ids::IdSource;
 use crate::ops::{peer_grant_command, rekey, roster_seal, view, window_grant_revoke};
+use crate::roster::roster_upsert;
 use crate::snapshot::Snapshot;
 
 const MAX_NOW_MS: f64 = 9.0e15;
@@ -136,6 +137,33 @@ pub fn gate_roster_seal_json(snapshot_json: &str, doc_json: &str, now_ms: f64) -
         return FAILED.to_string();
     };
     effects_out(&roster_seal(&snapshot, &doc, now), None)
+}
+
+/**
+ * EN: Merge one member into the stored roster (see `roster::roster_upsert`).
+ *     `{"ok":true,"result":{"status":"done"|"invalid"|"full"},"effects":[...]}`.
+ * JA: 保存済みの名簿へ 1 台を結合する（`roster::roster_upsert`）。
+ */
+pub fn gate_roster_upsert_json(
+    snapshot_json: &str,
+    self_json: &str,
+    member_json: &str,
+    now_ms: f64,
+) -> String {
+    let (Some(snapshot), Some(now)) = (parse_snapshot(snapshot_json), now_from_js(now_ms)) else {
+        return FAILED.to_string();
+    };
+    let (Ok(self_device), Ok(member)) = (
+        serde_json::from_str::<Value>(self_json),
+        serde_json::from_str::<Value>(member_json),
+    ) else {
+        return FAILED.to_string();
+    };
+    let (status, effects) = roster_upsert(&snapshot, &self_device, &member, now);
+    effects_out(
+        &effects,
+        Some(("result", json!({ "status": status.token() }))),
+    )
 }
 
 pub fn gate_rekey_json(

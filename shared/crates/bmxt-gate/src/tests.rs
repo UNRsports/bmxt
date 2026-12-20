@@ -11,6 +11,7 @@ use crate::gate::{step, GateEvent, GateState, StepResult};
 use crate::ids::{encode_b64url, IdSource, ENTROPY_BYTES};
 use crate::mac::{self, Scope};
 use crate::ops::{peer_grant_command, rekey, roster_seal, view, window_grant_revoke};
+use crate::roster::{roster_upsert, UpsertStatus};
 use crate::snapshot::Snapshot;
 
 const KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -577,4 +578,133 @@ fn view_reports_vault_state_and_effective_sender_kinds() {
     assert_eq!(locked["vault"]["status"]["kind"], "locked");
     assert_eq!(locked["roster"]["members"][0]["senderKind"], "unknown");
     assert_eq!(locked["audit"]["status"], "locked");
+}
+
+fn self_device() -> Value {
+    json!({ "deviceId": SELF, "displayName": "Desk", "browser": "chrome" })
+}
+
+fn announce(device_id: &str, browser: &str) -> Value {
+    json!({
+        "deviceId": device_id, "displayName": "Laptop", "browser": browser,
+        "familyId": "claimed-family", "updatedAt": "", "endpointHint": null
+    })
+}
+
+/// EN: Run one upsert and return the stored roster document.
+fn upsert_stored(snap: &Snapshot, member: &Value) -> Value {
+    let (status, effects) = roster_upsert(snap, &self_device(), member, START);
+    assert_eq!(status, UpsertStatus::Done);
+    match effects.as_slice() {
+        [Effect::Store {
+            slot: Slot::Roster,
+            value: Some(doc),
+        }] => doc.clone(),
+        other => panic!("expected one roster store: {other:?}"),
+    }
+}
+
+fn browser_of(doc: &Value, device_id: &str) -> Value {
+    doc["members"]
+        .as_array()
+        .expect("members")
+        .iter()
+        .find(|m| m["deviceId"] == device_id)
+        .map(|m| m["browser"].clone())
+        .unwrap_or(Value::Null)
+}
+
+#[test]
+fn upsert_keeps_a_verified_kind_when_a_mesh_announce_says_unknown() {
+    let mut snap = base_snapshot(None);
+    snap.roster = Some(sealed_roster("chrome"));
+    let doc = upsert_stored(&snap, &announce(PEER, "unknown"));
+    assert_eq!(browser_of(&doc, PEER), "chrome");
+    assert_eq!(browser_of(&doc, SELF), "chrome");
+    assert_eq!(doc["familyId"], FAMILY, "the unlocked vault's Family wins");
+    let kinds = json!({ PEER: "browser", SELF: "browser" });
+    assert!(mac::verify(KEY, Scope::Roster, &kinds, doc.get("mac")));
+
+    snap.roster = Some(doc);
+    let (out, _) = view(&snap, START);
+    assert_eq!(out["roster"]["verified"], true);
+}
+
+#[test]
+fn upsert_never_launders_kinds_from_an_unverified_roster() {
+    let mut snap = base_snapshot(None);
+    let mut forged = sealed_roster("cli");
+    forged["members"][0]["browser"] = json!("chrome");
+    snap.roster = Some(forged);
+    let doc = upsert_stored(&snap, &announce(PEER, "unknown"));
+    assert_eq!(browser_of(&doc, PEER), "unknown");
+
+    let mut unsealed = roster_doc("firefox");
+    unsealed["members"]
+        .as_array_mut()
+        .expect("members")
+        .push(json!({ "deviceId": "peer-b", "displayName": "Tablet", "browser": "brave", "familyId": FAMILY, "updatedAt": "", "endpointHint": null }));
+    snap.roster = Some(unsealed);
+    let doc = upsert_stored(&snap, &announce(PEER, "unknown"));
+    assert_eq!(browser_of(&doc, PEER), "unknown");
+    assert_eq!(
+        browser_of(&doc, "peer-b"),
+        "unknown",
+        "unverified members stay listed, without their kind"
+    );
+}
+
+#[test]
+fn upsert_while_locked_stores_an_unsealed_roster_of_unknowns() {
+    let mut snap = base_snapshot(None);
+    snap.roster = Some(sealed_roster("chrome"));
+    snap.unlocked = None;
+    let doc = upsert_stored(&snap, &announce("peer-b", "unknown"));
+    assert!(doc.get("mac").is_none());
+    assert_eq!(doc["familyId"], "claimed-family");
+    assert_eq!(
+        doc["members"].as_array().map(Vec::len),
+        Some(2),
+        "another Family's roster is not carried over"
+    );
+}
+
+#[test]
+fn upsert_rejects_malformed_input_and_a_full_roster() {
+    let snap = base_snapshot(None);
+    for bad in [
+        announce("", "unknown"),
+        announce(PEER, "netscape"),
+        json!({ "deviceId": PEER }),
+        json!("peer-a"),
+    ] {
+        let (status, effects) = roster_upsert(&snap, &self_device(), &bad, START);
+        assert_eq!(status, UpsertStatus::Invalid);
+        assert!(effects.is_empty());
+    }
+
+    let members: Vec<Value> = (0..256)
+        .map(|i| json!({ "deviceId": format!("p{i:03}"), "displayName": "", "browser": "unknown", "familyId": FAMILY, "updatedAt": "", "endpointHint": null }))
+        .collect();
+    let mut full = base_snapshot(None);
+    full.roster =
+        Some(json!({ "version": 1, "familyId": FAMILY, "updatedAt": "", "members": members }));
+    let (status, effects) = roster_upsert(
+        &full,
+        &self_device(),
+        &announce("new-peer", "unknown"),
+        START,
+    );
+    assert_eq!(status, UpsertStatus::Full);
+    assert!(effects.is_empty());
+}
+
+#[test]
+fn upsert_of_this_device_uses_its_own_identity() {
+    let snap = base_snapshot(None);
+    let doc = upsert_stored(&snap, &announce(SELF, "unknown"));
+    assert_eq!(doc["members"].as_array().map(Vec::len), Some(1));
+    assert_eq!(browser_of(&doc, SELF), "chrome");
+    assert_eq!(doc["members"][0]["displayName"], "Desk");
+    assert_eq!(doc["updatedAt"], "2023-11-14T22:13:20.000Z");
 }

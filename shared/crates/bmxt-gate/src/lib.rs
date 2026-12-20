@@ -18,6 +18,7 @@ pub mod json_api;
 pub mod mac;
 pub mod messages;
 pub mod ops;
+pub mod roster;
 pub mod snapshot;
 pub mod summary;
 

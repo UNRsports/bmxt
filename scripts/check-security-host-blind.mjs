@@ -7,9 +7,11 @@
  *       2. computing or verifying grant MACs outside the WASM wrapper,
  *       3. writing a protected slot (grants, audit, roster, alert) outside the host executor,
  *       4. reintroducing the removed TS decision functions,
- *       5. minting an `AdmittedCommand` anywhere but the gate host.
+ *       5. minting an `AdmittedCommand` anywhere but the gate host,
+ *       6. composing or sealing a roster document in TS (the merge is Rust, todo §38.K).
  * JA: BMXt-gate ホストの「判断しない」原則（todo §38.I）。セキュリティの判断はすべて Rust で、
  *     TypeScript は保存値を読み、Rust を呼び、効果を実行するだけ。TS が再び判断を始めたら CI を落とす。
+ *     名簿の結合も Rust（todo §38.K）で、TS で名簿を組み立てたり封印したりしたら CI を落とす。
  */
 import { readdir, readFile } from "node:fs/promises"
 import { dirname, join, relative } from "node:path"
@@ -27,6 +29,8 @@ const MAC_WRAPPERS = new Set([
   "shared/lib/features/security/vault/vault-wasm.ts"
 ])
 const GATE_HOST = "shared/lib/features/security/gate/gate.ts"
+/** EN: Only the op wrappers call the Rust roster seal / merge. */
+const SECURITY_OPS = "shared/lib/features/security/host/security-ops.ts"
 /**
  * EN: Sender-side wait time only (how long this browser waits for a reply), not a gate decision.
  * JA: 送信側の待ち時間だけで、gate の判断ではない。
@@ -63,6 +67,18 @@ const RULES = [
     applies: (rel) => rel !== GATE_HOST,
     re: /\badmitCommand\s*\(|as\s+AdmittedCommand\b/,
     message: "an AdmittedCommand is minted only from a Rust run effect in gate/gate.ts"
+  },
+  {
+    id: "roster-compose",
+    applies: () => true,
+    re: /:\s*(SyncRosterDocument|SyncRosterMember)\s*=\s*\{|\bfunction\s+(saveLocalRoster|mergeRoster\w*)\b/,
+    message: "the roster merge (carried-over kinds, Family id, self entry) is decided by Rust (bmxt-gate roster_upsert)"
+  },
+  {
+    id: "roster-seal",
+    applies: (rel) => rel !== SECURITY_OPS && rel !== "shared/lib/features/bmxt-core/wasm-host.ts",
+    re: /\b(sealAndStoreRoster|wasmSecurityGateRosterSeal|wasmSecurityGateRosterUpsert)\s*\(/,
+    message: "roster writes go through upsertRosterMemberOp (Rust merges and seals)"
   }
 ]
 

@@ -28,14 +28,18 @@ import {
 } from "../../../../shared/lib/features/security/hold/held-view.ts"
 import { loadWindowGrants } from "../../../../shared/lib/features/security/window-grant/window-grant-store.ts"
 import {
-  clearApprovalSession
+  clearApprovalSession,
+  loadTrustedUnlockedState
 } from "../../../../shared/lib/features/security/vault/vault-store.ts"
 import {
   createVault,
   lockVault,
   openApprovalSession
 } from "../../../../shared/lib/features/security/vault/vault-actions.ts"
-import { sealAndStoreRoster } from "../../../../shared/lib/features/security/host/security-ops.ts"
+import {
+  sealAndStoreRoster,
+  upsertRosterMemberOp
+} from "../../../../shared/lib/features/security/host/security-ops.ts"
 import type { SyncBusCommand } from "../../../../shared/lib/features/sync/types.ts"
 import { SECURITY_HOLD_TTL_MS } from "../../../../shared/lib/features/sync/wire/wire.gen.ts"
 import { createFakeChromeStorage } from "./fake-chrome-storage.ts"
@@ -90,16 +94,16 @@ function harness(): Harness {
   return { gate, views, replies, notices, executed, clock }
 }
 
-async function sealRoster(browser: string): Promise<void> {
+async function sealRoster(browser: string, familyId = "fam"): Promise<void> {
   await sealAndStoreRoster({
     version: 1,
-    familyId: "fam",
+    familyId,
     members: [
       {
         deviceId: PEER,
         displayName: "desk",
         browser,
-        familyId: "fam",
+        familyId,
         updatedAt: "2026-01-01T00:00:00.000Z",
         endpointHint: null
       }
@@ -218,6 +222,32 @@ describe("security gate host (todo §38.H)", () => {
     const grants = await loadWindowGrants()
     assert.equal(grants[PEER]?.expiresAtMs, h.clock.now + 15 * 60 * 1000)
     assert.ok(fake.session.has(SECURITY_WINDOW_GRANTS_KEY))
+  })
+
+  it("keeps a sealed browser kind when a mesh announce merges `unknown` (todo §38.K)", async () => {
+    const familyId = (await loadTrustedUnlockedState())?.familyId ?? "fam"
+    await sealRoster("chrome", familyId)
+    const status = await upsertRosterMemberOp(
+      { deviceId: "self-device", displayName: "self", browser: "firefox" },
+      {
+        deviceId: PEER,
+        displayName: "desk",
+        browser: "unknown",
+        familyId,
+        updatedAt: "",
+        endpointHint: null
+      }
+    )
+    assert.equal(status, "done")
+    const stored = fake.local.get(SYNC_ROSTER_STORAGE_KEY) as { members: { deviceId: string }[] }
+    assert.deepEqual(
+      stored.members.map((m) => m.deviceId),
+      [PEER, "self-device"]
+    )
+    const h = harness()
+    await h.gate.admit(openTabs("o2b"))
+    assert.equal(h.views.list()[0]?.senderKind, "browser")
+    assert.equal(h.views.list()[0]?.offersWindowGrant, true)
   })
 
   it("treats a tampered roster as unknown senders", async () => {

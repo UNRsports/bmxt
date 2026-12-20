@@ -10,6 +10,7 @@ import {
   wasmSecurityGatePeerGrant,
   wasmSecurityGateRekey,
   wasmSecurityGateRosterSeal,
+  wasmSecurityGateRosterUpsert,
   wasmSecurityGateView,
   wasmSecurityGateWindowRevoke
 } from "../../bmxt-core/wasm-host.ts"
@@ -90,6 +91,40 @@ export function sealAndStoreRoster(doc: unknown): Promise<void> {
       wasmSecurityGateRosterSeal(await snapshotJson(), JSON.stringify(doc), Date.now())
     )
     await applyStoreEffects(reply.effects)
+  })
+}
+
+export type RosterUpsertStatus = "done" | "invalid" | "full"
+
+function decodeRosterUpsertStatus(raw: unknown): RosterUpsertStatus {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    return "invalid"
+  }
+  const status = (raw as Record<string, unknown>).status
+  if (status === "done" || status === "full") {
+    return status
+  }
+  return "invalid"
+}
+
+/**
+ * EN: Merge one member into the roster (todo §38.K). Which recorded browser kinds survive, the
+ *     Family id and the seal are decided by Rust; `selfDevice` and `member` are passed unchanged.
+ * JA: 名簿へ 1 台を結合する（todo §38.K）。残すブラウザの種類 · Family ID · 封印は Rust が決める。
+ *     `selfDevice` と `member` はそのまま渡す。
+ */
+export function upsertRosterMemberOp(selfDevice: unknown, member: unknown): Promise<RosterUpsertStatus> {
+  return runSecurityExclusive(async () => {
+    const reply = decodeOpReply(
+      wasmSecurityGateRosterUpsert(
+        await snapshotJson(),
+        JSON.stringify(selfDevice),
+        JSON.stringify(member),
+        Date.now()
+      )
+    )
+    await applyStoreEffects(reply.effects)
+    return reply.ok ? decodeRosterUpsertStatus(reply.body.result) : "invalid"
   })
 }
 
