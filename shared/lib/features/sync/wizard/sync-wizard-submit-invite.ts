@@ -3,7 +3,9 @@
  * JA: ウィザードで貼付／読込した Family 招待トークンを適用する。
  */
 
+import { waitForPendingJoin } from "../../security/index.ts"
 import { tCmd } from "../../setting/i18n/ns/cmd"
+import { tSecurity } from "../../setting/i18n/ns/security"
 import { clearSyncConnectPending } from "../handshake/common/sync-connect-pending.ts"
 import { expandSyncLogLines } from "../facade/expand-sync-log.ts"
 import { getSyncService } from "../facade/sync-service.ts"
@@ -26,6 +28,10 @@ export async function wizardSubmitInvite(sink: SyncWizardLogSink, raw: string): 
     })
     return
   }
+  if (parsed.kind === "legacy") {
+    setSyncWizardBanner(tSecurity("security.vault.inviteLegacy", sink.locale), "warning")
+    return
+  }
   if (parsed.kind === "invalid") {
     setSyncWizardBanner(tCmd("cmd.sync.wizard.invalidInvite", sink.locale), "warning")
     return
@@ -40,6 +46,18 @@ export async function wizardSubmitInvite(sink: SyncWizardLogSink, raw: string): 
       { busy: false }
     )
     return
+  }
+  if (result.pendingPassword === true) {
+    setSyncWizardBanner(tSecurity("security.vault.guidance.passwordNeeded", sink.locale), "info", {
+      busy: true
+    })
+    const outcome = await waitForPendingJoin()
+    if (outcome !== "joined") {
+      setSyncWizardBanner(tSecurity("security.vault.join.cancelled", sink.locale), "warning", {
+        busy: false
+      })
+      return
+    }
   }
   clearSyncConnectPending()
   setSyncWizardBanner(tCmd("cmd.sync.setup.familyReadyJoined", sink.locale), "info", {

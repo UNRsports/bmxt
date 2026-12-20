@@ -29,7 +29,7 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 | 層 | 内容 |
 |----|------|
 | **L0 Transport** | WebRTC `RTCDataChannel`、ラベル `bmxt-sync`（`DATA_CHANNEL_LABEL`）、ordered、host 候補のみ（`iceServers: []`）、非 trickle SDP |
-| **L1 Handshake** | `bmxt-rtc1.` + base64url（封緘 envelope v2、AES-256-GCM、Family seed）。`_context/cli-peer/CONTRACT.md` § Family crypto |
+| **L1 Handshake** | `bmxt-rtc1.` + base64url（封緘 envelope v2、AES-256-GCM、Family seed、ヘッダに鍵の世代 `keyGen` — §10 参照）。`_context/cli-peer/CONTRACT.md` § Family crypto |
 | **L2 Frame** | DataChannel テキスト 1 件 = UTF-8 JSON 1 オブジェクト。サイズ上限・厳格スキーマ・送信元照合 |
 | **L3 RPC** | 要求 / 応答の対応付け・タイムアウト・ストリーム・冪等性・切断時の扱い |
 | **L4 Negotiation** | `peer_announce`（と door hello）による `wireProtocol` / `features` / `capabilities` |
@@ -184,3 +184,16 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 | 送信側タイムアウト | `security_grants` を告知する peer には `SECURITY_MUTATE_REPLY_TIMEOUT_MS`（90 000）。未対応 peer への変更は送信側で拒否 |
 
 結果 `detail` トークン: `hold_denied`, `hold_expired`, `hold_rejected`, `security_invalid_reason`, `security_unknown_request`, `security_invalid_request`, `peer_grant_denied:dom`, `peer_grant_denied:capture`。送信側は多言語の案内文に変換する（生のまま表示しない）。
+
+## 10. 鍵の世代と招待 v2（§36）
+
+Family 鍵と、そこから導くすべてのデータは **鍵の世代** `keyGen` を持つ（単調増加の整数。`1` = §36 以前の平文の鍵、`2` = 現行）。実装: `shared/crates/bmxt-vault`（`generation.rs`・`invite.rs`）、`shared/crates/bmxt-family`（`seal.rs`）。拡張は bmxt-core WASM で同じコードを使う。
+
+| 項目 | 規則 |
+|------|------|
+| 封筒（握手 · door hello · CLI セットアップ） | 平文ヘッダに `keyGen`。欠けていれば `1`。AES-GCM の AAD に `g<keyGen>` を含め、HKDF の info は `bmxt-family/g<keyGen>/sync`。世代の違う鍵同士では復号できない |
+| 復号前の判定 | 受信側は復号 **前** に `keyGen` を読む。自分より古い → 「旧データを破棄して参加し直す」案内で拒否。自分より新しい → 「BMXt を更新する」案内で拒否。同じ → 復号する。別の世代へは決して切り替えない |
+| 招待 | `bmxt-inv2.` + base64url(JSON `{ v: 2, keyGen, kdf, nonce, ct }`)。4096 文字以内、空白は無視。`kdf` = `{ alg: "argon2id", mKib, t, p, salt }`（範囲: `mKib` 19 456〜131 072、`t` 2〜10、`p` 1〜4、salt 16 バイト）。`ct` は `{ familyId, seedB64, fromDeviceId, fromDisplayName }` を発行側の `invite` サブ鍵で AES-256-GCM 暗号化したもの。AAD は `bmxt-inv2\|g<keyGen>\|argon2id\|mKib\|t\|p\|salt`。参加側は人が入力したパスワードから鍵を導く |
+| 旧形式の招待 | `bmxt1.…` は案内付きで拒否（中身は読まない） |
+| 許可の MAC（ローカルのみ） | ワイヤには載らない。永続許可 · 期限付き許可は、金庫の `grants` サブ鍵で正規化テキスト（`bmxt-grants\|g2\|{peer\|window}` と並べ替えた行）に HMAC を付ける。不一致やロック中は許可なし |
+| パスワード | ワイヤ · door · MCP · CLI 引数 · 環境変数には決して載せない。daemon は `bmxt daemon -start` から stdin パイプで、導出済みの鍵を一度だけ受け取る |

@@ -51,15 +51,19 @@ describe("sync-setup-pending parsers", () => {
   })
 
   it("extracts invite from a sync -pair CLI line", () => {
-    const raw = "sync -pair bmxt1.abcdefghijklmnop"
+    const raw = "sync -pair bmxt-inv2.abcdefghijklmnop"
     const parsed = parseSyncSetupInvitePaste(raw)
     assert.equal(parsed.kind, "value")
     if (parsed.kind === "value") {
-      assert.equal(parsed.value, "bmxt1.abcdefghijklmnop")
+      assert.equal(parsed.value, "bmxt-inv2.abcdefghijklmnop")
     }
   })
 
   it("rejects short invite paste", () => {
-    assert.equal(parseSyncSetupInvitePaste("bmxt1.short").kind, "invalid")
+    assert.equal(parseSyncSetupInvitePaste("bmxt-inv2.ab").kind, "invalid")
+  })
+
+  it("flags legacy bmxt1. invites for guidance (todo §36)", () => {
+    assert.equal(parseSyncSetupInvitePaste("sync -pair bmxt1.abcdefghijklmnop").kind, "legacy")
   })
 })

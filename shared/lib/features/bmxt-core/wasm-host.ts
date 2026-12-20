@@ -28,7 +28,20 @@ import init, {
   tabs_picker_move_plan,
   tabs_picker_reduce,
   tabs_picker_target,
-  tabs_picker_validate_execute
+  tabs_picker_validate_execute,
+  vault_approval_active,
+  vault_approval_expiry,
+  vault_create,
+  vault_current_generation,
+  vault_grants_mac,
+  vault_grants_verify,
+  vault_invite_inspect,
+  vault_invite_open,
+  vault_invite_seal,
+  vault_key_generation,
+  vault_open,
+  vault_reseal,
+  vault_validate_password
 } from "../../wasm/bmxt-core/bmxt_core.js"
 import {
   utf16OffsetToUtf8ByteOffset,
@@ -242,4 +255,80 @@ export function wasmSecurityGrantExpiry(duration: string, nowMs: number): string
 export function wasmSecurityOffersWindowGrant(senderKind: string): boolean {
   assertReady()
   return security_offers_window_grant(senderKind)
+}
+
+/*
+ * EN: Password vault (todo §36). Replies are JSON strings; parse them with the typed decoders in
+ *     `security/vault/`. `randomB64` / `nonceB64` come from `crypto.getRandomValues`.
+ * JA: パスワード金庫（todo §36）。返り値は JSON 文字列で、`security/vault/` の型付きデコーダで読む。
+ */
+
+export function wasmVaultCreate(password: string, familyJson: string, randomB64: string): string {
+  assertReady()
+  return vault_create(password, familyJson, randomB64)
+}
+
+export function wasmVaultOpen(password: string, docJson: string): string {
+  assertReady()
+  return vault_open(password, docJson)
+}
+
+export function wasmVaultReseal(keysJson: string, docJson: string, familyJson: string, nonceB64: string): string {
+  assertReady()
+  return vault_reseal(keysJson, docJson, familyJson, nonceB64)
+}
+
+export function wasmVaultKeyGeneration(recordJson: string): number {
+  assertReady()
+  return vault_key_generation(recordJson)
+}
+
+export function wasmVaultCurrentGeneration(): number {
+  assertReady()
+  return vault_current_generation()
+}
+
+export function wasmVaultInviteSeal(keysJson: string, docJson: string, plainJson: string, nonceB64: string): string {
+  assertReady()
+  return vault_invite_seal(keysJson, docJson, plainJson, nonceB64)
+}
+
+export function wasmVaultInviteInspect(raw: string): string {
+  assertReady()
+  return vault_invite_inspect(raw)
+}
+
+export function wasmVaultInviteOpen(password: string, raw: string): string {
+  assertReady()
+  return vault_invite_open(password, raw)
+}
+
+export function wasmVaultGrantsMac(grantsKeyB64: string, scope: "peer" | "window", grantsJson: string): string {
+  assertReady()
+  return vault_grants_mac(grantsKeyB64, scope, grantsJson)
+}
+
+export function wasmVaultGrantsVerify(
+  grantsKeyB64: string,
+  scope: "peer" | "window",
+  grantsJson: string,
+  macB64: string
+): boolean {
+  assertReady()
+  return vault_grants_verify(grantsKeyB64, scope, grantsJson, macB64)
+}
+
+export function wasmVaultApprovalExpiry(minutes: number, nowMs: number): string {
+  assertReady()
+  return vault_approval_expiry(minutes, nowMs)
+}
+
+export function wasmVaultApprovalActive(expiresAtMs: number, nowMs: number): boolean {
+  assertReady()
+  return vault_approval_active(expiresAtMs, nowMs)
+}
+
+export function wasmVaultValidatePassword(password: string): string {
+  assertReady()
+  return vault_validate_password(password)
 }

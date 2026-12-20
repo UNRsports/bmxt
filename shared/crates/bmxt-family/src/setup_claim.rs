@@ -203,10 +203,13 @@ pub struct SetupSealedResult {
 }
 
 /// EN: Plaintext delivered to the extension (Family secret + setup session).
+///     `keyGen` lets the extension refuse a seed of another key generation before storing it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SetupClaimResultPlain {
     pub v: u32,
+    #[serde(default = "crate::seal::legacy_key_gen")]
+    pub key_gen: u32,
     pub family_id: String,
     pub seed_b64: String,
     pub from_device_id: String,
@@ -361,6 +364,7 @@ mod tests {
 
         let plain = SetupClaimResultPlain {
             v: 1,
+            key_gen: bmxt_vault::FAMILY_KEY_GENERATION,
             family_id: "familyAAAA".into(),
             seed_b64: "seed".into(),
             from_device_id: "deviceAAAA".into(),

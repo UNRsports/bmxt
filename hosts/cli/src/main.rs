@@ -68,7 +68,7 @@ enum Commands {
     /// Create local Family membership (if missing) and print invite code
     #[command(name = "sync-setup")]
     SyncSetup,
-    /// Join Family from bmxt1. invite code
+    /// Join Family from a bmxt-inv2. invite code (password typed on the TTY)
     #[command(name = "sync-pair")]
     SyncPair { invite: String },
     /// Offer role: print bmxt-rtc1. offer, then paste answer
@@ -139,6 +139,26 @@ async fn main() -> Result<ExitCode> {
         eprintln!("warn: ui settings locale bootstrap failed ({err:#})");
         msgs::set_runtime_locale(&msgs::locale_from_env());
     }
+    // EN: Commands that use the Family unlock on the terminal first (todo §36). `exec` / `mcp` /
+    //     `status` / `system` / `daemon` (handled inside) never ask for the password.
+    // JA: Family を使うコマンドは先に端末で解錠する（todo §36）。`exec` / `mcp` / `status` /
+    //     `system` / `daemon`（内部で処理）はパスワードを尋ねない。
+    let needs_vault = matches!(
+        cli.command,
+        None | Some(Commands::Repl)
+            | Some(Commands::SyncSetup)
+            | Some(Commands::SyncPair { .. })
+            | Some(Commands::SyncOffer { .. })
+            | Some(Commands::SyncAnswer { .. })
+            | Some(Commands::SyncConnect { .. })
+            | Some(Commands::Setup { .. })
+    );
+    if needs_vault {
+        if let Err(err) = security::vault::prepare_interactive(&mut cfg) {
+            eprintln!("{err:#}");
+            return Ok(ExitCode::from(bmxt_core::ir::EXIT_MISUSE as u8));
+        }
+    }
     match cli.command {
         None | Some(Commands::Repl) => {
             command_repl(&mut cfg, None).await?;
@@ -147,10 +167,15 @@ async fn main() -> Result<ExitCode> {
         Some(Commands::Status) => {
             println!("deviceId:    {}", cfg.device_id);
             println!("displayName: {}", cfg.display_name);
-            println!(
-                "familyId:    {}",
-                cfg.family_id.as_deref().unwrap_or("(none)")
-            );
+            println!("familyId:    {}", cfg.family_id().unwrap_or("(none)"));
+            let vault_state = if cfg.has_legacy_plaintext() {
+                "legacy (discard pending — start `bmxt` in a terminal)"
+            } else if cfg.vault.is_some() {
+                "password-sealed (keyGen 2)"
+            } else {
+                "none (set a password on first `bmxt` start)"
+            };
+            println!("vault:       {vault_state}");
             println!("config:      {}", CliConfig::config_path()?.display());
             if let Ok(path) = ui_settings_host::settings_json_path() {
                 println!("uiSettings:  {}", path.display());
@@ -179,7 +204,7 @@ async fn main() -> Result<ExitCode> {
         }
         Some(Commands::SyncPair { invite }) => {
             handshake::apply_invite(&mut cfg, &invite)?;
-            println!("Joined Family {}", cfg.family_id.as_deref().unwrap_or(""));
+            println!("Joined Family {}", cfg.family_id().unwrap_or(""));
             Ok(ExitCode::SUCCESS)
         }
         Some(Commands::SyncOffer { to }) => {
@@ -220,7 +245,7 @@ async fn main() -> Result<ExitCode> {
         }
         Some(Commands::Daemon { args }) => {
             let action = daemon::parse_action(&args)?;
-            let code = daemon::run_action(&cfg, action).await?;
+            let code = daemon::run_action(&mut cfg, action).await?;
             Ok(ExitCode::from(code))
         }
         Some(Commands::Setup { answers }) => {
@@ -254,7 +279,7 @@ async fn ensure_hub(cfg: &CliConfig, seed: Option<Arc<BusClient>>) -> Result<Hub
         // EN: Explicit seeded session (sync-offer/answer/connect) keeps a local hub; still no dual door.
         let door_listening = if daemon_owns_door {
             false
-        } else if cfg.family_id.is_some() && cfg.seed_b64.is_some() {
+        } else if cfg.family_ready() {
             door::try_spawn_door(
                 cfg.for_hub_role(hub_label::HubConnectionRole::DirectCli),
                 Arc::clone(&hub),
@@ -270,7 +295,7 @@ async fn ensure_hub(cfg: &CliConfig, seed: Option<Arc<BusClient>>) -> Result<Hub
             daemon_door_up: false,
         });
     }
-    if cfg.family_id.is_none() || cfg.seed_b64.is_none() {
+    if !cfg.family_ready() {
         return Ok(HubBoot {
             hub: None,
             door_listening: false,
@@ -522,7 +547,7 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
                 continue;
             };
             if hub.is_none() && !daemon_attached {
-                if cfg.family_id.is_none() || cfg.seed_b64.is_none() {
+                if !cfg.family_ready() {
                     if let Err(err) = cfg.ensure_family() {
                         eprintln!("error: {err:#}");
                         continue;
@@ -748,11 +773,7 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
                     }
                 }
                 // EN: Family may have been created by sync -setup / -pair in this line.
-                if hub.is_none()
-                    && !daemon_attached
-                    && cfg.family_id.is_some()
-                    && cfg.seed_b64.is_some()
-                {
+                if hub.is_none() && !daemon_attached && cfg.family_ready() {
                     match ensure_hub(cfg, None).await {
                         Ok(boot) => {
                             if boot.daemon_attached {

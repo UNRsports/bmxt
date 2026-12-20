@@ -40,6 +40,20 @@ doc = false
 bench = false
 
 [[bin]]
+name = "vault_open_invite"
+path = "fuzz_targets/vault_open_invite.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vault_open_seed"
+path = "fuzz_targets/vault_open_seed.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "family_handshake_code"
 path = "fuzz_targets/family_handshake_code.rs"
 test = false

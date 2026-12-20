@@ -9,7 +9,11 @@ import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
 import { describe, it } from "node:test"
 import {
+  SECURITY_GRANT_ALERT_KEY,
   SECURITY_PEER_GRANTS_KEY,
+  SECURITY_PENDING_JOIN_KEY,
+  SECURITY_UNLOCKED_KEY,
+  SECURITY_VAULT_KEY,
   SECURITY_WINDOW_GRANTS_KEY,
   UI_SETTINGS_KEY
 } from "../../../../shared/lib/features/extension-storage/keys.ts"
@@ -31,9 +35,19 @@ function sourceFiles(dir: string): string[] {
 
 describe("security state is excluded from settings export", () => {
   it("uses storage keys distinct from UI settings", () => {
-    assert.notEqual(SECURITY_PEER_GRANTS_KEY, UI_SETTINGS_KEY)
-    assert.notEqual(SECURITY_WINDOW_GRANTS_KEY, UI_SETTINGS_KEY)
-    assert.ok(!SECURITY_PEER_GRANTS_KEY.startsWith(UI_SETTINGS_KEY))
+    const securityKeys = [
+      SECURITY_PEER_GRANTS_KEY,
+      SECURITY_WINDOW_GRANTS_KEY,
+      SECURITY_VAULT_KEY,
+      SECURITY_UNLOCKED_KEY,
+      SECURITY_PENDING_JOIN_KEY,
+      SECURITY_GRANT_ALERT_KEY
+    ]
+    for (const key of securityKeys) {
+      assert.notEqual(key, UI_SETTINGS_KEY)
+      assert.ok(!key.startsWith(UI_SETTINGS_KEY))
+      assert.ok(key.startsWith("bmxt_security_"), key)
+    }
   })
 
   it("setting / setup code never references security storage", () => {
@@ -52,8 +66,7 @@ describe("security state is excluded from settings export", () => {
       for (const file of files) {
         const text = readFileSync(file, "utf8")
         if (
-          text.includes("SECURITY_PEER_GRANTS_KEY") ||
-          text.includes("SECURITY_WINDOW_GRANTS_KEY") ||
+          /\bSECURITY_[A-Z_]+_KEY\b/.test(text) ||
           text.includes("bmxt_security_") ||
           text.includes("features/security/")
         ) {

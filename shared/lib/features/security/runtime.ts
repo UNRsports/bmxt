@@ -11,6 +11,7 @@ import { createHoldStore, type HoldStore } from "./hold/hold-store.ts"
 import { loadPeerGrants } from "./peer-grants/peer-grants-store.ts"
 import type { SecurityGrantDuration, SecurityPolicyState } from "./policy/policy-glue.ts"
 import { loadWindowGrants, setWindowGrant } from "./window-grant/window-grant-store.ts"
+import { isApprovalSessionActive } from "./vault/vault-actions.ts"
 
 const holdStore: HoldStore = createHoldStore()
 let activeGate: SecurityGate | null = null
@@ -58,11 +59,19 @@ export function installSecurityGate(deps: InstallSecurityGateDeps): SecurityGate
 }
 
 /** EN: UI click handlers only. `grant` is ignored for senders without a window option. */
+/**
+ * EN: Approve (once or with a time-limited allow) only inside an open sudo-style approval session
+ *     (todo §36); the session is re-checked here, not just in the panel.
+ * JA: 承認（1 回 / 期限付き許可）は sudo 式承認セッション中だけ（todo §36）。パネルだけでなくここでも再確認する。
+ */
 export async function approveHeldRequest(
   holdId: string,
   grant: SecurityGrantDuration | null
 ): Promise<boolean> {
   if (activeGate === null) {
+    return false
+  }
+  if (!(await isApprovalSessionActive(Date.now()))) {
     return false
   }
   return activeGate.approve(holdId, grant)

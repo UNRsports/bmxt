@@ -18,4 +18,5 @@ bmxt-family = { path = "../bmxt-family" }
 bmxt-security = { path = "../bmxt-security" }
 bmxt-sync-wire = { path = "../bmxt-sync-wire" }
 bmxt-ui-settings = { path = "../bmxt-ui-settings" }
+bmxt-vault = { path = "../bmxt-vault" }
 serde_json = "1.0"

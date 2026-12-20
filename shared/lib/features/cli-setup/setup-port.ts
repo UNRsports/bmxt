@@ -14,7 +14,7 @@ import {
 } from "../setting/settings"
 import { BMXT_COMPAT_FEATURES } from "../sync/compat/constants.ts"
 import { loadOrCreateDeviceIdentity } from "../sync/device/device-identity.ts"
-import { joinFamilyFromInvite } from "../sync/device/family-membership.ts"
+import { joinFamilyInVault, loadVaultStatus } from "../security/index.ts"
 import { upsertLocalRosterMember } from "../sync/adapters/local-roster-store.ts"
 import { pollDoorSetupClaim, postDoorSetupClaim } from "../sync/handshake/localhost/door-setup-claim.ts"
 import { deriveSetupKeys, generateSetupEphemeral, openSetupResult } from "./setup-claim-crypto.ts"
@@ -40,15 +40,13 @@ function detectBrowser(): string {
   return chrome.runtime.getURL("").startsWith("moz-extension://") ? "firefox" : "chrome"
 }
 
+/**
+ * EN: Seal the received Family secret into the unlocked vault (todo §36) before anything syncs.
+ * JA: 受け取った Family 鍵を解錠中の金庫へ封印してから同期を始める（todo §36）。
+ */
 async function joinFromSetupResult(result: SetupClaimResult): Promise<boolean> {
-  const membership = await joinFamilyFromInvite({
-    version: 1,
-    familyId: result.familyId,
-    seedB64: result.seedB64,
-    fromDeviceId: result.fromDeviceId,
-    fromDisplayName: result.fromDisplayName
-  })
-  if (membership === null) {
+  const sealed = await joinFamilyInVault({ familyId: result.familyId, seedB64: result.seedB64 })
+  if (sealed.ok === false) {
     return false
   }
   await upsertLocalRosterMember({
@@ -110,6 +108,11 @@ function handleSetupPort(port: chrome.runtime.Port, openPrompt: () => Promise<vo
       }
       claimInFlight = true
       const runClaim = async (): Promise<SetupClaimResult | null> => {
+        const vault = await loadVaultStatus()
+        if (vault.kind !== "unlocked") {
+          emit({ state: "error", error: "vault_locked" })
+          return null
+        }
         const device = await loadOrCreateDeviceIdentity()
         const settingsCustomized = await isUiSettingsCustomized()
         return runSetupClaimFlow(

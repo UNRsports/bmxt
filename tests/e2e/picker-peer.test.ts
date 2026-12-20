@@ -55,7 +55,7 @@ describe(
     let deviceB = generateMeshDeviceIdentity({ displayNamePrefix: "peer-b" })
 
     before(async () => {
-      mesh = createMeshHome()
+      mesh = await createMeshHome()
       deviceA = generateMeshDeviceIdentity({ displayNamePrefix: "peer-a" })
       deviceB = generateMeshDeviceIdentity({ displayNamePrefix: "peer-b" })
       await startMeshDaemon(mesh)
@@ -65,8 +65,8 @@ describe(
       await openBmxtPage(sessionA)
       await openBmxtPage(sessionB)
 
-      await prepareMeshShell(sessionA, { family: mesh.family, device: deviceA })
-      await prepareMeshShell(sessionB, { family: mesh.family, device: deviceB })
+      await prepareMeshShell(sessionA, { family: mesh.family, vault: mesh.vault, device: deviceA })
+      await prepareMeshShell(sessionB, { family: mesh.family, vault: mesh.vault, device: deviceB })
 
       await waitSyncPeerConnected(sessionA.driver, mesh.cliDevice.deviceId)
       await waitSyncPeerConnected(sessionB.driver, mesh.cliDevice.deviceId)
@@ -74,10 +74,12 @@ describe(
       // EN: §35 — stand in for the human approval click on each receiver.
       await seedSecurityGrants(sessionB.driver, {
         familyId: mesh.family.familyId,
+        vault: mesh.vault,
         windowGrantPeers: [deviceA]
       })
       await seedSecurityGrants(sessionA.driver, {
         familyId: mesh.family.familyId,
+        vault: mesh.vault,
         windowGrantPeers: [deviceB]
       })
 

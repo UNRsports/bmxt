@@ -6,6 +6,7 @@
 
 import { tSecurity } from "../../setting/i18n/ns/security"
 import type { UiLocale } from "../../setting/locale"
+import { vaultGuidanceKey } from "../vault/vault-guidance.ts"
 import { SECURITY_GUIDANCE_TOKEN_PREFIX, securityGuidanceKey } from "./guidance-keys.ts"
 
 export function securityGuidanceText(
@@ -20,8 +21,15 @@ export function securityGuidanceText(
   return tSecurity(key, locale, { device })
 }
 
-/** EN: Expand a `security.guidance:<deviceId>|<detail>` log token; `null` for other tokens. */
+/**
+ * EN: Expand a `security.guidance:<deviceId>|<detail>` or `security.vault:<code>` log token;
+ *     `null` for other tokens.
+ */
 export function expandSecurityGuidanceToken(token: string, locale: UiLocale): string | null {
+  const vaultKey = vaultGuidanceKey(token)
+  if (vaultKey !== null) {
+    return tSecurity(vaultKey, locale)
+  }
   if (!token.startsWith(SECURITY_GUIDANCE_TOKEN_PREFIX)) {
     return null
   }

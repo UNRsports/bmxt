@@ -1,8 +1,3 @@
-import {
-  formatInvite,
-  formatInviteQrPayload,
-  parseInvite
-} from "../discovery/invite-codec"
 import type { DiscoveryStabilizer } from "../stabilizers/discovery"
 import type { SyncDeviceId, SyncDiscoveryRecord } from "../types"
 import { SYNC_DISCOVERY_CACHE_KEY } from "../workdir/storage-keys"
@@ -40,10 +35,6 @@ async function saveAll(records: SyncDiscoveryRecord[]): Promise<void> {
 
 export function createManualDiscoveryStabilizer(): DiscoveryStabilizer {
   return {
-    parseInvite,
-    formatInvite,
-    formatInviteQrPayload,
-
     async rememberManual(record: SyncDiscoveryRecord) {
       const all = await loadAll()
       const next = [record, ...all.filter((r) => r.deviceId !== record.deviceId)]

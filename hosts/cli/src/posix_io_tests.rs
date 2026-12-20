@@ -14,16 +14,7 @@ mod tests {
     use crate::security::exec_policy::ExecOrigin;
 
     fn test_cfg() -> CliConfig {
-        CliConfig {
-            device_id: "test-device".into(),
-            display_name: "terminal@test".into(),
-            family_id: None,
-            seed_b64: None,
-            created_at: "2026-01-01T00:00:00.000Z".into(),
-            updated_at: "2026-01-01T00:00:00.000Z".into(),
-            handshake_delivery: None,
-            handshake_ticket_dir: None,
-        }
+        CliConfig::new_identity("test-device".into(), "terminal@test".into())
     }
 
     fn noninteractive_adapter<'a>(

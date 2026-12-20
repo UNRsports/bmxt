@@ -131,6 +131,12 @@ If the setup page cannot be used (old extension, missing permission), press `f` 
 
 **Breaking:** Family envelopes are v2 only; update the CLI and the extension together.
 
+#### Password (required)
+
+BMXt keeps the Family key encrypted under a password that only you know, and asks for it before anything can join, sync, or approve changes. Use the same password on every browser and the CLI. Type it only in the extension's **password panel** (button in the bar above the prompt) or when the CLI asks on the terminal — never give it to an agent. The browser locks again when it restarts, and the daemon started at login stays locked until you run `bmxt daemon -start` in a terminal. Approving held changes needs a short approval session (5 or 15 minutes) opened with the password, like `sudo`.
+
+**Updating from an earlier version:** the old plain-text Family is discarded (after you confirm) and every device re-joins with a new `bmxt-inv2.` invite or `bmxt setup`. Back up UI settings first with `setting -export` if you like. A forgotten password cannot be recovered. See [sync → Password protection](docs/commands/sync.md#sync-password).
+
 #### Commands
 
 | Command | Description |

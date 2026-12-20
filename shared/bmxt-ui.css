@@ -3000,3 +3000,126 @@ html[data-bmxt-unified-bg] .bmxt-picker-rail {
   align-items: center;
   gap: 4px;
 }
+
+/* EN: §36 vault status bar (prompt window) + dedicated password panel page (vault.html). */
+.bmxt-vault-bar--warn {
+  background: #2d2410;
+  color: #f0e6c8;
+}
+
+.bmxt-vault-page {
+  box-sizing: border-box;
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 1rem 1.2rem 2rem;
+  line-height: 1.45;
+}
+
+.bmxt-vault-title {
+  font-size: 1.3rem;
+  margin: 0 0 0.6rem;
+}
+
+.bmxt-vault-warning {
+  margin: 0 0 0.8rem;
+  padding: 0.5rem 0.7rem;
+  border-left: 3px solid #d29922;
+  background: #2d2410;
+  color: #f0e6c8;
+}
+
+.bmxt-vault-line {
+  margin: 0.3rem 0;
+  overflow-wrap: anywhere;
+}
+
+.bmxt-vault-muted {
+  opacity: 0.75;
+}
+
+.bmxt-vault-notice {
+  margin: 0.5rem 0;
+  padding: 0.4rem 0.6rem;
+  border-radius: 4px;
+}
+
+.bmxt-vault-notice--ok {
+  background: #0f2d1a;
+  color: #b4f0c4;
+}
+
+.bmxt-vault-notice--error {
+  background: #3a1114;
+  color: #ffc9c9;
+}
+
+.bmxt-vault-section {
+  margin: 1rem 0 0;
+  padding-top: 0.6rem;
+  border-top: 1px solid #30363d;
+}
+
+.bmxt-vault-section-title {
+  font-size: 1rem;
+  margin: 0 0 0.4rem;
+}
+
+.bmxt-vault-list {
+  margin: 0.2rem 0 0.4rem;
+  padding-left: 1.4rem;
+}
+
+.bmxt-vault-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.4rem 0;
+}
+
+.bmxt-vault-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.bmxt-vault-field-label {
+  font-size: 0.9em;
+  opacity: 0.85;
+}
+
+.bmxt-vault-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  background: #0d1117;
+  color: inherit;
+  font: inherit;
+}
+
+.bmxt-vault-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.bmxt-vault-btn {
+  padding: 0.4rem 0.8rem;
+  border: 1px solid rgba(201, 209, 217, 0.28);
+  border-radius: 4px;
+  background: #161b22;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.bmxt-vault-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.bmxt-vault-btn--danger {
+  border-color: #da3633;
+  background: #3a1114;
+}

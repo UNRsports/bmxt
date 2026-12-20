@@ -820,8 +820,8 @@
     "en": "Invalid input. Choose by number or keyword."
   },
   "cmd.sync.setup.invalidInvite": {
-    "ja": "招待コードが無効です。bmxt1. で始まるコード本体だけをプロンプトへ貼り付けてください（コマンド名は不要）。",
-    "en": "Invalid invite. Paste only the bmxt1.… code body at the prompt (no command name)."
+    "ja": "招待コードが無効です。bmxt-inv2. で始まるコード本体だけをプロンプトへ貼り付けてください（コマンド名は不要）。",
+    "en": "Invalid invite. Paste only the bmxt-inv2.… code body at the prompt (no command name)."
   },
   "cmd.sync.setup.invalidRtcCode": {
     "ja": "握手コードが無効です。bmxt-rtc1. で始まるコード本体だけをプロンプトへ貼り付けてください（コマンド名は不要）。",
@@ -844,8 +844,8 @@
     "en": "  3 / continue — keep the current Family"
   },
   "cmd.sync.setup.joinPrompt": {
-    "ja": "相手の Family 招待コード本体（bmxt1.…）だけをプロンプトへ貼り付けて Enter:",
-    "en": "Paste only the peer Family invite body (bmxt1.…) at the prompt and press Enter:"
+    "ja": "相手の Family 招待コード本体（bmxt-inv2.…）だけをプロンプトへ貼り付けて Enter:",
+    "en": "Paste only the peer Family invite body (bmxt-inv2.…) at the prompt and press Enter:"
   },
   "cmd.sync.setup.backToFamily": {
     "ja": "Family 選択に戻ります。",
@@ -1144,8 +1144,8 @@
     "en": "Waiting: {name} ({role}) — paste their code at the prompt"
   },
   "cmd.sync.connect.barHintPasteInvite": {
-    "ja": "Family 招待の受信待ち — 相手が Copy した bmxt1.… をプロンプトへ貼付",
-    "en": "Waiting for Family invite — paste the bmxt1.… they Copied at the prompt"
+    "ja": "Family 招待の受信待ち — 相手が Copy した bmxt-inv2.… をプロンプトへ貼付",
+    "en": "Waiting for Family invite — paste the bmxt-inv2.… they Copied at the prompt"
   },
   "cmd.sync.name.invalid": {
     "ja": "error: 表示名が不正です",
@@ -1206,6 +1206,14 @@
   "cmd.sync.rtc.legacyCode": {
     "ja": "旧形式（v1）の握手コードはセキュリティ上の理由で受け付けません。BMXt CLI と拡張機能の両方を最新版に更新してください。",
     "en": "Legacy (v1) handshake codes are no longer accepted for security reasons. Update both the BMXt CLI and the extension to the latest version."
+  },
+  "cmd.sync.rtc.olderGenerationCode": {
+    "ja": "相手の端末は旧世代の Family 鍵を使っています。相手側で旧データを破棄してパスワードを設定し、新しい招待で参加し直してください。",
+    "en": "The other device uses an older Family key generation. On that device, discard the old data, set the password, and re-join with a new invite."
+  },
+  "cmd.sync.rtc.newerGenerationCode": {
+    "ja": "相手の端末はより新しい Family 鍵の世代を使っています。この端末の BMXt（CLI と拡張機能）を最新版に更新してください。",
+    "en": "The other device uses a newer Family key generation. Update BMXt (CLI and extension) on this device to the latest version."
   },
   "cmd.sync.rtc.expiredCode": {
     "ja": "握手コードの有効期限が切れています。もう一度 -offer からやり直してください。",
@@ -1422,6 +1430,14 @@
   "cmd.cli.setup.page.errBusy": {
     "ja": "このブラウザでは別のセットアップが進行中です。",
     "en": "Another setup is already running in this browser."
+  },
+  "cmd.cli.setup.page.errVaultLocked": {
+    "ja": "このブラウザの BMXt パスワード金庫が解錠されていません。BMXt のパスワードパネルでパスワードを設定または解錠してから、もう一度 `bmxt setup` を実行してください。",
+    "en": "BMXt's password vault in this browser is not unlocked. Set or unlock the password in BMXt's password panel, then run `bmxt setup` again."
+  },
+  "cmd.cli.setup.page.errKeyGeneration": {
+    "ja": "CLI と拡張機能で鍵の世代が違います。両方を最新版に更新してから、もう一度 `bmxt setup` を実行してください。",
+    "en": "The CLI and the extension use different key generations. Update both to the latest version, then run `bmxt setup` again."
   },
   "cmd.cli.setup.page.errorRetry": {
     "ja": "端末で bmxt setup をやり直してください。",
@@ -2500,8 +2516,8 @@
     "en": "Receive the peer offer (answer)"
   },
   "cmd.sync.wizard.leadPasteInvite": {
-    "ja": "相手の Family 招待コード（bmxt1.…）を貼り付けてください。",
-    "en": "Paste the peer Family invite (bmxt1.…)."
+    "ja": "相手の Family 招待コード（bmxt-inv2.…）を貼り付けてください。",
+    "en": "Paste the peer Family invite (bmxt-inv2.…)."
   },
   "cmd.sync.wizard.leadCopyInvite": {
     "ja": "招待コードを COPY して相手へ渡し、相手が参加したら続行してください。",
@@ -2532,8 +2548,8 @@
     "en": "COPY the answer for your peer. Connection finishes when they paste it."
   },
   "cmd.sync.wizard.pasteInvitePlaceholder": {
-    "ja": "bmxt1.…",
-    "en": "bmxt1.…"
+    "ja": "bmxt-inv2.…",
+    "en": "bmxt-inv2.…"
   },
   "cmd.sync.wizard.pasteRtcPlaceholder": {
     "ja": "bmxt-rtc1.…",
@@ -2576,8 +2592,8 @@
     "en": "Warning"
   },
   "cmd.sync.wizard.invalidInvite": {
-    "ja": "招待トークンが無効です。bmxt1. で始まるコード本体だけを貼り直してください。",
-    "en": "The invite token is invalid. Paste only the bmxt1.… code body and try again."
+    "ja": "招待トークンが無効です。bmxt-inv2. で始まるコード本体だけを貼り直してください。",
+    "en": "The invite token is invalid. Paste only the bmxt-inv2.… code body and try again."
   },
   "cmd.sync.wizard.invalidRtcCode": {
     "ja": "握手トークンが無効です。bmxt-rtc1. で始まるコード本体だけを貼り直してください。",
@@ -2612,8 +2628,8 @@
     "en": "The handshake file (token) is invalid. Choose a bmxt-*-offer.json / bmxt-*-answer.json ticket (or a bmxt-rtc1. code)."
   },
   "cmd.sync.wizard.invalidInviteFile": {
-    "ja": "招待ファイル（トークン）が無効です。bmxt-*-invite.json（または bmxt1. トークン）を選び直してください。",
-    "en": "The invite file (token) is invalid. Choose a bmxt-*-invite.json ticket (or a bmxt1. token)."
+    "ja": "招待ファイル（トークン）が無効です。bmxt-*-invite.json（または bmxt-inv2. トークン）を選び直してください。",
+    "en": "The invite file (token) is invalid. Choose a bmxt-*-invite.json ticket (or a bmxt-inv2. token)."
   },
   "cmd.sync.wizard.wrongHandshakeFileRole": {
     "ja": "ファイルの種類が違います。{expected} が必要ですが {actual} でした。正しいファイルを選び直してください。",
@@ -2648,8 +2664,8 @@
     "en": "Save the invite file and give it to your peer. Continue after they join."
   },
   "cmd.sync.wizard.leadOpenInviteFile": {
-    "ja": "相手の Family 招待ファイル（または bmxt1.…）を開いてください。",
-    "en": "Open the peer Family invite file (or a bmxt1.… token)."
+    "ja": "相手の Family 招待ファイル（または bmxt-inv2.…）を開いてください。",
+    "en": "Open the peer Family invite file (or a bmxt-inv2.… token)."
   },
   "cmd.sync.wizard.leadSaveOfferFile": {
     "ja": "オファーファイルを保存して相手へ渡してください。",

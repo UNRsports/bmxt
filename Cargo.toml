@@ -5,12 +5,20 @@ members = [
   "shared/crates/bmxt-family",
   "shared/crates/bmxt-sync-wire",
   "shared/crates/bmxt-security",
+  "shared/crates/bmxt-vault",
   "shared/crates/bmxt-peer-rtc",
   "shared/crates/bmxt-ui-settings",
   "shared/crates/bmxt-cli-input",
   "shared/crates/bmxt-fuzz",
   "hosts/cli",
 ]
+
+# EN: Argon2id (19 MiB, t=2) is unusably slow unoptimized; tests and debug CLI builds unlock too.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
 
 [profile.release]
 lto = true

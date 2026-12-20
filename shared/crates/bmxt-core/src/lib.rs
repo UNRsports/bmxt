@@ -198,6 +198,87 @@ mod wasm_api {
 #[cfg(feature = "wasm")]
 pub use wasm_api::*;
 
+/**
+ * EN: Password vault (todo §36). Randomness is supplied by the caller (`crypto.getRandomValues`);
+ *     replies are JSON `{ ok, ... }` / `{ ok: false, error }` from `bmxt_vault::json_api`.
+ * JA: パスワード金庫（todo §36）。乱数は呼び出し側（`crypto.getRandomValues`）が渡す。
+ *     返り値は `bmxt_vault::json_api` の JSON。
+ */
+#[cfg(feature = "vault")]
+mod wasm_vault_api {
+    use wasm_bindgen::prelude::*;
+
+    #[wasm_bindgen]
+    pub fn vault_create(password: &str, family_json: &str, random_b64: &str) -> String {
+        bmxt_vault::json_api::vault_create_json(password, family_json, random_b64)
+    }
+
+    #[wasm_bindgen]
+    pub fn vault_open(password: &str, doc_json: &str) -> String {
+        bmxt_vault::json_api::vault_open_json(password, doc_json)
+    }
+
+    #[wasm_bindgen]
+    pub fn vault_reseal(keys_json: &str, doc_json: &str, family_json: &str, nonce_b64: &str) -> String {
+        bmxt_vault::json_api::vault_reseal_json(keys_json, doc_json, family_json, nonce_b64)
+    }
+
+    /** EN: `keyGen` of a stored record (absent → 1); -1 when the JSON is unreadable. */
+    #[wasm_bindgen]
+    pub fn vault_key_generation(record_json: &str) -> i32 {
+        let found = bmxt_vault::json_api::vault_key_generation_json(record_json);
+        i32::try_from(found).unwrap_or(-1)
+    }
+
+    #[wasm_bindgen]
+    pub fn vault_current_generation() -> u32 {
+        bmxt_vault::json_api::vault_current_generation()
+    }
+
+    #[wasm_bindgen]
+    pub fn vault_invite_seal(keys_json: &str, doc_json: &str, plain_json: &str, nonce_b64: &str) -> String {
+        bmxt_vault::json_api::vault_invite_seal_json(keys_json, doc_json, plain_json, nonce_b64)
+    }
+
+    #[wasm_bindgen]
+    pub fn vault_invite_inspect(raw: &str) -> String {
+        bmxt_vault::json_api::vault_invite_inspect_json(raw)
+    }
+
+    #[wasm_bindgen]
+    pub fn vault_invite_open(password: &str, raw: &str) -> String {
+        bmxt_vault::json_api::vault_invite_open_json(password, raw)
+    }
+
+    #[wasm_bindgen]
+    pub fn vault_grants_mac(grants_key_b64: &str, scope: &str, grants_json: &str) -> String {
+        bmxt_vault::json_api::vault_grants_mac_json(grants_key_b64, scope, grants_json)
+    }
+
+    #[wasm_bindgen]
+    pub fn vault_grants_verify(grants_key_b64: &str, scope: &str, grants_json: &str, mac_b64: &str) -> bool {
+        bmxt_vault::json_api::vault_grants_verify(grants_key_b64, scope, grants_json, mac_b64)
+    }
+
+    #[wasm_bindgen]
+    pub fn vault_approval_expiry(minutes: u32, now_ms: f64) -> String {
+        bmxt_vault::json_api::vault_approval_expiry_json(minutes, now_ms)
+    }
+
+    #[wasm_bindgen]
+    pub fn vault_approval_active(expires_at_ms: f64, now_ms: f64) -> bool {
+        bmxt_vault::json_api::vault_approval_active(expires_at_ms, now_ms)
+    }
+
+    #[wasm_bindgen]
+    pub fn vault_validate_password(password: &str) -> String {
+        bmxt_vault::json_api::vault_validate_password_json(password)
+    }
+}
+
+#[cfg(feature = "vault")]
+pub use wasm_vault_api::*;
+
 #[cfg(all(test, feature = "wasm"))]
 mod wasm_api_tests {
     use super::*;

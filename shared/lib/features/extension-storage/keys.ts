@@ -106,8 +106,35 @@ export const CAPABILITY_REPORT_PENDING_KEY = "bmxt_capability_report_pending_v1"
 /** Family sync: per-browser device identity (`shared/lib/features/sync/`). */
 export const SYNC_DEVICE_IDENTITY_KEY = "bmxt_sync_device_v1"
 
-/** Family sync: membership (familyId + local seed; zero custody). */
+/**
+ * @deprecated Pre-§36 plain-text Family membership (familyId + seed). Read only to detect old
+ * data for the confirmed purge; never written.
+ */
 export const SYNC_FAMILY_MEMBERSHIP_KEY = "bmxt_sync_family_v1"
+
+/**
+ * Security (§36): password-sealed vault `{ version: 1, doc: VaultDoc, joinedAt }`.
+ * chrome.storage.local; never exported with settings nor pushed by `settings_apply`.
+ */
+export const SECURITY_VAULT_KEY = "bmxt_security_vault_v1"
+
+/**
+ * Security (§36): unlocked keys + Family secret + approval session expiry.
+ * chrome.storage.session only (trusted contexts; cleared when the browser session ends).
+ */
+export const SECURITY_UNLOCKED_KEY = "bmxt_security_unlocked_v1"
+
+/**
+ * Security (§36): `bmxt-inv2.` invite waiting for the password in the vault panel
+ * (`sync -pair` never receives the password). chrome.storage.session only.
+ */
+export const SECURITY_PENDING_JOIN_KEY = "bmxt_security_pending_join_v1"
+
+/**
+ * Security (§36): grant MAC mismatch notice `{ v: 1, scopes, detectedAtMs }` shown in the prompt
+ * window until dismissed. chrome.storage.session only.
+ */
+export const SECURITY_GRANT_ALERT_KEY = "bmxt_security_grant_alert_v1"
 
 /** Family sync: manual/QR discovery cache. */
 export const SYNC_DISCOVERY_CACHE_KEY = "bmxt_sync_discovery_v1"

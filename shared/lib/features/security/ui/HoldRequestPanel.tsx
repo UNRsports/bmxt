@@ -12,6 +12,8 @@ import type { UiLocale } from "../../setting/locale"
 import type { HeldRequestView } from "../hold/hold-store.ts"
 import { SECURITY_GRANT_DURATIONS, type SecurityGrantDuration } from "../policy/policy-glue.ts"
 import { approveHeldRequest, denyHeldRequest, getHoldStore } from "../runtime.ts"
+import { openVaultPage } from "../vault/open-vault-page.ts"
+import { loadVaultStatus, subscribeVaultChanges } from "../vault/vault-store.ts"
 
 /** EN: Ignore clicks right after a prompt appears (a click already in flight must not approve). */
 export const HOLD_PROMPT_ARM_DELAY_MS = 800
@@ -46,8 +48,30 @@ export function HoldRequestPanel(props: HoldRequestPanelProps) {
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [armedHoldId, setArmedHoldId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [sessionEnd, setSessionEnd] = useState<number | null>(null)
 
   const currentHoldId = current?.holdId ?? null
+
+  // EN: sudo-style approval session (todo §36) — approve buttons work only while it is open.
+  useEffect(() => {
+    if (currentHoldId === null) {
+      return
+    }
+    let cancelled = false
+    const reload = () => {
+      void loadVaultStatus().then((status) => {
+        if (!cancelled) {
+          setSessionEnd(status.kind === "unlocked" ? status.approvalExpiresAtMs : null)
+        }
+      })
+    }
+    reload()
+    const off = subscribeVaultChanges(reload)
+    return () => {
+      cancelled = true
+      off()
+    }
+  }, [currentHoldId])
 
   useEffect(() => {
     if (currentHoldId === null) {
@@ -99,7 +123,9 @@ export function HoldRequestPanel(props: HoldRequestPanelProps) {
     return null
   }
 
-  const armed = armedHoldId === current.holdId && !busy
+  const sessionActive = sessionEnd !== null && sessionEnd > nowMs
+  const armed = armedHoldId === current.holdId && !busy && sessionActive
+  const sessionLeft = sessionEnd === null ? 0 : Math.max(0, Math.ceil((sessionEnd - nowMs) / 1000))
   const seconds = Math.max(0, Math.ceil((current.expiresAtMs - nowMs) / 1000))
   const kindLabel =
     current.senderKind === "browser"
@@ -152,7 +178,30 @@ export function HoldRequestPanel(props: HoldRequestPanelProps) {
           ? ` · ${tSecurity("security.hold.more", props.locale, { count: String(held.length - 1) })}`
           : ""}
       </div>
+      <div className="bmxt-security-hold-line">
+        {sessionActive
+          ? tSecurity("security.hold.sessionActive", props.locale, {
+              minutes: String(Math.floor(sessionLeft / 60)),
+              seconds: String(sessionLeft % 60).padStart(2, "0")
+            })
+          : tSecurity("security.hold.sessionNeeded", props.locale)}
+      </div>
       <div className="bmxt-security-hold-actions">
+        {sessionActive ? null : (
+          <button
+            type="button"
+            tabIndex={-1}
+            className="bmxt-sync-handshake-btn"
+            disabled={busy}
+            onPointerDown={onPointerDown}
+            onClick={(e) => {
+              if (e.nativeEvent.isTrusted) {
+                void openVaultPage()
+              }
+            }}>
+            {tSecurity("security.vault.page.open", props.locale)}
+          </button>
+        )}
         <button
           type="button"
           tabIndex={-1}

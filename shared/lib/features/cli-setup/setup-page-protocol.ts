@@ -22,7 +22,9 @@ const PAGE_ERRORS: readonly SetupPageError[] = [
   "network",
   "join_failed",
   "invalid",
-  "busy"
+  "busy",
+  "vault_locked",
+  "key_generation"
 ]
 
 export function parseSetupPortRequest(raw: unknown): SetupPortRequest | null {

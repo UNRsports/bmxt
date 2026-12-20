@@ -5,7 +5,7 @@
  */
 
 import assert from "node:assert/strict"
-import { before, beforeEach, describe, it } from "node:test"
+import { after, before, beforeEach, describe, it } from "node:test"
 import { ensureBmxtCoreForTests } from "../../../../shared/lib/features/bmxt-core/test-ensure-wasm.ts"
 import { SECURITY_PEER_GRANTS_KEY } from "../../../../shared/lib/features/extension-storage/keys.ts"
 import {
@@ -18,26 +18,25 @@ import {
   securityEvaluate,
   type SecurityPolicyState
 } from "../../../../shared/lib/features/security/policy/policy-glue.ts"
+import { createVault } from "../../../../shared/lib/features/security/vault/vault-actions.ts"
+import { createFakeChromeStorage } from "./fake-chrome-storage.ts"
 
-let local: Record<string, unknown> = {}
-
-function installChromeStorage(): void {
-  ;(globalThis as { chrome?: unknown }).chrome = {
-    storage: {
-      local: {
-        get: async (key: string) => (key in local ? { [key]: local[key] } : {}),
-        set: async (items: Record<string, unknown>) => {
-          local = { ...local, ...structuredClone(items) }
-        }
-      }
-    }
-  }
-}
+const fake = createFakeChromeStorage()
+const PASSWORD = "correct horse battery"
 
 describe("peer grants store", () => {
-  beforeEach(() => {
-    local = {}
-    installChromeStorage()
+  before(async () => {
+    await ensureBmxtCoreForTests()
+    fake.install()
+  })
+
+  after(() => {
+    fake.restore()
+  })
+
+  beforeEach(async () => {
+    fake.clear()
+    assert.deepEqual(await createVault(PASSWORD), { ok: true })
   })
 
   it("defaults to no grants", async () => {
@@ -46,10 +45,10 @@ describe("peer grants store", () => {
 
   it("rejects malformed documents and device ids", () => {
     assert.deepEqual(normalizePeerGrants(null), {})
-    assert.deepEqual(normalizePeerGrants({ version: 2, peers: { a: { dom: true } } }), {})
+    assert.deepEqual(normalizePeerGrants({ version: 1, peers: { a: { dom: true } } }), {})
     assert.deepEqual(
       normalizePeerGrants({
-        version: 1,
+        version: 2,
         peers: {
           good: { dom: true, capture: "yes" },
           "bad\u0000id": { dom: true },
@@ -69,14 +68,15 @@ describe("peer grants store", () => {
     assert.deepEqual(await loadPeerGrants(), { "dev-a": { dom: true, capture: true } })
     await updatePeerGrant("dev-a", { dom: false, capture: false })
     assert.deepEqual(await loadPeerGrants(), {})
-    const stored = local[SECURITY_PEER_GRANTS_KEY] as { version: number; peers: object }
-    assert.equal(stored.version, 1)
+    const stored = fake.local.get(SECURITY_PEER_GRANTS_KEY) as { version: number; peers: object; mac: string }
+    assert.equal(stored.version, 2)
     assert.deepEqual(stored.peers, {})
+    assert.equal(typeof stored.mac, "string")
   })
 
   it("ignores invalid device ids", async () => {
     assert.deepEqual(await updatePeerGrant("", { dom: true }), { dom: false, capture: false })
-    assert.equal(local[SECURITY_PEER_GRANTS_KEY], undefined)
+    assert.equal(fake.local.get(SECURITY_PEER_GRANTS_KEY), undefined)
   })
 })
 

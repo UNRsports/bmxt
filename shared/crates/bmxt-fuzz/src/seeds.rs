@@ -20,6 +20,8 @@ const SEALED_HANDSHAKE_JSON: &str =
     include_str!("../../../../_context/cli-peer/fixtures/sealed-handshake.json");
 const SETUP_CLAIM_VECTOR_JSON: &str =
     include_str!("../../../../_context/cli-peer/fixtures/setup-claim-vector.json");
+/// EN: Password vault fixture; its unlocked keys let the vault targets skip Argon2 per input.
+pub const VAULT_FIXTURE_JSON: &str = include_str!("../../../../_context/cli-peer/fixtures/vault.json");
 
 /**
  * EN: Tokens the mutator splices in (structure characters, boundary numbers, multi-byte and
@@ -31,7 +33,7 @@ pub const DICTIONARY: &[&str] = &[
     "\0", "{", "}", "[", "]", "\"", ":", ",", "null", "true", "false", "0", "-1",
     "4294967296", "9223372036854775807", "-9223372036854775808", "99999999999999999999",
     "1e309", "é", "あ", "😀", "\u{202E}", "\u{FEFF}", " ", "\t", "\n", "&&", "||", ";", "|",
-    "'", "\\", "--group", "--close", "--parent", "https://", "http://", "bmxt1.", "bmxt-rtc1.",
+    "'", "\\", "--group", "--close", "--parent", "https://", "http://", "bmxt1.", "bmxt-inv2.", "bmxt-rtc1.", "keyGen", "argon2id",
     "T", "Z", ".", "-", "_", "=",
 ];
 
@@ -91,7 +93,22 @@ pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
         }
         "family_invite" => {
             let invite = fixture(INVITE_JSON);
+            vec![
+                fixture_str(&invite, "legacyInviteCode").into_bytes(),
+                fixture_str(&invite, "inviteCode").into_bytes(),
+            ]
+        }
+        "vault_open_invite" => {
+            let invite = fixture(INVITE_JSON);
             vec![fixture_str(&invite, "inviteCode").into_bytes()]
+        }
+        "vault_open_seed" => {
+            let vault = fixture(VAULT_FIXTURE_JSON);
+            let doc = vault
+                .get("doc")
+                .expect("fixture field `doc` must exist")
+                .to_string();
+            vec![doc.into_bytes()]
         }
         "family_handshake_code" => {
             let sealed = fixture(SEALED_HANDSHAKE_JSON);

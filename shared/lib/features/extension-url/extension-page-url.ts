@@ -19,7 +19,9 @@ export const DEFAULT_EXTENSION_PAGE_PROTOCOL: ExtensionPageProtocol = "chrome-ex
 
 /** EN: Canonical UI page pathnames (leading slash, no query). */
 export const BMXT_UI_PAGE_PATHS = {
-  shell: "/bmxt.html"
+  shell: "/bmxt.html",
+  /** EN: §36 password panel — the only extension surface that accepts the password. */
+  vault: "/vault.html"
 } as const
 
 export type BmxtUiPageKey = keyof typeof BMXT_UI_PAGE_PATHS
@@ -70,7 +72,7 @@ export function extensionPageUrl(options: {
   const protocol = options.protocol ?? DEFAULT_EXTENSION_PAGE_PROTOCOL
   const pathKey = options.path
   const rawPath =
-    pathKey === "shell"
+    pathKey === "shell" || pathKey === "vault"
       ? BMXT_UI_PAGE_PATHS[pathKey]
       : normalizeExtensionPagePath(pathKey)
   // EN: URL constructor requires the colon form without double slash in protocol arg —

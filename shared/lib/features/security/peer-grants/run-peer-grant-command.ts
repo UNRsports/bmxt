@@ -13,6 +13,7 @@ import {
   peerGrantChangeFor
 } from "./peer-grant-change.ts"
 import { isGrantableDeviceId, updatePeerGrant } from "./peer-grants-store.ts"
+import { isApprovalSessionActive } from "../vault/vault-actions.ts"
 
 export async function runPeerGrantCommand(
   deviceId: string,
@@ -26,7 +27,14 @@ export async function runPeerGrantCommand(
   if (action === null || kinds === null || !isGrantableDeviceId(id)) {
     return { ok: false, lines: [tSecurity("security.grant.invalidDevice", locale)] }
   }
+  // EN: Granting needs an open approval session (todo §36); revoking never does.
+  if (action === "allow" && !(await isApprovalSessionActive(Date.now()))) {
+    return { ok: false, lines: [tSecurity("security.vault.guidance.sessionRequired", locale)] }
+  }
   const next = await updatePeerGrant(id, peerGrantChangeFor(action, kinds))
+  if (next === null) {
+    return { ok: false, lines: [tSecurity("security.vault.guidance.locked", locale)] }
+  }
   const sender = await resolveSenderInfo(id)
   const stateText = (on: boolean): string =>
     on

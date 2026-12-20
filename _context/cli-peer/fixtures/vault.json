@@ -1,0 +1,25 @@
+{
+  "password": "correct horse battery",
+  "aad": "bmxt-vault|g2|ZmFtaWx5LWlkLTE2Ynl0ZSE|argon2id|19456|2|1|WlpaWlpaWlpaWlpaWlpaWg",
+  "doc": {
+    "v": 1,
+    "keyGen": 2,
+    "familyId": "ZmFtaWx5LWlkLTE2Ynl0ZSE",
+    "kdf": {
+      "alg": "argon2id",
+      "mKib": 19456,
+      "t": 2,
+      "p": 1,
+      "salt": "WlpaWlpaWlpaWlpaWlpaWg"
+    },
+    "nonce": "AQIDBAUGBwgJCgsM",
+    "ct": "r8lMlDn6UjzmSCgPJZzSQmFczoLNxKX0fd1izN2GsdNGbTDakhvPOt3RPqU22wiL"
+  },
+  "keys": {
+    "vault": "85JlivGFjXjkJ3Fw6uDm6zVLmI644Y77yMvPPr9AGJM",
+    "grants": "rga8zBB0zKzPRsKIxxSrQnxmTCG3OQvnbUYxqMhqTWM",
+    "invite": "BqTaM_aP7e9azPn9S2c6JLHkrK6XACEOI1LB_46DO6A"
+  },
+  "familyId": "ZmFtaWx5LWlkLTE2Ynl0ZSE",
+  "seedB64": "ASNFZ4mrze8BI0VniavN7wEjRWeJq83vASNFZ4mrze8"
+}

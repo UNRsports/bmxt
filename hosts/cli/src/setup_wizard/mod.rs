@@ -245,7 +245,7 @@ async fn boot_host(
         }
         None => {}
     }
-    if cfg.family_id.is_none() || cfg.seed_b64.is_none() {
+    if !cfg.family_ready() {
         if crate::daemon::is_daemon_process_alive() {
             return Err(anyhow!(t_cli("cmd.cli.setup.tui.errDaemonNoFamily", &[])));
         }
@@ -649,15 +649,14 @@ async fn run_with_host(
         Some(path) => Some(answers::load_answers(path)?),
         None => None,
     };
-    let family_existing = cfg.family_id.is_some() && cfg.seed_b64.is_some();
+    let family_existing = cfg.family_ready();
     let daemon_running = crate::daemon::is_daemon_process_alive();
 
     let env = Environment {
         locale: crate::msgs::cli_locale(),
         family_existing,
         family_short: cfg
-            .family_id
-            .as_deref()
+            .family_id()
             .map(|id| id.chars().take(8).collect())
             .unwrap_or_default(),
         daemon_running,

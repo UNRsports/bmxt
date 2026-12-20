@@ -313,6 +313,7 @@ pub fn approve(cfg: &CliConfig, accept: bool) -> Result<()> {
     let session_expires_at_ms = now_ms() + SETUP_SESSION_TTL_MS;
     let plain = SetupClaimResultPlain {
         v: 1,
+        key_gen: bmxt_vault::FAMILY_KEY_GENERATION,
         family_id: family_id.to_string(),
         seed_b64: seed_b64.to_string(),
         from_device_id: cfg.device_id.clone(),
@@ -488,17 +489,19 @@ pub(crate) fn test_lock() -> std::sync::MutexGuard<'static, ()> {
 
 #[cfg(test)]
 pub(crate) fn test_cfg(with_family: bool) -> CliConfig {
+    use bmxt_vault::{create_vault, FamilySecret, NONCE_BYTES, SALT_BYTES};
+    let mut cfg = CliConfig::new_identity("test-device".into(), "terminal@test".into());
     let (family_id, seed_b64) = bmxt_family::generate_family_seed();
-    CliConfig {
-        device_id: "test-device".into(),
-        display_name: "terminal@test".into(),
-        family_id: with_family.then_some(family_id),
-        seed_b64: with_family.then_some(seed_b64),
-        created_at: "2026-01-01T00:00:00.000Z".into(),
-        updated_at: "2026-01-01T00:00:00.000Z".into(),
-        handshake_delivery: None,
-        handshake_ticket_dir: None,
-    }
+    let family = FamilySecret::new(&family_id, &seed_b64).expect("family");
+    let sealed = with_family.then_some(&family);
+    let (doc, keys) = create_vault("test password 123", sealed, &[7u8; SALT_BYTES], &[8u8; NONCE_BYTES])
+        .expect("test vault");
+    cfg.vault = Some(doc);
+    cfg.unlocked = Some(crate::config::UnlockedVault {
+        keys,
+        family: with_family.then_some(family),
+    });
+    cfg
 }
 
 #[cfg(test)]

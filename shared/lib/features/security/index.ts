@@ -53,3 +53,41 @@ export {
   type PeerGrantKinds
 } from "./peer-grants/peer-grant-change.ts"
 export { formatPeerGrantColumn, runPeerGrantCommand } from "./peer-grants/run-peer-grant-command.ts"
+export type { FamilySecret, VaultStatus } from "./vault/vault-types.ts"
+export { loadVaultStatus, subscribeVaultChanges } from "./vault/vault-store.ts"
+export {
+  APPROVAL_SESSION_MINUTES,
+  changeVaultPassword,
+  closeApprovalSession,
+  createVault,
+  isApprovalSessionActive,
+  joinFamilyInVault,
+  lockVault,
+  openApprovalSession,
+  unlockVault,
+  type ApprovalSessionMinutes,
+  type VaultActionError,
+  type VaultActionResult
+} from "./vault/vault-actions.ts"
+export {
+  cancelPendingJoin,
+  completePendingJoin,
+  loadPendingJoin,
+  stagePendingJoin,
+  subscribePendingJoin,
+  waitForPendingJoin,
+  type CompleteJoinResult,
+  type StageJoinResult
+} from "./vault/pending-join.ts"
+export type { InvitePlain } from "./vault/vault-wasm.ts"
+export {
+  vaultGuidanceToken,
+  vaultStatusGuidanceCode,
+  type VaultGuidanceCode
+} from "./vault/vault-guidance.ts"
+export {
+  isLegacyPurgePending,
+  LEGACY_PURGE_KEPT,
+  LEGACY_PURGE_TARGETS,
+  purgeLegacyData
+} from "./legacy-purge/legacy-purge.ts"

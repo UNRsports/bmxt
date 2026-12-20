@@ -5,7 +5,6 @@ import {
 import {
   buildInviteForLocalDevice,
   createFamilyMembership,
-  joinFamilyFromInvite,
   loadFamilyMembership
 } from "../device/family-membership"
 import { connectRoleForPeer, type SyncConnectRole } from "../bus/connect-role.ts"
@@ -28,7 +27,6 @@ import { createDefaultSyncStabilizers } from "./default-stabilizers"
 import type { SyncStabilizers } from "../stabilizers"
 import type {
   SyncBookmarksOp,
-  SyncDiscoveryRecord,
   SyncNavControlOp,
   SyncRemoteSearchHit,
   SyncRemoteTabRow,
@@ -69,8 +67,14 @@ import {
 import { doorFetch } from "../handshake/localhost/door-fetch.ts"
 import {
   loadPeerGrants,
+  loadVaultStatus,
   peerGrantKindsToken,
-  securityGuidanceToken
+  securityGuidanceToken,
+  stagePendingJoin,
+  subscribeVaultChanges,
+  vaultGuidanceToken,
+  vaultStatusGuidanceCode,
+  type StageJoinResult
 } from "../../security/index.ts"
 
 export type SyncConnectSession = {
@@ -91,7 +95,11 @@ export type SyncConnectResult = {
 
 export type SyncService = {
   status(): Promise<SyncStatusSnapshot>
-  pair(rawInvite: string): Promise<{ ok: boolean; lines: string[] }>
+  /**
+   * EN: Empty → issue a `bmxt-inv2.` invite; otherwise stage the invite until the password is
+   *     entered in the vault panel (`pendingPassword`).
+   */
+  pair(rawInvite: string): Promise<{ ok: boolean; lines: string[]; pendingPassword?: boolean }>
   members(): Promise<{ ok: boolean; lines: string[] }>
   /** EN: Create offer code for the other browser to paste. */
   offer(): Promise<{ ok: boolean; lines: string[] }>
@@ -221,6 +229,12 @@ async function openInboundHandshake(
     if (result.reason === "legacy") {
       return { ok: false, errorLine: line("sync.rtc.legacyCode") }
     }
+    if (result.reason === "older_generation") {
+      return { ok: false, errorLine: line("sync.rtc.olderGenerationCode") }
+    }
+    if (result.reason === "newer_generation") {
+      return { ok: false, errorLine: line("sync.rtc.newerGenerationCode") }
+    }
     if (result.reason === "expired") {
       return { ok: false, errorLine: line("sync.rtc.expiredCode") }
     }
@@ -230,6 +244,24 @@ async function openInboundHandshake(
     return { ok: false, errorLine: line("sync.rtc.replayedCode") }
   }
   return { ok: true, plain: result.parsed.plain }
+}
+
+function stageFailureLine(failure: Extract<StageJoinResult, { ok: false }>): string {
+  switch (failure.error) {
+    case "legacy_invite":
+      return vaultGuidanceToken("legacyInvite")
+    case "older_generation":
+      return vaultGuidanceToken("olderInvite")
+    case "newer_generation":
+      return vaultGuidanceToken("newerInvite")
+    case "legacy_pending":
+      return vaultGuidanceToken("legacy")
+    case "newer_vault":
+      return vaultGuidanceToken("newer")
+    case "invalid_invite":
+    case "session_unavailable":
+      return vaultGuidanceToken("invalidInvite")
+  }
 }
 
 export function createSyncService(stabilizers: SyncStabilizers = createDefaultSyncStabilizers()): SyncService {
@@ -269,6 +301,18 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
     return { membership, device }
   }
 
+  /**
+   * EN: Why no Family is available: vault guidance (legacy / none / locked / newer) or no Family yet.
+   * JA: Family が使えない理由。金庫の案内（旧データ · 未設定 · ロック中 · 新しい世代）か Family 未作成。
+   */
+  async function familyBlockedLines(): Promise<string[]> {
+    const code = vaultStatusGuidanceCode(await loadVaultStatus())
+    if (code !== null) {
+      return [vaultGuidanceToken(code)]
+    }
+    return [line("sync.pair.noFamily")]
+  }
+
   async function refreshConnectionStates(selfDeviceId: string): Promise<void> {
     await ensurePeerDocument()
     await s.peerHost.ensureReady()
@@ -292,8 +336,8 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       if (roster) {
         members = roster.members
       }
-      const inviteDoc = await buildInviteForLocalDevice()
-      const invite = inviteDoc ? s.discovery.formatInvite(inviteDoc) : null
+      const invite = await buildInviteForLocalDevice()
+      const vaultCode = vaultStatusGuidanceCode(await loadVaultStatus())
       await s.commandBus.drainQueue()
       await refreshConnectionStates(device.deviceId)
       return {
@@ -301,7 +345,8 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
         family,
         members,
         connections: s.commandBus.listStates(),
-        invite
+        invite,
+        vaultGuidance: vaultCode === null ? null : vaultGuidanceToken(vaultCode)
       }
     },
 
@@ -309,11 +354,10 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       await ensureFamily()
       const trimmed = rawInvite.trim()
       if (trimmed.length === 0) {
-        const invite = await buildInviteForLocalDevice()
-        if (invite === null) {
-          return { ok: false, lines: [line("sync.pair.noFamily")] }
+        const token = await buildInviteForLocalDevice()
+        if (token === null) {
+          return { ok: false, lines: await familyBlockedLines() }
         }
-        const token = s.discovery.formatInvite(invite)
         setSyncConnectPending({
           kind: "invite",
           peerDeviceId: "*",
@@ -327,36 +371,14 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
           lines: [line("sync.pair.created"), line("sync.pair.useCopy")]
         }
       }
-      const parsed = s.discovery.parseInvite(trimmed)
-      if (parsed === null) {
-        return { ok: false, lines: [line("sync.pair.invalidInvite")] }
+      const staged = await stagePendingJoin(trimmed)
+      if (staged.ok === false) {
+        return { ok: false, lines: [stageFailureLine(staged)] }
       }
-      if ((await joinFamilyFromInvite(parsed)) === null) {
-        return { ok: false, lines: [line("sync.pair.joinFailed")] }
-      }
-      const peer: SyncDiscoveryRecord = {
-        deviceId: parsed.fromDeviceId,
-        displayName: parsed.fromDisplayName,
-        familyId: parsed.familyId,
-        endpointHint: null,
-        discoveredAt: new Date().toISOString(),
-        source: "manual"
-      }
-      await s.discovery.rememberManual(peer)
-      await upsertLocalRosterMember({
-        deviceId: parsed.fromDeviceId,
-        displayName: parsed.fromDisplayName,
-        browser: "unknown",
-        familyId: parsed.familyId,
-        updatedAt: new Date().toISOString(),
-        endpointHint: null
-      })
       return {
         ok: true,
-        lines: [
-          line(`sync.pair.joined:${parsed.familyId}`),
-          line(`sync.pair.peer:${parsed.fromDisplayName}`)
-        ]
+        pendingPassword: true,
+        lines: [vaultGuidanceToken("passwordNeeded")]
       }
     },
 
@@ -391,7 +413,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
     async offer() {
       const ctx = await requireFamily()
       if (ctx === null) {
-        return { ok: false, lines: [line("sync.pair.noFamily")] }
+        return { ok: false, lines: await familyBlockedLines() }
       }
       await ensurePeerDocument()
       await s.peerHost.ensureReady()
@@ -432,7 +454,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
     async answer(offerCode: string) {
       const ctx = await requireFamily()
       if (ctx === null) {
-        return { ok: false, lines: [line("sync.pair.noFamily")] }
+        return { ok: false, lines: await familyBlockedLines() }
       }
       const opened = await openInboundHandshake(offerCode, ctx.membership.seedB64)
       if (opened.ok === false) {
@@ -532,7 +554,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
     async accept(answerCode: string) {
       const ctx = await requireFamily()
       if (ctx === null) {
-        return { ok: false, lines: [line("sync.pair.noFamily")] }
+        return { ok: false, lines: await familyBlockedLines() }
       }
       const opened = await openInboundHandshake(answerCode, ctx.membership.seedB64)
       if (opened.ok === false) {
@@ -592,7 +614,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
         line(`sync.rtc.connected:${plain.fromDisplayName}`),
         line(`sync.connect.ping:ok=${ping.ok};rtt=${ping.rttMs ?? "n/a"}`)
       ]
-      if (!ping.ok) {
+      if (ping.ok === false) {
         lines.push(line("sync.rtc.pingDeferred"))
       }
       clearSyncConnectPending()
@@ -604,7 +626,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
     async connect(deviceId: string): Promise<SyncConnectResult> {
       const ctx = await requireFamily()
       if (ctx === null) {
-        return { ok: false, lines: [line("sync.pair.noFamily")] }
+        return { ok: false, lines: await familyBlockedLines() }
       }
       const trimmed = deviceId.trim()
       if (trimmed.length === 0 || trimmed === ctx.device.deviceId) {
@@ -920,7 +942,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
           return null
         }
         const ping = await s.commandBus.ping(deviceId)
-        if (!ping.ok) {
+        if (ping.ok === false) {
           return null
         }
         return { deviceId, displayName, rttMs: ping.rttMs }
@@ -1009,7 +1031,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       } catch {
         return { ok: false, skipped: true, lines: [line("sync.door.unreachable")] }
       }
-      if (!helloRes.ok) {
+      if (helloRes.ok === false) {
         return { ok: false, skipped: true, lines: [line("sync.door.unreachable")] }
       }
       let helloJson: { envelope?: SyncSealedEnvelope }
@@ -1105,7 +1127,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
         clearSyncLinkConnecting()
         return { ok: false, skipped: true, lines: [line("sync.door.ignored")] }
       }
-      if (!answerRes.ok) {
+      if (answerRes.ok === false) {
         clearSyncLinkConnecting()
         return { ok: false, lines: [line("sync.door.handshakeFailed")] }
       }
@@ -1122,7 +1144,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
         return { ok: false, lines: [line("sync.door.handshakeFailed")] }
       }
       const accepted = await api.accept(sealedAnswer)
-      if (!accepted.ok) {
+      if (accepted.ok === false) {
         clearSyncLinkConnecting()
         return accepted
       }
@@ -1145,7 +1167,41 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       return { ok: true, lines: [line(`sync.name.ok:${next.displayName}`)] }
     }
   }
+  installVaultReaction(api)
   return api
+}
+
+/**
+ * EN: Lock → tear down peer sessions (no Family key while locked). Unlock / join → reconnect now
+ *     instead of waiting for the door retry interval.
+ * JA: ロック → peer 接続を切る（ロック中は Family 鍵が無い）。解錠 · 参加 → door の再試行間隔を待たずに再接続。
+ */
+function installVaultReaction(api: SyncService): void {
+  if (typeof chrome === "undefined" || chrome.storage?.onChanged === undefined) {
+    return
+  }
+  let lastUnlocked: boolean | null = null
+  subscribeVaultChanges(() => {
+    void (async () => {
+      const status = await loadVaultStatus()
+      const unlocked = status.kind === "unlocked" && status.familyId !== null
+      if (unlocked === lastUnlocked) {
+        return
+      }
+      lastUnlocked = unlocked
+      if (!unlocked) {
+        await api.disconnectAllPeers()
+        return
+      }
+      if (!isSyncMasterEnabled()) {
+        return
+      }
+      requestFamilyRemesh("vault-unlocked")
+      await api.tryLocalhostDoor()
+    })().catch(() => {
+      /* EN: Next door retry / remesh will try again. */
+    })
+  })
 }
 
 /** EN: Survive duplicate module graphs / HMR so status and --peers share one bus. */

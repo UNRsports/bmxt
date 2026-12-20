@@ -17,7 +17,10 @@ pub use handshake::{
     RTC_HANDSHAKE_PREFIX,
     RTC_HANDSHAKE_TTL_MS_CONNECT, RTC_HANDSHAKE_TTL_MS_DEFAULT,
 };
-pub use invite::{format_invite, parse_invite, InviteV1, INVITE_PREFIX};
+pub use invite::{
+    compact_invite, inspect_invite, open_invite, seal_invite, InvitePlain, INVITE_V2_PREFIX,
+    LEGACY_INVITE_PREFIX,
+};
 pub use replay::ReplayGuard;
 pub use setup_claim::{
     claim_token_digest, claim_token_matches, derive_setup_keys_from_shared,
@@ -26,7 +29,7 @@ pub use setup_claim::{
     SetupKeys, SetupSealedResult, SETUP_CLAIM_TTL_MS, SETUP_SESSION_TTL_MS,
 };
 pub use seal::{
-    envelope_aad, envelope_expires_at_ms, generate_family_seed, is_envelope_expired,
-    parse_seed_b64, seal_json_payload, unseal_json_payload, FamilyError, ENVELOPE_VERSION,
-    SEED_BYTES,
+    check_envelope_generation, envelope_aad, envelope_expires_at_ms, generate_family_seed,
+    is_envelope_expired, parse_seed_b64, seal_json_payload, unseal_json_payload, FamilyError,
+    ENVELOPE_VERSION, SEED_BYTES,
 };

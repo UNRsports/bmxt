@@ -1,7 +1,15 @@
 import { base64UrlToBytes, bytesToBase64Url, randomBytes, utf8Decode, utf8Encode } from "./bytes.ts"
 import type { SyncFamilyId, SyncSealedEnvelope } from "../types.ts"
 
-const HKDF_INFO = utf8Encode("bmxt-family-sync-v1")
+/**
+ * EN: Family key generation (todo §36). Must match `FAMILY_KEY_GENERATION` in Rust `bmxt-vault`.
+ * JA: Family 鍵の世代（todo §36）。Rust `bmxt-vault` の `FAMILY_KEY_GENERATION` と一致させる。
+ */
+export const FAMILY_KEY_GENERATION = 2
+/** EN: Generation of records written before `keyGen` existed. */
+export const LEGACY_KEY_GENERATION = 1
+
+const HKDF_INFO = utf8Encode(`bmxt-family/g${FAMILY_KEY_GENERATION}/sync`)
 const SEED_BYTES = 32
 const IV_BYTES = 12
 const MAX_TTL_MS = 86_400_000
@@ -11,8 +19,37 @@ const ENVELOPE_AAD_TAG = "bmxt-env-v2"
 /** EN: Only accepted sealed-envelope schema (v1 = unauthenticated header; rejected). */
 export const SEALED_ENVELOPE_VERSION = 2 as const
 
-/** EN: Why an envelope failed to open (callers surface `legacy` as an upgrade prompt). */
-export type UnsealFailure = "legacy" | "invalid" | "expired" | "crypto"
+/**
+ * EN: Why an envelope failed to open (callers surface `legacy` as an upgrade prompt,
+ *     `older_generation` as "that device must re-join", `newer_generation` as "update BMXt").
+ * JA: 封筒を開けなかった理由（`legacy` は更新案内、`older_generation` は相手の再参加案内、
+ *     `newer_generation` は BMXt の更新案内）。
+ */
+export type UnsealFailure =
+  | "legacy"
+  | "older_generation"
+  | "newer_generation"
+  | "invalid"
+  | "expired"
+  | "crypto"
+
+/**
+ * EN: Classify a record's `keyGen` (absent → generation 1). Non-integer values are `invalid`.
+ * JA: レコードの `keyGen` を判定する（無ければ世代 1）。整数でなければ `invalid`。
+ */
+export function classifyKeyGeneration(raw: unknown): "same" | "older" | "newer" | "invalid" {
+  const found = raw === undefined ? LEGACY_KEY_GENERATION : raw
+  if (typeof found !== "number" || !Number.isSafeInteger(found) || found < 0) {
+    return "invalid"
+  }
+  if (found < FAMILY_KEY_GENERATION) {
+    return "older"
+  }
+  if (found > FAMILY_KEY_GENERATION) {
+    return "newer"
+  }
+  return "same"
+}
 
 export type UnsealResult<T> = { ok: true; value: T } | { ok: false; reason: UnsealFailure }
 
@@ -64,6 +101,7 @@ async function deriveAesKey(seed: Uint8Array): Promise<CryptoKey> {
 export function envelopeAad(envelope: Omit<SyncSealedEnvelope, "ciphertextB64" | "ivB64">): string {
   const fields = [
     ENVELOPE_AAD_TAG,
+    `g${envelope.keyGen}`,
     envelope.envelopeId,
     envelope.familyId,
     envelope.fromDeviceId,
@@ -97,6 +135,7 @@ export async function sealJsonPayload(options: {
   const iv = asBufferSource(randomBytes(IV_BYTES))
   const header = {
     version: SEALED_ENVELOPE_VERSION,
+    keyGen: FAMILY_KEY_GENERATION,
     envelopeId: bytesToBase64Url(randomBytes(ENVELOPE_ID_BYTES)),
     familyId: options.familyId,
     fromDeviceId: options.fromDeviceId,
@@ -133,6 +172,16 @@ export async function unsealJsonPayloadDetailed<T>(
     return { ok: false, reason: "legacy" }
   }
   if (version !== SEALED_ENVELOPE_VERSION) {
+    return { ok: false, reason: "invalid" }
+  }
+  const generation = classifyKeyGeneration((envelope as { keyGen?: unknown }).keyGen)
+  if (generation === "older") {
+    return { ok: false, reason: "older_generation" }
+  }
+  if (generation === "newer") {
+    return { ok: false, reason: "newer_generation" }
+  }
+  if (generation === "invalid") {
     return { ok: false, reason: "invalid" }
   }
   const envelopeIdBytes =

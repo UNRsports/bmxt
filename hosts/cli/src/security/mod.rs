@@ -5,9 +5,12 @@
 pub mod exec_policy;
 pub mod hold_view;
 pub mod hub_rpc_policy;
+pub mod legacy_purge;
+pub mod password_tty;
 pub mod reason_ctx;
 pub mod send_policy;
 pub mod untrusted_fence;
+pub mod vault;
 
 pub(crate) use crate::door_auth;
 pub use reason_ctx::{current_reason, validated_reason, with_reason};

@@ -12,8 +12,14 @@ use crate::envelope::{SealKind, SealedEnvelope};
 
 pub const SEED_BYTES: usize = 32;
 const IV_BYTES: usize = 12;
-const HKDF_INFO: &[u8] = b"bmxt-family-sync-v1";
+/// EN: HKDF `info` label; the full info is `bmxt-family/g<keyGen>/sync` so generations never mix.
+const HKDF_SYNC_LABEL: &str = "sync";
 const MAX_TTL_MS: i64 = 86_400_000;
+
+/// EN: `keyGen` of records written before key generations existed.
+pub(crate) fn legacy_key_gen() -> u32 {
+    bmxt_vault::LEGACY_KEY_GENERATION
+}
 
 /// EN: Only accepted sealed-envelope schema (v1 = unauthenticated header; rejected).
 pub const ENVELOPE_VERSION: u32 = 2;
@@ -40,6 +46,14 @@ pub enum FamilyError {
         "legacy sealed envelope (v1) is no longer accepted — update both the BMXt CLI and the extension to the latest version"
     )]
     LegacyEnvelope,
+    #[error(
+        "peer uses an older Family key generation ({found}) — that device must discard its old Family data and re-join"
+    )]
+    OlderGeneration { found: u32 },
+    #[error(
+        "peer uses a newer Family key generation ({found}) — update this BMXt (CLI and extension)"
+    )]
+    NewerGeneration { found: u32 },
     #[error("sealed envelope expired")]
     Expired,
     #[error("sealed envelope already used (replay rejected)")]
@@ -69,10 +83,27 @@ pub fn parse_seed_b64(seed_b64: &str) -> Option<Vec<u8>> {
 
 fn derive_aes_key(seed: &[u8]) -> Result<Aes256Gcm, FamilyError> {
     let hk = Hkdf::<Sha256>::new(Some(&[]), seed);
-    let mut okm = [0u8; 32];
-    hk.expand(HKDF_INFO, &mut okm)
+    let mut okm = zeroize::Zeroizing::new([0u8; 32]);
+    let info = bmxt_vault::hkdf_info(HKDF_SYNC_LABEL);
+    hk.expand(info.as_bytes(), &mut okm[..])
         .map_err(|_| FamilyError::Crypto)?;
-    Aes256Gcm::new_from_slice(&okm).map_err(|_| FamilyError::Crypto)
+    Aes256Gcm::new_from_slice(&okm[..]).map_err(|_| FamilyError::Crypto)
+}
+
+/**
+ * EN: Generation gate run before decrypting (older → re-join guidance, newer → update guidance).
+ * JA: 復号前の世代判定（古い → 再参加の案内、新しい → 更新の案内）。
+ */
+pub fn check_envelope_generation(envelope: &SealedEnvelope) -> Result<(), FamilyError> {
+    match bmxt_vault::require_current_generation(envelope.key_gen) {
+        Ok(()) => Ok(()),
+        Err(bmxt_vault::VaultError::NewerGeneration { found }) => {
+            Err(FamilyError::NewerGeneration { found })
+        }
+        Err(_) => Err(FamilyError::OlderGeneration {
+            found: envelope.key_gen,
+        }),
+    }
 }
 
 pub fn seal_json_payload<T: Serialize>(
@@ -97,6 +128,7 @@ pub fn seal_json_payload<T: Serialize>(
 
     let mut envelope = SealedEnvelope {
         version: ENVELOPE_VERSION,
+        key_gen: bmxt_vault::FAMILY_KEY_GENERATION,
         envelope_id: bytes_to_base64url(&envelope_id_bytes),
         family_id: family_id.to_string(),
         from_device_id: from_device_id.to_string(),
@@ -133,8 +165,10 @@ pub fn envelope_aad(envelope: &SealedEnvelope) -> String {
         SealKind::Signal => "signal",
         SealKind::Command => "command",
     };
+    let generation = format!("g{}", envelope.key_gen);
     let fields = [
         ENVELOPE_AAD_TAG,
+        generation.as_str(),
         envelope.envelope_id.as_str(),
         envelope.family_id.as_str(),
         envelope.from_device_id.as_str(),
@@ -162,6 +196,7 @@ pub fn unseal_json_payload(
     if envelope.version != ENVELOPE_VERSION {
         return Err(FamilyError::InvalidEnvelope);
     }
+    check_envelope_generation(envelope)?;
     let id_ok = base64url_to_bytes(&envelope.envelope_id)
         .map(|bytes| bytes.len() == ENVELOPE_ID_BYTES)
         .unwrap_or(false);
@@ -382,6 +417,40 @@ mod tests {
         env.version = 1;
         let err = unseal_json_payload(&env, &seed, 1_700_000_000_000).unwrap_err();
         assert!(matches!(err, FamilyError::LegacyEnvelope));
+    }
+
+    #[test]
+    fn envelope_carries_current_generation_in_header_and_aad() {
+        let (env, _) = sample_envelope();
+        assert_eq!(env.key_gen, bmxt_vault::FAMILY_KEY_GENERATION);
+        assert!(envelope_aad(&env).starts_with("bmxt-env-v2\ng2\n"));
+    }
+
+    #[test]
+    fn generation_is_judged_before_decrypting() {
+        let (env, seed) = sample_envelope();
+        let mut older = env.clone();
+        older.key_gen = 1;
+        assert!(matches!(
+            unseal_json_payload(&older, "not-even-a-seed", 1_700_000_000_000).unwrap_err(),
+            FamilyError::OlderGeneration { found: 1 }
+        ));
+        let mut newer = env.clone();
+        newer.key_gen = 3;
+        assert!(matches!(
+            unseal_json_payload(&newer, &seed, 1_700_000_000_000).unwrap_err(),
+            FamilyError::NewerGeneration { found: 3 }
+        ));
+        let missing: SealedEnvelope = {
+            let mut value = serde_json::to_value(&env).expect("json");
+            value.as_object_mut().expect("object").remove("keyGen");
+            serde_json::from_value(value).expect("parse")
+        };
+        assert_eq!(missing.key_gen, 1);
+        assert!(matches!(
+            unseal_json_payload(&missing, &seed, 1_700_000_000_000).unwrap_err(),
+            FamilyError::OlderGeneration { found: 1 }
+        ));
     }
 
     #[test]

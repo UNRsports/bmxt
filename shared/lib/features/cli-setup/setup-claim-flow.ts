@@ -24,7 +24,16 @@ const POLL_INTERVAL_MS = 1000
 const MAX_FEATURES = 64
 const FEATURE_PATTERN = /^[a-z0-9_]{1,48}$/
 
-export type SetupPageError = DoorSetupFailure | "join_failed" | "invalid" | "busy"
+export type SetupPageError =
+  | DoorSetupFailure
+  | "join_failed"
+  | "invalid"
+  | "busy"
+  | "vault_locked"
+  | "key_generation"
+
+/** EN: Key generation this build accepts from `bmxt setup` (todo §36; absent = 1 = legacy). */
+export const SETUP_CLAIM_KEY_GENERATION = 2
 
 export type SetupPageState =
   | { state: "claiming" }
@@ -66,6 +75,24 @@ function isBoundedString(value: unknown, minLen: number, maxLen: number): value 
 }
 
 /**
+ * EN: `keyGen` of a decrypted result (absent → 1), or null when it is not an integer.
+ * JA: 復号済み結果の `keyGen`（無ければ 1）。整数でなければ null。
+ */
+export function setupClaimKeyGeneration(raw: unknown): number | null {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    return null
+  }
+  const keyGen = (raw as Record<string, unknown>).keyGen
+  if (keyGen === undefined) {
+    return 1
+  }
+  if (typeof keyGen !== "number" || !Number.isSafeInteger(keyGen)) {
+    return null
+  }
+  return keyGen
+}
+
+/**
  * EN: Validate the decrypted result (authenticated, but still treated as external input).
  * JA: 復号済み結果を検証する（認証済みでも外部入力として扱う）。
  */
@@ -75,6 +102,9 @@ export function parseSetupClaimResult(raw: unknown, nowMs: number): SetupClaimRe
   }
   const record = raw as Record<string, unknown>
   if (record.v !== 1) {
+    return null
+  }
+  if (setupClaimKeyGeneration(record) !== SETUP_CLAIM_KEY_GENERATION) {
     return null
   }
   if (!isBoundedString(record.familyId, 8, 128)) {
@@ -192,6 +222,11 @@ export async function runSetupClaimFlow(
   }
 
   const opened = await deps.openResult(keys, claimId, sealed)
+  const keyGen = setupClaimKeyGeneration(opened)
+  if (keyGen !== null && keyGen !== SETUP_CLAIM_KEY_GENERATION) {
+    emit({ state: "error", error: "key_generation" })
+    return null
+  }
   const result = parseSetupClaimResult(opened, deps.now())
   if (result === null) {
     emit({ state: "error", error: "join_failed" })

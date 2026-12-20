@@ -26,7 +26,7 @@ cargo test -p bmxt-family -p bmxt-sync-wire
 
 ## Config
 
-`~/.config/bmxt/config.json` — device id, display name (`terminal@…`), Family seed, optional **`handshakeDelivery`** (`code`|`file`) and **`handshakeTicketDir`**. Written owner-only (Unix **0600**, config dir **0700**; looser files are tightened on load).  
+`~/.config/bmxt/config.json` — device id, display name (`terminal@…`), password **`vault`** (Family key encrypted with Argon2id → AES-256-GCM, todo §36; no plain seed), optional **`handshakeDelivery`** (`code`|`file`) and **`handshakeTicketDir`**. Written owner-only (Unix **0600**, config dir **0700**; looser files are tightened on load).  
 `~/.config/bmxt/door-token` — local door token for CLI-only routes (see **Door security**).  
 Command history: `~/.config/bmxt/history`.
 
@@ -159,7 +159,7 @@ IPC: `POST http://127.0.0.1:17653/v1/exec` with `{ "line": "…" }` → `{ stdou
 ### Commands
 
 ```bash
-bmxt daemon -start    # requires Family; writes ~/.config/bmxt/daemon.pid
+bmxt daemon -start    # requires Family + password (terminal); writes ~/.config/bmxt/daemon.pid
 bmxt system -list     # daemon status + all local bmxt processes (mcp / …)
 bmxt                  # Interactive controller attach (when daemon is up)
 bmxt exec -- 'sync -status'
@@ -254,7 +254,7 @@ cargo test -p bmxt-family -p bmxt-sync-wire
 
 ## 設定
 
-`~/.config/bmxt/config.json` — device id · 表示名（`terminal@…`）· Family シード · 任意の **`handshakeDelivery`**（`code`|`file`）と **`handshakeTicketDir`**。所有者のみ読み書き可能な状態で保存する（Unix は **0600**、config ディレクトリは **0700**。権限が緩い既存ファイルは読み込み時に直す）。  
+`~/.config/bmxt/config.json` — device id · 表示名（`terminal@…`）· パスワード **`vault`**（Family 鍵を Argon2id → AES-256-GCM で暗号化。todo §36。平文のシードは持たない）· 任意の **`handshakeDelivery`**（`code`|`file`）と **`handshakeTicketDir`**。所有者のみ読み書き可能な状態で保存する（Unix は **0600**、config ディレクトリは **0700**。権限が緩い既存ファイルは読み込み時に直す）。  
 `~/.config/bmxt/door-token` — CLI 専用経路のためのローカル door トークン（**door のセキュリティ**を参照）。  
 コマンド履歴: `~/.config/bmxt/history`。
 
@@ -381,7 +381,7 @@ attach 中 REPL の `quit` は **フロントだけ**終了し、daemon とブ�
 ### コマンド
 
 ```bash
-bmxt daemon -start    # Family 必須 · ~/.config/bmxt/daemon.pid
+bmxt daemon -start    # Family + パスワード（端末で入力）必須 · ~/.config/bmxt/daemon.pid
 bmxt system -list     # daemon 状態 + ローカル bmxt プロセス（mcp など）
 bmxt                  # daemon 生存時は Interactive コントローラ attach
 bmxt exec -- 'sync -status'

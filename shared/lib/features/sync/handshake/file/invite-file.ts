@@ -1,17 +1,15 @@
 /**
- * EN: File transport for Family invite tokens (`bmxt1.…`).
- * JA: Family 招待トークン（`bmxt1.…`）のファイル輸送。
+ * EN: File transport for Family invite tokens (`bmxt-inv2.…`, password-sealed; todo §36).
+ * JA: Family 招待トークン（`bmxt-inv2.…` · パスワードで封印 · todo §36）のファイル輸送。
  */
 
-import { compactInviteToken } from "../../discovery/invite-codec.ts"
+import { scanInviteToken } from "../../discovery/invite-codec.ts"
 import { formatBmxtTicketStamp } from "./ticket-stamp.ts"
 
 export const FAMILY_INVITE_FILE_KIND = "bmxt-family-invite" as const
 export const FAMILY_INVITE_FILE_VERSION = 1 as const
 
-const INVITE_PREFIX = "bmxt1."
 const MAX_FILE_CHARS = 16_384
-const MAX_INVITE_CHARS = 8_192
 
 export type FamilyInviteFileDocument = {
   v: typeof FAMILY_INVITE_FILE_VERSION
@@ -21,19 +19,21 @@ export type FamilyInviteFileDocument = {
 
 export type FamilyInviteFileParseResult =
   | { ok: true; code: string }
-  | { ok: false; reason: "empty" | "tooLarge" | "invalidJson" | "invalidShape" | "invalidCode" }
+  | { ok: false; reason: "empty" | "tooLarge" | "invalidJson" | "invalidShape" | "invalidCode" | "legacyCode" }
 
 function extractInviteCode(raw: string): string | null {
-  const compact = compactInviteToken(raw)
-  const prefixAt = compact.indexOf(INVITE_PREFIX)
-  if (prefixAt < 0) {
+  const scan = scanInviteToken(raw)
+  if (scan.kind !== "v2") {
     return null
   }
-  const code = compact.slice(prefixAt)
-  if (code.length < 16 || code.length > MAX_INVITE_CHARS) {
-    return null
+  return scan.code
+}
+
+function codeFailure(raw: string): FamilyInviteFileParseResult {
+  if (scanInviteToken(raw).kind === "legacy") {
+    return { ok: false, reason: "legacyCode" }
   }
-  return code
+  return { ok: false, reason: "invalidCode" }
 }
 
 /**
@@ -100,14 +100,14 @@ export function parseFamilyInviteFileText(raw: string): FamilyInviteFileParseRes
     }
     const code = extractInviteCode(o.code)
     if (code === null) {
-      return { ok: false, reason: "invalidCode" }
+      return codeFailure(o.code)
     }
     return { ok: true, code }
   }
 
   const bare = extractInviteCode(trimmed)
   if (bare === null) {
-    return { ok: false, reason: "invalidCode" }
+    return codeFailure(trimmed)
   }
   return { ok: true, code: bare }
 }

@@ -187,8 +187,10 @@ struct HelloResponse {
     envelope: bmxt_family::SealedEnvelope,
 }
 
+/// EN: Door bodies are closed: no password / key field exists or is accepted (todo §36).
+/// JA: door の本文は閉じた形。パスワードや鍵の項目は存在せず受け付けない（todo §36）。
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct OfferRequest {
     sealed_offer: String,
 }
@@ -205,7 +207,7 @@ struct ErrorBody {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ExecRequest {
     line: String,
     /// EN: Refuse state-changing effects / UI actions / pipe consumers (MCP default).
@@ -891,6 +893,19 @@ mod tests {
         assert!(!req.read_only);
         let req: ExecRequest = serde_json::from_str(r#"{"line":"help","readOnly":true}"#).unwrap();
         assert!(req.read_only);
+    }
+
+    #[test]
+    fn door_bodies_refuse_password_or_key_fields() {
+        for body in [
+            r#"{"line":"help","password":"x"}"#,
+            r#"{"line":"help","keys":{"vault":"x"}}"#,
+            r#"{"line":"help","seedB64":"x"}"#,
+        ] {
+            assert!(serde_json::from_str::<ExecRequest>(body).is_err(), "{body}");
+        }
+        assert!(serde_json::from_str::<OfferRequest>(r#"{"sealedOffer":"x","password":"y"}"#).is_err());
+        assert!(serde_json::from_str::<OfferRequest>(r#"{"sealedOffer":"x"}"#).is_ok());
     }
 
     #[test]

@@ -29,6 +29,15 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 
 ## Extension
 
+### Unreleased (§36 — password protection)
+
+- **Breaking — back up first, then update the extension and the CLI together:** the Family key is now encrypted with a BMXt password (Argon2id → AES-256-GCM). The old plain-text Family is **discarded, not migrated**: on first start a panel lists what will be removed (Family membership, roster, discovery cache, read grants, time-limited windows) and what stays (device id, display name, UI settings), suggests `setting -export`, and removes nothing until you confirm. Then set the password, create a new Family on one device, and re-join every other device
+- The password is entered only in a dedicated **password panel** (opened from the bar above the prompt; `type=password`, real clicks only) — never on the prompt line. Use the same password on every browser and the CLI. A browser is locked again after it restarts; while locked, Family sync stops and the bar says what to do. **Lock** disconnects at once
+- Invites are `bmxt-inv2.…`, encrypted with the password. `sync -pair <code>` stages the invite and the panel asks for the password; old `bmxt1.…` codes and codes from another key generation are refused with guidance
+- sudo-style **approval session** (5 / 15 min) opened with the password: approving held requests, time-limited windows, and `sync -allow` need an open session; Deny and `sync -deny` always work
+- Read grants and time-limited windows are MAC-protected; edited grants count as none and a warning bar appears. `bmxt setup` needs the browser unlocked first
+- A forgotten password cannot be recovered — see [sync → Forgot the password](commands/sync.md#sync-password-forgotten)
+
 ### Unreleased (§35 — human approval for every peer change)
 
 - **Breaking (update the CLI together):** every state-changing request from a Family peer or the CLI (open / close / activate / move tabs, `nav -click|-type`, bookmark changes, …) is **held** on this browser and shown in an approval panel under the prompt. Nothing runs until you click **Approve** (Enter at the prompt never approves; the button arms after a short delay). Deny or a 60 s timeout tells the sender why
@@ -223,6 +232,13 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 ## CLI (BMXtCLI)
 
 GitHub Releases: tags `cli-v*` · [releases](https://github.com/UNRsports/bmxt/releases).
+
+### Unreleased (§36 — password protection)
+
+- **Breaking — back up first, then update the extension and the CLI together:** `config.json` keeps the Family key only inside an encrypted `vault` (no plain `seedB64`). Old plain-text data is discarded after a confirmation on the terminal (`familyId` / `seedB64`, invite / offer / answer ticket files, `door-token`, which is recreated); device id, display name, `settings.json`, and history stay. Copy `~/.config/bmxt/bmxt-cli-ui-settings/settings.json` first if you like
+- `bmxt`, `bmxt setup`, `bmxt daemon -start`, and `sync -pair` ask for the password on the terminal (`/dev/tty`, no echo); never from arguments, environment variables, the door, or MCP. Without a terminal they refuse with guidance. `bmxt exec` / `bmxt mcp` are unchanged and use the unlocked resident
+- `bmxt daemon -start` hands the unlocked keys to the daemon once over its stdin pipe. **Login autostart does not unlock**: an autostarted daemon stays locked and exits with guidance — run `bmxt daemon -start` in a terminal
+- Invites are `bmxt-inv2.…` (password-encrypted); `bmxt1.…` is refused. Envelopes carry a key generation (`keyGen`) checked before decryption, with update / re-join guidance on a mismatch
 
 ### Unreleased (§35)
 

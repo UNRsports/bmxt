@@ -1,0 +1,181 @@
+use std::collections::BTreeMap;
+
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+
+use crate::b64;
+use crate::error::VaultError;
+use crate::generation::FAMILY_KEY_GENERATION;
+use crate::kdf::KEY_BYTES;
+
+type HmacSha256 = Hmac<Sha256>;
+
+const DEVICE_ID_MAX_CHARS: usize = 64;
+const MAX_GRANT_ENTRIES: usize = 256;
+const MAC_BYTES: usize = 32;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GrantScope {
+    /// EN: Persistent per-peer read grants (`dom` / `capture`).
+    Peer,
+    /// EN: Time-limited mutate grants for browser senders.
+    Window,
+}
+
+impl GrantScope {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "peer" => Some(GrantScope::Peer),
+            "window" => Some(GrantScope::Window),
+            _ => None,
+        }
+    }
+
+    fn label(&self) -> &'static str {
+        match self {
+            GrantScope::Peer => "peer",
+            GrantScope::Window => "window",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PeerGrantFlags {
+    pub dom: bool,
+    pub capture: bool,
+}
+
+fn is_canonical_device_id(value: &str) -> bool {
+    let len = value.chars().count();
+    len > 0 && len <= DEVICE_ID_MAX_CHARS && !value.chars().any(char::is_control)
+}
+
+fn header(scope: GrantScope) -> String {
+    format!("bmxt-grants|g{}|{}\n", FAMILY_KEY_GENERATION, scope.label())
+}
+
+/**
+ * EN: Canonical text of the peer grant map: header, then one `id\tdom\tcapture` line per device
+ *     in byte order. Device ids with control characters are refused (they could forge a line).
+ * JA: 永続許可の正規形。ヘッダの後に端末ごとの `id\tdom\tcapture` 行（バイト順）。
+ */
+pub fn canonical_peer_grants(grants: &BTreeMap<String, PeerGrantFlags>) -> Result<String, VaultError> {
+    if grants.len() > MAX_GRANT_ENTRIES {
+        return Err(VaultError::InvalidGrants);
+    }
+    let mut out = header(GrantScope::Peer);
+    for (device_id, flags) in grants {
+        if !is_canonical_device_id(device_id) {
+            return Err(VaultError::InvalidGrants);
+        }
+        out.push_str(device_id);
+        out.push('\t');
+        out.push(if flags.dom { '1' } else { '0' });
+        out.push('\t');
+        out.push(if flags.capture { '1' } else { '0' });
+        out.push('\n');
+    }
+    Ok(out)
+}
+
+/// EN: Canonical text of the window grant map (`id\t<expiresAtMs>` or `id\tsession`).
+pub fn canonical_window_grants(grants: &BTreeMap<String, Option<i64>>) -> Result<String, VaultError> {
+    if grants.len() > MAX_GRANT_ENTRIES {
+        return Err(VaultError::InvalidGrants);
+    }
+    let mut out = header(GrantScope::Window);
+    for (device_id, expires_at_ms) in grants {
+        if !is_canonical_device_id(device_id) {
+            return Err(VaultError::InvalidGrants);
+        }
+        out.push_str(device_id);
+        out.push('\t');
+        match expires_at_ms {
+            Some(ms) => out.push_str(&ms.to_string()),
+            None => out.push_str("session"),
+        }
+        out.push('\n');
+    }
+    Ok(out)
+}
+
+/// EN: HMAC-SHA256 over the canonical text with the `grants` sub-key (base64url).
+pub fn grants_mac(key: &[u8; KEY_BYTES], canonical: &str) -> Result<String, VaultError> {
+    let mut mac = HmacSha256::new_from_slice(&key[..]).map_err(|_| VaultError::InvalidKey)?;
+    mac.update(canonical.as_bytes());
+    Ok(b64::encode(&mac.finalize().into_bytes()))
+}
+
+/// EN: Constant-time verification (`Mac::verify_slice`). Any malformed tag is a mismatch.
+pub fn verify_grants_mac(key: &[u8; KEY_BYTES], canonical: &str, mac_b64: &str) -> bool {
+    let Some(tag) = b64::decode(mac_b64) else {
+        return false;
+    };
+    if tag.len() != MAC_BYTES {
+        return false;
+    }
+    let Ok(mut mac) = HmacSha256::new_from_slice(&key[..]) else {
+        return false;
+    };
+    mac.update(canonical.as_bytes());
+    mac.verify_slice(&tag).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const KEY: [u8; KEY_BYTES] = [8u8; KEY_BYTES];
+
+    fn peers() -> BTreeMap<String, PeerGrantFlags> {
+        let mut map = BTreeMap::new();
+        map.insert("zeta".to_string(), PeerGrantFlags { dom: true, capture: false });
+        map.insert("alpha".to_string(), PeerGrantFlags { dom: false, capture: true });
+        map
+    }
+
+    #[test]
+    fn canonical_text_is_sorted_and_scoped() {
+        assert_eq!(
+            canonical_peer_grants(&peers()).expect("canonical"),
+            "bmxt-grants|g2|peer\nalpha\t0\t1\nzeta\t1\t0\n"
+        );
+        let mut window = BTreeMap::new();
+        window.insert("b".to_string(), None);
+        window.insert("a".to_string(), Some(1_700_000_000_000));
+        assert_eq!(
+            canonical_window_grants(&window).expect("canonical"),
+            "bmxt-grants|g2|window\na\t1700000000000\nb\tsession\n"
+        );
+    }
+
+    #[test]
+    fn mac_detects_any_change() {
+        let canonical = canonical_peer_grants(&peers()).expect("canonical");
+        let mac = grants_mac(&KEY, &canonical).expect("mac");
+        assert!(verify_grants_mac(&KEY, &canonical, &mac));
+
+        let mut changed = peers();
+        changed.insert("alpha".to_string(), PeerGrantFlags { dom: true, capture: true });
+        let changed_text = canonical_peer_grants(&changed).expect("canonical");
+        assert!(!verify_grants_mac(&KEY, &changed_text, &mac));
+        assert!(!verify_grants_mac(&[9u8; KEY_BYTES], &canonical, &mac));
+        assert!(!verify_grants_mac(&KEY, &canonical, "AAAA"));
+        assert!(!verify_grants_mac(&KEY, &canonical, ""));
+    }
+
+    #[test]
+    fn scopes_do_not_share_macs() {
+        let empty_peer = canonical_peer_grants(&BTreeMap::new()).expect("peer");
+        let empty_window = canonical_window_grants(&BTreeMap::new()).expect("window");
+        let mac = grants_mac(&KEY, &empty_peer).expect("mac");
+        assert!(!verify_grants_mac(&KEY, &empty_window, &mac));
+    }
+
+    #[test]
+    fn control_characters_in_ids_are_refused() {
+        let mut forged = BTreeMap::new();
+        forged.insert("a\t1\t1\nb".to_string(), PeerGrantFlags { dom: false, capture: false });
+        assert_eq!(canonical_peer_grants(&forged).unwrap_err(), VaultError::InvalidGrants);
+    }
+}

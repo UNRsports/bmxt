@@ -12,7 +12,7 @@
 import assert from "node:assert/strict"
 import { after, before, describe, it } from "node:test"
 import { By } from "selenium-webdriver"
-import { launchBmxtSession, type BmxtSession } from "./harness.ts"
+import { launchBmxtSession, openBmxtPage, type BmxtSession } from "./harness.ts"
 import {
   connectedDeviceIds,
   hubRpc,
@@ -21,7 +21,9 @@ import {
 } from "./helpers/cli-setup.ts"
 import {
   createMeshHome,
+  createMeshVault,
   disposeMeshHome,
+  injectExtensionVault,
   runBmxt,
   startMeshDaemon,
   stopMeshDaemon,
@@ -80,13 +82,16 @@ describe(
     let session: BmxtSession | undefined
 
     before(async () => {
-      home = createMeshHome()
+      home = await createMeshHome()
       // EN: §35 — `bmxt exec` (the agent door) may not change CLI settings; the human edits them.
       writeCliUiSettings(home, { promptFire: true })
       await startMeshDaemon(home)
       const set = await runBmxt(home.homeDir, ["exec", "--", "setting -set prompt-fire off"])
       assert.notEqual(set.code, 0, "door refuses a local-scope settings write")
       session = await launchBmxtSession({ profileSegment: "cli-setup" })
+      // EN: §36 — the claim needs an unlocked vault (no Family yet), as after the password panel.
+      await openBmxtPage(session)
+      await injectExtensionVault(session.driver, await createMeshVault(null), null)
     })
 
     after(async () => {

@@ -50,14 +50,16 @@ Process separation: **one connection host** keeps Family WebRTC + the door; **fr
 | Item | Value |
 |------|--------|
 | Seed | 32 bytes, base64url (no padding) |
-| HKDF | SHA-256, salt empty, info UTF-8 `bmxt-family-sync-v1` |
+| HKDF | SHA-256, salt empty, info UTF-8 `bmxt-family/g<keyGen>/sync` (todo §36; generation 2 today) |
 | Cipher | AES-256-GCM, IV 12 bytes, ciphertext\|\|tag in `ciphertextB64` |
 | Envelope | `SyncSealedEnvelope` version **`2`** (todo §33.1). Version `1` is **rejected** (no backward compatibility; EN+JA upgrade guidance) |
 | Envelope id | `envelopeId` — 16 random bytes, base64url. Receivers keep a replay guard (seen ids until `expiresAt`); a second use is rejected |
-| AAD | UTF-8 `bmxt-env-v2\n{envelopeId}\n{familyId}\n{fromDeviceId}\n{toDeviceId}\n{kind}\n{createdAt}\n{expiresAt}` — every header field is authenticated |
+| Key generation | Plain header `keyGen` (missing = `1`). Read **before** decryption: older → refuse with discard / re-join guidance; newer → refuse with update guidance (todo §36, [BMXT-WIRE/1 §10](../../docs/spec/bmxt-wire.md)) |
+| AAD | UTF-8 `bmxt-env-v2\ng{keyGen}\n{envelopeId}\n{familyId}\n{fromDeviceId}\n{toDeviceId}\n{kind}\n{createdAt}\n{expiresAt}` — every header field is authenticated |
 | Expiry | `expiresAt` enforced on unseal; TTL must be `0 < ttl ≤ 24h` |
 | Handshake prefix | `bmxt-rtc1.` + base64url(UTF-8 JSON envelope) |
-| Invite prefix | `bmxt1.` + base64url(UTF-8 JSON `SyncInviteV1`) (not sealed) |
+| Invite prefix | `bmxt-inv2.` + base64url(JSON `{ v: 2, keyGen, kdf, nonce, ct }`), encrypted with the issuer's password-derived `invite` key (Argon2id → AES-256-GCM; layout in BMXT-WIRE/1 §10). Legacy `bmxt1.` is refused with guidance |
+| At rest (todo §36) | The seed is never stored in plain text. CLI: `config.json` `vault` `{ v, keyGen, familyId, kdf, nonce, ct }`; extension: `bmxt_security_vault_v1` (local) + unlocked keys in `bmxt_security_unlocked_v1` (`chrome.storage.session`). Password entry: extension password panel / CLI `/dev/tty` only |
 
 ## Bus
 
@@ -167,7 +169,7 @@ All routes: `Host` must be `127.0.0.1:17653` or `localhost:17653` (case-insensit
 - Clients read the file per request. File absent → no header (an old door ignores it; a new door answers 401).
 - Out of scope: a malicious process running as the **same OS user** (it can also read `config.json`).
 
-`config.json` (Family seed in plain text) follows the same file policy: atomic write via an owner-only temp file + rename; existing looser files are tightened to 0600 on load.
+`config.json` (Family seed only inside the encrypted `vault`, todo §36) follows the same file policy: atomic write via an owner-only temp file + rename; existing looser files are tightened to 0600 on load.
 
 **Compatibility:** old CLI → new door = 401 with upgrade / restart guidance. New CLI → old door = works (extra header ignored). Direct HTTP callers of `/v1/exec` etc. must now send the token (**breaking**). The extension is unchanged (it only uses hello / offer).
 
@@ -182,8 +184,8 @@ Rust TUI (Anaconda-style hub / spokes) that installs the whole stack: Family, co
 3. Background `POST /v1/setup/claim` `{ claimToken, extPublicB64, extVersion, features, browser, deviceId, settingsCustomized }` → `{ claimId, daemonPublicB64 }`. A second claim with the same token **aborts** the setup (`duplicate_claim`).
 4. Both sides run ECDH P-256 (raw uncompressed points). Transcript = SHA-256(`bmxt-setup-claim-v1` ‖ 0x00 ‖ tokenDigest ‖ extPub ‖ daemonPub). HKDF-SHA256(salt = transcript, ikm = ECDH x) → info `bmxt-setup-sas-v1` 4 bytes → **6-digit SAS** (`u32 BE % 1e6`), info `bmxt-setup-key-v1` → 32-byte AES key.
 5. The page and the terminal show the SAS; the user approves **in the terminal** (`y` / `n`).
-6. Background polls `POST /v1/setup/claim/{claimId}` (empty body; POST because Chrome omits `Origin` on extension GETs to host-permitted origins) (pending → **202** `{ "pending": true }`). Result is AES-256-GCM with AAD `bmxt-setup-result-v1\n{claimId}`, delivered **once**: `{ v, familyId, seedB64, fromDeviceId, fromDisplayName, setupSessionId, sessionExpiresAtMs, cliVersion, features }`.
-7. Extension joins the Family, turns `sync` / `syncAutoReconnect` on, and stores the setup session (`chrome.storage.session`, **10 minutes**). The prompt window opens **only** when the user presses the page button (trusted click).
+6. Background polls `POST /v1/setup/claim/{claimId}` (empty body; POST because Chrome omits `Origin` on extension GETs to host-permitted origins) (pending → **202** `{ "pending": true }`). Result is AES-256-GCM with AAD `bmxt-setup-result-v1\n{claimId}`, delivered **once**: `{ v, keyGen, familyId, seedB64, fromDeviceId, fromDisplayName, setupSessionId, sessionExpiresAtMs, cliVersion, features }` (`keyGen` missing = 1; the extension refuses another generation with `key_generation`).
+7. Extension seals the Family into its **unlocked** vault (todo §36: the background checks the vault before step 3 and reports `vault_locked` to the page without claiming when it is locked or unset), turns `sync` / `syncAutoReconnect` on, and stores the setup session (`chrome.storage.session`, **10 minutes**). The prompt window opens **only** when the user presses the page button (trusted click).
 
 Refusals: no setup → 404 · expired → 410 · bad origin / token → 403 · conflict → 409 · rejected by user → 403 `rejected`.
 
@@ -197,7 +199,7 @@ Refusals: no setup → 404 · expired → 410 · bad origin / token → 403 · c
 
 **Hub rpc (door owner)**: `setup_begin` · `setup_status` · `setup_approve { accept }` · `setup_push_settings { remote, includeImages }` · `setup_cancel`.
 
-**Fallback (no setup page)**: the browser spoke key `f` shows the Family invite (`bmxt1.…`) for `sync -pair <code>` in the BMXt prompt, and `w` writes an invite ticket (`bmxt-<stamp>-invite.json`, owner-only 0600, created new without changing the folder mode). The wizard treats the first peer that connects after the fallback opened as the joined browser. No setup session exists on this path, so the settings push is skipped.
+**Fallback (no setup page)**: the browser spoke key `f` shows the Family invite (`bmxt-inv2.…`; the browser then asks for the password in its password panel) for `sync -pair <code>` in the BMXt prompt, and `w` writes an invite ticket (`bmxt-<stamp>-invite.json`, owner-only 0600, created new without changing the folder mode). The wizard treats the first peer that connects after the fallback opened as the joined browser. No setup session exists on this path, so the settings push is skipped.
 
 **Answer file** (`bmxt setup --answers <file>`, default save path `~/.config/bmxt/setup-answers.json`): `{ "version": 1, "pushSettings", "includeBackgroundImage", "autostart", "removeAutostart", "mcpCursor", "openBrowser", "locale" }` (`locale` optional, `"ja"` or `"en"`; unknown fields rejected, `autostart` and `removeAutostart` are exclusive, ≤ 16 KiB, no secrets). SAS approval is **never** skipped. With an answer file the language screen is skipped.
 

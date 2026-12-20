@@ -91,9 +91,11 @@ pnpm run verify           # full CI gate (includes Chrome + Firefox e2e)
 
 | Topic | Contract |
 |-------|----------|
-| Family “create” | **Seed inject** into Chrome `bmxt_sync_family_v1` + CLI `~/.config/bmxt/config.json` under a temporary **`HOME`** — not the UI wizard |
+| Family “create” | **Vault inject** (todo §36): one vault is created with the product WASM (`createMeshVault`) and written to CLI `~/.config/bmxt/config.json` (`vault`) under a temporary **`HOME`**, and to Chrome `bmxt_security_vault_v1` + unlocked state `bmxt_security_unlocked_v1` (session) — not the UI wizard or the password panel |
+| Daemon unlock | `startMeshDaemon` spawns `bmxt daemon run` and writes the unlocked keys line to its stdin (the same one-shot hand-off `daemon -start` uses after a terminal password); no password reaches the CLI |
+| Grants | `seedSecurityGrants` writes MAC'd documents (`{version:2, peers, mac}` · `{v:2, grants, mac}`) with the vault `grants` key |
 | Connect path | **localhost door** (`127.0.0.1:17653`) via product `tryLocalhostDoor` — not clipboard SDP; **MCP/LLM not required** |
-| Topology | Isolated-HOME `bmxt daemon` + dual Chrome (A/B), same `familyId`/`seed`, distinct `deviceId` |
+| Topology | Isolated-HOME `bmxt daemon` + dual Chrome (A/B), same vault (`familyId` / seed inside), distinct `deviceId` |
 | Asserts | `sync -status` / `sync -ping` · prompt `--device` activate/close · `--peers` picker mark/close |
 | Gate | Opt-in (`BMXT_E2E_FAMILY_MESH=1` / `BMXT_E2E_PICKER_PEER=1`); door must be **free**; `BMXT_E2E_BMXT_BIN` optional (PATH `bmxt` preferred over stale `target/release`) |
 | Env | Isolated `HOME` **and** `XDG_CONFIG_HOME=$HOME/.config` (CLI uses `dirs::config_dir`; HOME alone is not enough on CI) |
@@ -110,7 +112,7 @@ Do **not** drive the extension picker via CLI `dom`/`nav` or Playwright.
 - **E2E command smoke:** add a row to `tests/e2e/command-matrix.ts` (`id`, `line`, `assert`, optional `tags` / `expectContains`). Assertions: `usage` | `log_ok` | `log_or_empty` | `picker` | `cleared` | `help_text`. Prefer locale-stable substrings (`usage:`, `error:`). Tag `needs_https` when content scripts / page tabs are required. Do **not** explode into full flag/compound combinatorics.
 - **E2E prompt integrity:** add cases to `tests/e2e/prompt-integrity.test.ts` for UI breakage classes (wipe, busy, picker, history, focus) — not command matrices. Reuse `tests/e2e/helpers/` and `harness.ts`.
 - **E2E picker detail (§26):** extend `picker-shared.test.ts` / `picker-adapters.test.ts` / `helpers/picker.ts`.
-- **E2E Family mesh (§27):** extend `helpers/family-mesh.ts`, `family-mesh.test.ts`, `picker-peer.test.ts` behind `BMXT_E2E_PICKER_PEER` (seed inject + door; not MCP).
+- **E2E Family mesh (§27):** extend `helpers/family-mesh.ts`, `family-mesh.test.ts`, `picker-peer.test.ts` behind `BMXT_E2E_PICKER_PEER` (vault inject + door; not MCP).
 - **Rust:** add `#[cfg(test)]` modules under `crates/bmxt-core/src/`, or integration files under `crates/bmxt-core/tests/` — **not** under this directory.
 
 Do **not** put `*.test.ts` next to production files under `lib/`.

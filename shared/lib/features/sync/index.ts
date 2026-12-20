@@ -9,8 +9,7 @@ export type {
   SyncFamilyMembership,
   SyncRosterMember,
   SyncStatusSnapshot,
-  SyncBusCommand,
-  SyncInviteV1
+  SyncBusCommand
 } from "./types"
 
 export { createDefaultSyncStabilizers } from "./facade/default-stabilizers"
@@ -24,7 +23,7 @@ export { expandSyncLogLines } from "./facade/expand-sync-log"
 export { formatSyncStatusLines } from "./facade/format-status"
 export { compareLww, shouldAcceptLww } from "./payload/conflict-lww"
 export { SYNC_PREFS_ALLOWLIST, isSyncPrefKey } from "./payload/prefs-allowlist"
-export { parseInvite, formatInvite } from "./discovery/invite-codec"
+export { scanInviteToken, INVITE_V2_PREFIX } from "./discovery/invite-codec"
 export {
   formatRtcHandshakeCode,
   parseRtcHandshakeCode,

@@ -1,11 +1,25 @@
 /**
- * EN: Family mesh e2e helpers — isolated HOME CLI config, seed inject, daemon door (todo §27).
- * JA: Family mesh e2e ヘルパー — 一時 HOME・seed 注入・daemon door（todo §27）。
+ * EN: Family mesh e2e helpers — isolated HOME CLI config, vault inject, daemon door (todo §27, §36).
+ *     The Family lives only inside password vaults (§36): the CLI `config.json` holds the vault
+ *     document, the daemon receives the unlocked keys over its stdin pipe (the same one-shot hand-off
+ *     `daemon -start` uses), and the extension gets the vault record plus an unlocked session.
+ * JA: Family mesh e2e ヘルパー — 一時 HOME・金庫の投入・daemon door（todo §27, §36）。Family は
+ *     パスワード金庫の中だけにある（§36）。CLI は `config.json` に金庫文書を置き、daemon には
+ *     `daemon -start` と同じ stdin パイプで解錠済みの鍵を一度だけ渡し、拡張には金庫と解錠状態を投入する。
  */
 
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -17,11 +31,15 @@ import {
   type BmxtSession
 } from "../harness.ts"
 import { readOutLineTexts } from "./log.ts"
+import { ensureBmxtCoreForTests } from "../../../shared/lib/features/bmxt-core/test-ensure-wasm.ts"
+import type { VaultDoc, VaultKeys } from "../../../shared/lib/features/security/vault/vault-types.ts"
+import { vaultCreate, vaultGrantsMac, type GrantScope } from "../../../shared/lib/features/security/vault/vault-wasm.ts"
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "..")
 
 const DOOR_HELLO_URL = "http://127.0.0.1:17653/v1/hello"
-const SYNC_FAMILY_KEY = "bmxt_sync_family_v1"
+const SECURITY_VAULT_KEY = "bmxt_security_vault_v1"
+const SECURITY_UNLOCKED_KEY = "bmxt_security_unlocked_v1"
 const SYNC_DEVICE_KEY = "bmxt_sync_device_v1"
 const UI_SETTINGS_KEY = "bmxt_ui_settings_v1"
 
@@ -41,10 +59,41 @@ export type MeshDeviceIdentity = {
   updatedAt: string
 }
 
+/** EN: One vault shared by the CLI and the test browsers (same password → same doc and keys). */
+export type MeshVault = {
+  doc: VaultDoc
+  keys: VaultKeys
+}
+
 export type MeshHome = {
   homeDir: string
   family: MeshFamilySeed
   cliDevice: MeshDeviceIdentity
+  vault: MeshVault
+}
+
+/** EN: Test-only vault password (never passed to the CLI; only the derived keys are). */
+const MESH_VAULT_PASSWORD = "bmxt e2e mesh vault password"
+
+/**
+ * EN: Create a vault (product WASM) holding `family`, or an empty one when `family` is null.
+ * JA: 製品の WASM で金庫を作る（`family` が null なら Family なし）。
+ */
+export async function createMeshVault(family: MeshFamilySeed | null): Promise<MeshVault> {
+  ensureBmxtCoreForTests()
+  const created = await vaultCreate(MESH_VAULT_PASSWORD, family)
+  if (created.ok === false) {
+    throw new Error(`createMeshVault failed: ${created.error}`)
+  }
+  return { doc: created.doc, keys: created.keys }
+}
+
+async function macFor(vault: MeshVault, scope: GrantScope, grants: Record<string, unknown>): Promise<string> {
+  const result = await vaultGrantsMac(vault.keys.grants, scope, JSON.stringify(grants))
+  if (result.ok === false) {
+    throw new Error(`grant MAC failed: ${result.error}`)
+  }
+  return result.mac
 }
 
 function b64url(buf: Buffer): string {
@@ -126,11 +175,12 @@ export function resolveBmxtBin(): string {
 }
 
 /**
- * EN: Create an isolated HOME with CLI `config.json` (Family joined) for daemon.
- * JA: daemon 用に Family 済み `config.json` を持つ一時 HOME を作る。
+ * EN: Create an isolated HOME with CLI `config.json` (vault holding the Family) for daemon.
+ * JA: daemon 用に Family を収めた金庫入りの `config.json` を持つ一時 HOME を作る。
  */
-export function createMeshHome(seed?: MeshFamilySeed): MeshHome {
+export async function createMeshHome(seed?: MeshFamilySeed): Promise<MeshHome> {
   const family = seed ?? generateMeshFamilySeed()
+  const vault = await createMeshVault(family)
   const homeDir = mkdtempSync(join(tmpdir(), "bmxt-mesh-"))
   const configDir = join(homeDir, ".config", "bmxt")
   mkdirSync(configDir, { recursive: true })
@@ -142,13 +192,12 @@ export function createMeshHome(seed?: MeshFamilySeed): MeshHome {
   const cfg = {
     deviceId: cliDevice.deviceId,
     displayName: cliDevice.displayName,
-    familyId: family.familyId,
-    seedB64: family.seedB64,
+    vault: vault.doc,
     createdAt: now,
     updatedAt: now
   }
   writeFileSync(join(configDir, "config.json"), `${JSON.stringify(cfg, null, 2)}\n`, "utf8")
-  return { homeDir, family, cliDevice }
+  return { homeDir, family, cliDevice, vault }
 }
 
 export function disposeMeshHome(home: MeshHome): void {
@@ -236,8 +285,11 @@ export async function waitDoorHello(timeoutMs = 20_000): Promise<void> {
 }
 
 /**
- * EN: Start `bmxt daemon` under isolated HOME. Requires free :17653.
- * JA: 一時 HOME で `bmxt daemon` を開始。:17653 が空いていること。
+ * EN: Start `bmxt daemon run` under isolated HOME and hand it the unlocked keys over its stdin
+ *     pipe — what `daemon -start` does after the password was typed on a terminal (e2e has none).
+ *     Requires free :17653.
+ * JA: 一時 HOME で `bmxt daemon run` を起動し、解錠済みの鍵を stdin パイプで渡す。端末でパスワードを
+ *     入力した後に `daemon -start` が行うのと同じ（e2e には端末がない）。:17653 が空いていること。
  */
 export async function startMeshDaemon(home: MeshHome): Promise<void> {
   if (await isDoorReachable()) {
@@ -246,17 +298,43 @@ export async function startMeshDaemon(home: MeshHome): Promise<void> {
     )
   }
   const bin = resolveBmxtBin()
-  const result = await runBmxt(home.homeDir, ["daemon", "-start"])
-  if (result.code !== 0) {
-    const detail = (result.stderr || result.stdout).trim()
-    if (detail.includes("unrecognized subcommand")) {
-      throw new Error(
-        `bmxt at ${bin} lacks \`daemon\` — rebuild/install a current CLI, or set BMXT_E2E_BMXT_BIN. ${detail}`
-      )
+  const logPath = join(home.homeDir, ".config", "bmxt", "daemon.log")
+  const logFd = openSync(logPath, "a")
+  const child = spawn(bin, ["daemon", "run"], {
+    env: meshCliEnv(home.homeDir),
+    stdio: ["pipe", logFd, logFd],
+    detached: true
+  })
+  closeSync(logFd)
+  const logText = (): string => {
+    try {
+      return readFileSync(logPath, "utf8").trim()
+    } catch {
+      return ""
     }
-    throw new Error(`bmxt daemon -start failed (bin=${bin}, code=${String(result.code)}): ${detail}`)
   }
-  await waitDoorHello()
+  let exited: string | null = null
+  child.on("exit", (code, signal) => {
+    exited = `code=${String(code)} signal=${String(signal)}`
+  })
+  child.on("error", (err) => {
+    exited = `spawn error: ${String(err)}`
+  })
+  const keysLine = `${JSON.stringify({ v: 1, keys: home.vault.keys })}\n`
+  child.stdin?.end(keysLine)
+  child.unref()
+
+  const deadline = Date.now() + 20_000
+  while (Date.now() < deadline) {
+    if (exited !== null) {
+      throw new Error(`bmxt daemon run exited (bin=${bin}, ${exited}): ${logText()}`)
+    }
+    if (await isDoorReachable(800)) {
+      return
+    }
+    await sleep(200)
+  }
+  throw new Error(`door hello not reachable within 20000ms at ${DOOR_HELLO_URL}: ${logText()}`)
 }
 
 export async function stopMeshDaemon(home: MeshHome): Promise<void> {
@@ -276,31 +354,67 @@ export async function stopMeshDaemon(home: MeshHome): Promise<void> {
 
 export type InjectFamilyMeshOptions = {
   family: MeshFamilySeed
+  vault: MeshVault
   device: MeshDeviceIdentity
   /** EN: Override door retry ms (default 2000 for faster e2e). */
   cliDoorRetryMs?: number
 }
 
 /**
- * EN: Write Family + device + short door-retry UiSettings into extension storage.
- * JA: Family・device・短い door リトライ UiSettings を拡張 storage へ書く。
+ * EN: Write the vault record (local) and its unlocked state (session) as the password panel would
+ *     after a successful unlock. `family` null = vault without a Family yet.
+ * JA: パスワードパネルで解錠した後と同じく、金庫（local）と解錠状態（session）を書く。
+ */
+export async function injectExtensionVault(
+  driver: WebDriver,
+  vault: MeshVault,
+  family: MeshFamilySeed | null
+): Promise<void> {
+  const record = { version: 1, doc: vault.doc, joinedAt: isoNow() }
+  const unlocked = {
+    v: 1,
+    keyGen: 2,
+    familyId: family === null ? null : family.familyId,
+    seedB64: family === null ? null : family.seedB64,
+    keys: vault.keys,
+    approvalExpiresAtMs: null,
+    unlockedAt: Date.now()
+  }
+  const result = await driver.executeAsyncScript(
+    `
+    const done = arguments[arguments.length - 1];
+    const [vaultKey, unlockedKey, record, unlocked] = arguments;
+    (async () => {
+      await chrome.storage.local.set({ [vaultKey]: record });
+      await chrome.storage.session.set({ [unlockedKey]: unlocked });
+    })()
+      .then(() => done(true))
+      .catch((err) => done({ __error: String(err && err.message ? err.message : err) }));
+    `,
+    SECURITY_VAULT_KEY,
+    SECURITY_UNLOCKED_KEY,
+    record,
+    unlocked
+  )
+  if (result && typeof result === "object" && "__error" in (result as object)) {
+    throw new Error(`injectExtensionVault failed: ${(result as { __error: string }).__error}`)
+  }
+}
+
+/**
+ * EN: Write the unlocked vault (Family inside) + device + short door-retry UiSettings.
+ * JA: 解錠済みの金庫（Family 入り）・device・短い door リトライ UiSettings を拡張 storage へ書く。
  */
 export async function injectFamilyMeshState(
   driver: WebDriver,
   opts: InjectFamilyMeshOptions
 ): Promise<void> {
-  const membership = {
-    familyId: opts.family.familyId,
-    seedB64: opts.family.seedB64,
-    createdAt: isoNow(),
-    joinedAt: isoNow()
-  }
+  await injectExtensionVault(driver, opts.vault, opts.family)
   const cliDoorRetryMs =
     typeof opts.cliDoorRetryMs === "number" && Number.isFinite(opts.cliDoorRetryMs)
       ? Math.round(opts.cliDoorRetryMs)
       : E2E_CLI_DOOR_RETRY_MS
   const payload = {
-    [SYNC_FAMILY_KEY]: membership,
     [SYNC_DEVICE_KEY]: opts.device,
     [UI_SETTINGS_KEY]: {
       sync: true,
@@ -412,6 +526,8 @@ const SECURITY_PEER_GRANTS_KEY = "bmxt_security_peer_grants_v1"
 
 export type SeedSecurityGrantsOptions = {
   familyId: string
+  /** EN: Vault whose grants key MACs the seeded grants (todo §36 V6). */
+  vault: MeshVault
   /** EN: Browser peers whose changes run without the hold prompt (window grant, browser session). */
   windowGrantPeers: MeshDeviceIdentity[]
   /** EN: Peers allowed to read DOM / capture this browser's tabs. */
@@ -437,6 +553,8 @@ export async function seedSecurityGrants(
   for (const g of opts.peerGrants ?? []) {
     peerGrants[g.deviceId] = { dom: g.dom, capture: g.capture }
   }
+  const windowDoc = { v: 2, grants: windowGrants, mac: await macFor(opts.vault, "window", windowGrants) }
+  const peerDoc = { version: 2, peers: peerGrants, mac: await macFor(opts.vault, "peer", peerGrants) }
   const rosterRows = opts.windowGrantPeers.map((peer) => ({
     deviceId: peer.deviceId,
     displayName: peer.displayName,
@@ -448,7 +566,7 @@ export async function seedSecurityGrants(
   const result = await driver.executeAsyncScript(
     `
     const done = arguments[arguments.length - 1];
-    const [rosterKey, windowKey, peerKey, familyId, rows, windowGrants, peerGrants] = arguments;
+    const [rosterKey, windowKey, peerKey, familyId, rows, windowDoc, peerDoc] = arguments;
     (async () => {
       const stored = await chrome.storage.local.get(rosterKey);
       const prev = stored[rosterKey];
@@ -466,9 +584,9 @@ export async function seedSecurityGrants(
       }
       await chrome.storage.local.set({
         [rosterKey]: { version: 1, familyId, members, updatedAt: new Date().toISOString() },
-        [peerKey]: { version: 1, peers: peerGrants }
+        [peerKey]: peerDoc
       });
-      await chrome.storage.session.set({ [windowKey]: windowGrants });
+      await chrome.storage.session.set({ [windowKey]: windowDoc });
     })()
       .then(() => done(true))
       .catch((err) => done({ __error: String(err && err.message ? err.message : err) }));
@@ -478,8 +596,8 @@ export async function seedSecurityGrants(
     SECURITY_PEER_GRANTS_KEY,
     opts.familyId,
     rosterRows,
-    windowGrants,
-    peerGrants
+    windowDoc,
+    peerDoc
   )
   if (result && typeof result === "object" && "__error" in (result as object)) {
     throw new Error(`seedSecurityGrants failed: ${(result as { __error: string }).__error}`)

@@ -50,7 +50,9 @@ html[data-bmxt-setup-error="unavailable"] [data-bmxt-error="unavailable"],
 html[data-bmxt-setup-error="network"] [data-bmxt-error="network"],
 html[data-bmxt-setup-error="join_failed"] [data-bmxt-error="join_failed"],
 html[data-bmxt-setup-error="invalid"] [data-bmxt-error="invalid"],
-html[data-bmxt-setup-error="busy"] [data-bmxt-error="busy"] { display: block; }
+html[data-bmxt-setup-error="busy"] [data-bmxt-error="busy"],
+html[data-bmxt-setup-error="vault_locked"] [data-bmxt-error="vault_locked"],
+html[data-bmxt-setup-error="key_generation"] [data-bmxt-error="key_generation"] { display: block; }
 "#;
 
 /** EN: Minimal HTML text escaping for server-rendered strings. */
@@ -94,6 +96,8 @@ pub fn render_setup_page() -> String {
         ("join_failed", "cmd.cli.setup.page.errJoinFailed"),
         ("invalid", "cmd.cli.setup.page.errInvalid"),
         ("busy", "cmd.cli.setup.page.errBusy"),
+        ("vault_locked", "cmd.cli.setup.page.errVaultLocked"),
+        ("key_generation", "cmd.cli.setup.page.errKeyGeneration"),
     ] {
         errors.push_str(&error_line(code, key));
     }

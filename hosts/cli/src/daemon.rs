@@ -72,11 +72,18 @@ pub fn is_daemon_process_alive() -> bool {
  * EN: Dispatch start / close / run. Returns process exit code.
  * JA: start / close / run を振り分け、プロセス exit を返す。
  */
-pub async fn run_action(cfg: &CliConfig, action: DaemonAction) -> Result<u8> {
+pub async fn run_action(cfg: &mut CliConfig, action: DaemonAction) -> Result<u8> {
     match action {
-        DaemonAction::Start => cmd_start(cfg).await,
+        DaemonAction::Start => {
+            if let Err(err) = crate::security::vault::prepare_interactive(cfg) {
+                eprintln!("{err:#}");
+                return Ok(EXIT_MISUSE as u8);
+            }
+            cmd_start(cfg).await
+        }
         DaemonAction::Close => cmd_close().await,
         DaemonAction::Run => {
+            crate::security::vault::unlock_daemon_child(cfg)?;
             run_foreground(cfg).await?;
             Ok(EXIT_SUCCESS as u8)
         }
@@ -129,9 +136,10 @@ pub(crate) enum StartOutcome {
  *     ため、セットアップウィザードの TUI 表示中にも呼べる。
  */
 pub(crate) async fn start_daemon(cfg: &CliConfig) -> Result<StartOutcome> {
-    if cfg.family_id.is_none() || cfg.seed_b64.is_none() {
+    if !cfg.family_ready() {
         return Ok(StartOutcome::NeedFamily);
     }
+    let keys_line = crate::security::vault::daemon_keys_line(cfg)?;
     if is_daemon_process_alive() {
         let pid = read_pid()?.unwrap_or(0);
         return Ok(StartOutcome::AlreadyRunning { pid });
@@ -155,8 +163,10 @@ pub(crate) async fn start_daemon(cfg: &CliConfig) -> Result<StartOutcome> {
         .context("clone daemon.log handle")?;
 
     let mut cmd = Command::new(&exe);
+    // EN: Unlocked keys go over this pipe exactly once — never via arguments or environment.
+    // JA: 解錠済みの鍵はこのパイプで一度だけ渡す。引数や環境変数は使わない。
     cmd.args(["daemon", "run"])
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
         .stdout(Stdio::from(log_file))
         .stderr(Stdio::from(log_err));
     #[cfg(unix)]
@@ -173,6 +183,20 @@ pub(crate) async fn start_daemon(cfg: &CliConfig) -> Result<StartOutcome> {
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
     let mut child = cmd.spawn().context("spawn bmxt daemon run")?;
+    {
+        use std::io::Write;
+        let Some(mut stdin) = child.stdin.take() else {
+            let _ = child.kill();
+            return Err(anyhow!("daemon child has no stdin pipe"));
+        };
+        let written = stdin.write_all(keys_line.as_bytes()).and_then(|()| stdin.flush());
+        drop(stdin);
+        drop(keys_line);
+        if let Err(err) = written {
+            let _ = child.kill();
+            return Err(anyhow!("hand keys to daemon: {err}"));
+        }
+    }
 
     let deadline = tokio::time::Instant::now() + START_WAIT;
     loop {
@@ -269,7 +293,7 @@ async fn cmd_close() -> Result<u8> {
  * JA: フォアグラウンド daemon ループ。door bind・pid 記録・停止待ち・終了。
  */
 async fn run_foreground(cfg: &CliConfig) -> Result<()> {
-    if cfg.family_id.is_none() || cfg.seed_b64.is_none() {
+    if !cfg.family_ready() {
         return Err(anyhow!(t_cli("cmd.cli.daemon.needFamily", &[])));
     }
     let shutdown = door::enable_daemon_shutdown();

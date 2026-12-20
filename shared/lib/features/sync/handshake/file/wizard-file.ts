@@ -4,6 +4,7 @@
  */
 
 import { tCmd } from "../../../setting/i18n/ns/cmd"
+import { tSecurity } from "../../../setting/i18n/ns/security"
 import {
   getSyncWizardState,
   setSyncWizardBanner,
@@ -90,6 +91,10 @@ export async function wizardLoadInviteFile(
     return
   }
   const parsed = parseFamilyInviteFileText(fileText)
+  if (parsed.ok === false && parsed.reason === "legacyCode") {
+    setSyncWizardBanner(tSecurity("security.vault.inviteLegacy", sink.locale), "warning")
+    return
+  }
   if (!parsed.ok) {
     setSyncWizardBanner(tCmd("cmd.sync.wizard.invalidInviteFile", sink.locale), "warning")
     return

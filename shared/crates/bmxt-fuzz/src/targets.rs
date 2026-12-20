@@ -26,11 +26,16 @@ use bmxt_core::{
 use bmxt_family::{
     base64url_looks_corrupted, base64url_to_bytes, bytes_to_base64url, claim_token_digest,
     claim_token_matches, compact_rtc_handshake_code, derive_setup_keys_from_shared,
-    envelope_aad, envelope_expires_at_ms, extract_rtc_handshake_code, format_invite,
-    is_envelope_expired, is_well_formed_claim_token, is_well_formed_opaque_id, parse_invite,
-    parse_rtc_handshake_code, parse_seed_b64, unseal_json_payload, FamilyError, ReplayGuard,
-    SealKind, SealedEnvelope, SetupClaimResultPlain, SetupEphemeral, SetupSealedResult,
-    ENVELOPE_VERSION, INVITE_PREFIX, RTC_HANDSHAKE_PREFIX, SEED_BYTES,
+    envelope_aad, envelope_expires_at_ms, extract_rtc_handshake_code, is_envelope_expired,
+    is_well_formed_claim_token, is_well_formed_opaque_id, parse_rtc_handshake_code,
+    parse_seed_b64, unseal_json_payload, FamilyError, ReplayGuard, SealKind, SealedEnvelope,
+    SetupClaimResultPlain, SetupEphemeral, SetupSealedResult, ENVELOPE_VERSION,
+    RTC_HANDSHAKE_PREFIX, SEED_BYTES,
+};
+use bmxt_vault::{
+    compact_invite, inspect_invite, open_invite_with_keys, open_vault_with_keys, reseal_vault,
+    seal_invite, VaultDoc, VaultError, VaultKeys, VaultKeysWire, FAMILY_KEY_GENERATION,
+    INVITE_V2_PREFIX, LEGACY_INVITE_PREFIX, NONCE_BYTES,
 };
 use bmxt_security::json_api::evaluate_json;
 use bmxt_security::{
@@ -47,7 +52,7 @@ use bmxt_ui_settings::{
     settings_to_file, SettingsFileV2, StoreError, UiSettings,
 };
 
-use crate::seeds::{FIXTURE_NOW_MS, FIXTURE_SEED_B64};
+use crate::seeds::{FIXTURE_NOW_MS, FIXTURE_SEED_B64, VAULT_FIXTURE_JSON};
 
 /// EN: Field separator for multi-argument targets.
 pub const FIELD_SEPARATOR: char = '\0';
@@ -71,6 +76,8 @@ pub const TARGETS: &[FuzzTarget] = &[
     FuzzTarget { name: "sync_wire_parse_text", run: sync_wire_parse_text },
     FuzzTarget { name: "sync_wire_compat", run: sync_wire_compat },
     FuzzTarget { name: "family_invite", run: family_invite },
+    FuzzTarget { name: "vault_open_invite", run: vault_open_invite },
+    FuzzTarget { name: "vault_open_seed", run: vault_open_seed },
     FuzzTarget { name: "family_handshake_code", run: family_handshake_code },
     FuzzTarget { name: "family_envelope", run: family_envelope },
     FuzzTarget { name: "family_base64", run: family_base64 },
@@ -205,19 +212,92 @@ pub fn sync_wire_compat(data: &[u8]) {
 // bmxt-family
 // ---------------------------------------------------------------------------
 
-/// EN: Pasted Family invite code (`bmxt1.` + base64url JSON).
+/// EN: Pasted Family invite code: plain-seed `bmxt1.` must always be refused as legacy, and
+///     any accepted code must be a current-generation `bmxt-inv2.` envelope.
 pub fn family_invite(data: &[u8]) {
     let Some(text) = as_text(data) else {
         return;
     };
-    let Ok(invite) = parse_invite(text) else {
+    let compact = compact_invite(text);
+    match inspect_invite(text) {
+        Ok(envelope) => {
+            assert!(compact.starts_with(INVITE_V2_PREFIX), "invite accepted without v2 prefix");
+            assert_eq!(envelope.v, 2, "invite with wrong version accepted");
+            assert_eq!(envelope.key_gen, FAMILY_KEY_GENERATION, "other generation accepted");
+            assert!(envelope.kdf.validate().is_ok(), "invite with invalid kdf accepted");
+        }
+        Err(VaultError::LegacyInvite) => {
+            assert!(compact.starts_with(LEGACY_INVITE_PREFIX), "non-legacy flagged as legacy");
+        }
+        Err(_) => {
+            assert!(!compact.starts_with(LEGACY_INVITE_PREFIX), "legacy invite not flagged");
+        }
+    }
+}
+
+fn fixture_vault_keys() -> VaultKeys {
+    let fixture: serde_json::Value =
+        serde_json::from_str(VAULT_FIXTURE_JSON).expect("vault fixture must be JSON");
+    let wire: VaultKeysWire =
+        serde_json::from_value(fixture["keys"].clone()).expect("vault fixture keys");
+    VaultKeys::from_wire(&wire).expect("vault fixture keys must decode")
+}
+
+/// EN: `bmxt-inv2.` invite opened with the fixture keys (no Argon2 per input); an opened
+///     invite must validate and survive a seal → open round trip.
+pub fn vault_open_invite(data: &[u8]) {
+    let Some(text) = as_text(data) else {
         return;
     };
-    assert!(invite.validate().is_ok(), "parse_invite accepted an invalid invite");
-    let code = format_invite(&invite).expect("format_invite must accept a parsed invite");
-    assert!(code.starts_with(INVITE_PREFIX));
-    let again = parse_invite(&code).expect("parse_invite must accept its own format_invite output");
-    assert_eq!(again, invite, "format_invite → parse_invite round trip changed the invite");
+    let keys = fixture_vault_keys();
+    let Ok(plain) = open_invite_with_keys(&keys, text) else {
+        return;
+    };
+    assert!(plain.validate().is_ok(), "opened invite fails validate");
+    let envelope = inspect_invite(text).expect("opened invite must inspect");
+    let nonce = [7u8; NONCE_BYTES];
+    let sealed = seal_invite(&keys, &envelope.kdf, &plain, &nonce)
+        .expect("seal_invite must accept an opened invite");
+    let again = open_invite_with_keys(&keys, &sealed).expect("own seal must open");
+    assert_eq!(again, plain, "seal → open round trip changed the invite");
+}
+
+/// EN: Stored vault document (`config.json` `vault` / `bmxt_security_vault_v1`) opened with the
+///     fixture keys. Generation is judged before decrypting; an opened seed re-seals losslessly.
+pub fn vault_open_seed(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let Ok(doc) = serde_json::from_str::<VaultDoc>(text) else {
+        return;
+    };
+    let keys = fixture_vault_keys();
+    let result = open_vault_with_keys(&keys, &doc);
+    if doc.key_gen != FAMILY_KEY_GENERATION {
+        assert!(
+            matches!(
+                result,
+                Err(VaultError::OlderGeneration { .. }) | Err(VaultError::NewerGeneration { .. })
+            ),
+            "other generation not refused first"
+        );
+        return;
+    }
+    let Ok(family) = result else {
+        return;
+    };
+    if let Some(secret) = &family {
+        assert_eq!(Some(secret.family_id.as_str()), doc.family_id.as_deref());
+    }
+    let nonce = [9u8; NONCE_BYTES];
+    let resealed = reseal_vault(&keys, &doc, family.as_ref(), &nonce)
+        .expect("reseal must accept a document its keys opened");
+    let reopened = open_vault_with_keys(&keys, &resealed).expect("resealed document must open");
+    assert_eq!(
+        reopened.as_ref().map(|s| (s.family_id.clone(), s.seed_b64.to_string())),
+        family.as_ref().map(|s| (s.family_id.clone(), s.seed_b64.to_string())),
+        "reseal → open changed the family secret"
+    );
 }
 
 /// EN: Pasted RTC handshake code / JSON ticket (offer / answer).
@@ -270,6 +350,7 @@ pub fn family_envelope(data: &[u8]) {
 
     if unseal_json_payload(&envelope, FIXTURE_SEED_B64, FIXTURE_NOW_MS).is_ok() {
         assert_eq!(envelope.version, ENVELOPE_VERSION, "non-v2 envelope unsealed");
+        assert_eq!(envelope.key_gen, FAMILY_KEY_GENERATION, "other generation unsealed");
         assert!(!expired, "expired envelope unsealed");
         let mut guard = ReplayGuard::new();
         guard
@@ -353,6 +434,7 @@ pub fn family_setup_claim(data: &[u8]) {
 
     let plain = SetupClaimResultPlain {
         v: 1,
+        key_gen: FAMILY_KEY_GENERATION,
         family_id: token.to_string(),
         seed_b64: presented.to_string(),
         from_device_id: ext_pub_b64.to_string(),
@@ -386,6 +468,7 @@ pub fn family_setup_claim(data: &[u8]) {
 fn replay_test_envelope(envelope_id: String, expires_at: String) -> SealedEnvelope {
     SealedEnvelope {
         version: ENVELOPE_VERSION,
+        key_gen: FAMILY_KEY_GENERATION,
         envelope_id,
         family_id: "ZmFtaWx5LWlkLTE2Ynl0ZSE".to_string(),
         from_device_id: "ZGV2aWNlLWFhYS1ieXRlcyE".to_string(),

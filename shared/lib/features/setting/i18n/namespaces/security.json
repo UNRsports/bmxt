@@ -170,5 +170,525 @@
   "security.grant.members.none": {
     "en": "allowed: none",
     "ja": "許可: なし"
+  },
+  "security.vault.agentWarning": {
+    "ja": "このパスワードをエージェント（AI）やチャットに伝えないでください。パスワードは人が承認するための鍵です。",
+    "en": "Never give this password to an agent (AI) or paste it into a chat. It is the key for human approval."
+  },
+  "security.vault.wrongPassword": {
+    "ja": "パスワードが違います。",
+    "en": "Wrong password."
+  },
+  "security.vault.inviteLegacy": {
+    "ja": "旧形式の招待（bmxt1.）は鍵が平文のため受け付けません。招待した側で BMXt を更新し、新しい招待（bmxt-inv2.）を発行してもらってください。",
+    "en": "Legacy invites (bmxt1.) carry the key in plain text and are refused. Ask the inviting device to update BMXt and issue a new invite (bmxt-inv2.)."
+  },
+  "security.vault.inviteInvalid": {
+    "ja": "招待コードが壊れているか形式が違います。招待をもう一度コピーしてください。",
+    "en": "The invite code is damaged or not an invite. Copy the invite again."
+  },
+  "security.vault.olderGeneration": {
+    "ja": "旧世代（{found}）の鍵です。旧データを破棄し、パスワードを設定してから新しい招待で参加し直してください。",
+    "en": "This uses an older key generation ({found}). Discard the old data, set the password, and re-join with a new invite."
+  },
+  "security.vault.newerGeneration": {
+    "ja": "より新しい鍵の世代（{found}）です。この BMXt（CLI と拡張機能）を最新版に更新してください。",
+    "en": "This uses a newer key generation ({found}). Update this BMXt (CLI and extension) to the latest version."
+  },
+  "security.vault.invalidDocument": {
+    "ja": "保存されたパスワード金庫を読めません（壊れているか形式が違います）。",
+    "en": "The stored password vault cannot be read (damaged or unknown format)."
+  },
+  "security.vault.password.password_too_short": {
+    "ja": "パスワードは 10 文字以上にしてください。",
+    "en": "Use at least 10 characters for the password."
+  },
+  "security.vault.password.password_too_long": {
+    "ja": "パスワードは 256 文字以下にしてください。",
+    "en": "Use at most 256 characters for the password."
+  },
+  "security.vault.password.password_control_char": {
+    "ja": "パスワードに制御文字は使えません。",
+    "en": "The password cannot contain control characters."
+  },
+  "security.vault.cli.noVault": {
+    "ja": "パスワードがまだ設定されていません。端末で `bmxt` を起動して設定してください。",
+    "en": "No password is set yet. Start `bmxt` in a terminal to set one."
+  },
+  "security.vault.cli.locked": {
+    "ja": "パスワード金庫がロックされています。端末で `bmxt` を起動して解錠してください。",
+    "en": "The password vault is locked. Start `bmxt` in a terminal to unlock it."
+  },
+  "security.vault.cli.legacyPending": {
+    "ja": "旧データの破棄が未確認のため設定を保存できません。端末で `bmxt` を起動し、案内に従ってください。",
+    "en": "Cannot save settings until the old-data discard is confirmed. Start `bmxt` in a terminal and follow the prompts."
+  },
+  "security.vault.cli.noTty": {
+    "ja": "パスワードは人が端末で入力する必要があります（端末がありません）。人が端末で `bmxt` を実行してください。エージェントや MCP からは解錠できません。",
+    "en": "The password must be typed by a human in a terminal (no terminal here). Have a human run `bmxt` in a terminal; agents and MCP cannot unlock."
+  },
+  "security.vault.cli.newPasswordIntro": {
+    "ja": "BMXt のパスワードを設定します。全端末（各ブラウザと CLI）で同じパスワードを使い、招待もこのパスワードで暗号化します。忘れると復旧できず、Family を作り直すことになります。",
+    "en": "Set the BMXt password. Use the same password on every device (each browser and the CLI); invites are encrypted with it. It cannot be recovered — if forgotten, the Family must be recreated."
+  },
+  "security.vault.cli.newPasswordPrompt": {
+    "ja": "新しいパスワード: ",
+    "en": "New password: "
+  },
+  "security.vault.cli.newPasswordRepeat": {
+    "ja": "もう一度入力: ",
+    "en": "Repeat password: "
+  },
+  "security.vault.cli.passwordMismatch": {
+    "ja": "2 回の入力が一致しません。",
+    "en": "The two entries do not match."
+  },
+  "security.vault.cli.tooManyAttempts": {
+    "ja": "入力の失敗が続いたため中止しました。",
+    "en": "Too many failed attempts; stopped."
+  },
+  "security.vault.cli.created": {
+    "ja": "パスワードを設定し、鍵を暗号化して保存しました。",
+    "en": "Password set; keys are stored encrypted."
+  },
+  "security.vault.cli.unlockPrompt": {
+    "ja": "BMXt のパスワード: ",
+    "en": "BMXt password: "
+  },
+  "security.vault.cli.invitePasswordPrompt": {
+    "ja": "招待した側の BMXt パスワード: ",
+    "en": "BMXt password of the inviting device: "
+  },
+  "security.vault.cli.daemonKeysInvalid": {
+    "ja": "daemon への鍵の受け渡しが不正です。`bmxt daemon -start` から起動してください。",
+    "en": "Invalid key hand-off to the daemon. Start it with `bmxt daemon -start`."
+  },
+  "security.vault.cli.daemonLocked": {
+    "ja": "daemon を解錠できません（パスワード未入力）。人が端末で `bmxt daemon -start` を実行してください。ログイン時の自動起動ではパスワードを入力できません。",
+    "en": "The daemon cannot unlock (no password). Have a human run `bmxt daemon -start` in a terminal; login autostart cannot ask for the password."
+  },
+  "security.vault.cli.purgeTitle": {
+    "ja": "=== 旧データの破棄（BMXt 更新に伴う必須の手順）===",
+    "en": "=== Discard old data (required after this BMXt update) ==="
+  },
+  "security.vault.cli.purgeReason": {
+    "ja": "以前の版は Family の鍵を平文で保存していました。既に読まれた可能性を否定できないため、移行せず破棄し、新しい世代の鍵で Family を作り直します（全端末で再参加が必要です）。",
+    "en": "Earlier versions stored the Family key in plain text. It may already have been read, so it is discarded (not migrated) and the Family is recreated with new-generation keys (every device must re-join)."
+  },
+  "security.vault.cli.purgeTargets": {
+    "ja": "破棄するもの:",
+    "en": "Will be discarded:"
+  },
+  "security.vault.cli.purgeTargetConfig": {
+    "ja": "config.json の Family ID と鍵（familyId / seedB64）",
+    "en": "Family ID and key in config.json (familyId / seedB64)"
+  },
+  "security.vault.cli.purgeTargetDoorToken": {
+    "ja": "door トークン {path}（次回起動時に作り直します。MCP 設定の再読み込みが必要な場合があります）",
+    "en": "door token {path} (recreated on next start; MCP clients may need to reload it)"
+  },
+  "security.vault.cli.purgeKept": {
+    "ja": "残すもの: 端末 ID · 表示名 · UI 設定（settings.json）· CLI 履歴。",
+    "en": "Kept: device ID · display name · UI settings (settings.json) · CLI history."
+  },
+  "security.vault.cli.purgeBackup": {
+    "ja": "念のためバックアップする場合は、今は中止して {settings} を別の場所にコピーしてください（鍵は含みません）。",
+    "en": "To keep a backup, stop now and copy {settings} elsewhere (it contains no keys)."
+  },
+  "security.vault.cli.purgeAfter": {
+    "ja": "破棄のあと、パスワードを設定し、新しい Family を作成（`setup` / `sync -setup`）するか、新しい招待で参加（`sync -pair`）してください。",
+    "en": "After the discard, set the password, then create a new Family (`setup` / `sync -setup`) or join with a new invite (`sync -pair`)."
+  },
+  "security.vault.cli.purgeNoTty": {
+    "ja": "旧データの破棄には端末での確認が必要です。人が端末で `bmxt` を実行してください。確認するまで何も消さず、同期もしません。",
+    "en": "Discarding old data needs confirmation in a terminal. Have a human run `bmxt` in a terminal. Nothing is removed and nothing syncs until then."
+  },
+  "security.vault.cli.purgeDaemonRunning": {
+    "ja": "旧い鍵で daemon が動作中です。先に `bmxt daemon -close` で停止してください。",
+    "en": "A daemon is running with the old key. Stop it first with `bmxt daemon -close`."
+  },
+  "security.vault.cli.purgeConfirm": {
+    "ja": "破棄して続けるには yes と入力してください（それ以外で中止）: ",
+    "en": "Type yes to discard and continue (anything else cancels): "
+  },
+  "security.vault.cli.purgeDeclined": {
+    "ja": "中止しました。何も消していません。Family の同期はこのままでは始まりません。",
+    "en": "Cancelled. Nothing was removed. Family sync will not start until the discard is confirmed."
+  },
+  "security.vault.cli.purgeDone": {
+    "ja": "旧データを破棄しました。",
+    "en": "Old data discarded."
+  },
+  "security.vault.guidance.legacy": {
+    "ja": "旧データの破棄が未確認のため Family 同期を止めています。パスワードパネルを開き、案内に従ってください。",
+    "en": "Family sync is stopped until the old-data discard is confirmed. Open the password panel and follow the steps."
+  },
+  "security.vault.guidance.none": {
+    "ja": "パスワードが未設定のため Family 同期を止めています。パスワードパネルで設定してください。",
+    "en": "Family sync is stopped until a password is set. Set it in the password panel."
+  },
+  "security.vault.guidance.newer": {
+    "ja": "保存された鍵の世代がこの BMXt より新しいため使えません。拡張機能と CLI を最新版に更新してください。",
+    "en": "The stored keys use a newer generation than this BMXt. Update the extension and the CLI to the latest version."
+  },
+  "security.vault.guidance.locked": {
+    "ja": "パスワード金庫がロックされているため Family 同期を止めています。パスワードパネルで解錠してください。",
+    "en": "Family sync is stopped while the password vault is locked. Unlock it in the password panel."
+  },
+  "security.vault.guidance.passwordNeeded": {
+    "ja": "招待を受け取りました。参加するには、パスワードパネルで招待した側の BMXt パスワードを入力してください（プロンプトには入力しないでください）。",
+    "en": "Invite received. To join, enter the inviting device's BMXt password in the password panel (never type it at the prompt)."
+  },
+  "security.vault.guidance.olderInvite": {
+    "ja": "旧世代の鍵による招待です。招待した側で BMXt を更新し、新しい招待を発行してもらってください。",
+    "en": "This invite uses an older key generation. Ask the inviting device to update BMXt and issue a new invite."
+  },
+  "security.vault.guidance.newerInvite": {
+    "ja": "より新しい世代の招待です。この BMXt（拡張機能と CLI）を最新版に更新してください。",
+    "en": "This invite uses a newer key generation. Update this BMXt (extension and CLI) to the latest version."
+  },
+  "security.vault.guidance.sessionRequired": {
+    "ja": "承認セッションが開いていません。パスワードパネルで承認セッション（5 分 / 15 分）を開いてから、もう一度実行してください。",
+    "en": "No approval session is open. Open an approval session (5 / 15 min) in the password panel, then try again."
+  },
+  "security.vault.join.cancelled": {
+    "ja": "招待による参加は完了しませんでした（取り消しまたは期限切れ）。もう一度招待を貼り付けてください。",
+    "en": "The invite join did not complete (cancelled or expired). Paste the invite again."
+  },
+  "security.vault.error.legacy_pending": {
+    "ja": "先に旧データの破棄を確認してください。",
+    "en": "Confirm the old-data discard first."
+  },
+  "security.vault.error.no_vault": {
+    "ja": "パスワードがまだ設定されていません。",
+    "en": "No password is set yet."
+  },
+  "security.vault.error.vault_exists": {
+    "ja": "パスワードは既に設定されています。",
+    "en": "A password is already set."
+  },
+  "security.vault.error.locked": {
+    "ja": "パスワード金庫がロックされています。先に解錠してください。",
+    "en": "The password vault is locked. Unlock it first."
+  },
+  "security.vault.error.session_unavailable": {
+    "ja": "このブラウザでは解錠状態を保持できません（storage.session がありません）。",
+    "en": "This browser cannot hold the unlocked state (no storage.session)."
+  },
+  "security.vault.error.no_pending": {
+    "ja": "参加待ちの招待がありません（期限切れの可能性があります）。",
+    "en": "No invite is waiting (it may have expired)."
+  },
+  "security.vault.error.generic": {
+    "ja": "処理に失敗しました（{code}）。",
+    "en": "The operation failed ({code})."
+  },
+  "security.vault.page.title": {
+    "ja": "BMXt パスワード",
+    "en": "BMXt password"
+  },
+  "security.vault.page.open": {
+    "ja": "パスワードパネル",
+    "en": "Password panel"
+  },
+  "security.vault.page.openHint": {
+    "ja": "パスワードは専用のパスワードパネルでのみ入力します。",
+    "en": "Passwords are entered only in the dedicated password panel."
+  },
+  "security.vault.page.busy": {
+    "ja": "処理中…（鍵の導出に数秒かかることがあります）",
+    "en": "Working… (key derivation can take a few seconds)"
+  },
+  "security.vault.page.statusLabel": {
+    "ja": "状態",
+    "en": "Status"
+  },
+  "security.vault.page.status.legacy": {
+    "ja": "旧データあり（破棄の確認待ち）",
+    "en": "Old data present (discard not confirmed)"
+  },
+  "security.vault.page.status.none": {
+    "ja": "パスワード未設定",
+    "en": "No password set"
+  },
+  "security.vault.page.status.newer": {
+    "ja": "新しい世代の鍵（{keyGen}）— 更新が必要",
+    "en": "Newer key generation ({keyGen}) — update required"
+  },
+  "security.vault.page.status.locked": {
+    "ja": "ロック中",
+    "en": "Locked"
+  },
+  "security.vault.page.status.unlocked": {
+    "ja": "解錠中",
+    "en": "Unlocked"
+  },
+  "security.vault.page.family": {
+    "ja": "Family: {familyId}",
+    "en": "Family: {familyId}"
+  },
+  "security.vault.page.noFamily": {
+    "ja": "Family: なし（`sync -setup` で作成、または招待で参加）",
+    "en": "Family: none (create with `sync -setup` or join with an invite)"
+  },
+  "security.vault.page.passwordLabel": {
+    "ja": "パスワード",
+    "en": "Password"
+  },
+  "security.vault.page.currentPasswordLabel": {
+    "ja": "現在のパスワード",
+    "en": "Current password"
+  },
+  "security.vault.page.newPasswordLabel": {
+    "ja": "新しいパスワード（10 文字以上）",
+    "en": "New password (10+ characters)"
+  },
+  "security.vault.page.repeatLabel": {
+    "ja": "もう一度入力",
+    "en": "Repeat password"
+  },
+  "security.vault.page.mismatch": {
+    "ja": "2 回の入力が一致しません。",
+    "en": "The two entries do not match."
+  },
+  "security.vault.page.setTitle": {
+    "ja": "パスワードの設定",
+    "en": "Set the password"
+  },
+  "security.vault.page.setLead": {
+    "ja": "全端末（各ブラウザと CLI）で同じパスワードを使い、招待もこのパスワードで暗号化します。忘れると復旧できず、Family を作り直して全端末で参加し直すことになります。",
+    "en": "Use the same password on every device (each browser and the CLI); invites are encrypted with it. It cannot be recovered — if forgotten, recreate the Family and re-join every device."
+  },
+  "security.vault.page.setButton": {
+    "ja": "設定する",
+    "en": "Set password"
+  },
+  "security.vault.page.created": {
+    "ja": "パスワードを設定しました。鍵は暗号化して保存されます。",
+    "en": "Password set. Keys are stored encrypted."
+  },
+  "security.vault.page.unlockTitle": {
+    "ja": "解錠",
+    "en": "Unlock"
+  },
+  "security.vault.page.unlockButton": {
+    "ja": "解錠する",
+    "en": "Unlock"
+  },
+  "security.vault.page.unlocked": {
+    "ja": "解錠しました。Family 同期を再開します。",
+    "en": "Unlocked. Family sync resumes."
+  },
+  "security.vault.page.lockButton": {
+    "ja": "ロックする",
+    "en": "Lock"
+  },
+  "security.vault.page.locked": {
+    "ja": "ロックしました。Family 同期を止めました。",
+    "en": "Locked. Family sync stopped."
+  },
+  "security.vault.page.changeTitle": {
+    "ja": "パスワードの変更",
+    "en": "Change the password"
+  },
+  "security.vault.page.changeLead": {
+    "ja": "他の端末のパスワードは変わりません。全端末で同じパスワードを使う場合は、各端末でも変更してください。以前のパスワードで発行した招待は使えなくなります。",
+    "en": "Other devices keep their password. To keep one password everywhere, change it on each device too. Invites issued with the old password stop working."
+  },
+  "security.vault.page.changeButton": {
+    "ja": "変更する",
+    "en": "Change password"
+  },
+  "security.vault.page.changed": {
+    "ja": "パスワードを変更しました。",
+    "en": "Password changed."
+  },
+  "security.vault.page.sessionTitle": {
+    "ja": "承認セッション（sudo 式）",
+    "en": "Approval session (sudo-style)"
+  },
+  "security.vault.page.sessionLead": {
+    "ja": "セッション中は、保留中の要求の承認 · 期限付き許可の付与 · `sync -allow` をクリックだけで行えます。セッション外ではパスワードが必要です。",
+    "en": "During the session, approving held requests, time-limited allows and `sync -allow` take a click only. Outside it, the password is required."
+  },
+  "security.vault.page.sessionOpen5": {
+    "ja": "5 分のセッションを開く",
+    "en": "Open a 5-minute session"
+  },
+  "security.vault.page.sessionOpen15": {
+    "ja": "15 分のセッションを開く",
+    "en": "Open a 15-minute session"
+  },
+  "security.vault.page.sessionClose": {
+    "ja": "セッションを終える",
+    "en": "End the session"
+  },
+  "security.vault.page.sessionActive": {
+    "ja": "承認セッション: 残り {minutes} 分 {seconds} 秒",
+    "en": "Approval session: {minutes} min {seconds} s left"
+  },
+  "security.vault.page.sessionInactive": {
+    "ja": "承認セッション: なし",
+    "en": "Approval session: none"
+  },
+  "security.vault.page.sessionOpened": {
+    "ja": "承認セッションを開きました。",
+    "en": "Approval session opened."
+  },
+  "security.vault.page.sessionClosed": {
+    "ja": "承認セッションを終えました。",
+    "en": "Approval session ended."
+  },
+  "security.vault.page.joinTitle": {
+    "ja": "招待による参加",
+    "en": "Join with an invite"
+  },
+  "security.vault.page.joinLead": {
+    "ja": "`sync -pair` で受け取った招待を開きます。招待した側の BMXt パスワード（全端末で共通）を入力してください。この端末のパスワードが未設定なら、同じパスワードで設定します。",
+    "en": "Opens the invite received by `sync -pair`. Enter the inviting device's BMXt password (shared by every device). If this device has no password yet, it is set to the same one."
+  },
+  "security.vault.page.joinButton": {
+    "ja": "参加する",
+    "en": "Join"
+  },
+  "security.vault.page.joinCancel": {
+    "ja": "参加を取り消す",
+    "en": "Cancel the join"
+  },
+  "security.vault.page.joined": {
+    "ja": "Family {familyId} に参加しました（招待元: {name}）。",
+    "en": "Joined Family {familyId} (invited by {name})."
+  },
+  "security.vault.page.newerLead": {
+    "ja": "この BMXt は世代 {current} までの鍵しか扱えません。拡張機能と CLI を最新版に更新してください。",
+    "en": "This BMXt handles keys up to generation {current}. Update the extension and the CLI to the latest version."
+  },
+  "security.vault.page.forgotHint": {
+    "ja": "パスワードを忘れた場合は復旧できません。旧データを破棄する手順と同様に Family を作り直し、全端末で参加し直してください（docs の「パスワードを忘れた場合」）。",
+    "en": "A forgotten password cannot be recovered. Recreate the Family and re-join every device (see \"Forgot the password\" in the docs)."
+  },
+  "security.vault.bar.label": {
+    "ja": "パスワード金庫",
+    "en": "Password vault"
+  },
+  "security.vault.bar.legacy": {
+    "ja": "旧データの破棄が必要です — Family 同期は停止中",
+    "en": "Old data must be discarded — Family sync stopped"
+  },
+  "security.vault.bar.none": {
+    "ja": "パスワード未設定 — Family 同期は停止中",
+    "en": "No password set — Family sync stopped"
+  },
+  "security.vault.bar.newer": {
+    "ja": "鍵の世代が新しすぎます — BMXt を更新してください",
+    "en": "Key generation too new — update BMXt"
+  },
+  "security.vault.bar.locked": {
+    "ja": "ロック中 — Family 同期は停止中",
+    "en": "Locked — Family sync stopped"
+  },
+  "security.vault.bar.unlocked": {
+    "ja": "解錠中",
+    "en": "Unlocked"
+  },
+  "security.vault.bar.pendingJoin": {
+    "ja": "招待の参加待ち — パスワードパネルで入力してください",
+    "en": "Invite waiting — enter the password in the password panel"
+  },
+  "security.vault.bar.session": {
+    "ja": "承認セッション 残り {minutes}:{seconds}",
+    "en": "Approval session {minutes}:{seconds} left"
+  },
+  "security.vault.bar.grantTampered": {
+    "ja": "警告: 保存された許可（{scopes}）が改ざんされた可能性があります。許可なしとして扱っています。必要なら sync -allow で付け直してください",
+    "en": "Warning: stored grants ({scopes}) may have been tampered with and are treated as none. Re-grant with sync -allow if needed"
+  },
+  "security.vault.bar.grantScope.peer": {
+    "ja": "永続許可",
+    "en": "persistent grants"
+  },
+  "security.vault.bar.grantScope.window": {
+    "ja": "期限付き許可",
+    "en": "time-limited grants"
+  },
+  "security.vault.bar.dismiss": {
+    "ja": "閉じる",
+    "en": "Dismiss"
+  },
+  "security.legacy.title": {
+    "ja": "旧データの破棄（BMXt 更新に伴う必須の手順）",
+    "en": "Discard old data (required after this BMXt update)"
+  },
+  "security.legacy.reason": {
+    "ja": "以前の版は Family の鍵を平文で保存していました。既に読まれた可能性を否定できないため、移行せず破棄し、新しい世代の鍵で Family を作り直します（全端末で再参加が必要です）。確認するまで何も消さず、同期もしません。",
+    "en": "Earlier versions stored the Family key in plain text. It may already have been read, so it is discarded (not migrated) and the Family is recreated with new-generation keys (every device must re-join). Nothing is removed and nothing syncs until you confirm."
+  },
+  "security.legacy.targetsTitle": {
+    "ja": "破棄するもの",
+    "en": "Will be discarded"
+  },
+  "security.legacy.target.family": {
+    "ja": "Family の参加情報と鍵",
+    "en": "Family membership and key"
+  },
+  "security.legacy.target.roster": {
+    "ja": "Family 名簿",
+    "en": "Family roster"
+  },
+  "security.legacy.target.peerGrants": {
+    "ja": "端末ごとの永続許可（dom / capture）",
+    "en": "Per-device persistent allows (dom / capture)"
+  },
+  "security.legacy.target.windowGrants": {
+    "ja": "期限付き許可",
+    "en": "Time-limited allows"
+  },
+  "security.legacy.target.discovery": {
+    "ja": "発見した端末のキャッシュ",
+    "en": "Discovered-device cache"
+  },
+  "security.legacy.target.setupSession": {
+    "ja": "進行中の `bmxt setup` セッション",
+    "en": "Active `bmxt setup` session"
+  },
+  "security.legacy.keptTitle": {
+    "ja": "残すもの",
+    "en": "Kept"
+  },
+  "security.legacy.kept.device": {
+    "ja": "端末 ID と表示名",
+    "en": "Device ID and display name"
+  },
+  "security.legacy.kept.uiSettings": {
+    "ja": "UI 設定（setting）",
+    "en": "UI settings (setting)"
+  },
+  "security.legacy.kept.history": {
+    "ja": "履歴",
+    "en": "History"
+  },
+  "security.legacy.backup": {
+    "ja": "念のためバックアップする場合は、破棄の前に BMXt のプロンプトで `setting -export` を実行してください（設定の書き出しに鍵は含まれません）。",
+    "en": "To keep a backup, run `setting -export` at the BMXt prompt before discarding (the settings export contains no keys)."
+  },
+  "security.legacy.after": {
+    "ja": "破棄のあと、パスワードを設定し、新しい Family を作成（`sync -setup`）するか、新しい招待で参加（`sync -pair`）してください。CLI も更新し、同じ手順を行ってください。",
+    "en": "After the discard, set the password, then create a new Family (`sync -setup`) or join with a new invite (`sync -pair`). Update the CLI and do the same there."
+  },
+  "security.legacy.confirmButton": {
+    "ja": "旧データを破棄する",
+    "en": "Discard old data"
+  },
+  "security.legacy.done": {
+    "ja": "旧データを破棄しました。続けてパスワードを設定してください。",
+    "en": "Old data discarded. Now set the password."
+  },
+  "security.hold.sessionNeeded": {
+    "ja": "承認するには承認セッションが必要です。パスワードパネルでパスワードを入力し、5 分または 15 分のセッションを開いてください（拒否はいつでもできます）。",
+    "en": "Approving needs an approval session. Enter the password in the password panel and open a 5- or 15-minute session (deny always works)."
+  },
+  "security.hold.sessionActive": {
+    "ja": "承認セッション中（残り {minutes}:{seconds}）— クリックで承認できます。",
+    "en": "Approval session open ({minutes}:{seconds} left) — a click approves."
   }
 }

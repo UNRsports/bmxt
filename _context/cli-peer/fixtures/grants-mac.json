@@ -1,0 +1,29 @@
+{
+  "grantsKey": "rga8zBB0zKzPRsKIxxSrQnxmTCG3OQvnbUYxqMhqTWM",
+  "peer": {
+    "grants": {
+      "ZGV2aWNlLWFhYS1ieXRlcyE": {
+        "dom": true,
+        "capture": false
+      },
+      "Zm9vYmFyLWRldmljZQ": {
+        "dom": false,
+        "capture": true
+      }
+    },
+    "canonical": "bmxt-grants|g2|peer\nZGV2aWNlLWFhYS1ieXRlcyE\t1\t0\nZm9vYmFyLWRldmljZQ\t0\t1\n",
+    "mac": "Rgce3SVx2adEHtZII01roIkmV2984pUOOVrlLZYxayk"
+  },
+  "window": {
+    "grants": {
+      "ZGV2aWNlLWFhYS1ieXRlcyE": {
+        "expiresAtMs": 1768479300000
+      },
+      "Zm9vYmFyLWRldmljZQ": {
+        "expiresAtMs": null
+      }
+    },
+    "canonical": "bmxt-grants|g2|window\nZGV2aWNlLWFhYS1ieXRlcyE\t1768479300000\nZm9vYmFyLWRldmljZQ\tsession\n",
+    "mac": "-Ir0L8VcuaCMhu3WyEdTY1ikOB2X_S2xGizEcQhUG9M"
+  }
+}

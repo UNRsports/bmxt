@@ -29,7 +29,7 @@ Do not hand-edit generated files; `pnpm run check:generated` fails on drift.
 | Layer | Contents |
 |-------|----------|
 | **L0 Transport** | WebRTC `RTCDataChannel`, label `bmxt-sync` (`DATA_CHANNEL_LABEL`), ordered, host-only ICE (`iceServers: []`), non-trickle SDP |
-| **L1 Handshake** | `bmxt-rtc1.` + base64url(sealed envelope v2, AES-256-GCM, Family seed). See `_context/cli-peer/CONTRACT.md` § Family crypto |
+| **L1 Handshake** | `bmxt-rtc1.` + base64url(sealed envelope v2, AES-256-GCM, Family seed, key generation `keyGen` in the header — see §10). See `_context/cli-peer/CONTRACT.md` § Family crypto |
 | **L2 Frame** | One UTF-8 JSON object per DataChannel text message; size cap; strict schema; sender binding |
 | **L3 RPC** | Request / response correlation, timeouts, streams, idempotency, disconnect handling |
 | **L4 Negotiation** | `wireProtocol`, `features`, `capabilities` via `peer_announce` (and door hello) |
@@ -184,3 +184,16 @@ Policy lives in `shared/crates/bmxt-security` (Rust, also shipped to the extensi
 | Sender timeout | `SECURITY_MUTATE_REPLY_TIMEOUT_MS` (90 000) for peers announcing `security_grants`; senders refuse mutations to peers without the feature |
 
 Result `detail` tokens: `hold_denied`, `hold_expired`, `hold_rejected`, `security_invalid_reason`, `security_unknown_request`, `security_invalid_request`, `peer_grant_denied:dom`, `peer_grant_denied:capture`. Senders map them to localized guidance (never shown raw).
+
+## 10. Key generations and invite v2 (§36)
+
+The Family key and every artifact derived from it carry a **key generation** `keyGen` (monotonic integer; `1` = pre-§36 plain-text keys, `2` = current). Logic: `shared/crates/bmxt-vault` (`generation.rs`, `invite.rs`), `shared/crates/bmxt-family` (`seal.rs`); the extension uses the same code through bmxt-core WASM.
+
+| Item | Rule |
+|------|------|
+| Sealed envelope (handshake, door hello, CLI setup) | Plain header field `keyGen`. A missing field means `1`. The AES-GCM AAD includes `g<keyGen>` and the HKDF info is `bmxt-family/g<keyGen>/sync`, so keys of different generations never decrypt each other's envelopes |
+| Judgement before decryption | Receivers read `keyGen` **before** any decryption. Older than own → refuse with "discard old data and re-join" guidance. Newer than own → refuse with "update BMXt" guidance. Equal → decrypt. Never fall back to another generation |
+| Invite | `bmxt-inv2.` + base64url(JSON `{ v: 2, keyGen, kdf, nonce, ct }`), ≤ 4096 characters, whitespace ignored. `kdf` = `{ alg: "argon2id", mKib, t, p, salt }` (ranges: `mKib` 19 456–131 072, `t` 2–10, `p` 1–4, salt 16 bytes). `ct` = AES-256-GCM over `{ familyId, seedB64, fromDeviceId, fromDisplayName }` with the issuer's `invite` sub-key; AAD `bmxt-inv2\|g<keyGen>\|argon2id\|mKib\|t\|p\|salt`. The joiner derives the key from the password typed by a person |
+| Legacy invite | `bmxt1.…` is refused with guidance (never decoded) |
+| Grants MAC (local only) | Not on the wire. Persistent / time-limited grants are HMAC'd with the vault `grants` sub-key over a canonical text (`bmxt-grants\|g2\|{peer\|window}` + sorted lines); mismatch or a locked vault = no grants |
+| Passwords | Never on the wire, the door, MCP, CLI arguments, or the environment. The daemon receives already derived keys once over its stdin pipe from `bmxt daemon -start` |

@@ -357,11 +357,19 @@
             (<code>bmxt_tutorial_progress_v1</code>).
           </li>
           <li>
-            <strong>Family sync identity and roster</strong> — local device id, Family membership seed /
-            invite material, member roster, and discovery cache used by optional <code>sync</code> commands
-            (<code>bmxt_sync_device_v1</code>, <code>bmxt_sync_family_v1</code>, <code>bmxt_sync_roster_v1</code>,
-            <code>bmxt_sync_discovery_v1</code>). Remains on your device until you clear related data or
-            uninstall. See section 4.8.
+            <strong>Family sync identity and roster</strong> — local device id, member roster, and discovery
+            cache used by optional <code>sync</code> commands (<code>bmxt_sync_device_v1</code>,
+            <code>bmxt_sync_roster_v1</code>, <code>bmxt_sync_discovery_v1</code>). Remains on your device until
+            you clear related data or uninstall. See section 4.8.
+          </li>
+          <li>
+            <strong>Password vault</strong> — the Family key, encrypted with a password that only you know
+            (Argon2id key derivation, AES-256-GCM; <code>bmxt_security_vault_v1</code> in
+            <code>chrome.storage.local</code>). While unlocked, the derived keys are kept in
+            <code>chrome.storage.session</code> (<code>bmxt_security_unlocked_v1</code>), which the browser clears
+            when it closes. The password itself is never stored. Read grants and time-limited approvals carry an
+            integrity check (MAC) made with a password-derived key. Older versions kept the Family key as
+            plaintext (<code>bmxt_sync_family_v1</code>); after you confirm, that data is deleted, not migrated.
           </li>
         </ul>
         <p>
@@ -483,12 +491,12 @@
           <li>
             Create and store a local <strong>device identity</strong> and optional <strong>Family</strong>
             membership / roster / discovery cache in <code>chrome.storage.local</code> (keys listed in
-            section 4.4). Family invite material is held as plaintext on participating devices; BMXt does
-            not upload that material to UNRsports servers.
+            section 4.4). The Family key and invite codes are encrypted with your BMXt password on
+            participating devices; BMXt does not upload that material or the password to UNRsports servers.
           </li>
           <li>
             Use the system <strong>clipboard</strong> (or file tickets) when you choose COPY in the sync
-            wizard (or related UI) so you can paste connection codes (<code>bmxt1.…</code> /
+            wizard (or related UI) so you can paste connection codes (<code>bmxt-inv2.…</code> /
             <code>bmxt-rtc1.…</code>) into another BMXt profile you control. Clipboard / file remain full
             fallbacks when the localhost HTTP listener is unused or unavailable.
           </li>
@@ -890,10 +898,18 @@
             （<code>bmxt_tutorial_progress_v1</code>）。
           </li>
           <li>
-            <strong>Family 同期の identity／名簿</strong> — 任意の <code>sync</code> 用の端末 device id、Family
-            参加情報、名簿、発見キャッシュ（<code>bmxt_sync_device_v1</code>、<code>bmxt_sync_family_v1</code>、
-            <code>bmxt_sync_roster_v1</code>、<code>bmxt_sync_discovery_v1</code>）。関連データの消去または
-            アンインストールまで端末内に保持。詳細は 4.8 節。
+            <strong>Family 同期の identity／名簿</strong> — 任意の <code>sync</code> 用の端末 device id、名簿、
+            発見キャッシュ（<code>bmxt_sync_device_v1</code>、<code>bmxt_sync_roster_v1</code>、
+            <code>bmxt_sync_discovery_v1</code>）。関連データの消去またはアンインストールまで端末内に保持。
+            詳細は 4.8 節。
+          </li>
+          <li>
+            <strong>パスワード金庫</strong> — 本人だけが知るパスワードで暗号化した Family 鍵（Argon2id による鍵導出、
+            AES-256-GCM。<code>chrome.storage.local</code> の <code>bmxt_security_vault_v1</code>）。解錠中は導出した鍵を
+            <code>chrome.storage.session</code>（<code>bmxt_security_unlocked_v1</code>）に置き、ブラウザを閉じると
+            消える。パスワード自体は保存しない。読み取り許可と期限付き許可には、パスワード由来の鍵による改ざん検知
+            （MAC）を付ける。以前の版は Family 鍵を平文（<code>bmxt_sync_family_v1</code>）で保持していたが、確認のうえ
+            移行せずに削除する。
           </li>
         </ul>
         <p>
@@ -1004,11 +1020,12 @@
           <li>
             端末上に <strong>device identity</strong> および任意の <strong>Family</strong> 参加情報／名簿／
             発見キャッシュを <code>chrome.storage.local</code> に作成・保存する（キーは 4.4 節）。Family
-            招待素材は参加端末上に平文で保持され、UNRsports サーバーへアップロードしません。
+            鍵と招待コードは参加端末上で BMXt のパスワードにより暗号化され、それらやパスワードを UNRsports サーバーへ
+            アップロードしません。
           </li>
           <li>
             同期ウィザード等でユーザーが COPY を選んだとき、システム <strong>クリップボード</strong>（または
-            ファイル）に接続コード（<code>bmxt1.…</code> / <code>bmxt-rtc1.…</code>）を載せ、別の
+            ファイル）に接続コード（<code>bmxt-inv2.…</code> / <code>bmxt-rtc1.…</code>）を載せ、別の
             BMXt プロファイルへ貼り付けられるようにする。localhost HTTP 待ち受けを使わない／使えない場合の
             フォールバックとしても、コピペ／ファイルは存続します。
           </li>

@@ -90,6 +90,8 @@ export type SyncStatusSnapshot = {
   members: SyncRosterMember[]
   connections: Array<{ deviceId: SyncDeviceId; state: SyncConnectionState }>
   invite: string | null
+  /** EN: `security.vault:<code>` log token when the password vault blocks sync (todo §36). */
+  vaultGuidance?: string | null
 }
 
 /** EN: Wire envelope for Family-authenticated connection / invite payloads. */
@@ -99,6 +101,11 @@ export type SyncStatusSnapshot = {
  */
 export type SyncSealedEnvelope = {
   version: 2
+  /**
+   * EN: Family key generation (§36). Absent on pre-§36 envelopes (= generation 1, rejected).
+   * JA: Family 鍵の世代（§36）。§36 以前の封筒には無い（= 世代 1、拒否）。
+   */
+  keyGen: number
   /** EN: Random 16-byte id (base64url) for receiver-side replay rejection. */
   envelopeId: string
   familyId: SyncFamilyId
@@ -155,14 +162,6 @@ export type TabsChangedSignal = {
   reason: TabsChangedReason
   /** EN: First-command selection code (e.g. `"tab"`). */
   first: string
-}
-
-export type SyncInviteV1 = {
-  version: 1
-  familyId: SyncFamilyId
-  seedB64: string
-  fromDeviceId: SyncDeviceId
-  fromDisplayName: string
 }
 
 export type SyncDiscoveryRecord = {

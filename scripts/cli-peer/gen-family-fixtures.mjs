@@ -4,7 +4,15 @@
  *
  * Usage: node scripts/cli-peer/gen-family-fixtures.mjs
  */
-import { hkdfSync, createCipheriv, createDecipheriv, createECDH, createHash } from "node:crypto"
+import {
+  argon2Sync,
+  createCipheriv,
+  createDecipheriv,
+  createECDH,
+  createHash,
+  createHmac,
+  hkdfSync
+} from "node:crypto"
 import { writeFileSync, mkdirSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -16,7 +24,9 @@ const OUT_DIRS = [
   join(ROOT, "shared/crates/bmxt-family/tests/fixtures")
 ]
 
-const HKDF_INFO = Buffer.from("bmxt-family-sync-v1", "utf8")
+/** EN: Family key generation (todo §36). Must match `FAMILY_KEY_GENERATION` in bmxt-vault. */
+const KEY_GEN = 2
+const HKDF_INFO = Buffer.from(`bmxt-family/g${KEY_GEN}/sync`, "utf8")
 const B64_ALPHABET =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 
@@ -62,6 +72,7 @@ const ENVELOPE_ID = bytesToBase64Url(Buffer.from("envelope-id-16b!", "utf8"))
 
 const header = {
   version: 2,
+  keyGen: KEY_GEN,
   envelopeId: ENVELOPE_ID,
   familyId: FAMILY_ID,
   fromDeviceId: FROM_DEVICE,
@@ -75,6 +86,7 @@ const header = {
 const aad = Buffer.from(
   [
     "bmxt-env-v2",
+    `g${header.keyGen}`,
     header.envelopeId,
     header.familyId,
     header.fromDeviceId,
@@ -129,14 +141,117 @@ const ack = {
   at: now + 12
 }
 
+/**
+ * EN: Password vault vectors (todo §36) — must match Rust `bmxt-vault`.
+ *     keys: Argon2id(password, salt, m=19456 KiB, t=2, p=1) → HKDF(info "bmxt-family/g2/<label>")
+ *     vault AAD: "bmxt-vault|g2|<familyId>|argon2id|m|t|p|salt", plaintext = 32-byte seed
+ *     invite AAD: "bmxt-inv2|g2|argon2id|m|t|p|salt", plaintext = JSON invite body
+ *     grant MAC: HMAC-SHA256(grants key, canonical text)
+ */
+const VAULT_PASSWORD = "correct horse battery"
+const VAULT_SALT = Buffer.alloc(16, 0x5a)
+const VAULT_NONCE = Buffer.from("0102030405060708090a0b0c", "hex")
+const INVITE_NONCE = Buffer.from("a1a2a3a4a5a6a7a8a9aaabac", "hex")
+const kdf = {
+  alg: "argon2id",
+  mKib: 19456,
+  t: 2,
+  p: 1,
+  salt: bytesToBase64Url(VAULT_SALT)
+}
+const master = argon2Sync("argon2id", {
+  message: Buffer.from(VAULT_PASSWORD, "utf8"),
+  nonce: VAULT_SALT,
+  parallelism: kdf.p,
+  tagLength: 32,
+  memory: kdf.mKib,
+  passes: kdf.t
+})
+function subkey(label) {
+  return Buffer.from(
+    hkdfSync("sha256", master, Buffer.alloc(0), Buffer.from(`bmxt-family/g${KEY_GEN}/${label}`), 32)
+  )
+}
+const vaultKeys = { vault: subkey("vault"), grants: subkey("grants"), invite: subkey("invite") }
+const kdfAad = `${kdf.alg}|${kdf.mKib}|${kdf.t}|${kdf.p}|${kdf.salt}`
+
+function aesGcmSeal(key, nonce, aad, plainBytes) {
+  const c = createCipheriv("aes-256-gcm", key, nonce)
+  c.setAAD(Buffer.from(aad, "utf8"))
+  return Buffer.concat([c.update(plainBytes), c.final(), c.getAuthTag()])
+}
+
+const vaultAad = `bmxt-vault|g${KEY_GEN}|${FAMILY_ID}|${kdfAad}`
+const vaultDoc = {
+  v: 1,
+  keyGen: KEY_GEN,
+  familyId: FAMILY_ID,
+  kdf,
+  nonce: bytesToBase64Url(VAULT_NONCE),
+  ct: bytesToBase64Url(aesGcmSeal(vaultKeys.vault, VAULT_NONCE, vaultAad, SEED))
+}
+const vaultFixture = {
+  password: VAULT_PASSWORD,
+  aad: vaultAad,
+  doc: vaultDoc,
+  keys: {
+    vault: bytesToBase64Url(vaultKeys.vault),
+    grants: bytesToBase64Url(vaultKeys.grants),
+    invite: bytesToBase64Url(vaultKeys.invite)
+  },
+  familyId: FAMILY_ID,
+  seedB64: bytesToBase64Url(SEED)
+}
+
 const invite = {
-  version: 1,
   familyId: FAMILY_ID,
   seedB64: bytesToBase64Url(SEED),
   fromDeviceId: FROM_DEVICE,
   fromDisplayName: "terminal@sessAB"
 }
-const inviteCode = `bmxt1.${bytesToBase64Url(Buffer.from(JSON.stringify(invite), "utf8"))}`
+const inviteAad = `bmxt-inv2|g${KEY_GEN}|${kdfAad}`
+const inviteEnvelope = {
+  v: 2,
+  keyGen: KEY_GEN,
+  kdf,
+  nonce: bytesToBase64Url(INVITE_NONCE),
+  ct: bytesToBase64Url(
+    aesGcmSeal(vaultKeys.invite, INVITE_NONCE, inviteAad, Buffer.from(JSON.stringify(invite), "utf8"))
+  )
+}
+const inviteCode = `bmxt-inv2.${bytesToBase64Url(Buffer.from(JSON.stringify(inviteEnvelope), "utf8"))}`
+const legacyInvite = { version: 1, ...invite }
+const legacyInviteCode = `bmxt1.${bytesToBase64Url(Buffer.from(JSON.stringify(legacyInvite), "utf8"))}`
+
+const peerGrants = {
+  [FROM_DEVICE]: { dom: true, capture: false },
+  "Zm9vYmFyLWRldmljZQ": { dom: false, capture: true }
+}
+const windowGrants = {
+  [FROM_DEVICE]: { expiresAtMs: now + 15 * 60 * 1000 },
+  "Zm9vYmFyLWRldmljZQ": { expiresAtMs: null }
+}
+function sortedIds(map) {
+  return Object.keys(map).sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)))
+}
+const peerCanonical =
+  `bmxt-grants|g${KEY_GEN}|peer\n` +
+  sortedIds(peerGrants)
+    .map((id) => `${id}\t${peerGrants[id].dom ? 1 : 0}\t${peerGrants[id].capture ? 1 : 0}\n`)
+    .join("")
+const windowCanonical =
+  `bmxt-grants|g${KEY_GEN}|window\n` +
+  sortedIds(windowGrants)
+    .map((id) => `${id}\t${windowGrants[id].expiresAtMs === null ? "session" : windowGrants[id].expiresAtMs}\n`)
+    .join("")
+function hmac(text) {
+  return bytesToBase64Url(createHmac("sha256", vaultKeys.grants).update(text, "utf8").digest())
+}
+const grantsMacFixture = {
+  grantsKey: bytesToBase64Url(vaultKeys.grants),
+  peer: { grants: peerGrants, canonical: peerCanonical, mac: hmac(peerCanonical) },
+  window: { grants: windowGrants, canonical: windowCanonical, mac: hmac(windowCanonical) }
+}
 
 /**
  * EN: `bmxt setup` claim vector — must match Rust `setup_claim.rs` / TS `setup-claim-crypto.ts`.
@@ -192,8 +307,10 @@ for (const dir of OUT_DIRS) {
   writeFileSync(join(dir, "ack.json"), `${JSON.stringify(ack, null, 2)}\n`)
   writeFileSync(
     join(dir, "invite.json"),
-    `${JSON.stringify({ invite, inviteCode }, null, 2)}\n`
+    `${JSON.stringify({ password: VAULT_PASSWORD, invite, inviteCode, legacyInviteCode }, null, 2)}\n`
   )
+  writeFileSync(join(dir, "vault.json"), `${JSON.stringify(vaultFixture, null, 2)}\n`)
+  writeFileSync(join(dir, "grants-mac.json"), `${JSON.stringify(grantsMacFixture, null, 2)}\n`)
 }
 
 // Sanity: decrypt must recover plain

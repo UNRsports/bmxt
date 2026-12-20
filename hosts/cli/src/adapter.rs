@@ -1011,7 +1011,7 @@ impl<'a> CliHostAdapter<'a> {
                 self.out(format!("cli.displayName\t{}", self.cfg.display_name));
                 self.out(format!(
                     "cli.familyId\t{}",
-                    self.cfg.family_id.as_deref().unwrap_or("(none)")
+                    self.cfg.family_id().unwrap_or("(none)")
                 ));
                 let client = self.require_client()?;
                 let peers = client.list_connected().await;
@@ -1329,7 +1329,7 @@ impl<'a> CliHostAdapter<'a> {
                 self.out(format!("displayName: {}", self.cfg.display_name));
                 self.out(format!(
                     "familyId:    {}",
-                    self.cfg.family_id.as_deref().unwrap_or("(none)")
+                    self.cfg.family_id().unwrap_or("(none)")
                 ));
                 self.out(format!(
                     "wireProtocol: {}",
@@ -1425,7 +1425,7 @@ impl<'a> CliHostAdapter<'a> {
                 handshake::apply_invite(self.cfg, &invite)?;
                 self.out(format!(
                     "Joined Family {}",
-                    self.cfg.family_id.as_deref().unwrap_or("")
+                    self.cfg.family_id().unwrap_or("")
                 ));
                 Ok(RunOutcome::status(EXIT_SUCCESS))
             }

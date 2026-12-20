@@ -25,8 +25,11 @@ const outDir = join(root, "shared", "lib", "wasm", "bmxt-core")
 const wasmSrc = join(outDir, "bmxt_core_bg.wasm")
 const wasmDest = join(root, "shared", "public", "bmxt_core_bg.wasm")
 // EN: 400 → 448 KiB when the receiver security core (`bmxt-security`, todo §35) joined this
-//     single WASM (~37 KiB). Raise only with a measured reason.
-const maxKiB = 448
+//     single WASM (~37 KiB). 448 → 640 KiB for the password vault (`bmxt-vault`, todo §36):
+//     measured 435 → 617.5 KiB (crypto primitives ~35 KiB, the rest JSON boundary / serde).
+//     Kept in one WASM because grant MAC checks need it on every lookup while unlocked.
+//     Raise only with a measured reason.
+const maxKiB = 640
 
 execFileSync(
   "wasm-pack",
