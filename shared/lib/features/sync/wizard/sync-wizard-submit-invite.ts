@@ -49,7 +49,8 @@ export async function wizardSubmitInvite(sink: SyncWizardLogSink, raw: string): 
   }
   if (result.pendingPassword === true) {
     setSyncWizardBanner(tSecurity("security.vault.guidance.passwordNeeded", sink.locale), "info", {
-      busy: true
+      busy: true,
+      bannerVaultPanel: true
     })
     const outcome = await waitForPendingJoin()
     if (outcome !== "joined") {

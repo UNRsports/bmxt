@@ -339,6 +339,18 @@
     "ja": "招待を受け取りました。参加するには、パスワードパネルで招待した側の BMXt パスワードを入力してください（プロンプトには入力しないでください）。",
     "en": "Invite received. To join, enter the inviting device's BMXt password in the password panel (never type it at the prompt)."
   },
+  "security.vault.wizard.passwordNeeded": {
+    "ja": "招待を受け取りました。参加するには、{panel}で招待した側の BMXt パスワードを入力してください（プロンプトには入力しないでください）。",
+    "en": "Invite received. To join, enter the inviting device's BMXt password in the {panel} (never type it at the prompt)."
+  },
+  "security.vault.wizard.panelLink": {
+    "ja": "パスワードパネル",
+    "en": "password panel"
+  },
+  "security.vault.wizard.openPanel": {
+    "ja": "パスワードパネルを開く",
+    "en": "Open the password panel"
+  },
   "security.vault.guidance.olderInvite": {
     "ja": "旧世代の鍵による招待です。招待した側で BMXt を更新し、新しい招待を発行してもらってください。",
     "en": "This invite uses an older key generation. Ask the inviting device to update BMXt and issue a new invite."

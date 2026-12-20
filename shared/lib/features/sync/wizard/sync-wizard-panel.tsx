@@ -1,5 +1,7 @@
-import { useMemo, useState, type ReactNode } from "react"
+import { useMemo, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react"
+import { openVaultPage } from "../../security/vault/open-vault-page.ts"
 import { tCmd } from "../../setting/i18n/ns/cmd"
+import { tSecurity } from "../../setting/i18n/ns/security"
 import type { UiLocale } from "../../setting/locale"
 import { wizardCopyOutbound } from "../handshake/clipboard/wizard-clipboard.ts"
 import {
@@ -362,6 +364,37 @@ function requireTransport(
     return null
   }
   return <TransportChooser locale={locale} disabled={busy} />
+}
+
+/** EN: Trusted clicks only — the password panel is where the human types the password (todo §36). */
+function onOpenVaultPanel(e: ReactMouseEvent<HTMLButtonElement>): void {
+  if (!e.nativeEvent.isTrusted) {
+    return
+  }
+  void openVaultPage()
+}
+
+/**
+ * EN: "Enter the password in the {panel}" with the panel name as a link-styled button.
+ * JA: 「{panel}でパスワードを入力」の {panel} をリンク表示のボタンにする。
+ */
+function VaultPanelGuidance(props: { locale: UiLocale }) {
+  const template = tSecurity("security.vault.wizard.passwordNeeded", props.locale)
+  const marker = "{panel}"
+  const at = template.indexOf(marker)
+  const label = tSecurity("security.vault.wizard.panelLink", props.locale)
+  if (at < 0) {
+    return <>{template}</>
+  }
+  return (
+    <>
+      {template.slice(0, at)}
+      <button type="button" className="bmxt-sync-wizard-link" onClick={onOpenVaultPanel}>
+        {label}
+      </button>
+      {template.slice(at + marker.length)}
+    </>
+  )
 }
 
 export function SyncWizardPanel(props: SyncWizardPanelProps): ReactNode {
@@ -746,8 +779,16 @@ export function SyncWizardPanel(props: SyncWizardPanelProps): ReactNode {
               {tCmd("cmd.sync.wizard.warningLabel", locale)}
             </span>
           ) : null}
-          {state.banner}
+          {state.bannerVaultPanel ? <VaultPanelGuidance locale={locale} /> : state.banner}
         </div>
+      ) : null}
+      {showBanner && state.bannerVaultPanel ? (
+        <button
+          type="button"
+          className="bmxt-sync-wizard-primary bmxt-sync-wizard-vault-open"
+          onClick={onOpenVaultPanel}>
+          {tSecurity("security.vault.wizard.openPanel", locale)}
+        </button>
       ) : null}
       {busy ? (
         <div className="bmxt-sync-wizard-busy" role="status">

@@ -1141,6 +1141,30 @@ body {
   word-break: break-word;
 }
 
+.bmxt-sync-wizard-link {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #58a6ff;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.bmxt-sync-wizard-link:hover,
+.bmxt-sync-wizard-link:focus-visible {
+  color: #79c0ff;
+}
+
+.bmxt-sync-wizard-vault-open {
+  border-color: #58a6ff;
+  color: #58a6ff;
+  font-weight: 600;
+}
+
 .bmxt-sync-wizard-banner--warning {
   box-sizing: border-box;
   padding: 8px 10px;

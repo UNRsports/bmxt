@@ -32,6 +32,12 @@ export type SyncWizardState = {
   banner: string | null
   /** EN: Visual/ARIA tone for `banner`. Ignored when banner is null. */
   bannerKind: SyncWizardBannerKind
+  /**
+   * EN: Banner asks for the password in the password panel (todo §36): render the panel link and
+   *     the open button instead of plain text.
+   * JA: パスワードパネルでの入力を求めるバナー（todo §36）。パネルへのリンクと開くボタンを表示する。
+   */
+  bannerVaultPanel: boolean
   busy: boolean
   /**
    * EN: Clipboard vs file exchange. Chosen once per wizard session; null until the user picks.
@@ -49,6 +55,7 @@ const CLOSED: SyncWizardState = {
   peerDeviceId: null,
   banner: null,
   bannerKind: "info",
+  bannerVaultPanel: false,
   busy: false,
   handshakeTransport: null
 }
@@ -92,6 +99,7 @@ export function setSyncWizardBanner(
 ): void {
   if (banner === null) {
     patchSyncWizardState({
+      bannerVaultPanel: false,
       ...extra,
       banner: null,
       bannerKind: "info"
@@ -99,6 +107,7 @@ export function setSyncWizardBanner(
     return
   }
   patchSyncWizardState({
+    bannerVaultPanel: false,
     ...extra,
     banner,
     bannerKind: kind

@@ -59,7 +59,7 @@ async function appendShort(
 function openState(
   partial: Omit<
     SyncWizardState,
-    "open" | "busy" | "banner" | "bannerKind" | "handshakeTransport"
+    "open" | "busy" | "banner" | "bannerKind" | "bannerVaultPanel" | "handshakeTransport"
   > & {
     banner?: string | null
   }
@@ -70,6 +70,7 @@ function openState(
     busy: false,
     banner,
     bannerKind: "info",
+    bannerVaultPanel: false,
     mode: partial.mode,
     step: partial.step,
     hasFamily: partial.hasFamily,
