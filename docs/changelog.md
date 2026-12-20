@@ -34,15 +34,15 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 - New `password` command replaces the password panel: `password -status`, `-set`, `-unlock`, `-lock`, `-change`, `-session 5|15`, `-join`, `-purge-legacy`, and `-reset` (start over after a forgotten password). The password is never an argument: for that one question a dedicated password field (`type=password`) replaces the prompt line, and its input is never shown, logged, or added to history or completion
 - `sync -setup` and `sync -connect <deviceId>` are prompt dialogues instead of the wizard panel: numbered choices, `c` copy / `s` save a ticket file / paste or `o` open the peer's file, `b` back, Esc cancel. They ask for the password first when the vault is locked or unset, and run the invite join in the same dialogue. Codes are logged only as a prefix and length
 - The bar above the prompt and the approval panel now name the `password -…` command to run
-- Terms: the **key** is **Locked** / **Open** (was "locked / unlocked"), and the approval session is shown as **approval (sudo)**. While approval is active the prompt sign is `#` instead of `>`, like a root shell
-- Closing the BMXt window ends the approval session, like a `sudo` ticket that belongs to one terminal. The vault stays unlocked (Family sync keeps running) until `password -lock` or a browser restart, like a login keyring. A newly opened BMXt window never starts with a session
+- Terms: the **key** is **Locked** / **Open** (was "locked / unlocked"), and the approval session is called **approval**. While approval is active the prompt sign is `#` instead of `>`, and command echoes in the log keep the sign shown when they were entered
+- Closing the BMXt window ends approval (it belongs to that window). The key stays Open (Family sync keeps running) until `password -lock` or a browser restart. A newly opened BMXt window never starts with a session
 
 ### Unreleased (§36 — password protection)
 
 - **Breaking — back up first, then update the extension and the CLI together:** the Family key is now encrypted with a BMXt password (Argon2id → AES-256-GCM). The old plain-text Family is **discarded, not migrated**: on first start `password -purge-legacy` lists what will be removed (Family membership, roster, discovery cache, read grants, time-limited windows) and what stays (device id, display name, UI settings), suggests `setting -export`, and removes nothing until you confirm. Then set the password, create a new Family on one device, and re-join every other device
 - The password is entered only in a dedicated password field (`type=password`; see §37) — never on the prompt line. Use the same password on every browser and the CLI. A browser is locked again after it restarts; while locked, Family sync stops and the bar says what to do. `password -lock` disconnects at once
 - Invites are `bmxt-inv2.…`, encrypted with the password. `sync -pair <code>` stages the invite and `password -join` asks for the password; old `bmxt1.…` codes and codes from another key generation are refused with guidance
-- sudo-style **approval session** (5 / 15 min) opened with the password: approving held requests, time-limited windows, and `sync -allow` need an open session; Deny and `sync -deny` always work
+- **Approval session** (5 / 15 min) opened with the password: approving held requests, time-limited windows, and `sync -allow` need an open session; Deny and `sync -deny` always work
 - Read grants and time-limited windows are MAC-protected; edited grants count as none and a warning bar appears. `bmxt setup` needs the browser unlocked first
 - A forgotten password cannot be recovered — see [sync → Forgot the password](commands/sync.md#sync-password-forgotten)
 

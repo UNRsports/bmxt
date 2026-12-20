@@ -38,15 +38,15 @@ Reading another browser's page is a separate, persistent switch, **denied by def
 
 <a id="password"></a>
 
-**Terms:** the **key** is either **Locked** or **Open** (like being logged in: Open keeps Family sync running). **Approval (sudo)** is a short window opened with the password in which you may grant new permissions; while it is active the prompt sign changes from `>` to `#`, like a root shell.
+**Terms:** the **key** is either **Locked** or **Open** (like being logged in: Open keeps Family sync running). **Approval** is a short window opened with the password in which you may let other devices and agents change this browser and grant new permissions. It does not give your own commands extra power. While it is active the prompt sign is `#` instead of `>`, and command echoes in the log keep the sign shown when they were entered.
 
 | Command | What it does |
 |---------|--------------|
-| `password -status` | Key (Locked / Open), Family, approval (sudo) time left, invite waiting |
+| `password -status` | Key (Locked / Open), Family, approval time left, invite waiting |
 | `password -set` | Set the password when none is set (asked twice) |
-| `password -unlock` / `password -lock` | Open / lock the key (locking also ends approval (sudo) and disconnects) |
+| `password -unlock` / `password -lock` | Open / lock the key (locking also ends approval and disconnects) |
 | `password -change` | Change the password (current, then new twice); existing grants are re-protected |
-| `password -session 5` / `password -session 15` | Open approval (sudo) for 5 or 15 minutes; the prompt shows `#` (closing the BMXt window ends it) |
+| `password -session 5` / `password -session 15` | Open approval for 5 or 15 minutes; the prompt shows `#` (closing the BMXt window ends it) |
 | `password -join` | Join the invite staged by `sync -pair <code>` with the inviting device's password |
 | `password -purge-legacy` | Discard old plain-text data after an update (type `discard` to confirm) |
 | `password -reset` | Forgot the password: discard the vault, Family, roster, grants, and staged joins (type `reset` to confirm), then set a new password |
@@ -57,7 +57,7 @@ Esc (or `q` / `cancel` on a text question) ends any of these dialogues. Only `pa
 |-------|--------------|
 | Not set / key Locked | Family sync is stopped; the bar and `sync -status` name the `password -set` / `password -unlock` command to run. The key is Locked again after a browser restart (open keys live only in `chrome.storage.session`) |
 | Key Open | Sync runs. `password -lock` disconnects at once |
-| Approval (sudo) (5 / 15 min, prompt `#`) | Opened with `password -session 5` or `password -session 15`, like `sudo`. **Approve** on held requests, time-limited windows, and `sync -allow` work only during approval; **Deny** and `sync -deny` always work. Like a `sudo` ticket per terminal, approval ends when it expires, when the BMXt window closes, or with `password -lock`, and the prompt returns to `>`; the key itself stays Open |
+| Approval (5 / 15 min, prompt `#`) | Opened with `password -session 5` or `password -session 15`. **Approve** on held requests, time-limited windows, and `sync -allow` work only during approval; **Deny** and `sync -deny` always work. Approval belongs to this BMXt window: it ends when it expires, when the BMXt window closes, or with `password -lock`, and the prompt returns to `>`; the key itself stays Open |
 
 - Invites are **`bmxt-inv2.…`**. `sync -pair <code>` only stages the invite; run `password -join` and enter the inviting device's password to join (a browser without a password takes the same one). `sync -setup` runs this step for you. Old `bmxt1.…` codes are refused with guidance; a code from a newer BMXt asks you to update.
 - Read grants (`sync -allow`) and time-limited windows carry a MAC under a key derived from the password. While locked they count as none. If stored grants were edited, they are treated as none and a warning bar appears; re-grant with `sync -allow`. Changing the password re-protects existing grants.

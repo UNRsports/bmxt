@@ -21,6 +21,7 @@ import {
   switchSessionPrevState
 } from "./session-state-ops.ts"
 import type { TerminalSessionsStateV1 } from "./types.ts"
+import { applyPromptEchoSign } from "../../command-line/prompt-echo.ts"
 
 export type SessionPatch =
   | {
@@ -113,7 +114,7 @@ export function applySessionPatch(
     case "exitSession": {
       const result = exitSessionState(state, patch.sessionId)
       if (patch.appendExitLog && !result.fullClose && "activeIdAfter" in result) {
-        return appendLinesToSessionState(result.state, result.activeIdAfter, [`> exit`])
+        return appendLinesToSessionState(result.state, result.activeIdAfter, applyPromptEchoSign([`> exit`]))
       }
       return result.state
     }

@@ -728,24 +728,24 @@
     "en": "Tutorial skipped. Restart anytime with `tutorial`."
   },
   "cmd.password.usage.line0": {
-    "ja": "使い方: password -status — 鍵（ロック中 / オープン）と承認（sudo）の残り",
-    "en": "usage: password -status — key (Locked / Open) and approval (sudo) time left"
+    "ja": "使い方: password -status — 鍵（ロック中 / オープン）と承認の残り",
+    "en": "usage: password -status — key (Locked / Open) and approval time left"
   },
   "cmd.password.usage.line1": {
     "ja": "  password -set — パスワードを設定（未設定のとき）",
     "en": "  password -set — set the password (when none is set)"
   },
   "cmd.password.usage.line2": {
-    "ja": "  password -unlock — 鍵をオープン / password -lock — 鍵をロック（承認（sudo）も終了）",
-    "en": "  password -unlock — open the key / password -lock — lock the key (also ends approval (sudo))"
+    "ja": "  password -unlock — 鍵をオープン / password -lock — 鍵をロック（承認も終了）",
+    "en": "  password -unlock — open the key / password -lock — lock the key (also ends approval)"
   },
   "cmd.password.usage.line3": {
     "ja": "  password -change — パスワードを変更",
     "en": "  password -change — change the password"
   },
   "cmd.password.usage.line4": {
-    "ja": "  password -session 5|15 — 承認（sudo）を 5 分 / 15 分開く（プロンプトが # になる）",
-    "en": "  password -session 5|15 — open approval (sudo) for 5 / 15 min (the prompt shows #)"
+    "ja": "  password -session 5|15 — 承認を 5 分 / 15 分開く（プロンプトが # になる）",
+    "en": "  password -session 5|15 — open approval for 5 / 15 min (the prompt shows #)"
   },
   "cmd.password.usage.line5": {
     "ja": "  password -join — `sync -pair` で預けた招待に、招待した側のパスワードで参加",

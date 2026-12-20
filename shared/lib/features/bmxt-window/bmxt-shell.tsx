@@ -75,6 +75,7 @@ import {
 import { setSyncMasterEnabled } from "../sync/sync-master-gate.ts"
 import { SyncLinkStatusBar } from "../sync/link/sync-link-status-bar"
 import { HoldRequestPanel, VaultStatusBar, WindowGrantBar, useApprovalActive } from "../security/ui/index.ts"
+import { setPromptEchoApproval } from "../command-line/prompt-echo.ts"
 import { useSyncLinkStatus } from "../sync/link/use-sync-link-status"
 import { useCliSetupSessionActive } from "../cli-setup/use-cli-setup-session-active"
 import { useCommandDispatch } from "./shell/useCommandDispatch"
@@ -261,6 +262,12 @@ export function BmxtShell({
 }: Props) {
   const { settings: uiSettings, replaceSettings: replaceUiSettingsState } = useUiSettings()
   const approvalActive = useApprovalActive()
+  useEffect(() => {
+    setPromptEchoApproval(approvalActive)
+    return () => {
+      setPromptEchoApproval(false)
+    }
+  }, [approvalActive])
   const navReloadTabMetaRef = useRef<Map<number, NavReloadTabChipMeta>>(new Map())
   const [navReloadTabMetaRev, setNavReloadTabMetaRev] = useState(0)
   // EN: Must stay stable — `syncImeTokenPicker` depends on it and re-syncs on identity change.

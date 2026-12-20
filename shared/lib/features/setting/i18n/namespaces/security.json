@@ -224,12 +224,12 @@
     "en": "Family: none (create with `sync -setup` or join with an invite)"
   },
   "security.password.status.session": {
-    "ja": "承認（sudo）: 残り {minutes} 分 {seconds} 秒（プロンプトは #）",
-    "en": "Approval (sudo): {minutes} min {seconds} s left (prompt shows #)"
+    "ja": "承認: 残り {minutes} 分 {seconds} 秒（プロンプトは #）",
+    "en": "Approval: {minutes} min {seconds} s left (prompt shows #)"
   },
   "security.password.status.noSession": {
-    "ja": "承認（sudo）: なし（`password -session 5` で開く）",
-    "en": "Approval (sudo): none (open with `password -session 5`)"
+    "ja": "承認: なし（`password -session 5` で開く）",
+    "en": "Approval: none (open with `password -session 5`)"
   },
   "security.password.status.pendingJoin": {
     "ja": "参加待ちの招待があります。`password -join` で参加してください。",
@@ -288,8 +288,8 @@
     "en": "The key is already open."
   },
   "security.password.lock.done": {
-    "ja": "鍵をロックしました（承認（sudo）も終了）。Family 同期を止めました。",
-    "en": "Key locked (approval (sudo) ended too). Family sync stopped."
+    "ja": "鍵をロックしました（承認も終了）。Family 同期を止めました。",
+    "en": "Key locked (approval ended too). Family sync stopped."
   },
   "security.password.lock.already": {
     "ja": "鍵は既にロック中です。",
@@ -304,12 +304,12 @@
     "en": "Password changed."
   },
   "security.password.session.lead": {
-    "ja": "承認（sudo）を {minutes} 分開きます。その間は、保留中の要求の承認 · 期限付き許可 · `sync -allow` をクリックだけで行えます。",
-    "en": "Opening approval (sudo) for {minutes} min. During it, approving held requests, time-limited allows and `sync -allow` take a click only."
+    "ja": "承認を {minutes} 分開きます。その間は、保留中の要求の承認 · 期限付き許可 · `sync -allow` をクリックだけで行えます。",
+    "en": "Opening approval for {minutes} min. During it, approving held requests, time-limited allows and `sync -allow` take a click only."
   },
   "security.password.session.done": {
-    "ja": "承認（sudo）を開きました（{minutes} 分）。プロンプトの記号が # になります。時間切れ · BMXt の窓を閉じる · `password -lock` のいずれかで終わり、> に戻ります。",
-    "en": "Approval (sudo) open ({minutes} min). The prompt shows #. It ends when the time runs out, when you close the BMXt window, or with `password -lock`, and the prompt returns to >."
+    "ja": "承認を開きました（{minutes} 分）。プロンプトの記号が # になります。時間切れ · BMXt の窓を閉じる · `password -lock` のいずれかで終わり、> に戻ります。",
+    "en": "Approval open ({minutes} min). The prompt shows #. It ends when the time runs out, when you close the BMXt window, or with `password -lock`, and the prompt returns to >."
   },
   "security.password.join.lead": {
     "ja": "`sync -pair` で預けた招待を開きます。招待した側の BMXt パスワード（全端末で共通）を入力してください。この端末のパスワードが未設定なら、同じパスワードで設定します。",
@@ -588,8 +588,8 @@
     "en": "This invite uses a newer key generation. Update this BMXt (extension and CLI) to the latest version."
   },
   "security.vault.guidance.sessionRequired": {
-    "ja": "承認（sudo）がありません。プロンプトで `password -session 5`（または 15）を実行してから、もう一度実行してください。",
-    "en": "No approval (sudo) is active. Run `password -session 5` (or 15) at the prompt, then try again."
+    "ja": "承認が開いていません。プロンプトで `password -session 5`（または 15）を実行してから、もう一度実行してください。",
+    "en": "Approval is not open. Run `password -session 5` (or 15) at the prompt, then try again."
   },
   "security.vault.join.cancelled": {
     "ja": "招待による参加は完了しませんでした（取り消しまたは期限切れ）。もう一度招待を貼り付けてください。",
@@ -652,8 +652,8 @@
     "en": "Invite waiting — join with `password -join`"
   },
   "security.vault.bar.session": {
-    "ja": "オープン · 承認（sudo）残り {minutes}:{seconds}（プロンプト #、終了は `password -lock`）",
-    "en": "Open · approval (sudo) {minutes}:{seconds} left (prompt #, end with `password -lock`)"
+    "ja": "オープン · 承認中 残り {minutes}:{seconds}（プロンプト #、終了は `password -lock`）",
+    "en": "Open · approval {minutes}:{seconds} left (prompt #, end with `password -lock`)"
   },
   "security.vault.bar.grantTampered": {
     "ja": "警告: 保存された許可（{scopes}）が改ざんされた可能性があります。許可なしとして扱っています。必要なら sync -allow で付け直してください",
@@ -740,11 +740,11 @@
     "en": "Old data discarded. Now set the password."
   },
   "security.hold.sessionNeeded": {
-    "ja": "承認するには承認（sudo）が必要です。プロンプトで `password -session 5`（または 15）を実行してください（拒否はいつでもできます）。",
-    "en": "Approving needs approval (sudo). Run `password -session 5` (or 15) at the prompt (deny always works)."
+    "ja": "承認ボタンを使うには、先にプロンプトで `password -session 5`（または 15）を実行して承認を開いてください（拒否はいつでもできます）。",
+    "en": "To use Approve, first open approval with `password -session 5` (or 15) at the prompt (deny always works)."
   },
   "security.hold.sessionActive": {
-    "ja": "承認（sudo）中（残り {minutes}:{seconds}）— クリックで承認できます。",
-    "en": "Approval (sudo) active ({minutes}:{seconds} left) — a click approves."
+    "ja": "承認中（残り {minutes}:{seconds}）— クリックで承認できます。",
+    "en": "Approval active ({minutes}:{seconds} left) — a click approves."
   }
 }

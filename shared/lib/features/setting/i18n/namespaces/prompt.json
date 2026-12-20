@@ -80,7 +80,7 @@
     "en": "Cannot start while nav typing is active. Finish nav typing first."
   },
   "prompt.glyph.approval": {
-    "ja": "承認（sudo）中 — `password -lock` で終了",
-    "en": "Approval (sudo) active — end with `password -lock`"
+    "ja": "承認中 — `password -lock` で終了",
+    "en": "Approval active — end with `password -lock`"
   }
 }

@@ -20,7 +20,7 @@ export type SessionSwitchPickerMatchMode = "prefix" | "contains"
 
 export const MAX_SESSION_NAME_LEN = 64
 
-const SESSION_CMD_LOG_RE = /^\s*>\s*session\b/i
+const SESSION_CMD_LOG_RE = /^\s*(?:>\s*|#\s+)session\b/i
 
 /** EN: Trim and validate user-supplied session name; returns null if empty or invalid. */
 export function sanitizeSessionName(raw: string): string | null {
@@ -163,14 +163,14 @@ export function buildSessionSummary(
   return parts.join("  ")
 }
 
-/** EN: Last `> …` command line in session log, skipping session switch/create lines. */
+/** EN: Last `> …` / `# …` command line in session log, skipping session switch/create lines. */
 export function lastCommandFromSessionLog(lines: readonly string[]): string | null {
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     const ln = lines[i]
     if (typeof ln !== "string") {
       continue
     }
-    const m = ln.match(/^\s*>\s*(.+)\s*$/)
+    const m = ln.match(/^\s*(?:>\s*|#\s+)(.+)\s*$/)
     if (!m) {
       continue
     }

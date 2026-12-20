@@ -48,8 +48,8 @@ function tryRewriteChipCommandEcho(
 ): string | null {
   let promptPrefix = ""
   let body = text
-  if (/^>/.test(text)) {
-    const promptMatch = /^(>\s*)([\s\S]*)$/.exec(text)
+  if (/^(?:>|# )/.test(text)) {
+    const promptMatch = /^(>\s*|#\s+)([\s\S]*)$/.exec(text)
     if (promptMatch === null) {
       return null
     }

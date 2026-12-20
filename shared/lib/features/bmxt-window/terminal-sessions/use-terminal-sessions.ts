@@ -3,6 +3,7 @@ import {
   encodeLogLines,
   type LogChannel
 } from "../../command-line/command-output.ts"
+import { applyPromptEchoSign, applyPromptEchoSignToFirst } from "../../command-line/prompt-echo.ts"
 import { deriveDefaultSessionName } from "../../session/session-summary"
 import {
   applySessionPatch,
@@ -23,6 +24,17 @@ import {
 } from "../bmxt-host-kind"
 import { SESSION_CLEAR_MESSAGE, isSessionRuntimeOutboundMessage } from "./session-runtime-protocol"
 import type { TerminalSessionsStateV1 } from "./types"
+
+/** EN: Echo lines from RUN_CMD patches take the prompt sign of this window. */
+function withPromptEchoSign(patch: SessionPatch): SessionPatch {
+  if (patch.type === "appendLog") {
+    return { ...patch, lines: applyPromptEchoSign(patch.lines) }
+  }
+  if (patch.type === "setLog") {
+    return { ...patch, lines: applyPromptEchoSignToFirst(patch.lines) }
+  }
+  return patch
+}
 
 export function useTerminalSessions(
   sessionContext?: ApplySessionPatchContext,
@@ -77,7 +89,7 @@ export function useTerminalSessions(
       if (lines.length === 0) {
         return
       }
-      const encoded = encodeLogLines(lines, channel)
+      const encoded = encodeLogLines(applyPromptEchoSign(lines), channel)
       setState((prev) => {
         const next = appendLinesToSessionState(prev, sessionId, encoded)
         stateRef.current = next
@@ -106,8 +118,9 @@ export function useTerminalSessions(
       if (patches.length === 0) {
         return
       }
+      const signed = patches.map(withPromptEchoSign)
       setState((prev) => {
-        const next = applySessionPatches(prev, patches, sessionContextRef.current)
+        const next = applySessionPatches(prev, signed, sessionContextRef.current)
         stateRef.current = next
         return next
       })
