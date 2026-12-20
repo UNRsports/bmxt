@@ -2587,6 +2587,51 @@ Chrome: tab ピッカーで Firefox メンバーのタブを選択 → nav 開�
 
 **参照:** §36 · `shared/lib/features/bmxt-window/shell/`（`PromptInput.tsx` · `useShellKeyboard.ts` · `useCommandDispatch.ts` · `usePromptPickers.ts` · `useNavPromptBridge.ts` · `command-dispatch/`）· `shared/lib/features/bmxt-window/use-command-history.ts` · `shared/lib/features/sync/payload/prefs-allowlist.ts` · `shared/lib/features/sync/wizard/` · `shared/lib/features/sync/setup/sync-setup-pending.ts` · `hosts/cli/src/setup_wizard/model.rs`
 
+### 38. BMXt-gate（SELinux 型の門番 · 判定の一元化 · 迂回できない強制 · 監査記録）
+
+**前提:** §35（受信側ポリシー · Rust 判定 · 保留承認）· §36（金庫 · 承認セッション · 改ざん検知）· §37（`password` コマンド · 承認中のプロンプト `!!!>`）。
+
+**呼称:** 外部から BMXt へ出入りする要求を判定し、強制する門番を機能として **「BMXt-gate」** と呼ぶ（文書 · UI 文言 · コードのコメントで統一）。
+
+**目標:** SELinux の門番を手本に、次の 4 原則を BMXt-gate で徹底する。
+
+| 原則 | SELinux | BMXt-gate での意味 |
+|------|---------|--------------------|
+| 判定の一元化 | ポリシーエンジン | 許可 · 保留 · 拒否、および「許可を与えてよいか」（承認）の判定はすべて Rust の `bmxt-security` で行う。TS は判定に必要な状態を集めて渡し、結果に従うだけ |
+| 既定は拒否 | default deny | 規則の表にない種別 · 不正な入力 · 門番自身の失敗は拒否（現状どおり） |
+| 迂回できない強制 | カーネルのフック | 外部からの要求は BMXt-gate を通った証（型）がなければ処理に渡せない。新しい受信経路を足しても、門番の呼び忘れはコンパイルで止まる |
+| 監査 | AVC の記録 | 許可 · 保留 · 承認 · 拒否 · 期限切れを、改ざんを検知できる記録として残す |
+
+**現状（2026-12-20 調査）**
+
+| 項目 | 内容 |
+|------|------|
+| 判定 | Rust クレート `bmxt-security`（純粋 · I/O なし · `forbid(unsafe_code)`）。規則の表は `bmxt-sync-wire.json` の `policyClass` から生成。表にない種別は `UnknownType` で拒否。拡張（WASM · `bmxt-core` 経由）· CLI（`hosts/cli/src/security/send_policy.rs` の送信前の予測）· fuzz が同じクレートを使う |
+| 強制 | `shared/lib/features/security/gate/gate.ts` の `admit`。受信経路は `sync/adapters/webrtc-command-bus.ts` の 1 本で、どの処理より前に呼ぶ。門番が例外を出したら要求を捨てる |
+| 鍵 | 別クレート `bmxt-vault`（門番の判定には関与しない） |
+| 対象外（意図） | 自分のプロンプトのコマンド（本人の操作）· CLI のローカル窓口 door（`127.0.0.1:17653`。入口の守りは別。ブラウザへ届く要求は BMXt-gate を通る） |
+
+**残る課題（本節で解消する 3 点）**
+
+1. **承認の判定が門番の外にある**
+   - 承認（`password -session 5|15` · プロンプト `!!!>`）が開いているかの確認が TS の 2 か所に散っている: 保留の承認 `security/runtime.ts` の `approveHeldRequest`、`sync -allow` の `security/peer-grants/run-peer-grant-command.ts`
+   - 対処: 承認の期限（`approvalExpiresAtMs`）と現在時刻を判定の入力（`PolicyState` か専用の入力型）に加え、`bmxt-security` に「保留の承認 · 期限付き許可の付与 · 相手端末への許可（`sync -allow`）を実行してよいか」を判定する関数を設ける。TS 側の 2 か所はその結果に従うだけにする。拒否（`sync -deny` · 保留の拒否）は常に可（権限を減らす方向）を Rust の規則として明記する
+2. **門番を通さない書き方を型で禁じていない**
+   - 今の受信経路は 1 本だが、受信した `SyncBusCommand` をそのまま処理（`executeCommand`）に渡せるため、将来の経路追加で `admit` を呼び忘れても検出できない
+   - 対処: BMXt-gate だけが作れる「通過済みの要求」の型（例 `AdmittedCommand`。外部から作れない作り）を導入し、受信側の処理と保留からの実行は、その型しか受け取らないようにする。保留を承認したときも、凍結した要求をこの型で渡す。受信経路の追加時に門番を通すことを CI（型検査 + 単体テスト）で保証する
+3. **監査記録がない**
+   - 拒否や承認は送り主への返事と画面の表示で終わり、後から「誰が · いつ · 何を · どう判定されたか」を確かめられない
+   - 対処: BMXt-gate の判定と人の承認 · 拒否を、出来事ごとに記録する（時刻 · 送り主の端末 · 要求の種別 · 判定 · 承認の有無 · 理由）。§36 の許可情報と同じく MAC で改ざんを検知し、件数か期間で古いものから捨てる。記録には要求の中身（URL · 入力文字列 · DOM）を残さず、種別と要約だけにする。表示言語に依存しない形で保存する（表示時に訳す。§37 の `!!!>` と同じ方針）。閲覧はプロンプトのコマンドで行う（コマンド名は設計時に決める）
+
+**工程（チェックリスト）**
+
+- [ ] **38.A 承認の判定を BMXt-gate へ:** `bmxt-security` に承認の入力と判定関数 · TS の 2 か所を置き換え · 単体テスト（Rust: 期限内 / 期限切れ / 鍵ロック中 / 拒否は常に可。TS: 承認なしで承認 · 許可付与ができない）· fuzz ターゲットの更新
+- [ ] **38.B 迂回できない強制:** 通過済みの要求の型 · 受信処理と保留実行の引数をその型に限定 · 受信経路の一覧化と、門番を通らない経路がないことの確認（テスト）
+- [ ] **38.C 監査記録:** 記録の形式（言語に依存しない · 中身を残さない）· MAC · 保存上限 · 閲覧コマンド（manifest · i18n EN+JA）· 単体テスト（改ざん検知 · 上限 · 中身が残らない）
+- [ ] **38.D 仕上げ:** 呼称「BMXt-gate」で文書を統一（`sync.md` · `cli.md` · README · changelog、EN+JA）· `pnpm run verify` · 手元スモーク
+
+**参照:** `shared/crates/bmxt-security/`（`policy.rs` · `hold.rs` · `grant.rs` · `json_api.rs`）· `shared/lib/features/security/`（`gate/gate.ts` · `runtime.ts` · `policy/policy-glue.ts` · `peer-grants/run-peer-grant-command.ts` · `vault/vault-actions.ts`）· `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/security/`
+
 ---
 
 ## Archive（ポインタのみ）
