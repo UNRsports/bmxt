@@ -2410,6 +2410,89 @@ Chrome: tab ピッカーで Firefox メンバーのタブを選択 → nav 開�
 
 **参照:** plan `mcp_and_peer_hardening`（第 3 版）· §14 · §21 · §25 · §32 · §34 · `hosts/cli/src/mcp/` · `hosts/cli/src/door.rs` · `hosts/cli/src/hub_rpc.rs` · `shared/lib/features/sync/` · `shared/manifest/bmxt-sync-wire.json` · `shared/manifest/bmxt-codegen.json`
 
+### 36. パスワード保護（sudo 式承認セッション · 鍵の暗号化 · 許可情報の改ざん検知）
+
+**前提:** §35（受信側の保留承認 · `bmxt-security` · 期限付き許可 · 永続許可）· §33（`bmxt setup` の鍵受け渡し）· plan `§36 password vault`。
+
+**目標:** エージェントが勝手に書き換えや Family への参加をできないよう、Linux の sudo に倣い「人だけが知るパスワード」を明示的な実行のトリガーにする。あわせて、鍵となるデータをパスワード由来の鍵で暗号化し、ファイルを読まれても使えないようにする。
+
+**調査で判明した前提**
+
+| 項目 | 内容 |
+|------|------|
+| Family 鍵が平文 | CLI の `~/.config/bmxt/config.json`（`seedB64`）と拡張の `chrome.storage.local`（`bmxt_sync_family_v1`）。同一 OS ユーザーのエージェントがシェルから読める |
+| 招待チケットが平文 | `~/.config/bmxt/bmxt-*-invite.json`（`bmxt1.` に鍵がそのまま入る）が残り続ける。`create_private_file_new` で所有者限定だが、同一ユーザーには読める |
+| §35 の残るリスク | 鍵を持てば許可済み端末になりすまし `dom` / `capture` の永続許可を受け継げる（P3）· 承認ボタンを OS の合成入力で押される（P6） |
+| daemon の起動 | `daemon -start` が `bmxt daemon run` を `Stdio::null()` で起動し、子が `config.json` から鍵を読む |
+| 拡張の鍵の利用者 | `loadFamilyMembership` を sync（auto-mesh · door-hello · handshake · invite-codec）と cli-setup が呼ぶ。background からも使われる |
+| 拡張の暗号 | `family-crypto.ts` は WebCrypto（HKDF · AES-GCM）。Argon2 は WebCrypto に無い |
+
+**方針（決定済み）**
+
+| 項目 | 決定 |
+|------|------|
+| 必須か | **必須**。更新後はパスワード設定まで Family 同期を停止。既存の平文の鍵は設定時に暗号化し、平文を消す |
+| パスワードの単位 | **利用者ひとつ**を全端末（各ブラウザ · CLI）で使う。招待コードもこのパスワードで暗号化し、参加側で入力 |
+| 承認 | **sudo 式承認セッション**: パスワードでセッション（5 分 / 15 分）を開き、その間はクリックで承認。セッション外では保留の承認 · 期限付き許可の付与 · `sync -allow` にパスワードが必要 |
+| 暗号化の対象 | Family 鍵（CLI · 拡張）· 招待コードと招待チケットファイル |
+| 改ざん検知 | 永続許可（`bmxt_security_peer_grants_v1`）と期限付き許可に MAC。不一致やロック中は許可なし扱い（安全側） |
+| パスワードの入力経路 | 拡張の専用パネル（`type=password` · `isTrusted` のみ）と CLI の TTY（`/dev/tty` · エコーなし）**だけ**。door · MCP · CLI 引数 · 環境変数 · プロンプト行（履歴に残る）では受け付けない |
+| 暗号方式 | Argon2id（既定 m=19 MiB · t=2 · p=1、パラメータは文書に保存）→ HKDF でサブ鍵（`vault` · `grants`）→ AES-256-GCM。検証用ハッシュは保存せず、復号成功をもって検証 |
+| 判定ロジック | Rust の新クレート **`shared/crates/bmxt-vault/`**（I/O なし · 乱数は呼び出し側から受け取る）。拡張は bmxt-core WASM の feature `vault`、CLI はネイティブで同じ実装 |
+| 鍵の置き場所（解錠中） | 拡張は `chrome.storage.session`（ブラウザ終了で消える）、CLI はプロセスのメモリのみ（使用後 zeroize） |
+| 招待形式 | `bmxt-inv2.` + base64url（salt · nonce · 暗号文）。旧 `bmxt1.` は案内付きで拒否 |
+| パスワードを忘れた場合 | 復旧手段なし。Family を作り直し、全端末で再参加（文書に明記） |
+| door トークン | 対象外（エージェントの MCP 読み取りに必要） |
+
+**構成**
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `shared/crates/bmxt-vault/` | `derive_master` · `seal_seed` / `open_seed`（AAD `bmxt-vault-v1\|familyId`）· `seal_invite` / `open_invite` · `grants_mac`（定数時間比較）· 承認セッションの期限計算 · `validate_new_password`（10 文字以上 · 制御文字なし）。`unsafe` なし |
+| `shared/crates/bmxt-core/` | feature `vault` で WASM に公開。WASM 予算（448 KiB）はサイズ計測後に見直す |
+| `shared/crates/bmxt-fuzz/` | `vault_open_invite` · `vault_open_seed`（パニックなし · 誤った復号成功なし） |
+| `hosts/cli/src/security/vault.rs` | `config.json` の `vault` 文書（`seedB64` は読み込み時の移行のみ）· 解錠 · 移行 · 平文招待ファイルの削除確認 |
+| `hosts/cli/src/security/password_tty.rs` | `rpassword`（新規依存）で `/dev/tty` から入力。TTY が無ければ拒否し「人が端末で実行」と案内 |
+| `hosts/cli/src/daemon.rs` | `daemon -start` で解錠し、子プロセスへ stdin パイプで鍵を一度だけ渡す（引数 · 環境変数は使わない） |
+| `shared/lib/features/security/vault/` | `bmxt_security_vault_v1`（local）· `bmxt_security_unlocked_v1`（session: 鍵 · MAC 鍵 · 承認セッション期限）· 移行 |
+| `shared/lib/features/security/ui/VaultPanel.tsx` | パスワードの新規設定 · 解錠 · 変更 · ロック。「エージェントにパスワードを伝えない」警告を常時表示 |
+| 既存コードとの接点 | `family-membership.ts`（解錠中の状態から鍵を返す · ロック中は `null`）· `invite-codec.ts`（v2）· `setup-claim-flow.ts`（暗号化保存まで同期を始めない）· `HoldRequestPanel.tsx` · `WindowGrantBar.tsx` · `peer-grants-store.ts` · `window-grant-store.ts` · `config.rs` · `handshake_delivery.rs` |
+
+**工程（チェックリスト）**
+
+- [ ] **36.V1 crate:** `bmxt-vault`（Argon2id · AES-GCM 封印 · 招待 v2 · MAC · 承認セッション計算 · パスワード条件）· bmxt-core WASM feature `vault` · fuzz 2 ターゲット · WASM サイズの再計測と予算の見直し
+- [ ] **36.V2 CLI:** `config.json` の移行（平文 → `vault`、平文を消す）· TTY 入力 · REPL 起動 / `daemon -start` / `bmxt setup` / `sync -pair` での解錠 · daemon へ stdin で鍵を渡す · 平文招待ファイルの一覧と削除確認 · `bmxt exec` / `bmxt mcp` は変更なし · door がパスワード項目を受け付けないテスト
+- [ ] **36.V3 拡張の vault:** 保存（local / session）· `loadFamilyMembership` の切り替え · ロック中の同期停止と案内 · `VaultPanel`（設定 · 解錠 · 変更 · ロック）· 必須移行 · i18n EN+JA（`security.json`）
+- [ ] **36.V4 招待 v2:** CLI と拡張で `bmxt-inv2.` を発行 · 参加時にパスワード入力 · `bmxt1.` は案内付きで拒否 · `setup-claim-flow` で受け取った鍵を暗号化保存
+- [ ] **36.V5 sudo 式承認:** `HoldRequestPanel` にパスワード入力と「承認セッションを開く（5 分 / 15 分）」· 期限付き許可の付与と `sync -allow` にセッション必須 · `WindowGrantBar` に残り時間とロック
+- [ ] **36.V6 改ざん検知:** 永続許可 · 期限付き許可の保存時に MAC · 読み込みで検証 · 不一致 / ロック中は許可なし + 警告
+- [ ] **36.F 仕上げ:** Rust（往復 · 誤ったパスワード · 改ざん · MAC · パラメータ範囲 · fuzz）· CLI（TTY なしの拒否 · 移行 · stdin 受け渡し）· TS（ロック中は同期しない · MAC 不一致で許可なし · セッション期限 · 書き出し非包含）· e2e（準備で vault と解錠状態を投入）· README / `docs/commands/cli.md` / `sync.md`（EN+JA）· CONTRACT · wire 仕様（招待 v2）· changelog（破壊的変更: 拡張と CLI の同時更新 · 招待コードの再発行）· 忘れた場合の手順 · `pnpm run verify` · `pnpm run fuzz:smoke` · Family 系 e2e
+
+**実施順:** V1 → V2 → V3 → V4 → V5 → V6 → F
+
+**手元スモーク**
+
+- [ ] 更新後、拡張と CLI の両方でパスワード設定を求められ、設定するまで同期が始まらない · 設定後、`config.json` と `chrome.storage.local` に平文の鍵が無い
+- [ ] TTY の無いシェル（エージェント）から `bmxt daemon -start` / `bmxt` を起動すると、解錠できず案内が出る · `bmxt mcp` / `bmxt exec` は従来どおり動く
+- [ ] ブラウザ再起動後はロック状態で、パネルから解錠すると自動再接続する
+- [ ] 承認セッション外では保留の承認にパスワードが必要 · セッション中はクリックで承認でき、期限切れで再びパスワードが必要になる · 期限付き許可の付与と `sync -allow` もセッション外では拒否される
+- [ ] `bmxt-inv2.` の招待は、正しいパスワードでのみ参加できる · `bmxt1.` は案内付きで拒否される
+- [ ] 保存された許可情報を書き換えると MAC 不一致で許可なしになる
+- [ ] パスワードがログ · 履歴 · 設定の書き出し · `daemon.log` に一切残らない
+
+**残るリスク（文書に記録）**
+
+- 解錠中は、同一 OS ユーザーが拡張のプロセスや CLI のメモリを読めば鍵を取れる（範囲外）
+- 利用者がエージェントにパスワードを伝えるソーシャルエンジニアリング（UI で警告するのみ）
+- 承認セッション中はクリックだけで承認できるため、OS の合成入力のリスク（P6）はその時間内に限って残る
+- 同一ユーザー権限でのキーロガー
+
+**スコープ外（本節）**
+
+- パスワードの復旧手段（復旧用コード · 秘密分散）· OS のキーリング連携 · WebAuthn / パスキーによる承認 · door トークンの暗号化
+
+**参照:** plan `§36 password vault` · §33 · §35 · `shared/crates/bmxt-family/` · `shared/lib/features/sync/crypto/family-crypto.ts` · `shared/lib/features/sync/device/family-membership.ts` · `shared/lib/features/sync/discovery/invite-codec.ts` · `hosts/cli/src/config.rs` · `hosts/cli/src/daemon.rs` · `hosts/cli/src/handshake_delivery.rs`
+
 ---
 
 ## Archive（ポインタのみ）
