@@ -361,9 +361,9 @@ export type InjectFamilyMeshOptions = {
 }
 
 /**
- * EN: Write the vault record (local) and its unlocked state (session) as the password panel would
+ * EN: Write the vault record (local) and its unlocked state (session) as `password -unlock` would
  *     after a successful unlock. `family` null = vault without a Family yet.
- * JA: パスワードパネルで解錠した後と同じく、金庫（local）と解錠状態（session）を書く。
+ * JA: `password -unlock` で解錠した後と同じく、金庫（local）と解錠状態（session）を書く。
  */
 export async function injectExtensionVault(
   driver: WebDriver,

@@ -89,7 +89,7 @@ describe(
       const set = await runBmxt(home.homeDir, ["exec", "--", "setting -set prompt-fire off"])
       assert.notEqual(set.code, 0, "door refuses a local-scope settings write")
       session = await launchBmxtSession({ profileSegment: "cli-setup" })
-      // EN: §36 — the claim needs an unlocked vault (no Family yet), as after the password panel.
+      // EN: §36 — the claim needs an unlocked vault (no Family yet), as after `password -unlock`.
       await openBmxtPage(session)
       await injectExtensionVault(session.driver, await createMeshVault(null), null)
     })

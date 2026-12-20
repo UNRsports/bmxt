@@ -1516,6 +1516,10 @@ impl<'a> CliHostAdapter<'a> {
                 self.err(t_cli("security.grant.cliHint", &[]));
                 Ok(RunOutcome::status(EXIT_MISUSE))
             }
+            UiAction::PasswordOp { .. } => {
+                self.err(t_cli("security.password.cliHint", &[]));
+                Ok(RunOutcome::status(EXIT_MISUSE))
+            }
             other => {
                 self.err(t_cli(
                     "cmd.cli.error.uiUnsupported",
@@ -2837,6 +2841,7 @@ fn ui_kind(action: &UiAction) -> &'static str {
         UiAction::HistoryRestore { .. } => "history_restore",
         UiAction::SyncBookmarkSend { .. } => "sync_bookmark_send",
         UiAction::SyncPeerGrant { .. } => "sync_peer_grant",
+        UiAction::PasswordOp { .. } => "password_op",
         _ => "other_ui_action",
     }
 }

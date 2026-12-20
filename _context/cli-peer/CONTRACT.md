@@ -59,7 +59,7 @@ Process separation: **one connection host** keeps Family WebRTC + the door; **fr
 | Expiry | `expiresAt` enforced on unseal; TTL must be `0 < ttl ≤ 24h` |
 | Handshake prefix | `bmxt-rtc1.` + base64url(UTF-8 JSON envelope) |
 | Invite prefix | `bmxt-inv2.` + base64url(JSON `{ v: 2, keyGen, kdf, nonce, ct }`), encrypted with the issuer's password-derived `invite` key (Argon2id → AES-256-GCM; layout in BMXT-WIRE/1 §10). Legacy `bmxt1.` is refused with guidance |
-| At rest (todo §36) | The seed is never stored in plain text. CLI: `config.json` `vault` `{ v, keyGen, familyId, kdf, nonce, ct }`; extension: `bmxt_security_vault_v1` (local) + unlocked keys in `bmxt_security_unlocked_v1` (`chrome.storage.session`). Password entry: extension password panel / CLI `/dev/tty` only |
+| At rest (todo §36) | The seed is never stored in plain text. CLI: `config.json` `vault` `{ v, keyGen, familyId, kdf, nonce, ct }`; extension: `bmxt_security_vault_v1` (local) + unlocked keys in `bmxt_security_unlocked_v1` (`chrome.storage.session`). Password entry: extension prompt secret field (`password -…` / `sync -setup` dialogues, todo §37) / CLI `/dev/tty` only |
 
 ## Bus
 
@@ -199,7 +199,7 @@ Refusals: no setup → 404 · expired → 410 · bad origin / token → 403 · c
 
 **Hub rpc (door owner)**: `setup_begin` · `setup_status` · `setup_approve { accept }` · `setup_push_settings { remote, includeImages }` · `setup_cancel`.
 
-**Fallback (no setup page)**: the browser spoke key `f` shows the Family invite (`bmxt-inv2.…`; the browser then asks for the password in its password panel) for `sync -pair <code>` in the BMXt prompt, and `w` writes an invite ticket (`bmxt-<stamp>-invite.json`, owner-only 0600, created new without changing the folder mode). The wizard treats the first peer that connects after the fallback opened as the joined browser. No setup session exists on this path, so the settings push is skipped.
+**Fallback (no setup page)**: the browser spoke key `f` shows the Family invite (`bmxt-inv2.…`; the browser then asks for the password with `password -join`) for `sync -pair <code>` in the BMXt prompt, and `w` writes an invite ticket (`bmxt-<stamp>-invite.json`, owner-only 0600, created new without changing the folder mode). The wizard treats the first peer that connects after the fallback opened as the joined browser. No setup session exists on this path, so the settings push is skipped.
 
 **Answer file** (`bmxt setup --answers <file>`, default save path `~/.config/bmxt/setup-answers.json`): `{ "version": 1, "pushSettings", "includeBackgroundImage", "autostart", "removeAutostart", "mcpCursor", "openBrowser", "locale" }` (`locale` optional, `"ja"` or `"en"`; unknown fields rejected, `autostart` and `removeAutostart` are exclusive, ≤ 16 KiB, no secrets). SAS approval is **never** skipped. With an answer file the language screen is skipped.
 

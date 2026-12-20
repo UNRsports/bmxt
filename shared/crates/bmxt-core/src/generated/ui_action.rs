@@ -69,6 +69,11 @@ pub enum UiAction {
     list_id: String,
     show_url: String,
     },
+    #[serde(rename = "password_op")]
+    PasswordOp {
+    minutes: String,
+    op: String,
+    },
     #[serde(rename = "picker_pass")]
     PickerPass,
     #[serde(rename = "session_setting_name")]
@@ -199,6 +204,7 @@ impl UiAction {
             Self::NavDisarm => Access::Write,
             Self::OpenPicker { .. } => Access::Write,
             Self::OpenPlainList { .. } => Access::Read,
+            Self::PasswordOp { .. } => Access::Write,
             Self::PickerPass => Access::Write,
             Self::SessionSettingName { .. } => Access::Write,
             Self::SessionSwitch { .. } => Access::Write,
@@ -252,6 +258,7 @@ impl UiAction {
             Self::NavDisarm => Some(Scope::Local),
             Self::OpenPicker { .. } => Some(Scope::Local),
             Self::OpenPlainList { .. } => None,
+            Self::PasswordOp { .. } => Some(Scope::Local),
             Self::PickerPass => Some(Scope::Local),
             Self::SessionSettingName { .. } => Some(Scope::Local),
             Self::SessionSwitch { .. } => Some(Scope::Local),

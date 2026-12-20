@@ -881,6 +881,54 @@ body {
   color: #58a6ff;
 }
 
+.bmxt-prompt-line--dialogue .bmxt-prompt-field {
+  outline: 1px solid rgba(210, 153, 34, 0.45);
+  outline-offset: -1px;
+  border-radius: 2px;
+}
+
+.bmxt-prompt-line--dialogue .bmxt-prompt-glyph {
+  color: #d29922;
+}
+
+/* EN: Secret input (todo §37) — a real password field, not the transparent prompt textarea. */
+.bmxt-prompt-line--secret {
+  align-items: center;
+}
+
+.bmxt-prompt-line--secret .bmxt-prompt-glyph {
+  color: #d29922;
+}
+
+.bmxt-prompt-secret-label {
+  flex-shrink: 0;
+  color: #d29922;
+  user-select: none;
+}
+
+.bmxt-prompt-secret-input {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 1px 6px;
+  border: 1px solid rgba(210, 153, 34, 0.55);
+  border-radius: 2px;
+  background: rgba(210, 153, 34, 0.06);
+  color: inherit;
+  font: inherit;
+  line-height: 1.35;
+}
+
+.bmxt-prompt-secret-input:focus {
+  outline: 1px solid #d29922;
+  outline-offset: 0;
+}
+
+.bmxt-prompt-secret-input::placeholder {
+  color: #8b949e;
+}
+
 /* nav typing — Chrome Translator assist (訳) */
 .bmxt-typing-translate {
   margin-top: 2px;
@@ -1093,255 +1141,6 @@ body {
   line-height: 1.35;
   margin-top: 4px;
   padding-bottom: 6px;
-}
-
-.bmxt-sync-wizard {
-  margin: 10px 0 12px;
-  padding: 12px 14px;
-  border: 1px solid #30363d;
-  border-radius: 6px;
-  background: #0d1117;
-  color: #c9d1d9;
-}
-
-.bmxt-sync-wizard-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-
-.bmxt-sync-wizard-title {
-  font-weight: 600;
-  color: #e6edf3;
-}
-
-.bmxt-sync-wizard-cancel {
-  flex-shrink: 0;
-  margin: 0;
-  padding: 2px 8px;
-  border: 1px solid #30363d;
-  border-radius: 4px;
-  background: transparent;
-  color: #8b949e;
-  cursor: pointer;
-  font: inherit;
-}
-
-.bmxt-sync-wizard-cancel:hover:not(:disabled) {
-  color: #c9d1d9;
-  border-color: #8b949e;
-}
-
-.bmxt-sync-wizard-banner {
-  margin-bottom: 8px;
-  color: #8b949e;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.bmxt-sync-wizard-link {
-  display: inline;
-  margin: 0;
-  padding: 0;
-  border: none;
-  background: none;
-  color: #58a6ff;
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-
-.bmxt-sync-wizard-link:hover,
-.bmxt-sync-wizard-link:focus-visible {
-  color: #79c0ff;
-}
-
-.bmxt-sync-wizard-vault-open {
-  border-color: #58a6ff;
-  color: #58a6ff;
-  font-weight: 600;
-}
-
-.bmxt-sync-wizard-banner--warning {
-  box-sizing: border-box;
-  padding: 8px 10px;
-  border: 1px solid #d29922;
-  border-radius: 4px;
-  background: rgba(210, 153, 34, 0.14);
-  color: #e3b341;
-}
-
-.bmxt-sync-wizard-banner-label {
-  display: block;
-  margin-bottom: 0.25em;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.bmxt-sync-wizard-busy {
-  margin-bottom: 8px;
-  color: #8b949e;
-  font-size: 0.92em;
-}
-
-.bmxt-sync-wizard-lead {
-  margin: 0 0 10px;
-  color: #e6edf3;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.bmxt-sync-wizard-lead--follow {
-  margin-top: 14px;
-}
-
-.bmxt-sync-wizard-code {
-  box-sizing: border-box;
-  width: 100%;
-  max-height: 10rem;
-  margin: 0 0 10px;
-  padding: 10px 12px;
-  overflow: auto;
-  border: 1px solid #30363d;
-  border-radius: 4px;
-  background: #010409;
-  color: #c9d1d9;
-  font: inherit;
-  font-size: 0.82em;
-  line-height: 1.35;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
-.bmxt-sync-wizard-choices {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.bmxt-sync-wizard-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 8px;
-}
-
-.bmxt-sync-wizard-actions > .bmxt-sync-wizard-copy,
-.bmxt-sync-wizard-actions > .bmxt-sync-wizard-secondary {
-  flex: 1 1 10rem;
-  width: auto;
-  margin: 0;
-}
-
-.bmxt-sync-wizard-choice,
-.bmxt-sync-wizard-primary,
-.bmxt-sync-wizard-secondary,
-.bmxt-sync-wizard-copy {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 2.25rem;
-  margin: 0 0 8px;
-  padding: 0.45rem 0.75rem;
-  border: 1px solid rgba(201, 209, 217, 0.35);
-  border-radius: 4px;
-  background: #161b22;
-  color: #e6edf3;
-  font: inherit;
-  font-size: 0.95em;
-  line-height: 1.25;
-  cursor: pointer;
-  text-align: left;
-}
-
-.bmxt-sync-wizard-copy {
-  text-align: center;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  border-color: rgba(201, 209, 217, 0.55);
-}
-
-.bmxt-sync-wizard-primary {
-  text-align: center;
-}
-
-.bmxt-sync-wizard-secondary {
-  text-align: center;
-  background: transparent;
-  color: #8b949e;
-  border-color: #30363d;
-}
-
-.bmxt-sync-wizard-file-input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-.bmxt-sync-wizard-choice:disabled,
-.bmxt-sync-wizard-primary:disabled,
-.bmxt-sync-wizard-secondary:disabled,
-.bmxt-sync-wizard-copy:disabled,
-.bmxt-sync-wizard-cancel:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.bmxt-sync-wizard-choice:not(:disabled):active,
-.bmxt-sync-wizard-primary:not(:disabled):active,
-.bmxt-sync-wizard-copy:not(:disabled):active {
-  background: rgba(48, 54, 61, 0.95);
-}
-
-.bmxt-sync-wizard-paste {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.bmxt-sync-wizard-textarea {
-  box-sizing: border-box;
-  width: 100%;
-  margin: 0;
-  padding: 10px 12px;
-  border: 1px solid #30363d;
-  border-radius: 4px;
-  background: #010409;
-  color: #c9d1d9;
-  font: inherit;
-  font-size: 0.85em;
-  line-height: 1.35;
-  resize: vertical;
-  min-height: 6rem;
-}
-
-.bmxt-sync-wizard-textarea:focus {
-  outline: 1px solid #58a6ff;
-  outline-offset: 0;
-}
-
-.bmxt-sync-wizard-reveal {
-  display: flex;
-  align-items: center;
-  gap: 0.45em;
-  margin: 0;
-  color: #8b949e;
-  font-size: 0.9em;
-  cursor: pointer;
-  user-select: none;
-}
-
-.bmxt-sync-wizard-reveal input {
-  margin: 0;
-  flex-shrink: 0;
 }
 
 .bmxt-sync-link-status {
@@ -3025,133 +2824,8 @@ html[data-bmxt-unified-bg] .bmxt-picker-rail {
   gap: 4px;
 }
 
-/* EN: §36 vault status bar (prompt window) + dedicated password panel page (vault.html). */
+/* EN: §36 vault status bar (prompt window). */
 .bmxt-vault-bar--warn {
   background: #2d2410;
   color: #f0e6c8;
-}
-
-/* Password page: body keeps the shared `overflow: hidden`, so #root is the scroll container. */
-html[data-bmxt-page="vault"] #root {
-  box-sizing: border-box;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.bmxt-vault-page {
-  box-sizing: border-box;
-  max-width: 36rem;
-  margin: 0 auto;
-  padding: 1rem 1.2rem 2rem;
-  line-height: 1.45;
-}
-
-.bmxt-vault-title {
-  font-size: 1.3rem;
-  margin: 0 0 0.6rem;
-}
-
-.bmxt-vault-warning {
-  margin: 0 0 0.8rem;
-  padding: 0.5rem 0.7rem;
-  border-left: 3px solid #d29922;
-  background: #2d2410;
-  color: #f0e6c8;
-}
-
-.bmxt-vault-line {
-  margin: 0.3rem 0;
-  overflow-wrap: anywhere;
-}
-
-.bmxt-vault-muted {
-  opacity: 0.75;
-}
-
-.bmxt-vault-notice {
-  margin: 0.5rem 0;
-  padding: 0.4rem 0.6rem;
-  border-radius: 4px;
-}
-
-.bmxt-vault-notice--ok {
-  background: #0f2d1a;
-  color: #b4f0c4;
-}
-
-.bmxt-vault-notice--error {
-  background: #3a1114;
-  color: #ffc9c9;
-}
-
-.bmxt-vault-section {
-  margin: 1rem 0 0;
-  padding-top: 0.6rem;
-  border-top: 1px solid #30363d;
-}
-
-.bmxt-vault-section-title {
-  font-size: 1rem;
-  margin: 0 0 0.4rem;
-}
-
-.bmxt-vault-list {
-  margin: 0.2rem 0 0.4rem;
-  padding-left: 1.4rem;
-}
-
-.bmxt-vault-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin: 0.4rem 0;
-}
-
-.bmxt-vault-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-
-.bmxt-vault-field-label {
-  font-size: 0.9em;
-  opacity: 0.85;
-}
-
-.bmxt-vault-input {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 0.4rem 0.5rem;
-  border: 1px solid #30363d;
-  border-radius: 4px;
-  background: #0d1117;
-  color: inherit;
-  font: inherit;
-}
-
-.bmxt-vault-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.bmxt-vault-btn {
-  padding: 0.4rem 0.8rem;
-  border: 1px solid rgba(201, 209, 217, 0.28);
-  border-radius: 4px;
-  background: #161b22;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.bmxt-vault-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.bmxt-vault-btn--danger {
-  border-color: #da3633;
-  background: #3a1114;
 }

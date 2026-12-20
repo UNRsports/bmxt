@@ -12,7 +12,6 @@ import type { UiLocale } from "../../setting/locale"
 import type { HeldRequestView } from "../hold/hold-store.ts"
 import { SECURITY_GRANT_DURATIONS, type SecurityGrantDuration } from "../policy/policy-glue.ts"
 import { approveHeldRequest, denyHeldRequest, getHoldStore } from "../runtime.ts"
-import { openVaultPage } from "../vault/open-vault-page.ts"
 import { loadVaultStatus, subscribeVaultChanges } from "../vault/vault-store.ts"
 
 /** EN: Ignore clicks right after a prompt appears (a click already in flight must not approve). */
@@ -187,21 +186,6 @@ export function HoldRequestPanel(props: HoldRequestPanelProps) {
           : tSecurity("security.hold.sessionNeeded", props.locale)}
       </div>
       <div className="bmxt-security-hold-actions">
-        {sessionActive ? null : (
-          <button
-            type="button"
-            tabIndex={-1}
-            className="bmxt-sync-handshake-btn"
-            disabled={busy}
-            onPointerDown={onPointerDown}
-            onClick={(e) => {
-              if (e.nativeEvent.isTrusted) {
-                void openVaultPage()
-              }
-            }}>
-            {tSecurity("security.vault.page.open", props.locale)}
-          </button>
-        )}
         <button
           type="button"
           tabIndex={-1}

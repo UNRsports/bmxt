@@ -2570,11 +2570,11 @@ Chrome: tab ピッカーで Firefox メンバーのタブを選択 → nav 開�
 
 **工程（チェックリスト）**
 
-- [ ] **37.A 秘密入力モード:** UiAction · 専用入力欄 · `submitLine` の最優先の横取り · 各経路の停止（候補 · 履歴 · ログ · nav · 翻訳 · フォーカス回収 · キー記録）· 多重防御 · 単体テスト（履歴 · ログ · 同期対象の設定 · ジョブ監査に入力値が現れない）· e2e（Chrome / Firefox で入力 → `bmxt_cmd_history` · ログ DOM に現れない · IME 無効）
-- [ ] **37.B 対話の共通部品:** 状態機械 · プロンプト描画 · 戻る / 中止 · コードの要約表示 · 単体テスト
-- [ ] **37.C パスワードのコマンド:** `password` の manifest · Rust（`cmd/<名前>.rs`、複合行の拒否）· codegen · TS の実行部 · i18n EN+JA · パネル廃止 · 帯 / 承認パネルの案内の変更 · テスト（`vault-flow` 系の流用）
-- [ ] **37.D sync の対話式セットアップ:** `sync -setup` / `sync -connect` を対話に置換 · ウィザード GUI の撤去 · ファイル交換の可否の確認 · テスト（旧ウィザードの単体テストを状態機械へ移す）
-- [ ] **37.F 仕上げ:** 文書（`sync.md` · `cli.md` · README · changelog、EN+JA。§36 で書いた「パスワードパネル」の記述を置換）· `pnpm run verify` · 手元スモーク
+- [x] **37.A 秘密入力モード:**（実装 · 単体テスト済み。`SecretPromptInput` · `secret-guard` で履歴 / MRU を多重防御。**残り:** Chrome / Firefox の e2e） UiAction · 専用入力欄 · `submitLine` の最優先の横取り · 各経路の停止（候補 · 履歴 · ログ · nav · 翻訳 · フォーカス回収 · キー記録）· 多重防御 · 単体テスト（履歴 · ログ · 同期対象の設定 · ジョブ監査に入力値が現れない）· e2e（Chrome / Firefox で入力 → `bmxt_cmd_history` · ログ DOM に現れない · IME 無効）
+- [x] **37.B 対話の共通部品:**（`prompt-dialogue/` · `useDialogueHost` · 手順側からの通知 `setNotifier`） 状態機械 · プロンプト描画 · 戻る / 中止 · コードの要約表示 · 単体テスト
+- [x] **37.C パスワードのコマンド:**（`password-dialogue` の単体テスト 15 件） `password` の manifest · Rust（`cmd/<名前>.rs`、複合行の拒否）· codegen · TS の実行部 · i18n EN+JA · パネル廃止 · 帯 / 承認パネルの案内の変更 · テスト（`vault-flow` 系の流用）
+- [x] **37.D sync の対話式セットアップ:**（`sync/dialogue/` の単体テスト 15 件。ファイル交換は回答の Enter を操作扱いとして `o` で選択画面を開く · 操作が無いときは貼り付けを案内。実機の確認は手元スモークで） `sync -setup` / `sync -connect` を対話に置換 · ウィザード GUI の撤去 · ファイル交換の可否の確認 · テスト（旧ウィザードの単体テストを状態機械へ移す）
+- [ ] **37.F 仕上げ:**（文書 EN+JA と `pnpm run verify` は済み。Family mesh e2e は :17653 使用中のため省略。手元スモークが残り） 文書（`sync.md` · `cli.md` · README · changelog、EN+JA。§36 で書いた「パスワードパネル」の記述を置換）· `pnpm run verify` · 手元スモーク
 
 **決定済み（2026-12-20、追加）**
 

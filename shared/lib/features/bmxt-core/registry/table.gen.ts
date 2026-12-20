@@ -102,6 +102,11 @@ export const COMMANDS: readonly CmdMeta[] = [
     usagePrimary: "tutorial | tutorial -start | tutorial -skip | tutorial help"
   },
   {
+    name: "password",
+    aliases: [] as const,
+    usagePrimary: "password -status | password -set | password -unlock | password -lock | password -change | password -session <5|15> | password -join | password -purge-legacy | password -reset | password help"
+  },
+  {
     name: "sync",
     aliases: [] as const,
     usagePrimary: "sync -setup | sync -status | sync -pair [invite] | sync -members | sync -connect <deviceId> | sync -setname <name> | sync -offer | sync -answer <code> | sync -accept <code> | sync -ping <deviceId> | sync -remote-nav [--on|--off] | sync -allow <deviceId> --dom|--capture|--all | sync -deny <deviceId> [--dom|--capture|--all] | sync help"

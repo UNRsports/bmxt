@@ -20,6 +20,7 @@ export const FALLBACK_COMPLETION_CANDIDATES: string[] = [
   "nav",
   "new-window",
   "open",
+  "password",
   "reload",
   "search",
   "session",

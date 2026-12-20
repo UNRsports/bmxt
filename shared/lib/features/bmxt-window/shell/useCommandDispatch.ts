@@ -9,7 +9,6 @@ import { applyUiAction } from "./apply-ui-action"
 import { tryHandleExternalSettingsRecovery } from "./command-dispatch/handle-external-settings-recovery"
 import { tryHandleNavConfirmClose } from "./command-dispatch/handle-nav-confirm-close"
 import { tryHandleSyncConnectInbound } from "./command-dispatch/handle-sync-connect-inbound"
-import { tryHandleSyncSetup } from "./command-dispatch/handle-sync-setup"
 import { dispatchFallbackCommand } from "./command-dispatch/handle-fallback"
 import {
   clearPrompt,
@@ -70,6 +69,16 @@ export function useCommandDispatch(deps: CommandDispatchDeps) {
     }
 
     const rawLine = deps.promptLine()
+
+    // EN: Dialogue answers go to the flow only — no history, MRU, echo of the raw line or dispatch.
+    if (deps.dialogueActiveRef.current) {
+      clearPrompt(deps)
+      deps.setHistNavIndex(-1)
+      deps.tabPressSeqRef.current = 0
+      deps.answerDialogueText(rawLine)
+      return
+    }
+
     const trimmed = rawLine.trim()
     if (!trimmed) {
       return
@@ -92,10 +101,6 @@ export function useCommandDispatch(deps: CommandDispatchDeps) {
     }
 
     if (tryHandleNavConfirmClose(ctx) === "handled") {
-      return
-    }
-
-    if (tryHandleSyncSetup(ctx) === "handled") {
       return
     }
 

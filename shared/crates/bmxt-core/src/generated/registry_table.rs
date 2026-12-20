@@ -111,6 +111,11 @@ pub const COMMANDS: &[CmdMeta] = &[
         usage_primary: "tutorial | tutorial -start | tutorial -skip | tutorial help",
     },
     CmdMeta {
+        name: "password",
+        aliases: &[],
+        usage_primary: "password -status | password -set | password -unlock | password -lock | password -change | password -session <5|15> | password -join | password -purge-legacy | password -reset | password help",
+    },
+    CmdMeta {
         name: "sync",
         aliases: &[],
         usage_primary: "sync -setup | sync -status | sync -pair [invite] | sync -members | sync -connect <deviceId> | sync -setname <name> | sync -offer | sync -answer <code> | sync -accept <code> | sync -ping <deviceId> | sync -remote-nav [--on|--off] | sync -allow <deviceId> --dom|--capture|--all | sync -deny <deviceId> [--dom|--capture|--all] | sync help",
@@ -438,6 +443,49 @@ static BRANCHES_TUTORIAL: &[SubcommandBranch] = &[
     },
 ];
 
+static BRANCHES_PASSWORD: &[SubcommandBranch] = &[
+    SubcommandBranch {
+        head: "-status",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-set",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-unlock",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-lock",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-change",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-session",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-join",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-purge-legacy",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-reset",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "help",
+        trailing_tokens: &[],
+    },
+];
+
 static BRANCHES_SYNC: &[SubcommandBranch] = &[
     SubcommandBranch {
         head: "-setup",
@@ -630,6 +678,7 @@ pub fn is_second_token(canonical: &str, token: &str) -> bool {
         "browse" => false,
         "setting" => matches!(lower.as_str(), "-list" | "-set" | "-export" | "-import" | "-bg-import" | "-reset-default" | "-restore-setup" | "-storage" | "-pick-dir" | "-reload" | "-snapshot-storage" | "-snapshot-pick-dir" | "-sync-guide" | "-save" | "-cancel" | "-exit" | "help"),
         "tutorial" => matches!(lower.as_str(), "-start" | "-skip" | "help"),
+        "password" => matches!(lower.as_str(), "-status" | "-set" | "-unlock" | "-lock" | "-change" | "-session" | "-join" | "-purge-legacy" | "-reset" | "help"),
         "sync" => matches!(lower.as_str(), "-setup" | "-status" | "-pair" | "-members" | "-connect" | "-setname" | "-offer" | "-answer" | "-accept" | "-ping" | "-remote-nav" | "-allow" | "-deny" | "help"),
         "bookmark" => matches!(lower.as_str(), "-list" | "-add" | "-folder" | "-folder-add" | "-remove" | "-move" | "-send" | "-backup" | "-restore" | "help"),
         "history" => matches!(lower.as_str(), "-list" | "-delete" | "-delete-range" | "-backup" | "-restore" | "help"),
@@ -665,6 +714,7 @@ pub fn subcommand_branches(canonical: &str) -> &'static [SubcommandBranch] {
         "browse" => &[],
         "setting" => BRANCHES_SETTING,
         "tutorial" => BRANCHES_TUTORIAL,
+        "password" => BRANCHES_PASSWORD,
         "sync" => BRANCHES_SYNC,
         "bookmark" => BRANCHES_BOOKMARK,
         "history" => BRANCHES_HISTORY,

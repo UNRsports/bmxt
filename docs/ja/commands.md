@@ -105,14 +105,15 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `session -next` / `session -prev` | アクティブなターミナルセッションを循環 |
 | `session -setting-name [name]` | 現在セッションの表示名を変更（裸コマンドは現在名をプロンプトに事前入力） |
 | `sync` | 利用案内を表示し、続けて `sync ` へ入力復元（Family ローカル同期 — **[`sync`](commands/sync.md#sync-ja)**；**0.9.0 以降**） |
-| `sync -setup` | **ウィザード**でセットアップ（Family → 役割 → COPY / 貼付・初回推奨） |
-| `sync -connect <deviceId>` | 名簿メンバーへ再握手（役割自動・同じウィザードの COPY / 貼付） |
+| `sync -setup` | **プロンプトの対話**でセットアップ（Family → 役割 → 握手コードのコピー / 保存 / 貼付 / ファイルを開く。必要なら先にパスワードを尋ねる・初回推奨） |
+| `sync -connect <deviceId>` | 名簿メンバーへ再握手（役割自動・同じ対話） |
 | `sync -status` | device id / Family / 名簿 / WebRTC 接続状態 |
 | `sync -pair` / `sync -pair <invite>` | Family 招待表示（QR ペイロード）または参加 |
 | `sync -members` | Family 名簿と発見済みデバイス |
-| `sync -offer` / `sync -answer <code>` / `sync -accept <code>` | 上級向け CLI 握手（`bmxt-rtc1.`）。通常は setup/connect ウィザードの COPY / 貼付 |
+| `sync -offer` / `sync -answer <code>` / `sync -accept <code>` | 上級向け CLI 握手（`bmxt-rtc1.`）。通常は `sync -setup` / `-connect` の対話 |
 | `sync -ping <deviceId>` | 接続済みピアへ DataChannel ping |
 | `sync -remote-nav [--on\|--off]` | Family ピアからのリモート nav を許可／拒否（既定 **on**。フラグなしで現在の状態を表示）（**0.96.7 以降**） |
+| `password -status` / `-set` / `-unlock` / `-lock` / `-change` / `-session 5\|15` / `-join` / `-purge-legacy` / `-reset` | パスワード金庫（todo §37）。パスワードは引数で受け取らず、専用のパスワード欄で尋ねる（**[`password`](commands/sync.md#password)** を参照） |
 | `session <n>` | ターミナルセッション番号 **n**（1 始まり）へ切り替え |
 | `close` / `c <tabId>` | タブを ID 指定で閉じる（確認なし） |
 | `close` / `c`（パイプ） | `tab -list` のパイプ入力から列挙されたタブをすべて閉じる（**パイプ** 参照） |

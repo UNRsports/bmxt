@@ -106,14 +106,15 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `session -setting-name [name]` | Rename the current session (bare: prompt pre-filled with current display name) |
 | `session <n>` | Switch to terminal session number **n** (1-based) |
 | `sync` | Print usage and restore the prompt to `sync ` (Family local sync — see **[`sync`](commands/sync.md#sync)**; **since 0.9.0**) |
-| `sync -setup` | Guided **wizard**: Family → role → COPY / paste handshake codes (recommended for first join) |
-| `sync -connect <deviceId>` | Reconnect to a roster member (auto offer/answer role; same wizard COPY / paste) |
+| `sync -setup` | Guided **prompt dialogue**: Family → role → copy / save / paste / open handshake codes; asks for the password first when needed (recommended for first join) |
+| `sync -connect <deviceId>` | Reconnect to a roster member (auto offer/answer role; same dialogue) |
 | `sync -status` | Device id, Family, members, WebRTC connection state |
 | `sync -pair` / `sync -pair <invite>` | Show Family invite (QR payload) or join from invite |
 | `sync -members` | List Family roster + discovered devices |
-| `sync -offer` / `sync -answer <code>` / `sync -accept <code>` | Advanced CLI handshake (`bmxt-rtc1.`); prefer the setup/connect wizard COPY + paste |
+| `sync -offer` / `sync -answer <code>` / `sync -accept <code>` | Advanced CLI handshake (`bmxt-rtc1.`); prefer the `sync -setup` / `-connect` dialogue |
 | `sync -ping <deviceId>` | Ping a connected peer over the DataChannel |
 | `sync -remote-nav [--on\|--off]` | Allow / refuse remote nav from Family peers (default **on**; no flag prints the current state) (**since 0.96.7**) |
+| `password -status` / `-set` / `-unlock` / `-lock` / `-change` / `-session 5\|15` / `-join` / `-purge-legacy` / `-reset` | Password vault (todo §37). Never takes the password as an argument: a dedicated password field appears instead (see **[`password`](commands/sync.md#password)**) |
 | `close` / `c <tabId>` | Close tab by id (no confirm) |
 | `close` / `c` (pipe) | With pipe input from `tab -list`, close every listed tab (see **Pipes** below) |
 | `back` / `forward` / `reload` (pipe) | Same producer → batch history / reload on listed tabs |

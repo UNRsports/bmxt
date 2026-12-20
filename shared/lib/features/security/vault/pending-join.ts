@@ -1,8 +1,9 @@
 /**
  * EN: Invite join waiting for the password (todo §36). `sync -pair <bmxt-inv2.…>` only stages the
- *     code (header checked); the password is typed in `VaultPanel`, never on the prompt line.
+ *     code (header checked); the password is typed in the secret input of `password -join`,
+ *     never on the prompt line.
  * JA: パスワード待ちの招待参加（todo §36）。`sync -pair <bmxt-inv2.…>` はコードを預けるだけ
- *     （ヘッダは検査済み）。パスワードは `VaultPanel` で入力し、プロンプト行では受け取らない。
+ *     （ヘッダは検査済み）。パスワードは `password -join` の秘密入力で受け取り、プロンプト行では受け取らない。
  */
 
 import { SECURITY_PENDING_JOIN_KEY } from "../../extension-storage/keys.ts"

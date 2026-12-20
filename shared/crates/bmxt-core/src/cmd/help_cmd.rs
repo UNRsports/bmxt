@@ -40,6 +40,7 @@ fn section_key_for_command(canonical: &str) -> Option<&'static str> {
         "session" => Some("help.section.session"),
         "setting" => Some("help.section.setting"),
         "sync" => Some("help.section.sync"),
+        "password" => Some("help.section.password"),
         "setup" => Some("help.section.setup"),
         "bookmark" => Some("help.section.bookmark"),
         "history" => Some("help.section.history"),

@@ -23,6 +23,8 @@ pub mod tutorial;
 
 pub mod sync;
 
+pub mod password;
+
 pub mod bookmark;
 
 pub mod history_cmd;
@@ -66,6 +68,7 @@ pub fn run_command(canonical: &str, args: &[String]) -> DispatchBundle {
         "setting" => setting::run(args),
         "tutorial" => tutorial::run(args),
         "sync" => sync::run(args),
+        "password" => password::run(args),
         "bookmark" => bookmark::run(args),
         "history" => history_cmd::run(args),
         "open" => open::run(args),

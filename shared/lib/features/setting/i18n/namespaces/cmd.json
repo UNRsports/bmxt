@@ -727,9 +727,61 @@
     "ja": "チュートリアルをスキップしました。再開は `tutorial` です。",
     "en": "Tutorial skipped. Restart anytime with `tutorial`."
   },
+  "cmd.password.usage.line0": {
+    "ja": "使い方: password -status — パスワード金庫の状態（ロック · 承認セッションの残り）",
+    "en": "usage: password -status — password vault state (lock · approval session time left)"
+  },
+  "cmd.password.usage.line1": {
+    "ja": "  password -set — パスワードを設定（未設定のとき）",
+    "en": "  password -set — set the password (when none is set)"
+  },
+  "cmd.password.usage.line2": {
+    "ja": "  password -unlock — 解錠 / password -lock — ロック（承認セッションも終了）",
+    "en": "  password -unlock — unlock / password -lock — lock (also ends the approval session)"
+  },
+  "cmd.password.usage.line3": {
+    "ja": "  password -change — パスワードを変更",
+    "en": "  password -change — change the password"
+  },
+  "cmd.password.usage.line4": {
+    "ja": "  password -session 5|15 — 承認セッション（5 分 / 15 分）を開く",
+    "en": "  password -session 5|15 — open an approval session (5 / 15 min)"
+  },
+  "cmd.password.usage.line5": {
+    "ja": "  password -join — `sync -pair` で預けた招待に、招待した側のパスワードで参加",
+    "en": "  password -join — join the invite staged by `sync -pair` with the inviting device's password"
+  },
+  "cmd.password.usage.line6": {
+    "ja": "  password -purge-legacy — 旧データ（平文の鍵）を破棄",
+    "en": "  password -purge-legacy — discard old data (plain-text keys)"
+  },
+  "cmd.password.usage.line7": {
+    "ja": "  password -reset — パスワードを忘れたときのリセット（Family · 許可も破棄）",
+    "en": "  password -reset — reset after a forgotten password (also discards Family and grants)"
+  },
+  "cmd.password.usage.line8": {
+    "ja": "  パスワードは引数に書かず、続けて表示される専用の入力欄で入力します（表示も記録もしません）。",
+    "en": "  Never put the password in the command: type it in the dedicated field that appears next (never shown or recorded)."
+  },
+  "cmd.password.usage.line9": {
+    "ja": "  このパスワードをエージェント（AI）やチャットに伝えないでください。",
+    "en": "  Never give this password to an agent (AI) or a chat."
+  },
+  "cmd.password.error.tooManyArgs": {
+    "ja": "error: 引数が多すぎます（パスワードは引数に書きません）",
+    "en": "error: too many arguments (the password is never an argument)"
+  },
+  "cmd.password.error.sessionMinutes": {
+    "ja": "error: password -session には 5 または 15 を指定してください",
+    "en": "error: password -session takes 5 or 15"
+  },
+  "cmd.password.error.unknownOption": {
+    "ja": "error: 不明な password オプション: {option}",
+    "en": "error: unknown password option: {option}"
+  },
   "cmd.sync.usage.line0": {
-    "ja": "使い方: sync -setup — ウィザードで接続セットアップ（推奨）",
-    "en": "usage: sync -setup — connection setup wizard (recommended)"
+    "ja": "使い方: sync -setup — 対話で接続セットアップ（推奨）",
+    "en": "usage: sync -setup — connection setup dialogue (recommended)"
   },
   "cmd.sync.usage.line1": {
     "ja": "  sync -status — デバイス / Family / 接続状態",
@@ -744,8 +796,8 @@
     "en": "  sync -members — Family roster / discovered peers"
   },
   "cmd.sync.usage.line3b": {
-    "ja": "  sync -connect <deviceId> — 名簿メンバーへ再握手（役割自動・ウィザード）",
-    "en": "  sync -connect <deviceId> — reconnect to a roster member (auto role · wizard)"
+    "ja": "  sync -connect <deviceId> — 名簿メンバーへ再握手（役割自動・対話）",
+    "en": "  sync -connect <deviceId> — reconnect to a roster member (auto role · dialogue)"
   },
   "cmd.sync.usage.line3c": {
     "ja": "  sync -setname <name> — Family 表示名を設定",
@@ -800,8 +852,8 @@
     "en": "error: `sync -open` was removed. Use `tab -send <deviceId> …` instead."
   },
   "cmd.sync.runHint": {
-    "ja": "ヒント: まずは両ブラウザで `sync -setup`（ウィザード）。長い握手コードはウィザードの COPY / 貼付欄を使ってください。",
-    "en": "Hint: start with `sync -setup` on both browsers (wizard). Use the wizard COPY / paste fields for long handshake codes."
+    "ja": "ヒント: まずは両ブラウザで `sync -setup`（対話）。長い握手コードは対話の中でコピー · ファイル保存し、相手のコードは貼り付けるかファイルを開いてください。",
+    "en": "Hint: start with `sync -setup` on both browsers (dialogue). In the dialogue, copy or save long handshake codes, and paste or open the peer's code."
   },
   "cmd.sync.setup.started": {
     "ja": "接続セットアップを開始します（途中で cancel で中止）。",
@@ -902,6 +954,94 @@
   "cmd.sync.setup.compoundBlocked": {
     "ja": "sync -setup は対話式のため、複合コマンドでは使えません。単独で実行してください。",
     "en": "sync -setup is interactive and cannot run in a compound command. Run it alone."
+  },
+  "cmd.sync.dialogue.askChoice": {
+    "ja": "番号または記号",
+    "en": "Number or letter"
+  },
+  "cmd.sync.dialogue.askInvite": {
+    "ja": "招待コード（bmxt-inv2.…）を貼り付け",
+    "en": "Paste the invite (bmxt-inv2.…)"
+  },
+  "cmd.sync.dialogue.askOffer": {
+    "ja": "offer コード（bmxt-rtc1.…）を貼り付け",
+    "en": "Paste the offer (bmxt-rtc1.…)"
+  },
+  "cmd.sync.dialogue.askAnswer": {
+    "ja": "answer コード（bmxt-rtc1.…）を貼り付け",
+    "en": "Paste the answer (bmxt-rtc1.…)"
+  },
+  "cmd.sync.dialogue.choiceCopy": {
+    "ja": "クリップボードにコピー",
+    "en": "Copy to the clipboard"
+  },
+  "cmd.sync.dialogue.choiceSave": {
+    "ja": "ファイルに保存",
+    "en": "Save as a file"
+  },
+  "cmd.sync.dialogue.choiceClose": {
+    "ja": "この対話を閉じる",
+    "en": "Close this dialogue"
+  },
+  "cmd.sync.dialogue.choiceOpenInvite": {
+    "ja": "招待ファイルを開く",
+    "en": "Open the invite file"
+  },
+  "cmd.sync.dialogue.choiceOpenOffer": {
+    "ja": "offer ファイルを開く",
+    "en": "Open the offer file"
+  },
+  "cmd.sync.dialogue.choiceOpenAnswer": {
+    "ja": "answer ファイルを開く",
+    "en": "Open the answer file"
+  },
+  "cmd.sync.dialogue.pasteInvite": {
+    "ja": "相手の Family 招待（bmxt-inv2.…）をプロンプト行に貼り付けて Enter、または招待ファイルを開いてください。",
+    "en": "Paste the peer's Family invite (bmxt-inv2.…) on the prompt line and press Enter, or open the invite file."
+  },
+  "cmd.sync.dialogue.pasteOffer": {
+    "ja": "相手の offer（bmxt-rtc1.…）をプロンプト行に貼り付けて Enter、または offer ファイルを開いてください。",
+    "en": "Paste the peer's offer (bmxt-rtc1.…) on the prompt line and press Enter, or open the offer file."
+  },
+  "cmd.sync.dialogue.pasteOfferNamed": {
+    "ja": "{name} の offer（bmxt-rtc1.…）をプロンプト行に貼り付けて Enter、または offer ファイルを開いてください。",
+    "en": "Paste the offer from {name} (bmxt-rtc1.…) on the prompt line and press Enter, or open the offer file."
+  },
+  "cmd.sync.dialogue.inviteReady": {
+    "ja": "招待を作成しました（BMXt パスワードで暗号化済み）。コピーまたはファイル保存で相手に渡してください。相手は sync -setup で「参加」を選びます。相手が参加したら n で次へ進みます。",
+    "en": "Invite created (encrypted with your BMXt password). Give it to the peer by copying it or saving it as a file; the peer runs sync -setup and chooses join. After they join, press n to continue."
+  },
+  "cmd.sync.dialogue.offerReady": {
+    "ja": "offer を作成しました。コピーまたはファイル保存で相手に渡し、相手の answer をプロンプト行に貼り付けるか answer ファイルを開いてください。",
+    "en": "Offer created. Give it to the peer by copying it or saving it as a file, then paste the peer's answer on the prompt line or open the answer file."
+  },
+  "cmd.sync.dialogue.offerReadyNamed": {
+    "ja": "{name} 向けの offer を作成しました。コピーまたはファイル保存で相手に渡し、相手の answer をプロンプト行に貼り付けるか answer ファイルを開いてください。",
+    "en": "Offer for {name} created. Give it to the peer by copying it or saving it as a file, then paste the peer's answer on the prompt line or open the answer file."
+  },
+  "cmd.sync.dialogue.answerReady": {
+    "ja": "answer を作成しました。コピーまたはファイル保存で相手に渡してください。相手が入力すると接続が完了し、この対話は自動で終わります。",
+    "en": "Answer created. Give it to the peer by copying it or saving it as a file. The connection completes when the peer enters it, and this dialogue then ends by itself."
+  },
+  "cmd.sync.dialogue.closedAnswer": {
+    "ja": "対話を閉じました。相手が answer を入力すると接続が完了します（sync -status で確認）。",
+    "en": "Dialogue closed. The connection completes when the peer enters the answer (check with sync -status)."
+  },
+  "cmd.sync.dialogue.passwordFirstSet": {
+    "ja": "このブラウザには BMXt パスワードがまだありません。先に設定します。",
+    "en": "This browser has no BMXt password yet. Set it first."
+  },
+  "cmd.sync.dialogue.passwordFirstUnlock": {
+    "ja": "パスワード金庫がロックされています。先に解錠します。",
+    "en": "The password vault is locked. Unlock it first."
+  },
+  "cmd.sync.dialogue.fileCancelled": {
+    "ja": "ファイルは選ばれませんでした。",
+    "en": "No file was chosen."
+  },
+  "cmd.sync.dialogue.fileUnavailable": {
+    "ja": "ファイル選択を開けませんでした。コードをプロンプト行に貼り付けてください。",
+    "en": "The file chooser could not be opened. Paste the code on the prompt line instead."
   },
   "cmd.sync.error.tooManyArgs": {
     "ja": "error: 引数が多すぎます",
@@ -1432,8 +1572,8 @@
     "en": "Another setup is already running in this browser."
   },
   "cmd.cli.setup.page.errVaultLocked": {
-    "ja": "このブラウザの BMXt パスワード金庫が解錠されていません。BMXt のパスワードパネルでパスワードを設定または解錠してから、もう一度 `bmxt setup` を実行してください。",
-    "en": "BMXt's password vault in this browser is not unlocked. Set or unlock the password in BMXt's password panel, then run `bmxt setup` again."
+    "ja": "このブラウザの BMXt パスワード金庫が解錠されていません。BMXt のプロンプトで `password -set`（未設定時）または `password -unlock` を実行してから、もう一度 `bmxt setup` を実行してください。",
+    "en": "BMXt's password vault in this browser is not unlocked. Run `password -set` (if no password is set) or `password -unlock` at the BMXt prompt, then run `bmxt setup` again."
   },
   "cmd.cli.setup.page.errKeyGeneration": {
     "ja": "CLI と拡張機能で鍵の世代が違います。両方を最新版に更新してから、もう一度 `bmxt setup` を実行してください。",
@@ -1952,8 +2092,8 @@
     "en": "Run sync -pair <code> in the BMXt prompt. After joining, the prompt window connects automatically."
   },
   "cmd.cli.setup.tui.fallbackTicketHint": {
-    "ja": "w: 招待ファイルを書き出す（sync ウィザードで開けます）",
-    "en": "w: write an invite file (open it from the sync wizard)"
+    "ja": "w: 招待ファイルを書き出す（ブラウザの `sync -setup` で「参加」→ o で開けます）",
+    "en": "w: write an invite file (open it in the browser with `sync -setup` → join → o)"
   },
   "cmd.cli.setup.tui.fallbackTicketWritten": {
     "ja": "招待ファイル: {path}",
@@ -2224,8 +2364,8 @@
     "en": "=== {role} (file) ==="
   },
   "cmd.cli.handshake.fileHint": {
-    "ja": "BMXt ウィザードの「ファイルで渡す / Open」でこのファイルを開くか、相手に渡してください。",
-    "en": "Open this file in the BMXt wizard (ファイルで渡す / Open), or share it with the peer."
+    "ja": "BMXt の `sync -setup` / `sync -connect` の対話で o を入力してこのファイルを開くか、相手に渡してください。",
+    "en": "Open this file with o in the BMXt `sync -setup` / `sync -connect` dialogue, or share it with the peer."
   },
   "cmd.cli.handshake.pasteAnswerPrompt": {
     "ja": "ANSWER: @path.json · Enter/:pick で GUI · または bmxt-rtc1. を貼付\n> ",
@@ -2456,44 +2596,8 @@
     "en": "Peer not connected. Establish a DataChannel with sync -connect <deviceId> (or -offer / -answer / -accept) first."
   },
   "cmd.sync.connect.compoundBlocked": {
-    "ja": "sync -connect は対話ウィザードのため、複合コマンドでは使えません。単独で実行してください。",
-    "en": "sync -connect opens an interactive wizard and cannot run in a compound command. Run it alone."
-  },
-  "cmd.sync.wizard.openedSetup": {
-    "ja": "接続セットアップウィザードを開きました。",
-    "en": "Opened the connection setup wizard."
-  },
-  "cmd.sync.wizard.titleSetup": {
-    "ja": "sync セットアップ",
-    "en": "sync setup"
-  },
-  "cmd.sync.wizard.titleConnect": {
-    "ja": "sync 再接続",
-    "en": "sync reconnect"
-  },
-  "cmd.sync.wizard.cancel": {
-    "ja": "中止",
-    "en": "Cancel"
-  },
-  "cmd.sync.wizard.close": {
-    "ja": "閉じる",
-    "en": "Close"
-  },
-  "cmd.sync.wizard.back": {
-    "ja": "戻る",
-    "en": "Back"
-  },
-  "cmd.sync.wizard.submit": {
-    "ja": "確定",
-    "en": "Submit"
-  },
-  "cmd.sync.wizard.busy": {
-    "ja": "処理中…",
-    "en": "Working…"
-  },
-  "cmd.sync.wizard.codeLabel": {
-    "ja": "同期コード",
-    "en": "Sync code"
+    "ja": "sync -connect は対話式のため、複合コマンドでは使えません。単独で実行してください。",
+    "en": "sync -connect is an interactive dialogue and cannot run in a compound command. Run it alone."
   },
   "cmd.sync.wizard.choiceCreateFamily": {
     "ja": "新しい Family を作る",
@@ -2515,81 +2619,9 @@
     "ja": "相手のオファーを受け取る（アンサー）",
     "en": "Receive the peer offer (answer)"
   },
-  "cmd.sync.wizard.leadPasteInvite": {
-    "ja": "相手の Family 招待コード（bmxt-inv2.…）を貼り付けてください。",
-    "en": "Paste the peer Family invite (bmxt-inv2.…)."
-  },
-  "cmd.sync.wizard.leadCopyInvite": {
-    "ja": "招待コードを COPY して相手へ渡し、相手が参加したら続行してください。",
-    "en": "COPY the invite for your peer. Continue after they join."
-  },
-  "cmd.sync.wizard.leadCopyOffer": {
-    "ja": "オファーコードを COPY して相手へ渡してください。",
-    "en": "COPY the offer code and send it to your peer."
-  },
-  "cmd.sync.wizard.leadCopyOfferNamed": {
-    "ja": "{name} へのオファーです。COPY して相手へ渡してください。",
-    "en": "Offer for {name}. COPY it and send it to your peer."
-  },
-  "cmd.sync.wizard.leadPasteOffer": {
-    "ja": "相手のオファーコード（bmxt-rtc1.…）を貼り付けてください。",
-    "en": "Paste the peer offer code (bmxt-rtc1.…)."
-  },
-  "cmd.sync.wizard.leadPasteOfferNamed": {
-    "ja": "{name} からのオファーコード（bmxt-rtc1.…）を貼り付けてください。",
-    "en": "Paste the offer code from {name} (bmxt-rtc1.…)."
-  },
-  "cmd.sync.wizard.leadPasteAnswer": {
-    "ja": "相手が作ったアンサーコードをここに貼り付けて確定してください。",
-    "en": "Paste the answer code your peer created, then submit."
-  },
-  "cmd.sync.wizard.leadCopyAnswer": {
-    "ja": "アンサーコードを COPY して相手へ渡してください。相手が貼ると接続完了です。",
-    "en": "COPY the answer for your peer. Connection finishes when they paste it."
-  },
-  "cmd.sync.wizard.pasteInvitePlaceholder": {
-    "ja": "bmxt-inv2.…",
-    "en": "bmxt-inv2.…"
-  },
-  "cmd.sync.wizard.pasteRtcPlaceholder": {
-    "ja": "bmxt-rtc1.…",
-    "en": "bmxt-rtc1.…"
-  },
   "cmd.sync.wizard.continueToRole": {
     "ja": "役割選択へ進む",
     "en": "Continue to role"
-  },
-  "cmd.sync.wizard.bannerPasteInvite": {
-    "ja": "招待コードの貼付待ち",
-    "en": "Waiting for invite paste"
-  },
-  "cmd.sync.wizard.bannerCopyInvite": {
-    "ja": "招待の準備完了 — COPY して相手へ",
-    "en": "Invite ready — COPY for your peer"
-  },
-  "cmd.sync.wizard.bannerPasteOffer": {
-    "ja": "{name} のオファー待ち",
-    "en": "Waiting for offer from {name}"
-  },
-  "cmd.sync.wizard.bannerPasteOfferGeneric": {
-    "ja": "相手オファーの貼付待ち",
-    "en": "Waiting for peer offer"
-  },
-  "cmd.sync.wizard.bannerCopyOffer": {
-    "ja": "{name} 向けオファー — COPY のあとアンサー待ち",
-    "en": "Offer for {name} — COPY, then wait for answer"
-  },
-  "cmd.sync.wizard.bannerCopyOfferGeneric": {
-    "ja": "オファー準備完了 — COPY のあとアンサー待ち",
-    "en": "Offer ready — COPY, then wait for answer"
-  },
-  "cmd.sync.wizard.bannerCopyAnswer": {
-    "ja": "アンサー準備完了 — COPY して相手へ",
-    "en": "Answer ready — COPY for your peer"
-  },
-  "cmd.sync.wizard.warningLabel": {
-    "ja": "警告",
-    "en": "Warning"
   },
   "cmd.sync.wizard.invalidInvite": {
     "ja": "招待トークンが無効です。bmxt-inv2. で始まるコード本体だけを貼り直してください。",
@@ -2598,22 +2630,6 @@
   "cmd.sync.wizard.invalidRtcCode": {
     "ja": "握手トークンが無効です。bmxt-rtc1. で始まるコード本体だけを貼り直してください。",
     "en": "The handshake token is invalid. Paste only the bmxt-rtc1.… code body and try again."
-  },
-  "cmd.sync.wizard.copied": {
-    "ja": "握手コードをコピーしました。",
-    "en": "Handshake code copied."
-  },
-  "cmd.sync.wizard.copiedInvite": {
-    "ja": "Family 招待をコピーしました。",
-    "en": "Family invite copied."
-  },
-  "cmd.sync.wizard.saveFileButton": {
-    "ja": "ファイルに保存",
-    "en": "Save file"
-  },
-  "cmd.sync.wizard.openFileButton": {
-    "ja": "ファイルを開く",
-    "en": "Open file"
   },
   "cmd.sync.wizard.savedFile": {
     "ja": "{name} を保存しました。相手側で開いてください。",
@@ -2638,58 +2654,6 @@
   "cmd.sync.wizard.openFileFailed": {
     "ja": "ファイルを読めませんでした。別のファイルを選ぶか、もう一度試してください。",
     "en": "Could not read the file. Choose another file or try again."
-  },
-  "cmd.sync.wizard.transport.intro": {
-    "ja": "手動でのトークン交換方法を選んでください。",
-    "en": "Choose how you will exchange the token manually."
-  },
-  "cmd.sync.wizard.transport.choiceClipboard": {
-    "ja": "コピペ方式（クリップボードで渡す）",
-    "en": "Copy and paste (clipboard)"
-  },
-  "cmd.sync.wizard.transport.choiceFile": {
-    "ja": "ファイル読み書き方式（ファイルで渡す）",
-    "en": "File read/write (save and open a file)"
-  },
-  "cmd.sync.wizard.transport.change": {
-    "ja": "交換方法を変更",
-    "en": "Change exchange method"
-  },
-  "cmd.sync.wizard.showTokenText": {
-    "ja": "トークンテキストを表示する",
-    "en": "Show token text"
-  },
-  "cmd.sync.wizard.leadSaveInviteFile": {
-    "ja": "招待ファイルを保存して相手へ渡してください。相手が参加したら続行してください。",
-    "en": "Save the invite file and give it to your peer. Continue after they join."
-  },
-  "cmd.sync.wizard.leadOpenInviteFile": {
-    "ja": "相手の Family 招待ファイル（または bmxt-inv2.…）を開いてください。",
-    "en": "Open the peer Family invite file (or a bmxt-inv2.… token)."
-  },
-  "cmd.sync.wizard.leadSaveOfferFile": {
-    "ja": "オファーファイルを保存して相手へ渡してください。",
-    "en": "Save the offer file and send it to your peer."
-  },
-  "cmd.sync.wizard.leadSaveOfferFileNamed": {
-    "ja": "{name} へのオファーです。ファイルを保存して相手へ渡してください。",
-    "en": "Offer for {name}. Save the file and send it to your peer."
-  },
-  "cmd.sync.wizard.leadOpenOfferFile": {
-    "ja": "相手のオファーファイル（または bmxt-rtc1.…）を開いてください。",
-    "en": "Open the peer offer file (or a bmxt-rtc1.… token)."
-  },
-  "cmd.sync.wizard.leadOpenOfferFileNamed": {
-    "ja": "{name} からのオファーファイル（または bmxt-rtc1.…）を開いてください。",
-    "en": "Open the offer file from {name} (or a bmxt-rtc1.… token)."
-  },
-  "cmd.sync.wizard.leadOpenAnswerFile": {
-    "ja": "相手が作ったアンサーファイルを開いて確定してください。",
-    "en": "Open the answer file your peer created, then continue."
-  },
-  "cmd.sync.wizard.leadSaveAnswerFile": {
-    "ja": "アンサーファイルを保存して相手へ渡してください。相手が開くと接続完了です。",
-    "en": "Save the answer file for your peer. Connection finishes when they open it."
   },
   "cmd.sync.link.connecting": {
     "ja": "接続中...",

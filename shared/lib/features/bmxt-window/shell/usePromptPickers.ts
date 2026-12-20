@@ -59,6 +59,8 @@ export type UsePromptPickersOptions = {
   navPageTyping: boolean
   paneFocusRef: React.MutableRefObject<PaneFocusTarget>
   sessionNameTypingRef: React.MutableRefObject<boolean>
+  /** EN: Prompt dialogue text question open (todo §37) — answers never open candidate menus. */
+  dialogueActiveRef: React.MutableRefObject<boolean>
   scrollRef: React.RefObject<HTMLDivElement | null>
   cursorMirrorCellRef: React.RefObject<HTMLSpanElement | null>
   subCmdPickerHostRef: React.RefObject<HTMLDivElement | null>
@@ -252,7 +254,7 @@ export function usePromptPickers(options: UsePromptPickersOptions) {
       if (options.paneFocusRef.current !== "terminal") {
         return
       }
-      if (options.sessionNameTypingRef.current) {
+      if (options.sessionNameTypingRef.current || options.dialogueActiveRef.current) {
         setSubCmdPicker(null)
         allowEmptyFirstPickerSyncRef.current = false
         setSessionListPickerHi(null)
@@ -643,6 +645,7 @@ export function usePromptPickers(options: UsePromptPickersOptions) {
       options.onNavReloadTabMetaUpdated,
       options.paneFocusRef,
       options.sessionNameTypingRef,
+      options.dialogueActiveRef,
       showCandidateHelp
     ]
   )

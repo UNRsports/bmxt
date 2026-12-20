@@ -7,6 +7,7 @@ import {
   ensureTokenCandidateMruLoaded,
   recordTokenCandidatesFromLine
 } from "../command-line/token-candidate-mru"
+import { isSecretInputActive } from "../prompt-dialogue/secret-guard.ts"
 
 export function useCommandHistory(): {
   history: string[]
@@ -37,6 +38,10 @@ export function useCommandHistory(): {
   const appendCommandToHistory = useCallback((cmd: string) => {
     const trimmed = cmd.trim()
     if (!trimmed) {
+      return
+    }
+    // EN: History and the MRU are synced to Family peers — never record while a secret is typed.
+    if (isSecretInputActive()) {
       return
     }
     recordTokenCandidatesFromLine(trimmed)

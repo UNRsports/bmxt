@@ -31,6 +31,8 @@ import { parseTabsListLine } from "../../tabs/tabs-list-parse"
 import { tDom } from "../../setting/i18n/ns/dom"
 import { tCmd } from "../../setting/i18n/ns/cmd"
 import { tError } from "../../setting/i18n/ns/error"
+import { tCompound } from "../../setting/i18n/ns/compound"
+import { passwordDialogueForOp } from "../../security/password-dialogue/password-runtime.ts"
 import { tGroup } from "../../setting/i18n/ns/group"
 import { tNav } from "../../setting/i18n/ns/nav"
 import { tSearch } from "../../setting/i18n/ns/search"
@@ -77,11 +79,10 @@ import {
   runSyncStatus,
   syncUiSegmentOutcome
 } from "../../sync/facade/apply-sync-ui"
-import { openSyncWizardConnect } from "../../sync/wizard/sync-wizard-controller.ts"
+import { syncDialogueFor } from "../../sync/dialogue/sync-dialogue-runtime.ts"
 import { activateModeToolbar, deactivateModeToolbar } from "../mode-toolbar-order"
 import { mountTabPickerLoadingColumn } from "./command-dispatch/open-tab-picker-column"
 import { beginNavConfirmClose } from "./command-dispatch/handle-nav-confirm-close"
-import { beginSyncSetup } from "./command-dispatch/handle-sync-setup"
 import {
   clearPrompt,
   recordCommandHistory,
@@ -434,6 +435,8 @@ export function applyUiAction(action: UiActionIR, ctx: CommandDispatchContext): 
         return refuseSyncOff(ctx)
       }
       return applySyncSetname(ctx, action.name)
+    case "password_op":
+      return applyPasswordOp(ctx, action.op, action.minutes)
     case "sync_peer_grant":
       if (!isSyncMasterEnabled(ctx)) {
         return refuseSyncOff(ctx)
@@ -593,6 +596,8 @@ export async function applyUiActionForSegment(
         return syncOffSegment(ctx)
       }
       return applySyncSetnameSegment(ctx, action.name)
+    case "password_op":
+      return applyPasswordOpSegment(ctx, action.op, action.minutes)
     case "sync_peer_grant":
       if (!isSyncMasterEnabled(ctx)) {
         return syncOffSegment(ctx)
@@ -1043,6 +1048,47 @@ async function applySyncSetnameSegment(
   return segmentSuccess(expandSyncLogLines(result.lines, ctx.locale))
 }
 
+/**
+ * EN: `password -…` (todo §37): start the dialogue; passwords are typed later in the secret field.
+ * JA: `password -…`（todo §37）。対話を始める。パスワードはこの後の秘密入力欄で入力する。
+ */
+function applyPasswordOp(ctx: CommandDispatchContext, op: string, minutes: string): boolean {
+  finishCommand(ctx)
+  const flow = passwordDialogueForOp(op, minutes, ctx.locale)
+  if (flow === null) {
+    void ctx.deps.appendLogLines([
+      `> ${ctx.trimmed}`,
+      tError("error.dispatchFailed", ctx.locale, { message: `invalid password op: ${op}` })
+    ])
+    ctx.deps.focusPrompt()
+    return true
+  }
+  void ctx.deps.appendLogLines([`> ${ctx.trimmed}`])
+  ctx.deps.startDialogue(flow)
+  return true
+}
+
+/** EN: In compound lines only `-status` / `-lock` run (one turn); every dialogue is refused. */
+async function applyPasswordOpSegment(
+  ctx: CommandDispatchContext,
+  op: string,
+  minutes: string
+): Promise<SegmentOutcome> {
+  if (op !== "status" && op !== "lock") {
+    return segmentFailure("interactive", [tCompound("compound.error.interactive", ctx.locale)])
+  }
+  const flow = passwordDialogueForOp(op, minutes, ctx.locale)
+  if (flow === null) {
+    return segmentFailure("runtime", [`invalid password op: ${op}`])
+  }
+  try {
+    const turn = await flow.start()
+    return turn.ok ? segmentSuccess(turn.lines) : segmentFailure("runtime", turn.lines)
+  } finally {
+    flow.dispose()
+  }
+}
+
 function applySyncPeerGrant(
   ctx: CommandDispatchContext,
   deviceId: string,
@@ -1067,7 +1113,9 @@ function syncSink(ctx: CommandDispatchContext) {
 }
 
 function applySyncSetup(ctx: CommandDispatchContext): boolean {
-  beginSyncSetup(ctx)
+  finishCommand(ctx)
+  void ctx.deps.appendLogLines([`> ${ctx.trimmed}`])
+  ctx.deps.startDialogue(syncDialogueFor({ kind: "setup" }, ctx.locale))
   return true
 }
 
@@ -1095,7 +1143,8 @@ function applySyncMembers(ctx: CommandDispatchContext): boolean {
 
 function applySyncConnect(ctx: CommandDispatchContext, deviceId: string): boolean {
   finishCommand(ctx)
-  void openSyncWizardConnect(syncSink(ctx), ctx.trimmed, deviceId)
+  void ctx.deps.appendLogLines([`> ${ctx.trimmed}`])
+  ctx.deps.startDialogue(syncDialogueFor({ kind: "connect", deviceId }, ctx.locale))
   return true
 }
 

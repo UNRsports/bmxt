@@ -34,25 +34,40 @@
 
 <a id="sync-password"></a>
 
-**パスワード保護（§36）:** Family 鍵と招待は、人だけが知る **BMXt のパスワード** で暗号化する（Argon2id → AES-256-GCM。10 文字以上、制御文字なし）。**全端末（各ブラウザと CLI）で同じパスワード** を使う。招待はこのパスワードで暗号化され、参加する側で入力を求められる。パスワードを入力できるのは、拡張の **パスワードパネル**（プロンプト上の帯の **パスワードパネル** で開く専用ページ）と CLI の端末入力（`/dev/tty`、エコーなし）だけ。プロンプト行・CLI の引数・環境変数・door・MCP では受け付けない。パスワードをエージェントに伝えないこと。
+**パスワード保護（§36）:** Family 鍵と招待は、人だけが知る **BMXt のパスワード** で暗号化する（Argon2id → AES-256-GCM。10 文字以上、制御文字なし）。**全端末（各ブラウザと CLI）で同じパスワード** を使う。招待はこのパスワードで暗号化され、参加する側で入力を求められる。拡張では **`password`** コマンドでパスワードを扱う（todo §37）。パスワードを引数では受け取らず、その質問の間だけプロンプト行が専用の **パスワード欄**（`type=password`、人のキー操作のみ）に替わる。そこに入力した内容は表示 · ログ · 履歴 · 補完のどれにも残らない。CLI は端末で尋ねる（`/dev/tty`、エコーなし）。プロンプト行・CLI の引数・環境変数・door・MCP では受け付けない。パスワードをエージェントに伝えないこと。
+
+<a id="password"></a>
+
+| コマンド | 動作 |
+|----------|------|
+| `password -status` | 金庫の状態（ロック / 解錠、Family、承認セッションの残り時間、招待の参加待ち） |
+| `password -set` | 未設定のときにパスワードを設定する（2 回入力） |
+| `password -unlock` / `password -lock` | 解錠 / ロック（ロックすると承認セッションも終わり、接続を切る） |
+| `password -change` | パスワードを変更する（現在のパスワード → 新しいパスワードを 2 回）。既存の許可も保護し直す |
+| `password -session 5` / `password -session 15` | 承認セッションを 5 分または 15 分開く |
+| `password -join` | `sync -pair <コード>` で預けた招待に、招待した側のパスワードで参加する |
+| `password -purge-legacy` | 更新後に旧来の平文データを破棄する（確認に `discard` と入力） |
+| `password -reset` | パスワードを忘れたとき: 金庫 · Family · 名簿 · 許可 · 参加待ちを破棄し（確認に `reset` と入力）、新しいパスワードを設定する |
+
+どの対話も Esc（文字の質問では `q` / `cancel` も可）で終わる。複合行（`&&` / `||` / `;`）で使えるのは `password -status` と `password -lock` だけ。CLI では `password` を実行せず案内を表示する。
 
 | 状態 | 動作 |
 |------|------|
-| 未設定 / ロック中 | Family 同期は止まる。帯と `sync -status` に次の操作を表示。ブラウザを再起動すると再びロックされる（解錠中の鍵は `chrome.storage.session` にだけ置く） |
-| 解錠中 | 同期が動く。帯またはパネルの **ロックする** で即座に切断 |
-| 承認セッション（5 / 15 分） | パネルでパスワードを入れて開く（`sudo` と同じ考え方）。保留中の要求の **承認**・期限付き許可・`sync -allow` はセッション中だけ。**拒否** と `sync -deny` はいつでも可 |
+| 未設定 / ロック中 | Family 同期は止まる。帯と `sync -status` に実行するコマンド（`password -set` / `password -unlock`）を表示。ブラウザを再起動すると再びロックされる（解錠中の鍵は `chrome.storage.session` にだけ置く） |
+| 解錠中 | 同期が動く。`password -lock` で即座に切断 |
+| 承認セッション（5 / 15 分） | `password -session 5` または `password -session 15` で開く（`sudo` と同じ考え方）。保留中の要求の **承認**・期限付き許可・`sync -allow` はセッション中だけ。**拒否** と `sync -deny` はいつでも可 |
 
-- 招待は **`bmxt-inv2.…`**。`sync -pair <コード>` は招待を預けるだけで、参加はパネルでパスワードを入力して行う（パスワード未設定のブラウザは、そこで同じパスワードを設定する）。旧 `bmxt1.…` は案内付きで拒否。新しい BMXt のコードには更新を案内する。
+- 招待は **`bmxt-inv2.…`**。`sync -pair <コード>` は招待を預けるだけで、参加は `password -join` で招待した側のパスワードを入力して行う（パスワード未設定のブラウザは、同じパスワードがそのまま設定される）。`sync -setup` ではこの手順を対話の中で行う。旧 `bmxt1.…` は案内付きで拒否。新しい BMXt のコードには更新を案内する。
 - 読み取り許可（`sync -allow`）と期限付き許可には、パスワードから導いた鍵で MAC を付ける。ロック中は許可なしとして扱う。保存された許可が書き換えられていた場合も許可なしとして扱い、警告の帯を出す。必要なら `sync -allow` で付け直す。パスワードを変更すると既存の許可の MAC も付け直す。
 - **CLI:** `bmxt`・`bmxt setup`・`bmxt daemon -start`・`sync -pair` は端末でパスワードを尋ねる。`bmxt daemon -start` は解錠済みの鍵をパイプで一度だけバックグラウンドの daemon に渡す。**ログイン時の自動起動では解錠しない:** 自動起動した daemon はロックのまま案内を出して終了する。ログイン後に端末で `bmxt daemon -start` を実行すること。`bmxt exec` と `bmxt mcp` はパスワードを尋ねず、人が解錠済みの常駐プロセスを使う。端末が無い場合、パスワードが必要なコマンドは拒否する。
 
-**以前の版からの更新（破壊的変更）:** 旧来の平文の Family 鍵は **移行せず破棄** する（既に読まれた可能性を否定できないため）。初回起動時に拡張は破棄パネルを出し、CLI は端末で確認を求める。確認するまで何も消さず、同期もしない。破棄対象 — 拡張: Family への参加情報・名簿・発見キャッシュ・読み取り許可・期限付き許可。CLI: `config.json` の `familyId` / `seedB64`・招待 / オファー / 応答のチケットファイル・`door-token`（作り直す）。残るもの: 端末 ID・表示名・UI 設定・CLI の履歴。必要なら先にバックアップ: `setting -export`（拡張）と `~/.config/bmxt/bmxt-cli-ui-settings/settings.json` のコピー（CLI）。どちらも鍵を含まない。その後パスワードを設定し、1 台で新しい Family を作り、他の全端末は新しい `bmxt-inv2.` 招待（または `bmxt setup`）で参加し直す。拡張と CLI は同時に更新すること。
+**以前の版からの更新（破壊的変更）:** 旧来の平文の Family 鍵は **移行せず破棄** する（既に読まれた可能性を否定できないため）。初回起動時に拡張はプロンプト上の帯で `password -purge-legacy` の実行を案内し（破棄するものと残すものを一覧表示）、CLI は端末で確認を求める。確認するまで何も消さず、同期もしない。破棄対象 — 拡張: Family への参加情報・名簿・発見キャッシュ・読み取り許可・期限付き許可。CLI: `config.json` の `familyId` / `seedB64`・招待 / オファー / 応答のチケットファイル・`door-token`（作り直す）。残るもの: 端末 ID・表示名・UI 設定・CLI の履歴。必要なら先にバックアップ: `setting -export`（拡張）と `~/.config/bmxt/bmxt-cli-ui-settings/settings.json` のコピー（CLI）。どちらも鍵を含まない。その後パスワードを設定し、1 台で新しい Family を作り、他の全端末は新しい `bmxt-inv2.` 招待（または `bmxt setup`）で参加し直す。拡張と CLI は同時に更新すること。
 
 <a id="sync-password-forgotten"></a>
 
 **パスワードを忘れた場合:** 復旧できない（保存データからパスワードを確かめる手段を持たないため）。全端末で Family を作り直す:
 
-1. **拡張:** `setting -export` で UI 設定を退避し、拡張を削除して入れ直す（保存データが消える）。`setting -import` で戻し、パスワードパネルで新しいパスワードを設定する。
+1. **拡張:** `password -reset` を実行し、確認に `reset` と入力する。金庫 · Family への参加情報 · 名簿 · 読み取り許可 · 期限付き許可 · 発見キャッシュ · 参加待ちを消し（端末 ID · 表示名 · UI 設定 · 履歴は残る）、続けて新しいパスワードを尋ねる。
 2. **CLI:** daemon / REPL を止め、`~/.config/bmxt/config.json` から `"vault"` の項目を削除する（`deviceId` と `displayName` は残す）。端末で `bmxt` を実行して新しいパスワードを設定する。
 3. 1 台で新しい Family を作り、他の端末は新しい招待（または `bmxt setup`）で参加する。
 
@@ -62,9 +77,9 @@
 
 **既定はローカル。** 任意第三者への `fetch` は禁止（`check:no-fetch`。例外は allowlist された **localhost 待ち受けクライアント**のみ）。CSP **`connect-src`** は **`'self'`** に加え CLI localhost 待ち受けの固定オリジンのみ（`http://127.0.0.1:17653` · `http://localhost:17653`）。Firefox **`data_collection_permissions: none`** は維持。ページ内操作（**nav** / **`dom`** / **`search --page`**）は従来どおり **https のみ**（一般 `http://` DOM は不可。localhost 向け host は接続確立専用）。
 
-**UX:** 初回 Family 参加は **`sync -setup`**（または `-pair`）。握手 UI は **`shared/lib/features/sync/wizard/`** の専用ウィザード（長いログダンプは本線にしない）。**COPY** で Family 招待（`bmxt-inv2.…`、パスワードで暗号化）または握手（`bmxt-rtc1.…`）をクリップボードへ。相手はウィザードの貼付欄へコード本体を入れる（招待の場合はその後パスワードパネルでパスワードを入力）。握手完了でウィザードは自動で閉じる。切断後は両側 **`sync -connect <peerDeviceId>`** のウィザード往復、**または** CLI localhost 待ち受け起動中に BMXt プロンプトを開き直して Family 認証付き自動再接続（**0.96.3**: ローカルハブ自動再接続・**`setting` `sync-enabled`** の ON/OFF は即時反映）。プロンプト上部の帯 UI で接続中ハブ種類を表示し、**`sync -status`** に拡張↔CLI バージョン整合行を含む。setting picker の sync は案内・表示名編集・同期有効化を扱う。
+**UX:** 初回 Family 参加は **`sync -setup`**（または `-pair`）。**プロンプトの対話**（todo §37、`shared/lib/features/sync/dialogue/`）で進む: 番号で選ぶ（Family の作成 / 参加 / このまま、続いて offer / answer の役割）→ コードの受け渡し。自分が作ったコードは `c` でクリップボードへコピー、`s` でチケットファイルに保存。相手のコードは本体（`bmxt-inv2.…` / `bmxt-rtc1.…`）をプロンプト行に貼り付けて Enter、または `o` で相手のチケットファイルを開く。コードの全文はログに残さない（接頭辞と文字数のみ）。金庫がロック中または未設定なら、対話の中で先にパスワード欄で尋ねる。招待で参加するときは招待した側のパスワードを尋ねる。`b` で戻る、Esc または `q` で中止。握手が完了すると対話は自動で終わる。切断後は両側 **`sync -connect <peerDeviceId>`** で同じ対話、**または** CLI localhost 待ち受け起動中に BMXt プロンプトを開き直して Family 認証付き自動再接続（**0.96.3**: ローカルハブ自動再接続・**`setting` `sync-enabled`** の ON/OFF は即時反映）。プロンプト上部の帯 UI で接続中ハブ種類を表示し、**`sync -status`** に拡張↔CLI バージョン整合行を含む。setting picker の sync は案内・表示名編集・同期有効化を扱う。
 
-**配置:** **`shared/lib/features/sync/`**（wizard · link status · bus RPC）。Wasm **`UiAction`**（`sync_setup` … `sync_open`、**`sync_bookmark_send`**）を薄い facade 経由で適用。I/O は **スタビライザー**（discovery / peer / bus / memory queue）経由。バス RPC は `tabs_list` / `search_query` / `open_tabs` / **`bookmarks_import`** / **`bookmarks_ops`** / **`tabs_ops`** / **`tabs_changed`**（`first` + `reason`）/ **`probe_capabilities`** / **`dom_list`** / **`nav_control`** など。
+**配置:** **`shared/lib/features/sync/`**（setup / connect の対話 · link status · bus RPC）。Wasm **`UiAction`**（`sync_setup` … `sync_open`、**`sync_bookmark_send`**）を薄い facade 経由で適用。I/O は **スタビライザー**（discovery / peer / bus / memory queue）経由。バス RPC は `tabs_list` / `search_query` / `open_tabs` / **`bookmarks_import`** / **`bookmarks_ops`** / **`tabs_ops`** / **`tabs_changed`**（`first` + `reason`）/ **`probe_capabilities`** / **`dom_list`** / **`nav_control`** など。
 
 **peer 宿主**は **BMXt プロンプト窓**（`bmxt.html`）のみ（offscreen / 専用 peer タブなし）。DataChannel はその窓が開いている間（および明示的再握手で差し替えるまで）維持する。ICE は **ホスト候補のみ**（ローカル経路に公開 STUN/TURN なし）。
 

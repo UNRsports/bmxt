@@ -479,6 +479,54 @@
       ]
     },
     {
+      "module": "password",
+      "canonicalName": "password",
+      "aliases": [],
+      "usagePrimary": "password -status | password -set | password -unlock | password -lock | password -change | password -session <5|15> | password -join | password -purge-legacy | password -reset | password help",
+      "subcommands": [
+        {
+          "head": "-status",
+          "tail": "none"
+        },
+        {
+          "head": "-set",
+          "tail": "none"
+        },
+        {
+          "head": "-unlock",
+          "tail": "none"
+        },
+        {
+          "head": "-lock",
+          "tail": "none"
+        },
+        {
+          "head": "-change",
+          "tail": "none"
+        },
+        {
+          "head": "-session",
+          "tail": "rest"
+        },
+        {
+          "head": "-join",
+          "tail": "none"
+        },
+        {
+          "head": "-purge-legacy",
+          "tail": "none"
+        },
+        {
+          "head": "-reset",
+          "tail": "none"
+        },
+        {
+          "head": "help",
+          "tail": "none"
+        }
+      ]
+    },
+    {
       "module": "sync",
       "canonicalName": "sync",
       "aliases": [],
@@ -1504,6 +1552,17 @@
       "access": "write",
       "scope": "local",
       "shape": "unit"
+    },
+    {
+      "kind": "password_op",
+      "rustVariant": "PasswordOp",
+      "access": "write",
+      "scope": "local",
+      "shape": "record",
+      "fields": {
+        "op": "string",
+        "minutes": "string"
+      }
     },
     {
       "kind": "sync_setup",

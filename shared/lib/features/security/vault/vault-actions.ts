@@ -1,8 +1,9 @@
 /**
- * EN: Vault operations for trusted extension UI and the background (todo §36). Passwords reach
- *     these functions only from `VaultPanel` / approval panels (`type=password`, trusted events).
- * JA: 金庫の操作（todo §36）。パスワードは `VaultPanel` · 承認パネル（`type=password` · 人の操作のみ）
- *     からだけ渡される。
+ * EN: Vault operations for trusted extension UI and the background (todo §36 / §37). Passwords reach
+ *     these functions only from the prompt's secret input (`password -…` dialogues; `type=password`,
+ *     trusted key events).
+ * JA: 金庫の操作（todo §36 / §37）。パスワードはプロンプトの秘密入力（`password -…` の対話。
+ *     `type=password` · 人のキー操作のみ）からだけ渡される。
  */
 
 import { generateFamilySeed } from "../../sync/crypto/family-crypto.ts"

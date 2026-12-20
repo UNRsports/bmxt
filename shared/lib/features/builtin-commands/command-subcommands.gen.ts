@@ -107,6 +107,18 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
     { head: "-skip", trailingTokens: [] as const, tail: "none" },
     { head: "help", trailingTokens: [] as const, tail: "none" }
   ] as const,
+  "password": [
+    { head: "-status", trailingTokens: [] as const, tail: "none" },
+    { head: "-set", trailingTokens: [] as const, tail: "none" },
+    { head: "-unlock", trailingTokens: [] as const, tail: "none" },
+    { head: "-lock", trailingTokens: [] as const, tail: "none" },
+    { head: "-change", trailingTokens: [] as const, tail: "none" },
+    { head: "-session", trailingTokens: [] as const, tail: "rest" },
+    { head: "-join", trailingTokens: [] as const, tail: "none" },
+    { head: "-purge-legacy", trailingTokens: [] as const, tail: "none" },
+    { head: "-reset", trailingTokens: [] as const, tail: "none" },
+    { head: "help", trailingTokens: [] as const, tail: "none" }
+  ] as const,
   "sync": [
     { head: "-setup", trailingTokens: [] as const, tail: "none" },
     { head: "-status", trailingTokens: [] as const, tail: "none" },
@@ -262,6 +274,10 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
     case "tutorial": {
       const lower = token.toLowerCase()
       return lower === "-start" || lower === "-skip" || lower === "help"
+    }
+    case "password": {
+      const lower = token.toLowerCase()
+      return lower === "-status" || lower === "-set" || lower === "-unlock" || lower === "-lock" || lower === "-change" || lower === "-session" || lower === "-join" || lower === "-purge-legacy" || lower === "-reset" || lower === "help"
     }
     case "sync": {
       const lower = token.toLowerCase()

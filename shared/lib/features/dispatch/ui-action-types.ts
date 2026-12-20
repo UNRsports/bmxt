@@ -19,6 +19,7 @@ export type UiActionIR =
   | { kind: "snapshot_save"; line: string }
   | { kind: "open_picker"; device_id: string; device_scope: string; line: string; list_id: string; show_url: string }
   | { kind: "picker_pass" }
+  | { kind: "password_op"; minutes: string; op: string }
   | { kind: "sync_setup" }
   | { kind: "sync_status" }
   | { kind: "sync_pair"; invite: string }

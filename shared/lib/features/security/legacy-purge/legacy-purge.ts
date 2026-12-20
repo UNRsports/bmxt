@@ -1,10 +1,10 @@
 /**
  * EN: Pre-§36 data purge for the extension (todo §36). Old plain-text Family keys are not migrated:
- *     after a human confirms in `LegacyPurgePanel` (trusted click), the Family membership, roster,
+ *     after a human confirms in the `password -purge-legacy` dialogue, the Family membership, roster,
  *     grants, discovery cache and `bmxt setup` session are removed. Device id, display name,
  *     UI settings, history and the pre-setup settings backup (no keys) are kept.
- * JA: 拡張の §36 以前のデータの破棄。平文だった Family 鍵は移行しない。`LegacyPurgePanel` で人が確認
- *     （isTrusted のクリック）した後に、参加情報 · 名簿 · 許可 · 発見キャッシュ · `bmxt setup` の
+ * JA: 拡張の §36 以前のデータの破棄。平文だった Family 鍵は移行しない。`password -purge-legacy` の対話で
+ *     人が確認した後に、参加情報 · 名簿 · 許可 · 発見キャッシュ · `bmxt setup` の
  *     セッションを消す。端末 ID · 表示名 · UI 設定 · 履歴 · セットアップ前の設定退避（鍵なし）は残す。
  */
 
@@ -59,10 +59,38 @@ export async function purgeLegacyData(): Promise<boolean> {
   if (!(await isLegacyPurgePending())) {
     return false
   }
+  await removeSecurityData()
+  return true
+}
+
+/** EN: i18n target ids for `password -reset` (`security.password.reset.target.<id>`). */
+export const SECURITY_RESET_TARGETS = [
+  "vault",
+  "family",
+  "roster",
+  "peerGrants",
+  "windowGrants",
+  "discovery",
+  "setupSession",
+  "pendingJoin"
+] as const
+
+/**
+ * EN: Forgotten-password reset (todo §37): remove the vault, Family membership, roster, grants,
+ *     discovery cache, setup session and pending join, whatever their generation. Call only after
+ *     a trusted human typed the confirmation word in the `password -reset` dialogue.
+ * JA: パスワードを忘れたときのリセット（todo §37）。世代を問わず金庫 · Family の参加情報 · 名簿 · 許可 ·
+ *     発見キャッシュ · セットアップのセッション · 参加待ちを消す。`password -reset` の対話で人が確認語を
+ *     入力した後だけ呼ぶ。
+ */
+export async function resetSecurityData(): Promise<void> {
+  await removeSecurityData()
+}
+
+async function removeSecurityData(): Promise<void> {
   await chrome.storage.local.remove([...LOCAL_KEYS])
   const session = chrome.storage?.session
   if (session !== undefined) {
     await session.remove([...SESSION_KEYS])
   }
-  return true
 }

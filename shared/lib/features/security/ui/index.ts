@@ -6,4 +6,3 @@
 export { HoldRequestPanel, HOLD_PROMPT_ARM_DELAY_MS } from "./HoldRequestPanel.tsx"
 export { WindowGrantBar } from "./WindowGrantBar.tsx"
 export { VaultStatusBar } from "./VaultStatusBar.tsx"
-export { VaultPage, vaultErrorText } from "./VaultPage.tsx"

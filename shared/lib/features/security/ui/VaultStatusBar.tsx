@@ -1,10 +1,10 @@
 /**
- * EN: One-line vault status in the prompt window (todo §36): legacy / no password / locked /
- *     invite waiting, the approval session countdown, and buttons for the dedicated password panel
- *     and Lock. No password field here — the prompt window's key handlers must never see it.
- * JA: プロンプト窓の金庫の状態表示（todo §36）。旧データ · 未設定 · ロック中 · 招待の参加待ち · 承認セッションの
- *     残り時間と、専用パスワードパネル · ロックのボタン。ここにパスワード欄は置かない（プロンプト窓のキー処理に
- *     渡さないため）。
+ * EN: One-line vault status in the prompt window (todo §36 / §37): legacy / no password / locked /
+ *     invite waiting and the approval session countdown, each naming the `password -…` command to
+ *     run. No password field and no buttons for vault operations — those are prompt commands.
+ * JA: プロンプト窓の金庫の状態表示（todo §36 / §37）。旧データ · 未設定 · ロック中 · 招待の参加待ち ·
+ *     承認セッションの残り時間と、実行する `password -…` コマンドを示す。パスワード欄も金庫を操作する
+ *     ボタンも置かない（操作はプロンプトのコマンド）。
  */
 
 import { useCallback, useEffect, useState, type MouseEvent, type PointerEvent } from "react"
@@ -16,9 +16,7 @@ import {
   subscribeGrantAlert,
   type GrantAlert
 } from "../grant-mac/grant-mac.ts"
-import { openVaultPage } from "../vault/open-vault-page.ts"
 import { loadPendingJoin, subscribePendingJoin } from "../vault/pending-join.ts"
-import { lockVault } from "../vault/vault-actions.ts"
 import { loadVaultStatus, subscribeVaultChanges } from "../vault/vault-store.ts"
 import type { VaultStatus } from "../vault/vault-types.ts"
 
@@ -75,23 +73,9 @@ export function VaultStatusBar(props: VaultStatusBarProps) {
     }
   }, [sessionEnd])
 
-  // EN: Keep prompt IME focus — the bar buttons must not take focus.
+  // EN: Keep prompt IME focus — the dismiss button must not take focus.
   const onPointerDown = useCallback((e: PointerEvent) => {
     e.preventDefault()
-  }, [])
-
-  const onOpen = useCallback((e: MouseEvent) => {
-    if (!e.nativeEvent.isTrusted) {
-      return
-    }
-    void openVaultPage()
-  }, [])
-
-  const onLock = useCallback((e: MouseEvent) => {
-    if (!e.nativeEvent.isTrusted) {
-      return
-    }
-    void lockVault()
   }, [])
 
   const onDismissAlert = useCallback((e: MouseEvent) => {
@@ -151,24 +135,6 @@ export function VaultStatusBar(props: VaultStatusBarProps) {
         aria-label={tSecurity("security.vault.bar.label", props.locale)}>
         <span className="bmxt-sync-handshake-bar-hint">{tSecurity("security.vault.bar.label", props.locale)}</span>
         <span>{text}</span>
-        <button
-          type="button"
-          tabIndex={-1}
-          className="bmxt-sync-handshake-btn"
-          onPointerDown={onPointerDown}
-          onClick={onOpen}>
-          {tSecurity("security.vault.page.open", props.locale)}
-        </button>
-        {status.kind === "unlocked" ? (
-          <button
-            type="button"
-            tabIndex={-1}
-            className="bmxt-sync-handshake-btn"
-            onPointerDown={onPointerDown}
-            onClick={onLock}>
-            {tSecurity("security.vault.page.lockButton", props.locale)}
-          </button>
-        ) : null}
       </div>
     </>
   )

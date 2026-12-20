@@ -9,6 +9,7 @@ import {
 } from "../builtin-commands/command-subcommands.gen.ts"
 import { COMMANDS } from "../bmxt-core/registry/table.gen.ts"
 import { TOKEN_CANDIDATE_MRU_KEY } from "../extension-storage/keys.ts"
+import { isSecretInputActive } from "../prompt-dialogue/secret-guard.ts"
 
 /** EN: Keep in sync with `PICKER_LIST_PRODUCER_TOKENS` / page-active mode token lists. */
 const EXTRA_FIXED_CANDIDATE_TOKENS = [
@@ -277,6 +278,9 @@ export function extractFixedCandidateTokensFromLine(commandLine: string): string
  * EN: Record fixed tokens from a submitted command line (first token becomes newest).
  */
 export function recordTokenCandidatesFromLine(commandLine: string): void {
+  if (isSecretInputActive()) {
+    return
+  }
   const tokens = extractFixedCandidateTokensFromLine(commandLine)
   if (tokens.length === 0) {
     return

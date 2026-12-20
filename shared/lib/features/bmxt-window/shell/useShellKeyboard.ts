@@ -35,6 +35,9 @@ export type UseShellKeyboardOptions = {
   navTypingMultiline: boolean
   promptPaneFocused: boolean
   sessionNameTypingRef: React.MutableRefObject<boolean>
+  /** EN: Prompt dialogue text question open (todo §37). */
+  dialogueActiveRef: React.MutableRefObject<boolean>
+  cancelDialogue: () => void
   mode: "normal" | "isearch"
   history: string[]
   histNavIndex: number
@@ -260,6 +263,36 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
           options.submitLine()
           return
         }
+      }
+
+      // EN: Dialogue text question (todo §37): Enter answers, Esc cancels, no completion / history.
+      if (options.dialogueActiveRef.current) {
+        if (!e.nativeEvent.isTrusted) {
+          e.preventDefault()
+          return
+        }
+        if (e.nativeEvent.isComposing) {
+          return
+        }
+        if (e.key === "Escape") {
+          e.preventDefault()
+          options.cancelDialogue()
+          return
+        }
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault()
+          options.submitLine()
+          return
+        }
+        if (e.key === "Tab" || e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault()
+          return
+        }
+        if (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "r" || e.key === "R")) {
+          e.preventDefault()
+          return
+        }
+        return
       }
 
       if (e.nativeEvent.isComposing) {

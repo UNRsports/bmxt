@@ -53,6 +53,8 @@ import {
   type DetailBarId
 } from "./detail-bar-focus"
 import { PromptInput } from "./shell/PromptInput"
+import { SecretPromptInput } from "./shell/SecretPromptInput"
+import { useDialogueHost } from "./shell/useDialogueHost"
 import {
   consumeCapabilityReportPending,
   runCapabilityReportLines
@@ -75,7 +77,6 @@ import { SyncLinkStatusBar } from "../sync/link/sync-link-status-bar"
 import { HoldRequestPanel, VaultStatusBar, WindowGrantBar } from "../security/ui/index.ts"
 import { useSyncLinkStatus } from "../sync/link/use-sync-link-status"
 import { useCliSetupSessionActive } from "../cli-setup/use-cli-setup-session-active"
-import { SyncWizardPanel } from "../sync/wizard"
 import { useCommandDispatch } from "./shell/useCommandDispatch"
 import {
   deleteNavReloadTabBlockAtCursor,
@@ -141,6 +142,7 @@ import {
 import { TRANSLATION_PAIR_IDS } from "../translate/translation-pair"
 import { tCmd } from "../setting/i18n/ns/cmd"
 import { tShell } from "../setting/i18n/ns/shell"
+import { tPrompt } from "../setting/i18n/ns/prompt"
 import { ShellSupportLinks } from "../support"
 import { tSearch } from "../setting/i18n/ns/search"
 import { tNav } from "../setting/i18n/ns/nav"
@@ -611,9 +613,6 @@ export function BmxtShell({
   const navConfirmClosePendingRef = useRef<
     import("../nav/nav-confirm-close").NavConfirmClosePending | null
   >(null)
-  const syncSetupPendingRef = useRef<
-    import("../sync/setup/sync-setup-pending").SyncSetupPending | null
-  >(null)
   useEffect(() => {
     navArmedRef.current = navArmed
   }, [navArmed])
@@ -624,6 +623,7 @@ export function BmxtShell({
   const [sessionNameTyping, setSessionNameTyping] = useState(false)
   const sessionNameTypingRef = useRef(sessionNameTyping)
   sessionNameTypingRef.current = sessionNameTyping
+  const dialogueActiveRef = useRef(false)
 
   const currentSessionDisplayName = useMemo(() => {
     const index = sessionOrder.indexOf(sessionId)
@@ -935,6 +935,7 @@ export function BmxtShell({
     navPageTyping,
     paneFocusRef,
     sessionNameTypingRef,
+    dialogueActiveRef,
     scrollRef,
     cursorMirrorCellRef,
     subCmdPickerHostRef,
@@ -1000,6 +1001,24 @@ export function BmxtShell({
   const focusPrompt = useCallback(() => {
     requestAnimationFrame(() => focusPromptNow())
   }, [focusPromptNow])
+
+  const navPageTypingRef = useRef(navPageTyping)
+  navPageTypingRef.current = navPageTyping
+  const {
+    dialogueAsk,
+    startDialogue,
+    answerDialogueText,
+    submitDialogueSecret,
+    cancelDialogue
+  } = useDialogueHost({
+    locale: uiSettings.locale,
+    appendLogLines,
+    focusPrompt,
+    beginCommandBusy,
+    endCommandBusy,
+    isNavTyping: () => navPageTypingRef.current,
+    dialogueActiveRef
+  })
 
   const {
     promptPaneFocused,
@@ -1285,9 +1304,11 @@ export function BmxtShell({
     externalSettingsRecoveryPendingRef: externalSettingsRecovery.pendingRef,
     submitExternalSettingsRecoveryAnswer: externalSettingsRecovery.submitRecoveryAnswer,
     navConfirmClosePendingRef,
-    syncSetupPendingRef,
     startTutorial,
-    skipTutorial
+    skipTutorial,
+    dialogueActiveRef,
+    startDialogue,
+    answerDialogueText
   })
   submitLineRef.current = submitLine
 
@@ -1464,6 +1485,8 @@ export function BmxtShell({
     navTypingMultiline,
     promptPaneFocused,
     sessionNameTypingRef,
+    dialogueActiveRef,
+    cancelDialogue,
     mode,
     history,
     histNavIndex,
@@ -1557,11 +1580,6 @@ export function BmxtShell({
         {tutorialView ? (
           <TutorialCoachPanel view={tutorialView} onSkip={skipTutorial} />
         ) : null}
-        <SyncWizardPanel
-          locale={uiSettings.locale}
-          appendLogLines={appendLogLines}
-          focusPrompt={focusPrompt}
-        />
         {lines.length > 0 ? <TerminalLogLines lines={lines} /> : null}
         {mode === "isearch" ? (
           <div className="bmxt-isearch">
@@ -1579,6 +1597,15 @@ export function BmxtShell({
             </span>
           </div>
         ) : null}
+        {dialogueAsk !== null && dialogueAsk.kind === "secret" && !promptInputLocked ? (
+          <SecretPromptInput
+            label={dialogueAsk.label}
+            hint={tPrompt("prompt.dialogue.secretHint", uiSettings.locale)}
+            promptPaneFocused={promptPaneFocused}
+            onSubmit={submitDialogueSecret}
+            onCancel={cancelDialogue}
+          />
+        ) : (
         <PromptInput
           mode={mode}
           line={line}
@@ -1589,6 +1616,11 @@ export function BmxtShell({
           navPageTyping={navPageTyping}
           navTypingMultiline={navTypingMultiline}
           sessionNameTyping={sessionNameTyping}
+          dialoguePlaceholder={
+            dialogueAsk !== null && dialogueAsk.kind === "text"
+              ? tPrompt("prompt.dialogue.placeholder", uiSettings.locale, { label: dialogueAsk.label })
+              : null
+          }
           showSearchListPatternPlaceholder={showSearchListPatternPlaceholder}
           isCommandBusy={promptInputLocked}
           showCommandBusy={promptShowBusyAnim}
@@ -1615,6 +1647,7 @@ export function BmxtShell({
           onCompositionUpdate={onCompositionUpdate}
           onCompositionEnd={onCompositionEnd}
         />
+        )}
         <SyncHandshakeBar
           locale={uiSettings.locale}
           appendLogLines={appendLogLines}

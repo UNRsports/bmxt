@@ -28,6 +28,8 @@ type PromptInputProps = {
   navPageTyping: boolean
   navTypingMultiline: boolean
   sessionNameTyping: boolean
+  /** EN: Set while a dialogue text question is open (todo §37). */
+  dialoguePlaceholder: string | null
   showSearchListPatternPlaceholder: boolean
   /** EN: Command work in flight — prompt is input-locked (Ctrl+C only). */
   isCommandBusy: boolean
@@ -67,6 +69,7 @@ export function PromptInput({
   navPageTyping,
   navTypingMultiline,
   sessionNameTyping,
+  dialoguePlaceholder,
   showSearchListPatternPlaceholder,
   isCommandBusy,
   showCommandBusy,
@@ -215,7 +218,7 @@ export function PromptInput({
 
   return (
     <div
-      className={`bmxt-prompt-line${navPageTyping ? " bmxt-prompt-line--nav-typing" : ""}${sessionNameTyping ? " bmxt-prompt-line--session-name-typing" : ""}`}>
+      className={`bmxt-prompt-line${navPageTyping ? " bmxt-prompt-line--nav-typing" : ""}${sessionNameTyping ? " bmxt-prompt-line--session-name-typing" : ""}${dialoguePlaceholder !== null ? " bmxt-prompt-line--dialogue" : ""}`}>
       <span className="bmxt-prompt-glyph">{mode === "isearch" ? "?" : ">"}</span>
       <div ref={promptFieldRef} className="bmxt-prompt-field">
         <div ref={promptMirrorRef} className="bmxt-prompt-mirror" aria-hidden>
@@ -262,7 +265,9 @@ export function PromptInput({
               : tPrompt("prompt.commandLine.aria", uiLocale)
           }
           placeholder={
-            showNavTypingPlaceholder
+            dialoguePlaceholder !== null && line === "" && !isComposing
+              ? dialoguePlaceholder
+              : showNavTypingPlaceholder
               ? navTypingMultiline
                 ? tPrompt("prompt.navTypingMultiline", uiLocale)
                 : tPrompt("prompt.navTyping", uiLocale)

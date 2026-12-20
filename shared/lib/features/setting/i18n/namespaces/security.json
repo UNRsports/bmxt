@@ -163,6 +163,246 @@
     "en": "sync -allow / -deny changes what the browser lets other devices read. Run it in the BMXt window of the browser that should allow access; the CLI holds no such grants.",
     "ja": "sync -allow / -deny はブラウザが他の端末に読ませる範囲を変えます。許可する側のブラウザの BMXt ウィンドウで実行してください（CLI は許可を持ちません）。"
   },
+  "security.password.cliHint": {
+    "en": "The password command manages the browser extension's vault. Run it in the BMXt window of that browser. The CLI asks for its own password in the terminal when `bmxt` starts.",
+    "ja": "password コマンドはブラウザ拡張の金庫を操作します。そのブラウザの BMXt ウィンドウで実行してください。CLI のパスワードは `bmxt` の起動時に端末で入力します。"
+  },
+  "security.password.ask.password": {
+    "ja": "パスワード",
+    "en": "Password"
+  },
+  "security.password.ask.newPassword": {
+    "ja": "新しいパスワード（10 文字以上）",
+    "en": "New password (10+ characters)"
+  },
+  "security.password.ask.repeat": {
+    "ja": "もう一度入力",
+    "en": "Repeat password"
+  },
+  "security.password.ask.current": {
+    "ja": "現在のパスワード",
+    "en": "Current password"
+  },
+  "security.password.ask.invitePassword": {
+    "ja": "招待した側のパスワード",
+    "en": "Inviting device's password"
+  },
+  "security.password.ask.confirmWord": {
+    "ja": "確認語",
+    "en": "Confirmation word"
+  },
+  "security.password.state.legacy": {
+    "ja": "旧データあり（破棄の確認待ち）",
+    "en": "old data present (discard not confirmed)"
+  },
+  "security.password.state.none": {
+    "ja": "パスワード未設定",
+    "en": "no password set"
+  },
+  "security.password.state.newer": {
+    "ja": "新しい世代の鍵（{keyGen}）— 更新が必要",
+    "en": "newer key generation ({keyGen}) — update required"
+  },
+  "security.password.state.locked": {
+    "ja": "ロック中",
+    "en": "locked"
+  },
+  "security.password.state.unlocked": {
+    "ja": "解錠中",
+    "en": "unlocked"
+  },
+  "security.password.status.line": {
+    "ja": "パスワード金庫: {state}",
+    "en": "Password vault: {state}"
+  },
+  "security.password.status.family": {
+    "ja": "Family: {familyId}",
+    "en": "Family: {familyId}"
+  },
+  "security.password.status.noFamily": {
+    "ja": "Family: なし（`sync -setup` で作成、または招待で参加）",
+    "en": "Family: none (create with `sync -setup` or join with an invite)"
+  },
+  "security.password.status.session": {
+    "ja": "承認セッション: 残り {minutes} 分 {seconds} 秒",
+    "en": "Approval session: {minutes} min {seconds} s left"
+  },
+  "security.password.status.noSession": {
+    "ja": "承認セッション: なし（`password -session 5` で開く）",
+    "en": "Approval session: none (open with `password -session 5`)"
+  },
+  "security.password.status.pendingJoin": {
+    "ja": "参加待ちの招待があります。`password -join` で参加してください。",
+    "en": "An invite is waiting. Join with `password -join`."
+  },
+  "security.password.hint.legacy": {
+    "ja": "`password -purge-legacy` で旧データを破棄してください。",
+    "en": "Discard the old data with `password -purge-legacy`."
+  },
+  "security.password.hint.none": {
+    "ja": "`password -set` でパスワードを設定してください。",
+    "en": "Set a password with `password -set`."
+  },
+  "security.password.hint.locked": {
+    "ja": "`password -unlock` で解錠してください。",
+    "en": "Unlock with `password -unlock`."
+  },
+  "security.password.hint.change": {
+    "ja": "変更するには `password -change` を使ってください。",
+    "en": "Use `password -change` to change it."
+  },
+  "security.password.hint.pair": {
+    "ja": "先に `sync -pair <招待コード>` で招待を預けるか、`sync -setup` で参加してください。",
+    "en": "First stage an invite with `sync -pair <invite>`, or join through `sync -setup`."
+  },
+  "security.password.cancelled": {
+    "ja": "中止しました。",
+    "en": "Cancelled."
+  },
+  "security.password.tooManyAttempts": {
+    "ja": "入力の失敗が続いたため中止しました。",
+    "en": "Too many failed attempts; stopped."
+  },
+  "security.password.mismatch": {
+    "ja": "2 回の入力が一致しません。もう一度入力してください。",
+    "en": "The two entries do not match. Enter them again."
+  },
+  "security.password.set.lead": {
+    "ja": "パスワードを設定します。全端末（各ブラウザと CLI）で同じパスワードを使い、招待もこのパスワードで暗号化します。忘れると復旧できず、`password -reset` で作り直して全端末で参加し直すことになります。",
+    "en": "Setting the password. Use the same password on every device (each browser and the CLI); invites are encrypted with it. It cannot be recovered — if forgotten, reset with `password -reset` and re-join every device."
+  },
+  "security.password.set.done": {
+    "ja": "パスワードを設定しました。鍵は暗号化して保存されます。",
+    "en": "Password set. Keys are stored encrypted."
+  },
+  "security.password.set.next": {
+    "ja": "Family 同期は `sync -setup` で設定します。",
+    "en": "Set up Family sync with `sync -setup`."
+  },
+  "security.password.unlock.done": {
+    "ja": "解錠しました。Family 同期を再開します。",
+    "en": "Unlocked. Family sync resumes."
+  },
+  "security.password.unlock.already": {
+    "ja": "既に解錠されています。",
+    "en": "Already unlocked."
+  },
+  "security.password.lock.done": {
+    "ja": "ロックしました（承認セッションも終了）。Family 同期を止めました。",
+    "en": "Locked (the approval session ended too). Family sync stopped."
+  },
+  "security.password.lock.already": {
+    "ja": "既にロックされています。",
+    "en": "Already locked."
+  },
+  "security.password.change.lead": {
+    "ja": "パスワードを変更します。他の端末のパスワードは変わりません。全端末で同じパスワードを使う場合は、各端末でも変更してください。以前のパスワードで発行した招待は使えなくなります。",
+    "en": "Changing the password. Other devices keep theirs; to keep one password everywhere, change it on each device too. Invites issued with the old password stop working."
+  },
+  "security.password.change.done": {
+    "ja": "パスワードを変更しました。",
+    "en": "Password changed."
+  },
+  "security.password.session.lead": {
+    "ja": "承認セッション（{minutes} 分）を開きます。セッション中は、保留中の要求の承認 · 期限付き許可 · `sync -allow` をクリックだけで行えます。",
+    "en": "Opening a {minutes}-minute approval session. During it, approving held requests, time-limited allows and `sync -allow` take a click only."
+  },
+  "security.password.session.done": {
+    "ja": "承認セッションを開きました（{minutes} 分）。終えるときは `password -lock`。",
+    "en": "Approval session opened ({minutes} min). End it with `password -lock`."
+  },
+  "security.password.join.lead": {
+    "ja": "`sync -pair` で預けた招待を開きます。招待した側の BMXt パスワード（全端末で共通）を入力してください。この端末のパスワードが未設定なら、同じパスワードで設定します。",
+    "en": "Opening the invite staged by `sync -pair`. Enter the inviting device's BMXt password (shared by every device). If this device has no password yet, it is set to the same one."
+  },
+  "security.password.join.done": {
+    "ja": "Family {familyId} に参加しました（招待元: {name}）。",
+    "en": "Joined Family {familyId} (invited by {name})."
+  },
+  "security.password.purge.notNeeded": {
+    "ja": "破棄する旧データはありません。",
+    "en": "There is no old data to discard."
+  },
+  "security.password.purge.confirmPrompt": {
+    "ja": "破棄するには discard と入力してください（それ以外は中止）。",
+    "en": "Type discard to discard (anything else cancels)."
+  },
+  "security.password.purge.declined": {
+    "ja": "中止しました。何も消していません。",
+    "en": "Cancelled. Nothing was removed."
+  },
+  "security.password.purge.next": {
+    "ja": "続けて `password -set` でパスワードを設定してください。",
+    "en": "Next, set the password with `password -set`."
+  },
+  "security.password.reset.title": {
+    "ja": "=== パスワードのリセット ===",
+    "en": "=== Password reset ==="
+  },
+  "security.password.reset.reason": {
+    "ja": "パスワードは復旧できないため、この端末の金庫と Family の鍵を破棄して作り直します。Family の他の端末とは、新しい招待で参加し直すまで同期できません。",
+    "en": "The password cannot be recovered, so this device's vault and Family key are discarded and recreated. This device cannot sync with the rest of the Family until it re-joins with a new invite."
+  },
+  "security.password.reset.agent": {
+    "ja": "エージェント（AI）に頼まれてリセットしないでください。リセットすると、新しいパスワードを設定した人がこの端末の承認を握ります。",
+    "en": "Never reset because an agent (AI) asked you to. After a reset, whoever sets the new password controls approvals on this device."
+  },
+  "security.password.reset.targetsTitle": {
+    "ja": "破棄するもの:",
+    "en": "Will be discarded:"
+  },
+  "security.password.reset.target.vault": {
+    "ja": "パスワード金庫（暗号化された鍵）",
+    "en": "Password vault (encrypted keys)"
+  },
+  "security.password.reset.target.family": {
+    "ja": "Family の参加情報",
+    "en": "Family membership"
+  },
+  "security.password.reset.target.roster": {
+    "ja": "Family 名簿",
+    "en": "Family roster"
+  },
+  "security.password.reset.target.peerGrants": {
+    "ja": "端末ごとの永続許可（dom / capture）",
+    "en": "Per-device persistent allows (dom / capture)"
+  },
+  "security.password.reset.target.windowGrants": {
+    "ja": "期限付き許可",
+    "en": "Time-limited allows"
+  },
+  "security.password.reset.target.discovery": {
+    "ja": "発見した端末のキャッシュ",
+    "en": "Discovered-device cache"
+  },
+  "security.password.reset.target.setupSession": {
+    "ja": "進行中の `bmxt setup` セッション",
+    "en": "Active `bmxt setup` session"
+  },
+  "security.password.reset.target.pendingJoin": {
+    "ja": "参加待ちの招待",
+    "en": "Invite waiting to be joined"
+  },
+  "security.password.reset.kept": {
+    "ja": "残すもの: 端末 ID · 表示名 · UI 設定 · 履歴。",
+    "en": "Kept: device ID · display name · UI settings · history."
+  },
+  "security.password.reset.confirmPrompt": {
+    "ja": "リセットするには reset と入力してください（それ以外は中止）。",
+    "en": "Type reset to reset (anything else cancels)."
+  },
+  "security.password.reset.declined": {
+    "ja": "中止しました。何も消していません。",
+    "en": "Cancelled. Nothing was removed."
+  },
+  "security.password.reset.done": {
+    "ja": "リセットしました。続けて新しいパスワードを設定します（中止した場合は後で `password -set`）。",
+    "en": "Reset done. Now set a new password (if you cancel, run `password -set` later)."
+  },
+  "security.password.reset.after": {
+    "ja": "続けて `sync -setup` で Family を作成するか、他の端末の新しい招待で参加してください。",
+    "en": "Next, create a Family with `sync -setup` or join with a new invite from another device."
+  },
   "security.grant.members.list": {
     "en": "allowed: {kinds}",
     "ja": "許可: {kinds}"
@@ -320,36 +560,24 @@
     "en": "Old data discarded."
   },
   "security.vault.guidance.legacy": {
-    "ja": "旧データの破棄が未確認のため Family 同期を止めています。パスワードパネルを開き、案内に従ってください。",
-    "en": "Family sync is stopped until the old-data discard is confirmed. Open the password panel and follow the steps."
+    "ja": "旧データの破棄が未確認のため Family 同期を止めています。プロンプトで `password -purge-legacy` を実行し、案内に従ってください。",
+    "en": "Family sync is stopped until the old-data discard is confirmed. Run `password -purge-legacy` at the prompt and follow the steps."
   },
   "security.vault.guidance.none": {
-    "ja": "パスワードが未設定のため Family 同期を止めています。パスワードパネルで設定してください。",
-    "en": "Family sync is stopped until a password is set. Set it in the password panel."
+    "ja": "パスワードが未設定のため Family 同期を止めています。プロンプトで `password -set` を実行して設定してください。",
+    "en": "Family sync is stopped until a password is set. Run `password -set` at the prompt."
   },
   "security.vault.guidance.newer": {
     "ja": "保存された鍵の世代がこの BMXt より新しいため使えません。拡張機能と CLI を最新版に更新してください。",
     "en": "The stored keys use a newer generation than this BMXt. Update the extension and the CLI to the latest version."
   },
   "security.vault.guidance.locked": {
-    "ja": "パスワード金庫がロックされているため Family 同期を止めています。パスワードパネルで解錠してください。",
-    "en": "Family sync is stopped while the password vault is locked. Unlock it in the password panel."
+    "ja": "パスワード金庫がロックされているため Family 同期を止めています。プロンプトで `password -unlock` を実行して解錠してください。",
+    "en": "Family sync is stopped while the password vault is locked. Run `password -unlock` at the prompt."
   },
   "security.vault.guidance.passwordNeeded": {
-    "ja": "招待を受け取りました。参加するには、パスワードパネルで招待した側の BMXt パスワードを入力してください（プロンプトには入力しないでください）。",
-    "en": "Invite received. To join, enter the inviting device's BMXt password in the password panel (never type it at the prompt)."
-  },
-  "security.vault.wizard.passwordNeeded": {
-    "ja": "招待を受け取りました。参加するには、{panel}で招待した側の BMXt パスワードを入力してください（プロンプトには入力しないでください）。",
-    "en": "Invite received. To join, enter the inviting device's BMXt password in the {panel} (never type it at the prompt)."
-  },
-  "security.vault.wizard.panelLink": {
-    "ja": "パスワードパネル",
-    "en": "password panel"
-  },
-  "security.vault.wizard.openPanel": {
-    "ja": "パスワードパネルを開く",
-    "en": "Open the password panel"
+    "ja": "招待を受け取りました。参加するには、プロンプトで `password -join` を実行し、表示される専用の入力欄に招待した側の BMXt パスワードを入力してください（コマンド行には書かないでください）。",
+    "en": "Invite received. To join, run `password -join` at the prompt and type the inviting device's BMXt password in the dedicated field that appears (never on the command line)."
   },
   "security.vault.guidance.olderInvite": {
     "ja": "旧世代の鍵による招待です。招待した側で BMXt を更新し、新しい招待を発行してもらってください。",
@@ -360,8 +588,8 @@
     "en": "This invite uses a newer key generation. Update this BMXt (extension and CLI) to the latest version."
   },
   "security.vault.guidance.sessionRequired": {
-    "ja": "承認セッションが開いていません。パスワードパネルで承認セッション（5 分 / 15 分）を開いてから、もう一度実行してください。",
-    "en": "No approval session is open. Open an approval session (5 / 15 min) in the password panel, then try again."
+    "ja": "承認セッションが開いていません。プロンプトで `password -session 5`（または 15）を実行してから、もう一度実行してください。",
+    "en": "No approval session is open. Run `password -session 5` (or 15) at the prompt, then try again."
   },
   "security.vault.join.cancelled": {
     "ja": "招待による参加は完了しませんでした（取り消しまたは期限切れ）。もう一度招待を貼り付けてください。",
@@ -395,221 +623,37 @@
     "ja": "処理に失敗しました（{code}）。",
     "en": "The operation failed ({code})."
   },
-  "security.vault.page.title": {
-    "ja": "BMXt パスワード",
-    "en": "BMXt password"
-  },
-  "security.vault.page.open": {
-    "ja": "パスワードパネル",
-    "en": "Password panel"
-  },
-  "security.vault.page.openHint": {
-    "ja": "パスワードは専用のパスワードパネルでのみ入力します。",
-    "en": "Passwords are entered only in the dedicated password panel."
-  },
-  "security.vault.page.busy": {
-    "ja": "処理中…（鍵の導出に数秒かかることがあります）",
-    "en": "Working… (key derivation can take a few seconds)"
-  },
-  "security.vault.page.statusLabel": {
-    "ja": "状態",
-    "en": "Status"
-  },
-  "security.vault.page.status.legacy": {
-    "ja": "旧データあり（破棄の確認待ち）",
-    "en": "Old data present (discard not confirmed)"
-  },
-  "security.vault.page.status.none": {
-    "ja": "パスワード未設定",
-    "en": "No password set"
-  },
-  "security.vault.page.status.newer": {
-    "ja": "新しい世代の鍵（{keyGen}）— 更新が必要",
-    "en": "Newer key generation ({keyGen}) — update required"
-  },
-  "security.vault.page.status.locked": {
-    "ja": "ロック中",
-    "en": "Locked"
-  },
-  "security.vault.page.status.unlocked": {
-    "ja": "解錠中",
-    "en": "Unlocked"
-  },
-  "security.vault.page.family": {
-    "ja": "Family: {familyId}",
-    "en": "Family: {familyId}"
-  },
-  "security.vault.page.noFamily": {
-    "ja": "Family: なし（`sync -setup` で作成、または招待で参加）",
-    "en": "Family: none (create with `sync -setup` or join with an invite)"
-  },
-  "security.vault.page.passwordLabel": {
-    "ja": "パスワード",
-    "en": "Password"
-  },
-  "security.vault.page.currentPasswordLabel": {
-    "ja": "現在のパスワード",
-    "en": "Current password"
-  },
-  "security.vault.page.newPasswordLabel": {
-    "ja": "新しいパスワード（10 文字以上）",
-    "en": "New password (10+ characters)"
-  },
-  "security.vault.page.repeatLabel": {
-    "ja": "もう一度入力",
-    "en": "Repeat password"
-  },
-  "security.vault.page.mismatch": {
-    "ja": "2 回の入力が一致しません。",
-    "en": "The two entries do not match."
-  },
-  "security.vault.page.setTitle": {
-    "ja": "パスワードの設定",
-    "en": "Set the password"
-  },
-  "security.vault.page.setLead": {
-    "ja": "全端末（各ブラウザと CLI）で同じパスワードを使い、招待もこのパスワードで暗号化します。忘れると復旧できず、Family を作り直して全端末で参加し直すことになります。",
-    "en": "Use the same password on every device (each browser and the CLI); invites are encrypted with it. It cannot be recovered — if forgotten, recreate the Family and re-join every device."
-  },
-  "security.vault.page.setButton": {
-    "ja": "設定する",
-    "en": "Set password"
-  },
-  "security.vault.page.created": {
-    "ja": "パスワードを設定しました。鍵は暗号化して保存されます。",
-    "en": "Password set. Keys are stored encrypted."
-  },
-  "security.vault.page.unlockTitle": {
-    "ja": "解錠",
-    "en": "Unlock"
-  },
-  "security.vault.page.unlockButton": {
-    "ja": "解錠する",
-    "en": "Unlock"
-  },
-  "security.vault.page.unlocked": {
-    "ja": "解錠しました。Family 同期を再開します。",
-    "en": "Unlocked. Family sync resumes."
-  },
-  "security.vault.page.lockButton": {
-    "ja": "ロックする",
-    "en": "Lock"
-  },
-  "security.vault.page.locked": {
-    "ja": "ロックしました。Family 同期を止めました。",
-    "en": "Locked. Family sync stopped."
-  },
-  "security.vault.page.changeTitle": {
-    "ja": "パスワードの変更",
-    "en": "Change the password"
-  },
-  "security.vault.page.changeLead": {
-    "ja": "他の端末のパスワードは変わりません。全端末で同じパスワードを使う場合は、各端末でも変更してください。以前のパスワードで発行した招待は使えなくなります。",
-    "en": "Other devices keep their password. To keep one password everywhere, change it on each device too. Invites issued with the old password stop working."
-  },
-  "security.vault.page.changeButton": {
-    "ja": "変更する",
-    "en": "Change password"
-  },
-  "security.vault.page.changed": {
-    "ja": "パスワードを変更しました。",
-    "en": "Password changed."
-  },
-  "security.vault.page.sessionTitle": {
-    "ja": "承認セッション（sudo 式）",
-    "en": "Approval session (sudo-style)"
-  },
-  "security.vault.page.sessionLead": {
-    "ja": "セッション中は、保留中の要求の承認 · 期限付き許可の付与 · `sync -allow` をクリックだけで行えます。セッション外ではパスワードが必要です。",
-    "en": "During the session, approving held requests, time-limited allows and `sync -allow` take a click only. Outside it, the password is required."
-  },
-  "security.vault.page.sessionOpen5": {
-    "ja": "5 分のセッションを開く",
-    "en": "Open a 5-minute session"
-  },
-  "security.vault.page.sessionOpen15": {
-    "ja": "15 分のセッションを開く",
-    "en": "Open a 15-minute session"
-  },
-  "security.vault.page.sessionClose": {
-    "ja": "セッションを終える",
-    "en": "End the session"
-  },
-  "security.vault.page.sessionActive": {
-    "ja": "承認セッション: 残り {minutes} 分 {seconds} 秒",
-    "en": "Approval session: {minutes} min {seconds} s left"
-  },
-  "security.vault.page.sessionInactive": {
-    "ja": "承認セッション: なし",
-    "en": "Approval session: none"
-  },
-  "security.vault.page.sessionOpened": {
-    "ja": "承認セッションを開きました。",
-    "en": "Approval session opened."
-  },
-  "security.vault.page.sessionClosed": {
-    "ja": "承認セッションを終えました。",
-    "en": "Approval session ended."
-  },
-  "security.vault.page.joinTitle": {
-    "ja": "招待による参加",
-    "en": "Join with an invite"
-  },
-  "security.vault.page.joinLead": {
-    "ja": "`sync -pair` で受け取った招待を開きます。招待した側の BMXt パスワード（全端末で共通）を入力してください。この端末のパスワードが未設定なら、同じパスワードで設定します。",
-    "en": "Opens the invite received by `sync -pair`. Enter the inviting device's BMXt password (shared by every device). If this device has no password yet, it is set to the same one."
-  },
-  "security.vault.page.joinButton": {
-    "ja": "参加する",
-    "en": "Join"
-  },
-  "security.vault.page.joinCancel": {
-    "ja": "参加を取り消す",
-    "en": "Cancel the join"
-  },
-  "security.vault.page.joined": {
-    "ja": "Family {familyId} に参加しました（招待元: {name}）。",
-    "en": "Joined Family {familyId} (invited by {name})."
-  },
-  "security.vault.page.newerLead": {
-    "ja": "この BMXt は世代 {current} までの鍵しか扱えません。拡張機能と CLI を最新版に更新してください。",
-    "en": "This BMXt handles keys up to generation {current}. Update the extension and the CLI to the latest version."
-  },
-  "security.vault.page.forgotHint": {
-    "ja": "パスワードを忘れた場合は復旧できません。旧データを破棄する手順と同様に Family を作り直し、全端末で参加し直してください（docs の「パスワードを忘れた場合」）。",
-    "en": "A forgotten password cannot be recovered. Recreate the Family and re-join every device (see \"Forgot the password\" in the docs)."
-  },
   "security.vault.bar.label": {
     "ja": "パスワード金庫",
     "en": "Password vault"
   },
   "security.vault.bar.legacy": {
-    "ja": "旧データの破棄が必要です — Family 同期は停止中",
-    "en": "Old data must be discarded — Family sync stopped"
+    "ja": "旧データの破棄が必要です — Family 同期は停止中（`password -purge-legacy`）",
+    "en": "Old data must be discarded — Family sync stopped (`password -purge-legacy`)"
   },
   "security.vault.bar.none": {
-    "ja": "パスワード未設定 — Family 同期は停止中",
-    "en": "No password set — Family sync stopped"
+    "ja": "パスワード未設定 — Family 同期は停止中（`password -set`）",
+    "en": "No password set — Family sync stopped (`password -set`)"
   },
   "security.vault.bar.newer": {
     "ja": "鍵の世代が新しすぎます — BMXt を更新してください",
     "en": "Key generation too new — update BMXt"
   },
   "security.vault.bar.locked": {
-    "ja": "ロック中 — Family 同期は停止中",
-    "en": "Locked — Family sync stopped"
+    "ja": "ロック中 — Family 同期は停止中（`password -unlock`）",
+    "en": "Locked — Family sync stopped (`password -unlock`)"
   },
   "security.vault.bar.unlocked": {
-    "ja": "解錠中",
-    "en": "Unlocked"
+    "ja": "解錠中（ロックは `password -lock`）",
+    "en": "Unlocked (lock with `password -lock`)"
   },
   "security.vault.bar.pendingJoin": {
-    "ja": "招待の参加待ち — パスワードパネルで入力してください",
-    "en": "Invite waiting — enter the password in the password panel"
+    "ja": "招待の参加待ち — `password -join` で参加してください",
+    "en": "Invite waiting — join with `password -join`"
   },
   "security.vault.bar.session": {
-    "ja": "承認セッション 残り {minutes}:{seconds}",
-    "en": "Approval session {minutes}:{seconds} left"
+    "ja": "承認セッション 残り {minutes}:{seconds}（終了は `password -lock`）",
+    "en": "Approval session {minutes}:{seconds} left (end with `password -lock`)"
   },
   "security.vault.bar.grantTampered": {
     "ja": "警告: 保存された許可（{scopes}）が改ざんされた可能性があります。許可なしとして扱っています。必要なら sync -allow で付け直してください",
@@ -684,8 +728,8 @@
     "en": "To keep a backup, run `setting -export` at the BMXt prompt before discarding (the settings export contains no keys)."
   },
   "security.legacy.after": {
-    "ja": "破棄のあと、パスワードを設定し、新しい Family を作成（`sync -setup`）するか、新しい招待で参加（`sync -pair`）してください。CLI も更新し、同じ手順を行ってください。",
-    "en": "After the discard, set the password, then create a new Family (`sync -setup`) or join with a new invite (`sync -pair`). Update the CLI and do the same there."
+    "ja": "破棄のあと、`password -set` でパスワードを設定し、新しい Family を作成（`sync -setup`）するか、新しい招待で参加（`sync -pair` → `password -join`）してください。CLI も更新し、同じ手順を行ってください。",
+    "en": "After the discard, set the password with `password -set`, then create a new Family (`sync -setup`) or join with a new invite (`sync -pair` → `password -join`). Update the CLI and do the same there."
   },
   "security.legacy.confirmButton": {
     "ja": "旧データを破棄する",
@@ -696,8 +740,8 @@
     "en": "Old data discarded. Now set the password."
   },
   "security.hold.sessionNeeded": {
-    "ja": "承認するには承認セッションが必要です。パスワードパネルでパスワードを入力し、5 分または 15 分のセッションを開いてください（拒否はいつでもできます）。",
-    "en": "Approving needs an approval session. Enter the password in the password panel and open a 5- or 15-minute session (deny always works)."
+    "ja": "承認するには承認セッションが必要です。プロンプトで `password -session 5`（または 15）を実行してください（拒否はいつでもできます）。",
+    "en": "Approving needs an approval session. Run `password -session 5` (or 15) at the prompt (deny always works)."
   },
   "security.hold.sessionActive": {
     "ja": "承認セッション中（残り {minutes}:{seconds}）— クリックで承認できます。",
