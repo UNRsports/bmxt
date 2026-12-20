@@ -3007,6 +3007,14 @@ html[data-bmxt-unified-bg] .bmxt-picker-rail {
   color: #f0e6c8;
 }
 
+/* Password page: body keeps the shared `overflow: hidden`, so #root is the scroll container. */
+html[data-bmxt-page="vault"] #root {
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .bmxt-vault-page {
   box-sizing: border-box;
   max-width: 36rem;
