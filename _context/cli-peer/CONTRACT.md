@@ -220,6 +220,9 @@ Facade over the same `/v1/exec` IPC. Does **not** add a second command registry;
 | Resident | Same as §14 — one `bmxt` / `bmxt repl` with door listening |
 | Auth / bind | Same as §14 — local door token via `exec_client` (see **Door security**) |
 | Mode | NonInteractive (same refusals as `bmxt exec`) |
+| Exec policy | Default **read-only**: every `/v1/exec` carries `"readOnly": true`; the adapter refuses any manifest `access: write` effect / UI action and every non-`browse` pipe consumer (stderr `readOnlyRefused`, exit 1) before applying anything. `bmxt mcp --allow-mutations` sends `false` and lists the mutating typed tools. Response echoes `"policy": "read_only" \| "full"`; a resident without the echo (older build) is detected by a `help` probe before the first real line and refused (`residentNoReadOnly`). `bmxt exec` is unchanged (full) |
+| Tool annotations | Every tool declares `readOnlyHint` (+ `destructiveHint` / `idempotentHint` / `openWorldHint` where relevant). `bmxt_run` reports `readOnlyHint: true` only in read-only mode |
+| Untrusted data fence | Command stdout (and `tab_shot` meta) is wrapped in `<<<BMXT_UNTRUSTED_PAGE_DATA nonce=N>>> … <<<END_BMXT_UNTRUSTED_PAGE_DATA nonce=N>>>`, N = 128-bit OS random hex per call; server `instructions` tell the model to treat it as data only |
 | Tool errors | Door unreachable → MCP tool `isError` + resident-missing text. Grammar `exitStatus ≠ 0` → MCP tool `isError` with `exitStatus` / stdout / stderr in the text body |
 | Escape hatch | `bmxt_run` `{ "line": "<grammar>" }` — pipes, compounds, whitespace-heavy args |
 | Typed tools | Assemble closed grammar only (e.g. `tab_list`, `tab_shot`, `sync_status`, `tab_send`, `open_url`, …). Tokens with whitespace/`\|` are rejected; use `bmxt_run` |

@@ -3,6 +3,13 @@
 
 use serde::{Deserialize, Serialize};
 
+/// EN: Whether applying an effect / UI action only reads state or changes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    Read,
+    Write,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum HostEffect {
@@ -259,4 +266,63 @@ pub enum HostEffect {
     device_id: String,
     window_id: i64,
     },
+}
+
+impl HostEffect {
+    /// EN: Declared access (`access` in the manifest); read-only exec refuses `Write`.
+    pub fn access(&self) -> Access {
+        match self {
+            Self::BookmarkCreate { .. } => Access::Write,
+            Self::BookmarkCreateFolder { .. } => Access::Write,
+            Self::BookmarkFolderAdd { .. } => Access::Write,
+            Self::BookmarkList { .. } => Access::Read,
+            Self::BookmarkMove { .. } => Access::Write,
+            Self::BookmarkRemove { .. } => Access::Write,
+            Self::ClearLog => Access::Read,
+            Self::CloseCurrentTab => Access::Write,
+            Self::CloseCurrentWindow => Access::Write,
+            Self::CloseGroup { .. } => Access::Write,
+            Self::CloseTab { .. } => Access::Write,
+            Self::CloseWindow { .. } => Access::Write,
+            Self::DomList { .. } => Access::Read,
+            Self::ExitPane => Access::Read,
+            Self::GroupAdd { .. } => Access::Write,
+            Self::GroupNew { .. } => Access::Write,
+            Self::GroupRename { .. } => Access::Write,
+            Self::GroupUngroup { .. } => Access::Write,
+            Self::HistoryDeleteRange { .. } => Access::Write,
+            Self::HistoryDeleteUrl { .. } => Access::Write,
+            Self::NavClick { .. } => Access::Write,
+            Self::NavMove { .. } => Access::Write,
+            Self::NavType { .. } => Access::Write,
+            Self::NavigateCurrentTab { .. } => Access::Write,
+            Self::OpenUrlIntoGroup { .. } => Access::Write,
+            Self::OpenUrlIntoWindow { .. } => Access::Write,
+            Self::OpenUrlNewTab { .. } => Access::Write,
+            Self::OpenUrlNewWindow { .. } => Access::Write,
+            Self::OpenWelcomePage => Access::Write,
+            Self::ProbeCapabilities => Access::Read,
+            Self::SearchBookmark { .. } => Access::Read,
+            Self::SearchHistory { .. } => Access::Read,
+            Self::SearchList { .. } => Access::Read,
+            Self::SearchPage { .. } => Access::Read,
+            Self::SearchSnapshot { .. } => Access::Read,
+            Self::SessionNew { .. } => Access::Write,
+            Self::SessionNext => Access::Write,
+            Self::SessionPrev => Access::Write,
+            Self::TabGoBack { .. } => Access::Write,
+            Self::TabGoForward { .. } => Access::Write,
+            Self::TabPin { .. } => Access::Write,
+            Self::TabReload { .. } => Access::Write,
+            Self::TabShot { .. } => Access::Read,
+            Self::TabsActivate { .. } => Access::Write,
+            Self::TabsList { .. } => Access::Read,
+            Self::TabsMove { .. } => Access::Write,
+            Self::TabsMoveUrl { .. } => Access::Write,
+            Self::TabsNewBlank { .. } => Access::Write,
+            Self::TabsNewWindow { .. } => Access::Write,
+            Self::TabsNu => Access::Read,
+            Self::WindowFocus { .. } => Access::Write,
+        }
+    }
 }

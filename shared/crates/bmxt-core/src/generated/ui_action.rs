@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::host_effect::Access;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum UiAction {
@@ -171,4 +173,58 @@ pub enum UiAction {
     name: String,
     window_id: i64,
     },
+}
+
+impl UiAction {
+    /// EN: Declared access (`access` in the manifest); read-only exec refuses `Write`.
+    pub fn access(&self) -> Access {
+        match self {
+            Self::BookmarkBackup => Access::Write,
+            Self::BookmarkRestore { .. } => Access::Write,
+            Self::ClosePicker { .. } => Access::Write,
+            Self::ContinuationPrompt { .. } => Access::Read,
+            Self::GroupNewFromSelection => Access::Write,
+            Self::HistoryBackup => Access::Write,
+            Self::HistoryRestore { .. } => Access::Write,
+            Self::JumpTarget { .. } => Access::Write,
+            Self::NavArm => Access::Write,
+            Self::NavArmRemote { .. } => Access::Write,
+            Self::NavConfirmClose { .. } => Access::Write,
+            Self::NavDisarm => Access::Write,
+            Self::OpenPicker { .. } => Access::Write,
+            Self::OpenPlainList { .. } => Access::Read,
+            Self::PickerPass => Access::Write,
+            Self::SessionSettingName { .. } => Access::Write,
+            Self::SessionSwitch { .. } => Access::Write,
+            Self::SetMode { .. } => Access::Write,
+            Self::SettingBgImport { .. } => Access::Write,
+            Self::SettingCancel => Access::Write,
+            Self::SettingExport => Access::Write,
+            Self::SettingImport => Access::Write,
+            Self::SettingPickDir => Access::Write,
+            Self::SettingReload => Access::Write,
+            Self::SettingResetDefault => Access::Write,
+            Self::SettingRestoreSetup => Access::Write,
+            Self::SettingSave => Access::Write,
+            Self::SettingSet { .. } => Access::Write,
+            Self::SettingSnapshotPickDir => Access::Write,
+            Self::SettingSnapshotStorage { .. } => Access::Write,
+            Self::SettingStorage { .. } => Access::Write,
+            Self::ShowHelp => Access::Read,
+            Self::SnapshotSave { .. } => Access::Write,
+            Self::SyncAccept { .. } => Access::Write,
+            Self::SyncAnswer { .. } => Access::Write,
+            Self::SyncBookmarkSend { .. } => Access::Write,
+            Self::SyncConnect { .. } => Access::Write,
+            Self::SyncMembers => Access::Read,
+            Self::SyncOffer => Access::Write,
+            Self::SyncOpen { .. } => Access::Write,
+            Self::SyncPair { .. } => Access::Write,
+            Self::SyncPing { .. } => Access::Read,
+            Self::SyncSetname { .. } => Access::Write,
+            Self::SyncSetup => Access::Write,
+            Self::SyncStatus => Access::Read,
+            Self::WindowRename { .. } => Access::Write,
+        }
+    }
 }

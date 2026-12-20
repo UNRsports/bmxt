@@ -7,7 +7,7 @@ use bmxt_core::compound::{
     plan_compound_line, should_run_after_operator, CompoundPlanResult, ParseSegmentError,
     EXIT_FAILURE, EXIT_MISUSE, EXIT_SUCCESS,
 };
-use bmxt_core::ir::{DispatchBundle, HostEffect, UiAction};
+use bmxt_core::ir::{Access, DispatchBundle, HostEffect, UiAction};
 use bmxt_core::pipe_consumer::{classify_pipe_consumer, PipeConsumerClass};
 use bmxt_core::run_line;
 use bmxt_sync_wire::{
@@ -23,10 +23,10 @@ use crate::config::CliConfig;
 use crate::connect;
 use crate::dom_nav_host;
 use crate::handshake;
-use crate::msgs::{expand_msgs, t_cli, resolve_cli_locale};
+use crate::msgs::{expand_msgs, resolve_cli_locale, t_cli};
 use crate::open_payload::parse_open_payload;
-use crate::progress;
 use crate::picker;
+use crate::progress;
 use crate::ui_settings_host;
 
 /** EN: Cap Interactive URL picker rows so ratatui does not freeze on huge history. */
@@ -41,6 +41,20 @@ pub struct CliHostAdapter<'a> {
     pub mode: InteractionMode,
     /// EN: Aggregated stdout/stderr for this `run_line`.
     pub io: CommandIo,
+    /// EN: Refuse every `Access::Write` effect / UI action and every pipe consumer (MCP default).
+    /// JA: `Access::Write` の effect / UI アクションとパイプ後段をすべて拒否する（MCP 既定）。
+    pub read_only: bool,
+}
+
+/// EN: Manifest `kind` of a serializable effect / UI action, for refusal messages.
+fn manifest_kind<T: serde::Serialize>(value: &T) -> String {
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|json| {
+            json.get("kind")
+                .and_then(|kind| kind.as_str().map(str::to_string))
+        })
+        .unwrap_or_else(|| "?".to_string())
 }
 
 pub struct RunOutcome {
@@ -104,6 +118,11 @@ impl<'a> CliHostAdapter<'a> {
     fn refuse_interactive(&mut self, detail_key: &str) -> RunOutcome {
         self.err(t_cli(detail_key, &[]));
         RunOutcome::status(EXIT_MISUSE)
+    }
+
+    fn refuse_read_only(&mut self, kind: &str) -> RunOutcome {
+        self.err(t_cli("cmd.cli.exec.readOnlyRefused", &[("kind", kind)]));
+        RunOutcome::status(EXIT_FAILURE)
     }
 
     /**
@@ -278,6 +297,11 @@ impl<'a> CliHostAdapter<'a> {
             self.err(format!("error: unknown pipe consumer: {consumer_seg}"));
             return Ok(RunOutcome::status(EXIT_MISUSE));
         };
+        // EN: Pipe consumers act directly (send / close / open / bookmark ops), bypassing effects.
+        // JA: パイプ後段は effect を経ずに直接作用する（送信・閉じる・開く・ブックマーク操作）。
+        if self.read_only && !matches!(consumer, PipeConsumerClass::Browse) {
+            return Ok(self.refuse_read_only("pipe"));
+        }
 
         let producer_bundle = run_line(producer);
         match consumer {
@@ -296,12 +320,9 @@ impl<'a> CliHostAdapter<'a> {
                     let hits = self.fetch_search_hits(kind, &scope, &device_id).await?;
                     return self.run_url_picker_and_open(hits).await;
                 }
-                let (scope, device_id, show_url) =
-                    tabs_list_query_from_bundle(&producer_bundle)?;
+                let (scope, device_id, show_url) = tabs_list_query_from_bundle(&producer_bundle)?;
                 let device_id = self.resolve_source_device_id(&scope, &device_id).await?;
-                let rows = self
-                    .fetch_tabs_scope(&scope, &device_id, show_url)
-                    .await?;
+                let rows = self.fetch_tabs_scope(&scope, &device_id, show_url).await?;
                 self.run_picker_and_maybe_activate(rows, &scope, &device_id, show_url)
                     .await
             }
@@ -334,7 +355,9 @@ impl<'a> CliHostAdapter<'a> {
                     .await
             }
             PipeConsumerClass::BookmarkRemove => {
-                let ids = self.materialize_bookmark_ids_from_bundle(&producer_bundle).await?;
+                let ids = self
+                    .materialize_bookmark_ids_from_bundle(&producer_bundle)
+                    .await?;
                 if ids.is_empty() {
                     self.err("error: no bookmark ids in pipe list for bookmark -remove");
                     return Ok(RunOutcome::status(EXIT_FAILURE));
@@ -344,7 +367,9 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(RunOutcome::status(EXIT_SUCCESS))
             }
             PipeConsumerClass::BookmarkMove { parent_id, index } => {
-                let ids = self.materialize_bookmark_ids_from_bundle(&producer_bundle).await?;
+                let ids = self
+                    .materialize_bookmark_ids_from_bundle(&producer_bundle)
+                    .await?;
                 if ids.is_empty() || parent_id.trim().is_empty() {
                     self.err("error: bad args for pipe bookmark -move");
                     return Ok(RunOutcome::status(EXIT_MISUSE));
@@ -439,7 +464,9 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(RunOutcome::status(EXIT_SUCCESS))
             }
             other => {
-                self.err(format!("error: pipe consumer not supported on CLI yet: {other:?}"));
+                self.err(format!(
+                    "error: pipe consumer not supported on CLI yet: {other:?}"
+                ));
                 Ok(RunOutcome::status(EXIT_MISUSE))
             }
         }
@@ -461,6 +488,14 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(RunOutcome::with_prefix(exit_status, prompt_prefix))
             }
             DispatchBundle::Effects { effects, .. } => {
+                // EN: Check the whole bundle first so nothing is applied when one entry is refused.
+                // JA: 1 件でも拒否なら何も適用しないよう、先に全件を検査する。
+                if self.read_only {
+                    if let Some(write) = effects.iter().find(|e| e.access() == Access::Write) {
+                        let kind = manifest_kind(write);
+                        return Ok(self.refuse_read_only(&kind));
+                    }
+                }
                 for effect in &effects {
                     if effect_is_bare_device(effect) {
                         return Ok(self.refuse_bare_device());
@@ -471,11 +506,23 @@ impl<'a> CliHostAdapter<'a> {
                 }
                 Ok(RunOutcome::status(exit_status))
             }
-            DispatchBundle::Ui { action, .. } => self.apply_ui(action).await,
+            DispatchBundle::Ui { action, .. } => {
+                if self.read_only && action.access() == Access::Write {
+                    let kind = manifest_kind(&action);
+                    return Ok(self.refuse_read_only(&kind));
+                }
+                self.apply_ui(action).await
+            }
         }
     }
 
     async fn apply_effect(&mut self, effect: HostEffect) -> Result<()> {
+        if self.read_only && effect.access() == Access::Write {
+            return Err(anyhow!(t_cli(
+                "cmd.cli.exec.readOnlyRefused",
+                &[("kind", manifest_kind(&effect).as_str())]
+            )));
+        }
         match effect {
             HostEffect::ClearLog => {
                 self.out("--- clear ---");
@@ -1114,7 +1161,9 @@ impl<'a> CliHostAdapter<'a> {
             UiAction::ShowHelp => {
                 // EN: Prefer msgs from `help` (avoid ShowHelp → help → ShowHelp loops).
                 match run_line("help") {
-                    DispatchBundle::Msgs { msgs, exit_status, .. } => {
+                    DispatchBundle::Msgs {
+                        msgs, exit_status, ..
+                    } => {
                         self.io.lines_for_exit(expand_msgs(&msgs), exit_status);
                     }
                     other => {
@@ -1124,7 +1173,9 @@ impl<'a> CliHostAdapter<'a> {
                 }
                 Ok(RunOutcome::status(EXIT_SUCCESS))
             }
-            UiAction::ContinuationPrompt { prefix } => Ok(RunOutcome::with_prefix(EXIT_SUCCESS, Some(prefix))),
+            UiAction::ContinuationPrompt { prefix } => {
+                Ok(RunOutcome::with_prefix(EXIT_SUCCESS, Some(prefix)))
+            }
             UiAction::OpenPlainList {
                 list_id,
                 show_url,
@@ -1134,9 +1185,10 @@ impl<'a> CliHostAdapter<'a> {
             } => {
                 if list_id == "setting" {
                     let committed = ui_settings_host::load_committed()?;
-                    self.io.extend_stdout(ui_settings_host::format_setting_list_for_cli(
-                        &committed, self.cfg,
-                    ));
+                    self.io
+                        .extend_stdout(ui_settings_host::format_setting_list_for_cli(
+                            &committed, self.cfg,
+                        ));
                     return Ok(RunOutcome::status(EXIT_SUCCESS));
                 }
                 if Self::is_bare_device(&device_scope, &device_id) {
@@ -1150,10 +1202,7 @@ impl<'a> CliHostAdapter<'a> {
                     return Ok(RunOutcome::status(EXIT_SUCCESS));
                 }
                 if list_id != "tabs" {
-                    self.err(t_cli(
-                        "cmd.cli.error.listLimited",
-                        &[("listId", &list_id)],
-                    ));
+                    self.err(t_cli("cmd.cli.error.listLimited", &[("listId", &list_id)]));
                     return Ok(RunOutcome::status(EXIT_MISUSE));
                 }
                 let show = show_url == "true";
@@ -1228,8 +1277,7 @@ impl<'a> CliHostAdapter<'a> {
                 if ok {
                     let k = key.trim().to_ascii_lowercase();
                     let v = value.trim().to_ascii_lowercase();
-                    let sync_off =
-                        k == "sync" && matches!(v.as_str(), "off" | "false" | "0");
+                    let sync_off = k == "sync" && matches!(v.as_str(), "off" | "false" | "0");
                     if sync_off {
                         if let Some(client) = self.client {
                             let closed = client.disconnect_all_peers().await;
@@ -1318,9 +1366,10 @@ impl<'a> CliHostAdapter<'a> {
                     return Ok(out);
                 }
                 let client = self.require_client()?;
-                let remote = client.resolve_remote_id(&device_id).await.map_err(|err| {
-                    anyhow!("{err:#} — run `sync -status` / `sync -members`")
-                })?;
+                let remote = client
+                    .resolve_remote_id(&device_id)
+                    .await
+                    .map_err(|err| anyhow!("{err:#} — run `sync -status` / `sync -members`"))?;
                 let ack = client.ping_one(&self.cfg.device_id, &remote).await?;
                 self.out(format!("ack[{remote}]: {ack:?}"));
                 Ok(RunOutcome::status(EXIT_SUCCESS))
@@ -1391,7 +1440,9 @@ impl<'a> CliHostAdapter<'a> {
                 }
                 if let Some(client) = self.client {
                     if !client.list_connected().await.is_empty() {
-                        self.err("already connected — additional Family peers join via mesh when online");
+                        self.err(
+                            "already connected — additional Family peers join via mesh when online",
+                        );
                         return Ok(RunOutcome::status(EXIT_MISUSE));
                     }
                     connect::connect_as_offer_onto(self.cfg, client, "pending-peer".into()).await?;
@@ -1409,7 +1460,9 @@ impl<'a> CliHostAdapter<'a> {
                 }
                 if let Some(client) = self.client {
                     if !client.list_connected().await.is_empty() {
-                        self.err("already connected — additional Family peers join via mesh when online");
+                        self.err(
+                            "already connected — additional Family peers join via mesh when online",
+                        );
                         return Ok(RunOutcome::status(EXIT_MISUSE));
                     }
                     connect::connect_as_answer_onto(self.cfg, client, &code).await?;
@@ -1647,6 +1700,9 @@ impl<'a> CliHostAdapter<'a> {
      * JA: Interactive close ウィザード。canonical 行を組み立てて `run_line`（直接 RPC 禁止）。
      */
     async fn run_close_wizard_ui(&mut self) -> Result<RunOutcome> {
+        if self.read_only {
+            return Ok(self.refuse_read_only("close"));
+        }
         let client = self.require_client()?;
         let peers = client.list_connected().await;
         let bundles = client.tabs_all(&self.cfg.device_id, true).await?;
@@ -1909,10 +1965,7 @@ impl<'a> CliHostAdapter<'a> {
         Ok(RunOutcome::status(EXIT_SUCCESS))
     }
 
-    async fn materialize_urls_from_bundle(
-        &self,
-        bundle: &DispatchBundle,
-    ) -> Result<Vec<String>> {
+    async fn materialize_urls_from_bundle(&self, bundle: &DispatchBundle) -> Result<Vec<String>> {
         if let Some((kind, scope, device_id)) = search_list_query_from_bundle(bundle) {
             if Self::is_bare_device(&scope, &device_id) {
                 return Err(anyhow!(t_cli("cmd.cli.device.needIdOrBrowse", &[])));
@@ -1937,8 +1990,11 @@ impl<'a> CliHostAdapter<'a> {
         &self,
         bundle: &DispatchBundle,
     ) -> Result<Vec<String>> {
-        let (kind, scope, device_id) =
-            search_list_query_from_bundle(bundle).unwrap_or(("bookmark", "peers".into(), String::new()));
+        let (kind, scope, device_id) = search_list_query_from_bundle(bundle).unwrap_or((
+            "bookmark",
+            "peers".into(),
+            String::new(),
+        ));
         if Self::is_bare_device(&scope, &device_id) {
             return Err(anyhow!(t_cli("cmd.cli.device.needIdOrBrowse", &[])));
         }
@@ -2009,6 +2065,9 @@ impl<'a> CliHostAdapter<'a> {
         list_device_id: &str,
         show_url: bool,
     ) -> Result<RunOutcome> {
+        if self.read_only {
+            return Ok(self.refuse_read_only("tabs_activate"));
+        }
         let include_focus = ask_browser_focus_confirm();
         let client = self.require_client()?.clone();
         let self_device_id = self.cfg.device_id.clone();
@@ -2022,21 +2081,13 @@ impl<'a> CliHostAdapter<'a> {
             picker::run_tab_picker(
                 rows,
                 |sel| {
-                    let line = build_cli_tab_activate_line(
-                        &sel.peer_device_id,
-                        sel.tab_id,
-                        include_focus,
-                    );
+                    let line =
+                        build_cli_tab_activate_line(&sel.peer_device_id, sel.tab_id, include_focus);
                     let bundle = run_line(&line);
                     let window_id = sel.window_id;
                     handle.block_on(async {
-                        apply_tabs_activate_bundle(
-                            &client,
-                            &self_device_id,
-                            &bundle,
-                            window_id,
-                        )
-                        .await
+                        apply_tabs_activate_bundle(&client, &self_device_id, &bundle, window_id)
+                            .await
                     })
                 },
                 || {
@@ -2154,11 +2205,7 @@ fn report_search_progress(label: &str, p: &SearchProgress) {
     };
     match p.phase {
         SearchProgressPhase::Querying => {
-            progress::report(
-                label,
-                None,
-                &format!("peer={peer_label} querying…"),
-            );
+            progress::report(label, None, &format!("peer={peer_label} querying…"));
         }
         SearchProgressPhase::Receiving => {
             let fraction = parse_chunk_fraction(p.detail.as_deref());
@@ -2173,10 +2220,7 @@ fn report_search_progress(label: &str, p: &SearchProgress) {
             );
         }
         SearchProgressPhase::Done => {
-            progress::done(
-                label,
-                &format!("peer={peer_label} hits={}", p.hits_so_far),
-            );
+            progress::done(label, &format!("peer={peer_label} hits={}", p.hits_so_far));
         }
         SearchProgressPhase::Failed => {
             progress::report(
@@ -2356,11 +2400,7 @@ fn tabs_list_query_from_bundle(bundle: &DispatchBundle) -> Result<(String, Strin
                     ..
                 },
             ..
-        } if list_id == "tabs" => Ok((
-            device_scope.clone(),
-            device_id.clone(),
-            show_url == "true",
-        )),
+        } if list_id == "tabs" => Ok((device_scope.clone(), device_id.clone(), show_url == "true")),
         DispatchBundle::Effects { effects, .. } => {
             for effect in effects {
                 if let HostEffect::TabsList {
@@ -2369,11 +2409,7 @@ fn tabs_list_query_from_bundle(bundle: &DispatchBundle) -> Result<(String, Strin
                     show_url,
                 } = effect
                 {
-                    return Ok((
-                        device_scope.clone(),
-                        device_id.clone(),
-                        show_url == "true",
-                    ));
+                    return Ok((device_scope.clone(), device_id.clone(), show_url == "true"));
                 }
             }
             Err(anyhow!("pipe producer did not yield a tabs list query"))

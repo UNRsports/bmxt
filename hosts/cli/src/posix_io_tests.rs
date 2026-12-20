@@ -3,7 +3,7 @@
 
 #[cfg(test)]
 mod tests {
-    use bmxt_core::ir::{EXIT_MISUSE, EXIT_NOT_FOUND, EXIT_SUCCESS};
+    use bmxt_core::ir::{EXIT_FAILURE, EXIT_MISUSE, EXIT_NOT_FOUND, EXIT_SUCCESS};
     use bmxt_core::pipe_consumer::classify_pipe_consumer;
     use bmxt_core::run_line;
 
@@ -34,7 +34,17 @@ mod tests {
             setting_draft: draft,
             mode: InteractionMode::NonInteractive,
             io: CommandIo::new(),
+            read_only: false,
         }
+    }
+
+    fn read_only_adapter<'a>(
+        cfg: &'a mut CliConfig,
+        draft: &'a mut Option<bmxt_ui_settings::UiSettings>,
+    ) -> CliHostAdapter<'a> {
+        let mut adapter = noninteractive_adapter(cfg, draft);
+        adapter.read_only = true;
+        adapter
     }
 
     #[test]
@@ -140,6 +150,65 @@ mod tests {
             "stderr={:?}",
             outcome.output.stderr
         );
+    }
+
+    fn assert_read_only_refusal(outcome: &crate::adapter::RunOutcome) {
+        assert_eq!(outcome.exit_status, EXIT_FAILURE);
+        assert!(
+            outcome
+                .output
+                .stderr
+                .iter()
+                .any(|l| l.contains("--allow-mutations")),
+            "stderr={:?}",
+            outcome.output.stderr
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn read_only_refuses_write_effect() {
+        let mut cfg = test_cfg();
+        let mut draft = None;
+        let mut adapter = read_only_adapter(&mut cfg, &mut draft);
+        let outcome = adapter
+            .run_line("https://example.com/")
+            .await
+            .expect("run_line");
+        assert_read_only_refusal(&outcome);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn read_only_refuses_pipe_consumer() {
+        let mut cfg = test_cfg();
+        let mut draft = None;
+        let mut adapter = read_only_adapter(&mut cfg, &mut draft);
+        let outcome = adapter
+            .run_line("tab -list | close")
+            .await
+            .expect("run_line");
+        assert_read_only_refusal(&outcome);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn read_only_allows_read_and_refuses_later_write_in_compound() {
+        let mut cfg = test_cfg();
+        let mut draft = None;
+        let mut adapter = read_only_adapter(&mut cfg, &mut draft);
+        let outcome = adapter
+            .run_line("help ; https://example.com/")
+            .await
+            .expect("run_line");
+        assert!(!outcome.output.stdout.is_empty(), "help still runs");
+        assert_read_only_refusal(&outcome);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn read_only_allows_help() {
+        let mut cfg = test_cfg();
+        let mut draft = None;
+        let mut adapter = read_only_adapter(&mut cfg, &mut draft);
+        let outcome = adapter.run_line("help").await.expect("run_line");
+        assert_eq!(outcome.exit_status, EXIT_SUCCESS);
     }
 
     #[tokio::test(flavor = "multi_thread")]

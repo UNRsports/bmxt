@@ -117,7 +117,9 @@ echo $?   # Profile exit: 0 success · 1 failure · 2 misuse · 127 unknown
 | `sync_status` / `sync_members` / `setting_list` | Read | `sync -status` · `sync -members` · `setting -list` |
 | `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | Read | list commands + optional `--peers` / `--device` / query / CLI `dom` flags (`dom_list` supports **`scroll_scan`** → `--scroll-scan`) |
 | `tab_shot` | Read (image) | `tab -shot --device --tab` → DOM schematic JPEG as MCP **image** ContentBlock (+ meta / `tab-shot-target:` paths) |
-| `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | Mutating | activate / send / bare URL / bookmark send |
+| `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | Mutating (`--allow-mutations` only) | activate / send / bare URL / bookmark send |
+
+**Security (read-only by default):** `bmxt mcp` starts **read-only**. The resident door refuses every state-changing line (open URL, close, `nav -click|-type`, `tab -send`, pipes into effects …) with exit 1, and the four mutating tools are not listed. To let the agent change browser state, add **`--allow-mutations`** (`"args": ["mcp", "--allow-mutations"]`). If the resident is an older build that cannot enforce read-only, `bmxt mcp` refuses to run anything and asks you to restart the resident. Page-derived stdout is wrapped in `<<<BMXT_UNTRUSTED_PAGE_DATA nonce=…>>> … <<<END_BMXT_UNTRUSTED_PAGE_DATA nonce=…>>>` (fresh random nonce per call) so the client can tell web content from instructions.
 
 **Visual + `dom` / `nav` for agents:** **`tab_shot`** returns a **DOM schematic** (labeled interactive boxes) plus **`tab-shot-target:`** lines with **paths** for **`bmxt_run`** `nav -click|-move|-type --tab … --path …`. Use **`dom_list`** when you need a fuller inventory or **`scroll_scan`**. Re-**`tab_shot`** to verify. Do **not** expect MCP to drive Interactive **`nav -enter`** HUD. After upgrading `bmxt`, restart the **daemon** and toggle MCP off/on so both door parse and tool schemas refresh.
 

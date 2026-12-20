@@ -192,11 +192,13 @@ bmxt mcp
 | `bmxt_help` / `sync_status` / `sync_members` / `setting_list` | Read-only local / status |
 | `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | Read-only peer lists (`dom_list` supports **`scroll_scan`** → `--scroll-scan`) |
 | `tab_shot` | Read (image) — `tab -shot --device --tab` → DOM schematic JPEG as MCP **image** ContentBlock (+ meta / `tab-shot-target:` paths) |
-| `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | Mutating peer actions |
+| `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | Mutating peer actions — listed only with `bmxt mcp --allow-mutations` |
 
 **Visual + `dom` / `nav` for agents:** **`tab_shot`** returns a **DOM schematic** (labeled interactive boxes; not a photographic pixel screenshot) plus **`tab-shot-target:`** lines with **paths** for **`bmxt_run`** `nav -click|-move|-type --tab … --path …`. Use **`dom_list`** when you need a fuller inventory or **`scroll_scan`**. Re-**`tab_shot`** to verify. Do **not** expect MCP to drive Interactive **`nav -enter`** HUD. After upgrading `bmxt`, restart the **daemon** and toggle MCP off/on so door parse and tool schemas refresh.
 
 **Google Search (soft):** do **not** open SERP URLs (`google.*/search?q=…`) via `open_url` / `tab_send` / `bmxt_run`. Reuse or open only the homepage, then **`dom_list` → `nav -type` → `nav -click`**.
+
+**Security (read-only by default):** `bmxt mcp` starts **read-only**. The resident door refuses every state-changing line (open URL, close, `nav -click|-type`, `tab -send`, pipes into effects …) with exit 1, and the four mutating tools are not listed. To let the agent change browser state, add **`--allow-mutations`** (`"args": ["mcp", "--allow-mutations"]`). If the resident is an older build that cannot enforce read-only, `bmxt mcp` refuses to run anything and asks you to restart the resident. Page-derived stdout is wrapped in `<<<BMXT_UNTRUSTED_PAGE_DATA nonce=…>>> … <<<END_BMXT_UNTRUSTED_PAGE_DATA nonce=…>>>` (fresh random nonce per call) so the client can tell web content from instructions.
 
 Do **not** start a second `bmxt` / `bmxt repl` from the agent. `bmxt mcp` does **not** bind `:17653`.
 
@@ -208,6 +210,19 @@ Example MCP config:
     "bmxt": {
       "command": "/path/to/bmxt",
       "args": ["mcp"]
+    }
+  }
+}
+```
+
+Allow browser mutations (opt-in):
+
+```json
+{
+  "mcpServers": {
+    "bmxt": {
+      "command": "/path/to/bmxt",
+      "args": ["mcp", "--allow-mutations"]
     }
   }
 }
@@ -412,11 +427,13 @@ bmxt mcp
 | `bmxt_help` / `sync_status` / `sync_members` / `setting_list` | 読み取り（ローカル／状態） |
 | `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | 読み取り（peer 一覧。`dom_list` は **`scroll_scan`** → `--scroll-scan`） |
 | `tab_shot` | 読み取り（画像）— `tab -shot --device --tab` → DOM 模式図 JPEG を MCP **image** ContentBlock（+ meta / `tab-shot-target:` path） |
-| `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | 変更（peer 操作） |
+| `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | 変更（peer 操作）— `bmxt mcp --allow-mutations` 時のみ一覧に出る |
 
 **エージェント向け視覚 + `dom` / `nav`:** **`tab_shot`** は操作要素の **DOM 模式図**（実画面の画素スクショではない）と **`tab-shot-target:`**（**path** 付き）を返す。その path で **`bmxt_run`** の `nav -click|-move|-type --tab … --path …` を実行する。より広い inventory や **`scroll_scan`** が必要なときだけ **`dom_list`** を使う。必要なら再 **`tab_shot`**。MCP から Interactive の **`nav -enter`** HUD は駆動しない。`bmxt` 更新後は **daemon** 再起動と MCP オフ→オンで door parse とツールスキーマを両方更新する。
 
 **Google 検索（ソフト）:** SERP URL（`google.*/search?q=…`）を `open_url` / `tab_send` / `bmxt_run` で直開きしない。ホームページ再利用／オープン後に **`dom_list` → `nav -type` → `nav -click`**。
+
+**セキュリティ（既定は読み取り専用）:** `bmxt mcp` は **読み取り専用** で起動する。常駐 door は状態を変える行（URL を開く・close・`nav -click|-type`・`tab -send`・効果へのパイプ など）をすべて exit 1 で拒否し、書き換え系の 4 ツールは一覧に出ない。エージェントにブラウザ操作を許すときだけ **`--allow-mutations`** を付ける（`"args": ["mcp", "--allow-mutations"]`）。常駐が読み取り専用に対応しない古い版なら、`bmxt mcp` は何も実行せず常駐の再起動を案内する。ページ由来の stdout は `<<<BMXT_UNTRUSTED_PAGE_DATA nonce=…>>> … <<<END_BMXT_UNTRUSTED_PAGE_DATA nonce=…>>>`（呼び出しごとに新しい乱数 nonce）で囲み、Web の内容と指示を区別できるようにする。
 
 エージェントから **2 本目**の `bmxt` / `bmxt repl` を起動しないこと。`bmxt mcp` は `:17653` を bind **しない**。
 
@@ -428,6 +445,19 @@ MCP 設定例:
     "bmxt": {
       "command": "/path/to/bmxt",
       "args": ["mcp"]
+    }
+  }
+}
+```
+
+ブラウザ操作を許可する場合（明示的に有効化）:
+
+```json
+{
+  "mcpServers": {
+    "bmxt": {
+      "command": "/path/to/bmxt",
+      "args": ["mcp", "--allow-mutations"]
     }
   }
 }

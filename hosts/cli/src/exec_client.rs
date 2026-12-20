@@ -3,6 +3,7 @@
 
 use std::io::{self, Read};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
@@ -23,7 +24,17 @@ struct ExecResponseBody {
     stdout: Vec<String>,
     stderr: Vec<String>,
     exit_status: i32,
+    /// EN: Echoed by residents that understand `readOnly`; absent on older builds.
+    #[serde(default)]
+    policy: Option<String>,
 }
+
+const EXEC_POLICY_READ_ONLY: &str = "read_only";
+/// EN: Harmless line used to confirm the resident enforces `readOnly` before real work.
+const READ_ONLY_PROBE_LINE: &str = "help";
+
+/// EN: Set once the current resident proved it echoes `read_only`; cleared on any failure.
+static READ_ONLY_VERIFIED: AtomicBool = AtomicBool::new(false);
 
 /**
  * EN: Resolve the grammar line from `--` argv or a single stdin line.
@@ -64,9 +75,53 @@ pub fn validate_exec_line(line: &str) -> Result<String> {
  * Used by `bmxt exec` (then print + exit) and `bmxt mcp` (map to tool result).
  * Does not write to process stdout — safe for MCP stdio servers.
  */
-pub async fn post_exec_line(line: &str) -> Result<CommandOutput> {
+pub async fn post_exec_line(line: &str, read_only: bool) -> Result<CommandOutput> {
+    if !read_only {
+        let (output, _policy) = post_exec_raw(line, false).await?;
+        return Ok(output);
+    }
+    // EN: An older resident ignores `readOnly` and would run the line, so prove support with a
+    //     harmless probe before sending real work.
+    // JA: 古い常駐は `readOnly` を無視して実行してしまうため、本命の前に無害な行で対応を確かめる。
+    if !READ_ONLY_VERIFIED.load(Ordering::SeqCst) {
+        let probe = post_exec_raw(READ_ONLY_PROBE_LINE, true).await;
+        match probe {
+            Ok((_, policy)) if is_read_only_policy(policy.as_deref()) => {
+                READ_ONLY_VERIFIED.store(true, Ordering::SeqCst);
+            }
+            Ok(_) => return Err(resident_without_read_only()),
+            Err(err) => return Err(err),
+        }
+    }
+    match post_exec_raw(line, true).await {
+        Ok((output, policy)) => {
+            if is_read_only_policy(policy.as_deref()) {
+                Ok(output)
+            } else {
+                READ_ONLY_VERIFIED.store(false, Ordering::SeqCst);
+                Err(resident_without_read_only())
+            }
+        }
+        Err(err) => {
+            READ_ONLY_VERIFIED.store(false, Ordering::SeqCst);
+            Err(err)
+        }
+    }
+}
+
+fn is_read_only_policy(policy: Option<&str>) -> bool {
+    policy == Some(EXEC_POLICY_READ_ONLY)
+}
+
+fn resident_without_read_only() -> anyhow::Error {
+    anyhow::Error::new(DoorRejected {
+        message: t_cli("cmd.cli.exec.residentNoReadOnly", &[]),
+    })
+}
+
+async fn post_exec_raw(line: &str, read_only: bool) -> Result<(CommandOutput, Option<String>)> {
     let url = format!("http://127.0.0.1:{DOOR_PORT}/v1/exec");
-    let body = serde_json::json!({ "line": line });
+    let body = serde_json::json!({ "line": line, "readOnly": read_only });
     reqwest_like_post(&url, &body).await
 }
 
@@ -75,7 +130,7 @@ pub async fn post_exec_line(line: &str) -> Result<CommandOutput> {
  * JA: 常駐 `/v1/exec` を呼び、チャネルを印刷してプロセス exit を返す。
  */
 pub async fn run_exec(line: &str) -> Result<ExitCode> {
-    match post_exec_line(line).await {
+    match post_exec_line(line, false).await {
         Ok(output) => {
             emit_command_output(&output);
             Ok(exit_code_from_status(output.exit_status))
@@ -138,7 +193,10 @@ fn exit_code_from_status(status: i32) -> ExitCode {
  * EN: Minimal HTTP/1.1 JSON POST without adding reqwest (loopback only).
  * JA: reqwest を増やさず loopback 向け最小 HTTP/1.1 JSON POST。
  */
-async fn reqwest_like_post(_url: &str, body: &serde_json::Value) -> Result<CommandOutput> {
+async fn reqwest_like_post(
+    _url: &str,
+    body: &serde_json::Value,
+) -> Result<(CommandOutput, Option<String>)> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
 
@@ -182,13 +240,16 @@ async fn reqwest_like_post(_url: &str, body: &serde_json::Value) -> Result<Comma
         }
         return Err(anyhow!("{message}"));
     }
-    let parsed: ExecResponseBody = serde_json::from_str(header_body.trim())
-        .context("parse exec JSON response")?;
-    Ok(CommandOutput {
-        stdout: parsed.stdout,
-        stderr: parsed.stderr,
-        exit_status: parsed.exit_status,
-    })
+    let parsed: ExecResponseBody =
+        serde_json::from_str(header_body.trim()).context("parse exec JSON response")?;
+    Ok((
+        CommandOutput {
+            stdout: parsed.stdout,
+            stderr: parsed.stderr,
+            exit_status: parsed.exit_status,
+        },
+        parsed.policy,
+    ))
 }
 
 #[cfg(test)]
@@ -219,6 +280,20 @@ mod tests {
     #[test]
     fn resolve_rejects_blank_argv() {
         assert!(resolve_exec_line(&["".into(), "  ".into()]).is_err());
+    }
+
+    #[test]
+    fn read_only_policy_requires_exact_echo() {
+        assert!(is_read_only_policy(Some("read_only")));
+        assert!(!is_read_only_policy(Some("full")));
+        assert!(!is_read_only_policy(None));
+    }
+
+    #[test]
+    fn response_without_policy_parses_as_none() {
+        let body: ExecResponseBody =
+            serde_json::from_str(r#"{"stdout":[],"stderr":[],"exitStatus":0}"#).unwrap();
+        assert!(body.policy.is_none());
     }
 
     #[test]

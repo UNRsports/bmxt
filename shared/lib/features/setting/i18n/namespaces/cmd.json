@@ -2331,6 +2331,14 @@
     "ja": "非対話 exec では `| browse` / ピッカーは使えません。REPL で実行するか、一覧コマンドのみにしてください。",
     "en": "`| browse` / pickers are not allowed in non-interactive exec. Use the REPL, or run a list-only command."
   },
+  "cmd.cli.exec.readOnlyRefused": {
+    "ja": "読み取り専用の exec では書き換えを伴う操作（{kind}）は実行できません。MCP で書き換えを許可するには `bmxt mcp --allow-mutations` で起動してください。",
+    "en": "Read-only exec refuses state-changing operations ({kind}). To allow them from MCP, start it with `bmxt mcp --allow-mutations`."
+  },
+  "cmd.cli.exec.residentNoReadOnly": {
+    "ja": "常駐 bmxt が読み取り専用 exec に対応していません（古い版）。常駐を再起動してください（`bmxt daemon -close` → `bmxt daemon -start`）。",
+    "en": "The resident bmxt does not support read-only exec (older build). Restart it (`bmxt daemon -close` then `bmxt daemon -start`)."
+  },
   "cmd.cli.exec.handshakeForbidden": {
     "ja": "非対話 exec では握手・配送の対話（ask / zenity）は禁止です。事前に `setting` / REPL で済ませてください。",
     "en": "Interactive handshake / delivery (ask / zenity) is forbidden in non-interactive exec. Configure via `setting` / REPL first."

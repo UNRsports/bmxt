@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-pub use crate::generated::HostEffect;
+pub use crate::generated::{Access, HostEffect};
 pub use crate::generated::UiAction;
 
 /// EN: POSIX-inspired plan-time exit status (compound / pipe short-circuit).

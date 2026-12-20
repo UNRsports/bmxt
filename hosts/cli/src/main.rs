@@ -5,22 +5,23 @@ mod command_io;
 mod config;
 mod connect;
 mod daemon;
+mod dom_nav_host;
 mod door;
 mod door_auth;
 mod exec_client;
-mod hub_rpc;
-mod system_cmd;
 mod handshake;
 mod handshake_delivery;
 mod hub_label;
+mod hub_rpc;
 mod mcp;
 mod mesh_plan;
 mod msgs;
 mod open_payload;
 mod paste;
-mod progress;
+mod picker;
 #[cfg(test)]
 mod posix_io_tests;
+mod progress;
 mod prompt_fx;
 mod repl_log;
 mod setup_page;
@@ -28,9 +29,8 @@ mod setup_push;
 mod setup_session;
 mod setup_wizard;
 mod shell;
-mod picker;
+mod system_cmd;
 mod tui;
-mod dom_nav_host;
 mod ui_settings_host;
 
 use std::path::PathBuf;
@@ -104,7 +104,12 @@ enum Commands {
         line: Vec<String>,
     },
     /// MCP stdio server (facade over resident POST /v1/exec). Do not use as a second resident.
-    Mcp,
+    /// Read-only by default: state-changing lines are refused by the resident.
+    Mcp {
+        /// EN: Expose mutating tools and let `bmxt_run` change browser state (open, nav, send …).
+        #[arg(long)]
+        allow_mutations: bool,
+    },
     /// Connection-host daemon (todo §21): `-start` / `-close` (aliases: start/close). Hidden: `run`.
     Daemon {
         /// EN: `-start` | `-close` (or bare start/close). Hidden: `run`.
@@ -196,11 +201,9 @@ async fn main() -> Result<ExitCode> {
             command_repl(&mut cfg, Some(Arc::new(client))).await?;
             Ok(ExitCode::SUCCESS)
         }
-        Some(Commands::TabList { .. }) => {
-            Err(anyhow!(
-                "tab-list requires a live session — use: bmxt sync-connect --offer, then `tab -list`"
-            ))
-        }
+        Some(Commands::TabList { .. }) => Err(anyhow!(
+            "tab-list requires a live session — use: bmxt sync-connect --offer, then `tab -list`"
+        )),
         Some(Commands::Tui) => {
             tui::run_demo_tui()?;
             Ok(ExitCode::SUCCESS)
@@ -209,9 +212,9 @@ async fn main() -> Result<ExitCode> {
             let grammar = exec_client::resolve_exec_line(&line)?;
             exec_client::run_exec(&grammar).await
         }
-        Some(Commands::Mcp) => {
+        Some(Commands::Mcp { allow_mutations }) => {
             // EN: stdout is MCP JSON-RPC only — do not print banners here.
-            mcp::run_mcp_stdio().await?;
+            mcp::run_mcp_stdio(allow_mutations).await?;
             Ok(ExitCode::SUCCESS)
         }
         Some(Commands::Daemon { args }) => {
@@ -329,10 +332,7 @@ async fn print_startup_banner(
         if daemon_door_up {
             println!(
                 "{}",
-                t_cli(
-                    "cmd.cli.banner.daemonAttached",
-                    &[("port", port.as_str())]
-                )
+                t_cli("cmd.cli.banner.daemonAttached", &[("port", port.as_str())])
             );
             println!("{}", t_cli("cmd.cli.banner.daemonAttachedHint", &[]));
             let has_peers = match hub {
@@ -452,7 +452,11 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
         let prompt_fire = setting_draft
             .as_ref()
             .map(|s| s.prompt_fire)
-            .or_else(|| ui_settings_host::load_committed().ok().map(|s| s.prompt_fire))
+            .or_else(|| {
+                ui_settings_host::load_committed()
+                    .ok()
+                    .map(|s| s.prompt_fire)
+            })
             .unwrap_or(bmxt_ui_settings::DEFAULT_PROMPT_FIRE);
         shell.set_prompt_fire(prompt_fire);
 
@@ -567,8 +571,13 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
                         door_listening = boot.door_listening;
                         daemon_attached = boot.daemon_attached;
                         daemon_door_up = boot.daemon_door_up;
-                        print_startup_banner(hub.as_ref(), door_listening, daemon_attached, daemon_door_up)
-                            .await;
+                        print_startup_banner(
+                            hub.as_ref(),
+                            door_listening,
+                            daemon_attached,
+                            daemon_door_up,
+                        )
+                        .await;
                     }
                     Err(err) => eprintln!("error: {err:#}"),
                 }
@@ -583,7 +592,8 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
         }
 
         // EN: After sync-setup / sync-pair, stand up the localhost listener hub if missing.
-        if hub.is_none() && (trimmed.starts_with("sync -setup") || trimmed.starts_with("sync -pair"))
+        if hub.is_none()
+            && (trimmed.starts_with("sync -setup") || trimmed.starts_with("sync -pair"))
         {
             // fall through to adapter first, then refresh hub below
         }
@@ -693,6 +703,7 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
             setting_draft: &mut setting_draft,
             mode: InteractionMode::Interactive,
             io: CommandIo::new(),
+            read_only: false,
         };
         match adapter.run_line(&line).await {
             Ok(outcome) => {
@@ -771,10 +782,7 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
                         }
                         Err(err) => eprintln!(
                             "{}",
-                            t_cli(
-                                "cmd.cli.door.bindFailed",
-                                &[("error", &format!("{err:#}"))]
-                            )
+                            t_cli("cmd.cli.door.bindFailed", &[("error", &format!("{err:#}"))])
                         ),
                     }
                 }

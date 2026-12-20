@@ -27,7 +27,44 @@ export function loadManifest() {
   }
   validateCommandsSubcommands(m.commands)
   validateUiActions(m.uiActions)
+  validateAccess(m.effects, "effects")
+  validateAccess(m.uiActions, "uiActions")
   return m
+}
+
+const ACCESS_VALUES = new Set(["read", "write"])
+
+/**
+ * EN: Every effect / UI action declares `access` ("read" | "write"). Read-only exec (MCP default)
+ *     refuses `write`, so an undeclared entry must fail codegen instead of defaulting to allowed.
+ * JA: 全 effect / UI アクションに `access`（"read" | "write"）を必須とする。読み取り専用 exec（MCP 既定）は
+ *     `write` を拒否するため、未宣言を許可扱いにせず codegen を失敗させる。
+ */
+function validateAccess(entries, label) {
+  for (const entry of entries) {
+    if (!ACCESS_VALUES.has(entry.access)) {
+      throw new Error(`${label} kind=${entry.kind}: access must be "read" or "write"`)
+    }
+  }
+}
+
+function emitRustAccessImpl(typeName, entries) {
+  const arms = [...entries]
+    .sort((a, b) => a.kind.localeCompare(b.kind))
+    .map((entry) => {
+      const pattern = entry.shape === "unit" ? `Self::${entry.rustVariant}` : `Self::${entry.rustVariant} { .. }`
+      const value = entry.access === "read" ? "Access::Read" : "Access::Write"
+      return `            ${pattern} => ${value},`
+    })
+  return `impl ${typeName} {
+    /// EN: Declared access (\`access\` in the manifest); read-only exec refuses \`Write\`.
+    pub fn access(&self) -> Access {
+        match self {
+${arms.join("\n")}
+        }
+    }
+}
+`
 }
 
 function validateUiActions(uiActions) {
@@ -251,12 +288,15 @@ function emitRustUiAction(uiActions) {
 
 use serde::{Deserialize, Serialize};
 
+use super::host_effect::Access;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum UiAction {
 ${variants.join("\n")}
 }
-`
+
+${emitRustAccessImpl("UiAction", uiActions)}`
 }
 
 function emitTsApplyDispatch(effects) {
@@ -493,12 +533,20 @@ function emitRustHostEffect(effects) {
 
 use serde::{Deserialize, Serialize};
 
+/// EN: Whether applying an effect / UI action only reads state or changes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    Read,
+    Write,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum HostEffect {
 ${variants.join("\n")}
 }
-`
+
+${emitRustAccessImpl("HostEffect", effects)}`
 }
 
 function emitRustIsSecondTokenArm(c) {

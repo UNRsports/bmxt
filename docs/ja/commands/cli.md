@@ -117,7 +117,9 @@ echo $?   # Profile exit: 0 成功 · 1 失敗 · 2 misuse · 127 不明コマ�
 | `sync_status` / `sync_members` / `setting_list` | 読み取り | `sync -status` · `sync -members` · `setting -list` |
 | `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | 読み取り | list + 任意 `--peers` / `--device` / query / CLI `dom` フラグ（`dom_list` は **`scroll_scan`** → `--scroll-scan`） |
 | `tab_shot` | 読み取り（画像） | `tab -shot --device --tab` → DOM 模式図 JPEG を MCP **image** ContentBlock（+ meta / `tab-shot-target:` path） |
-| `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | 変更 | activate / send / 裸 URL / bookmark send |
+| `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | 変更（`--allow-mutations` 時のみ） | activate / send / 裸 URL / bookmark send |
+
+**セキュリティ（既定は読み取り専用）:** `bmxt mcp` は **読み取り専用** で起動する。常駐 door は状態を変える行（URL を開く・close・`nav -click|-type`・`tab -send`・効果へのパイプ など）をすべて exit 1 で拒否し、書き換え系の 4 ツールは一覧に出ない。エージェントにブラウザ操作を許すときだけ **`--allow-mutations`** を付ける（`"args": ["mcp", "--allow-mutations"]`）。常駐が読み取り専用に対応しない古い版なら、`bmxt mcp` は何も実行せず常駐の再起動を案内する。ページ由来の stdout は `<<<BMXT_UNTRUSTED_PAGE_DATA nonce=…>>> … <<<END_BMXT_UNTRUSTED_PAGE_DATA nonce=…>>>`（呼び出しごとに新しい乱数 nonce）で囲み、Web の内容と指示を区別できるようにする。
 
 **エージェント向け視覚 + `dom` / `nav`:** **`tab_shot`** は操作要素の **DOM 模式図**と **`tab-shot-target:`**（**path** 付き）を返す。その path で **`bmxt_run`** の **`nav -click|-move|-type --tab … --path …`** を実行する。より広い inventory や **`scroll_scan`** が必要なときだけ **`dom_list`** を使う。必要なら再 **`tab_shot`**。MCP から Interactive の **`nav -enter`** HUD は駆動しない。`bmxt` 更新後は **daemon** 再起動と MCP オフ→オンで door parse とツールスキーマを両方更新する。
 
