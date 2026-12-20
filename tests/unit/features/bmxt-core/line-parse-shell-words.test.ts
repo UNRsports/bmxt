@@ -1,10 +1,21 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
+  parseHttpUrlCandidate,
   splitShellWords,
   stripWrappingQuotes
 } from "../../../../shared/lib/features/bmxt-core/line-parse.ts"
 import { parseOpenPayload } from "../../../../shared/lib/features/sync/bus/parse-open-payload.ts"
+
+describe("parseHttpUrlCandidate", () => {
+  it("rejects control characters like bmxt-core", () => {
+    assert.equal(parseHttpUrlCandidate("http:///\u001b"), null)
+    assert.equal(parseHttpUrlCandidate("https://a\u0000.example/"), null)
+    assert.equal(parseHttpUrlCandidate("https://a.example/\u007f"), null)
+    assert.equal(parseHttpUrlCandidate("https://a.example/\u009b"), null)
+    assert.equal(parseHttpUrlCandidate("https://例え.example/パス?q=%1B"), "https://例え.example/パス?q=%1B")
+  })
+})
 
 describe("splitShellWords", () => {
   it("splits on whitespace outside quotes and removes quoting", () => {

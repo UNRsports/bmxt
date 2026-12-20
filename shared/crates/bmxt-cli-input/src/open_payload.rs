@@ -7,12 +7,13 @@ const MAX_URLS: usize = 20;
 const MAX_GROUP_TITLE_LEN: usize = 64;
 
 /**
- * EN: Accept http(s) URL tokens only (mirrors bmxt-core `parse_http_url_candidate`).
- * JA: http(s) URL トークンのみ受理（bmxt-core `parse_http_url_candidate` 相当）。
+ * EN: Accept http(s) URL tokens only, rejecting control characters (mirrors bmxt-core
+ *     `parse_http_url_candidate`).
+ * JA: http(s) URL トークンのみ受理し、制御文字は拒否する（bmxt-core `parse_http_url_candidate` 相当）。
  */
 fn parse_http_url_candidate(inner: &str) -> Option<String> {
     let t = inner.trim();
-    if t.is_empty() || t.contains(char::is_whitespace) {
+    if t.is_empty() || t.contains(char::is_whitespace) || t.contains(char::is_control) {
         return None;
     }
     let lower = t.to_ascii_lowercase();
@@ -111,6 +112,14 @@ mod tests {
         assert_eq!(parsed.urls, vec!["https://ok.example/".to_string()]);
         assert!(parsed.group_title.is_none());
         assert!(!parsed.close_after);
+    }
+
+    #[test]
+    fn rejects_urls_with_control_chars() {
+        let parsed = parse_open_payload(
+            "http:///\u{1b} 'https://a\u{0}.example/' \"https://b.example/\u{7f}\" https://ok.example/",
+        );
+        assert_eq!(parsed.urls, vec!["https://ok.example/".to_string()]);
     }
 
     #[test]

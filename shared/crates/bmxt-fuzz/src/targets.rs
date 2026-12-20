@@ -17,6 +17,7 @@ use bmxt_core::compound::{
     CompoundPlanResult, ParseCompoundSegmentsResult, ParsePipeSegmentsResult,
 };
 use bmxt_core::compound_eligibility::classify_segment;
+use bmxt_core::line_parse::split_shell_words;
 use bmxt_core::pipe_consumer::classify_pipe_consumer;
 use bmxt_core::{
     candidate_match_rank, complete_line, filter_candidates_by_match, is_pipe_continuation_token,
@@ -102,16 +103,28 @@ fn is_control_char(ch: char) -> bool {
     code < 0x20 || code == 0x7f
 }
 
-fn assert_http_url_token(url: &str, payload: &str) {
+/// EN: Payload tokens exactly as the parsers see them (shell-style quotes / escapes applied,
+///     same as the extension's `splitShellWords`), not plain whitespace splitting.
+///     URL candidates are trimmed by the parsers, so an escaped trailing space (`\ `) is dropped.
+fn payload_words(payload: &str) -> Vec<String> {
+    split_shell_words(payload)
+        .into_iter()
+        .map(|word| word.value)
+        .filter(|value| !value.is_empty())
+        .collect()
+}
+
+fn assert_http_url_token(url: &str, words: &[String]) {
     assert!(!url.is_empty(), "empty url accepted");
     assert!(!url.chars().any(char::is_whitespace), "url contains whitespace: {url:?}");
+    assert!(!url.chars().any(char::is_control), "url contains control chars: {url:?}");
     let lower = url.to_ascii_lowercase();
     assert!(
         lower.starts_with("http://") || lower.starts_with("https://"),
         "non-http(s) url accepted: {url:?}"
     );
     assert!(
-        payload.split_whitespace().any(|part| part == url),
+        words.iter().any(|word| word.trim() == url),
         "url is not a payload token: {url:?}"
     );
 }
@@ -597,15 +610,16 @@ pub fn cli_open_payload(data: &[u8]) {
         return;
     };
     let parsed = parse_open_payload(text);
+    let words = payload_words(text);
     assert!(parsed.urls.len() <= PAYLOAD_MAX_URLS, "too many urls");
     for url in &parsed.urls {
-        assert_http_url_token(url, text);
+        assert_http_url_token(url, &words);
     }
     if let Some(title) = &parsed.group_title {
         assert_group_title(title);
     }
     if parsed.close_after {
-        assert!(text.split_whitespace().any(|part| part == "--close"), "close without flag");
+        assert!(words.iter().any(|word| word == "--close"), "close without flag");
     }
 }
 
@@ -615,9 +629,10 @@ pub fn cli_bookmark_send_payload(data: &[u8]) {
         return;
     };
     let parsed = parse_bookmark_send_payload(text);
+    let words = payload_words(text);
     assert!(parsed.urls.len() <= PAYLOAD_MAX_URLS, "too many urls");
     for url in &parsed.urls {
-        assert_http_url_token(url, text);
+        assert_http_url_token(url, &words);
     }
     if let Some(title) = &parsed.group_title {
         assert_group_title(title);

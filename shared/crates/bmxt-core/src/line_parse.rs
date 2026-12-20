@@ -208,9 +208,15 @@ pub fn strip_wrapping_quotes(text: &str) -> String {
     trimmed.to_string()
 }
 
+/**
+ * EN: Accept http(s) URL tokens only. Control characters (C0 / DEL / C1) are rejected rather than
+ *     left to URL parsers, which silently drop tab / newline and percent-encode the rest.
+ * JA: http(s) URL トークンのみ受理。制御文字（C0 / DEL / C1）は URL パーサ任せにせず拒否する
+ *     （URL パーサはタブ・改行を黙って除去し、他は % エンコードしてしまうため）。
+ */
 pub fn parse_http_url_candidate(inner: &str) -> Option<String> {
     let t = inner.trim();
-    if t.is_empty() || t.contains(char::is_whitespace) {
+    if t.is_empty() || t.contains(char::is_whitespace) || t.contains(char::is_control) {
         return None;
     }
     let lower = t.to_ascii_lowercase();
@@ -288,6 +294,19 @@ mod tests {
         assert_eq!(
             parse_http_url_candidate("https://example.com"),
             Some("https://example.com".to_string())
+        );
+    }
+
+    #[test]
+    fn parse_http_url_candidate_rejects_control_chars() {
+        assert_eq!(parse_http_url_candidate("http:///\u{1b}"), None);
+        assert_eq!(parse_http_url_candidate("https://a\0.example/"), None);
+        assert_eq!(parse_http_url_candidate("https://a.example/\u{7f}"), None);
+        assert_eq!(parse_http_url_candidate("https://a.example/\u{85}x"), None);
+        assert_eq!(parse_http_url_candidate("https://a.example/\u{9b}"), None);
+        assert_eq!(
+            parse_http_url_candidate("https://例え.example/パス?q=%1B"),
+            Some("https://例え.example/パス?q=%1B".to_string())
         );
     }
 

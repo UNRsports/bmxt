@@ -18,6 +18,19 @@ describe("sync remote open sanitize", () => {
     assert.deepEqual(urls, ["https://example.com/a", "http://localhost:3000/", "https://example.com/b"])
   })
 
+  it("rejects urls containing control characters instead of letting URL() normalize them", () => {
+    const urls = sanitizeRemoteOpenUrls([
+      "http://ev\nil.com/",
+      "https://a.example/\tx",
+      "http:///\u001b",
+      "https://a\u0000.example/",
+      "https://a.example/\u007f",
+      "https://a.example/\u009b",
+      "https://ok.example/%1B"
+    ])
+    assert.deepEqual(urls, ["https://ok.example/%1B"])
+  })
+
   it("rejects control characters in group title", () => {
     assert.equal(sanitizeGroupTitle("ok"), "ok")
     assert.equal(sanitizeGroupTitle("bad\ntitle"), null)

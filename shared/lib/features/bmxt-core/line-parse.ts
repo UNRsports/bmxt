@@ -1,6 +1,7 @@
 export { stripInvisibleFormatChars } from "../format/normalize-for-match.ts"
 
 import { stripInvisibleFormatChars } from "../format/normalize-for-match.ts"
+import { containsUrlControlChar } from "../url/parse-open-http-url.ts"
 
 export function tokenize(line: string): string[] {
   return line
@@ -122,9 +123,10 @@ export function stripWrappingQuotes(text: string): string {
   return trimmed
 }
 
+/** EN: http(s) URL tokens only; control characters rejected (same rule as bmxt-core). */
 export function parseHttpUrlCandidate(inner: string): string | null {
   const t = inner.trim()
-  if (!t || /\s/.test(t)) {
+  if (!t || /\s/.test(t) || containsUrlControlChar(t)) {
     return null
   }
   const lower = t.toLowerCase()
