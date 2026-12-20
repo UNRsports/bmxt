@@ -2431,7 +2431,13 @@ Chrome: tab ピッカーで Firefox メンバーのタブを選択 → nav 開�
 
 | 項目 | 決定 |
 |------|------|
-| 必須か | **必須**。更新後はパスワード設定まで Family 同期を停止。既存の平文の鍵は設定時に暗号化し、平文を消す |
+| 必須か | **必須**。更新後はパスワード設定まで Family 同期を停止 |
+| 旧データ | **移行せず破棄**（利用者がほぼいない現段階では安全を優先）。平文だった鍵は既に読まれた可能性を否定できず、LevelDB の残骸も消し切れないため、暗号化して使い続けない。新しい世代の鍵で Family を作り直し、全端末が再参加する |
+| 破棄の手順 | 起動時に **警告** を出す（何を破棄するか · 必要ならバックアップを取ること · バックアップの方法）→ 人の確認（拡張はボタン、CLI は TTY での確認入力。TTY が無ければ拒否）→ 破棄 → パスワード設定 → 新しい Family の作成または参加。確認するまで破棄も同期もしない |
+| 破棄の対象 | CLI: `config.json` の `familyId` / `seedB64` · 招待 / オファーのチケットファイル（`~/.config/bmxt/` と `handshake-ticket-dir`）· `door-token`（再生成）。拡張: `bmxt_sync_family_v1` · 名簿 · 永続許可 · 期限付き許可 · 発見キャッシュ · セットアップ前バックアップのうち鍵を含むもの |
+| 残すもの | 端末 ID · 表示名 · UI 設定（拡張 `bmxt_ui_settings_v1` · CLI `settings.json`）· CLI 履歴。警告ではバックアップ手段として拡張の `setting -export` と CLI の `settings.json` のコピーを案内（どちらも鍵を含まない） |
+| 鍵の世代 | 鍵の生成ロジックに **世代番号**（`keyGen`。旧平文方式を 1、本節を 2 とする単調増加の整数）を持たせ、鍵の記録自体に含める。世代は (a) 保存文書 `{ keyGen, familyId, kdf, nonce, ct }` の平文ヘッダ、(b) AES-GCM の AAD と HKDF の info（`bmxt-family/g2/…`）、(c) 招待 `bmxt-inv2.` のヘッダ、(d) 握手の封筒ヘッダ（平文 · AAD で改ざん防止）に入れる。(b) により世代の違う鍵同士は暗号的に混ざらない（安全側） |
+| 世代の使い道 | 復号前に世代を読んで判定するトリガー。自分より古い世代 → 破棄と再参加の案内（今回の旧データ破棄もこの判定で起動）。自分より新しい世代 → 拡張 / CLI の更新を案内。将来の鍵の作り直し · KDF パラメータ強化 · 方式変更も世代を上げて同じ経路で扱う |
 | パスワードの単位 | **利用者ひとつ**を全端末（各ブラウザ · CLI）で使う。招待コードもこのパスワードで暗号化し、参加側で入力 |
 | 承認 | **sudo 式承認セッション**: パスワードでセッション（5 分 / 15 分）を開き、その間はクリックで承認。セッション外では保留の承認 · 期限付き許可の付与 · `sync -allow` にパスワードが必要 |
 | 暗号化の対象 | Family 鍵（CLI · 拡張）· 招待コードと招待チケットファイル |
@@ -2448,31 +2454,36 @@ Chrome: tab ピッカーで Firefox メンバーのタブを選択 → nav 開�
 
 | Path（想定） | 役割 |
 |--------------|------|
-| `shared/crates/bmxt-vault/` | `derive_master` · `seal_seed` / `open_seed`（AAD `bmxt-vault-v1\|familyId`）· `seal_invite` / `open_invite` · `grants_mac`（定数時間比較）· 承認セッションの期限計算 · `validate_new_password`（10 文字以上 · 制御文字なし）。`unsafe` なし |
+| `shared/crates/bmxt-vault/` | `FAMILY_KEY_GENERATION`（現行 2）· `key_generation_of(doc)`（復号前に世代を読む）· `compare_generation`（古い / 同じ / 新しい）· `derive_master` · `seal_seed` / `open_seed`（AAD `bmxt-vault\|g<keyGen>\|familyId`）· `seal_invite` / `open_invite` · `grants_mac`（定数時間比較）· 承認セッションの期限計算 · `validate_new_password`（10 文字以上 · 制御文字なし）。`unsafe` なし |
+| `shared/crates/bmxt-family/` | 新世代の Family 鍵の生成と封筒ヘッダへの世代の記載（HKDF info に世代を含める）。世代 1 の封筒は拒否 |
+| `hosts/cli/src/security/legacy_purge.rs` | 旧データの検出 · 警告 · TTY での確認 · 破棄（対象は方針表のとおり） |
+| `shared/lib/features/security/legacy-purge/` | 旧データの検出 · 警告パネル（破棄対象 · `setting -export` の案内）· 確認ボタン · 破棄 |
 | `shared/crates/bmxt-core/` | feature `vault` で WASM に公開。WASM 予算（448 KiB）はサイズ計測後に見直す |
 | `shared/crates/bmxt-fuzz/` | `vault_open_invite` · `vault_open_seed`（パニックなし · 誤った復号成功なし） |
-| `hosts/cli/src/security/vault.rs` | `config.json` の `vault` 文書（`seedB64` は読み込み時の移行のみ）· 解錠 · 移行 · 平文招待ファイルの削除確認 |
+| `hosts/cli/src/security/vault.rs` | `config.json` の `vault` 文書（`seedB64` は書かない · 読まない）· 解錠 · 世代の判定 |
 | `hosts/cli/src/security/password_tty.rs` | `rpassword`（新規依存）で `/dev/tty` から入力。TTY が無ければ拒否し「人が端末で実行」と案内 |
 | `hosts/cli/src/daemon.rs` | `daemon -start` で解錠し、子プロセスへ stdin パイプで鍵を一度だけ渡す（引数 · 環境変数は使わない） |
-| `shared/lib/features/security/vault/` | `bmxt_security_vault_v1`（local）· `bmxt_security_unlocked_v1`（session: 鍵 · MAC 鍵 · 承認セッション期限）· 移行 |
+| `shared/lib/features/security/vault/` | `bmxt_security_vault_v1`（local）· `bmxt_security_unlocked_v1`（session: 鍵 · MAC 鍵 · 承認セッション期限）· 世代の判定 |
 | `shared/lib/features/security/ui/VaultPanel.tsx` | パスワードの新規設定 · 解錠 · 変更 · ロック。「エージェントにパスワードを伝えない」警告を常時表示 |
 | 既存コードとの接点 | `family-membership.ts`（解錠中の状態から鍵を返す · ロック中は `null`）· `invite-codec.ts`（v2）· `setup-claim-flow.ts`（暗号化保存まで同期を始めない）· `HoldRequestPanel.tsx` · `WindowGrantBar.tsx` · `peer-grants-store.ts` · `window-grant-store.ts` · `config.rs` · `handshake_delivery.rs` |
 
 **工程（チェックリスト）**
 
-- [ ] **36.V1 crate:** `bmxt-vault`（Argon2id · AES-GCM 封印 · 招待 v2 · MAC · 承認セッション計算 · パスワード条件）· bmxt-core WASM feature `vault` · fuzz 2 ターゲット · WASM サイズの再計測と予算の見直し
-- [ ] **36.V2 CLI:** `config.json` の移行（平文 → `vault`、平文を消す）· TTY 入力 · REPL 起動 / `daemon -start` / `bmxt setup` / `sync -pair` での解錠 · daemon へ stdin で鍵を渡す · 平文招待ファイルの一覧と削除確認 · `bmxt exec` / `bmxt mcp` は変更なし · door がパスワード項目を受け付けないテスト
-- [ ] **36.V3 拡張の vault:** 保存（local / session）· `loadFamilyMembership` の切り替え · ロック中の同期停止と案内 · `VaultPanel`（設定 · 解錠 · 変更 · ロック）· 必須移行 · i18n EN+JA（`security.json`）
-- [ ] **36.V4 招待 v2:** CLI と拡張で `bmxt-inv2.` を発行 · 参加時にパスワード入力 · `bmxt1.` は案内付きで拒否 · `setup-claim-flow` で受け取った鍵を暗号化保存
+- [ ] **36.V1 crate:** `bmxt-vault`（鍵の世代 `keyGen` · 復号前の世代判定 · Argon2id · AES-GCM 封印 · 招待 v2 · MAC · 承認セッション計算 · パスワード条件）· `bmxt-family` の新世代の鍵生成と封筒ヘッダの世代（HKDF info に世代）· bmxt-core WASM feature `vault` · fuzz 2 ターゲット · WASM サイズの再計測と予算の見直し
+- [ ] **36.V2 CLI:** 旧データの検出 · 起動時の警告（破棄対象 · `settings.json` のバックアップ案内）· TTY での確認 → 破棄（TTY なしは拒否）· パスワード設定と新しい Family の作成 / 参加 · TTY 入力 · REPL 起動 / `daemon -start` / `bmxt setup` / `sync -pair` での解錠 · daemon へ stdin で鍵を渡す · `bmxt exec` / `bmxt mcp` は変更なし · door がパスワード項目を受け付けないテスト
+- [ ] **36.V3 拡張の vault:** 旧データの検出 · 起動時の警告パネル（破棄対象 · `setting -export` の案内）· 確認ボタン → 破棄 · 保存（local / session）· `loadFamilyMembership` の切り替え · ロック中の同期停止と案内 · `VaultPanel`（設定 · 解錠 · 変更 · ロック）· i18n EN+JA（`security.json`）
+- [ ] **36.V4 招待 v2 と世代判定:** CLI と拡張で `bmxt-inv2.`（ヘッダに世代）を発行 · 参加時にパスワード入力 · `bmxt1.` と古い世代は案内付きで拒否 · 新しい世代は更新を案内 · 握手で相手の世代が違えば復号前に判定して案内 · `setup-claim-flow` で受け取った鍵を暗号化保存
 - [ ] **36.V5 sudo 式承認:** `HoldRequestPanel` にパスワード入力と「承認セッションを開く（5 分 / 15 分）」· 期限付き許可の付与と `sync -allow` にセッション必須 · `WindowGrantBar` に残り時間とロック
 - [ ] **36.V6 改ざん検知:** 永続許可 · 期限付き許可の保存時に MAC · 読み込みで検証 · 不一致 / ロック中は許可なし + 警告
-- [ ] **36.F 仕上げ:** Rust（往復 · 誤ったパスワード · 改ざん · MAC · パラメータ範囲 · fuzz）· CLI（TTY なしの拒否 · 移行 · stdin 受け渡し）· TS（ロック中は同期しない · MAC 不一致で許可なし · セッション期限 · 書き出し非包含）· e2e（準備で vault と解錠状態を投入）· README / `docs/commands/cli.md` / `sync.md`（EN+JA）· CONTRACT · wire 仕様（招待 v2）· changelog（破壊的変更: 拡張と CLI の同時更新 · 招待コードの再発行）· 忘れた場合の手順 · `pnpm run verify` · `pnpm run fuzz:smoke` · Family 系 e2e
+- [ ] **36.F 仕上げ:** Rust（往復 · 誤ったパスワード · 改ざん · 世代の書き換えで復号失敗 · 世代比較 · MAC · パラメータ範囲 · fuzz）· CLI（TTY なしの拒否 · 旧データ破棄の確認 · stdin 受け渡し）· TS（旧データ破棄は確認後のみ · 残すデータが残る · ロック中は同期しない · MAC 不一致で許可なし · セッション期限 · 書き出し非包含）· e2e（準備で vault と解錠状態を投入）· README / `docs/commands/cli.md` / `sync.md`（EN+JA）· CONTRACT · wire 仕様（招待 v2 · 封筒ヘッダの世代 · 世代の規則）· changelog（破壊的変更: 旧 Family の破棄と再参加 · 拡張と CLI の同時更新 · 事前のバックアップ）· 忘れた場合の手順 · `pnpm run verify` · `pnpm run fuzz:smoke` · Family 系 e2e
 
 **実施順:** V1 → V2 → V3 → V4 → V5 → V6 → F
 
 **手元スモーク**
 
-- [ ] 更新後、拡張と CLI の両方でパスワード設定を求められ、設定するまで同期が始まらない · 設定後、`config.json` と `chrome.storage.local` に平文の鍵が無い
+- [ ] 更新後の起動で、拡張と CLI の両方に旧データ破棄の警告（破棄対象 · バックアップの案内）が出る · 確認するまで何も消えず同期もしない · 確認後、旧 Family · 名簿 · 許可 · チケットファイルが消え、端末 ID · 表示名 · UI 設定は残る
+- [ ] 破棄後、パスワード設定を求められ、新しい Family を作成 / 参加するまで同期が始まらない · `config.json` と `chrome.storage.local` に平文の鍵が無い
+- [ ] 保存文書 · 招待 · 握手に世代 `keyGen` = 2 が入る · 世代 1 の招待 / 握手は案内付きで拒否される · 世代を書き換えた文書は復号に失敗する
 - [ ] TTY の無いシェル（エージェント）から `bmxt daemon -start` / `bmxt` を起動すると、解錠できず案内が出る · `bmxt mcp` / `bmxt exec` は従来どおり動く
 - [ ] ブラウザ再起動後はロック状態で、パネルから解錠すると自動再接続する
 - [ ] 承認セッション外では保留の承認にパスワードが必要 · セッション中はクリックで承認でき、期限切れで再びパスワードが必要になる · 期限付き許可の付与と `sync -allow` もセッション外では拒否される
