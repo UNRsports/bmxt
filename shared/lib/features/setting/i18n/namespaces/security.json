@@ -308,8 +308,8 @@
     "en": "Opening a {minutes}-minute approval session. During it, approving held requests, time-limited allows and `sync -allow` take a click only."
   },
   "security.password.session.done": {
-    "ja": "承認セッションを開きました（{minutes} 分）。終えるときは `password -lock`。",
-    "en": "Approval session opened ({minutes} min). End it with `password -lock`."
+    "ja": "承認セッションを開きました（{minutes} 分）。時間切れ · BMXt の窓を閉じる · `password -lock` のいずれかで終わります。",
+    "en": "Approval session opened ({minutes} min). It ends when the time runs out, when you close the BMXt window, or with `password -lock`."
   },
   "security.password.join.lead": {
     "ja": "`sync -pair` で預けた招待を開きます。招待した側の BMXt パスワード（全端末で共通）を入力してください。この端末のパスワードが未設定なら、同じパスワードで設定します。",

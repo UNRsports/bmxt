@@ -122,7 +122,22 @@ fn second_token_heads(canonical: &str) -> Vec<String> {
         .collect()
 }
 
+/**
+ * EN: Fixed value tokens after a second token (manifest `trailingTokens` only holds `-flags`).
+ * JA: 第二トークンの後に来る固定の値（manifest の trailingTokens は `-` 始まりのみ）。
+ */
+const THIRD_VALUE_TOKENS: &[(&str, &str, &[&str])] = &[(
+    "password",
+    "-session",
+    crate::cmd::password::SESSION_MINUTES,
+)];
+
 fn third_token_candidates(canonical: &str, second_lower: &str) -> Vec<String> {
+    for (cmd, second, values) in THIRD_VALUE_TOKENS {
+        if *cmd == canonical && second.eq_ignore_ascii_case(second_lower) {
+            return values.iter().map(|v| (*v).to_string()).collect();
+        }
+    }
     for br in subcommand_branches(canonical) {
         if br.head.eq_ignore_ascii_case(second_lower) {
             return br
@@ -705,6 +720,17 @@ mod tests {
         assert_eq!(hit.tier, "second");
         assert!(hit.candidates.iter().any(|c| c == "-list"));
         assert!(hit.candidates.iter().any(|c| c == "-nowurl"));
+    }
+
+    #[test]
+    fn completes_password_session_minutes() {
+        let line = "password -session ";
+        let hit = complete_line(line, line.len()).expect("hit");
+        assert_eq!(hit.tier, "third");
+        assert_eq!(hit.candidates, vec!["5".to_string(), "15".to_string()]);
+        let line = "password -session 1";
+        let hit = complete_line(line, line.len()).expect("hit");
+        assert_eq!(hit.candidates, vec!["15".to_string()]);
     }
 
     #[test]

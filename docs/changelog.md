@@ -34,6 +34,7 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 - New `password` command replaces the password panel: `password -status`, `-set`, `-unlock`, `-lock`, `-change`, `-session 5|15`, `-join`, `-purge-legacy`, and `-reset` (start over after a forgotten password). The password is never an argument: for that one question a dedicated password field (`type=password`) replaces the prompt line, and its input is never shown, logged, or added to history or completion
 - `sync -setup` and `sync -connect <deviceId>` are prompt dialogues instead of the wizard panel: numbered choices, `c` copy / `s` save a ticket file / paste or `o` open the peer's file, `b` back, Esc cancel. They ask for the password first when the vault is locked or unset, and run the invite join in the same dialogue. Codes are logged only as a prefix and length
 - The bar above the prompt and the approval panel now name the `password -…` command to run
+- Closing the BMXt window ends the approval session, like a `sudo` ticket that belongs to one terminal. The vault stays unlocked (Family sync keeps running) until `password -lock` or a browser restart, like a login keyring. A newly opened BMXt window never starts with a session
 
 ### Unreleased (§36 — password protection)
 

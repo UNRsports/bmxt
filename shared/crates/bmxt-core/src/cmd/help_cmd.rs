@@ -17,6 +17,7 @@ const FULL_HELP_SECTION_KEYS: &[&str] = &[
     "help.section.tutorial",
     "help.section.setting",
     "help.section.sync",
+    "help.section.password",
     "help.section.setup",
     "help.section.bookmark",
     "help.section.history",
@@ -118,6 +119,7 @@ mod tests {
             DispatchBundle::Msgs { msgs, .. } => {
                 assert!(msgs.iter().any(|m| m.key == "help.section.tabs"));
                 assert!(msgs.iter().any(|m| m.key == "help.builtInCommandUsages"));
+                assert!(msgs.iter().any(|m| m.key == "help.section.password"));
             }
             other => panic!("expected msgs, got {other:?}"),
         }

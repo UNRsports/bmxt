@@ -59,6 +59,20 @@ export async function clearUnlockedState(): Promise<void> {
   await area.remove(SECURITY_UNLOCKED_KEY)
 }
 
+/**
+ * EN: End the approval session but keep the vault unlocked (sudo ticket of the closed prompt window;
+ *     the keys stay until `password -lock` or the end of the browser session, like a login keyring).
+ * JA: 承認セッションだけを終え、解錠は保つ（閉じたプロンプト窓の sudo 承認に相当。鍵はログイン時の
+ *     キーリングと同じく `password -lock` かブラウザ終了まで残る）。
+ */
+export async function clearApprovalSession(): Promise<void> {
+  const unlocked = await loadUnlockedState()
+  if (unlocked === null || unlocked.approvalExpiresAtMs === null) {
+    return
+  }
+  await saveUnlockedState({ ...unlocked, approvalExpiresAtMs: null })
+}
+
 export async function hasLegacyMembership(): Promise<boolean> {
   const stored = await chrome.storage.local.get(SYNC_FAMILY_MEMBERSHIP_KEY)
   return stored[SYNC_FAMILY_MEMBERSHIP_KEY] !== undefined

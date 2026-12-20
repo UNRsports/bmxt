@@ -4,6 +4,7 @@
  */
 
 import { BMXT_WINDOW_ID_KEY } from "../../lib/features/extension-storage/keys"
+import { clearApprovalSession } from "../../lib/features/security/vault/vault-store"
 import { loadBmxtWindowBoundsAsync } from "./window-bounds"
 
 /** WXT unlisted page path for the BMXt UI. */
@@ -35,6 +36,9 @@ export async function focusBmxtWindow(windowId: number): Promise<void> {
 }
 
 export async function createBmxtWindowAsync(): Promise<number | undefined> {
+  // EN: A new prompt window never inherits an approval session (sudo tickets are per terminal).
+  // JA: 新しいプロンプト窓は承認セッションを引き継がない（sudo の承認は端末ごと）。
+  void clearApprovalSession()
   const url = chrome.runtime.getURL(BMXT_PAGE)
   const bounds = await loadBmxtWindowBoundsAsync()
   const w = await chrome.windows.create({

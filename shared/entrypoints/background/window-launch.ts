@@ -10,6 +10,7 @@ import {
 } from "../../lib/features/launch/launch-perf"
 import { ensureFirefoxHttpsHostGrant } from "../../lib/features/extension-permissions/ensure-firefox-https-host-grant"
 import { broadcastSessionClearToUi } from "../../lib/features/bmxt-window/terminal-sessions/session-runtime-notify"
+import { clearApprovalSession } from "../../lib/features/security/vault/vault-store"
 import { loadBackgroundServicesAsync } from "./load-background-services"
 import { flushPersistBmxtWindowBounds } from "./window-bounds"
 import {
@@ -88,22 +89,35 @@ function openOrFocusBmxtWindow(): void {
   })
 }
 
+/**
+ * EN: Prompt window closed → end the approval session (per-terminal sudo ticket) and clear terminal
+ *     sessions. The vault itself stays unlocked. The id is re-read from storage when the service
+ *     worker was asleep.
+ * JA: プロンプト窓が閉じたら承認セッション（端末ごとの sudo 承認）を終え、端末セッションを消す。
+ *     金庫の解錠は保つ。SW が休止していた場合は窓 ID を storage から読み直す。
+ */
+async function handleWindowRemovedAsync(windowId: number): Promise<void> {
+  await hydrateBmxtWindowIdFromStorage()
+  if (readBmxtWindowIdInMemory() !== windowId) {
+    return
+  }
+  flushPersistBmxtWindowBounds()
+  clearBmxtWindowIdInMemory()
+  void persistBmxtWindowId(undefined)
+  broadcastSessionClearToUi("popup")
+  void loadBackgroundServicesAsync().then((services) =>
+    services.removeAllTerminalSessionsFromStorageAsync()
+  )
+  await clearApprovalSession()
+}
+
 export function setupWindowLaunch(): void {
   // EN: Window bounds are persisted from the popup page (resize/pagehide).
   //     Do not use windows.onBoundsChanged — unsupported on Firefox / flagged by AMO.
   // JA: 窓サイズはポップアップページ側で保存。onBoundsChanged は Firefox/AMO 非対応。
 
   chrome.windows.onRemoved.addListener((windowId) => {
-    if (readBmxtWindowIdInMemory() !== windowId) {
-      return
-    }
-    flushPersistBmxtWindowBounds()
-    clearBmxtWindowIdInMemory()
-    void persistBmxtWindowId(undefined)
-    broadcastSessionClearToUi("popup")
-    void loadBackgroundServicesAsync().then((services) =>
-      services.removeAllTerminalSessionsFromStorageAsync()
-    )
+    void handleWindowRemovedAsync(windowId)
   })
 
   chrome.action.onClicked.addListener(() => {

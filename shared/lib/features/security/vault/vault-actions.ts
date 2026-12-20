@@ -10,6 +10,7 @@ import { generateFamilySeed } from "../../sync/crypto/family-crypto.ts"
 import { rekeyPeerGrants } from "../peer-grants/peer-grants-store.ts"
 import { rekeyWindowGrants } from "../window-grant/window-grant-store.ts"
 import {
+  clearApprovalSession,
   clearUnlockedState,
   loadTrustedUnlockedState,
   loadUnlockedState,
@@ -284,11 +285,7 @@ export async function openApprovalSession(
 }
 
 export async function closeApprovalSession(): Promise<void> {
-  const unlocked = await loadUnlockedState()
-  if (unlocked === null || unlocked.approvalExpiresAtMs === null) {
-    return
-  }
-  await saveUnlockedState({ ...unlocked, approvalExpiresAtMs: null })
+  await clearApprovalSession()
 }
 
 /** EN: True while the vault is unlocked and the approval session has not expired. */

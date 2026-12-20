@@ -36,6 +36,7 @@ import {
   unlockVault
 } from "../../../../shared/lib/features/security/vault/vault-actions.ts"
 import {
+  clearApprovalSession,
   loadTrustedUnlockedState,
   loadVaultRecord,
   loadVaultStatus
@@ -198,6 +199,21 @@ describe("extension vault flow (todo §36)", () => {
     assert.equal(await isApprovalSessionActive(Date.now() + 5 * 60 * 1000 + 1), false)
     await lockVault()
     assert.equal(await isApprovalSessionActive(Date.now()), false)
+  })
+
+  it("ends only the approval session when the prompt window closes (sudo ticket per terminal)", async () => {
+    assert.deepEqual(await createVault(PASSWORD), { ok: true })
+    assert.deepEqual(await ensureFamilyInVault(), { ok: true })
+    assert.deepEqual(await openApprovalSession(PASSWORD, 15), { ok: true })
+    assert.equal(await isApprovalSessionActive(Date.now()), true)
+    await clearApprovalSession()
+    assert.equal(await isApprovalSessionActive(Date.now()), false)
+    const unlocked = await loadTrustedUnlockedState()
+    assert.ok(unlocked !== null && unlocked.seedB64 !== null, "the vault stays unlocked")
+    assert.equal((await loadVaultStatus()).kind, "unlocked")
+    await lockVault()
+    await clearApprovalSession()
+    assert.equal(session.has(SECURITY_UNLOCKED_KEY), false, "no unlocked state is created while locked")
   })
 
   it("changes the password and keeps the Family", async () => {

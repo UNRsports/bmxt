@@ -335,6 +335,7 @@ const HELP_SECTION_BY_CANONICAL: Readonly<Record<string, HelpMessageKey>> = {
   session: "help.section.session",
   setting: "help.section.setting",
   sync: "help.section.sync",
+  password: "help.section.password",
   bookmark: "help.section.bookmark",
   history: "help.section.history",
   translate: "help.section.translate",

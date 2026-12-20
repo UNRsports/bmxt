@@ -31,6 +31,9 @@ const SIMPLE_OPS: &[(&str, &str)] = &[
     ("-reset", "reset"),
 ];
 
+/** EN: Accepted `password -session <minutes>` values (also offered as third-tier completion). */
+pub const SESSION_MINUTES: &[&str] = &["5", "15"];
+
 /** EN: Ops that open a dialogue (refused inside compound lines). */
 pub const INTERACTIVE_OPS: &[&str] = &[
     "set",
@@ -68,7 +71,7 @@ pub fn run(args: &[String]) -> DispatchBundle {
             return usage_bundle(vec![msg_key("cmd.password.error.sessionMinutes")]);
         }
         let minutes = args[2].trim();
-        if minutes != "5" && minutes != "15" {
+        if !SESSION_MINUTES.contains(&minutes) {
             return usage_bundle(vec![msg_key("cmd.password.error.sessionMinutes")]);
         }
         return op("session", minutes);
