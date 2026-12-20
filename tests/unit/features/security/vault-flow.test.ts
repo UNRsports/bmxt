@@ -18,6 +18,8 @@ import {
   SYNC_ROSTER_STORAGE_KEY,
   UI_SETTINGS_KEY
 } from "../../../../shared/lib/features/extension-storage/keys.ts"
+import { authorizeGateAction } from "../../../../shared/lib/features/security/gate/authorize.ts"
+import { decodeSecurityAuthorize } from "../../../../shared/lib/features/security/policy/policy-glue.ts"
 import { isLegacyPurgePending, purgeLegacyData } from "../../../../shared/lib/features/security/legacy-purge/legacy-purge.ts"
 import {
   cancelPendingJoin,
@@ -214,6 +216,36 @@ describe("extension vault flow (todo §36)", () => {
     await lockVault()
     await clearApprovalSession()
     assert.equal(session.has(SECURITY_UNLOCKED_KEY), false, "no unlocked state is created while locked")
+  })
+
+  it("BMXt-gate authorizes granting only with an open key and active approval (todo §38.A)", async () => {
+    const now = (): number => Date.now()
+    assert.deepEqual(await authorizeGateAction("approve_hold", now()), { ok: false, reason: "key_locked" })
+    assert.deepEqual(await authorizeGateAction("deny_hold", now()), { ok: true })
+    assert.deepEqual(await authorizeGateAction("peer_deny", now()), { ok: true })
+    assert.deepEqual(await createVault(PASSWORD), { ok: true })
+    for (const action of ["approve_hold", "grant_window", "peer_allow"] as const) {
+      assert.deepEqual(await authorizeGateAction(action, now()), { ok: false, reason: "approval_required" })
+    }
+    assert.deepEqual(await openApprovalSession(PASSWORD, 5), { ok: true })
+    for (const action of ["approve_hold", "grant_window", "peer_allow"] as const) {
+      assert.deepEqual(await authorizeGateAction(action, now()), { ok: true })
+    }
+    assert.deepEqual(
+      await authorizeGateAction("peer_allow", now() + 5 * 60 * 1000 + 1),
+      { ok: false, reason: "approval_required" }
+    )
+    await clearApprovalSession()
+    assert.deepEqual(await authorizeGateAction("grant_window", now()), { ok: false, reason: "approval_required" })
+    await lockVault()
+    assert.deepEqual(await authorizeGateAction("peer_allow", now()), { ok: false, reason: "key_locked" })
+  })
+
+  it("decodes unexpected authorize replies as deny", () => {
+    assert.deepEqual(decodeSecurityAuthorize("{"), { ok: false, reason: "invalid_input" })
+    assert.deepEqual(decodeSecurityAuthorize('{"verdict":"deny","reason":"root"}'), { ok: false, reason: "invalid_input" })
+    assert.deepEqual(decodeSecurityAuthorize('{"verdict":"maybe"}'), { ok: false, reason: "invalid_input" })
+    assert.deepEqual(decodeSecurityAuthorize('{"verdict":"allow"}'), { ok: true })
   })
 
   it("changes the password and keeps the Family", async () => {

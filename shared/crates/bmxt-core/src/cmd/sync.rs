@@ -16,6 +16,7 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.sync.usage.line8",
     "cmd.sync.usage.line9",
     "cmd.sync.usage.line10",
+    "cmd.sync.usage.line11",
 ];
 
 /** EN: `SetMode` feature id handled by the TS host (`sync -remote-nav`). */
@@ -229,6 +230,12 @@ pub fn run(args: &[String]) -> DispatchBundle {
                 None => usage_bundle(vec![msg_key("cmd.sync.error.grantUsage")]),
             }
         }
+        "-audit" => {
+            if args.len() > 2 {
+                return usage_bundle(vec![msg_key("cmd.sync.error.tooManyArgs")]);
+            }
+            ui(UiAction::SyncAudit)
+        }
         "-setname" => {
             let name = unquote_words(&rest_join(args, 2));
             if name.is_empty() || name.len() > 64 {
@@ -261,6 +268,20 @@ mod tests {
             }
             other => panic!("expected ui, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn audit_emits_ui() {
+        let bundle = run(&["sync".to_string(), "-audit".to_string()]);
+        assert!(matches!(
+            bundle,
+            DispatchBundle::Ui {
+                action: UiAction::SyncAudit,
+                ..
+            }
+        ));
+        let extra = run(&["sync".to_string(), "-audit".to_string(), "x".to_string()]);
+        assert!(matches!(extra, DispatchBundle::Msgs { .. }));
     }
 
     #[test]

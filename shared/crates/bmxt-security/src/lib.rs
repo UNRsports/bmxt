@@ -1,4 +1,5 @@
-//! EN: Receiver-side security policy for the BMXt Family mesh (todo §35).
+//! EN: BMXt-gate decisions (todo §35 / §38): receiver-side policy for the BMXt Family mesh and
+//! authorization of human actions that change permissions.
 //! The receiving extension is the trust anchor: every inbound request is classified here and
 //! either allowed, held for a human click, or denied. Pure logic only — no I/O, no clocks
 //! (callers pass `now_ms`), no `unsafe`.
@@ -7,6 +8,9 @@
 
 #![forbid(unsafe_code)]
 
+pub mod approval;
+pub mod audit;
+pub mod authorize;
 mod generated;
 pub mod grant;
 pub mod hold;
@@ -18,6 +22,9 @@ pub use generated::policy_table::{
     PASSIVE_OPS, PASS_THROUGH_TYPES, REQUEST_POLICY_TABLE, SECURITY_HOLD_MAX,
     SECURITY_HOLD_MAX_PER_SENDER, SECURITY_HOLD_TTL_MS, SECURITY_REASON_MAX_CHARS,
 };
+pub use approval::{approval_active, APPROVAL_MAX_MS};
+pub use audit::{AuditRecord, AuditVerdict, AUDIT_MAX_AGE_MS, AUDIT_MAX_RECORDS};
+pub use authorize::{authorize, ApprovalState, AuthorizeDenyReason, AuthorizeVerdict, GateAction};
 pub use grant::{offers_window_grant, GrantDuration, WindowGrant};
 pub use hold::{AdmitOutcome, HoldEntry, HoldQueue};
 pub use policy::{

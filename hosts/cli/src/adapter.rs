@@ -1520,6 +1520,10 @@ impl<'a> CliHostAdapter<'a> {
                 self.err(t_cli("security.password.cliHint", &[]));
                 Ok(RunOutcome::status(EXIT_MISUSE))
             }
+            UiAction::SyncAudit => {
+                self.err(t_cli("security.audit.cliHint", &[]));
+                Ok(RunOutcome::status(EXIT_MISUSE))
+            }
             other => {
                 self.err(t_cli(
                     "cmd.cli.error.uiUnsupported",
@@ -2829,6 +2833,7 @@ fn ui_kind(action: &UiAction) -> &'static str {
         UiAction::SyncAnswer { .. } => "sync_answer",
         UiAction::SyncConnect { .. } => "sync_connect",
         UiAction::SyncMembers => "sync_members",
+        UiAction::SyncAudit => "sync_audit",
         UiAction::SyncOffer => "sync_offer",
         UiAction::SyncOpen { .. } => "sync_open",
         UiAction::SyncPair { .. } => "sync_pair",

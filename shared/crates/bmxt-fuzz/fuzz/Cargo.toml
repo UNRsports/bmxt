@@ -164,3 +164,17 @@ path = "fuzz_targets/security_hold_queue.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "security_authorize"
+path = "fuzz_targets/security_authorize.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "security_audit_append"
+path = "fuzz_targets/security_audit_append.rs"
+test = false
+doc = false
+bench = false

@@ -19,6 +19,8 @@
 
 <a id="sync-security"></a>
 
+**BMXt-gate (§35 / §38):** every request that reaches this browser from another device passes one gatekeeper, **BMXt-gate**, before anything runs. It works like SELinux: the decisions (allow, hold, deny, and whether a person may grant a permission right now) all come from one Rust policy (`bmxt-security`); unknown request types, malformed input, and gate failures are denied; handlers only accept a request the gate has admitted, so a new inbound path cannot skip it; and every decision is recorded in an audit log.
+
 **Changes need approval on the receiving browser (§35):** every state-changing request from a peer (open / close / activate / move tabs, `nav -click|-type`, bookmark changes, settings pushes from the CLI setup excepted) is **held** and shown in an approval prompt under the BMXt prompt. Nothing runs until you click **Approve** there; **Deny** or letting it expire (60 s) returns a guidance line to the sender. For other browsers in the Family you can approve a **time-limited window** (15 minutes, 1 hour, or until the browser closes); a green bar shows active windows and revokes them. CLI peers and unknown devices are approved one request at a time. Approvals are never forwarded: a peer cannot approve on behalf of another device.
 
 Reading another browser's page is a separate, persistent switch, **denied by default**, typed only on the browser being read:
@@ -31,6 +33,10 @@ Reading another browser's page is a separate, persistent switch, **denied by def
 | `sync -deny <deviceId> [--dom\|--capture\|--all]` | Revoke (default `--all`) |
 
 `sync -members` shows the current read grants per device. Update the extension and the CLI together; a peer without §35 support is refused with an update hint.
+
+<a id="sync-audit"></a>
+
+**Audit log (`sync -audit`, §38):** BMXt-gate keeps one record per decision: time, sender device, request type, verdict (allowed · held · denied · approved · refused · expired · rejected · granted · revoked · blocked · tampered), whether approval (`!!!>`) was active (shown as `!!!`), and a reason token. Routine traffic (replies, plain reads, passive navigation such as heartbeats) is not recorded. Records hold only these tokens — never URLs, typed text, or page content — and are stored the same way in every UI language; only the verdict names are translated when shown. `sync -audit` prints the newest 50 (the log keeps up to 500 records for 30 days). The log carries a MAC under the password-derived key: it cannot be read or written while the key is Locked, and a log that was edited is discarded and restarts with a "tampered" record. Run it in the BMXt window of the browser; the CLI keeps no audit log.
 
 <a id="sync-password"></a>
 

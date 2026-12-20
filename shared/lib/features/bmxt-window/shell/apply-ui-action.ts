@@ -66,7 +66,7 @@ import type { NavRemoteTarget } from "../../nav/nav-tab-driver"
 import { checkRemoteNavTab } from "../../nav/nav-remote-tab-check"
 import { loadRemoteNavSettings, saveRemoteNavAccept } from "../../sync/bus/remote-nav-settings"
 import { reannouncePeerCompat } from "../../sync/compat/install-peer-compat"
-import { runPeerGrantCommand } from "../../security/index.ts"
+import { runAuditCommand, runPeerGrantCommand } from "../../security/index.ts"
 import {
   applySyncUiLog,
   runSyncAccept,
@@ -442,6 +442,8 @@ export function applyUiAction(action: UiActionIR, ctx: CommandDispatchContext): 
         return refuseSyncOff(ctx)
       }
       return applySyncPeerGrant(ctx, action.device_id, action.action, action.kinds)
+    case "sync_audit":
+      return applySyncAudit(ctx)
     case "sync_bookmark_send":
       if (!isSyncMasterEnabled(ctx)) {
         return refuseSyncOff(ctx)
@@ -605,6 +607,8 @@ export async function applyUiActionForSegment(
       return syncUiSegmentOutcome(ctx.locale, () =>
         runPeerGrantCommand(action.device_id, action.action, action.kinds, ctx.locale)
       )
+    case "sync_audit":
+      return syncUiSegmentOutcome(ctx.locale, () => runAuditCommand(ctx.locale))
     case "sync_bookmark_send":
       if (!isSyncMasterEnabled(ctx)) {
         return syncOffSegment(ctx)
@@ -1087,6 +1091,16 @@ async function applyPasswordOpSegment(
   } finally {
     flow.dispose()
   }
+}
+
+function applySyncAudit(ctx: CommandDispatchContext): boolean {
+  finishCommand(ctx)
+  void (async () => {
+    const result = await runAuditCommand(ctx.locale)
+    await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, ...result.lines])
+    ctx.deps.focusPrompt()
+  })()
+  return true
 }
 
 function applySyncPeerGrant(

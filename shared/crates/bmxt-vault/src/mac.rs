@@ -20,6 +20,8 @@ pub enum GrantScope {
     Peer,
     /// EN: Time-limited mutate grants for browser senders.
     Window,
+    /// EN: BMXt-gate audit log (canonical text from `bmxt_security::audit`).
+    Audit,
 }
 
 impl GrantScope {
@@ -27,6 +29,7 @@ impl GrantScope {
         match raw {
             "peer" => Some(GrantScope::Peer),
             "window" => Some(GrantScope::Window),
+            "audit" => Some(GrantScope::Audit),
             _ => None,
         }
     }
@@ -35,6 +38,7 @@ impl GrantScope {
         match self {
             GrantScope::Peer => "peer",
             GrantScope::Window => "window",
+            GrantScope::Audit => "audit",
         }
     }
 }

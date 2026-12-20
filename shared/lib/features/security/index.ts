@@ -13,7 +13,8 @@ export {
   loadSecurityPolicyState,
   type InstallSecurityGateDeps
 } from "./runtime.ts"
-export type { GateDecision, HoldNoticeState, SecurityGate } from "./gate/gate.ts"
+export { takeAdmittedCommand } from "./gate/gate.ts"
+export type { AdmittedCommand, GateDecision, HoldNoticeState, SecurityGate } from "./gate/gate.ts"
 export {
   HOLD_DENIED_DETAIL,
   HOLD_EXPIRED_DETAIL,
@@ -53,6 +54,9 @@ export {
   type PeerGrantKinds
 } from "./peer-grants/peer-grant-change.ts"
 export { formatPeerGrantColumn, runPeerGrantCommand } from "./peer-grants/run-peer-grant-command.ts"
+export { runAuditCommand } from "./audit/run-audit-command.ts"
+export { loadAuditLog, recordAuditEvent } from "./audit/audit-store.ts"
+export type { AuditEvent, AuditLoad, AuditRecord, AuditVerdict } from "./audit/audit-store.ts"
 export type { FamilySecret, VaultStatus } from "./vault/vault-types.ts"
 export { loadVaultStatus, subscribeVaultChanges } from "./vault/vault-store.ts"
 export {

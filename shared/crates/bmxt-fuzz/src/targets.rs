@@ -37,7 +37,7 @@ use bmxt_vault::{
     seal_invite, VaultDoc, VaultError, VaultKeys, VaultKeysWire, FAMILY_KEY_GENERATION,
     INVITE_V2_PREFIX, LEGACY_INVITE_PREFIX, NONCE_BYTES,
 };
-use bmxt_security::json_api::evaluate_json;
+use bmxt_security::json_api::{audit_append_json, authorize_json, evaluate_json};
 use bmxt_security::{
     classify, AdmitOutcome, HoldQueue, InboundMeta, PolicyClass, PolicyState, SenderKind,
     PASSIVE_OPS, SECURITY_HOLD_MAX, SECURITY_HOLD_MAX_PER_SENDER, SECURITY_HOLD_TTL_MS,
@@ -94,6 +94,8 @@ pub const TARGETS: &[FuzzTarget] = &[
     FuzzTarget { name: "cli_setup_answers", run: cli_setup_answers },
     FuzzTarget { name: "security_evaluate", run: security_evaluate },
     FuzzTarget { name: "security_hold_queue", run: security_hold_queue },
+    FuzzTarget { name: "security_authorize", run: security_authorize },
+    FuzzTarget { name: "security_audit_append", run: security_audit_append },
 ];
 
 pub fn find_target(name: &str) -> Option<&'static FuzzTarget> {
@@ -785,6 +787,9 @@ pub fn security_evaluate(data: &[u8]) {
     if verdict == "deny" {
         assert!(out["detail"].is_string(), "deny without detail token");
     }
+    if verdict != "allow" {
+        assert_eq!(out["audit"], serde_json::Value::Bool(true), "hold / deny must be audited");
+    }
     let Ok(meta) = serde_json::from_str::<InboundMeta>(fields[0]) else {
         assert_eq!(verdict, "deny", "unparseable meta must deny");
         return;
@@ -814,6 +819,63 @@ pub fn security_evaluate(data: &[u8]) {
             );
         }
     }
+}
+
+/// EN: BMXt-gate authorization over JSON (`input \0 now`). Fail-closed invariants: a granting
+///     action is allowed only with `keyOpen: true` and an expiry in `(now, now + 15 min]`.
+pub fn security_authorize(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let fields = split_fields(text, 2);
+    let now: f64 = fields[1].trim().parse().unwrap_or(0.0);
+    let raw = authorize_json(fields[0], now);
+    let out: serde_json::Value = serde_json::from_str(&raw).expect("authorize_json must emit JSON");
+    let verdict = out["verdict"].as_str().expect("verdict string");
+    assert!(matches!(verdict, "allow" | "deny"), "unexpected verdict {verdict}");
+    if verdict == "deny" {
+        assert!(out["reason"].is_string(), "deny without reason token");
+        return;
+    }
+    let input: serde_json::Value =
+        serde_json::from_str(fields[0]).expect("allowed input must be JSON");
+    let action = input["action"].as_str().expect("allowed input has an action");
+    let Some(action) = bmxt_security::GateAction::from_token(action) else {
+        panic!("unknown action allowed");
+    };
+    if !action.grants() {
+        return;
+    }
+    assert_eq!(input["keyOpen"], serde_json::Value::Bool(true), "grant allowed while locked");
+    let expires = input["approvalExpiresAtMs"].as_f64().expect("grant allowed without approval");
+    assert!(expires > now, "grant allowed after approval expired");
+    assert!(
+        expires <= now + bmxt_security::APPROVAL_MAX_MS as f64,
+        "grant allowed with a far-future approval"
+    );
+}
+
+/// EN: Audit append over JSON (`records \0 record \0 now`). Invariants: the result is capped,
+///     every kept record passes validation (so no URL / free text survives), and the MAC
+///     canonical form accepts it.
+pub fn security_audit_append(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let fields = split_fields(text, 3);
+    let now: f64 = fields[2].trim().parse().unwrap_or(0.0);
+    let raw = audit_append_json(fields[0], fields[1], now);
+    let out: serde_json::Value = serde_json::from_str(&raw).expect("audit_append_json must emit JSON");
+    if out["ok"] != serde_json::Value::Bool(true) {
+        return;
+    }
+    let records: Vec<bmxt_security::AuditRecord> =
+        serde_json::from_value(out["records"].clone()).expect("records decode");
+    assert!(records.len() <= bmxt_security::AUDIT_MAX_RECORDS, "audit log over cap");
+    for record in &records {
+        assert!(bmxt_security::audit::validate_record(record).is_ok(), "invalid record kept");
+    }
+    assert!(bmxt_security::audit::canonical_audit(&records).is_ok(), "canonical rejects kept log");
 }
 
 /// EN: Hold queue state machine vs. caps / TTL. Bytes drive (op, id, sender, time advance).

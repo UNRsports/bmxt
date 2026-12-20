@@ -38,6 +38,8 @@ import { DISCONNECTED_GRACE_MS } from "../wire/wire.gen.ts"
 import {
   installSecurityGate,
   senderReplyTimeoutMs,
+  takeAdmittedCommand,
+  type AdmittedCommand,
   type GateDecision
 } from "../../security/index.ts"
 import type { FamilySignalFirstCommand } from "../bus/family-signal-first.ts"
@@ -423,13 +425,18 @@ export function createWebrtcCommandBusStabilizer(
       console.error(`[bmxt-security] gate failed; dropping ${command.type}`, err)
       return
     }
-    if (decision === "handled") {
+    if (decision.kind === "handled") {
       return
     }
-    await executeCommand(command)
+    await executeCommand(decision.admitted)
   }
 
-  async function executeCommand(command: SyncBusCommand): Promise<void> {
+  async function executeCommand(admitted: AdmittedCommand): Promise<void> {
+    const command = takeAdmittedCommand(admitted)
+    if (command === null) {
+      console.error("[bmxt-security] drop: command was not admitted by BMXt-gate")
+      return
+    }
     if (command.type === "ack") {
       const waiter = pending.get(command.replyTo)
       if (waiter && waiter.kind === "ack") {

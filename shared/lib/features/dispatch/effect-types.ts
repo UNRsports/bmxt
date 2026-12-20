@@ -79,6 +79,7 @@ export type UiActionIR =
   | { kind: "sync_status" }
   | { kind: "sync_pair"; invite: string }
   | { kind: "sync_members" }
+  | { kind: "sync_audit" }
   | { kind: "sync_offer" }
   | { kind: "sync_answer"; code: string }
   | { kind: "sync_accept"; code: string }

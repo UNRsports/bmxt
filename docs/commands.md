@@ -114,6 +114,7 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `sync -offer` / `sync -answer <code>` / `sync -accept <code>` | Advanced CLI handshake (`bmxt-rtc1.`); prefer the `sync -setup` / `-connect` dialogue |
 | `sync -ping <deviceId>` | Ping a connected peer over the DataChannel |
 | `sync -remote-nav [--on\|--off]` | Allow / refuse remote nav from Family peers (default **on**; no flag prints the current state) (**since 0.96.7**) |
+| `sync -audit` | BMXt-gate audit log: newest 50 inbound verdicts, approvals and refusals (tokens only; see **[audit log](commands/sync.md#sync-audit)**) |
 | `password -status` / `-set` / `-unlock` / `-lock` / `-change` / `-session 5\|15` / `-join` / `-purge-legacy` / `-reset` | Password vault (todo §37). Never takes the password as an argument: a dedicated password field appears instead (see **[`password`](commands/sync.md#password)**) |
 | `close` / `c <tabId>` | Close tab by id (no confirm) |
 | `close` / `c` (pipe) | With pipe input from `tab -list`, close every listed tab (see **Pipes** below) |

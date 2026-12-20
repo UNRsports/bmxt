@@ -16,6 +16,7 @@ import {
   type SecuritySenderKind
 } from "../policy/policy-glue.ts"
 import type { HeldSummary } from "./summarize-held.ts"
+import type { AdmittedCommand } from "../gate/gate.ts"
 
 export type HeldRequestView = {
   holdId: string
@@ -29,8 +30,8 @@ export type HeldRequestView = {
   expiresAtMs: number
 }
 
-/** EN: Runs the original bus handler with the (copied) frozen command. */
-export type HeldExecute = (command: SyncBusCommand) => Promise<void>
+/** EN: Runs a held command after approval; only BMXt-gate can produce the argument. */
+export type HeldExecute = (command: AdmittedCommand) => Promise<void>
 
 export type HeldRecord = {
   view: HeldRequestView

@@ -29,6 +29,12 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 
 ## Extension
 
+### Unreleased (§38 — BMXt-gate)
+
+- The gatekeeper for requests from other devices is now called **BMXt-gate**, modeled on SELinux: one Rust policy (`bmxt-security`) decides allow / hold / deny **and** whether a person may grant a permission right now (approve a held request, give a time-limited window, `sync -allow`); refusing (`Deny`, `sync -deny`) always works. The approval check that used to live in two TypeScript places now comes from that policy
+- Inbound handlers and held-request execution accept only a request BMXt-gate has admitted (a type nothing else can create, single-use, checked at run time too), so a new inbound path cannot bypass the gate
+- New **audit log** and **`sync -audit`**: one record per decision (time, device, request type, verdict, whether approval `!!!>` was active, reason token). Tokens only — no URLs, typed text, or page content — stored the same way in every language; up to 500 records / 30 days; MAC under the password-derived key (a log that was edited restarts with a "tampered" record). Routine replies, plain reads and passive navigation are not recorded
+
 ### Unreleased (§37 — password and sync setup as prompt commands)
 
 - New `password` command replaces the password panel: `password -status`, `-set`, `-unlock`, `-lock`, `-change`, `-session 5|15`, `-join`, `-purge-legacy`, and `-reset` (start over after a forgotten password). The password is never an argument: for that one question a dedicated password field (`type=password`) replaces the prompt line, and its input is never shown, logged, or added to history or completion

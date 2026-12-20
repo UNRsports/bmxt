@@ -7,7 +7,7 @@
 pub const APPROVAL_SESSION_MINUTES: [u32; 2] = [5, 15];
 const MINUTE_MS: i64 = 60_000;
 /// EN: Longest valid session; a stored expiry further out than this is treated as tampered.
-pub const APPROVAL_SESSION_MAX_MS: i64 = 15 * MINUTE_MS;
+pub const APPROVAL_SESSION_MAX_MS: i64 = bmxt_security::APPROVAL_MAX_MS;
 
 /// EN: Expiry for a new session; `None` for any other length or an unusable clock.
 pub fn approval_session_expiry(minutes: u32, now_ms: i64) -> Option<i64> {
@@ -17,18 +17,10 @@ pub fn approval_session_expiry(minutes: u32, now_ms: i64) -> Option<i64> {
     now_ms.checked_add(i64::from(minutes).checked_mul(MINUTE_MS)?)
 }
 
-/// EN: Active only while `now < expires <= now + 15 min` (a far-future expiry is rejected).
+/// EN: Active only while `now < expires <= now + 15 min`; the rule lives in BMXt-gate
+///     (`bmxt_security::approval_active`) so status and authorization never disagree.
 pub fn approval_session_active(expires_at_ms: Option<i64>, now_ms: i64) -> bool {
-    let Some(expires) = expires_at_ms else {
-        return false;
-    };
-    if expires <= now_ms {
-        return false;
-    }
-    match now_ms.checked_add(APPROVAL_SESSION_MAX_MS) {
-        Some(limit) => expires <= limit,
-        None => false,
-    }
+    bmxt_security::approval_active(expires_at_ms, now_ms)
 }
 
 /// EN: Remaining milliseconds (0 when inactive).

@@ -746,5 +746,77 @@
   "security.hold.sessionActive": {
     "ja": "承認中（残り {minutes}:{seconds}）— クリックで承認できます。",
     "en": "Approval active ({minutes}:{seconds} left) — a click approves."
+  },
+  "security.audit.title": {
+    "ja": "BMXt-gate 監査記録（新しい順 · {shown}/{total} 件）",
+    "en": "BMXt-gate audit log (newest first · {shown} of {total})"
+  },
+  "security.audit.legend": {
+    "ja": "列: 時刻 · 判定 · 種別 · 端末 · 理由。!!! は承認中（!!!>）に記録したもの",
+    "en": "Columns: time · verdict · type · device · reason. !!! marks records made while approval (!!!>) was active"
+  },
+  "security.audit.empty": {
+    "ja": "BMXt-gate 監査記録: まだありません",
+    "en": "BMXt-gate audit log: no records yet"
+  },
+  "security.audit.locked": {
+    "ja": "鍵がロック中のため BMXt-gate 監査記録を読めません（`password -unlock` で鍵をオープン）",
+    "en": "The key is Locked, so the BMXt-gate audit log cannot be read (open it with `password -unlock`)"
+  },
+  "security.audit.tampered": {
+    "ja": "警告: BMXt-gate 監査記録が改ざんされた可能性があります。次の記録の時点で破棄し、改ざん検知の記録から始め直します",
+    "en": "Warning: the BMXt-gate audit log may have been tampered with. It will be discarded at the next record and restart with a tamper record"
+  },
+  "security.audit.local": {
+    "ja": "この端末",
+    "en": "this device"
+  },
+  "security.audit.cliHint": {
+    "ja": "sync -audit はブラウザの BMXt-gate の記録を表示します。そのブラウザの BMXt ウィンドウで実行してください（CLI は記録を持ちません）。",
+    "en": "sync -audit shows the browser's BMXt-gate records. Run it in the BMXt window of that browser; the CLI keeps no such records."
+  },
+  "security.audit.verdict.allow": {
+    "ja": "許可",
+    "en": "allowed"
+  },
+  "security.audit.verdict.hold": {
+    "ja": "保留",
+    "en": "held"
+  },
+  "security.audit.verdict.deny": {
+    "ja": "拒否",
+    "en": "denied"
+  },
+  "security.audit.verdict.approve": {
+    "ja": "承認",
+    "en": "approved"
+  },
+  "security.audit.verdict.refuse": {
+    "ja": "却下",
+    "en": "refused"
+  },
+  "security.audit.verdict.expire": {
+    "ja": "期限切れ",
+    "en": "expired"
+  },
+  "security.audit.verdict.reject": {
+    "ja": "受付不可",
+    "en": "rejected"
+  },
+  "security.audit.verdict.grant": {
+    "ja": "許可付与",
+    "en": "granted"
+  },
+  "security.audit.verdict.revoke": {
+    "ja": "許可取消",
+    "en": "revoked"
+  },
+  "security.audit.verdict.blocked": {
+    "ja": "承認なしで阻止",
+    "en": "blocked"
+  },
+  "security.audit.verdict.tamper": {
+    "ja": "改ざん検知",
+    "en": "tampered"
   }
 }

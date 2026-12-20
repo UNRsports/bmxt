@@ -6,6 +6,8 @@
 
 import {
   ensureBmxtCore,
+  wasmSecurityAuditAppend,
+  wasmSecurityAuthorize,
   wasmSecurityEvaluate,
   wasmSecurityGrantExpiry,
   wasmSecurityHoldAdmit,
@@ -43,10 +45,11 @@ export type SecurityPolicyState = {
   windowGrants: (SecurityWindowGrant & { deviceId: string })[]
 }
 
+/** EN: `audit` — whether BMXt-gate records the decision (Rust `audit_worthy`; missing → record). */
 export type SecurityVerdict =
-  | { verdict: "allow" }
-  | { verdict: "hold" }
-  | { verdict: "deny"; detail: string }
+  | { verdict: "allow"; audit: boolean }
+  | { verdict: "hold"; audit: boolean }
+  | { verdict: "deny"; detail: string; audit: boolean }
 
 export type SecurityHoldEntry = {
   holdId: string
@@ -133,16 +136,17 @@ export function securityEvaluate(
   const raw = wasmSecurityEvaluate(JSON.stringify(meta), JSON.stringify(state), nowMs)
   const o = parseObject(raw)
   if (o === null) {
-    return { verdict: "deny", detail: INVALID_REQUEST_DETAIL }
+    return { verdict: "deny", detail: INVALID_REQUEST_DETAIL, audit: true }
   }
+  const audit = o.audit !== false
   if (o.verdict === "allow") {
-    return { verdict: "allow" }
+    return { verdict: "allow", audit }
   }
   if (o.verdict === "hold") {
-    return { verdict: "hold" }
+    return { verdict: "hold", audit }
   }
   const detail = typeof o.detail === "string" ? o.detail : INVALID_REQUEST_DETAIL
-  return { verdict: "deny", detail }
+  return { verdict: "deny", detail, audit }
 }
 
 export type HoldAdmitResult = {
@@ -248,6 +252,72 @@ export function securityGrantExpiry(
     return undefined
   }
   return { expiresAtMs: o.expiresAtMs }
+}
+
+/** EN: Permission-changing human actions BMXt-gate authorizes (todo §38). */
+export type SecurityGateAction =
+  | "approve_hold"
+  | "grant_window"
+  | "peer_allow"
+  | "deny_hold"
+  | "peer_deny"
+
+export type SecurityAuthorizeDenyReason = "key_locked" | "approval_required" | "invalid_input"
+
+export type SecurityAuthorizeInput = {
+  action: SecurityGateAction
+  keyOpen: boolean
+  approvalExpiresAtMs: number | null
+}
+
+export type SecurityAuthorizeResult =
+  | { ok: true }
+  | { ok: false; reason: SecurityAuthorizeDenyReason }
+
+const AUTHORIZE_DENY_REASONS: readonly SecurityAuthorizeDenyReason[] = [
+  "key_locked",
+  "approval_required",
+  "invalid_input"
+]
+
+/** EN: Decode the crate reply; anything unexpected is a deny (fail-closed). */
+export function decodeSecurityAuthorize(raw: string): SecurityAuthorizeResult {
+  const o = parseObject(raw)
+  if (o !== null && o.verdict === "allow") {
+    return { ok: true }
+  }
+  if (o !== null && o.verdict === "deny" && typeof o.reason === "string") {
+    const reason = AUTHORIZE_DENY_REASONS.find((r) => r === o.reason)
+    if (reason !== undefined) {
+      return { ok: false, reason }
+    }
+  }
+  return { ok: false, reason: "invalid_input" }
+}
+
+export async function securityAuthorize(
+  input: SecurityAuthorizeInput,
+  nowMs: number
+): Promise<SecurityAuthorizeResult> {
+  await ensureBmxtCore()
+  return decodeSecurityAuthorize(wasmSecurityAuthorize(JSON.stringify(input), nowMs))
+}
+
+/**
+ * EN: Append one audit record in Rust (validated, trimmed). Returns the new record array, or null
+ *     when Rust refused the input (the caller then leaves the stored log unchanged).
+ */
+export async function securityAuditAppend(
+  recordsJson: string,
+  recordJson: string,
+  nowMs: number
+): Promise<unknown[] | null> {
+  await ensureBmxtCore()
+  const o = parseObject(wasmSecurityAuditAppend(recordsJson, recordJson, nowMs))
+  if (o === null || o.ok !== true || !Array.isArray(o.records)) {
+    return null
+  }
+  return o.records
 }
 
 export function securityOffersWindowGrant(kind: SecuritySenderKind): boolean {

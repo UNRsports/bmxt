@@ -157,6 +157,12 @@ export const SECURITY_PEER_GRANTS_KEY = "bmxt_security_peer_grants_v1"
  */
 export const SECURITY_WINDOW_GRANTS_KEY = "bmxt_security_window_grants_v1"
 
+/**
+ * Security (§38 BMXt-gate): audit log `{ version: 1, records: AuditRecord[], mac }`.
+ * chrome.storage.local; tokens only (no request content); MAC under the vault grants key.
+ */
+export const SECURITY_AUDIT_KEY = "bmxt_security_audit_v1"
+
 /** Remote nav: last URL seen per (peer deviceId, tabId) for drift warnings on `nav -enter --device`. */
 export const NAV_REMOTE_TAB_URLS_KEY = "bmxt_nav_remote_tab_urls_v1"
 

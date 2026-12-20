@@ -831,6 +831,10 @@
     "ja": "  sync -allow <deviceId> --dom|--capture|--all / sync -deny <deviceId> [--dom|--capture|--all] — このブラウザのページ DOM · タブのスクリーンショットを読ませる端末を許可 / 取り消し（既定は拒否 · 受信側のブラウザで実行）",
     "en": "  sync -allow <deviceId> --dom|--capture|--all / sync -deny <deviceId> [--dom|--capture|--all] — let a device read this browser's page DOM / tab screenshots, or take it back (default: denied; run on the receiving browser)"
   },
+  "cmd.sync.usage.line11": {
+    "ja": "  sync -audit — BMXt-gate の監査記録（受信の判定 · 承認 · 拒否の履歴。新しい順に最大 50 件 · このブラウザで実行）",
+    "en": "  sync -audit — BMXt-gate audit log (inbound verdicts · approvals · refusals; newest first, up to 50; run on this browser)"
+  },
   "cmd.sync.remoteNav.on": {
     "ja": "リモート nav: on（Family ピアがこのブラウザのタブを nav 操作できます）",
     "en": "Remote nav: on (Family peers may drive nav on this browser's tabs)"

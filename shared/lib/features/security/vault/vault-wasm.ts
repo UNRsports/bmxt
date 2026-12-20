@@ -237,9 +237,12 @@ export async function vaultInviteOpen(password: string, raw: string): Promise<Va
 
 export type GrantScope = "peer" | "window"
 
+/** EN: MAC domains under the grants key: the two grant maps and the BMXt-gate audit log. */
+export type MacScope = GrantScope | "audit"
+
 export async function vaultGrantsMac(
   grantsKey: string,
-  scope: GrantScope,
+  scope: MacScope,
   grantsJson: string
 ): Promise<VaultResult<{ mac: string }>> {
   await ensureBmxtCore()
@@ -252,7 +255,7 @@ export async function vaultGrantsMac(
 
 export async function vaultGrantsVerify(
   grantsKey: string,
-  scope: GrantScope,
+  scope: MacScope,
   grantsJson: string,
   mac: string
 ): Promise<boolean> {

@@ -18,8 +18,17 @@ import {
   securityEvaluate,
   type SecurityPolicyState
 } from "../../../../shared/lib/features/security/policy/policy-glue.ts"
+import type { SecurityVerdict } from "../../../../shared/lib/features/security/policy/policy-glue.ts"
 import { createVault } from "../../../../shared/lib/features/security/vault/vault-actions.ts"
 import { createFakeChromeStorage } from "./fake-chrome-storage.ts"
+
+/** EN: Compare the verdict fields only; `audit` is asserted separately (todo §38.C). */
+function verdictOnly(v: SecurityVerdict): Omit<SecurityVerdict, "audit"> {
+  if (v.verdict === "deny") {
+    return { verdict: v.verdict, detail: v.detail }
+  }
+  return { verdict: v.verdict }
+}
 
 const fake = createFakeChromeStorage()
 const PASSWORD = "correct horse battery"
@@ -98,13 +107,13 @@ describe("peer grants in the receiver verdict (WASM)", () => {
       ...base,
       peerGrants: [{ deviceId: "dev-a", dom: true, capture: false }]
     }
-    assert.deepEqual(securityEvaluate(domFrom("dev-a"), state, 1), { verdict: "allow" })
-    assert.deepEqual(securityEvaluate(domFrom("dev-b"), state, 1), {
+    assert.deepEqual(verdictOnly(securityEvaluate(domFrom("dev-a"), state, 1)), { verdict: "allow" })
+    assert.deepEqual(verdictOnly(securityEvaluate(domFrom("dev-b"), state, 1)), {
       verdict: "deny",
       detail: "peer_grant_denied:dom"
     })
     assert.deepEqual(
-      securityEvaluate({ ...domFrom("dev-a"), commandType: "tab_capture" }, state, 1),
+      verdictOnly(securityEvaluate({ ...domFrom("dev-a"), commandType: "tab_capture" }, state, 1)),
       { verdict: "deny", detail: "peer_grant_denied:capture" }
     )
   })
@@ -115,7 +124,7 @@ describe("peer grants in the receiver verdict (WASM)", () => {
       peerGrants: [{ deviceId: "dev-a", dom: true, capture: true }]
     }
     assert.deepEqual(
-      securityEvaluate({ ...domFrom("dev-a"), commandType: "tabs_ops", opKind: "close_tabs" }, state, 1),
+      verdictOnly(securityEvaluate({ ...domFrom("dev-a"), commandType: "tabs_ops", opKind: "close_tabs" }, state, 1)),
       { verdict: "hold" }
     )
   })

@@ -9,6 +9,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
 import { describe, it } from "node:test"
 import {
+  SECURITY_AUDIT_KEY,
   SECURITY_GRANT_ALERT_KEY,
   SECURITY_PEER_GRANTS_KEY,
   SECURITY_PENDING_JOIN_KEY,
@@ -41,7 +42,8 @@ describe("security state is excluded from settings export", () => {
       SECURITY_VAULT_KEY,
       SECURITY_UNLOCKED_KEY,
       SECURITY_PENDING_JOIN_KEY,
-      SECURITY_GRANT_ALERT_KEY
+      SECURITY_GRANT_ALERT_KEY,
+      SECURITY_AUDIT_KEY
     ]
     for (const key of securityKeys) {
       assert.notEqual(key, UI_SETTINGS_KEY)

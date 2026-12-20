@@ -138,6 +138,8 @@ pub enum UiAction {
     SyncAnswer {
     code: String,
     },
+    #[serde(rename = "sync_audit")]
+    SyncAudit,
     #[serde(rename = "sync_bookmark_send")]
     SyncBookmarkSend {
     device_id: String,
@@ -226,6 +228,7 @@ impl UiAction {
             Self::SnapshotSave { .. } => Access::Write,
             Self::SyncAccept { .. } => Access::Write,
             Self::SyncAnswer { .. } => Access::Write,
+            Self::SyncAudit => Access::Read,
             Self::SyncBookmarkSend { .. } => Access::Write,
             Self::SyncConnect { .. } => Access::Write,
             Self::SyncMembers => Access::Read,
@@ -280,6 +283,7 @@ impl UiAction {
             Self::SnapshotSave { .. } => Some(Scope::Local),
             Self::SyncAccept { .. } => Some(Scope::Local),
             Self::SyncAnswer { .. } => Some(Scope::Local),
+            Self::SyncAudit => None,
             Self::SyncBookmarkSend { .. } => Some(Scope::Peer),
             Self::SyncConnect { .. } => Some(Scope::Local),
             Self::SyncMembers => None,

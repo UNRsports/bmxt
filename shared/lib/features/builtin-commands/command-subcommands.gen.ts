@@ -133,6 +133,7 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
     { head: "-remote-nav", trailingTokens: ["--on","--off"] as const, tail: "none" },
     { head: "-allow", trailingTokens: ["--dom","--capture","--all"] as const, tail: "rest" },
     { head: "-deny", trailingTokens: ["--dom","--capture","--all"] as const, tail: "rest" },
+    { head: "-audit", trailingTokens: [] as const, tail: "none" },
     { head: "help", trailingTokens: [] as const, tail: "none" }
   ] as const,
   "bookmark": [
@@ -281,7 +282,7 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
     }
     case "sync": {
       const lower = token.toLowerCase()
-      return lower === "-setup" || lower === "-status" || lower === "-pair" || lower === "-members" || lower === "-connect" || lower === "-setname" || lower === "-offer" || lower === "-answer" || lower === "-accept" || lower === "-ping" || lower === "-remote-nav" || lower === "-allow" || lower === "-deny" || lower === "help"
+      return lower === "-setup" || lower === "-status" || lower === "-pair" || lower === "-members" || lower === "-connect" || lower === "-setname" || lower === "-offer" || lower === "-answer" || lower === "-accept" || lower === "-ping" || lower === "-remote-nav" || lower === "-allow" || lower === "-deny" || lower === "-audit" || lower === "help"
     }
     case "bookmark": {
       const lower = token.toLowerCase()

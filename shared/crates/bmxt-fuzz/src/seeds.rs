@@ -220,6 +220,18 @@ pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
                 join_fields(&[r#"{"commandType":"evil","from":"dev-a","senderKind":"browser"}"#, "{}", "1"]),
             ]
         }
+        "security_authorize" => vec![
+            join_fields(&[r#"{"action":"approve_hold","keyOpen":true,"approvalExpiresAtMs":1768478460000}"#, "1768478400000"]),
+            join_fields(&[r#"{"action":"peer_allow","keyOpen":false,"approvalExpiresAtMs":1768478460000}"#, "1768478400000"]),
+            join_fields(&[r#"{"action":"grant_window","keyOpen":true,"approvalExpiresAtMs":9000000000000}"#, "1768478400000"]),
+            join_fields(&[r#"{"action":"peer_deny","keyOpen":false,"approvalExpiresAtMs":null}"#, "1"]),
+            join_fields(&[r#"{"action":"sudo","keyOpen":true,"approvalExpiresAtMs":null}"#, "1"]),
+        ],
+        "security_audit_append" => vec![
+            join_fields(&["", r#"{"atMs":1768478400000,"from":"dev-a","kind":"open_tabs","verdict":"hold","approval":false,"reason":null}"#, "1768478400000"]),
+            join_fields(&[r#"[{"atMs":1,"from":"dev-a","kind":"dom_list","verdict":"deny","approval":false,"reason":"peer_grant_denied:dom"}]"#, r#"{"atMs":1768478400000,"from":"dev-a","kind":"approve_hold","verdict":"approve","approval":true,"reason":"grant:min15"}"#, "1768478400000"]),
+            join_fields(&["", r#"{"atMs":5,"from":"dev-a","kind":"open_tabs","verdict":"deny","approval":false,"reason":"https://evil.example/"}"#, "5"]),
+        ],
         "security_hold_queue" => vec![vec![
             0, 1, 0, 0, 1, 0, 0, 2, 0, 1, 1, 0, 3, 61, 0, 1, 2, 0, 0, 9, 1, 2, 0, 0,
         ]],

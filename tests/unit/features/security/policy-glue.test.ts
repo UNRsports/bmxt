@@ -16,10 +16,19 @@ import {
   securityOffersWindowGrant,
   type SecurityPolicyState
 } from "../../../../shared/lib/features/security/policy/policy-glue.ts"
+import type { SecurityVerdict } from "../../../../shared/lib/features/security/policy/policy-glue.ts"
 import {
   SECURITY_HOLD_MAX_PER_SENDER,
   SECURITY_HOLD_TTL_MS
 } from "../../../../shared/lib/features/sync/wire/wire.gen.ts"
+
+/** EN: Compare the verdict fields only; `audit` is asserted separately (todo §38.C). */
+function verdictOnly(v: SecurityVerdict): Omit<SecurityVerdict, "audit"> {
+  if (v.verdict === "deny") {
+    return { verdict: v.verdict, detail: v.detail }
+  }
+  return { verdict: v.verdict }
+}
 
 const EMPTY: SecurityPolicyState = { remoteNavAccept: true, peerGrants: [], windowGrants: [] }
 
@@ -30,21 +39,24 @@ describe("security policy glue (WASM)", () => {
 
   it("allows reads, holds mutations, denies dom/capture without grants", () => {
     const meta = { from: "peer-a", senderKind: "cli" as const, opKind: null }
-    assert.deepEqual(securityEvaluate({ ...meta, commandType: "tabs_list" }, EMPTY, 1), {
+    assert.equal(securityEvaluate({ ...meta, commandType: "tabs_list" }, EMPTY, 1).audit, false)
+    assert.equal(securityEvaluate({ ...meta, commandType: "open_tabs" }, EMPTY, 1).audit, true)
+    assert.equal(securityEvaluate({ ...meta, commandType: "dom_list" }, EMPTY, 1).audit, true)
+    assert.deepEqual(verdictOnly(securityEvaluate({ ...meta, commandType: "tabs_list" }, EMPTY, 1)), {
       verdict: "allow"
     })
-    assert.deepEqual(securityEvaluate({ ...meta, commandType: "open_tabs" }, EMPTY, 1), {
+    assert.deepEqual(verdictOnly(securityEvaluate({ ...meta, commandType: "open_tabs" }, EMPTY, 1)), {
       verdict: "hold"
     })
-    assert.deepEqual(securityEvaluate({ ...meta, commandType: "dom_list" }, EMPTY, 1), {
+    assert.deepEqual(verdictOnly(securityEvaluate({ ...meta, commandType: "dom_list" }, EMPTY, 1)), {
       verdict: "deny",
       detail: "peer_grant_denied:dom"
     })
-    assert.deepEqual(securityEvaluate({ ...meta, commandType: "tab_capture" }, EMPTY, 1), {
+    assert.deepEqual(verdictOnly(securityEvaluate({ ...meta, commandType: "tab_capture" }, EMPTY, 1)), {
       verdict: "deny",
       detail: "peer_grant_denied:capture"
     })
-    assert.deepEqual(securityEvaluate({ ...meta, commandType: "made_up" }, EMPTY, 1), {
+    assert.deepEqual(verdictOnly(securityEvaluate({ ...meta, commandType: "made_up" }, EMPTY, 1)), {
       verdict: "deny",
       detail: "security_unknown_request"
     })
@@ -53,12 +65,12 @@ describe("security policy glue (WASM)", () => {
   it("remote-nav off denies before hold; passive nav ops pass", () => {
     const off: SecurityPolicyState = { ...EMPTY, remoteNavAccept: false }
     const click = { commandType: "nav_control", from: "p", senderKind: "cli" as const, opKind: "click" }
-    assert.deepEqual(securityEvaluate(click, off, 1), {
+    assert.deepEqual(verdictOnly(securityEvaluate(click, off, 1)), {
       verdict: "deny",
       detail: "remote_nav_disabled"
     })
-    assert.deepEqual(securityEvaluate(click, EMPTY, 1), { verdict: "hold" })
-    assert.deepEqual(securityEvaluate({ ...click, opKind: "heartbeat" }, EMPTY, 1), {
+    assert.deepEqual(verdictOnly(securityEvaluate(click, EMPTY, 1)), { verdict: "hold" })
+    assert.deepEqual(verdictOnly(securityEvaluate({ ...click, opKind: "heartbeat" }, EMPTY, 1)), {
       verdict: "allow"
     })
   })
@@ -69,12 +81,12 @@ describe("security policy glue (WASM)", () => {
       windowGrants: [{ deviceId: "p", expiresAtMs: 100 }]
     }
     const browser = { commandType: "tabs_ops", from: "p", senderKind: "browser" as const, opKind: "reload" }
-    assert.deepEqual(securityEvaluate(browser, state, 50), { verdict: "allow" })
-    assert.deepEqual(securityEvaluate(browser, state, 100), { verdict: "hold" })
-    assert.deepEqual(securityEvaluate({ ...browser, senderKind: "cli" }, state, 50), {
+    assert.deepEqual(verdictOnly(securityEvaluate(browser, state, 50)), { verdict: "allow" })
+    assert.deepEqual(verdictOnly(securityEvaluate(browser, state, 100)), { verdict: "hold" })
+    assert.deepEqual(verdictOnly(securityEvaluate({ ...browser, senderKind: "cli" }, state, 50)), {
       verdict: "hold"
     })
-    assert.deepEqual(securityEvaluate({ ...browser, from: "other" }, state, 50), { verdict: "hold" })
+    assert.deepEqual(verdictOnly(securityEvaluate({ ...browser, from: "other" }, state, 50)), { verdict: "hold" })
   })
 
   it("rejects non-finite clocks (fail-closed)", () => {

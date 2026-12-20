@@ -226,6 +226,8 @@ fn canonical_for(scope: GrantScope, grants_json: &str) -> Result<String, VaultEr
                 raw.into_iter().map(|(id, g)| (id, g.expires_at_ms)).collect();
             canonical_window_grants(&expiries)
         }
+        GrantScope::Audit => bmxt_security::audit::canonical_audit_json(grants_json)
+            .map_err(|_| VaultError::InvalidGrants),
     }
 }
 
@@ -233,7 +235,7 @@ fn parse_grants_key(key_b64: &str) -> Result<[u8; KEY_BYTES], VaultError> {
     b64::decode_array::<KEY_BYTES>(key_b64).ok_or(VaultError::InvalidKey)
 }
 
-/// EN: Reply: `{ ok, mac }`. `scope` = `peer` | `window`.
+/// EN: Reply: `{ ok, mac }`. `scope` = `peer` | `window` | `audit`.
 pub fn vault_grants_mac_json(grants_key_b64: &str, scope: &str, grants_json: &str) -> String {
     let result = (|| {
         let scope = GrantScope::parse(scope).ok_or(VaultError::InvalidGrants)?;

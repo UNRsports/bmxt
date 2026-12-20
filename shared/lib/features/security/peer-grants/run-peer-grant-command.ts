@@ -13,7 +13,8 @@ import {
   peerGrantChangeFor
 } from "./peer-grant-change.ts"
 import { isGrantableDeviceId, updatePeerGrant } from "./peer-grants-store.ts"
-import { isApprovalSessionActive } from "../vault/vault-actions.ts"
+import { recordAuditEvent } from "../audit/audit-store.ts"
+import { authorizeGateAction } from "../gate/authorize.ts"
 
 export async function runPeerGrantCommand(
   deviceId: string,
@@ -27,14 +28,26 @@ export async function runPeerGrantCommand(
   if (action === null || kinds === null || !isGrantableDeviceId(id)) {
     return { ok: false, lines: [tSecurity("security.grant.invalidDevice", locale)] }
   }
-  // EN: Granting needs an open approval session (todo §36); revoking never does.
-  if (action === "allow" && !(await isApprovalSessionActive(Date.now()))) {
-    return { ok: false, lines: [tSecurity("security.vault.guidance.sessionRequired", locale)] }
+  const gateAction = action === "allow" ? "peer_allow" : "peer_deny"
+  const verdict = await authorizeGateAction(gateAction, Date.now())
+  if (verdict.ok === false) {
+    void recordAuditEvent({ from: id, kind: gateAction, verdict: "blocked", reason: verdict.reason })
+    const key =
+      verdict.reason === "key_locked"
+        ? "security.vault.guidance.locked"
+        : "security.vault.guidance.sessionRequired"
+    return { ok: false, lines: [tSecurity(key, locale)] }
   }
   const next = await updatePeerGrant(id, peerGrantChangeFor(action, kinds))
   if (next === null) {
     return { ok: false, lines: [tSecurity("security.vault.guidance.locked", locale)] }
   }
+  void recordAuditEvent({
+    from: id,
+    kind: gateAction,
+    verdict: action === "allow" ? "grant" : "revoke",
+    reason: kinds
+  })
   const sender = await resolveSenderInfo(id)
   const stateText = (on: boolean): string =>
     on

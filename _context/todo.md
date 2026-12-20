@@ -2625,10 +2625,18 @@ Chrome: tab ピッカーで Firefox メンバーのタブを選択 → nav 開�
 
 **工程（チェックリスト）**
 
-- [ ] **38.A 承認の判定を BMXt-gate へ:** `bmxt-security` に承認の入力と判定関数 · TS の 2 か所を置き換え · 単体テスト（Rust: 期限内 / 期限切れ / 鍵ロック中 / 拒否は常に可。TS: 承認なしで承認 · 許可付与ができない）· fuzz ターゲットの更新
-- [ ] **38.B 迂回できない強制:** 通過済みの要求の型 · 受信処理と保留実行の引数をその型に限定 · 受信経路の一覧化と、門番を通らない経路がないことの確認（テスト）
-- [ ] **38.C 監査記録:** 記録の形式（言語に依存しない · 中身を残さない）· MAC · 保存上限 · 閲覧コマンド（manifest · i18n EN+JA）· 単体テスト（改ざん検知 · 上限 · 中身が残らない）
-- [ ] **38.D 仕上げ:** 呼称「BMXt-gate」で文書を統一（`sync.md` · `cli.md` · README · changelog、EN+JA）· `pnpm run verify` · 手元スモーク
+- [x] **38.A 承認の判定を BMXt-gate へ:** `bmxt-security` に承認の入力と判定関数 · TS の 2 か所を置き換え · 単体テスト（Rust: 期限内 / 期限切れ / 鍵ロック中 / 拒否は常に可。TS: 承認なしで承認 · 許可付与ができない）· fuzz ターゲットの更新
+- [x] **38.B 迂回できない強制:** 通過済みの要求の型 · 受信処理と保留実行の引数をその型に限定 · 受信経路の一覧化と、門番を通らない経路がないことの確認（テスト）
+- [x] **38.C 監査記録:** 記録の形式（言語に依存しない · 中身を残さない）· MAC · 保存上限 · 閲覧コマンド（manifest · i18n EN+JA）· 単体テスト（改ざん検知 · 上限 · 中身が残らない）
+- [ ] **38.D 仕上げ:** 呼称「BMXt-gate」で文書を統一（`sync.md` · `cli.md` · README · changelog、EN+JA）· `pnpm run verify` · 手元スモーク（文書 · verify は済。手元スモークが残り）
+
+**実装結果（2026-12-20）**
+
+| 項目 | 内容 |
+|------|------|
+| 38.A | `bmxt-security` に `approval.rs`（承認中の規則 `approval_active`。`bmxt-vault` の判定もこれに委ねる）と `authorize.rs`（`GateAction`: `approve_hold` · `grant_window` · `peer_allow` は鍵オープン + 承認中のみ、`deny_hold` · `peer_deny` は常に可。不明 · 不正な入力は拒否）。JSON `authorize_json` → WASM `security_authorize` → TS `gate/authorize.ts` `authorizeGateAction`。保留の承認 · 拒否は `gate.approve` / `gate.deny` の中で判定（依存 `authorize` は必須）、`sync -allow` / `-deny` は `run-peer-grant-command.ts`。承認なしの操作は `blocked` として記録。fuzz `security_authorize` |
+| 38.B | `gate.ts` の `AdmittedCommand`（不透明な型。作れるのは gate 内の `admitCommand` だけ。`takeAdmittedCommand` で一度だけ取り出せ、偽造 · 再利用は `null`）。`webrtc-command-bus.ts` の `executeCommand` と保留の `HeldExecute` はこの型だけを受け取る。受信経路: (1) DataChannel `onCommand` → `handleIncoming` → gate、(2) ローカルキュー `drainQueue` → `handleIncoming` → gate、(3) 保留の承認 → `gate.approve` → `admitCommand`、(4) fan-out（auto-mesh · peer-compat）は `executeCommand` の中（通過後）。CLI は受信した要求を実行せず固定の応答（`cli_no_browser` など）だけ返すため対象外 |
+| 38.C | `bmxt-security::audit`（記録の形式 · 検証 · 500 件 / 30 日 · MAC 用の正規形 · `audit_worthy`）。保存は `chrome.storage.local` `bmxt_security_audit_v1`、MAC は `bmxt-vault` の grants 鍵（scope `audit`）。理由などは `[a-z0-9_:,]` の記号だけで URL · 文章は入らない。改ざんを検知したら破棄して `tamper` 1 件から始め直す。パスワード変更で付け直す。書き込みは直列化。閲覧は **`sync -audit`**（UiAction `sync_audit` · 新しい順 50 件 · 判定名だけ訳す · 承認中の記録は `!!!`）。応答 · 読み取り · 受け身の操作（heartbeat）の許可は記録しない（上限を埋めないため）。fuzz `security_audit_append` |
 
 **参照:** `shared/crates/bmxt-security/`（`policy.rs` · `hold.rs` · `grant.rs` · `json_api.rs`）· `shared/lib/features/security/`（`gate/gate.ts` · `runtime.ts` · `policy/policy-glue.ts` · `peer-grants/run-peer-grant-command.ts` · `vault/vault-actions.ts`）· `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/security/`
 

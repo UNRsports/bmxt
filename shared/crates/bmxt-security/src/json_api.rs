@@ -5,6 +5,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::audit::{append as audit_append, audit_worthy, AuditRecord};
+use crate::authorize::{authorize, ApprovalState, AuthorizeDenyReason, AuthorizeVerdict, GateAction};
 use crate::grant::{offers_window_grant, GrantDuration};
 use crate::hold::{HoldEntry, HoldQueue};
 use crate::policy::{evaluate, DenyReason, InboundMeta, PolicyState, SenderKind, Verdict};
@@ -36,24 +38,29 @@ struct VerdictOut {
     reason: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     detail: Option<&'static str>,
+    /// EN: Whether BMXt-gate records this decision in the audit log (todo §38.C).
+    audit: bool,
 }
 
-fn verdict_json(verdict: Verdict) -> String {
+fn verdict_json(verdict: Verdict, audit: bool) -> String {
     let out = match verdict {
         Verdict::Allow => VerdictOut {
             verdict: "allow",
             reason: None,
             detail: None,
+            audit,
         },
         Verdict::Hold => VerdictOut {
             verdict: "hold",
             reason: None,
             detail: None,
+            audit,
         },
         Verdict::Deny(reason) => VerdictOut {
             verdict: "deny",
             reason: Some(reason.token()),
             detail: Some(reason.detail_token()),
+            audit,
         },
     };
     to_json(&out, FALLBACK_DENY)
@@ -62,16 +69,18 @@ fn verdict_json(verdict: Verdict) -> String {
 /// EN: `evaluate` over JSON. Output: `{"verdict":"allow"|"hold"}` or
 /// `{"verdict":"deny","reason":…,"detail":…}`.
 pub fn evaluate_json(meta_json: &str, state_json: &str, now_ms: f64) -> String {
+    let invalid = Verdict::Deny(DenyReason::InvalidInput);
     let Some(now) = now_from_js(now_ms) else {
-        return verdict_json(Verdict::Deny(DenyReason::InvalidInput));
+        return verdict_json(invalid, true);
     };
     let Ok(meta) = serde_json::from_str::<InboundMeta>(meta_json) else {
-        return verdict_json(Verdict::Deny(DenyReason::InvalidInput));
+        return verdict_json(invalid, true);
     };
     let Ok(state) = serde_json::from_str::<PolicyState>(state_json) else {
-        return verdict_json(Verdict::Deny(DenyReason::InvalidInput));
+        return verdict_json(invalid, true);
     };
-    verdict_json(evaluate(&meta, &state, now))
+    let verdict = evaluate(&meta, &state, now);
+    verdict_json(verdict, audit_worthy(&meta, verdict))
 }
 
 #[derive(Deserialize)]
@@ -246,6 +255,95 @@ pub fn grant_expiry_json(duration: &str, now_ms: f64) -> String {
     )
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AuthorizeInput {
+    action: String,
+    key_open: bool,
+    approval_expires_at_ms: Option<f64>,
+}
+
+#[derive(Serialize)]
+struct AuthorizeOut {
+    verdict: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<&'static str>,
+}
+
+fn authorize_out(verdict: AuthorizeVerdict) -> String {
+    let out = match verdict {
+        AuthorizeVerdict::Allow => AuthorizeOut {
+            verdict: "allow",
+            reason: None,
+        },
+        AuthorizeVerdict::Deny(reason) => AuthorizeOut {
+            verdict: "deny",
+            reason: Some(reason.token()),
+        },
+    };
+    to_json(
+        &out,
+        r#"{"verdict":"deny","reason":"invalid_input"}"#,
+    )
+}
+
+/// EN: `authorize` over JSON. Input `{"action","keyOpen","approvalExpiresAtMs":number|null}`.
+/// Output `{"verdict":"allow"}` or `{"verdict":"deny","reason":…}` (fail-closed).
+pub fn authorize_json(input_json: &str, now_ms: f64) -> String {
+    let invalid = AuthorizeVerdict::Deny(AuthorizeDenyReason::InvalidInput);
+    let Some(now) = now_from_js(now_ms) else {
+        return authorize_out(invalid);
+    };
+    let Ok(input) = serde_json::from_str::<AuthorizeInput>(input_json) else {
+        return authorize_out(invalid);
+    };
+    let Some(action) = GateAction::from_token(&input.action) else {
+        return authorize_out(invalid);
+    };
+    let expires = match input.approval_expires_at_ms {
+        None => None,
+        Some(raw) if raw.fract() == 0.0 => match now_from_js(raw) {
+            Some(v) => Some(v as i64),
+            None => return authorize_out(invalid),
+        },
+        Some(_) => return authorize_out(invalid),
+    };
+    let state = ApprovalState {
+        key_open: input.key_open,
+        approval_expires_at_ms: expires,
+    };
+    authorize_out(authorize(action, state, now as i64))
+}
+
+/// EN: Append one audit record. Input: stored records (JSON array; `""` = empty) and one record.
+/// Output `{"ok":true,"records":[…]}` (trimmed) or `{"ok":false}` when either input is invalid.
+pub fn audit_append_json(records_json: &str, record_json: &str, now_ms: f64) -> String {
+    const FAIL: &str = r#"{"ok":false}"#;
+    let Some(now) = now_from_js(now_ms) else {
+        return FAIL.to_string();
+    };
+    let mut records: Vec<AuditRecord> = if records_json.trim().is_empty() {
+        Vec::new()
+    } else {
+        match serde_json::from_str(records_json) {
+            Ok(v) => v,
+            Err(_) => return FAIL.to_string(),
+        }
+    };
+    let Ok(record) = serde_json::from_str::<AuditRecord>(record_json) else {
+        return FAIL.to_string();
+    };
+    if audit_append(&mut records, record, now as i64).is_err() {
+        return FAIL.to_string();
+    }
+    #[derive(Serialize)]
+    struct Out<'a> {
+        ok: bool,
+        records: &'a [AuditRecord],
+    }
+    to_json(&Out { ok: true, records: &records }, FAIL)
+}
+
 /// EN: Unknown sender-kind strings are treated as `Unknown` (no window option).
 pub fn offers_window_grant_str(sender_kind: &str) -> bool {
     let kind = match sender_kind {
@@ -318,6 +416,43 @@ mod tests {
         );
         let d = parse(&hold_drop_sender_json(&q, "a"));
         assert_eq!(d["dropped"].as_array().map(Vec::len), Some(1));
+    }
+
+    #[test]
+    fn audit_append_json_validates_and_trims() {
+        let rec = r#"{"atMs":5,"from":"dev-a","kind":"open_tabs","verdict":"hold","approval":false,"reason":null}"#;
+        let out = parse(&audit_append_json("", rec, 5.0));
+        assert_eq!(out["ok"], true);
+        assert_eq!(out["records"][0]["verdict"], "hold");
+        let again = parse(&audit_append_json(&out["records"].to_string(), rec, 6.0));
+        assert_eq!(again["records"].as_array().map(Vec::len), Some(2));
+        let url = r#"{"atMs":5,"from":"dev-a","kind":"open_tabs","verdict":"deny","approval":false,"reason":"https://x"}"#;
+        assert_eq!(parse(&audit_append_json("", url, 5.0))["ok"], false);
+        assert_eq!(parse(&audit_append_json("{", rec, 5.0))["ok"], false);
+        assert_eq!(parse(&audit_append_json("", rec, f64::NAN))["ok"], false);
+    }
+
+    #[test]
+    fn authorize_json_fail_closed() {
+        let ok = r#"{"action":"approve_hold","keyOpen":true,"approvalExpiresAtMs":60000}"#;
+        assert_eq!(parse(&authorize_json(ok, 1.0))["verdict"], "allow");
+        assert_eq!(parse(&authorize_json(ok, 60_000.0))["reason"], "approval_required");
+        let locked = r#"{"action":"peer_allow","keyOpen":false,"approvalExpiresAtMs":60000}"#;
+        assert_eq!(parse(&authorize_json(locked, 1.0))["reason"], "key_locked");
+        let deny = r#"{"action":"deny_hold","keyOpen":false,"approvalExpiresAtMs":null}"#;
+        assert_eq!(parse(&authorize_json(deny, 1.0))["verdict"], "allow");
+        for bad in [
+            "nope",
+            r#"{"action":"root","keyOpen":true,"approvalExpiresAtMs":60000}"#,
+            r#"{"action":"approve_hold","keyOpen":"yes","approvalExpiresAtMs":60000}"#,
+            r#"{"action":"approve_hold","keyOpen":true,"approvalExpiresAtMs":-5}"#,
+            r#"{"action":"approve_hold","keyOpen":true,"approvalExpiresAtMs":60000,"x":1}"#,
+        ] {
+            assert_eq!(parse(&authorize_json(bad, 1.0))["reason"], "invalid_input", "{bad}");
+        }
+        assert_eq!(parse(&authorize_json(ok, f64::NAN))["reason"], "invalid_input");
+        let frac = r#"{"action":"approve_hold","keyOpen":true,"approvalExpiresAtMs":60000.5}"#;
+        assert_eq!(parse(&authorize_json(frac, 1.0))["reason"], "invalid_input");
     }
 
     #[test]

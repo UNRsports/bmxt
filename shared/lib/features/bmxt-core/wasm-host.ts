@@ -15,6 +15,8 @@ import init, {
   plan_compound,
   run,
   security_evaluate,
+  security_audit_append,
+  security_authorize,
   security_grant_expiry,
   security_hold_admit,
   security_hold_drop_sender,
@@ -252,6 +254,20 @@ export function wasmSecurityGrantExpiry(duration: string, nowMs: number): string
   return security_grant_expiry(duration, nowMs)
 }
 
+export function wasmSecurityAuditAppend(
+  recordsJson: string,
+  recordJson: string,
+  nowMs: number
+): string {
+  assertReady()
+  return security_audit_append(recordsJson, recordJson, nowMs)
+}
+
+export function wasmSecurityAuthorize(inputJson: string, nowMs: number): string {
+  assertReady()
+  return security_authorize(inputJson, nowMs)
+}
+
 export function wasmSecurityOffersWindowGrant(senderKind: string): boolean {
   assertReady()
   return security_offers_window_grant(senderKind)
@@ -303,14 +319,14 @@ export function wasmVaultInviteOpen(password: string, raw: string): string {
   return vault_invite_open(password, raw)
 }
 
-export function wasmVaultGrantsMac(grantsKeyB64: string, scope: "peer" | "window", grantsJson: string): string {
+export function wasmVaultGrantsMac(grantsKeyB64: string, scope: "peer" | "window" | "audit", grantsJson: string): string {
   assertReady()
   return vault_grants_mac(grantsKeyB64, scope, grantsJson)
 }
 
 export function wasmVaultGrantsVerify(
   grantsKeyB64: string,
-  scope: "peer" | "window",
+  scope: "peer" | "window" | "audit",
   grantsJson: string,
   macB64: string
 ): boolean {

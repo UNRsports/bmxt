@@ -189,6 +189,18 @@ mod wasm_api {
         bmxt_security::json_api::grant_expiry_json(duration, now_ms)
     }
 
+    /** EN: BMXt-gate authorization of a permission-changing human action (todo §38). */
+    #[wasm_bindgen]
+    pub fn security_authorize(input_json: &str, now_ms: f64) -> String {
+        bmxt_security::json_api::authorize_json(input_json, now_ms)
+    }
+
+    /** EN: Append one BMXt-gate audit record (validated, trimmed) (todo §38.C). */
+    #[wasm_bindgen]
+    pub fn security_audit_append(records_json: &str, record_json: &str, now_ms: f64) -> String {
+        bmxt_security::json_api::audit_append_json(records_json, record_json, now_ms)
+    }
+
     #[wasm_bindgen]
     pub fn security_offers_window_grant(sender_kind: &str) -> bool {
         bmxt_security::json_api::offers_window_grant_str(sender_kind)
