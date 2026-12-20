@@ -15,6 +15,7 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.sync.usage.line7",
     "cmd.sync.usage.line8",
     "cmd.sync.usage.line9",
+    "cmd.sync.usage.line10",
 ];
 
 /** EN: `SetMode` feature id handled by the TS host (`sync -remote-nav`). */
@@ -35,6 +36,40 @@ fn usage_bundle(extra: Vec<Msg>) -> DispatchBundle {
     }
     msgs_vec.push(msg_key("cmd.sync.runHint"));
     msgs(msgs_vec)
+}
+
+/**
+ * EN: `sync -allow|-deny <deviceId> [--dom] [--capture] [--all]` → `(device_id, kinds)`.
+ *     `kinds` is `dom` | `capture` | `all`. `-allow` needs a flag; `-deny` defaults to `all`.
+ * JA: `sync -allow|-deny` の引数を `(device_id, kinds)` に解く。`-allow` はフラグ必須。
+ */
+fn parse_peer_grant(args: &[String], is_allow: bool) -> Option<(String, &'static str)> {
+    let device_id = sanitize_device_id(args.get(2)?)?;
+    let mut dom = false;
+    let mut capture = false;
+    for raw in args.iter().skip(3) {
+        match helpers::normalize_token(raw).as_str() {
+            "--dom" => dom = true,
+            "--capture" => capture = true,
+            "--all" => {
+                dom = true;
+                capture = true;
+            }
+            _ => return None,
+        }
+    }
+    let kinds = match (dom, capture) {
+        (true, true) => "all",
+        (true, false) => "dom",
+        (false, true) => "capture",
+        (false, false) => {
+            if is_allow {
+                return None;
+            }
+            "all"
+        }
+    };
+    Some((device_id, kinds))
 }
 
 fn rest_join(args: &[String], from: usize) -> String {
@@ -183,6 +218,17 @@ pub fn run(args: &[String]) -> DispatchBundle {
                 None => usage_bundle(vec![msg_key("cmd.sync.error.remoteNavUsage")]),
             }
         }
+        "-allow" | "-deny" => {
+            let is_allow = helpers::normalize_token(&args[1]) == "-allow";
+            match parse_peer_grant(args, is_allow) {
+                Some((device_id, kinds)) => ui(UiAction::SyncPeerGrant {
+                    device_id,
+                    action: if is_allow { "allow" } else { "deny" }.to_string(),
+                    kinds: kinds.to_string(),
+                }),
+                None => usage_bundle(vec![msg_key("cmd.sync.error.grantUsage")]),
+            }
+        }
         "-setname" => {
             let name = unquote_words(&rest_join(args, 2));
             if name.is_empty() || name.len() > 64 {
@@ -261,6 +307,42 @@ mod tests {
             }
             _ => None,
         }
+    }
+
+    fn peer_grant(args: &[&str]) -> Option<(String, String, String)> {
+        let owned: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        match run(&owned) {
+            DispatchBundle::Ui {
+                action:
+                    UiAction::SyncPeerGrant {
+                        device_id,
+                        action,
+                        kinds,
+                    },
+                ..
+            } => Some((device_id, action, kinds)),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn peer_grant_parsing() {
+        let t = |a: &str, b: &str, c: &str| Some((a.to_string(), b.to_string(), c.to_string()));
+        assert_eq!(peer_grant(&["sync", "-allow", "dev-1", "--dom"]), t("dev-1", "allow", "dom"));
+        assert_eq!(
+            peer_grant(&["sync", "-allow", "dev-1", "--dom", "--capture"]),
+            t("dev-1", "allow", "all")
+        );
+        assert_eq!(peer_grant(&["sync", "-allow", "dev-1", "--all"]), t("dev-1", "allow", "all"));
+        assert_eq!(peer_grant(&["sync", "-deny", "dev-1"]), t("dev-1", "deny", "all"));
+        assert_eq!(
+            peer_grant(&["sync", "-deny", "dev-1", "--capture"]),
+            t("dev-1", "deny", "capture")
+        );
+        assert_eq!(peer_grant(&["sync", "-allow", "dev-1"]), None);
+        assert_eq!(peer_grant(&["sync", "-allow"]), None);
+        assert_eq!(peer_grant(&["sync", "-allow", "bad id", "--dom"]), None);
+        assert_eq!(peer_grant(&["sync", "-allow", "dev-1", "--write"]), None);
     }
 
     #[test]

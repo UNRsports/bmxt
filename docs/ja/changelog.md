@@ -29,6 +29,14 @@
 
 ## 拡張機能
 
+### 未リリース（§35 — ピアからの変更はすべて人が承認）
+
+- **破壊的変更（CLI と同時に更新）:** Family のピアや CLI からの状態変更（タブを開く・閉じる・アクティブ化・移動、`nav -click|-type`、ブックマーク変更など）は、このブラウザで **保留** され、プロンプト下の承認パネルに表示される。**承認** を押すまで実行されない（プロンプトでの Enter では承認されず、ボタンは短い遅延の後に有効化）。拒否または 60 秒の時間切れは送信元へ理由を返す
+- ブラウザのピアには期限付き許可（15 分 / 1 時間 / ブラウザを閉じるまで）も選べ、有効な許可はバーに表示され取り消せる。CLI ピアは一件ずつの承認のみ。承認がピア間で転送されることはない
+- 他端末からのこのブラウザの読み取り（`dom -list`・`tab -shot`）は **既定で拒否**。新コマンド `sync -allow <deviceId> --dom|--capture|--all` と `sync -deny <deviceId> [--dom|--capture|--all]`。`sync -members` に許可状態を表示
+- 送信側は拒否・時間切れ・未許可の理由を平易な案内文で表示
+- セキュリティ判定は独立した Rust crate（`bmxt-security`、WASM 経由）。ワイヤ feature `security_grants`・`hold_notice`・任意の `reason`
+
 ### 0.96.7
 
 - スマホ版ブラウザのサポートを廃止: 設定 `host-ui` とモバイル UI（補助キーバー・候補のタップ確定）を削除。設定に残る `hostUiMode` / `extraKeysMode` は読み込み時に無視する。Firefox の manifest から `gecko_android` を外した
@@ -215,6 +223,14 @@
 ## CLI（BMXtCLI）
 
 GitHub Releases: タグ `cli-v*` · [releases](https://github.com/UNRsports/bmxt/releases)。
+
+### 未リリース（§35）
+
+- **破壊的変更（拡張と同時に更新）:** `bmxt mcp --allow-mutations` を廃止（指定しても案内を出して無視）。MCP ツールは常に全件公開。書き換え系ツールと `bmxt_run` は任意の `reason` を受け取り、変更は受信側ブラウザで人が承認するまで保留される
+- door（`bmxt mcp`・`bmxt exec`）は CLI 自身を変える行（`setting -set`・`sync -setname` など）を拒否する。REPL で実行すること。policy の応答は `read_only` / `peer_only`。古い常駐は再起動案内付きで拒否
+- ハブ RPC のメソッドは閉じた表で管理し、未知のメソッドは拒否
+- バスは `security_grants` 未対応 peer への変更を拒否し、保留中の要求を最大 90 秒待ち、応答は要求先 peer からのみ受理し、拒否・時間切れ・未許可の案内を表示
+- `sync -allow` / `sync -deny` はブラウザ専用。CLI では実行場所を案内する
 
 ### 0.4.1
 

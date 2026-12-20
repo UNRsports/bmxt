@@ -118,6 +118,18 @@ export const SYNC_ROSTER_STORAGE_KEY = "bmxt_sync_roster_v1"
 /** Family sync: receiver policy for peer `nav_control` (`{ accept: boolean }`; default accept). */
 export const SYNC_REMOTE_NAV_KEY = "bmxt_sync_remote_nav_v1"
 
+/**
+ * Security (§35): per-peer read grants `{ version: 1, peers: { [deviceId]: { dom, capture } } }`.
+ * chrome.storage.local; never exported with settings nor pushed by `settings_apply`.
+ */
+export const SECURITY_PEER_GRANTS_KEY = "bmxt_security_peer_grants_v1"
+
+/**
+ * Security (§35): browser-sender mutate window grants `{ [deviceId]: { expiresAtMs | null } }`.
+ * chrome.storage.session (cleared when the browser session ends).
+ */
+export const SECURITY_WINDOW_GRANTS_KEY = "bmxt_security_window_grants_v1"
+
 /** Remote nav: last URL seen per (peer deviceId, tabId) for drift warnings on `nav -enter --device`. */
 export const NAV_REMOTE_TAB_URLS_KEY = "bmxt_nav_remote_tab_urls_v1"
 

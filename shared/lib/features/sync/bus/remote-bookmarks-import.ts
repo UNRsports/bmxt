@@ -3,8 +3,6 @@
  * JA: 受信した bookmarks_import コマンドをローカルデバイスに適用する。
  */
 
-import { getSyncService } from "../facade/sync-service.ts"
-
 const MAX_ITEMS = 500
 const MAX_TITLE = 512
 const MAX_PARENT = 64
@@ -67,17 +65,4 @@ export async function applyRemoteBookmarksImport(
     }
   }
   return { ok: created > 0, detail: null, created }
-}
-
-/**
- * EN: Send a bookmarks_import request to a remote device via the sync command bus.
- * JA: sync コマンドバス経由でリモートデバイスへ bookmarks_import リクエストを送る。
- */
-export async function importRemoteBookmarks(
-  deviceId: string,
-  parentId: string | null,
-  items: Array<{ url: string; title: string }>
-): Promise<{ ok: boolean; lines: string[]; created: number }> {
-  const service = getSyncService()
-  return service.importBookmarks(deviceId, parentId, items)
 }

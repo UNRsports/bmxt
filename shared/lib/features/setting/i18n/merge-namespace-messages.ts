@@ -22,6 +22,7 @@ import picker from "./namespaces/picker.json"
 import plainPicker from "./namespaces/plainPicker.json"
 import prompt from "./namespaces/prompt.json"
 import search from "./namespaces/search.json"
+import security from "./namespaces/security.json"
 import secondCommandPicker from "./namespaces/secondCommandPicker.json"
 import session from "./namespaces/session.json"
 import setting from "./namespaces/setting.json"
@@ -56,6 +57,7 @@ const MERGED = {
   ...plainPicker,
   ...prompt,
   ...search,
+  ...security,
   ...secondCommandPicker,
   ...session,
   ...setting,

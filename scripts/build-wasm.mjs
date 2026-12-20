@@ -24,7 +24,9 @@ const crateDir = join(root, "shared", "crates", "bmxt-core")
 const outDir = join(root, "shared", "lib", "wasm", "bmxt-core")
 const wasmSrc = join(outDir, "bmxt_core_bg.wasm")
 const wasmDest = join(root, "shared", "public", "bmxt_core_bg.wasm")
-const maxKiB = 400
+// EN: 400 → 448 KiB when the receiver security core (`bmxt-security`, todo §35) joined this
+//     single WASM (~37 KiB). Raise only with a measured reason.
+const maxKiB = 448
 
 execFileSync(
   "wasm-pack",

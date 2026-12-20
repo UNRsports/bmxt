@@ -64,6 +64,7 @@ import type { NavRemoteTarget } from "../../nav/nav-tab-driver"
 import { checkRemoteNavTab } from "../../nav/nav-remote-tab-check"
 import { loadRemoteNavSettings, saveRemoteNavAccept } from "../../sync/bus/remote-nav-settings"
 import { reannouncePeerCompat } from "../../sync/compat/install-peer-compat"
+import { runPeerGrantCommand } from "../../security/index.ts"
 import {
   applySyncUiLog,
   runSyncAccept,
@@ -117,7 +118,7 @@ import {
   exportHistoryBackup,
   restoreHistoryFromFile
 } from "../../backup/history-backup.ts"
-import { importRemoteBookmarks } from "../../sync/bus/remote-bookmarks-import.ts"
+import { importRemoteBookmarks } from "../../sync/bus/send-remote-bookmarks-import.ts"
 import { getSyncService } from "../../sync/facade/sync-service.ts"
 
 function finishCommand(ctx: CommandDispatchContext): void {
@@ -433,6 +434,11 @@ export function applyUiAction(action: UiActionIR, ctx: CommandDispatchContext): 
         return refuseSyncOff(ctx)
       }
       return applySyncSetname(ctx, action.name)
+    case "sync_peer_grant":
+      if (!isSyncMasterEnabled(ctx)) {
+        return refuseSyncOff(ctx)
+      }
+      return applySyncPeerGrant(ctx, action.device_id, action.action, action.kinds)
     case "sync_bookmark_send":
       if (!isSyncMasterEnabled(ctx)) {
         return refuseSyncOff(ctx)
@@ -587,6 +593,13 @@ export async function applyUiActionForSegment(
         return syncOffSegment(ctx)
       }
       return applySyncSetnameSegment(ctx, action.name)
+    case "sync_peer_grant":
+      if (!isSyncMasterEnabled(ctx)) {
+        return syncOffSegment(ctx)
+      }
+      return syncUiSegmentOutcome(ctx.locale, () =>
+        runPeerGrantCommand(action.device_id, action.action, action.kinds, ctx.locale)
+      )
     case "sync_bookmark_send":
       if (!isSyncMasterEnabled(ctx)) {
         return syncOffSegment(ctx)
@@ -1028,6 +1041,21 @@ async function applySyncSetnameSegment(
 ): Promise<SegmentOutcome> {
   const result = await getSyncService().setDisplayName(name)
   return segmentSuccess(expandSyncLogLines(result.lines, ctx.locale))
+}
+
+function applySyncPeerGrant(
+  ctx: CommandDispatchContext,
+  deviceId: string,
+  action: string,
+  kinds: string
+): boolean {
+  finishCommand(ctx)
+  void (async () => {
+    const result = await runPeerGrantCommand(deviceId, action, kinds, ctx.locale)
+    await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, ...result.lines])
+    ctx.deps.focusPrompt()
+  })()
+  return true
 }
 
 function syncSink(ctx: CommandDispatchContext) {

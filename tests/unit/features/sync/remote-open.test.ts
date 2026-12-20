@@ -31,6 +31,24 @@ describe("sync remote open sanitize", () => {
     assert.deepEqual(urls, ["https://ok.example/%1B"])
   })
 
+  it("rejects every non-http(s) scheme a peer could send (§35.S2)", () => {
+    const urls = sanitizeRemoteOpenUrls([
+      "javascript:alert(1)",
+      "JavaScript:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "file:///etc/passwd",
+      "chrome://settings",
+      "chrome-extension://abcdefghijklmnopabcdefghijklmnop/options.html",
+      "moz-extension://0f1e2d3c-4b5a-6978-8091-a2b3c4d5e6f7/page.html",
+      "about:blank",
+      "view-source:https://example.com/",
+      "blob:https://example.com/uuid",
+      "ftp://example.com/",
+      "https://ok.example/"
+    ])
+    assert.deepEqual(urls, ["https://ok.example/"])
+  })
+
   it("rejects control characters in group title", () => {
     assert.equal(sanitizeGroupTitle("ok"), "ok")
     assert.equal(sanitizeGroupTitle("bad\ntitle"), null)

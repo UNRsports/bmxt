@@ -17,6 +17,21 @@
 
 **Current capability after connect:** `sync -ping` on the peer; cross-browser **`tab -list` / `search -list`** (and **`bookmark -list` / `history -list`** via the same search scopes) with `--device <id>` / `--peers` (DataChannel RPC); send URLs with `tab -send` / `tab -list | tab -send <deviceId>` (group titles preserved) and optional **`--close`**; send bookmarks with **`bookmark -send <deviceId> [--open|--save|--both]`** (open tabs and/or **`bookmarks_import`** on the peer); peer bookmark mutate via **`bookmarks_ops`** (create / create_folder / remove / move — extension + CLI); tab picker **`:move`** to a **remote window/tab/group row** copies to that peer (default; **`move --close`** for copy-then-close); **`tab -list --peers | browse`** can also **move / close / Enter-activate / reload** remote rows over **`tabs_ops`** within the same peer (group create / new-window on remote rows are still local-only). The **Terminal CLI peer** can list from one browser and open/send to another with **independent source / destination** picks, and can remote-drive peer **`nav`** / **`dom`** via **`nav_control`** / **`dom_list`** / **`probe_capabilities`** (see **[Terminal CLI peer](cli.md#terminal-cli-peer)**). While a DataChannel is up, a vim-like status strip under the prompt lists connected peer display names; during final ICE/tunnel bring-up both sides show **Connecting...** and lock command input. **Cross-PC** DataChannel would need extra reachability (roughly: signaling such as Firebase + WebRTC STUN, TURN when needed). **Drive / FSA workdirs are not the sync mainline.**
 
+<a id="sync-security"></a>
+
+**Changes need approval on the receiving browser (§35):** every state-changing request from a peer (open / close / activate / move tabs, `nav -click|-type`, bookmark changes, settings pushes from the CLI setup excepted) is **held** and shown in an approval prompt under the BMXt prompt. Nothing runs until you click **Approve** there; **Deny** or letting it expire (60 s) returns a guidance line to the sender. For other browsers in the Family you can approve a **time-limited window** (15 minutes, 1 hour, or until the browser closes); a green bar shows active windows and revokes them. CLI peers and unknown devices are approved one request at a time. Approvals are never forwarded: a peer cannot approve on behalf of another device.
+
+Reading another browser's page is a separate, persistent switch, **denied by default**, typed only on the browser being read:
+
+| Command | Effect |
+|---------|--------|
+| `sync -allow <deviceId> --dom` | Let that device run `dom -list` on this browser |
+| `sync -allow <deviceId> --capture` | Let that device take `tab -shot` captures of this browser |
+| `sync -allow <deviceId> --all` | Both |
+| `sync -deny <deviceId> [--dom\|--capture\|--all]` | Revoke (default `--all`) |
+
+`sync -members` shows the current read grants per device. Update the extension and the CLI together; a peer without §35 support is refused with an update hint.
+
 **Family list refresh (`tabs_changed`):** After a successful Family tab mutation (`open_tabs` / `tabs_ops`, and local `--close` when used), BMXt broadcasts a lightweight **`tabs_changed`** signal to **all currently connected** Family peers (including notifying the sender). The payload carries **`first`** — a **first-command selection code** (today always **`tab`**; missing `first` from an older peer is treated as **`tab`**). A peer refreshes an open picker only when that code matches (tab picker reacts to **`first: "tab"`** only). Disconnected peers are not notified; they re-pull on the next `--peers` / `--device` list.
 
 **Remote nav acceptance (`sync -remote-nav [--on|--off]`):** Controls whether this browser lets a Family peer drive its tabs with **`nav -enter --device <id> --tab <id>`**. With no flag it prints the current state. Default **on**. When off, incoming `nav_control` is refused with `remote_nav_disabled`, and peers see that because the **`nav_remote_accept`** capability is dropped from this browser's `peer_announce` (re-announced immediately on change). The wire rules (lease, heartbeat, idempotent commits, disconnect handling) are in **[BMXT-WIRE/1](../spec/bmxt-wire.md)**.

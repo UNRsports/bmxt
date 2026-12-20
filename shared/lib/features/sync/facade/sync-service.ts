@@ -67,6 +67,11 @@ import {
   waitForSyncLinkConnected
 } from "../link/sync-link-bridge.ts"
 import { doorFetch } from "../handshake/localhost/door-fetch.ts"
+import {
+  loadPeerGrants,
+  peerGrantKindsToken,
+  securityGuidanceToken
+} from "../../security/index.ts"
 
 export type SyncConnectSession = {
   kind: "handshake"
@@ -360,10 +365,14 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       const roster = await loadLocalRoster()
       const known = await s.discovery.listKnown()
       const lines = [line("sync.members.header")]
+      const grants = await loadPeerGrants()
       if (roster) {
         for (const m of roster.members) {
+          const granted = peerGrantKindsToken(grants[m.deviceId])
           lines.push(
-            line(`sync.members.row:${m.displayName}|${m.deviceId}|${m.browser}|${m.updatedAt}`)
+            line(
+              `sync.members.row:${m.displayName}|${m.deviceId}|${m.browser}|${m.updatedAt}|${granted}`
+            )
           )
         }
       }
@@ -721,9 +730,14 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
         }
       }
       const result = await s.commandBus.openTabs(deviceId, safeUrls, title, windowId, color)
+      const openLines = [line(`sync.open.done:ok=${result.ok};detail=${result.detail ?? ""}`)]
+      const openGuidance = securityGuidanceToken(deviceId, result.detail)
+      if (openGuidance !== null) {
+        openLines.push(line(openGuidance))
+      }
       return {
         ok: result.ok,
-        lines: [line(`sync.open.done:ok=${result.ok};detail=${result.detail ?? ""}`)],
+        lines: openLines,
         openedUrls: result.openedUrls
       }
     },
@@ -774,11 +788,16 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
         }
       }
       const result = await s.commandBus.importBookmarks(deviceId, parentId, items)
+      const importLines = [
+        line(`sync.bookmarksImport.done:ok=${result.ok};created=${result.created};detail=${result.detail ?? ""}`)
+      ]
+      const importGuidance = securityGuidanceToken(deviceId, result.detail)
+      if (importGuidance !== null) {
+        importLines.push(line(importGuidance))
+      }
       return {
         ok: result.ok,
-        lines: [
-          line(`sync.bookmarksImport.done:ok=${result.ok};created=${result.created};detail=${result.detail ?? ""}`)
-        ],
+        lines: importLines,
         created: result.created
       }
     },

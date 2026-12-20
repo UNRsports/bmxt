@@ -32,6 +32,11 @@ use bmxt_family::{
     SealKind, SealedEnvelope, SetupClaimResultPlain, SetupEphemeral, SetupSealedResult,
     ENVELOPE_VERSION, INVITE_PREFIX, RTC_HANDSHAKE_PREFIX, SEED_BYTES,
 };
+use bmxt_security::json_api::evaluate_json;
+use bmxt_security::{
+    classify, AdmitOutcome, HoldQueue, InboundMeta, PolicyClass, PolicyState, SenderKind,
+    PASSIVE_OPS, SECURITY_HOLD_MAX, SECURITY_HOLD_MAX_PER_SENDER, SECURITY_HOLD_TTL_MS,
+};
 use bmxt_sync_wire::{
     evaluate_compat, normalize_peer_features, CompatAdvert, SyncBusCommand, WireError,
     BMXT_COMPAT_FEATURES,
@@ -80,6 +85,8 @@ pub const TARGETS: &[FuzzTarget] = &[
     FuzzTarget { name: "cli_bookmark_send_payload", run: cli_bookmark_send_payload },
     FuzzTarget { name: "cli_delivery_token", run: cli_delivery_token },
     FuzzTarget { name: "cli_setup_answers", run: cli_setup_answers },
+    FuzzTarget { name: "security_evaluate", run: security_evaluate },
+    FuzzTarget { name: "security_hold_queue", run: security_hold_queue },
 ];
 
 pub fn find_target(name: &str) -> Option<&'static FuzzTarget> {
@@ -678,4 +685,102 @@ pub fn cli_setup_answers(data: &[u8]) {
     let json = serde_json::to_string(&answers).expect("answers must serialize");
     let again = parse_answers(&json).expect("serialized answers must parse");
     assert_eq!(again, answers, "serialize → parse round trip changed answers");
+}
+
+/// EN: Receiver policy over JSON (`meta \0 state \0 now`). Fail-closed invariants:
+///     unknown types never allow; non-browser senders never get a non-passive mutate allowed.
+pub fn security_evaluate(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let fields = split_fields(text, 3);
+    let now: f64 = fields[2].trim().parse().unwrap_or(0.0);
+    let raw = evaluate_json(fields[0], fields[1], now);
+    let out: serde_json::Value = serde_json::from_str(&raw).expect("evaluate_json must emit JSON");
+    let verdict = out["verdict"].as_str().expect("verdict string");
+    assert!(matches!(verdict, "allow" | "hold" | "deny"), "unexpected verdict {verdict}");
+    if verdict == "deny" {
+        assert!(out["detail"].is_string(), "deny without detail token");
+    }
+    let Ok(meta) = serde_json::from_str::<InboundMeta>(fields[0]) else {
+        assert_eq!(verdict, "deny", "unparseable meta must deny");
+        return;
+    };
+    if serde_json::from_str::<PolicyState>(fields[1]).is_err() {
+        assert_eq!(verdict, "deny", "unparseable state must deny");
+        return;
+    }
+    if verdict != "allow" {
+        return;
+    }
+    let passive = PASSIVE_OPS
+        .iter()
+        .any(|(t, tag)| *t == meta.command_type && Some(*tag) == meta.op_kind.as_deref());
+    match classify(&meta.command_type) {
+        Some(PolicyClass::Mutate) => {
+            assert!(
+                passive || meta.sender_kind == SenderKind::Browser,
+                "non-browser mutate allowed without a hold"
+            );
+        }
+        Some(_) => {}
+        None => {
+            assert!(
+                bmxt_security::PASS_THROUGH_TYPES.contains(&meta.command_type.as_str()),
+                "unknown request type allowed"
+            );
+        }
+    }
+}
+
+/// EN: Hold queue state machine vs. caps / TTL. Bytes drive (op, id, sender, time advance).
+pub fn security_hold_queue(data: &[u8]) {
+    let mut queue = HoldQueue::new();
+    let mut now: u64 = 1_000;
+    for (step, chunk) in data.chunks(3).enumerate() {
+        let op = chunk[0] % 4;
+        let id = chunk.get(1).copied().unwrap_or(0) % 32;
+        let sender = chunk.get(2).copied().unwrap_or(0) % 6;
+        let hold_id = format!("h{id}");
+        let from = format!("peer{sender}");
+        match op {
+            0 => {
+                let before = queue.entries.len();
+                let request_id = format!("r{}", id % 8);
+                let outcome = queue.admit(&hold_id, &request_id, &from, "open_tabs", now);
+                if outcome == AdmitOutcome::Admitted {
+                    assert_eq!(queue.entries.len(), before + 1);
+                } else {
+                    assert_eq!(queue.entries.len(), before, "rejected admit changed the queue");
+                }
+            }
+            1 => {
+                if let Some(entry) = queue.take(&hold_id, now) {
+                    assert!(now < entry.expires_at_ms, "take returned an expired hold");
+                    assert_eq!(entry.hold_id, hold_id);
+                }
+                assert!(queue.entries.iter().all(|e| e.hold_id != hold_id));
+            }
+            2 => {
+                for e in queue.expire(now) {
+                    assert!(now >= e.expires_at_ms);
+                }
+                assert!(queue.entries.iter().all(|e| now < e.expires_at_ms));
+            }
+            _ => {
+                let advance = u64::from(chunk.get(1).copied().unwrap_or(0)) * 1_000;
+                now = now.saturating_add(advance.min(SECURITY_HOLD_TTL_MS));
+            }
+        }
+        assert!(queue.entries.len() <= SECURITY_HOLD_MAX, "step {step}: queue over cap");
+        for s in 0..6u8 {
+            let name = format!("peer{s}");
+            let n = queue.entries.iter().filter(|e| e.from == name).count();
+            assert!(n <= SECURITY_HOLD_MAX_PER_SENDER, "step {step}: sender over cap");
+        }
+        let mut keys = std::collections::BTreeSet::new();
+        for e in &queue.entries {
+            assert!(keys.insert((e.from.clone(), e.request_id.clone())), "duplicate pending hold");
+        }
+    }
 }

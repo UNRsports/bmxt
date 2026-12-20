@@ -1,0 +1,12 @@
+[package]
+name = "bmxt-security"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.78"
+description = "BMXt receiver-side policy: request classification, hold-and-approve queue, grants (pure, no I/O)"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

@@ -29,6 +29,14 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 
 ## Extension
 
+### Unreleased (§35 — human approval for every peer change)
+
+- **Breaking (update the CLI together):** every state-changing request from a Family peer or the CLI (open / close / activate / move tabs, `nav -click|-type`, bookmark changes, …) is **held** on this browser and shown in an approval panel under the prompt. Nothing runs until you click **Approve** (Enter at the prompt never approves; the button arms after a short delay). Deny or a 60 s timeout tells the sender why
+- Browser peers can be approved for a time-limited window (15 min / 1 h / until the browser closes); a bar shows active windows and revokes them. CLI peers are approved one request at a time. Approvals are never forwarded between peers
+- Reading this browser from another device (`dom -list`, `tab -shot`) is now **denied by default**. New `sync -allow <deviceId> --dom|--capture|--all` and `sync -deny <deviceId> [--dom|--capture|--all]`; `sync -members` shows the grants
+- Senders show plain guidance for denied, expired, or not-allowed requests
+- Security policy lives in a separate Rust crate (`bmxt-security`, via WASM); wire feature `security_grants`, `hold_notice`, optional `reason`
+
 ### 0.96.7
 
 - Phone / mobile browser support ended: the `host-ui` setting and the mobile UI (soft key bar, tap-to-select candidates) were removed. Leftover `hostUiMode` / `extraKeysMode` values are ignored on import. Firefox no longer declares `gecko_android`
@@ -215,6 +223,14 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 ## CLI (BMXtCLI)
 
 GitHub Releases: tags `cli-v*` · [releases](https://github.com/UNRsports/bmxt/releases).
+
+### Unreleased (§35)
+
+- **Breaking (update the extension together):** `bmxt mcp --allow-mutations` is removed (accepted and ignored with a notice). All MCP tools are always listed; mutating tools and `bmxt_run` take an optional `reason` and their changes are held on the receiving browser until a person approves there
+- The door (`bmxt mcp`, `bmxt exec`) refuses lines that change the CLI itself (`setting -set`, `sync -setname`, …); run them in the REPL. Policy echo is `read_only` / `peer_only`; an older resident is refused with a restart hint
+- Hub RPC methods are a closed table; unknown methods are refused
+- The bus refuses mutations to peers without `security_grants`, waits up to 90 s for held requests, accepts replies only from the target peer, and prints guidance for denied / expired / not-allowed requests
+- `sync -allow` / `sync -deny` are browser-only; the CLI prints where to run them
 
 ### 0.4.1
 

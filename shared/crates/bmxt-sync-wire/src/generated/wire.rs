@@ -35,6 +35,16 @@ pub const NAV_LEASE_MIN_MS: u32 = 2_000;
 pub const NAV_LEASE_MAX_MS: u32 = 60_000;
 /// EN: Max wait while a peer is transiently disconnected before pending requests fail.
 pub const DISCONNECTED_GRACE_MS: u64 = 5_000;
+/// EN: Receiver holds a mutate request at most this long waiting for a human decision.
+pub const SECURITY_HOLD_TTL_MS: u64 = 60_000;
+/// EN: Receiver hold queue capacity (new holds beyond it are rejected; older holds are never evicted).
+pub const SECURITY_HOLD_MAX: usize = 20;
+/// EN: Per-sender share of the hold queue.
+pub const SECURITY_HOLD_MAX_PER_SENDER: usize = 5;
+/// EN: Max chars of the optional human-readable reason on mutate requests.
+pub const SECURITY_REASON_MAX_CHARS: usize = 300;
+/// EN: Sender wait for a mutate reply from security_grants peers (exceeds the hold TTL).
+pub const SECURITY_MUTATE_REPLY_TIMEOUT_MS: u64 = 90_000;
 
 /// EN: Closed feature vocabulary advertised by this build.
 pub const BMXT_COMPAT_FEATURES: &[&str] = &[
@@ -57,6 +67,7 @@ pub const BMXT_COMPAT_FEATURES: &[&str] = &[
     "nav_lease",
     "nav_result_typing",
     "capabilities",
+    "security_grants",
 ];
 
 /// EN: Closed capability vocabulary (peer_announce.capabilities).
@@ -99,6 +110,7 @@ pub const SYNC_BUS_MESSAGE_TYPES: &[&str] = &[
     "mesh_peers",
     "mesh_signal",
     "peer_announce",
+    "hold_notice",
 ];
 
 /// EN: Request types whose effects are idempotent (safe to resend after reconnect).
@@ -598,6 +610,9 @@ pub enum SyncBusCommand {
         /// EN: Optional peer-local window id (older peers ignore).
         #[serde(rename = "windowId")]
         window_id: Option<i64>,
+        /// EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
         /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
         #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
         idempotency_key: Option<String>,
@@ -666,6 +681,9 @@ pub enum SyncBusCommand {
         id: String,
         from: String,
         op: SyncTabsOp,
+        /// EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
         /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
         #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
         idempotency_key: Option<String>,
@@ -725,6 +743,9 @@ pub enum SyncBusCommand {
         #[serde(rename = "parentId")]
         parent_id: Option<String>,
         items: Vec<BookmarkImportItem>,
+        /// EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
         /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
         #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
         idempotency_key: Option<String>,
@@ -745,6 +766,9 @@ pub enum SyncBusCommand {
         id: String,
         from: String,
         op: SyncBookmarksOp,
+        /// EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
         /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
         #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
         idempotency_key: Option<String>,
@@ -873,6 +897,9 @@ pub enum SyncBusCommand {
         #[serde(rename = "tabId")]
         tab_id: i64,
         op: SyncNavControlOp,
+        /// EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
         /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
         #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
         idempotency_key: Option<String>,
@@ -950,6 +977,18 @@ pub enum SyncBusCommand {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         capabilities: Option<Vec<String>>,
     },
+    /// EN: Receiver to sender: state of a held mutate request (feature security_grants). The final outcome still arrives as the normal *_result.
+    #[serde(rename = "hold_notice")]
+    HoldNotice {
+        id: String,
+        from: String,
+        /// EN: `id` of the held request.
+        #[serde(rename = "holdFor")]
+        hold_for: String,
+        #[serde(rename = "requestType")]
+        request_type: String,
+        state: String,
+    },
 }
 
 impl SyncBusCommand {
@@ -964,9 +1003,10 @@ impl SyncBusCommand {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
             }
-            SyncBusCommand::OpenTabs { id, from, idempotency_key, .. } => {
+            SyncBusCommand::OpenTabs { id, from, reason, idempotency_key, .. } => {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
+                if let Some(value) = reason { if value.encode_utf16().count() > 300 { return Err(WireError::TooLarge); } }
                 if let Some(value) = idempotency_key { if value.encode_utf16().count() > 64 { return Err(WireError::TooLarge); } }
             }
             SyncBusCommand::OpenTabsResult { id, from, .. } => {
@@ -997,10 +1037,11 @@ impl SyncBusCommand {
                 if from.is_empty() { return Err(WireError::Invalid); }
                 for item in hits.iter() { item.validate()?; }
             }
-            SyncBusCommand::TabsOps { id, from, op, idempotency_key, .. } => {
+            SyncBusCommand::TabsOps { id, from, op, reason, idempotency_key, .. } => {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
                 op.validate()?;
+                if let Some(value) = reason { if value.encode_utf16().count() > 300 { return Err(WireError::TooLarge); } }
                 if let Some(value) = idempotency_key { if value.encode_utf16().count() > 64 { return Err(WireError::TooLarge); } }
             }
             SyncBusCommand::TabsOpsResult { id, from, .. } => {
@@ -1020,20 +1061,22 @@ impl SyncBusCommand {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
             }
-            SyncBusCommand::BookmarksImport { id, from, items, idempotency_key, .. } => {
+            SyncBusCommand::BookmarksImport { id, from, items, reason, idempotency_key, .. } => {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
                 for item in items.iter() { item.validate()?; }
+                if let Some(value) = reason { if value.encode_utf16().count() > 300 { return Err(WireError::TooLarge); } }
                 if let Some(value) = idempotency_key { if value.encode_utf16().count() > 64 { return Err(WireError::TooLarge); } }
             }
             SyncBusCommand::BookmarksImportResult { id, from, .. } => {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
             }
-            SyncBusCommand::BookmarksOps { id, from, op, idempotency_key, .. } => {
+            SyncBusCommand::BookmarksOps { id, from, op, reason, idempotency_key, .. } => {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
                 op.validate()?;
+                if let Some(value) = reason { if value.encode_utf16().count() > 300 { return Err(WireError::TooLarge); } }
                 if let Some(value) = idempotency_key { if value.encode_utf16().count() > 64 { return Err(WireError::TooLarge); } }
             }
             SyncBusCommand::BookmarksOpsResult { id, from, .. } => {
@@ -1073,10 +1116,11 @@ impl SyncBusCommand {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
             }
-            SyncBusCommand::NavControl { id, from, op, idempotency_key, .. } => {
+            SyncBusCommand::NavControl { id, from, op, reason, idempotency_key, .. } => {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
                 op.validate()?;
+                if let Some(value) = reason { if value.encode_utf16().count() > 300 { return Err(WireError::TooLarge); } }
                 if let Some(value) = idempotency_key { if value.encode_utf16().count() > 64 { return Err(WireError::TooLarge); } }
             }
             SyncBusCommand::NavControlResult { id, from, initial_value, target_label, page_origin, activated_kind, activate_error, selected_path, .. } => {
@@ -1103,6 +1147,13 @@ impl SyncBusCommand {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
                 if let Some(value) = capabilities { if value.len() > 64 { return Err(WireError::TooLarge); } }
+            }
+            SyncBusCommand::HoldNotice { id, from, hold_for, request_type, state, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if hold_for.encode_utf16().count() > 64 { return Err(WireError::TooLarge); }
+                if request_type.encode_utf16().count() > 64 { return Err(WireError::TooLarge); }
+                if !["held", "approved", "denied", "expired", "rejected"].contains(&state.as_str()) { return Err(WireError::Invalid); }
             }
         }
         Ok(())
@@ -1141,6 +1192,7 @@ impl SyncBusCommand {
             SyncBusCommand::MeshPeers { id, .. } => id,
             SyncBusCommand::MeshSignal { id, .. } => id,
             SyncBusCommand::PeerAnnounce { id, .. } => id,
+            SyncBusCommand::HoldNotice { id, .. } => id,
         }
     }
 
@@ -1177,6 +1229,7 @@ impl SyncBusCommand {
             SyncBusCommand::MeshPeers { from, .. } => from,
             SyncBusCommand::MeshSignal { from, .. } => from,
             SyncBusCommand::PeerAnnounce { from, .. } => from,
+            SyncBusCommand::HoldNotice { from, .. } => from,
         }
     }
 
@@ -1213,6 +1266,7 @@ impl SyncBusCommand {
             SyncBusCommand::MeshPeers { .. } => "mesh_peers",
             SyncBusCommand::MeshSignal { .. } => "mesh_signal",
             SyncBusCommand::PeerAnnounce { .. } => "peer_announce",
+            SyncBusCommand::HoldNotice { .. } => "hold_notice",
         }
     }
 
@@ -1249,6 +1303,7 @@ impl SyncBusCommand {
             SyncBusCommand::MeshPeers { .. } => None,
             SyncBusCommand::MeshSignal { .. } => None,
             SyncBusCommand::PeerAnnounce { .. } => None,
+            SyncBusCommand::HoldNotice { .. } => None,
         }
     }
 
@@ -1285,6 +1340,45 @@ impl SyncBusCommand {
             SyncBusCommand::MeshPeers { .. } => None,
             SyncBusCommand::MeshSignal { .. } => None,
             SyncBusCommand::PeerAnnounce { .. } => None,
+            SyncBusCommand::HoldNotice { .. } => None,
+        }
+    }
+
+    /// EN: Receiver policy class for requests (§35); `None` for responses / streams / broadcasts.
+    pub fn policy_class(&self) -> Option<&'static str> {
+        match self {
+            SyncBusCommand::Ping { .. } => Some("read"),
+            SyncBusCommand::Ack { .. } => None,
+            SyncBusCommand::OpenTabs { .. } => Some("mutate"),
+            SyncBusCommand::OpenTabsResult { .. } => None,
+            SyncBusCommand::TabsList { .. } => Some("read"),
+            SyncBusCommand::TabsListResult { .. } => None,
+            SyncBusCommand::SearchQuery { .. } => Some("read"),
+            SyncBusCommand::SearchQueryResult { .. } => None,
+            SyncBusCommand::SearchQueryChunk { .. } => None,
+            SyncBusCommand::TabsOps { .. } => Some("mutate"),
+            SyncBusCommand::TabsOpsResult { .. } => None,
+            SyncBusCommand::TabsChanged { .. } => None,
+            SyncBusCommand::SettingsApply { .. } => Some("setup"),
+            SyncBusCommand::SettingsApplyResult { .. } => None,
+            SyncBusCommand::BookmarksImport { .. } => Some("mutate"),
+            SyncBusCommand::BookmarksImportResult { .. } => None,
+            SyncBusCommand::BookmarksOps { .. } => Some("mutate"),
+            SyncBusCommand::BookmarksOpsResult { .. } => None,
+            SyncBusCommand::ProbeCapabilities { .. } => Some("read"),
+            SyncBusCommand::ProbeCapabilitiesResult { .. } => None,
+            SyncBusCommand::DomList { .. } => Some("dom"),
+            SyncBusCommand::DomListResult { .. } => None,
+            SyncBusCommand::DomListChunk { .. } => None,
+            SyncBusCommand::TabCapture { .. } => Some("capture"),
+            SyncBusCommand::TabCaptureResult { .. } => None,
+            SyncBusCommand::TabCaptureChunk { .. } => None,
+            SyncBusCommand::NavControl { .. } => Some("mutate"),
+            SyncBusCommand::NavControlResult { .. } => None,
+            SyncBusCommand::MeshPeers { .. } => None,
+            SyncBusCommand::MeshSignal { .. } => None,
+            SyncBusCommand::PeerAnnounce { .. } => None,
+            SyncBusCommand::HoldNotice { .. } => None,
         }
     }
 }

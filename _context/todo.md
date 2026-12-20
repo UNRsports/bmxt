@@ -2367,16 +2367,18 @@ Chrome: tab ピッカーで Firefox メンバーのタブを選択 → nav 開�
 
 **実装チェック（段階）**
 
-- [ ] **35.S1 共通の土台:** `bmxt-security` クレート（純粋ロジック · 単体テスト）· bmxt-core WASM へのエクスポート · `bmxt-fuzz` に 2 ターゲット · wire に `policyClass` · mutate 系の任意項目 `reason` · feature `security_grants` · `hold_notice` · mutate 応答の待ち時間 90 秒 · codegen / `verify-manifest` / fixtures · `handleIncoming` のフック（この段階は全許可）· effect の `scope: peer|local`
-- [ ] **35.S2 連鎖しないことの固定（P5）:** 受信した各命令の処理が送り主への応答と `tabs_changed` 以外の命令を送らないテスト · `tabs_changed` 受信で命令が発生しないテスト · `sanitizeRemoteOpenUrls` が `http` / `https` 以外（`javascript:` · `data:` · `file:` · `chrome:` · `chrome-extension:` · `moz-extension:`）を拒否するテスト
-- [ ] **35.C1 拡張の保留:** gate / hold / window-grant · `mutate` の保留 → 承認で元の処理へ · 拒否 / 失効の `hold_notice` · CLI 端末には期限付き許可の選択肢を出さない
-- [ ] **35.C2 拡張の UI:** `HoldRequestPanel` · `WindowGrantBar` · i18n EN+JA
-- [ ] **35.C3 CLI:** `security/` モジュール · `exec_policy`（peer 宛は通す · local は exec / MCP から拒否 · 古い拡張は拒否）· `hub_rpc_policy` · `hold_view`（REPL / exec / MCP の表示）· `untrusted_fence` の移設
-- [ ] **35.C4 MCP の見直し:** `--allow-mutations` 廃止（案内して無視）· 書き換え系ツールを常に公開 · `bmxt_run` と書き換え系ツールに `reason` · instructions（一件ずつ承認されること · 回避禁止）· 拒否 / 時間切れのエージェント向け案内
-- [ ] **35.C5 送信側の案内:** `peer-failure-tokens.ts` · CLI の失敗表示で承認待ち / 拒否 / 時間切れを案内化 · C 完了時点で報告し実機確認を依頼
-- [ ] **35.B1 永続許可:** `security/peer-grants/`（`bmxt_security_peer_grants_v1`）· gate で `dom` / `capture` を判定 · `remote-nav --off` の優先
-- [ ] **35.B2 コマンド:** `sync -allow <id> [--dom] [--capture] [--all]` / `sync -deny`（skill `bmxt-add-command`）· CLI 実行時は「受信側ブラウザで実行」案内 · `sync -members` に許可列 · `peer_grant_denied:dom|capture` の案内
-- [ ] **35.F 仕上げ:** Rust（`bmxt-security` 単体 · fuzz スモーク · exec / hub RPC 判定 · 枠 · wire 適合）· TS（保留 → 承認 → 実行 · 拒否 · 失効 · 正規化 · 書き出し非包含 · CLI 端末に期限付き許可なし）· e2e（ブラウザ間送信テストは準備で期限付き許可を投入）· README / `docs/commands/cli.md` / `CONTRACT.md` / `docs/spec/bmxt-wire.md` / `_context/map_command.csv` / release notes（拡張と CLI を同時更新 · 書き換えは受信側で毎回承認）· `pnpm run verify` · `pnpm run fuzz:smoke`
+- [x] **35.S1 共通の土台:** `bmxt-security` クレート（純粋ロジック · 単体テスト）· bmxt-core WASM へのエクスポート · `bmxt-fuzz` に 2 ターゲット · wire に `policyClass` · mutate 系の任意項目 `reason` · feature `security_grants` · `hold_notice` · mutate 応答の待ち時間 90 秒 · codegen / `verify-manifest` / fixtures · `handleIncoming` のフック（この段階は全許可）· effect の `scope: peer|local`
+- [x] **35.S2 連鎖しないことの固定（P5）:** 受信した各命令の処理が送り主への応答と `tabs_changed` 以外の命令を送らないテスト · `tabs_changed` 受信で命令が発生しないテスト · `sanitizeRemoteOpenUrls` が `http` / `https` 以外（`javascript:` · `data:` · `file:` · `chrome:` · `chrome-extension:` · `moz-extension:`）を拒否するテスト
+- [x] **35.C1 拡張の保留:** gate / hold / window-grant · `mutate` の保留 → 承認で元の処理へ · 拒否 / 失効の `hold_notice` · CLI 端末には期限付き許可の選択肢を出さない
+- [x] **35.C2 拡張の UI:** `HoldRequestPanel` · `WindowGrantBar` · i18n EN+JA
+- [x] **35.C3 CLI:** `security/` モジュール · `exec_policy`（peer 宛は通す · local は exec / MCP から拒否 · 古い拡張は拒否）· `hub_rpc_policy` · `hold_view`（REPL / exec / MCP の表示）· `untrusted_fence` の移設
+- [x] **35.C4 MCP の見直し:** `--allow-mutations` 廃止（案内して無視）· 書き換え系ツールを常に公開 · `bmxt_run` と書き換え系ツールに `reason` · instructions（一件ずつ承認されること · 回避禁止）· 拒否 / 時間切れのエージェント向け案内
+- [x] **35.C5 送信側の案内:** `peer-failure-tokens.ts` · CLI の失敗表示で承認待ち / 拒否 / 時間切れを案内化 · C 完了時点で報告し実機確認を依頼
+- [x] **35.B1 永続許可:** `security/peer-grants/`（`bmxt_security_peer_grants_v1`）· gate で `dom` / `capture` を判定 · `remote-nav --off` の優先
+- [x] **35.B2 コマンド:** `sync -allow <id> [--dom] [--capture] [--all]` / `sync -deny`（skill `bmxt-add-command`）· CLI 実行時は「受信側ブラウザで実行」案内 · `sync -members` に許可列 · `peer_grant_denied:dom|capture` の案内
+  - **実装メモ（S1–B2）:** 保留キューは `chrome.storage.session` ではなく **ウィンドウのメモリ**（`security/hold/hold-store.ts`。拡張ページを閉じると保留は消え、送信側は時間切れ扱い）· C5 の対応表は `security/sender/guidance-keys.ts`（純粋）+ `guidance.ts`（i18n）· WASM 予算を 400 → **448 KiB** に引き上げ（現 434 KiB）· `sync -allow` / `-deny` は UiAction `sync_peer_grant`（scope local · CLI は案内して misuse）· 古い peer の拒否は CLI 第 1 層のみ（拡張の送信側は拒否しない）
+- [x] **35.F 仕上げ:** Rust（`bmxt-security` 単体 · fuzz スモーク · exec / hub RPC 判定 · 枠 · wire 適合）· TS（保留 → 承認 → 実行 · 拒否 · 失効 · 正規化 · 書き出し非包含 · CLI 端末に期限付き許可なし）· e2e（ブラウザ間送信テストは準備で期限付き許可を投入）· README / `docs/commands/cli.md` / `CONTRACT.md` / `docs/spec/bmxt-wire.md` / `_context/map_command.csv` / release notes（拡張と CLI を同時更新 · 書き換えは受信側で毎回承認）· `pnpm run verify` · `pnpm run fuzz:smoke`
+  - **実施メモ（F）:** e2e は `seedSecurityGrants`（`tests/e2e/helpers/family-mesh.ts`）で受信側に期限付き許可 + 名簿の行を投入 · `cli-setup` は `settings.json` を常駐起動前に書き、door からの `setting -set` が拒否されることを確認 · `pnpm run verify` に `cargo test -p bmxt-security` を追加 · `security/index.ts` から React 部品を分離（`security/ui/index.ts`。background バンドルに React を入れない）· `verify` / `fuzz:smoke` / `cargo test -p bmxt-cli` 通過 · 環境変数で有効化する mesh e2e（`BMXT_E2E_PICKER_PEER` · `BMXT_E2E_CLI_SETUP` 等）は :17653 使用中のため未実行
 
 **実施順:** S1 → S2 → C1–C5 → B1–B2 → F
 
@@ -2397,6 +2399,8 @@ Chrome: tab ピッカーで Firefox メンバーのタブを選択 → nav 開�
 - 読み取りの流出（P4 見送り）: タブ一覧 · 履歴 · ブックマーク · 検索は許可なしで読める
 - 合成入力によるクリック（P6 見送り）: 同一ユーザー権限の合成入力で承認ボタンを押される可能性（Wayland では困難）
 - 同一 OS ユーザー権限の作り込まれた攻撃（ブラウザプロファイルの書き換え · プロセスメモリの読み取り）
+- ハブ RPC の ControllerLocal（`disconnect_all_peers` · `drop_peer` · `setup_*`）: 接続中 REPL とエージェントが同じ door トークンを使うため区別できず、door トークンで呼べるまま（切断 · セットアップ開始は可能だが、セットアップ完了には人の SAS 承認が必要）
+- 拡張の送信側は §35 未対応の peer への書き換えを拒否しない（受信側が古い拡張なら保留されない）。拡張と CLI の同時更新で解消
 
 **スコープ外（本節）**
 

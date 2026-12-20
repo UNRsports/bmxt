@@ -10,6 +10,13 @@ pub enum Access {
     Write,
 }
 
+/// EN: Where a write lands: a receiving peer browser (held for approval) or this host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    Peer,
+    Local,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum HostEffect {
@@ -323,6 +330,63 @@ impl HostEffect {
             Self::TabsNewWindow { .. } => Access::Write,
             Self::TabsNu => Access::Read,
             Self::WindowFocus { .. } => Access::Write,
+        }
+    }
+
+    /// EN: Declared write scope (`scope` in the manifest); `None` for read entries.
+    pub fn scope(&self) -> Option<Scope> {
+        match self {
+            Self::BookmarkCreate { .. } => Some(Scope::Peer),
+            Self::BookmarkCreateFolder { .. } => Some(Scope::Peer),
+            Self::BookmarkFolderAdd { .. } => Some(Scope::Peer),
+            Self::BookmarkList { .. } => None,
+            Self::BookmarkMove { .. } => Some(Scope::Peer),
+            Self::BookmarkRemove { .. } => Some(Scope::Peer),
+            Self::ClearLog => None,
+            Self::CloseCurrentTab => Some(Scope::Peer),
+            Self::CloseCurrentWindow => Some(Scope::Peer),
+            Self::CloseGroup { .. } => Some(Scope::Peer),
+            Self::CloseTab { .. } => Some(Scope::Peer),
+            Self::CloseWindow { .. } => Some(Scope::Peer),
+            Self::DomList { .. } => None,
+            Self::ExitPane => None,
+            Self::GroupAdd { .. } => Some(Scope::Peer),
+            Self::GroupNew { .. } => Some(Scope::Peer),
+            Self::GroupRename { .. } => Some(Scope::Peer),
+            Self::GroupUngroup { .. } => Some(Scope::Peer),
+            Self::HistoryDeleteRange { .. } => Some(Scope::Peer),
+            Self::HistoryDeleteUrl { .. } => Some(Scope::Peer),
+            Self::NavClick { .. } => Some(Scope::Peer),
+            Self::NavMove { .. } => Some(Scope::Peer),
+            Self::NavType { .. } => Some(Scope::Peer),
+            Self::NavigateCurrentTab { .. } => Some(Scope::Peer),
+            Self::OpenUrlIntoGroup { .. } => Some(Scope::Peer),
+            Self::OpenUrlIntoWindow { .. } => Some(Scope::Peer),
+            Self::OpenUrlNewTab { .. } => Some(Scope::Peer),
+            Self::OpenUrlNewWindow { .. } => Some(Scope::Peer),
+            Self::OpenWelcomePage => Some(Scope::Peer),
+            Self::ProbeCapabilities => None,
+            Self::SearchBookmark { .. } => None,
+            Self::SearchHistory { .. } => None,
+            Self::SearchList { .. } => None,
+            Self::SearchPage { .. } => None,
+            Self::SearchSnapshot { .. } => None,
+            Self::SessionNew { .. } => Some(Scope::Local),
+            Self::SessionNext => Some(Scope::Local),
+            Self::SessionPrev => Some(Scope::Local),
+            Self::TabGoBack { .. } => Some(Scope::Peer),
+            Self::TabGoForward { .. } => Some(Scope::Peer),
+            Self::TabPin { .. } => Some(Scope::Peer),
+            Self::TabReload { .. } => Some(Scope::Peer),
+            Self::TabShot { .. } => None,
+            Self::TabsActivate { .. } => Some(Scope::Peer),
+            Self::TabsList { .. } => None,
+            Self::TabsMove { .. } => Some(Scope::Peer),
+            Self::TabsMoveUrl { .. } => Some(Scope::Peer),
+            Self::TabsNewBlank { .. } => Some(Scope::Peer),
+            Self::TabsNewWindow { .. } => Some(Scope::Peer),
+            Self::TabsNu => None,
+            Self::WindowFocus { .. } => Some(Scope::Peer),
         }
     }
 }

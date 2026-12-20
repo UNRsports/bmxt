@@ -319,6 +319,7 @@ dependencies = [
  "bmxt-core",
  "bmxt-family",
  "bmxt-peer-rtc",
+ "bmxt-security",
  "bmxt-sync-wire",
  "bmxt-ui-settings",
  "chrono",
@@ -353,6 +354,7 @@ dependencies = [
 name = "bmxt-core"
 version = "0.1.0"
 dependencies = [
+ "bmxt-security",
  "pretty_assertions",
  "serde",
  "serde_json",
@@ -383,6 +385,7 @@ dependencies = [
  "bmxt-cli-input",
  "bmxt-core",
  "bmxt-family",
+ "bmxt-security",
  "bmxt-sync-wire",
  "bmxt-ui-settings",
  "serde_json",
@@ -403,6 +406,14 @@ dependencies = [
  "thiserror 1.0.69",
  "tokio",
  "webrtc",
+]
+
+[[package]]
+name = "bmxt-security"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

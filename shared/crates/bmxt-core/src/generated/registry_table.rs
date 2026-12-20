@@ -113,7 +113,7 @@ pub const COMMANDS: &[CmdMeta] = &[
     CmdMeta {
         name: "sync",
         aliases: &[],
-        usage_primary: "sync -setup | sync -status | sync -pair [invite] | sync -members | sync -connect <deviceId> | sync -setname <name> | sync -offer | sync -answer <code> | sync -accept <code> | sync -ping <deviceId> | sync -remote-nav [--on|--off] | sync help",
+        usage_primary: "sync -setup | sync -status | sync -pair [invite] | sync -members | sync -connect <deviceId> | sync -setname <name> | sync -offer | sync -answer <code> | sync -accept <code> | sync -ping <deviceId> | sync -remote-nav [--on|--off] | sync -allow <deviceId> --dom|--capture|--all | sync -deny <deviceId> [--dom|--capture|--all] | sync help",
     },
     CmdMeta {
         name: "bookmark",
@@ -484,6 +484,14 @@ static BRANCHES_SYNC: &[SubcommandBranch] = &[
         trailing_tokens: &["--on", "--off"],
     },
     SubcommandBranch {
+        head: "-allow",
+        trailing_tokens: &["--dom", "--capture", "--all"],
+    },
+    SubcommandBranch {
+        head: "-deny",
+        trailing_tokens: &["--dom", "--capture", "--all"],
+    },
+    SubcommandBranch {
         head: "help",
         trailing_tokens: &[],
     },
@@ -622,7 +630,7 @@ pub fn is_second_token(canonical: &str, token: &str) -> bool {
         "browse" => false,
         "setting" => matches!(lower.as_str(), "-list" | "-set" | "-export" | "-import" | "-bg-import" | "-reset-default" | "-restore-setup" | "-storage" | "-pick-dir" | "-reload" | "-snapshot-storage" | "-snapshot-pick-dir" | "-sync-guide" | "-save" | "-cancel" | "-exit" | "help"),
         "tutorial" => matches!(lower.as_str(), "-start" | "-skip" | "help"),
-        "sync" => matches!(lower.as_str(), "-setup" | "-status" | "-pair" | "-members" | "-connect" | "-setname" | "-offer" | "-answer" | "-accept" | "-ping" | "-remote-nav" | "help"),
+        "sync" => matches!(lower.as_str(), "-setup" | "-status" | "-pair" | "-members" | "-connect" | "-setname" | "-offer" | "-answer" | "-accept" | "-ping" | "-remote-nav" | "-allow" | "-deny" | "help"),
         "bookmark" => matches!(lower.as_str(), "-list" | "-add" | "-folder" | "-folder-add" | "-remove" | "-move" | "-send" | "-backup" | "-restore" | "help"),
         "history" => matches!(lower.as_str(), "-list" | "-delete" | "-delete-range" | "-backup" | "-restore" | "help"),
         "open" => false,

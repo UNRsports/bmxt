@@ -44,6 +44,7 @@ export type UiActionIR =
   | { kind: "setting_snapshot_storage"; mode: string }
   | { kind: "setting_snapshot_pick_dir" }
   | { kind: "sync_setname"; name: string }
+  | { kind: "sync_peer_grant"; action: string; device_id: string; kinds: string }
   | { kind: "sync_bookmark_send"; device_id: string; mode: string; payload: string }
   | { kind: "bookmark_backup" }
   | { kind: "bookmark_restore"; as_bookmarks: string }

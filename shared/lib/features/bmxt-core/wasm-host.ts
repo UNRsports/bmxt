@@ -14,6 +14,14 @@ import init, {
   parse_pipe,
   plan_compound,
   run,
+  security_evaluate,
+  security_grant_expiry,
+  security_hold_admit,
+  security_hold_drop_sender,
+  security_hold_expire,
+  security_hold_take,
+  security_normalize_reason,
+  security_offers_window_grant,
   tabs_picker_confirm_plan,
   tabs_picker_create_group_plan,
   tabs_picker_enter_intent,
@@ -194,4 +202,44 @@ export function wasmTabsPickerEnterIntent(contextJson: string): string {
 export function wasmTabsPickerTarget(contextJson: string): string {
   assertReady()
   return tabs_picker_target(contextJson)
+}
+
+export function wasmSecurityEvaluate(metaJson: string, stateJson: string, nowMs: number): string {
+  assertReady()
+  return security_evaluate(metaJson, stateJson, nowMs)
+}
+
+export function wasmSecurityHoldAdmit(queueJson: string, entryJson: string, nowMs: number): string {
+  assertReady()
+  return security_hold_admit(queueJson, entryJson, nowMs)
+}
+
+export function wasmSecurityHoldExpire(queueJson: string, nowMs: number): string {
+  assertReady()
+  return security_hold_expire(queueJson, nowMs)
+}
+
+export function wasmSecurityHoldTake(queueJson: string, holdId: string, nowMs: number): string {
+  assertReady()
+  return security_hold_take(queueJson, holdId, nowMs)
+}
+
+export function wasmSecurityHoldDropSender(queueJson: string, from: string): string {
+  assertReady()
+  return security_hold_drop_sender(queueJson, from)
+}
+
+export function wasmSecurityNormalizeReason(raw: string): string {
+  assertReady()
+  return security_normalize_reason(raw)
+}
+
+export function wasmSecurityGrantExpiry(duration: string, nowMs: number): string {
+  assertReady()
+  return security_grant_expiry(duration, nowMs)
+}
+
+export function wasmSecurityOffersWindowGrant(senderKind: string): boolean {
+  assertReady()
+  return security_offers_window_grant(senderKind)
 }

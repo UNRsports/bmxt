@@ -1,0 +1,174 @@
+{
+  "security.hold.panelLabel": {
+    "en": "Change requests waiting for your approval",
+    "ja": "承認待ちの変更要求"
+  },
+  "security.hold.title": {
+    "en": "{sender} wants to change this browser",
+    "ja": "{sender} がこのブラウザの変更を求めています"
+  },
+  "security.hold.senderKind.browser": {
+    "en": "browser",
+    "ja": "ブラウザ"
+  },
+  "security.hold.senderKind.other": {
+    "en": "CLI or unknown device",
+    "ja": "CLI または不明な端末"
+  },
+  "security.hold.requestLine": {
+    "en": "Request: {type} / {op}",
+    "ja": "要求: {type} / {op}"
+  },
+  "security.hold.requestLineNoOp": {
+    "en": "Request: {type}",
+    "ja": "要求: {type}"
+  },
+  "security.hold.reason": {
+    "en": "Reason given by the sender (not verified): {reason}",
+    "ja": "送信元が示した理由（未検証）: {reason}"
+  },
+  "security.hold.noReason": {
+    "en": "The sender gave no reason.",
+    "ja": "送信元は理由を示していません。"
+  },
+  "security.hold.hiddenFields": {
+    "en": "…and {count} more fields not shown. Deny if you cannot judge the request.",
+    "ja": "…ほか {count} 項目は表示していません。判断できない場合は拒否してください。"
+  },
+  "security.hold.expiresIn": {
+    "en": "Expires in {seconds} s (nothing runs if you do not answer)",
+    "ja": "残り {seconds} 秒（応答しなければ実行されません）"
+  },
+  "security.hold.approveOnce": {
+    "en": "Run this once",
+    "ja": "今回だけ実行"
+  },
+  "security.hold.deny": {
+    "en": "Deny",
+    "ja": "拒否"
+  },
+  "security.hold.grant.min15": {
+    "en": "Allow 15 min",
+    "ja": "15 分間許可"
+  },
+  "security.hold.grant.hour1": {
+    "en": "Allow 1 hour",
+    "ja": "1 時間許可"
+  },
+  "security.hold.grant.browser_session": {
+    "en": "Allow until the browser closes",
+    "ja": "ブラウザを閉じるまで許可"
+  },
+  "security.hold.windowNote": {
+    "en": "A time-limited allow runs this request and later changes from this browser without asking until it ends.",
+    "ja": "期限付きで許可すると、この要求と、期限までにこのブラウザから届く変更を確認なしで実行します。"
+  },
+  "security.hold.oneShotNote": {
+    "en": "Requests from a CLI or unknown device are approved one at a time.",
+    "ja": "CLI や不明な端末からの要求は一件ずつ承認します。"
+  },
+  "security.hold.more": {
+    "en": "{count} more waiting",
+    "ja": "ほか {count} 件が待機中"
+  },
+  "security.window.label": {
+    "en": "Time-limited allows",
+    "ja": "期限付きの許可"
+  },
+  "security.window.entry": {
+    "en": "{sender}: {remaining}",
+    "ja": "{sender}: {remaining}"
+  },
+  "security.window.untilBrowserClose": {
+    "en": "until the browser closes",
+    "ja": "ブラウザを閉じるまで"
+  },
+  "security.window.minutesLeft": {
+    "en": "{minutes} min left",
+    "ja": "残り {minutes} 分"
+  },
+  "security.window.revoke": {
+    "en": "Revoke",
+    "ja": "取り消す"
+  },
+  "security.sender.held": {
+    "en": "{device}: waiting for approval on the receiving browser (up to 60 s)…",
+    "ja": "{device}: 受信側のブラウザで承認待ちです（最大 60 秒）…"
+  },
+  "security.sender.holdDenied": {
+    "en": "{device}: the receiving browser denied this change. Do not retry unless the user asks again.",
+    "ja": "{device}: 受信側のブラウザで拒否されました。ユーザーが改めて求めない限り再試行しないでください。"
+  },
+  "security.sender.holdExpired": {
+    "en": "{device}: nobody approved the change within 60 s, so it was not run. Ask the user to watch the BMXt window on {device}.",
+    "ja": "{device}: 60 秒以内に承認されなかったため実行されませんでした。{device} の BMXt ウィンドウを見てもらうようユーザーに依頼してください。"
+  },
+  "security.sender.holdRejected": {
+    "en": "{device}: too many requests are already waiting for approval there. Wait for the user to answer them.",
+    "ja": "{device}: 承認待ちの要求が多すぎます。ユーザーが応答するまで待ってください。"
+  },
+  "security.sender.invalidReason": {
+    "en": "{device}: the reason text was refused (max 300 characters, one line, no control characters).",
+    "ja": "{device}: 理由の文が受け付けられませんでした（最大 300 文字 · 1 行 · 制御文字なし）。"
+  },
+  "security.sender.peerGrantDenied.dom": {
+    "en": "{device} has not allowed page DOM access for this device. The user can allow it on {device} with `sync -allow <this device id> --dom`.",
+    "ja": "{device} はこの端末にページ DOM の読み取りを許可していません。{device} 側で `sync -allow <この端末の ID> --dom` を実行すると許可できます。"
+  },
+  "security.sender.peerGrantDenied.capture": {
+    "en": "{device} has not allowed tab screenshots for this device. The user can allow it on {device} with `sync -allow <this device id> --capture`.",
+    "ja": "{device} はこの端末にタブのスクリーンショットを許可していません。{device} 側で `sync -allow <この端末の ID> --capture` を実行すると許可できます。"
+  },
+  "security.sender.unknownRequest": {
+    "en": "{device} refused a request type it does not know. Update BMXt on both sides.",
+    "ja": "{device} は未知の要求を拒否しました。両方の BMXt を更新してください。"
+  },
+  "security.sender.peerOutdated": {
+    "en": "{device} runs a BMXt extension without per-change approval. Changes are not sent to it; update the extension on {device}.",
+    "ja": "{device} の BMXt 拡張は変更ごとの承認に対応していません。変更は送信しません。{device} の拡張を更新してください。"
+  },
+  "security.exec.localRefused": {
+    "en": "`{kind}` changes this CLI's own state and is always refused from exec / MCP. The user can run it in the REPL.",
+    "ja": "`{kind}` はこの CLI 自身の状態を変えるため、exec / MCP からは常に拒否されます。ユーザーが REPL で実行できます。"
+  },
+  "security.exec.invalidReason": {
+    "en": "The reason was refused ({error}): use one line of at most 300 characters without control characters.",
+    "ja": "理由が受け付けられませんでした（{error}）。制御文字を含まない 300 文字以内の 1 行にしてください。"
+  },
+  "security.mcp.allowMutationsIgnored": {
+    "en": "bmxt mcp: --allow-mutations is no longer used and is ignored. Every change is held on the receiving browser until the user approves it there.",
+    "ja": "bmxt mcp: --allow-mutations は廃止され、無視されます。すべての変更は受信側のブラウザでユーザーが承認するまで保留されます。"
+  },
+  "security.hubRpc.unknownMethod": {
+    "en": "hub rpc: unknown method {method} (refused)",
+    "ja": "hub rpc: 未知のメソッド {method}（拒否）"
+  },
+  "security.grant.done": {
+    "en": "{device}: page DOM {dom} · tab screenshots {capture} (this browser only)",
+    "ja": "{device}: ページ DOM {dom} · タブのスクリーンショット {capture}（このブラウザのみ）"
+  },
+  "security.grant.state.allowed": {
+    "en": "allowed",
+    "ja": "許可"
+  },
+  "security.grant.state.denied": {
+    "en": "denied",
+    "ja": "拒否"
+  },
+  "security.grant.invalidDevice": {
+    "en": "error: invalid device id for sync -allow / -deny",
+    "ja": "error: sync -allow / -deny の端末 ID が不正です"
+  },
+  "security.grant.cliHint": {
+    "en": "sync -allow / -deny changes what the browser lets other devices read. Run it in the BMXt window of the browser that should allow access; the CLI holds no such grants.",
+    "ja": "sync -allow / -deny はブラウザが他の端末に読ませる範囲を変えます。許可する側のブラウザの BMXt ウィンドウで実行してください（CLI は許可を持ちません）。"
+  },
+  "security.grant.members.list": {
+    "en": "allowed: {kinds}",
+    "ja": "許可: {kinds}"
+  },
+  "security.grant.members.none": {
+    "en": "allowed: none",
+    "ja": "許可: なし"
+  }
+}

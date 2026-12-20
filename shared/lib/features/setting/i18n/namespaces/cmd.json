@@ -775,6 +775,10 @@
     "ja": "  sync -remote-nav [--on|--off] — Family ピアからの nav 操作（リモート nav）を受け付けるか（既定: on）",
     "en": "  sync -remote-nav [--on|--off] — accept nav control from Family peers (remote nav; default: on)"
   },
+  "cmd.sync.usage.line10": {
+    "ja": "  sync -allow <deviceId> --dom|--capture|--all / sync -deny <deviceId> [--dom|--capture|--all] — このブラウザのページ DOM · タブのスクリーンショットを読ませる端末を許可 / 取り消し（既定は拒否 · 受信側のブラウザで実行）",
+    "en": "  sync -allow <deviceId> --dom|--capture|--all / sync -deny <deviceId> [--dom|--capture|--all] — let a device read this browser's page DOM / tab screenshots, or take it back (default: denied; run on the receiving browser)"
+  },
   "cmd.sync.remoteNav.on": {
     "ja": "リモート nav: on（Family ピアがこのブラウザのタブを nav 操作できます）",
     "en": "Remote nav: on (Family peers may drive nav on this browser's tabs)"
@@ -786,6 +790,10 @@
   "cmd.sync.error.remoteNavUsage": {
     "ja": "error: sync -remote-nav には --on / --off のどちらか 1 つを指定してください（省略で現在値を表示）",
     "en": "error: sync -remote-nav takes exactly one of --on / --off (omit to show the current value)"
+  },
+  "cmd.sync.error.grantUsage": {
+    "ja": "error: sync -allow <deviceId> には --dom / --capture / --all のいずれかが必要です（sync -deny は省略時 --all）",
+    "en": "error: sync -allow <deviceId> needs --dom, --capture, or --all (sync -deny defaults to --all)"
   },
   "cmd.sync.error.openMovedToTabSend": {
     "ja": "error: `sync -open` は廃止しました。`tab -send <deviceId> …` を使ってください。",
@@ -2332,12 +2340,12 @@
     "en": "`| browse` / pickers are not allowed in non-interactive exec. Use the REPL, or run a list-only command."
   },
   "cmd.cli.exec.readOnlyRefused": {
-    "ja": "読み取り専用の exec では書き換えを伴う操作（{kind}）は実行できません。MCP で書き換えを許可するには `bmxt mcp --allow-mutations` で起動してください。",
-    "en": "Read-only exec refuses state-changing operations ({kind}). To allow them from MCP, start it with `bmxt mcp --allow-mutations`."
+    "ja": "読み取り専用の呼び出しでは書き換えを伴う操作（{kind}）は実行できません。変更が必要なら bmxt_run または書き換え系ツールに理由（reason）を付けて送ってください。受信側のブラウザでユーザーが承認するまで保留されます。",
+    "en": "Read-only calls refuse state-changing operations ({kind}). If a change is needed, send it with bmxt_run or a mutating tool and a reason; it is held until the user approves it on the receiving browser."
   },
   "cmd.cli.exec.residentNoReadOnly": {
-    "ja": "常駐 bmxt が読み取り専用 exec に対応していません（古い版）。常駐を再起動してください（`bmxt daemon -close` → `bmxt daemon -start`）。",
-    "en": "The resident bmxt does not support read-only exec (older build). Restart it (`bmxt daemon -close` then `bmxt daemon -start`)."
+    "ja": "常駐 bmxt が現在の exec ポリシー（読み取り専用 · 変更ごとの承認）に対応していません（古い版）。常駐を再起動してください（`bmxt daemon -close` → `bmxt daemon -start`）。",
+    "en": "The resident bmxt does not enforce the current exec policy (read-only / per-change approval; older build). Restart it (`bmxt daemon -close` then `bmxt daemon -start`)."
   },
   "cmd.cli.exec.handshakeForbidden": {
     "ja": "非対話 exec では握手・配送の対話（ask / zenity）は禁止です。事前に `setting` / REPL で済ませてください。",

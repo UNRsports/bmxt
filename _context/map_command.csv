@@ -126,6 +126,8 @@ sync,-offer,,none,,sync -offer,UiAction `sync_offer`。拡張: ウィザード�
 sync,-answer,,rest,,sync -answer <code>,UiAction `sync_answer`。オファー受理→アンサー。CLI 未接続: `connect_as_answer`。コード無しは REPL ショートカット `sync -answer` → `:pick`／貼付。,0.9.0 / §10
 sync,-accept,,rest,,sync -accept <code>,UiAction `sync_accept`。アンサー適用→DataChannel。CLI は `-answer` と同系（未接続時の初回握手）。,0.9.0 / §10
 sync,-ping,,rest,,sync -ping <deviceId>,UiAction `sync_ping`。接続済みピアへ ping。CLI も同（未接続はエラー）。裸 `ping` は CLI エイリアスのみ。,0.9.0 / §10
+sync,-allow,,rest,,sync -allow <deviceId> --dom|--capture|--all,UiAction `sync_peer_grant`（scope local · 受信側のみ）。その端末にこのブラウザの `dom -list` / `tab -shot` 読み取りを許可（既定拒否 · 永続 `bmxt_security_peer_grants_v1`）。フラグ必須。CLI は案内のみ（misuse）。,§35 B2
+sync,-deny,,rest,,sync -deny <deviceId> [--dom|--capture|--all],UiAction `sync_peer_grant`。読み取り許可の取り消し（フラグ省略時 `--all`）。`sync -members` に許可列。,§35 B2
 tab,-send,,rest,,tab -send <deviceId> <url…> [--group <title>] [--close] | … | tab -send <deviceId> [--close],UiAction `sync_open`（ホスト再利用）またはパイプ consumer。遠隔タブ／グループ送信（コピー。`--close` で成功分のローカル元 close）。グループ維持は title/color をピアへ渡す。CLI/`bmxt exec` も `open_tabs_on` で対応（`--close` は CLI では無視）。,0.9.0。0.9.1: グループ維持。CLI SyncOpen 配線
 （内部）,family-webrtc-sync,,,,lib/features/sync/ + peer/webrtc-session.ts,"Family ローカル同期。device id / Family / roster / discovery を chrome.storage.local。コピペ握手（host ICE のみ・STUN/TURN なし）+ WebRTC DataChannel コマンドバス。横断 tab/search・tab -send。",0.9.0
 （内部）,tab-picker-filter-search,,,,lib/features/tabs/tab-picker-search-visibility.ts + tab-picker-fold-state.ts + side-picker/search/,"tab コマンドピッカー内の絞り込み検索動作を修正。",0.9.0

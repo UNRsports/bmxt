@@ -95,6 +95,29 @@
         "total": 3,
         "data": "e30="
       }
+    },
+    {
+      "name": "open_tabs reason over 300 chars",
+      "message": {
+        "type": "open_tabs",
+        "id": "x13",
+        "from": "dev-a",
+        "urls": [],
+        "groupTitle": null,
+        "windowId": null,
+        "reason": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+      }
+    },
+    {
+      "name": "hold_notice unknown state",
+      "message": {
+        "type": "hold_notice",
+        "id": "x14",
+        "from": "dev-b",
+        "holdFor": "o3",
+        "requestType": "open_tabs",
+        "state": "granted_forever"
+      }
     }
   ]
 }

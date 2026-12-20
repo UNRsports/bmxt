@@ -159,10 +159,28 @@ Receiver policy: `sync -remote-nav --on|--off` (default **on**, so existing CLI 
 - Fixtures: `shared/manifest/wire-fixtures/valid.json` (MUST accept), `invalid.json` (MUST reject; `unknownType: true` cases MUST be classified as unknown type).
 - TS: `tests/unit/features/sync/wire-conformance.test.ts`. Rust: `shared/crates/bmxt-sync-wire/tests/conformance.rs` (also round-trips every valid fixture).
 - L3 behaviour: `tests/unit/features/sync/wire-l3-disconnect.test.ts`.
-- `pnpm run verify` runs `cargo test -p bmxt-core -p bmxt-sync-wire -p bmxt-family` and the unit suite. Fuzz seeds include every valid fixture (`sync_wire_parse_text`).
+- `pnpm run verify` runs `cargo test -p bmxt-core -p bmxt-sync-wire -p bmxt-family -p bmxt-security` and the unit suite. Fuzz seeds include every valid fixture (`sync_wire_parse_text`).
 
 ## 8. Cross-field rules
 
 | Message | Rule |
 |---------|------|
 | `settings_apply` | `setupSessionId`, `transferId` non-empty; `0 < total ≤ 100`; `seq < total`; `data.length ≤ SETTINGS_APPLY_CHUNK_CHARS` (120 000) |
+
+## 9. Security grants (§35, feature `security_grants`)
+
+Policy lives in `shared/crates/bmxt-security` (Rust, also shipped to the extension through bmxt-core WASM). The wire only carries **requests and outcomes**; no message can create a grant — grants are made by a click on the receiving browser or by `sync -allow` typed there.
+
+| Item | Rule |
+|------|------|
+| `policyClass` (schema) | Every request message is classified `read` / `mutate` / `dom` / `capture` / `setup` in `bmxt-sync-wire.json`; codegen emits the table to both languages (`policy_table.rs`). An unclassified message fails codegen |
+| `reason` | Optional on every `mutate` request, ≤ `SECURITY_REASON_MAX_CHARS` (300), control / bidi characters rejected. Display only — never part of the decision |
+| Mutate | Receiver evaluates the sender: an active window grant (browser senders only) → run; otherwise **hold** (≤ `SECURITY_HOLD_TTL_MS` 60 000, queue `SECURITY_HOLD_MAX` 20, `SECURITY_HOLD_MAX_PER_SENDER` 5; a full queue rejects new holds, never evicts) |
+| `hold_notice` | Receiver → sender: `{ holdFor, requestType, state: held \| approved \| denied \| expired \| rejected }`. The final outcome still arrives as the normal `*_result`. Senders accept it only from the peer the request went to |
+| `dom` / `capture` | Persistent per-peer grant on the receiver (default deny). Missing → result `detail: "peer_grant_denied:dom"` / `"peer_grant_denied:capture"` |
+| `setup` | Passes the gate; the `settings_apply` handler still requires the active, human-approved setup session (`setupSessionId`) |
+| Passive / remote nav | Overlay-only nav ops (`policyPassive` in the manifest) never hold. `nav_control` while `sync -remote-nav` is off is denied before any hold |
+| Non-transitivity | A grant is keyed by the **direct** sender (`from` bound to the DataChannel). Forwarded or relayed requests never inherit the original requester's grants |
+| Sender timeout | `SECURITY_MUTATE_REPLY_TIMEOUT_MS` (90 000) for peers announcing `security_grants`; senders refuse mutations to peers without the feature |
+
+Result `detail` tokens: `hold_denied`, `hold_expired`, `hold_rejected`, `security_invalid_reason`, `security_unknown_request`, `security_invalid_request`, `peer_grant_denied:dom`, `peer_grant_denied:capture`. Senders map them to localized guidance (never shown raw).

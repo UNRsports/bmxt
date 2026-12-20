@@ -33,6 +33,7 @@ export function loadManifest() {
 }
 
 const ACCESS_VALUES = new Set(["read", "write"])
+const SCOPE_VALUES = new Set(["peer", "local"])
 
 /**
  * EN: Every effect / UI action declares `access` ("read" | "write"). Read-only exec (MCP default)
@@ -45,6 +46,14 @@ function validateAccess(entries, label) {
     if (!ACCESS_VALUES.has(entry.access)) {
       throw new Error(`${label} kind=${entry.kind}: access must be "read" or "write"`)
     }
+    // EN: `scope` (write only): "peer" = carried to a receiving browser (held there for approval);
+    //     "local" = changes this host's own state — exec / MCP always refuse it (§35).
+    if (entry.access === "write" && !SCOPE_VALUES.has(entry.scope)) {
+      throw new Error(`${label} kind=${entry.kind}: write entries need scope "peer" or "local"`)
+    }
+    if (entry.access === "read" && entry.scope !== undefined) {
+      throw new Error(`${label} kind=${entry.kind}: scope is only valid on write entries`)
+    }
   }
 }
 
@@ -56,11 +65,28 @@ function emitRustAccessImpl(typeName, entries) {
       const value = entry.access === "read" ? "Access::Read" : "Access::Write"
       return `            ${pattern} => ${value},`
     })
+  const scopeArms = [...entries]
+    .sort((a, b) => a.kind.localeCompare(b.kind))
+    .map((entry) => {
+      const pattern = entry.shape === "unit" ? `Self::${entry.rustVariant}` : `Self::${entry.rustVariant} { .. }`
+      let value = "None"
+      if (entry.access === "write") {
+        value = entry.scope === "peer" ? "Some(Scope::Peer)" : "Some(Scope::Local)"
+      }
+      return `            ${pattern} => ${value},`
+    })
   return `impl ${typeName} {
     /// EN: Declared access (\`access\` in the manifest); read-only exec refuses \`Write\`.
     pub fn access(&self) -> Access {
         match self {
 ${arms.join("\n")}
+        }
+    }
+
+    /// EN: Declared write scope (\`scope\` in the manifest); \`None\` for read entries.
+    pub fn scope(&self) -> Option<Scope> {
+        match self {
+${scopeArms.join("\n")}
         }
     }
 }
@@ -288,7 +314,7 @@ function emitRustUiAction(uiActions) {
 
 use serde::{Deserialize, Serialize};
 
-use super::host_effect::Access;
+use super::host_effect::{Access, Scope};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
@@ -540,6 +566,13 @@ pub enum Access {
     Write,
 }
 
+/// EN: Where a write lands: a receiving peer browser (held for approval) or this host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    Peer,
+    Local,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum HostEffect {
@@ -773,7 +806,7 @@ function main() {
   const outputs = collectGeneratedOutputs(m)
   writeGeneratedOutputs(outputs)
   console.log(
-    "codegen ok: registry/table.gen.ts, effect-types, ui-action-types, apply-dispatch.gen, completion-fallback, command-subcommands.gen.ts, crates/bmxt-core/src/generated/{host_effect,ui_action,registry_table}.rs, sync/wire/wire.gen.ts, crates/bmxt-sync-wire/src/generated/wire.rs"
+    "codegen ok: registry/table.gen.ts, effect-types, ui-action-types, apply-dispatch.gen, completion-fallback, command-subcommands.gen.ts, crates/bmxt-core/src/generated/{host_effect,ui_action,registry_table}.rs, sync/wire/wire.gen.ts, crates/bmxt-sync-wire/src/generated/wire.rs, crates/bmxt-security/src/generated/policy_table.rs"
   )
 }
 

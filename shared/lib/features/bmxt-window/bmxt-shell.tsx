@@ -72,6 +72,7 @@ import {
 } from "../sync/handshake/localhost/start-localhost-door-reconnect.ts"
 import { setSyncMasterEnabled } from "../sync/sync-master-gate.ts"
 import { SyncLinkStatusBar } from "../sync/link/sync-link-status-bar"
+import { HoldRequestPanel, WindowGrantBar } from "../security/ui/index.ts"
 import { useSyncLinkStatus } from "../sync/link/use-sync-link-status"
 import { useCliSetupSessionActive } from "../cli-setup/use-cli-setup-session-active"
 import { SyncWizardPanel } from "../sync/wizard"
@@ -1726,6 +1727,8 @@ export function BmxtShell({
             focusPromptNow()
           }}>
           <SyncLinkStatusBar locale={uiSettings.locale} />
+          <HoldRequestPanel locale={uiSettings.locale} />
+          <WindowGrantBar locale={uiSettings.locale} />
           <div ref={scrollRef} className={shellScrollClassName} tabIndex={-1}>
             {shellContent}
           </div>

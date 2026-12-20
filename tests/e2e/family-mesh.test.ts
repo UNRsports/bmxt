@@ -22,6 +22,7 @@ import {
   expectSyncPingOk,
   generateMeshDeviceIdentity,
   prepareMeshShell,
+  seedSecurityGrants,
   startMeshDaemon,
   stopMeshDaemon,
   waitSyncPeerConnected,
@@ -64,6 +65,15 @@ describe(
       await waitSyncPeerConnected(sessionB.driver, mesh.cliDevice.deviceId)
       // EN: Auto-mesh completes A↔B via the CLI introducer.
       await waitSyncPeerConnected(sessionA.driver, deviceB.deviceId)
+      // EN: §35 — stand in for the human approval click on each receiver.
+      await seedSecurityGrants(sessionB.driver, {
+        familyId: mesh.family.familyId,
+        windowGrantPeers: [deviceA]
+      })
+      await seedSecurityGrants(sessionA.driver, {
+        familyId: mesh.family.familyId,
+        windowGrantPeers: [deviceB]
+      })
     })
 
     after(async () => {

@@ -121,6 +121,29 @@
         "total": 100,
         "data": "e30="
       }
+    },
+    {
+      "name": "open_tabs with reason (security_grants)",
+      "message": {
+        "type": "open_tabs",
+        "id": "o3",
+        "from": "dev-a",
+        "urls": ["https://example.com/"],
+        "groupTitle": null,
+        "windowId": null,
+        "reason": "Open the docs the user asked for"
+      }
+    },
+    {
+      "name": "hold_notice held",
+      "message": {
+        "type": "hold_notice",
+        "id": "hn1",
+        "from": "dev-b",
+        "holdFor": "o3",
+        "requestType": "open_tabs",
+        "state": "held"
+      }
     }
   ]
 }

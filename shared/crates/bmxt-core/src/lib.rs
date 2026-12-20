@@ -152,6 +152,47 @@ mod wasm_api {
     pub fn classify_pipe_consumer(segment: &str) -> String {
         crate::pipe_consumer::classify_pipe_consumer_json(segment)
     }
+
+    /** EN: Receiver policy verdict for one inbound bus message (todo §35). */
+    #[wasm_bindgen]
+    pub fn security_evaluate(meta_json: &str, state_json: &str, now_ms: f64) -> String {
+        bmxt_security::json_api::evaluate_json(meta_json, state_json, now_ms)
+    }
+
+    #[wasm_bindgen]
+    pub fn security_hold_admit(queue_json: &str, entry_json: &str, now_ms: f64) -> String {
+        bmxt_security::json_api::hold_admit_json(queue_json, entry_json, now_ms)
+    }
+
+    #[wasm_bindgen]
+    pub fn security_hold_expire(queue_json: &str, now_ms: f64) -> String {
+        bmxt_security::json_api::hold_expire_json(queue_json, now_ms)
+    }
+
+    #[wasm_bindgen]
+    pub fn security_hold_take(queue_json: &str, hold_id: &str, now_ms: f64) -> String {
+        bmxt_security::json_api::hold_take_json(queue_json, hold_id, now_ms)
+    }
+
+    #[wasm_bindgen]
+    pub fn security_hold_drop_sender(queue_json: &str, from: &str) -> String {
+        bmxt_security::json_api::hold_drop_sender_json(queue_json, from)
+    }
+
+    #[wasm_bindgen]
+    pub fn security_normalize_reason(raw: &str) -> String {
+        bmxt_security::json_api::normalize_reason_json(raw)
+    }
+
+    #[wasm_bindgen]
+    pub fn security_grant_expiry(duration: &str, now_ms: f64) -> String {
+        bmxt_security::json_api::grant_expiry_json(duration, now_ms)
+    }
+
+    #[wasm_bindgen]
+    pub fn security_offers_window_grant(sender_kind: &str) -> bool {
+        bmxt_security::json_api::offers_window_grant_str(sender_kind)
+    }
 }
 
 #[cfg(feature = "wasm")]

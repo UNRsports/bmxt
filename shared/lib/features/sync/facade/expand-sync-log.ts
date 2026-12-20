@@ -1,3 +1,8 @@
+import {
+  expandSecurityGuidanceToken,
+  formatPeerGrantColumn,
+  securityGuidanceText
+} from "../../security/index.ts"
 import { tCmd } from "../../setting/i18n/ns/cmd"
 import type { UiLocale } from "../../setting/locale"
 
@@ -6,6 +11,10 @@ import type { UiLocale } from "../../setting/locale"
  * JA: facade の機械トークンを二言語ログ行へ展開。
  */
 export function expandSyncLogToken(token: string, locale: UiLocale): string {
+  const securityLine = expandSecurityGuidanceToken(token, locale)
+  if (securityLine !== null) {
+    return securityLine
+  }
   if (token === "sync.pair.created") {
     return tCmd("cmd.sync.pair.created", locale)
   }
@@ -40,13 +49,19 @@ export function expandSyncLogToken(token: string, locale: UiLocale): string {
     return tCmd("cmd.sync.members.empty", locale)
   }
   if (token.startsWith("sync.members.row:")) {
-    const [name, deviceId, browser, updatedAt] = token.slice("sync.members.row:".length).split("|")
-    return tCmd("cmd.sync.members.row", locale, {
+    const [name, deviceId, browser, updatedAt, granted] = token
+      .slice("sync.members.row:".length)
+      .split("|")
+    const row = tCmd("cmd.sync.members.row", locale, {
       name: name ?? "",
       deviceId: deviceId ?? "",
       browser: browser ?? "",
       updatedAt: updatedAt ?? ""
     })
+    if (granted === undefined) {
+      return row
+    }
+    return `${row}  ${formatPeerGrantColumn(granted, locale)}`
   }
   if (token.startsWith("sync.members.discovered:")) {
     const [name, deviceId, source] = token.slice("sync.members.discovered:".length).split("|")
@@ -181,6 +196,10 @@ export function expandSyncLogToken(token: string, locale: UiLocale): string {
     const split = rest.indexOf(":")
     const deviceId = split >= 0 ? rest.slice(0, split) : rest
     const detail = split >= 0 ? rest.slice(split + 1) : ""
+    const guidance = securityGuidanceText(detail, deviceId.length > 0 ? deviceId : "?", locale)
+    if (guidance !== null) {
+      return guidance
+    }
     return tCmd("cmd.sync.list.peerFailedFooterItem", locale, {
       deviceId: deviceId.length > 0 ? deviceId : "unknown",
       detail: detail.length > 0 ? detail : "error"
@@ -191,6 +210,10 @@ export function expandSyncLogToken(token: string, locale: UiLocale): string {
     const split = rest.indexOf(":")
     const deviceId = split >= 0 ? rest.slice(0, split) : rest
     const detail = split >= 0 ? rest.slice(split + 1) : ""
+    const guidance = securityGuidanceText(detail, deviceId.length > 0 ? deviceId : "?", locale)
+    if (guidance !== null) {
+      return guidance
+    }
     return tCmd("cmd.sync.list.peerFailed", locale, { deviceId, detail })
   }
   if (token.startsWith("sync.connect.state:")) {

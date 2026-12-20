@@ -159,10 +159,28 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 - Fixture: `shared/manifest/wire-fixtures/valid.json`（受理必須）、`invalid.json`（拒否必須。`unknownType: true` は未知 type と分類すること）。
 - TS: `tests/unit/features/sync/wire-conformance.test.ts`。Rust: `shared/crates/bmxt-sync-wire/tests/conformance.rs`（valid fixture の往復変換も検査）。
 - L3 の挙動: `tests/unit/features/sync/wire-l3-disconnect.test.ts`。
-- `pnpm run verify` が `cargo test -p bmxt-core -p bmxt-sync-wire -p bmxt-family` と unit テストを実行します。fuzz の seed には valid fixture をすべて含みます（`sync_wire_parse_text`）。
+- `pnpm run verify` が `cargo test -p bmxt-core -p bmxt-sync-wire -p bmxt-family -p bmxt-security` と unit テストを実行します。fuzz の seed には valid fixture をすべて含みます（`sync_wire_parse_text`）。
 
 ## 8. 横断規則
 
 | メッセージ | 規則 |
 |------------|------|
 | `settings_apply` | `setupSessionId`・`transferId` は空でない。`0 < total ≤ 100`。`seq < total`。`data.length ≤ SETTINGS_APPLY_CHUNK_CHARS`（120 000） |
+
+## 9. セキュリティ許可（§35、feature `security_grants`）
+
+判定は `shared/crates/bmxt-security`（Rust。bmxt-core WASM 経由で拡張にも同梱）にある。ワイヤが運ぶのは **要求と結果** のみで、許可を作るメッセージは存在しない。許可は受信側ブラウザでのクリック、またはそこで入力した `sync -allow` によってのみ作られる。
+
+| 項目 | 規則 |
+|------|------|
+| `policyClass`（スキーマ） | 全要求メッセージを `bmxt-sync-wire.json` で `read` / `mutate` / `dom` / `capture` / `setup` に分類。codegen が両言語へ表を出力（`policy_table.rs`）。未分類は codegen 失敗 |
+| `reason` | `mutate` 要求に任意で付く。≤ `SECURITY_REASON_MAX_CHARS`（300）、制御文字・bidi 文字は拒否。表示専用で判定には使わない |
+| Mutate | 受信側が送信元を評価。有効な期限付き許可（ブラウザ送信元のみ）があれば実行、なければ **保留**（≤ `SECURITY_HOLD_TTL_MS` 60 000、キュー `SECURITY_HOLD_MAX` 20、`SECURITY_HOLD_MAX_PER_SENDER` 5。満杯時は新規を拒否し、既存を追い出さない） |
+| `hold_notice` | 受信側 → 送信側: `{ holdFor, requestType, state: held \| approved \| denied \| expired \| rejected }`。最終結果は通常の `*_result` で届く。送信側は要求先の peer からのものだけ受理 |
+| `dom` / `capture` | 受信側の peer ごとの永続許可（既定拒否）。無ければ結果 `detail: "peer_grant_denied:dom"` / `"peer_grant_denied:capture"` |
+| `setup` | ゲートは通過。`settings_apply` の処理側で、人が承認した有効なセットアップセッション（`setupSessionId`）を引き続き要求 |
+| Passive / リモート nav | オーバーレイのみの nav 操作（マニフェストの `policyPassive`）は保留しない。`sync -remote-nav` オフ時の `nav_control` は保留前に拒否 |
+| 非推移性 | 許可は **直接の** 送信元（DataChannel に束縛された `from`）に紐づく。転送・中継された要求は元の要求者の許可を引き継がない |
+| 送信側タイムアウト | `security_grants` を告知する peer には `SECURITY_MUTATE_REPLY_TIMEOUT_MS`（90 000）。未対応 peer への変更は送信側で拒否 |
+
+結果 `detail` トークン: `hold_denied`, `hold_expired`, `hold_rejected`, `security_invalid_reason`, `security_unknown_request`, `security_invalid_request`, `peer_grant_denied:dom`, `peer_grant_denied:capture`。送信側は多言語の案内文に変換する（生のまま表示しない）。

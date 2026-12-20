@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::bus::{PeerTaggedSearchHit, TabsChangedNotice};
 use crate::door::DOOR_PORT;
+use crate::msgs::t_cli;
+use crate::security::{self, hub_rpc_policy};
 
 const HUB_RPC_TIMEOUT: Duration = Duration::from_secs(120);
 const MAX_RPC_BYTES: usize = 2_000_000;
@@ -441,7 +443,33 @@ pub async fn dispatch_local(
             error: Some("method too long".into()),
         };
     }
-    match dispatch_local_inner(hub, &req.method, req.params).await {
+    let Some(class) = hub_rpc_policy::classify(&req.method) else {
+        return HubRpcResponse {
+            ok: false,
+            result: None,
+            error: Some(t_cli(
+                "security.hubRpc.unknownMethod",
+                &[("method", req.method.as_str())],
+            )),
+        };
+    };
+    let reason = if class == hub_rpc_policy::HubRpcClass::PeerMutate {
+        match hub_rpc_policy::reason_param(&req.params) {
+            Ok(r) => r,
+            Err(token) => {
+                return HubRpcResponse {
+                    ok: false,
+                    result: None,
+                    error: Some(t_cli("security.exec.invalidReason", &[("error", token)])),
+                };
+            }
+        }
+    } else {
+        None
+    };
+    let dispatched =
+        security::with_reason(reason, dispatch_local_inner(hub, &req.method, req.params)).await;
+    match dispatched {
         Ok(result) => HubRpcResponse {
             ok: true,
             result: Some(result),
@@ -828,4 +856,41 @@ async fn post_hub_rpc(body: &HubRpcRequest) -> Result<HubRpcResponse> {
         return Err(anyhow!("hub rpc response too large"));
     }
     serde_json::from_str(body_trim).context("parse hub rpc JSON response")
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::security::hub_rpc_policy::{classify, HUB_RPC_METHODS};
+
+    /// EN: Every arm served by `dispatch_local_inner` must be classified, and vice versa.
+    #[test]
+    fn dispatch_arms_match_policy_table() {
+        let source = include_str!("hub_rpc.rs");
+        let start = source
+            .find("async fn dispatch_local_inner(")
+            .expect("dispatch fn");
+        let end = start
+            + source[start..]
+                .find("other => Err(")
+                .expect("fallback arm");
+        let body = &source[start..end];
+        let mut served: Vec<&str> = Vec::new();
+        for line in body.lines() {
+            let trimmed = line.trim();
+            if let Some(rest) = trimmed.strip_prefix('"') {
+                if let Some((name, tail)) = rest.split_once('"') {
+                    if tail.trim_start().starts_with("=>") {
+                        served.push(name);
+                    }
+                }
+            }
+        }
+        assert!(!served.is_empty());
+        for name in &served {
+            assert!(classify(name).is_some(), "unclassified hub rpc method {name}");
+        }
+        for (name, _) in HUB_RPC_METHODS {
+            assert!(served.contains(name), "classified but not served: {name}");
+        }
+    }
 }

@@ -17,6 +17,21 @@
 
 **接続後の現状:** ピアへの `sync -ping`。横断 **`tab -list` / `search -list`**（および同じ search スコープ経由の **`bookmark -list` / `history -list`**）を `--device` / `--peers` で。URL 送信は **`tab -send`** / `tab -list | tab -send <deviceId>`（`--close` 可）。ブックマーク送信は **`bookmark -send <deviceId> [--open|--save|--both]`**（タブ open および／またはピア側 **`bookmarks_import`**）。ピア側ブックマーク変更は **`bookmarks_ops`**（create / create_folder / remove / move — 拡張 + CLI）。tab picker の **`:move`** で **リモート窓／タブ／グループ行** を宛先にするとコピー送信（**`move --close`** で移動相当）。同一ピア内のリモート行操作は **`tabs_ops`**（リモートのグループ作成／新窓は未対応）。**端末 CLI peer** は取得元／送信先ブラウザを独立して選べ、**`nav_control`** / **`dom_list`** / **`probe_capabilities`** で peer の **`nav`** / **`dom`** を遠隔駆動できる（**[端末 CLI peer](cli.md#terminal-cli-peer-ja)**）。DataChannel 接続中はプロンプト下に接続ピア名の vim 風ステータス行を常時表示。最終の ICE／トンネル開通中は双方が **接続中...** を出しコマンド入力をロックする。**別 PC** で DataChannel 本線を維持するなら大枠はシグナリング（Firebase 等）+ WebRTC（STUN、不通時 TURN）。**Drive / FSA 作業ディレクトリは同期本線ではない。**
 
+<a id="sync-security"></a>
+
+**変更は受信側ブラウザでの承認が必要（§35）:** ピアからの状態変更（タブを開く・閉じる・アクティブ化・移動、`nav -click|-type`、ブックマーク変更など。CLI セットアップの設定プッシュは除く）はすべて **保留** され、BMXt プロンプト下の承認パネルに表示される。そこで **承認** を押すまで実行されない。**拒否** または 60 秒の時間切れでは送信元に案内行が返る。Family 内の他ブラウザに対しては **期限付き許可**（15 分・1 時間・ブラウザを閉じるまで）も選べ、有効な許可は緑のバーに表示され取り消せる。CLI peer と不明な端末は一件ずつの承認のみ。承認は転送されない（ある peer が別の端末の代わりに承認することはできない）。
+
+他ブラウザのページ読み取りは別の永続設定で、**既定は拒否**。読まれる側のブラウザでのみ入力できる:
+
+| コマンド | 効果 |
+|----------|------|
+| `sync -allow <deviceId> --dom` | その端末にこのブラウザでの `dom -list` を許可 |
+| `sync -allow <deviceId> --capture` | その端末にこのブラウザの `tab -shot` 取得を許可 |
+| `sync -allow <deviceId> --all` | 両方 |
+| `sync -deny <deviceId> [--dom\|--capture\|--all]` | 取り消し（既定 `--all`） |
+
+`sync -members` に端末ごとの読み取り許可が表示される。拡張と CLI は同時に更新すること。§35 未対応の peer は更新案内付きで拒否される。
+
 **Family 一覧追従（`tabs_changed`）:** Family 経由のタブ変更（`open_tabs` / `tabs_ops`、および `--close` によるローカル閉じ）が成功すると、**いま接続中の全 Family ピア**へ軽量シグナル **`tabs_changed`** を广播する（送信元自身の購読者にも通知）。ペイロードの **`first`** は **第一コマンド選別符号**（現状は常に **`tab`**。旧ピアが欠落させたら **`tab`** 扱い）。受信側は符号が一致する開中 picker だけを再取得する（tab picker は **`first: "tab"`** のみ反応）。未接続ピアには届かない（次の `--peers` / `--device` 一覧で再取得）。
 
 **リモート nav の受け付け（`sync -remote-nav [--on|--off]`）:** Family ピアが **`nav -enter --device <id> --tab <id>`** でこのブラウザのタブを操作することを許可するかを切り替える。フラグなしで現在の状態を表示。既定は **on**。off のときは受信した `nav_control` を `remote_nav_disabled` で拒否し、このブラウザの `peer_announce` から capability **`nav_remote_accept`** を外す（変更時に即再告知）。リース・heartbeat・確定の冪等性・切断時の扱いは **[BMXT-WIRE/1](../spec/bmxt-wire.md)** を参照。

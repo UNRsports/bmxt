@@ -12,8 +12,7 @@ use bmxt_peer_rtc::{PeerSession, PeerSessionEvent};
 use bmxt_sync_wire::{
     evaluate_compat, normalize_peer_features, BookmarkImportItem, CompatAdvert, CompatVerdict,
     MeshPeerEntry, SyncBookmarksOp, SyncBusCommand, SyncNavControlOp, BMXT_COMPAT_FEATURES,
-    BMXT_WIRE_PROTOCOL,
-    SyncRemoteTabRow, SyncTabsOp, SYNC_REMOTE_QUERY_TIMEOUT_MS,
+    BMXT_WIRE_PROTOCOL, SyncRemoteTabRow, SyncTabsOp,
 };
 use rand::RngCore;
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex};
@@ -22,6 +21,7 @@ use crate::hub_rpc;
 
 use crate::mesh_plan::{peers_to_announce, peers_to_offer_mesh, MeshPeerAnnounce};
 use crate::msgs::t_cli;
+use crate::security::{hold_view, send_policy};
 
 const MAX_MESH_PEERS: usize = 32;
 const MESH_OFFER_BUSY_TTL: Duration = Duration::from_secs(60);
@@ -55,6 +55,10 @@ struct TaggedEvent {
 
 struct PendingRpc {
     tx: oneshot::Sender<SyncBusCommand>,
+    /// EN: Peer the request went to; replies / hold notices from anyone else are ignored.
+    remote: String,
+    /// EN: Set when that peer reported the request as held for approval (§35).
+    held: bool,
 }
 
 /** EN: Live search stream events for CLI progress + final aggregation. */
@@ -502,33 +506,79 @@ impl BusClient {
         out
     }
 
+    /// EN: Display name for guidance lines (falls back to the device id).
+    async fn peer_label(&self, remote_id: &str) -> String {
+        let guard = self.inner.lock().await;
+        guard
+            .display_by_remote
+            .get(remote_id)
+            .cloned()
+            .unwrap_or_else(|| remote_id.to_string())
+    }
+
     async fn request_on(&self, remote_id: &str, cmd: SyncBusCommand) -> Result<SyncBusCommand> {
         if self.is_daemon_proxy() {
             return Err(anyhow!("request_on is local-hub only"));
         }
         let id = cmd.id().to_string();
+        let holds = send_policy::receiver_holds(&cmd);
         let (tx, rx) = oneshot::channel();
-        let session = {
+        let (session, device) = {
             let mut guard = self.inner.lock().await;
             let session = guard
                 .by_remote
                 .get(remote_id)
                 .cloned()
                 .ok_or_else(|| anyhow!("not connected to {remote_id}"))?;
-            guard.pending_rpc.insert(id.clone(), PendingRpc { tx });
-            session
+            let device = guard
+                .display_by_remote
+                .get(remote_id)
+                .cloned()
+                .unwrap_or_else(|| remote_id.to_string());
+            if holds {
+                let features = guard
+                    .peer_compat
+                    .get(remote_id)
+                    .and_then(|advert| advert.features.clone());
+                if !send_policy::peer_holds_mutations(features.as_deref()) {
+                    return Err(anyhow!(hold_view::peer_outdated_text(&device)));
+                }
+            }
+            guard.pending_rpc.insert(
+                id.clone(),
+                PendingRpc {
+                    tx,
+                    remote: remote_id.to_string(),
+                    held: false,
+                },
+            );
+            (session, device)
         };
         if let Err(err) = session.send_command(&cmd).await {
             let mut guard = self.inner.lock().await;
             guard.pending_rpc.remove(&id);
             return Err(anyhow!(err));
         }
-        match tokio::time::timeout(Duration::from_millis(SYNC_REMOTE_QUERY_TIMEOUT_MS), rx).await {
-            Ok(Ok(cmd)) => Ok(cmd),
+        let wait = Duration::from_millis(send_policy::reply_timeout_ms(&cmd));
+        match tokio::time::timeout(wait, rx).await {
+            Ok(Ok(resp)) => {
+                if let Some(detail) = hold_view::security_failure_detail(&resp) {
+                    if let Some(text) = hold_view::guidance_text(&detail, &device) {
+                        return Err(anyhow!(text));
+                    }
+                }
+                Ok(resp)
+            }
             Ok(Err(_)) => Err(anyhow!("RPC canceled waiting for {id}")),
             Err(_) => {
                 let mut guard = self.inner.lock().await;
-                guard.pending_rpc.remove(&id);
+                let pending = guard.pending_rpc.remove(&id);
+                let was_held = pending.map(|p| p.held).unwrap_or(false);
+                if was_held {
+                    if let Some(text) = hold_view::guidance_text("hold_expired", &device) {
+                        return Err(anyhow!(text));
+                    }
+                }
                 Err(anyhow!("RPC timeout waiting for {id}"))
             }
         }
@@ -648,6 +698,7 @@ impl BusClient {
                     from: from.to_string(),
                     op,
                     idempotency_key: None,
+                    reason: crate::security::current_reason(),
                 },
             )
             .await?;
@@ -735,6 +786,7 @@ impl BusClient {
                     group_color: None,
                     window_id,
                     idempotency_key: None,
+                    reason: crate::security::current_reason(),
                 },
             )
             .await?;
@@ -798,6 +850,7 @@ impl BusClient {
                     parent_id,
                     items,
                     idempotency_key: None,
+                    reason: crate::security::current_reason(),
                 },
             )
             .await?;
@@ -913,6 +966,7 @@ impl BusClient {
                     from: from.to_string(),
                     op,
                     idempotency_key: None,
+                    reason: crate::security::current_reason(),
                 },
             )
             .await?;
@@ -1082,9 +1136,10 @@ impl BusClient {
         };
 
         if !ok {
-            return Err(anyhow!(
-                detail.unwrap_or_else(|| "dom_list failed".into())
-            ));
+            let raw = detail.unwrap_or_else(|| "dom_list failed".into());
+            let device = self.peer_label(remote).await;
+            let text = hold_view::guidance_text(&raw, &device).unwrap_or(raw);
+            return Err(anyhow!(text));
         }
         Ok(lines)
     }
@@ -1174,9 +1229,10 @@ impl BusClient {
         };
 
         if !ok {
-            return Err(anyhow!(
-                detail.unwrap_or_else(|| "tab_capture failed".into())
-            ));
+            let raw = detail.unwrap_or_else(|| "tab_capture failed".into());
+            let device = self.peer_label(remote).await;
+            let text = hold_view::guidance_text(&raw, &device).unwrap_or(raw);
+            return Err(anyhow!(text));
         }
         Ok((mime, data, inventory))
     }
@@ -1205,6 +1261,7 @@ impl BusClient {
                     tab_id,
                     op,
                     idempotency_key: None,
+                    reason: crate::security::current_reason(),
                 },
             )
             .await?;
@@ -1677,13 +1734,46 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
                 return;
             }
         }
+        SyncBusCommand::HoldNotice {
+            from,
+            hold_for,
+            state,
+            ..
+        } => {
+            // EN: Informational only — the final outcome still arrives as the normal *_result.
+            let mut guard = inner.lock().await;
+            let mut newly_held = false;
+            if let Some(pending) = guard.pending_rpc.get_mut(hold_for.as_str()) {
+                if pending.remote == via_remote && from == via_remote && state == "held" {
+                    newly_held = !pending.held;
+                    pending.held = true;
+                }
+            }
+            if newly_held {
+                let device = guard
+                    .display_by_remote
+                    .get(via_remote)
+                    .cloned()
+                    .unwrap_or_else(|| via_remote.to_string());
+                drop(guard);
+                crate::repl_log::line(&hold_view::held_text(&device));
+            }
+            return;
+        }
         _ => {}
     }
 
     if let Some(reply_to) = reply_to_of(&cmd) {
         let mut guard = inner.lock().await;
-        if let Some(pending) = guard.pending_rpc.remove(reply_to) {
-            let _ = pending.tx.send(cmd);
+        let from_target = guard
+            .pending_rpc
+            .get(reply_to)
+            .map(|pending| pending.remote == via_remote)
+            .unwrap_or(false);
+        if from_target {
+            if let Some(pending) = guard.pending_rpc.remove(reply_to) {
+                let _ = pending.tx.send(cmd);
+            }
             return;
         }
     }

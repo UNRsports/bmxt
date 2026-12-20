@@ -10,6 +10,7 @@ import {
 import type { PaneFocusTarget } from "../side-picker/panel/pane-focus-nav"
 import { useWindowKeydownCapture } from "../side-picker/hooks/use-window-keydown-capture"
 import { tNav } from "../setting/i18n/ns/nav"
+import { securityGuidanceText } from "../security/index.ts"
 import type { UiLocale } from "../setting/locale"
 import { setNavOverlayLabelsForRun } from "./nav-overlay-labels"
 import { NAV_ARROW_STEP_PX } from "./nav-config"
@@ -80,9 +81,17 @@ function isRemoteDisconnectReason(reason: string): boolean {
   )
 }
 
-function overlayErrorLabel(reason: string | undefined, locale: UiLocale): string {
+function overlayErrorLabel(
+  reason: string | undefined,
+  locale: UiLocale,
+  remoteDeviceId: string | null = null
+): string {
   if (!reason) {
     return tNav("nav.overlay.error.generic", locale)
+  }
+  const securityLine = securityGuidanceText(reason, remoteDeviceId ?? "?", locale)
+  if (securityLine !== null) {
+    return securityLine
   }
   if (reason === "remote_nav_disabled") {
     return tNav("nav.overlay.error.remoteDisabled", locale)
@@ -312,6 +321,8 @@ export function useNavMode({
   const uiLocaleRef = useRef(uiLocale)
   uiLocaleRef.current = uiLocale
   const remoteDeviceId = remoteTarget?.deviceId ?? null
+  const remoteDeviceIdRef = useRef(remoteDeviceId)
+  remoteDeviceIdRef.current = remoteDeviceId
   const remoteTabId = remoteTarget?.tabId ?? null
   const driver = useMemo<NavTabDriver>(() => {
     if (remoteDeviceId === null) {
@@ -532,7 +543,7 @@ export function useNavMode({
         applyTargetFromResult(res)
       } else {
         const reason = "reason" in res ? res.reason : undefined
-        setOverlayError(overlayErrorLabel(reason, uiLocale))
+        setOverlayError(overlayErrorLabel(reason, uiLocale, remoteDeviceIdRef.current))
         setTargetLabel(null)
       }
       lastOverlayTabRef.current = tabId
@@ -652,7 +663,9 @@ export function useNavMode({
       if (driverRef.current.kind === "remote" && res.ok !== true) {
         // EN: Keep the buffer so the user can commit again once the peer is back (same key).
         const reason = "reason" in res ? res.reason : undefined
-        setOverlayError(overlayErrorLabel(reason, uiLocaleRef.current))
+        setOverlayError(
+          overlayErrorLabel(reason, uiLocaleRef.current, remoteDeviceIdRef.current)
+        )
         return
       }
       setOverlayError(null)

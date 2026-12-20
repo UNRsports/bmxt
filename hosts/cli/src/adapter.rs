@@ -7,7 +7,7 @@ use bmxt_core::compound::{
     plan_compound_line, should_run_after_operator, CompoundPlanResult, ParseSegmentError,
     EXIT_FAILURE, EXIT_MISUSE, EXIT_SUCCESS,
 };
-use bmxt_core::ir::{Access, DispatchBundle, HostEffect, UiAction};
+use bmxt_core::ir::{DispatchBundle, HostEffect, UiAction};
 use bmxt_core::pipe_consumer::{classify_pipe_consumer, PipeConsumerClass};
 use bmxt_core::run_line;
 use bmxt_sync_wire::{
@@ -27,6 +27,7 @@ use crate::msgs::{expand_msgs, resolve_cli_locale, t_cli};
 use crate::open_payload::parse_open_payload;
 use crate::picker;
 use crate::progress;
+use crate::security::exec_policy::{refusal_for, refusal_message_key, ExecOrigin, ExecRefusal};
 use crate::ui_settings_host;
 
 /** EN: Cap Interactive URL picker rows so ratatui does not freeze on huge history. */
@@ -44,6 +45,9 @@ pub struct CliHostAdapter<'a> {
     /// EN: Refuse every `Access::Write` effect / UI action and every pipe consumer (MCP default).
     /// JA: `Access::Write` の effect / UI アクションとパイプ後段をすべて拒否する（MCP 既定）。
     pub read_only: bool,
+    /// EN: REPL vs door (`/v1/exec`, MCP). Door refuses local-scope writes (§35 `exec_policy`).
+    /// JA: REPL か door か。door からは local の書き換えを拒否する（§35 `exec_policy`）。
+    pub origin: ExecOrigin,
 }
 
 /// EN: Manifest `kind` of a serializable effect / UI action, for refusal messages.
@@ -121,8 +125,20 @@ impl<'a> CliHostAdapter<'a> {
     }
 
     fn refuse_read_only(&mut self, kind: &str) -> RunOutcome {
-        self.err(t_cli("cmd.cli.exec.readOnlyRefused", &[("kind", kind)]));
+        self.refuse_policy(ExecRefusal::ReadOnly, kind)
+    }
+
+    fn refuse_policy(&mut self, refusal: ExecRefusal, kind: &str) -> RunOutcome {
+        self.err(t_cli(refusal_message_key(refusal), &[("kind", kind)]));
         RunOutcome::status(EXIT_FAILURE)
+    }
+
+    fn effect_refusal(&self, effect: &HostEffect) -> Option<ExecRefusal> {
+        refusal_for(self.origin, self.read_only, effect.access(), effect.scope())
+    }
+
+    fn ui_refusal(&self, action: &UiAction) -> Option<ExecRefusal> {
+        refusal_for(self.origin, self.read_only, action.access(), action.scope())
     }
 
     /**
@@ -490,10 +506,10 @@ impl<'a> CliHostAdapter<'a> {
             DispatchBundle::Effects { effects, .. } => {
                 // EN: Check the whole bundle first so nothing is applied when one entry is refused.
                 // JA: 1 件でも拒否なら何も適用しないよう、先に全件を検査する。
-                if self.read_only {
-                    if let Some(write) = effects.iter().find(|e| e.access() == Access::Write) {
-                        let kind = manifest_kind(write);
-                        return Ok(self.refuse_read_only(&kind));
+                for effect in &effects {
+                    if let Some(refusal) = self.effect_refusal(effect) {
+                        let kind = manifest_kind(effect);
+                        return Ok(self.refuse_policy(refusal, &kind));
                     }
                 }
                 for effect in &effects {
@@ -507,9 +523,9 @@ impl<'a> CliHostAdapter<'a> {
                 Ok(RunOutcome::status(exit_status))
             }
             DispatchBundle::Ui { action, .. } => {
-                if self.read_only && action.access() == Access::Write {
+                if let Some(refusal) = self.ui_refusal(&action) {
                     let kind = manifest_kind(&action);
-                    return Ok(self.refuse_read_only(&kind));
+                    return Ok(self.refuse_policy(refusal, &kind));
                 }
                 self.apply_ui(action).await
             }
@@ -517,9 +533,9 @@ impl<'a> CliHostAdapter<'a> {
     }
 
     async fn apply_effect(&mut self, effect: HostEffect) -> Result<()> {
-        if self.read_only && effect.access() == Access::Write {
+        if let Some(refusal) = self.effect_refusal(&effect) {
             return Err(anyhow!(t_cli(
-                "cmd.cli.exec.readOnlyRefused",
+                refusal_message_key(refusal),
                 &[("kind", manifest_kind(&effect).as_str())]
             )));
         }
@@ -1494,6 +1510,10 @@ impl<'a> CliHostAdapter<'a> {
             }
             UiAction::NavConfirmClose { .. } => {
                 self.err(t_cli("cmd.cli.nav.windowCloseHint", &[]));
+                Ok(RunOutcome::status(EXIT_MISUSE))
+            }
+            UiAction::SyncPeerGrant { .. } => {
+                self.err(t_cli("security.grant.cliHint", &[]));
                 Ok(RunOutcome::status(EXIT_MISUSE))
             }
             other => {
@@ -2816,6 +2836,7 @@ fn ui_kind(action: &UiAction) -> &'static str {
         UiAction::HistoryBackup => "history_backup",
         UiAction::HistoryRestore { .. } => "history_restore",
         UiAction::SyncBookmarkSend { .. } => "sync_bookmark_send",
+        UiAction::SyncPeerGrant { .. } => "sync_peer_grant",
         _ => "other_ui_action",
     }
 }

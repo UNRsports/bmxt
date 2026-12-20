@@ -193,6 +193,19 @@ pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
             r#"{"version":1,"autostart":true}"#,
             r#"{"version":1,"pushSettings":false,"includeBackgroundImage":true,"removeAutostart":true,"mcpCursor":true,"openBrowser":true,"locale":"en","host":"repl"}"#,
         ]),
+        "security_evaluate" => {
+            let state = r#"{"remoteNavAccept":true,"peerGrants":[{"deviceId":"dev-a","dom":true}],"windowGrants":[{"deviceId":"dev-a","expiresAtMs":1800000000000}]}"#;
+            vec![
+                join_fields(&[r#"{"commandType":"open_tabs","from":"dev-a","senderKind":"browser"}"#, state, "1768478400000"]),
+                join_fields(&[r#"{"commandType":"open_tabs","from":"dev-a","senderKind":"cli"}"#, state, "1768478400000"]),
+                join_fields(&[r#"{"commandType":"nav_control","from":"dev-b","senderKind":"cli","opKind":"move"}"#, state, "1"]),
+                join_fields(&[r#"{"commandType":"dom_list","from":"dev-a","senderKind":"unknown"}"#, "{}", "1"]),
+                join_fields(&[r#"{"commandType":"evil","from":"dev-a","senderKind":"browser"}"#, "{}", "1"]),
+            ]
+        }
+        "security_hold_queue" => vec![vec![
+            0, 1, 0, 0, 1, 0, 0, 2, 0, 1, 1, 0, 3, 61, 0, 1, 2, 0, 0, 9, 1, 2, 0, 0,
+        ]],
         _ => Vec::new(),
     }
 }

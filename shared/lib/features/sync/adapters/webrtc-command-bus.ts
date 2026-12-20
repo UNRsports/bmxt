@@ -35,6 +35,11 @@ import {
 import { createCommandHandlerFanout } from "../bus/command-handler-fanout.ts"
 import { createIdempotencyCache } from "../bus/idempotency-cache.ts"
 import { DISCONNECTED_GRACE_MS } from "../wire/wire.gen.ts"
+import {
+  installSecurityGate,
+  senderReplyTimeoutMs,
+  type GateDecision
+} from "../../security/index.ts"
 import type { FamilySignalFirstCommand } from "../bus/family-signal-first.ts"
 import {
   SYNC_REMOTE_QUERY_TIMEOUT_MS,
@@ -238,6 +243,13 @@ export function createWebrtcCommandBusStabilizer(
   /** EN: Remote → timer that fails its pending requests if a transient disconnect persists. */
   const disconnectGraceTimers = new Map<SyncDeviceId, ReturnType<typeof setTimeout>>()
   const idempotency = createIdempotencyCache<SyncBusCommand>()
+  const securityGate = installSecurityGate({
+    selfId: async () => (await loadOrCreateDeviceIdentity()).deviceId,
+    reply: (to, command) => replyTo(to, command),
+    notify: async (to, command) => {
+      await peerHost.sendCommand(to, command)
+    }
+  })
 
   /** EN: Re-address a stored reply to a retried request id (fresh message id). */
   function readdressReply(reply: SyncBusCommand, requestId: string): SyncBusCommand | null {
@@ -402,6 +414,22 @@ export function createWebrtcCommandBusStabilizer(
         return
       }
     }
+    // EN: §35 receiver gate — Rust decides allow / hold / deny before any handler runs.
+    // JA: §35 受信側 gate — どの処理より先に Rust が許可 · 保留 · 拒否を判定する。
+    let decision: GateDecision
+    try {
+      decision = await securityGate.admit(command, executeCommand)
+    } catch (err) {
+      console.error(`[bmxt-security] gate failed; dropping ${command.type}`, err)
+      return
+    }
+    if (decision === "handled") {
+      return
+    }
+    await executeCommand(command)
+  }
+
+  async function executeCommand(command: SyncBusCommand): Promise<void> {
     if (command.type === "ack") {
       const waiter = pending.get(command.replyTo)
       if (waiter && waiter.kind === "ack") {
@@ -1093,6 +1121,13 @@ export function createWebrtcCommandBusStabilizer(
           rttMs: Math.max(0, Date.now() - waiter.at)
         })
       }
+    } else if (command.type === "hold_notice") {
+      // EN: Only the peer we sent `holdFor` to may report on it; anything else is dropped.
+      // JA: `holdFor` の送り先からの通知だけを受け付ける。
+      const expected = pendingRemote.get(command.holdFor)
+      if (expected === undefined || expected !== command.from) {
+        return
+      }
     } else if (command.type === "tabs_changed") {
       const signal = buildTabsChangedSignal({
         reason: command.reason,
@@ -1298,7 +1333,7 @@ export function createWebrtcCommandBusStabilizer(
         rttMs: number | null
       }>((resolve) => {
         pending.set(id, { kind: "open", resolve, at: Date.now() })
-        armTimeout(id, 15_000, remoteDeviceId)
+        armTimeout(id, senderReplyTimeoutMs("open_tabs", null, 15_000), remoteDeviceId)
       })
       const sent = await peerHost.sendCommand(remoteDeviceId, command)
       if (!sent) {
@@ -1394,7 +1429,11 @@ export function createWebrtcCommandBusStabilizer(
         rttMs: number | null
       }>((resolve) => {
         pending.set(id, { kind: "tabs_ops", resolve, at: Date.now() })
-        armTimeout(id, SYNC_REMOTE_QUERY_TIMEOUT_MS, remoteDeviceId)
+        armTimeout(
+          id,
+          senderReplyTimeoutMs("tabs_ops", op.kind, SYNC_REMOTE_QUERY_TIMEOUT_MS),
+          remoteDeviceId
+        )
       })
       const sent = await peerHost.sendCommand(remoteDeviceId, command)
       if (!sent) {
@@ -1426,7 +1465,7 @@ export function createWebrtcCommandBusStabilizer(
         rttMs: number | null
       }>((resolve) => {
         pending.set(id, { kind: "bookmarks_import", resolve, at: Date.now() })
-        armTimeout(id, 15_000, remoteDeviceId)
+        armTimeout(id, senderReplyTimeoutMs("bookmarks_import", null, 15_000), remoteDeviceId)
       })
       const sent = await peerHost.sendCommand(remoteDeviceId, command)
       if (!sent) {
@@ -1453,7 +1492,11 @@ export function createWebrtcCommandBusStabilizer(
         rttMs: number | null
       }>((resolve) => {
         pending.set(id, { kind: "bookmarks_ops", resolve, at: Date.now() })
-        armTimeout(id, SYNC_REMOTE_QUERY_TIMEOUT_MS, remoteDeviceId)
+        armTimeout(
+          id,
+          senderReplyTimeoutMs("bookmarks_ops", op.kind, SYNC_REMOTE_QUERY_TIMEOUT_MS),
+          remoteDeviceId
+        )
       })
       const sent = await peerHost.sendCommand(remoteDeviceId, command)
       if (!sent) {
@@ -1593,7 +1636,7 @@ export function createWebrtcCommandBusStabilizer(
       const resultPromise = new Promise<SyncNavControlOutcome & { rttMs: number | null }>(
         (resolve) => {
           pending.set(id, { kind: "nav_control", resolve, at: Date.now() })
-          armTimeout(id, 15_000, remoteDeviceId)
+          armTimeout(id, senderReplyTimeoutMs("nav_control", op.kind, 15_000), remoteDeviceId)
         }
       )
       const sent = await peerHost.sendCommand(remoteDeviceId, command)

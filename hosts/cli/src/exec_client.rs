@@ -13,6 +13,8 @@ use serde::Deserialize;
 
 use crate::door::DOOR_PORT;
 use crate::msgs::t_cli;
+use crate::security;
+use crate::security::exec_policy::door_policy_echo;
 
 const EXEC_TIMEOUT: Duration = Duration::from_secs(120);
 /// EN: Max grammar line UTF-8 bytes (CONTRACT §14). Shared with MCP facade.
@@ -29,12 +31,20 @@ struct ExecResponseBody {
     policy: Option<String>,
 }
 
-const EXEC_POLICY_READ_ONLY: &str = "read_only";
-/// EN: Harmless line used to confirm the resident enforces `readOnly` before real work.
-const READ_ONLY_PROBE_LINE: &str = "help";
+/// EN: Harmless line used to confirm the resident enforces the §35 door policy before real work.
+const POLICY_PROBE_LINE: &str = "help";
 
-/// EN: Set once the current resident proved it echoes `read_only`; cleared on any failure.
+/// EN: Set once the current resident proved it echoes the expected policy; cleared on any failure.
 static READ_ONLY_VERIFIED: AtomicBool = AtomicBool::new(false);
+static PEER_ONLY_VERIFIED: AtomicBool = AtomicBool::new(false);
+
+fn verified_flag(read_only: bool) -> &'static AtomicBool {
+    if read_only {
+        &READ_ONLY_VERIFIED
+    } else {
+        &PEER_ONLY_VERIFIED
+    }
+}
 
 /**
  * EN: Resolve the grammar line from `--` argv or a single stdin line.
@@ -74,54 +84,64 @@ pub fn validate_exec_line(line: &str) -> Result<String> {
  *
  * Used by `bmxt exec` (then print + exit) and `bmxt mcp` (map to tool result).
  * Does not write to process stdout — safe for MCP stdio servers.
+ * `reason` is shown (as untrusted text) on the receiving browser's approval prompt.
  */
-pub async fn post_exec_line(line: &str, read_only: bool) -> Result<CommandOutput> {
-    if !read_only {
-        let (output, _policy) = post_exec_raw(line, false).await?;
-        return Ok(output);
-    }
-    // EN: An older resident ignores `readOnly` and would run the line, so prove support with a
-    //     harmless probe before sending real work.
-    // JA: 古い常駐は `readOnly` を無視して実行してしまうため、本命の前に無害な行で対応を確かめる。
-    if !READ_ONLY_VERIFIED.load(Ordering::SeqCst) {
-        let probe = post_exec_raw(READ_ONLY_PROBE_LINE, true).await;
+pub async fn post_exec_line(
+    line: &str,
+    read_only: bool,
+    reason: Option<&str>,
+) -> Result<CommandOutput> {
+    // EN: An older resident ignores `readOnly` / runs local-scope writes from the door, so prove
+    //     it echoes the expected policy with a harmless probe before sending real work.
+    // JA: 古い常駐は `readOnly` や door からの local 書き換えを素通しするため、本命の前に
+    //     無害な行で期待どおりの policy を返すか確かめる。
+    let flag = verified_flag(read_only);
+    if !flag.load(Ordering::SeqCst) {
+        let probe = post_exec_raw(POLICY_PROBE_LINE, read_only, None).await;
         match probe {
-            Ok((_, policy)) if is_read_only_policy(policy.as_deref()) => {
-                READ_ONLY_VERIFIED.store(true, Ordering::SeqCst);
+            Ok((_, policy)) if is_expected_policy(read_only, policy.as_deref()) => {
+                flag.store(true, Ordering::SeqCst);
             }
-            Ok(_) => return Err(resident_without_read_only()),
+            Ok(_) => return Err(resident_outdated()),
             Err(err) => return Err(err),
         }
     }
-    match post_exec_raw(line, true).await {
+    match post_exec_raw(line, read_only, reason).await {
         Ok((output, policy)) => {
-            if is_read_only_policy(policy.as_deref()) {
+            if is_expected_policy(read_only, policy.as_deref()) {
                 Ok(output)
             } else {
-                READ_ONLY_VERIFIED.store(false, Ordering::SeqCst);
-                Err(resident_without_read_only())
+                flag.store(false, Ordering::SeqCst);
+                Err(resident_outdated())
             }
         }
         Err(err) => {
-            READ_ONLY_VERIFIED.store(false, Ordering::SeqCst);
+            flag.store(false, Ordering::SeqCst);
             Err(err)
         }
     }
 }
 
-fn is_read_only_policy(policy: Option<&str>) -> bool {
-    policy == Some(EXEC_POLICY_READ_ONLY)
+fn is_expected_policy(read_only: bool, policy: Option<&str>) -> bool {
+    policy == Some(door_policy_echo(read_only))
 }
 
-fn resident_without_read_only() -> anyhow::Error {
+fn resident_outdated() -> anyhow::Error {
     anyhow::Error::new(DoorRejected {
         message: t_cli("cmd.cli.exec.residentNoReadOnly", &[]),
     })
 }
 
-async fn post_exec_raw(line: &str, read_only: bool) -> Result<(CommandOutput, Option<String>)> {
+async fn post_exec_raw(
+    line: &str,
+    read_only: bool,
+    reason: Option<&str>,
+) -> Result<(CommandOutput, Option<String>)> {
     let url = format!("http://127.0.0.1:{DOOR_PORT}/v1/exec");
-    let body = serde_json::json!({ "line": line, "readOnly": read_only });
+    let body = match reason {
+        Some(text) => serde_json::json!({ "line": line, "readOnly": read_only, "reason": text }),
+        None => serde_json::json!({ "line": line, "readOnly": read_only }),
+    };
     reqwest_like_post(&url, &body).await
 }
 
@@ -130,7 +150,7 @@ async fn post_exec_raw(line: &str, read_only: bool) -> Result<(CommandOutput, Op
  * JA: 常駐 `/v1/exec` を呼び、チャネルを印刷してプロセス exit を返す。
  */
 pub async fn run_exec(line: &str) -> Result<ExitCode> {
-    match post_exec_line(line, false).await {
+    match post_exec_line(line, false, None).await {
         Ok(output) => {
             emit_command_output(&output);
             Ok(exit_code_from_status(output.exit_status))
@@ -206,7 +226,7 @@ async fn reqwest_like_post(
         .map_err(|_| anyhow!("connect timeout to resident door"))?
         .context("connect to resident door")?;
 
-    let authorization = crate::door_auth::authorization_header_line();
+    let authorization = security::door_auth::authorization_header_line();
     let request = format!(
         "POST /v1/exec HTTP/1.1\r\nHost: 127.0.0.1:{DOOR_PORT}\r\n{authorization}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         payload.len()
@@ -283,10 +303,14 @@ mod tests {
     }
 
     #[test]
-    fn read_only_policy_requires_exact_echo() {
-        assert!(is_read_only_policy(Some("read_only")));
-        assert!(!is_read_only_policy(Some("full")));
-        assert!(!is_read_only_policy(None));
+    fn policy_requires_exact_echo() {
+        assert!(is_expected_policy(true, Some("read_only")));
+        assert!(!is_expected_policy(true, Some("full")));
+        assert!(!is_expected_policy(true, None));
+        assert!(is_expected_policy(false, Some("peer_only")));
+        assert!(!is_expected_policy(false, Some("full")));
+        assert!(!is_expected_policy(false, Some("read_only")));
+        assert!(!is_expected_policy(false, None));
     }
 
     #[test]

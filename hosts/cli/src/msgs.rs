@@ -23,6 +23,7 @@ const NAMESPACE_JSON: &[&str] = &[
     include_str!("../../../shared/lib/features/setting/i18n/namespaces/listOutput.json"),
     include_str!("../../../shared/lib/features/setting/i18n/namespaces/common.json"),
     include_str!("../../../shared/lib/features/setting/i18n/namespaces/shell.json"),
+    include_str!("../../../shared/lib/features/setting/i18n/namespaces/security.json"),
 ];
 
 fn load_locale_map(locale: &str) -> HashMap<String, String> {

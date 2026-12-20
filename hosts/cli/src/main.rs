@@ -24,6 +24,7 @@ mod posix_io_tests;
 mod progress;
 mod prompt_fx;
 mod repl_log;
+mod security;
 mod setup_page;
 mod setup_push;
 mod setup_session;
@@ -104,10 +105,10 @@ enum Commands {
         line: Vec<String>,
     },
     /// MCP stdio server (facade over resident POST /v1/exec). Do not use as a second resident.
-    /// Read-only by default: state-changing lines are refused by the resident.
+    /// Every browser change is held on the receiving browser until the user approves it there.
     Mcp {
-        /// EN: Expose mutating tools and let `bmxt_run` change browser state (open, nav, send …).
-        #[arg(long)]
+        /// EN: Removed (§35). Accepted for compatibility; prints a notice and is ignored.
+        #[arg(long, hide = true)]
         allow_mutations: bool,
     },
     /// Connection-host daemon (todo §21): `-start` / `-close` (aliases: start/close). Hidden: `run`.
@@ -704,6 +705,7 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
             mode: InteractionMode::Interactive,
             io: CommandIo::new(),
             read_only: false,
+            origin: crate::security::exec_policy::ExecOrigin::Repl,
         };
         match adapter.run_line(&line).await {
             Ok(outcome) => {

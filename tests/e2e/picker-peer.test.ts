@@ -22,6 +22,7 @@ import {
   disposeMeshHome,
   generateMeshDeviceIdentity,
   prepareMeshShell,
+  seedSecurityGrants,
   startMeshDaemon,
   stopMeshDaemon,
   waitSyncPeerConnected,
@@ -70,6 +71,15 @@ describe(
       await waitSyncPeerConnected(sessionA.driver, mesh.cliDevice.deviceId)
       await waitSyncPeerConnected(sessionB.driver, mesh.cliDevice.deviceId)
       await waitSyncPeerConnected(sessionA.driver, deviceB.deviceId)
+      // EN: §35 — stand in for the human approval click on each receiver.
+      await seedSecurityGrants(sessionB.driver, {
+        familyId: mesh.family.familyId,
+        windowGrantPeers: [deviceA]
+      })
+      await seedSecurityGrants(sessionA.driver, {
+        familyId: mesh.family.familyId,
+        windowGrantPeers: [deviceB]
+      })
 
       await seedHttpsTab(sessionB, "https://example.com/")
       await seedHttpsTab(sessionB, "https://example.com/peer-mark-a")

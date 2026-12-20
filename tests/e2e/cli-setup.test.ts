@@ -25,6 +25,7 @@ import {
   runBmxt,
   startMeshDaemon,
   stopMeshDaemon,
+  writeCliUiSettings,
   type MeshHome
 } from "./helpers/family-mesh.ts"
 
@@ -80,9 +81,11 @@ describe(
 
     before(async () => {
       home = createMeshHome()
+      // EN: §35 — `bmxt exec` (the agent door) may not change CLI settings; the human edits them.
+      writeCliUiSettings(home, { promptFire: true })
       await startMeshDaemon(home)
-      const set = await runBmxt(home.homeDir, ["exec", "--", "setting -set prompt-fire on"])
-      assert.equal(set.code, 0, `setting -set failed: ${set.stderr}`)
+      const set = await runBmxt(home.homeDir, ["exec", "--", "setting -set prompt-fire off"])
+      assert.notEqual(set.code, 0, "door refuses a local-scope settings write")
       session = await launchBmxtSession({ profileSegment: "cli-setup" })
     })
 

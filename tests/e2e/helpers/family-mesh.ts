@@ -405,3 +405,104 @@ export async function expectSyncPingOk(
     `sync -ping ${peerDeviceId} did not report ok=true. log: ${texts.join(" | ")}`
   )
 }
+
+const SYNC_ROSTER_KEY = "bmxt_sync_roster_v1"
+const SECURITY_WINDOW_GRANTS_KEY = "bmxt_security_window_grants_v1"
+const SECURITY_PEER_GRANTS_KEY = "bmxt_security_peer_grants_v1"
+
+export type SeedSecurityGrantsOptions = {
+  familyId: string
+  /** EN: Browser peers whose changes run without the hold prompt (window grant, browser session). */
+  windowGrantPeers: MeshDeviceIdentity[]
+  /** EN: Peers allowed to read DOM / capture this browser's tabs. */
+  peerGrants?: Array<{ deviceId: string; dom: boolean; capture: boolean }>
+}
+
+/**
+ * EN: §35 e2e setup — the receiver holds every peer change until a human clicks approve. Tests
+ *     that send changes between browsers stand in for that click by seeding what the click would
+ *     create: a browser-session window grant (plus a roster row naming the peer's browser).
+ * JA: §35 e2e 準備。受信側は人の承認まで変更を保留するため、ブラウザ間で変更を送るテストでは
+ *     承認クリックが作るもの（ブラウザ終了までの期限付き許可 · 名簿の行）を事前に投入する。
+ */
+export async function seedSecurityGrants(
+  driver: WebDriver,
+  opts: SeedSecurityGrantsOptions
+): Promise<void> {
+  const windowGrants: Record<string, { expiresAtMs: null }> = {}
+  for (const peer of opts.windowGrantPeers) {
+    windowGrants[peer.deviceId] = { expiresAtMs: null }
+  }
+  const peerGrants: Record<string, { dom: boolean; capture: boolean }> = {}
+  for (const g of opts.peerGrants ?? []) {
+    peerGrants[g.deviceId] = { dom: g.dom, capture: g.capture }
+  }
+  const rosterRows = opts.windowGrantPeers.map((peer) => ({
+    deviceId: peer.deviceId,
+    displayName: peer.displayName,
+    browser: peer.browser,
+    familyId: opts.familyId,
+    updatedAt: isoNow(),
+    endpointHint: null
+  }))
+  const result = await driver.executeAsyncScript(
+    `
+    const done = arguments[arguments.length - 1];
+    const [rosterKey, windowKey, peerKey, familyId, rows, windowGrants, peerGrants] = arguments;
+    (async () => {
+      const stored = await chrome.storage.local.get(rosterKey);
+      const prev = stored[rosterKey];
+      const members =
+        prev && prev.version === 1 && prev.familyId === familyId && Array.isArray(prev.members)
+          ? prev.members.slice()
+          : [];
+      for (const row of rows) {
+        const at = members.findIndex((m) => m.deviceId === row.deviceId);
+        if (at >= 0) {
+          members[at] = { ...members[at], browser: row.browser };
+        } else {
+          members.push(row);
+        }
+      }
+      await chrome.storage.local.set({
+        [rosterKey]: { version: 1, familyId, members, updatedAt: new Date().toISOString() },
+        [peerKey]: { version: 1, peers: peerGrants }
+      });
+      await chrome.storage.session.set({ [windowKey]: windowGrants });
+    })()
+      .then(() => done(true))
+      .catch((err) => done({ __error: String(err && err.message ? err.message : err) }));
+    `,
+    SYNC_ROSTER_KEY,
+    SECURITY_WINDOW_GRANTS_KEY,
+    SECURITY_PEER_GRANTS_KEY,
+    opts.familyId,
+    rosterRows,
+    windowGrants,
+    peerGrants
+  )
+  if (result && typeof result === "object" && "__error" in (result as object)) {
+    throw new Error(`seedSecurityGrants failed: ${(result as { __error: string }).__error}`)
+  }
+}
+
+/**
+ * EN: Write the CLI `settings.json` (v2) as a human editing the file would, before the resident starts.
+ * JA: resident 起動前に、人が編集するのと同じく CLI の `settings.json`（v2）を書く。
+ */
+export function writeCliUiSettings(
+  home: MeshHome,
+  fields: { promptFire?: boolean; locale?: "en" | "ja" }
+): void {
+  const dir = join(home.homeDir, ".config", "bmxt", "bmxt-cli-ui-settings")
+  mkdirSync(dir, { recursive: true })
+  const doc: Record<string, unknown> = {
+    version: 2,
+    exportedAt: isoNow(),
+    locale: fields.locale ?? "en"
+  }
+  if (typeof fields.promptFire === "boolean") {
+    doc.promptFire = fields.promptFire
+  }
+  writeFileSync(join(dir, "settings.json"), `${JSON.stringify(doc, null, 2)}\n`, "utf8")
+}

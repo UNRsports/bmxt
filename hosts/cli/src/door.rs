@@ -27,6 +27,7 @@ use crate::connect::wait_connected_brief;
 use crate::door_auth;
 use crate::handshake;
 use crate::hub_rpc::{self, HubRpcRequest};
+use crate::security;
 use crate::msgs::t_cli;
 use crate::setup_session::{self, ClaimRequest, SetupRefusal};
 
@@ -210,11 +211,11 @@ struct ExecRequest {
     /// EN: Refuse state-changing effects / UI actions / pipe consumers (MCP default).
     #[serde(default)]
     read_only: bool,
+    /// EN: Optional agent-supplied reason shown (as untrusted text) on the receiving browser's
+    ///     approval prompt. Validated with the shared Rust rules before anything runs.
+    #[serde(default)]
+    reason: Option<String>,
 }
-
-/// EN: Echoed exec policy so clients can detect residents that ignore `readOnly`.
-const EXEC_POLICY_READ_ONLY: &str = "read_only";
-const EXEC_POLICY_FULL: &str = "full";
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -225,12 +226,9 @@ struct ExecResponse {
     policy: &'static str,
 }
 
+/// EN: Echoed so clients can detect residents that predate `readOnly` / §35 `peer_only`.
 fn exec_policy(read_only: bool) -> &'static str {
-    if read_only {
-        EXEC_POLICY_READ_ONLY
-    } else {
-        EXEC_POLICY_FULL
-    }
+    security::exec_policy::door_policy_echo(read_only)
 }
 
 /**
@@ -762,6 +760,16 @@ async fn exec_line(State(state): State<DoorState>, Json(req): Json<ExecRequest>)
         );
     }
 
+    let reason = match security::validated_reason(req.reason.as_deref()) {
+        Ok(r) => r,
+        Err(token) => {
+            return json_err(
+                StatusCode::BAD_REQUEST,
+                t_cli("security.exec.invalidReason", &[("error", token)]),
+            );
+        }
+    };
+
     let mut cfg = match CliConfig::load_or_create() {
         Ok(c) => c,
         Err(err) => {
@@ -779,9 +787,10 @@ async fn exec_line(State(state): State<DoorState>, Json(req): Json<ExecRequest>)
         mode: InteractionMode::NonInteractive,
         io: CommandIo::new(),
         read_only: req.read_only,
+        origin: security::exec_policy::ExecOrigin::Door,
     };
 
-    let outcome = match adapter.run_line(line).await {
+    let outcome = match security::with_reason(reason, adapter.run_line(line)).await {
         Ok(o) => o,
         Err(err) => {
             return (
@@ -894,7 +903,7 @@ mod tests {
         })
         .unwrap();
         assert_eq!(body["policy"], "read_only");
-        assert_eq!(exec_policy(false), "full");
+        assert_eq!(exec_policy(false), "peer_only");
     }
 
     #[test]

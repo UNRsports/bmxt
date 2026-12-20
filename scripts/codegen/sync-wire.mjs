@@ -15,6 +15,9 @@ export const SYNC_WIRE_MANIFEST_REL = posix.join("shared", "manifest", "bmxt-syn
 
 const SCALARS = new Set(["string", "bool", "i64", "u32"])
 const ROLES = new Set(["request", "response", "stream", "broadcast"])
+/** EN: Receiver policy classes (§35). Order is the closed vocabulary emitted to TS / Rust. */
+export const POLICY_CLASSES = ["read", "dom", "capture", "mutate", "setup"]
+const POLICY_CLASS_SET = new Set(POLICY_CLASSES)
 
 /**
  * @typedef {{ name: string, type: string, array?: boolean, nullable?: boolean, optional?: boolean,
@@ -71,6 +74,12 @@ export function validateSyncWireManifest(m) {
     if (msg.role === "request" && typeof msg.idempotent !== "boolean") {
       fail(`${msg.type}: request must declare idempotent`)
     }
+    if (msg.role === "request" && !POLICY_CLASS_SET.has(msg.policyClass)) {
+      fail(`${msg.type}: request must declare policyClass (${POLICY_CLASSES.join(" | ")})`)
+    }
+    if (msg.role !== "request" && msg.policyClass !== undefined) {
+      fail(`${msg.type}: policyClass is only valid on requests`)
+    }
     checkFields(msg.type, msg.fields)
   }
   for (const msg of m.messages) {
@@ -82,6 +91,9 @@ export function validateSyncWireManifest(m) {
   for (const u of m.unions) {
     for (const v of u.variants) {
       if (v.feature && !featureSet.has(v.feature)) fail(`${u.name}.${v.tag}: unknown feature ${v.feature}`)
+      if (v.policyPassive !== undefined && v.policyPassive !== true) {
+        fail(`${u.name}.${v.tag}: policyPassive must be true when present`)
+      }
     }
   }
 }
@@ -99,6 +111,15 @@ function messageFields(msg) {
     out.push({ name: "detail", type: "string", nullable: true })
   }
   out.push(...msg.fields)
+  if (msg.role === "request" && msg.policyClass === "mutate") {
+    out.push({
+      name: "reason",
+      type: "string",
+      optional: true,
+      maxLen: 300,
+      doc: "Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants)."
+    })
+  }
   if (msg.role === "request" && msg.idempotent === false) {
     out.push({
       name: "idempotencyKey",
@@ -265,8 +286,14 @@ export const BMXT_WIRE_SPEC = ${JSON.stringify(m.spec)}
   out.push(`export type SyncBusCommandType = SyncBusCommand["type"]\n`)
   out.push(`export type SyncBusMessageRole = "request" | "response" | "stream" | "broadcast"
 
+export const SYNC_BUS_POLICY_CLASSES = [${POLICY_CLASSES.map((c) => JSON.stringify(c)).join(", ")}] as const
+
+export type SyncBusPolicyClass = (typeof SYNC_BUS_POLICY_CLASSES)[number]
+
 export type SyncBusMessageMeta = {
   role: SyncBusMessageRole
+  /** EN: Requests only — receiver policy class (§35); null for responses / streams / broadcasts. */
+  policyClass: SyncBusPolicyClass | null
   /** EN: Final reply type for requests (null otherwise). */
   reply: SyncBusCommandType | null
   /** EN: Optional chunk stream type for requests. */
@@ -279,11 +306,18 @@ export type SyncBusMessageMeta = {
     const reply = msg.reply ? JSON.stringify(msg.reply) : "null"
     const stream = msg.stream ? JSON.stringify(msg.stream) : "null"
     const idem = msg.role === "request" ? String(msg.idempotent) : "false"
-    return `  ${msg.type}: { role: ${JSON.stringify(msg.role)}, reply: ${reply}, stream: ${stream}, idempotent: ${idem} }`
+    const policy = msg.role === "request" ? JSON.stringify(msg.policyClass) : "null"
+    return `  ${msg.type}: { role: ${JSON.stringify(msg.role)}, policyClass: ${policy}, reply: ${reply}, stream: ${stream}, idempotent: ${idem} }`
   })
   out.push(
     `export const SYNC_BUS_MESSAGE_META: Readonly<Record<SyncBusCommandType, SyncBusMessageMeta>> = {\n${metaLines.join(",\n")}\n}\n`
   )
+  const passiveTs = collectPassiveOps(m).map(([t, tag]) => `  [${JSON.stringify(t)}, ${JSON.stringify(tag)}]`)
+  out.push(`/** EN: Mutate-class (request type, op tag) pairs that only steer an overlay (§35 policyPassive). */
+export const SYNC_BUS_PASSIVE_OPS: readonly (readonly [SyncBusCommandType, string])[] = [
+${passiveTs.join(",\n")}
+]
+`)
   const gated = []
   for (const u of m.unions) {
     for (const v of u.variants) {
@@ -606,6 +640,13 @@ ${tagArms.join("\n")}
         : `            SyncBusCommand::${msg.rust} { .. } => None,`
     )
     .join("\n")
+  const policyArms = m.messages
+    .map((msg) =>
+      msg.role === "request"
+        ? `            SyncBusCommand::${msg.rust} { .. } => Some(${JSON.stringify(msg.policyClass)}),`
+        : `            SyncBusCommand::${msg.rust} { .. } => None,`
+    )
+    .join("\n")
   out.push(`impl SyncBusCommand {
     /// EN: Structural validation from the manifest (lengths, enums, ranges, nested ops).
     pub fn validate_structure(&self) -> Result<(), WireError> {
@@ -644,9 +685,82 @@ ${replyArms}
 ${idemArms}
         }
     }
+
+    /// EN: Receiver policy class for requests (§35); \`None\` for responses / streams / broadcasts.
+    pub fn policy_class(&self) -> Option<&'static str> {
+        match self {
+${policyArms}
+        }
+    }
 }
 `)
   return out.join("\n")
+}
+
+/** EN: [request type, op tag] for union variants marked `policyPassive` on mutate requests. */
+function collectPassiveOps(m) {
+  const unionByName = new Map(m.unions.map((u) => [u.name, u]))
+  const pairs = []
+  for (const msg of m.messages.filter((x) => x.role === "request" && x.policyClass === "mutate")) {
+    for (const f of msg.fields) {
+      const u = unionByName.get(f.type)
+      if (!u) continue
+      for (const v of u.variants) {
+        if (v.policyPassive) pairs.push([msg.type, v.tag])
+      }
+    }
+  }
+  return pairs
+}
+
+function securityConstant(m, name) {
+  const c = m.constants.find((x) => x.name === name)
+  if (!c) fail(`missing constant ${name}`)
+  return c
+}
+
+/** EN: Policy table + limits for `bmxt-security` (no dependency on bmxt-sync-wire, keeps WASM small). */
+function emitRustSecurityTable(m) {
+  const variant = (c) => c.charAt(0).toUpperCase() + c.slice(1)
+  const rows = m.messages
+    .filter((msg) => msg.role === "request")
+    .map((msg) => `    (${JSON.stringify(msg.type)}, PolicyClass::${variant(msg.policyClass)}),`)
+  const passThrough = m.messages
+    .filter((msg) => msg.role !== "request")
+    .map((msg) => `    ${JSON.stringify(msg.type)},`)
+  const passiveOps = collectPassiveOps(m).map(([t, tag]) => `    (${JSON.stringify(t)}, ${JSON.stringify(tag)}),`)
+  const consts = [
+    "SECURITY_HOLD_TTL_MS",
+    "SECURITY_HOLD_MAX",
+    "SECURITY_HOLD_MAX_PER_SENDER",
+    "SECURITY_REASON_MAX_CHARS"
+  ].map((name) => {
+    const c = securityConstant(m, name)
+    const value = String(c.value).replace(/\B(?=(\d{3})+(?!\d))/g, "_")
+    return `/// EN: ${c.doc}\npub const ${name}: ${c.rust} = ${value};`
+  })
+  return `${header("//")}//! EN: Receiver policy table generated from the wire manifest (§35).
+//! JA: ワイヤ manifest から生成した受信側ポリシー表（§35）。
+
+use crate::PolicyClass;
+
+${consts.join("\n")}
+
+/// EN: Request \`type\` → policy class. Unknown request types are denied by \`evaluate\`.
+pub const REQUEST_POLICY_TABLE: &[(&str, PolicyClass)] = &[
+${rows.join("\n")}
+];
+
+/// EN: Mutate-class (request type, op tag) pairs that only steer an overlay and commit nothing.
+pub const PASSIVE_OPS: &[(&str, &str)] = &[
+${passiveOps.join("\n")}
+];
+
+/// EN: Non-request types (responses / streams / broadcasts) handled by existing bus logic.
+pub const PASS_THROUGH_TYPES: &[&str] = &[
+${passThrough.join("\n")}
+];
+`
 }
 
 /**
@@ -661,6 +775,10 @@ export function collectSyncWireOutputs(m) {
     {
       relPath: posix.join("shared", "crates", "bmxt-sync-wire", "src", "generated", "wire.rs"),
       content: emitRustWire(m)
+    },
+    {
+      relPath: posix.join("shared", "crates", "bmxt-security", "src", "generated", "policy_table.rs"),
+      content: emitRustSecurityTable(m)
     }
   ]
 }

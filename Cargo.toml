@@ -4,6 +4,7 @@ members = [
   "shared/crates/bmxt-core",
   "shared/crates/bmxt-family",
   "shared/crates/bmxt-sync-wire",
+  "shared/crates/bmxt-security",
   "shared/crates/bmxt-peer-rtc",
   "shared/crates/bmxt-ui-settings",
   "shared/crates/bmxt-cli-input",

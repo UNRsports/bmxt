@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::host_effect::Access;
+use super::host_effect::{Access, Scope};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
@@ -156,6 +156,12 @@ pub enum UiAction {
     SyncPair {
     invite: String,
     },
+    #[serde(rename = "sync_peer_grant")]
+    SyncPeerGrant {
+    action: String,
+    device_id: String,
+    kinds: String,
+    },
     #[serde(rename = "sync_ping")]
     SyncPing {
     device_id: String,
@@ -220,11 +226,65 @@ impl UiAction {
             Self::SyncOffer => Access::Write,
             Self::SyncOpen { .. } => Access::Write,
             Self::SyncPair { .. } => Access::Write,
+            Self::SyncPeerGrant { .. } => Access::Write,
             Self::SyncPing { .. } => Access::Read,
             Self::SyncSetname { .. } => Access::Write,
             Self::SyncSetup => Access::Write,
             Self::SyncStatus => Access::Read,
             Self::WindowRename { .. } => Access::Write,
+        }
+    }
+
+    /// EN: Declared write scope (`scope` in the manifest); `None` for read entries.
+    pub fn scope(&self) -> Option<Scope> {
+        match self {
+            Self::BookmarkBackup => Some(Scope::Local),
+            Self::BookmarkRestore { .. } => Some(Scope::Peer),
+            Self::ClosePicker { .. } => Some(Scope::Local),
+            Self::ContinuationPrompt { .. } => None,
+            Self::GroupNewFromSelection => Some(Scope::Local),
+            Self::HistoryBackup => Some(Scope::Local),
+            Self::HistoryRestore { .. } => Some(Scope::Peer),
+            Self::JumpTarget { .. } => Some(Scope::Local),
+            Self::NavArm => Some(Scope::Local),
+            Self::NavArmRemote { .. } => Some(Scope::Peer),
+            Self::NavConfirmClose { .. } => Some(Scope::Peer),
+            Self::NavDisarm => Some(Scope::Local),
+            Self::OpenPicker { .. } => Some(Scope::Local),
+            Self::OpenPlainList { .. } => None,
+            Self::PickerPass => Some(Scope::Local),
+            Self::SessionSettingName { .. } => Some(Scope::Local),
+            Self::SessionSwitch { .. } => Some(Scope::Local),
+            Self::SetMode { .. } => Some(Scope::Local),
+            Self::SettingBgImport { .. } => Some(Scope::Local),
+            Self::SettingCancel => Some(Scope::Local),
+            Self::SettingExport => Some(Scope::Local),
+            Self::SettingImport => Some(Scope::Local),
+            Self::SettingPickDir => Some(Scope::Local),
+            Self::SettingReload => Some(Scope::Local),
+            Self::SettingResetDefault => Some(Scope::Local),
+            Self::SettingRestoreSetup => Some(Scope::Local),
+            Self::SettingSave => Some(Scope::Local),
+            Self::SettingSet { .. } => Some(Scope::Local),
+            Self::SettingSnapshotPickDir => Some(Scope::Local),
+            Self::SettingSnapshotStorage { .. } => Some(Scope::Local),
+            Self::SettingStorage { .. } => Some(Scope::Local),
+            Self::ShowHelp => None,
+            Self::SnapshotSave { .. } => Some(Scope::Local),
+            Self::SyncAccept { .. } => Some(Scope::Local),
+            Self::SyncAnswer { .. } => Some(Scope::Local),
+            Self::SyncBookmarkSend { .. } => Some(Scope::Peer),
+            Self::SyncConnect { .. } => Some(Scope::Local),
+            Self::SyncMembers => None,
+            Self::SyncOffer => Some(Scope::Local),
+            Self::SyncOpen { .. } => Some(Scope::Peer),
+            Self::SyncPair { .. } => Some(Scope::Local),
+            Self::SyncPeerGrant { .. } => Some(Scope::Local),
+            Self::SyncPing { .. } => None,
+            Self::SyncSetname { .. } => Some(Scope::Local),
+            Self::SyncSetup => Some(Scope::Local),
+            Self::SyncStatus => None,
+            Self::WindowRename { .. } => Some(Scope::Peer),
         }
     }
 }

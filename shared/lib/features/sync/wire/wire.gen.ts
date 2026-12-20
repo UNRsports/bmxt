@@ -60,6 +60,21 @@ export const NAV_LEASE_MAX_MS = 60000 as const
 /** EN: Max wait while a peer is transiently disconnected before pending requests fail. */
 export const DISCONNECTED_GRACE_MS = 5000 as const
 
+/** EN: Receiver holds a mutate request at most this long waiting for a human decision. */
+export const SECURITY_HOLD_TTL_MS = 60000 as const
+
+/** EN: Receiver hold queue capacity (new holds beyond it are rejected; older holds are never evicted). */
+export const SECURITY_HOLD_MAX = 20 as const
+
+/** EN: Per-sender share of the hold queue. */
+export const SECURITY_HOLD_MAX_PER_SENDER = 5 as const
+
+/** EN: Max chars of the optional human-readable reason on mutate requests. */
+export const SECURITY_REASON_MAX_CHARS = 300 as const
+
+/** EN: Sender wait for a mutate reply from security_grants peers (exceeds the hold TTL). */
+export const SECURITY_MUTATE_REPLY_TIMEOUT_MS = 90000 as const
+
 /** EN: Closed feature vocabulary this build advertises. */
 export const BMXT_COMPAT_FEATURES = [
   "tabs_list",
@@ -80,7 +95,8 @@ export const BMXT_COMPAT_FEATURES = [
   "idempotency_key",
   "nav_lease",
   "nav_result_typing",
-  "capabilities"
+  "capabilities",
+  "security_grants"
 ] as const
 
 export type BmxtCompatFeature = (typeof BMXT_COMPAT_FEATURES)[number]
@@ -344,6 +360,8 @@ export type SyncBusCommand =
       groupColor?: string | null
       /** EN: Optional peer-local window id (older peers ignore). */
       windowId: number | null
+      /** EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants). */
+      reason?: string
       /** EN: Receiver de-duplicates retries with the same key (feature idempotency_key). */
       idempotencyKey?: string
     }
@@ -404,6 +422,8 @@ export type SyncBusCommand =
       id: string
       from: string
       op: SyncTabsOp
+      /** EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants). */
+      reason?: string
       /** EN: Receiver de-duplicates retries with the same key (feature idempotency_key). */
       idempotencyKey?: string
     }
@@ -454,6 +474,8 @@ export type SyncBusCommand =
       /** EN: Destination folder id; null = Bookmarks Bar root. */
       parentId: string | null
       items: BookmarkImportItem[]
+      /** EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants). */
+      reason?: string
       /** EN: Receiver de-duplicates retries with the same key (feature idempotency_key). */
       idempotencyKey?: string
     }
@@ -472,6 +494,8 @@ export type SyncBusCommand =
       id: string
       from: string
       op: SyncBookmarksOp
+      /** EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants). */
+      reason?: string
       /** EN: Receiver de-duplicates retries with the same key (feature idempotency_key). */
       idempotencyKey?: string
     }
@@ -583,6 +607,8 @@ export type SyncBusCommand =
       from: string
       tabId: number
       op: SyncNavControlOp
+      /** EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants). */
+      reason?: string
       /** EN: Receiver de-duplicates retries with the same key (feature idempotency_key). */
       idempotencyKey?: string
     }
@@ -640,13 +666,29 @@ export type SyncBusCommand =
       /** EN: Closed capability tokens (unknown tokens are dropped by receivers). */
       capabilities?: string[]
     }
+  /** EN: Receiver to sender: state of a held mutate request (feature security_grants). The final outcome still arrives as the normal *_result. */
+  | {
+      type: "hold_notice"
+      id: string
+      from: string
+      /** EN: `id` of the held request. */
+      holdFor: string
+      requestType: string
+      state: "held" | "approved" | "denied" | "expired" | "rejected"
+    }
 
 export type SyncBusCommandType = SyncBusCommand["type"]
 
 export type SyncBusMessageRole = "request" | "response" | "stream" | "broadcast"
 
+export const SYNC_BUS_POLICY_CLASSES = ["read", "dom", "capture", "mutate", "setup"] as const
+
+export type SyncBusPolicyClass = (typeof SYNC_BUS_POLICY_CLASSES)[number]
+
 export type SyncBusMessageMeta = {
   role: SyncBusMessageRole
+  /** EN: Requests only — receiver policy class (§35); null for responses / streams / broadcasts. */
+  policyClass: SyncBusPolicyClass | null
   /** EN: Final reply type for requests (null otherwise). */
   reply: SyncBusCommandType | null
   /** EN: Optional chunk stream type for requests. */
@@ -656,38 +698,49 @@ export type SyncBusMessageMeta = {
 }
 
 export const SYNC_BUS_MESSAGE_META: Readonly<Record<SyncBusCommandType, SyncBusMessageMeta>> = {
-  ping: { role: "request", reply: "ack", stream: null, idempotent: true },
-  ack: { role: "response", reply: null, stream: null, idempotent: false },
-  open_tabs: { role: "request", reply: "open_tabs_result", stream: null, idempotent: false },
-  open_tabs_result: { role: "response", reply: null, stream: null, idempotent: false },
-  tabs_list: { role: "request", reply: "tabs_list_result", stream: null, idempotent: true },
-  tabs_list_result: { role: "response", reply: null, stream: null, idempotent: false },
-  search_query: { role: "request", reply: "search_query_result", stream: "search_query_chunk", idempotent: true },
-  search_query_result: { role: "response", reply: null, stream: null, idempotent: false },
-  search_query_chunk: { role: "stream", reply: null, stream: null, idempotent: false },
-  tabs_ops: { role: "request", reply: "tabs_ops_result", stream: null, idempotent: false },
-  tabs_ops_result: { role: "response", reply: null, stream: null, idempotent: false },
-  tabs_changed: { role: "broadcast", reply: null, stream: null, idempotent: false },
-  settings_apply: { role: "request", reply: "settings_apply_result", stream: null, idempotent: false },
-  settings_apply_result: { role: "response", reply: null, stream: null, idempotent: false },
-  bookmarks_import: { role: "request", reply: "bookmarks_import_result", stream: null, idempotent: false },
-  bookmarks_import_result: { role: "response", reply: null, stream: null, idempotent: false },
-  bookmarks_ops: { role: "request", reply: "bookmarks_ops_result", stream: null, idempotent: false },
-  bookmarks_ops_result: { role: "response", reply: null, stream: null, idempotent: false },
-  probe_capabilities: { role: "request", reply: "probe_capabilities_result", stream: null, idempotent: true },
-  probe_capabilities_result: { role: "response", reply: null, stream: null, idempotent: false },
-  dom_list: { role: "request", reply: "dom_list_result", stream: "dom_list_chunk", idempotent: true },
-  dom_list_result: { role: "response", reply: null, stream: null, idempotent: false },
-  dom_list_chunk: { role: "stream", reply: null, stream: null, idempotent: false },
-  tab_capture: { role: "request", reply: "tab_capture_result", stream: "tab_capture_chunk", idempotent: true },
-  tab_capture_result: { role: "response", reply: null, stream: null, idempotent: false },
-  tab_capture_chunk: { role: "stream", reply: null, stream: null, idempotent: false },
-  nav_control: { role: "request", reply: "nav_control_result", stream: null, idempotent: false },
-  nav_control_result: { role: "response", reply: null, stream: null, idempotent: false },
-  mesh_peers: { role: "broadcast", reply: null, stream: null, idempotent: false },
-  mesh_signal: { role: "broadcast", reply: null, stream: null, idempotent: false },
-  peer_announce: { role: "broadcast", reply: null, stream: null, idempotent: false }
+  ping: { role: "request", policyClass: "read", reply: "ack", stream: null, idempotent: true },
+  ack: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  open_tabs: { role: "request", policyClass: "mutate", reply: "open_tabs_result", stream: null, idempotent: false },
+  open_tabs_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  tabs_list: { role: "request", policyClass: "read", reply: "tabs_list_result", stream: null, idempotent: true },
+  tabs_list_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  search_query: { role: "request", policyClass: "read", reply: "search_query_result", stream: "search_query_chunk", idempotent: true },
+  search_query_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  search_query_chunk: { role: "stream", policyClass: null, reply: null, stream: null, idempotent: false },
+  tabs_ops: { role: "request", policyClass: "mutate", reply: "tabs_ops_result", stream: null, idempotent: false },
+  tabs_ops_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  tabs_changed: { role: "broadcast", policyClass: null, reply: null, stream: null, idempotent: false },
+  settings_apply: { role: "request", policyClass: "setup", reply: "settings_apply_result", stream: null, idempotent: false },
+  settings_apply_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  bookmarks_import: { role: "request", policyClass: "mutate", reply: "bookmarks_import_result", stream: null, idempotent: false },
+  bookmarks_import_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  bookmarks_ops: { role: "request", policyClass: "mutate", reply: "bookmarks_ops_result", stream: null, idempotent: false },
+  bookmarks_ops_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  probe_capabilities: { role: "request", policyClass: "read", reply: "probe_capabilities_result", stream: null, idempotent: true },
+  probe_capabilities_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  dom_list: { role: "request", policyClass: "dom", reply: "dom_list_result", stream: "dom_list_chunk", idempotent: true },
+  dom_list_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  dom_list_chunk: { role: "stream", policyClass: null, reply: null, stream: null, idempotent: false },
+  tab_capture: { role: "request", policyClass: "capture", reply: "tab_capture_result", stream: "tab_capture_chunk", idempotent: true },
+  tab_capture_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  tab_capture_chunk: { role: "stream", policyClass: null, reply: null, stream: null, idempotent: false },
+  nav_control: { role: "request", policyClass: "mutate", reply: "nav_control_result", stream: null, idempotent: false },
+  nav_control_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  mesh_peers: { role: "broadcast", policyClass: null, reply: null, stream: null, idempotent: false },
+  mesh_signal: { role: "broadcast", policyClass: null, reply: null, stream: null, idempotent: false },
+  peer_announce: { role: "broadcast", policyClass: null, reply: null, stream: null, idempotent: false },
+  hold_notice: { role: "broadcast", policyClass: null, reply: null, stream: null, idempotent: false }
 }
+
+/** EN: Mutate-class (request type, op tag) pairs that only steer an overlay (§35 policyPassive). */
+export const SYNC_BUS_PASSIVE_OPS: readonly (readonly [SyncBusCommandType, string])[] = [
+  ["nav_control", "start"],
+  ["nav_control", "stop"],
+  ["nav_control", "move"],
+  ["nav_control", "jump_query"],
+  ["nav_control", "move_path"],
+  ["nav_control", "heartbeat"]
+]
 
 /** EN: Union variants that may only be sent to peers advertising the feature. */
 export const SYNC_WIRE_VARIANT_FEATURE: Readonly<Record<string, BmxtCompatFeature>> = {
@@ -997,6 +1050,7 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         groupTitle: wireNul(o, "groupTitle", p, wireStr()),
         groupColor: wireOptNul(o, "groupColor", p, wireStr()),
         windowId: wireNul(o, "windowId", p, wireI64),
+        reason: wireOpt(o, "reason", p, wireStr({ maxLen: 300 })),
         idempotencyKey: wireOpt(o, "idempotencyKey", p, wireStr({ maxLen: 64 }))
       }
     case "open_tabs_result":
@@ -1061,6 +1115,7 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
         from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
         op: wireReq(o, "op", p, readSyncTabsOp),
+        reason: wireOpt(o, "reason", p, wireStr({ maxLen: 300 })),
         idempotencyKey: wireOpt(o, "idempotencyKey", p, wireStr({ maxLen: 64 }))
       }
     case "tabs_ops_result":
@@ -1110,6 +1165,7 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
         parentId: wireNul(o, "parentId", p, wireStr()),
         items: wireReq(o, "items", p, wireArr(readBookmarkImportItem)),
+        reason: wireOpt(o, "reason", p, wireStr({ maxLen: 300 })),
         idempotencyKey: wireOpt(o, "idempotencyKey", p, wireStr({ maxLen: 64 }))
       }
     case "bookmarks_import_result":
@@ -1128,6 +1184,7 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
         from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
         op: wireReq(o, "op", p, readSyncBookmarksOp),
+        reason: wireOpt(o, "reason", p, wireStr({ maxLen: 300 })),
         idempotencyKey: wireOpt(o, "idempotencyKey", p, wireStr({ maxLen: 64 }))
       }
     case "bookmarks_ops_result":
@@ -1234,6 +1291,7 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
         tabId: wireReq(o, "tabId", p, wireI64),
         op: wireReq(o, "op", p, readSyncNavControlOp),
+        reason: wireOpt(o, "reason", p, wireStr({ maxLen: 300 })),
         idempotencyKey: wireOpt(o, "idempotencyKey", p, wireStr({ maxLen: 64 }))
       }
     case "nav_control_result":
@@ -1285,6 +1343,15 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         productVersion: wireReq(o, "productVersion", p, wireStr()),
         features: wireReq(o, "features", p, wireArr(wireStr())),
         capabilities: wireOpt(o, "capabilities", p, wireArr(wireStr(), 64))
+      }
+    case "hold_notice":
+      return {
+        type: "hold_notice",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        holdFor: wireReq(o, "holdFor", p, wireStr({ maxLen: 64 })),
+        requestType: wireReq(o, "requestType", p, wireStr({ maxLen: 64 })),
+        state: wireReq(o, "state", p, wireStrEnum(["held", "approved", "denied", "expired", "rejected"] as const))
       }
     default:
       throw new WireValidationError(`${p}.type`, "unknown_type", tag)
