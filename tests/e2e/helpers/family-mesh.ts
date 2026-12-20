@@ -33,7 +33,7 @@ import {
 import { readOutLineTexts } from "./log.ts"
 import { ensureBmxtCoreForTests } from "../../../shared/lib/features/bmxt-core/test-ensure-wasm.ts"
 import type { VaultDoc, VaultKeys } from "../../../shared/lib/features/security/vault/vault-types.ts"
-import { vaultCreate, vaultGrantsMac, type GrantScope } from "../../../shared/lib/features/security/vault/vault-wasm.ts"
+import { vaultCreate, vaultGrantsMac, type MacScope } from "../../../shared/lib/features/security/vault/vault-wasm.ts"
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "..")
 
@@ -88,7 +88,7 @@ export async function createMeshVault(family: MeshFamilySeed | null): Promise<Me
   return { doc: created.doc, keys: created.keys }
 }
 
-async function macFor(vault: MeshVault, scope: GrantScope, grants: Record<string, unknown>): Promise<string> {
+async function macFor(vault: MeshVault, scope: MacScope, grants: Record<string, unknown>): Promise<string> {
   const result = await vaultGrantsMac(vault.keys.grants, scope, JSON.stringify(grants))
   if (result.ok === false) {
     throw new Error(`grant MAC failed: ${result.error}`)
@@ -537,7 +537,7 @@ export type SeedSecurityGrantsOptions = {
 /**
  * EN: §35 e2e setup — the receiver holds every peer change until a human clicks approve. Tests
  *     that send changes between browsers stand in for that click by seeding what the click would
- *     create: a browser-session window grant (plus a roster row naming the peer's browser).
+ *     create: a browser-session window grant (plus a sealed roster row naming the peer's browser).
  * JA: §35 e2e 準備。受信側は人の承認まで変更を保留するため、ブラウザ間で変更を送るテストでは
  *     承認クリックが作るもの（ブラウザ終了までの期限付き許可 · 名簿の行）を事前に投入する。
  */
@@ -563,10 +563,10 @@ export async function seedSecurityGrants(
     updatedAt: isoNow(),
     endpointHint: null
   }))
-  const result = await driver.executeAsyncScript(
+  const merged = await driver.executeAsyncScript(
     `
     const done = arguments[arguments.length - 1];
-    const [rosterKey, windowKey, peerKey, familyId, rows, windowDoc, peerDoc] = arguments;
+    const [rosterKey, familyId, rows] = arguments;
     (async () => {
       const stored = await chrome.storage.local.get(rosterKey);
       const prev = stored[rosterKey];
@@ -582,10 +582,38 @@ export async function seedSecurityGrants(
           members.push(row);
         }
       }
-      await chrome.storage.local.set({
-        [rosterKey]: { version: 1, familyId, members, updatedAt: new Date().toISOString() },
-        [peerKey]: peerDoc
-      });
+      return members;
+    })()
+      .then((members) => done(members))
+      .catch((err) => done({ __error: String(err && err.message ? err.message : err) }));
+    `,
+    SYNC_ROSTER_KEY,
+    opts.familyId,
+    rosterRows
+  )
+  if (!Array.isArray(merged)) {
+    throw new Error(`seedSecurityGrants failed: ${(merged as { __error?: string }).__error ?? "roster read"}`)
+  }
+  const members = merged as Array<{ deviceId: string; browser?: unknown }>
+  // EN: Same sender-kind tokens BMXt-gate seals (todo §38.F): a known browser → `browser`.
+  const kinds: Record<string, string> = {}
+  for (const member of members) {
+    const browser = typeof member.browser === "string" ? member.browser : ""
+    kinds[member.deviceId] = ["chrome", "brave", "firefox"].includes(browser) ? "browser" : "unknown"
+  }
+  const rosterDoc = {
+    version: 1,
+    familyId: opts.familyId,
+    members,
+    updatedAt: isoNow(),
+    mac: await macFor(opts.vault, "roster", kinds)
+  }
+  const result = await driver.executeAsyncScript(
+    `
+    const done = arguments[arguments.length - 1];
+    const [rosterKey, windowKey, peerKey, rosterDoc, windowDoc, peerDoc] = arguments;
+    (async () => {
+      await chrome.storage.local.set({ [rosterKey]: rosterDoc, [peerKey]: peerDoc });
       await chrome.storage.session.set({ [windowKey]: windowDoc });
     })()
       .then(() => done(true))
@@ -594,8 +622,7 @@ export async function seedSecurityGrants(
     SYNC_ROSTER_KEY,
     SECURITY_WINDOW_GRANTS_KEY,
     SECURITY_PEER_GRANTS_KEY,
-    opts.familyId,
-    rosterRows,
+    rosterDoc,
     windowDoc,
     peerDoc
   )

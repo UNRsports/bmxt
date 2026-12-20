@@ -1,0 +1,580 @@
+//! EN: BMXt-gate behaviour (ported from the former TS `gate.test.ts`, plus §38.E–G cases).
+//! JA: BMXt-gate の振る舞い（旧 TS `gate.test.ts` からの移植と §38.E–G のケース）。
+
+use pretty_assertions::assert_eq;
+use serde_json::{json, Value};
+
+use bmxt_security::SECURITY_HOLD_TTL_MS;
+
+use crate::effect::{Effect, Slot};
+use crate::gate::{step, GateEvent, GateState, StepResult};
+use crate::ids::{encode_b64url, IdSource, ENTROPY_BYTES};
+use crate::mac::{self, Scope};
+use crate::ops::{peer_grant_command, rekey, roster_seal, view, window_grant_revoke};
+use crate::snapshot::Snapshot;
+
+const KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const NEXT_KEY: &str = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA";
+const FAMILY: &str = "family-0001";
+const PEER: &str = "peer-a";
+const SELF: &str = "self-device";
+const START: i64 = 1_700_000_000_000;
+
+fn vault_record() -> Value {
+    json!({
+        "version": 1,
+        "joinedAt": "",
+        "doc": {
+            "v": 1, "keyGen": 2, "familyId": FAMILY,
+            "kdf": { "alg": "argon2id", "mKib": 19456, "t": 2, "p": 1, "salt": "AAAAAAAAAAAAAAAAAAAAAA" },
+            "nonce": "AAAAAAAAAAAAAAAA",
+            "ct": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+    })
+}
+
+fn unlocked(approval_until: Option<i64>) -> Value {
+    json!({
+        "v": 1, "keyGen": 2, "familyId": FAMILY, "seedB64": KEY,
+        "keys": { "vault": KEY, "grants": KEY, "invite": KEY },
+        "approvalExpiresAtMs": approval_until, "unlockedAt": 1
+    })
+}
+
+fn roster_doc(browser: &str) -> Value {
+    json!({
+        "version": 1, "familyId": FAMILY, "updatedAt": "",
+        "members": [{ "deviceId": PEER, "displayName": "Laptop", "browser": browser, "familyId": FAMILY, "updatedAt": "", "endpointHint": null }]
+    })
+}
+
+fn sealed_roster(browser: &str) -> Value {
+    let snap = base_snapshot(None);
+    match roster_seal(&snap, &roster_doc(browser), START).pop() {
+        Some(Effect::Store {
+            value: Some(doc), ..
+        }) => doc,
+        other => panic!("seal failed: {other:?}"),
+    }
+}
+
+fn base_snapshot(approval_until: Option<i64>) -> Snapshot {
+    Snapshot {
+        self_id: SELF.to_string(),
+        vault_record: Some(vault_record()),
+        unlocked: Some(unlocked(approval_until)),
+        ..Snapshot::default()
+    }
+}
+
+struct Harness {
+    state: GateState,
+    snap: Snapshot,
+    now: i64,
+    runs: Vec<Value>,
+    replies: Vec<(String, Value)>,
+    notices: Vec<(String, Value)>,
+    holds: Vec<Value>,
+    seed: u8,
+}
+
+impl Harness {
+    fn new(browser: &str) -> Harness {
+        let mut snap = base_snapshot(Some(START + 600_000));
+        snap.roster = Some(sealed_roster(browser));
+        Harness {
+            state: GateState::default(),
+            snap,
+            now: START,
+            runs: Vec::new(),
+            replies: Vec::new(),
+            notices: Vec::new(),
+            holds: Vec::new(),
+            seed: 0,
+        }
+    }
+
+    fn ids(&mut self) -> IdSource {
+        self.seed = self.seed.wrapping_add(1);
+        IdSource::from_b64(&encode_b64url(&[self.seed; ENTROPY_BYTES])).expect("ids")
+    }
+
+    /// EN: Acts as the host: step without a snapshot, retry with one when asked, apply effects.
+    fn send(&mut self, event: GateEvent) -> StepResult {
+        let first = step(&mut self.state, event.clone(), None, None, self.now);
+        let result = if first.effects == vec![Effect::NeedSnapshot] {
+            let ids = self.ids();
+            let snap = self.snap.clone();
+            step(&mut self.state, event, Some(&snap), Some(ids), self.now)
+        } else {
+            first
+        };
+        for effect in &result.effects {
+            match effect {
+                Effect::Run { command } => self.runs.push(command.clone()),
+                Effect::Reply { to, command } => self.replies.push((to.clone(), command.clone())),
+                Effect::Notify { to, command } => self.notices.push((to.clone(), command.clone())),
+                Effect::View { holds } => self.holds = holds.clone(),
+                Effect::Store { slot, value } => {
+                    let target = match slot {
+                        Slot::Audit => &mut self.snap.audit,
+                        Slot::PeerGrants => &mut self.snap.peer_grants,
+                        Slot::WindowGrants => &mut self.snap.window_grants,
+                        Slot::Roster => &mut self.snap.roster,
+                        Slot::GrantAlert => &mut self.snap.grant_alert,
+                    };
+                    *target = value.clone();
+                }
+                Effect::Timer { .. } | Effect::NeedSnapshot => {}
+            }
+        }
+        result
+    }
+
+    fn inbound(&mut self, command: Value) -> StepResult {
+        self.send(GateEvent::Inbound { command })
+    }
+
+    fn approve(&mut self, hold_id: &str, grant: Option<&str>) -> Option<bool> {
+        self.send(GateEvent::Approve {
+            hold_id: hold_id.to_string(),
+            grant: grant.map(str::to_string),
+        })
+        .accepted
+    }
+
+    fn deny(&mut self, hold_id: &str) -> Option<bool> {
+        self.send(GateEvent::Deny {
+            hold_id: hold_id.to_string(),
+        })
+        .accepted
+    }
+
+    fn hold_id(&self, index: usize) -> String {
+        self.holds[index]["holdId"]
+            .as_str()
+            .expect("hold id")
+            .to_string()
+    }
+
+    fn audit(&self) -> Vec<(String, String, Value)> {
+        let Some(doc) = &self.snap.audit else {
+            return Vec::new();
+        };
+        doc["records"]
+            .as_array()
+            .expect("records")
+            .iter()
+            .map(|r| {
+                (
+                    r["kind"].as_str().unwrap_or("").to_string(),
+                    r["verdict"].as_str().unwrap_or("").to_string(),
+                    r["reason"].clone(),
+                )
+            })
+            .collect()
+    }
+
+    fn last_detail(&self) -> Value {
+        self.replies
+            .last()
+            .map(|(_, c)| c["detail"].clone())
+            .unwrap_or(Value::Null)
+    }
+}
+
+fn open_tabs(id: &str, extra: Value) -> Value {
+    let mut command = json!({
+        "type": "open_tabs", "id": id, "from": PEER,
+        "urls": ["https://example.com/"], "groupTitle": null, "windowId": null
+    });
+    if let (Some(obj), Value::Object(more)) = (command.as_object_mut(), extra) {
+        for (k, v) in more {
+            obj.insert(k, v);
+        }
+    }
+    command
+}
+
+fn dom_list(id: &str) -> Value {
+    json!({ "type": "dom_list", "id": id, "from": PEER, "tabId": 1, "scope": "page", "flavor": "plain", "showTag": false, "pattern": "secret text" })
+}
+
+#[test]
+fn runs_non_requests_without_reading_storage() {
+    let mut h = Harness::new("cli");
+    let notice = json!({ "type": "hold_notice", "id": "n1", "from": PEER, "holdFor": "x", "requestType": "open_tabs", "state": "held" });
+    let first = step(
+        &mut h.state,
+        GateEvent::Inbound {
+            command: notice.clone(),
+        },
+        None,
+        None,
+        h.now,
+    );
+    assert_eq!(first.effects, vec![Effect::Run { command: notice }]);
+    let ping = json!({ "type": "ping", "id": "p1", "from": PEER, "at": 1 });
+    h.inbound(ping.clone());
+    assert_eq!(h.runs.last(), Some(&ping));
+    assert!(h.replies.is_empty());
+    assert!(h.audit().is_empty(), "reads are not audit-worthy");
+}
+
+#[test]
+fn malformed_or_unknown_messages_never_run() {
+    let mut h = Harness::new("chrome");
+    h.inbound(json!({ "type": "open_tabs", "from": PEER }));
+    h.inbound(json!("not an object"));
+    h.inbound(json!({ "type": "evil_type", "id": "e1", "from": PEER }));
+    assert!(h.runs.is_empty());
+    assert_eq!(
+        h.audit(),
+        vec![(
+            "evil_type".into(),
+            "deny".into(),
+            json!("security_unknown_request")
+        )]
+    );
+}
+
+#[test]
+fn denies_dom_list_without_a_grant_and_tells_the_sender_why() {
+    let mut h = Harness::new("chrome");
+    h.inbound(dom_list("d1"));
+    assert!(h.runs.is_empty());
+    assert_eq!(h.replies.len(), 1);
+    let (to, reply) = &h.replies[0];
+    assert_eq!(to, PEER);
+    assert_eq!(reply["type"], "dom_list_result");
+    assert_eq!(reply["replyTo"], "d1");
+    assert_eq!(reply["from"], SELF);
+    assert_eq!(reply["detail"], "peer_grant_denied:dom");
+}
+
+#[test]
+fn holds_a_cli_mutation_then_runs_exactly_the_held_command() {
+    let mut h = Harness::new("cli");
+    let original = open_tabs("o1", json!({ "reason": "Open docs" }));
+    h.inbound(original.clone());
+    assert!(h.runs.is_empty());
+    assert_eq!(h.holds.len(), 1);
+    let hold = h.holds[0].clone();
+    assert_eq!(hold["offersWindowGrant"], false);
+    assert_eq!(hold["senderKind"], "unknown");
+    assert_eq!(hold["reason"], "Open docs");
+    assert_eq!(hold["displayName"], "Laptop");
+    let fields = hold["summary"]["fields"].as_array().expect("fields");
+    assert!(fields
+        .iter()
+        .any(|f| f["path"] == "urls[0]" && f["value"] == "\"https://example.com/\""));
+    assert!(!fields
+        .iter()
+        .any(|f| f["path"] == "reason" || f["path"] == "id"));
+    assert_eq!(h.notices[0].1["type"], "hold_notice");
+    assert_eq!(h.notices[0].1["state"], "held");
+    assert!(h
+        .notices
+        .iter()
+        .chain(h.replies.iter())
+        .all(|(to, _)| to == PEER));
+
+    let id = h.hold_id(0);
+    assert_eq!(h.approve(&id, Some("hour1")), Some(true));
+    assert_eq!(h.runs, vec![original]);
+    assert!(
+        h.snap.window_grants.is_none(),
+        "a non-browser sender never receives a window grant"
+    );
+    assert!(h.holds.is_empty());
+    assert_eq!(
+        h.approve(&id, None),
+        Some(false),
+        "a second click is a no-op"
+    );
+    assert_eq!(h.runs.len(), 1);
+}
+
+#[test]
+fn browser_sender_from_a_sealed_roster_may_receive_a_window_grant() {
+    let mut h = Harness::new("chrome");
+    h.inbound(open_tabs("o2", json!({})));
+    assert_eq!(h.holds[0]["offersWindowGrant"], true);
+    let id = h.hold_id(0);
+    assert_eq!(h.approve(&id, Some("min15")), Some(true));
+    let doc = h.snap.window_grants.clone().expect("window grants stored");
+    assert_eq!(
+        doc["grants"][PEER]["expiresAtMs"],
+        json!(START + 15 * 60 * 1000)
+    );
+    h.inbound(open_tabs("o3", json!({})));
+    assert_eq!(h.runs.len(), 2, "the window grant lets the next change run");
+    assert!(h.holds.is_empty());
+}
+
+#[test]
+fn a_tampered_or_unsealed_roster_makes_the_sender_unknown() {
+    let mut h = Harness::new("chrome");
+    let mut doc = h.snap.roster.clone().expect("roster");
+    doc["members"][0]["browser"] = json!("cli");
+    doc["members"][0]["browser"] = json!("firefox");
+    doc["mac"] = json!("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+    h.snap.roster = Some(doc);
+    h.inbound(open_tabs("o4", json!({})));
+    assert_eq!(h.holds[0]["senderKind"], "unknown");
+    assert_eq!(h.holds[0]["offersWindowGrant"], false);
+
+    let mut locked = Harness::new("chrome");
+    locked.snap.unlocked = None;
+    locked.inbound(open_tabs("o5", json!({})));
+    assert_eq!(locked.holds[0]["senderKind"], "unknown");
+}
+
+#[test]
+fn refusal_replies_hold_denied_and_never_runs() {
+    let mut h = Harness::new("cli");
+    h.inbound(open_tabs("o3", json!({})));
+    let id = h.hold_id(0);
+    assert_eq!(h.deny(&id), Some(true));
+    assert!(h.runs.is_empty());
+    assert_eq!(
+        h.replies.last().map(|(_, c)| c["type"].clone()),
+        Some(json!("open_tabs_result"))
+    );
+    assert_eq!(h.last_detail(), "hold_denied");
+}
+
+#[test]
+fn a_click_after_the_ttl_does_not_run_the_command() {
+    let mut h = Harness::new("cli");
+    h.inbound(open_tabs("o4", json!({})));
+    let id = h.hold_id(0);
+    h.now += SECURITY_HOLD_TTL_MS as i64;
+    assert_eq!(h.approve(&id, None), Some(false));
+    assert!(h.runs.is_empty());
+    assert_eq!(h.last_detail(), "hold_expired");
+}
+
+#[test]
+fn the_timer_expires_holds() {
+    let mut h = Harness::new("cli");
+    let result = h.inbound(open_tabs("o4", json!({})));
+    let at = result
+        .effects
+        .iter()
+        .find_map(|e| match e {
+            Effect::Timer { at_ms } => *at_ms,
+            _ => None,
+        })
+        .expect("timer");
+    h.now = at;
+    h.send(GateEvent::Tick);
+    assert!(h.holds.is_empty());
+    assert_eq!(h.last_detail(), "hold_expired");
+    assert_eq!(
+        h.notices.last().map(|(_, c)| c["state"].clone()),
+        Some(json!("expired"))
+    );
+}
+
+#[test]
+fn rejects_an_invalid_reason_instead_of_displaying_it() {
+    let mut h = Harness::new("cli");
+    h.inbound(open_tabs("o5", json!({ "reason": "line1\nline2" })));
+    assert!(h.holds.is_empty());
+    assert_eq!(h.last_detail(), "security_invalid_reason");
+    h.inbound(open_tabs("o6", json!({ "reason": 7 })));
+    assert_eq!(h.last_detail(), "security_invalid_reason");
+}
+
+#[test]
+fn rejects_holds_beyond_the_per_sender_cap() {
+    let mut h = Harness::new("cli");
+    for i in 0..6 {
+        h.inbound(open_tabs(&format!("c{i}"), json!({})));
+    }
+    assert_eq!(h.holds.len(), 5);
+    assert_eq!(h.last_detail(), "hold_rejected");
+}
+
+#[test]
+fn approve_needs_approval_and_leaves_the_hold_in_place() {
+    let mut h = Harness::new("cli");
+    h.snap.unlocked = Some(unlocked(None));
+    h.inbound(open_tabs("o6", json!({})));
+    let id = h.hold_id(0);
+    assert_eq!(h.approve(&id, None), Some(false));
+    assert!(h.runs.is_empty());
+    assert_eq!(h.holds.len(), 1, "the hold stays for a later approval");
+    assert_eq!(
+        h.audit().last(),
+        Some(&(
+            "open_tabs".into(),
+            "blocked".into(),
+            json!("approval_required")
+        ))
+    );
+    assert_eq!(h.deny(&id), Some(true), "refusing never needs approval");
+    assert_eq!(
+        h.audit().last().map(|a| a.1.clone()),
+        Some("refuse".to_string())
+    );
+}
+
+#[test]
+fn audits_every_decision_with_tokens_only() {
+    let mut h = Harness::new("chrome");
+    h.inbound(json!({ "type": "ping", "id": "p3", "from": PEER, "at": 1 }));
+    h.inbound(dom_list("d2"));
+    h.inbound(open_tabs("o7", json!({ "reason": "Open docs" })));
+    let id = h.hold_id(0);
+    h.approve(&id, Some("min15"));
+    assert_eq!(
+        h.audit(),
+        vec![
+            (
+                "dom_list".into(),
+                "deny".into(),
+                json!("peer_grant_denied:dom")
+            ),
+            ("open_tabs".into(), "hold".into(), Value::Null),
+            ("open_tabs".into(), "approve".into(), json!("grant:min15")),
+        ]
+    );
+    let text = serde_json::to_string(&h.snap.audit).expect("audit");
+    assert!(
+        !text.contains("example.com") && !text.contains("Open docs") && !text.contains("secret")
+    );
+}
+
+#[test]
+fn a_tampered_audit_log_restarts_with_a_tamper_record() {
+    let mut h = Harness::new("chrome");
+    h.snap.audit = Some(
+        json!({ "version": 1, "records": [], "mac": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }),
+    );
+    h.inbound(dom_list("d3"));
+    let kinds: Vec<String> = h.audit().into_iter().map(|a| a.1).collect();
+    assert_eq!(kinds, vec!["tamper".to_string(), "deny".to_string()]);
+}
+
+#[test]
+fn tampered_grants_are_none_and_raise_the_alert() {
+    let mut h = Harness::new("chrome");
+    h.snap.peer_grants = Some(
+        json!({ "version": 2, "peers": { PEER: { "dom": true, "capture": false } }, "mac": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }),
+    );
+    h.inbound(dom_list("d4"));
+    assert!(h.runs.is_empty());
+    assert_eq!(
+        h.snap.grant_alert.as_ref().map(|a| a["scopes"].clone()),
+        Some(json!(["peer"]))
+    );
+}
+
+#[test]
+fn peer_grant_command_needs_approval_and_changes_only_named_kinds() {
+    let snap = base_snapshot(Some(START + 60_000));
+    let (result, effects) = peer_grant_command(&snap, PEER, "allow", "dom", START);
+    assert_eq!(
+        result,
+        json!({ "status": "done", "dom": true, "capture": false })
+    );
+    let mut snap = snap;
+    for effect in effects {
+        if let Effect::Store { slot, value } = effect {
+            match slot {
+                Slot::PeerGrants => snap.peer_grants = value,
+                Slot::Audit => snap.audit = value,
+                _ => {}
+            }
+        }
+    }
+    let (out, _) = view(&snap, START);
+    assert_eq!(
+        out["peerGrants"],
+        json!({ PEER: { "dom": true, "capture": false } })
+    );
+    assert_eq!(out["audit"]["records"][0]["verdict"], "grant");
+
+    let (result, _) = peer_grant_command(&snap, PEER, "deny", "all", START);
+    assert_eq!(
+        result,
+        json!({ "status": "done", "dom": false, "capture": false })
+    );
+
+    let no_approval = base_snapshot(None);
+    let (blocked, _) = peer_grant_command(&no_approval, PEER, "allow", "capture", START);
+    assert_eq!(
+        blocked,
+        json!({ "status": "blocked", "reason": "approval_required" })
+    );
+    let mut locked = base_snapshot(None);
+    locked.unlocked = None;
+    let (blocked, effects) = peer_grant_command(&locked, PEER, "allow", "all", START);
+    assert_eq!(
+        blocked,
+        json!({ "status": "blocked", "reason": "key_locked" })
+    );
+    assert!(effects.is_empty(), "nothing is written while locked");
+    let (invalid, _) = peer_grant_command(&snap, "", "allow", "all", START);
+    assert_eq!(invalid, json!({ "status": "invalid" }));
+}
+
+#[test]
+fn window_revoke_while_locked_clears_the_slot() {
+    let mut snap = base_snapshot(None);
+    snap.unlocked = None;
+    assert_eq!(
+        window_grant_revoke(&snap, PEER, START),
+        vec![Effect::Store {
+            slot: Slot::WindowGrants,
+            value: None
+        }]
+    );
+}
+
+#[test]
+fn rekey_moves_every_protected_slot_to_the_new_key() {
+    let mut h = Harness::new("chrome");
+    h.inbound(open_tabs("o8", json!({})));
+    let id = h.hold_id(0);
+    h.approve(&id, Some("browser_session"));
+    let effects = rekey(&h.snap, KEY, NEXT_KEY, h.now);
+    let slots: Vec<Slot> = effects
+        .iter()
+        .filter_map(|e| match e {
+            Effect::Store {
+                slot,
+                value: Some(_),
+            } => Some(*slot),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(slots, vec![Slot::WindowGrants, Slot::Audit, Slot::Roster]);
+    for effect in effects {
+        if let Effect::Store {
+            slot: Slot::Roster,
+            value: Some(doc),
+        } = effect
+        {
+            let kinds = json!({ PEER: "browser" });
+            assert!(mac::verify(NEXT_KEY, Scope::Roster, &kinds, doc.get("mac")));
+        }
+    }
+}
+
+#[test]
+fn view_reports_vault_state_and_effective_sender_kinds() {
+    let mut snap = base_snapshot(None);
+    snap.roster = Some(sealed_roster("brave"));
+    let (out, _) = view(&snap, START);
+    assert_eq!(out["vault"]["status"]["kind"], "unlocked");
+    assert_eq!(out["roster"]["verified"], true);
+    assert_eq!(out["roster"]["members"][0]["senderKind"], "browser");
+    snap.unlocked = None;
+    let (locked, _) = view(&snap, START);
+    assert_eq!(locked["vault"]["status"]["kind"], "locked");
+    assert_eq!(locked["roster"]["members"][0]["senderKind"], "unknown");
+    assert_eq!(locked["audit"]["status"], "locked");
+}

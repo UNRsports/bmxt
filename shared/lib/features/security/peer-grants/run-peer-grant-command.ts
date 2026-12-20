@@ -1,20 +1,15 @@
 /**
  * EN: Host executor for UiAction `sync_peer_grant` (typed on this browser only — remote peers
- *     cannot reach the command line). Persists the change and reports the resulting state.
- * JA: UiAction `sync_peer_grant` の実行。このブラウザで入力されたときだけ動き、結果を表示する。
+ *     cannot reach the command line). Rust validates, authorizes, changes and audits; this file
+ *     shows the outcome.
+ * JA: UiAction `sync_peer_grant` の実行。このブラウザで入力されたときだけ動く。検証 · 承認判定 ·
+ *     変更 · 監査は Rust で、ここは結果を表示するだけ。
  */
 
 import { tSecurity } from "../../setting/i18n/ns/security"
 import type { UiLocale } from "../../setting/locale"
-import { resolveSenderInfo, senderLabelOf } from "../gate/sender-info.ts"
-import {
-  parsePeerGrantAction,
-  parsePeerGrantKinds,
-  peerGrantChangeFor
-} from "./peer-grant-change.ts"
-import { isGrantableDeviceId, updatePeerGrant } from "./peer-grants-store.ts"
-import { recordAuditEvent } from "../audit/audit-store.ts"
-import { authorizeGateAction } from "../gate/authorize.ts"
+import { resolveSenderLabel, senderLabelOf } from "../gate/sender-info.ts"
+import { runPeerGrantOp } from "../host/security-ops.ts"
 
 export async function runPeerGrantCommand(
   deviceId: string,
@@ -22,45 +17,34 @@ export async function runPeerGrantCommand(
   rawKinds: string,
   locale: UiLocale
 ): Promise<{ ok: boolean; lines: string[] }> {
-  const action = parsePeerGrantAction(rawAction)
-  const kinds = parsePeerGrantKinds(rawKinds)
   const id = deviceId.trim()
-  if (action === null || kinds === null || !isGrantableDeviceId(id)) {
+  const result = await runPeerGrantOp(id, rawAction, rawKinds)
+  if (result.status === "invalid") {
     return { ok: false, lines: [tSecurity("security.grant.invalidDevice", locale)] }
   }
-  const gateAction = action === "allow" ? "peer_allow" : "peer_deny"
-  const verdict = await authorizeGateAction(gateAction, Date.now())
-  if (verdict.ok === false) {
-    void recordAuditEvent({ from: id, kind: gateAction, verdict: "blocked", reason: verdict.reason })
+  if (result.status === "locked") {
+    return { ok: false, lines: [tSecurity("security.vault.guidance.locked", locale)] }
+  }
+  if (result.status === "blocked") {
     const key =
-      verdict.reason === "key_locked"
+      result.reason === "key_locked"
         ? "security.vault.guidance.locked"
         : "security.vault.guidance.sessionRequired"
     return { ok: false, lines: [tSecurity(key, locale)] }
   }
-  const next = await updatePeerGrant(id, peerGrantChangeFor(action, kinds))
-  if (next === null) {
-    return { ok: false, lines: [tSecurity("security.vault.guidance.locked", locale)] }
-  }
-  void recordAuditEvent({
-    from: id,
-    kind: gateAction,
-    verdict: action === "allow" ? "grant" : "revoke",
-    reason: kinds
-  })
-  const sender = await resolveSenderInfo(id)
+  const label = await resolveSenderLabel(id)
   const stateText = (on: boolean): string =>
     on
       ? tSecurity("security.grant.state.allowed", locale)
       : tSecurity("security.grant.state.denied", locale)
-  const device = sender.label === senderLabelOf(null, id) ? id : sender.label
+  const device = label === senderLabelOf(null, id) ? id : label
   return {
     ok: true,
     lines: [
       tSecurity("security.grant.done", locale, {
         device,
-        dom: stateText(next.dom),
-        capture: stateText(next.capture)
+        dom: stateText(result.dom),
+        capture: stateText(result.capture)
       })
     ]
   }

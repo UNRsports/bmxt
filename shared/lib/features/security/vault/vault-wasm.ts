@@ -237,8 +237,8 @@ export async function vaultInviteOpen(password: string, raw: string): Promise<Va
 
 export type GrantScope = "peer" | "window"
 
-/** EN: MAC domains under the grants key: the two grant maps and the BMXt-gate audit log. */
-export type MacScope = GrantScope | "audit"
+/** EN: MAC domains under the grants key: the two grant maps, the BMXt-gate audit log, the roster. */
+export type MacScope = GrantScope | "audit" | "roster"
 
 export async function vaultGrantsMac(
   grantsKey: string,

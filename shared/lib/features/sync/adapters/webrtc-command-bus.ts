@@ -250,7 +250,8 @@ export function createWebrtcCommandBusStabilizer(
     reply: (to, command) => replyTo(to, command),
     notify: async (to, command) => {
       await peerHost.sendCommand(to, command)
-    }
+    },
+    execute: executeCommand
   })
 
   /** EN: Re-address a stored reply to a retried request id (fresh message id). */
@@ -420,7 +421,7 @@ export function createWebrtcCommandBusStabilizer(
     // JA: §35 受信側 gate — どの処理より先に Rust が許可 · 保留 · 拒否を判定する。
     let decision: GateDecision
     try {
-      decision = await securityGate.admit(command, executeCommand)
+      decision = await securityGate.admit(command)
     } catch (err) {
       console.error(`[bmxt-security] gate failed; dropping ${command.type}`, err)
       return

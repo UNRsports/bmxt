@@ -2665,13 +2665,32 @@ Chrome: tab ピッカーで Firefox メンバーのタブを選択 → nav 開�
 
 **工程（チェックリスト）**
 
-- [ ] **38.E 要求の解釈と前提を Rust へ:** 生 JSON を受けて request か · 操作の種類 · 送り主の種類（名簿の生データから）を Rust で決める。`isRequest` · `opKindOf` · `resolveSenderInfo` の種類判定を削除（表示名の整形は表示として TS に残す）。単体テスト · fuzz
-- [ ] **38.F 名簿の改ざん検知:** 名簿に grants 鍵の MAC（scope `roster`）。改ざん · ロック中は送り主を `unknown` として扱う（安全側）。パスワード変更で付け直す
-- [ ] **38.G 鍵と許可の状態判定を Rust へ:** `deriveVaultStatus` · `verifyStoredGrants` の方針（空なら正常 · ロック中は許可なし）· 監査記録の改ざん時の扱いを Rust の関数に。TS は保存領域の読み書きだけ
-- [ ] **38.H 門番の状態機械を Rust へ:** 保留 · 承認 · 拒否 · 期限切れ · 返事 / 通知の組み立て · 凍結した要求の保持を Rust の `gate_step(state, event, now) -> (state, effects)` に。`gate.ts` は入力の受け渡しと指示の実行だけ。既存の `gate.test.ts` の振る舞いを Rust のテストへ移す
-- [ ] **38.I 機械的な確認:** CI の検査（例 `check:security-host-blind`）で `shared/lib/features/security/` の TS に判断が無いことを確認（判定に使う比較 · 分岐の禁止パターン、許可された指示の振り分けのみ）。WASM サイズの記録
-- [ ] **38.J 仕上げ:** 文書（`sync.md` の BMXt-gate 節に「判断は Rust · TS は表示と実行」を明記、EN+JA）· `pnpm run verify` · 手元スモーク
-- [ ] **38.K 他機能への展開（計画のみ）:** BMXt-gate 完了後、同じ方針を他の機能（sync のセットアップ · vault の操作 · コマンドの実行など）へ当てる順序を決める
+- [x] **38.E 要求の解釈と前提を Rust へ:** 生 JSON を受けて request か · 操作の種類 · 送り主の種類（名簿の生データから）を Rust で決める。`isRequest` · `opKindOf` · `resolveSenderInfo` の種類判定を削除（表示名の整形は表示として TS に残す）。単体テスト · fuzz
+- [x] **38.F 名簿の改ざん検知:** 名簿に grants 鍵の MAC（scope `roster`）。改ざん · ロック中は送り主を `unknown` として扱う（安全側）。パスワード変更で付け直す
+- [x] **38.G 鍵と許可の状態判定を Rust へ:** `deriveVaultStatus` · `verifyStoredGrants` の方針（空なら正常 · ロック中は許可なし）· 監査記録の改ざん時の扱いを Rust の関数に。TS は保存領域の読み書きだけ
+- [x] **38.H 門番の状態機械を Rust へ:** 保留 · 承認 · 拒否 · 期限切れ · 返事 / 通知の組み立て · 凍結した要求の保持を Rust の `gate_step(state, event, now) -> (state, effects)` に。`gate.ts` は入力の受け渡しと指示の実行だけ。既存の `gate.test.ts` の振る舞いを Rust のテストへ移す
+- [x] **38.I 機械的な確認:** CI の検査（例 `check:security-host-blind`）で `shared/lib/features/security/` の TS に判断が無いことを確認（判定に使う比較 · 分岐の禁止パターン、許可された指示の振り分けのみ）。WASM サイズの記録
+- [ ] **38.J 仕上げ:** 文書（`sync.md` の BMXt-gate 節に「判断は Rust · TS は表示と実行」を明記、EN+JA）· `pnpm run verify` · 手元スモーク（文書・verify は済。2026-12-20 `pnpm run verify` ok：unit 1223/1223 · e2e chrome 37/37 · family-mesh 4/4 · WASM 770.9 KiB。family-mesh 失敗の原因＝mesh 告知の名簿 upsert が `browser: "unknown"` で既知のブラウザ種別を上書き → 窓許可が効かず保留。`upsertLocalRosterMember` で unknown は既存値を消さないよう修正。残り：手元スモーク）
+- [x] **38.K 他機能への展開（計画のみ）:** 下の「38.K 展開計画」
+
+**38.E–I 結果（2026-12-20）**
+
+- 新しい crate **`bmxt-gate`**（sans-IO）: `step(state, event, snapshot, ids, now) -> effects`。出来事は `inbound` · `approve` · `deny` · `tick`、指示は `need_snapshot` · `run` · `reply` · `notify` · `store{slot}` · `timer` · `view` の閉じた一覧。スナップショットのない最初の呼び出しでは素通しの種類だけ `run`、それ以外は `need_snapshot`。ID は TS が渡す 32 バイトの乱数から HMAC で導く。状態（保留の列と凍結した要求）は TS が不透明な文字列として持つだけ。
+- 保存値の解釈も Rust: 金庫の状態（`bmxt_vault::storage_state`）· 許可（`peer` / `window`、MAC 不一致は許可なし + 警告）· 監査記録（1 回の処理ごとにまとめて MAC 付きで書く、改ざんは `tamper` から始め直す、ロック中は書かない）· 名簿（scope `roster`、`{deviceId: "browser"|"unknown"}` に MAC。未封印 · 不一致 · ロック中は全員 `unknown`、警告は出さない）。表示用の `view` · `sync -allow/-deny` · 期限付き許可の取消 · 名簿の封印 · パスワード変更時の付け直しも Rust の関数。
+- TS 側: `security/host/`（保存値の読み取り · 指示の実行 · 直列化）· `gate/gate.ts`（出来事を渡して指示を `kind` で振り分けるだけ。`AdmittedCommand` は `run` 指示からだけ作る）· `hold/held-view.ts`（`view` 指示の表示用）。削除: `authorize.ts` · `failure-reply.ts` · `hold-store.ts` · `summarize-held.ts` と、各ストアの判定 · 正規化 · MAC の処理。旧 WASM 出口（`security_evaluate` · `hold_*` · `authorize` · `audit_append` など）も削除。
+- テスト: Rust `bmxt-gate` 18 件（旧 `gate.test.ts` の振る舞い + 名簿 · 改ざん · 許可 · 付け直し）· `bmxt-vault` の `storage_state`。TS は製品 WASM でホストの実行を確かめる（`gate.test.ts` 10 · `grant-mac` 6 · `audit-store` 6 · `vault-flow` 12 · `host-effects` 4）。fuzz: `security_gate_step`（`run` は 1 つまで · スナップショットなしで保存しない · 拒否 / tick で実行しない · ロック中の承認で実行しない）· `security_gate_view`（ロック中は許可 · 記録が見えない）。
+- CI: `check:security-host-blind`（セキュリティの TS でのワイヤ分類 · MAC の計算 · 保護された保存先への書き込み · 削除した判定関数の復活 · `AdmittedCommand` の発行を禁止）。`verify` の `cargo test` に `bmxt-vault` · `bmxt-gate` を追加。
+- WASM: 634.4 KiB → **770.9 KiB**（上限は 640 → **1024 KiB** に変更。2026-12-20 利用者の決定「上限を1MB以内とせよ」）。
+- 利用上の注意: 今ある名簿は封印されていないため、鍵がオープンの間に次のペアリングか自動メッシュの更新で封印されるまで、相手はすべて `unknown`（1 件ずつの承認）になる。e2e の `seedSecurityGrants` は封印済みの名簿を書く。
+
+**38.K 展開計画（同じ方針を他の機能へ。順序と理由）**
+
+1. **名簿の更新（sync の roster merge）:** `upsertLocalRosterMember` の結合（前の名簿を引き継ぐ · 自分を足す · 並べる）を Rust へ。今は検証していない前の名簿を封印し直すため、引き継ぐのは検証済みの名簿だけ、という方針を Rust で決める。BMXt-gate の信頼の根に直結するため最優先。
+2. **金庫の操作（`vault-actions.ts` · `pending-join.ts` · `legacy-purge.ts`）:** パスワード変更 · 参加 · 旧データ削除の手順と可否を Rust の状態機械（保存値 → 指示）に。暗号は既に Rust、残るのは手順の判断。
+3. **sync のセットアップ / 接続の対話（`sync-dialogue.ts`）:** 段階の遷移 · 入力の解釈 · 案内の選択を Rust へ。TS はパスワード欄 · 表示 · ファイルの入出力だけ。
+4. **sync の窓口（`sync-service.ts` · `auto-mesh.ts`）:** 接続の可否 · 再接続 · メッシュの相手選びを Rust へ。WebRTC の呼び出しは TS に残す。
+5. **コマンドの実行の残り:** 既に `DispatchBundle` で Rust が計画を返す。TS に残る分岐（設定の取り込み · ピッカーの絞り込み後の処理など）を洗い出して移す。
+- 各段で `check:*-host-blind` 相当の検査を足し、TS に判断が戻らないことを CI で止める。WASM の大きさは各段で記録する（上限 1024 KiB）。
 
 **参照:** `shared/crates/bmxt-security/`（`policy.rs` · `hold.rs` · `grant.rs` · `json_api.rs`）· `shared/lib/features/security/`（`gate/gate.ts` · `runtime.ts` · `policy/policy-glue.ts` · `peer-grants/run-peer-grant-command.ts` · `vault/vault-actions.ts`）· `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/security/`
 

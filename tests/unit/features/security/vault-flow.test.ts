@@ -18,8 +18,8 @@ import {
   SYNC_ROSTER_STORAGE_KEY,
   UI_SETTINGS_KEY
 } from "../../../../shared/lib/features/extension-storage/keys.ts"
-import { authorizeGateAction } from "../../../../shared/lib/features/security/gate/authorize.ts"
-import { decodeSecurityAuthorize } from "../../../../shared/lib/features/security/policy/policy-glue.ts"
+import { runPeerGrantOp } from "../../../../shared/lib/features/security/host/security-ops.ts"
+import { loadPeerGrants } from "../../../../shared/lib/features/security/peer-grants/peer-grants-store.ts"
 import { isLegacyPurgePending, purgeLegacyData } from "../../../../shared/lib/features/security/legacy-purge/legacy-purge.ts"
 import {
   cancelPendingJoin,
@@ -218,34 +218,37 @@ describe("extension vault flow (todo §36)", () => {
     assert.equal(session.has(SECURITY_UNLOCKED_KEY), false, "no unlocked state is created while locked")
   })
 
-  it("BMXt-gate authorizes granting only with an open key and active approval (todo §38.A)", async () => {
-    const now = (): number => Date.now()
-    assert.deepEqual(await authorizeGateAction("approve_hold", now()), { ok: false, reason: "key_locked" })
-    assert.deepEqual(await authorizeGateAction("deny_hold", now()), { ok: true })
-    assert.deepEqual(await authorizeGateAction("peer_deny", now()), { ok: true })
+  it("BMXt-gate authorizes peer grants only with an open key and active approval (todo §38.A/G)", async () => {
+    const PEER = "ZGV2aWNlLWFhYS1ieXRlcyE"
+    assert.deepEqual(await runPeerGrantOp(PEER, "allow", "dom"), { status: "blocked", reason: "key_locked" })
     assert.deepEqual(await createVault(PASSWORD), { ok: true })
-    for (const action of ["approve_hold", "grant_window", "peer_allow"] as const) {
-      assert.deepEqual(await authorizeGateAction(action, now()), { ok: false, reason: "approval_required" })
-    }
+    assert.deepEqual(await runPeerGrantOp(PEER, "allow", "dom"), {
+      status: "blocked",
+      reason: "approval_required"
+    })
     assert.deepEqual(await openApprovalSession(PASSWORD, 5), { ok: true })
-    for (const action of ["approve_hold", "grant_window", "peer_allow"] as const) {
-      assert.deepEqual(await authorizeGateAction(action, now()), { ok: true })
-    }
-    assert.deepEqual(
-      await authorizeGateAction("peer_allow", now() + 5 * 60 * 1000 + 1),
-      { ok: false, reason: "approval_required" }
-    )
+    assert.deepEqual(await runPeerGrantOp(PEER, "allow", "dom"), { status: "done", dom: true, capture: false })
+    assert.deepEqual(await loadPeerGrants(), { [PEER]: { dom: true, capture: false } })
+    assert.deepEqual(await runPeerGrantOp(PEER, "sudo", "dom"), { status: "invalid" })
     await clearApprovalSession()
-    assert.deepEqual(await authorizeGateAction("grant_window", now()), { ok: false, reason: "approval_required" })
+    assert.deepEqual(await runPeerGrantOp(PEER, "allow", "capture"), {
+      status: "blocked",
+      reason: "approval_required"
+    })
+    assert.deepEqual(await runPeerGrantOp(PEER, "deny", "dom"), { status: "done", dom: false, capture: false })
     await lockVault()
-    assert.deepEqual(await authorizeGateAction("peer_allow", now()), { ok: false, reason: "key_locked" })
+    assert.deepEqual(await runPeerGrantOp(PEER, "allow", "dom"), { status: "blocked", reason: "key_locked" })
+    assert.deepEqual(await loadPeerGrants(), {}, "no grants are visible while locked")
   })
 
-  it("decodes unexpected authorize replies as deny", () => {
-    assert.deepEqual(decodeSecurityAuthorize("{"), { ok: false, reason: "invalid_input" })
-    assert.deepEqual(decodeSecurityAuthorize('{"verdict":"deny","reason":"root"}'), { ok: false, reason: "invalid_input" })
-    assert.deepEqual(decodeSecurityAuthorize('{"verdict":"maybe"}'), { ok: false, reason: "invalid_input" })
-    assert.deepEqual(decodeSecurityAuthorize('{"verdict":"allow"}'), { ok: true })
+  it("keeps verified grants across a password change (Rust rekey)", async () => {
+    const PEER = "ZGV2aWNlLWFhYS1ieXRlcyE"
+    assert.deepEqual(await createVault(PASSWORD), { ok: true })
+    assert.deepEqual(await openApprovalSession(PASSWORD, 5), { ok: true })
+    assert.deepEqual(await runPeerGrantOp(PEER, "allow", "all"), { status: "done", dom: true, capture: true })
+    const nextPassword = "another long passphrase"
+    assert.deepEqual(await changeVaultPassword(PASSWORD, nextPassword), { ok: true })
+    assert.deepEqual(await loadPeerGrants(), { [PEER]: { dom: true, capture: true } })
   })
 
   it("changes the password and keeps the Family", async () => {

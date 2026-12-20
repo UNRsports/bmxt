@@ -1,0 +1,161 @@
+//! EN: JSON-string wrappers for the WASM host. Malformed input never produces a `run` effect.
+//! JA: WASM ホスト向けの JSON 文字列ラッパー。不正な入力から `run` 効果は出ない。
+
+use serde::Serialize;
+use serde_json::{json, Value};
+
+use bmxt_vault::storage_state::vault_storage_state;
+
+use crate::effect::Effect;
+use crate::gate::{step, GateEvent, GateState};
+use crate::ids::IdSource;
+use crate::ops::{peer_grant_command, rekey, roster_seal, view, window_grant_revoke};
+use crate::snapshot::Snapshot;
+
+const MAX_NOW_MS: f64 = 9.0e15;
+
+pub fn now_from_js(now_ms: f64) -> Option<i64> {
+    if !now_ms.is_finite() || !(1.0..=MAX_NOW_MS).contains(&now_ms) || now_ms.fract() != 0.0 {
+        return None;
+    }
+    Some(now_ms as i64)
+}
+
+fn parse_snapshot(snapshot_json: &str) -> Option<Snapshot> {
+    serde_json::from_str(snapshot_json).ok()
+}
+
+fn optional_value(raw: &str) -> Option<Value> {
+    if raw.is_empty() {
+        return None;
+    }
+    Some(serde_json::from_str(raw).unwrap_or(Value::Null))
+}
+
+#[derive(Serialize)]
+struct StepOut<'a> {
+    state: String,
+    effects: &'a [Effect],
+    accepted: Option<bool>,
+}
+
+fn step_out(state: &GateState, effects: &[Effect], accepted: Option<bool>) -> String {
+    let state_text = serde_json::to_string(state).unwrap_or_else(|_| "{}".to_string());
+    serde_json::to_string(&StepOut {
+        state: state_text,
+        effects,
+        accepted,
+    })
+    .unwrap_or_else(|_| r#"{"state":"{}","effects":[],"accepted":null}"#.to_string())
+}
+
+/**
+ * EN: `state_json` = the opaque state from the previous step (`""` = fresh). `snapshot_json`
+ *     = `""` when the host has not read storage for this event. Output:
+ *     `{"state": string, "effects": [...], "accepted": bool|null}`.
+ * JA: `state_json` は前回の不透明な状態（`""` は初期状態）。`snapshot_json` はこの出来事のために
+ *     保存値を読んでいなければ `""`。
+ */
+pub fn gate_step_json(
+    state_json: &str,
+    event_json: &str,
+    snapshot_json: &str,
+    entropy_b64: &str,
+    now_ms: f64,
+) -> String {
+    let mut state: GateState = if state_json.is_empty() {
+        GateState::default()
+    } else {
+        serde_json::from_str(state_json).unwrap_or_default()
+    };
+    let Some(now) = now_from_js(now_ms) else {
+        return step_out(&state, &[], None);
+    };
+    let Ok(event) = serde_json::from_str::<GateEvent>(event_json) else {
+        return step_out(&state, &[], None);
+    };
+    let snapshot = if snapshot_json.is_empty() {
+        None
+    } else {
+        match parse_snapshot(snapshot_json) {
+            Some(s) => Some(s),
+            None => return step_out(&state, &[], None),
+        }
+    };
+    let ids = IdSource::from_b64(entropy_b64);
+    let result = step(&mut state, event, snapshot.as_ref(), ids, now);
+    step_out(&state, &result.effects, result.accepted)
+}
+
+fn effects_out(effects: &[Effect], extra: Option<(&str, Value)>) -> String {
+    let mut out = json!({ "ok": true, "effects": effects });
+    if let Some((key, value)) = extra {
+        out[key] = value;
+    }
+    out.to_string()
+}
+
+const FAILED: &str = r#"{"ok":false,"effects":[]}"#;
+
+/// EN: `{"ok":true,"view":{...},"effects":[...]}`.
+pub fn gate_view_json(snapshot_json: &str, now_ms: f64) -> String {
+    let (Some(snapshot), Some(now)) = (parse_snapshot(snapshot_json), now_from_js(now_ms)) else {
+        return FAILED.to_string();
+    };
+    let (out, effects) = view(&snapshot, now);
+    effects_out(&effects, Some(("view", out)))
+}
+
+/// EN: `{"ok":true,"result":{"status":...},"effects":[...]}`.
+pub fn gate_peer_grant_json(
+    snapshot_json: &str,
+    device_id: &str,
+    action: &str,
+    kinds: &str,
+    now_ms: f64,
+) -> String {
+    let (Some(snapshot), Some(now)) = (parse_snapshot(snapshot_json), now_from_js(now_ms)) else {
+        return FAILED.to_string();
+    };
+    let (result, effects) = peer_grant_command(&snapshot, device_id, action, kinds, now);
+    effects_out(&effects, Some(("result", result)))
+}
+
+pub fn gate_window_revoke_json(snapshot_json: &str, device_id: &str, now_ms: f64) -> String {
+    let (Some(snapshot), Some(now)) = (parse_snapshot(snapshot_json), now_from_js(now_ms)) else {
+        return FAILED.to_string();
+    };
+    effects_out(&window_grant_revoke(&snapshot, device_id, now), None)
+}
+
+pub fn gate_roster_seal_json(snapshot_json: &str, doc_json: &str, now_ms: f64) -> String {
+    let (Some(snapshot), Some(now)) = (parse_snapshot(snapshot_json), now_from_js(now_ms)) else {
+        return FAILED.to_string();
+    };
+    let Ok(doc) = serde_json::from_str::<Value>(doc_json) else {
+        return FAILED.to_string();
+    };
+    effects_out(&roster_seal(&snapshot, &doc, now), None)
+}
+
+pub fn gate_rekey_json(
+    snapshot_json: &str,
+    previous_key: &str,
+    next_key: &str,
+    now_ms: f64,
+) -> String {
+    let (Some(snapshot), Some(now)) = (parse_snapshot(snapshot_json), now_from_js(now_ms)) else {
+        return FAILED.to_string();
+    };
+    effects_out(&rekey(&snapshot, previous_key, next_key, now), None)
+}
+
+/// EN: Vault state from the three raw stored values (`""` = absent). See `storage_state`.
+pub fn vault_state_json(legacy_present: bool, record_json: &str, unlocked_json: &str) -> String {
+    let record = optional_value(record_json);
+    let unlocked = optional_value(unlocked_json);
+    let state = vault_storage_state(legacy_present, record.as_ref(), unlocked.as_ref());
+    serde_json::to_string(&state).unwrap_or_else(|_| {
+        r#"{"status":{"kind":"none"},"record":null,"unlocked":null,"trusted":null}"#.to_string()
+    })
+}

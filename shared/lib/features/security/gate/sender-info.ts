@@ -1,55 +1,26 @@
 /**
- * EN: Conservative sender classification. Only a roster entry naming a known browser counts as
- *     `browser`; everything else (CLI peers, unknown members) gets one-shot approvals only.
- *     The roster is self-declared, so this only widens convenience, never the mutate gate.
- * JA: 送信元の保守的な分類。名簿で既知のブラウザと記録された端末だけ `browser`。
- *     それ以外（CLI · 不明）は一回ごとの承認のみ。名簿は自己申告のため利便性の差にとどめる。
+ * EN: Sender labels for display. Whether a sender counts as a browser (and so may get a window
+ *     grant) is decided by Rust from the sealed roster (todo §38.E/F); this file only formats the
+ *     self-declared name, which never affects a decision.
+ * JA: 送信元の表示ラベル。ブラウザ扱い（ウィンドウ単位の許可の可否）は Rust が封印済み名簿から決める
+ *     （todo §38.E/F）。ここは自己申告の名前を整形するだけで、判断には使わない。
  */
 
 import { loadLocalRoster } from "../../sync/adapters/local-roster-store.ts"
-import type { SecuritySenderKind } from "../policy/policy-glue.ts"
+import { senderLabelOf } from "./sender-label.ts"
 
-export type SenderInfo = { kind: SecuritySenderKind; label: string }
+export { senderLabelOf }
 
-const BROWSER_KINDS: ReadonlySet<string> = new Set(["chrome", "brave", "firefox"])
-const LABEL_MAX_CHARS = 64
-
-function stripControls(text: string): string {
-  let out = ""
-  for (const ch of text) {
-    const code = ch.codePointAt(0) ?? 0
-    const isControl = code < 0x20 || (code >= 0x7f && code <= 0x9f)
-    const isBidi = (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069)
-    if (!isControl && !isBidi) {
-      out += ch
-    }
-  }
-  return out
-}
-
-export function senderLabelOf(displayName: string | null, deviceId: string): string {
-  const name = displayName === null ? "" : stripControls(displayName).trim().slice(0, LABEL_MAX_CHARS)
-  const shortId = stripControls(deviceId).slice(0, 12)
-  if (name.length === 0) {
-    return shortId
-  }
-  return `${name} (${shortId})`
-}
-
-export async function resolveSenderInfo(deviceId: string): Promise<SenderInfo> {
-  let kind: SecuritySenderKind = "unknown"
+export async function resolveSenderLabel(deviceId: string): Promise<string> {
   let displayName: string | null = null
   try {
     const roster = await loadLocalRoster()
     const member = roster?.members.find((m) => m.deviceId === deviceId)
     if (member !== undefined) {
       displayName = member.displayName
-      if (BROWSER_KINDS.has(member.browser)) {
-        kind = "browser"
-      }
     }
   } catch {
-    kind = "unknown"
+    displayName = null
   }
-  return { kind, label: senderLabelOf(displayName, deviceId) }
+  return senderLabelOf(displayName, deviceId)
 }

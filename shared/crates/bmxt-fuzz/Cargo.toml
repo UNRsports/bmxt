@@ -15,6 +15,7 @@ path = "src/bin/bmxt-fuzz-seed.rs"
 bmxt-cli-input = { path = "../bmxt-cli-input" }
 bmxt-core = { path = "../bmxt-core", default-features = false }
 bmxt-family = { path = "../bmxt-family" }
+bmxt-gate = { path = "../bmxt-gate" }
 bmxt-security = { path = "../bmxt-security" }
 bmxt-sync-wire = { path = "../bmxt-sync-wire" }
 bmxt-ui-settings = { path = "../bmxt-ui-settings" }

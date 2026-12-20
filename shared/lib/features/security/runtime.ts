@@ -1,43 +1,39 @@
 /**
- * EN: Per-window security runtime: one hold store, one active gate (installed by the bus).
- * JA: ウィンドウ単位のセキュリティ実行環境（保留ストア 1 つ · バスが登録する gate 1 つ）。
+ * EN: Per-window security runtime: the opaque Rust gate state, the held-request view, and the one
+ *     active gate (installed by the bus).
+ * JA: ウィンドウ単位のセキュリティ実行環境（Rust の不透明な gate 状態 · 保留表示 · バスが登録する
+ *     gate 1 つ）。
  */
 
-import { loadRemoteNavSettings } from "../sync/bus/remote-nav-settings.ts"
 import type { SyncBusCommand } from "../sync/types.ts"
-import { recordAuditEvent } from "./audit/audit-store.ts"
-import { authorizeGateAction } from "./gate/authorize.ts"
-import { createSecurityGate, type SecurityGate } from "./gate/gate.ts"
-import { resolveSenderInfo } from "./gate/sender-info.ts"
-import { createHoldStore, type HoldStore } from "./hold/hold-store.ts"
-import { loadPeerGrants } from "./peer-grants/peer-grants-store.ts"
-import type { SecurityGrantDuration, SecurityPolicyState } from "./policy/policy-glue.ts"
-import { loadWindowGrants, setWindowGrant } from "./window-grant/window-grant-store.ts"
+import {
+  createSecurityGate,
+  type GateStateCell,
+  type HeldExecute,
+  type SecurityGate
+} from "./gate/gate.ts"
+import { createHeldViewStore, type HeldViewStore } from "./hold/held-view.ts"
+import type { SecurityGrantDuration } from "./policy/policy-glue.ts"
 
-const holdStore: HoldStore = createHoldStore()
+const heldViews: HeldViewStore = createHeldViewStore()
+let gateStateText = ""
+const gateState: GateStateCell = {
+  get: () => gateStateText,
+  set: (next) => {
+    gateStateText = next
+  }
+}
 let activeGate: SecurityGate | null = null
 
-export function getHoldStore(): HoldStore {
-  return holdStore
-}
-
-export async function loadSecurityPolicyState(nowMs: number): Promise<SecurityPolicyState> {
-  const [nav, peerGrants, windowGrants] = await Promise.all([
-    loadRemoteNavSettings(),
-    loadPeerGrants(),
-    loadWindowGrants(nowMs)
-  ])
-  return {
-    remoteNavAccept: nav.accept,
-    peerGrants: Object.entries(peerGrants).map(([deviceId, g]) => ({ deviceId, ...g })),
-    windowGrants: Object.entries(windowGrants).map(([deviceId, g]) => ({ deviceId, ...g }))
-  }
+export function getHoldStore(): HeldViewStore {
+  return heldViews
 }
 
 export type InstallSecurityGateDeps = {
   selfId: () => Promise<string>
   reply: (to: string, command: SyncBusCommand) => Promise<void>
   notify: (to: string, command: SyncBusCommand) => Promise<void>
+  execute: HeldExecute
 }
 
 /** EN: Called once by the command bus of this window; replaces any earlier gate. */
@@ -46,27 +42,20 @@ export function installSecurityGate(deps: InstallSecurityGateDeps): SecurityGate
     activeGate.dispose()
   }
   activeGate = createSecurityGate({
-    store: holdStore,
     selfId: deps.selfId,
     reply: deps.reply,
     notify: deps.notify,
-    senderInfo: resolveSenderInfo,
-    loadState: loadSecurityPolicyState,
-    saveWindowGrant: async (deviceId, expiresAtMs, nowMs) => {
-      await setWindowGrant(deviceId, { expiresAtMs }, nowMs)
-    },
-    authorize: (action) => authorizeGateAction(action, Date.now()),
-    audit: (event) => {
-      void recordAuditEvent(event)
-    }
+    execute: deps.execute,
+    onView: (holds) => heldViews.publish(holds),
+    state: gateState
   })
   return activeGate
 }
 
 /**
- * EN: UI click handlers only. BMXt-gate authorizes inside `approve` / `deny` (approval required to
- *     approve; refusing is always allowed). `grant` is ignored for senders without a window option.
- * JA: UI のクリック専用。承認の要否は BMXt-gate が `approve` / `deny` の中で判定する。
+ * EN: UI click handlers only. Rust authorizes inside the step (approval required to approve;
+ *     refusing is always allowed). `grant` is ignored for senders without a window option.
+ * JA: UI のクリック専用。承認の要否は Rust が判定する（承認には承認セッションが必要、拒否は常に可）。
  */
 export async function approveHeldRequest(
   holdId: string,

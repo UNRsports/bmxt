@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { tSecurity } from "../../setting/i18n/ns/security"
 import type { UiLocale } from "../../setting/locale"
-import { resolveSenderInfo } from "../gate/sender-info.ts"
+import { resolveSenderLabel } from "../gate/sender-info.ts"
 import {
   loadWindowGrants,
   revokeWindowGrant,
@@ -26,11 +26,11 @@ export function WindowGrantBar(props: WindowGrantBarProps) {
 
   const reload = useCallback(async () => {
     const now = Date.now()
-    const grants: WindowGrantMap = await loadWindowGrants(now)
+    const grants: WindowGrantMap = await loadWindowGrants()
     const next: Row[] = []
     for (const [deviceId, grant] of Object.entries(grants)) {
-      const sender = await resolveSenderInfo(deviceId)
-      next.push({ deviceId, label: sender.label, expiresAtMs: grant.expiresAtMs })
+      const label = await resolveSenderLabel(deviceId)
+      next.push({ deviceId, label, expiresAtMs: grant.expiresAtMs })
     }
     setRows(next)
     setNowMs(now)
@@ -96,7 +96,7 @@ export function WindowGrantBar(props: WindowGrantBarProps) {
               tabIndex={-1}
               className="bmxt-sync-handshake-btn"
               onPointerDown={onPointerDown}
-              onClick={() => void revokeWindowGrant(row.deviceId, Date.now())}>
+              onClick={() => void revokeWindowGrant(row.deviceId)}>
               {tSecurity("security.window.revoke", props.locale)}
             </button>
           </span>

@@ -33,8 +33,8 @@ function verifyBuiltBackground() {
   const wasmBytes = fs.statSync(wasmPath).size
   const wasmKiB = wasmBytes / 1024
   console.log("bmxt_core_bg.wasm size KiB:", Math.round(wasmKiB))
-  if (wasmKiB > 400) {
-    console.error("bmxt_core_bg.wasm exceeds 400 KiB budget")
+  if (wasmKiB > 1024) {
+    console.error("bmxt_core_bg.wasm exceeds 1024 KiB budget")
     process.exit(1)
   }
   if (!fs.existsSync(backgroundPath)) {

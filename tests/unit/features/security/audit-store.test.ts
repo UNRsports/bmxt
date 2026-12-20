@@ -1,7 +1,7 @@
 /**
- * EN: BMXt-gate audit log (todo §38.C) over an in-memory chrome.storage and the product WASM:
- *     MAC tamper detection, nothing written while locked, tokens only (no request content),
- *     re-MAC on password change.
+ * EN: BMXt-gate audit log (todo §38.C/G) over an in-memory chrome.storage and the product WASM:
+ *     Rust writes the records (MAC, tamper restart, nothing while locked, re-MAC on password
+ *     change); the TS host only stores them and formats them for `sync -audit`.
  * JA: BMXt-gate の監査記録（todo §38.C）。改ざん検知 · ロック中は書かない · 記号だけ（中身なし）·
  *     パスワード変更での MAC の付け直し。
  */
@@ -10,10 +10,8 @@ import assert from "node:assert/strict"
 import { after, before, beforeEach, describe, it } from "node:test"
 import { ensureBmxtCoreForTests } from "../../../../shared/lib/features/bmxt-core/test-ensure-wasm.ts"
 import { SECURITY_AUDIT_KEY } from "../../../../shared/lib/features/extension-storage/keys.ts"
-import {
-  loadAuditLog,
-  recordAuditEvent
-} from "../../../../shared/lib/features/security/audit/audit-store.ts"
+import { loadAuditLog } from "../../../../shared/lib/features/security/audit/audit-store.ts"
+import { runPeerGrantOp } from "../../../../shared/lib/features/security/host/security-ops.ts"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { formatAuditLines, type AuditFormatDeps } from "../../../../shared/lib/features/security/audit/format-audit.ts"
@@ -50,7 +48,7 @@ function formatDeps(locale: "en" | "ja"): AuditFormatDeps {
 
 const fake = createFakeChromeStorage()
 
-describe("BMXt-gate audit log (todo §38.C)", () => {
+describe("BMXt-gate audit log (todo §38.C/G)", () => {
   before(async () => {
     await ensureBmxtCoreForTests()
     fake.install()
@@ -65,66 +63,33 @@ describe("BMXt-gate audit log (todo §38.C)", () => {
   })
 
   it("writes nothing while locked", async () => {
-    assert.equal(
-      await recordAuditEvent({ from: "dev-a", kind: "open_tabs", verdict: "hold", reason: null }),
-      false
-    )
+    await runPeerGrantOp("dev-a", "allow", "dom")
     assert.equal(fake.local.has(SECURITY_AUDIT_KEY), false)
     assert.deepEqual(await loadAuditLog(), { status: "locked" })
   })
 
   it("records tokens with the approval state and verifies them", async () => {
     assert.deepEqual(await createVault(PASSWORD), { ok: true })
-    assert.equal(
-      await recordAuditEvent({ from: "dev-a", kind: "open_tabs", verdict: "hold", reason: null }),
-      true
-    )
+    await runPeerGrantOp("dev-a", "allow", "dom")
     assert.deepEqual(await openApprovalSession(PASSWORD, 5), { ok: true })
-    assert.equal(
-      await recordAuditEvent({
-        from: "dev-a",
-        kind: "open_tabs",
-        verdict: "approve",
-        reason: "grant:min15"
-      }),
-      true
-    )
+    await runPeerGrantOp("dev-a", "allow", "dom")
     const log = await loadAuditLog()
     assert.equal(log.status, "ok")
     if (log.status !== "ok") {
       return
     }
     assert.deepEqual(
-      log.records.map((r) => [r.kind, r.verdict, r.approval, r.reason]),
+      log.records.map((r) => [r.from, r.kind, r.verdict, r.approval, r.reason]),
       [
-        ["open_tabs", "hold", false, null],
-        ["open_tabs", "approve", true, "grant:min15"]
+        ["dev-a", "peer_allow", "blocked", false, "approval_required"],
+        ["dev-a", "peer_allow", "grant", true, "dom"]
       ]
     )
   })
 
-  it("refuses request content (URL / free text) and keeps the log unchanged", async () => {
-    assert.deepEqual(await createVault(PASSWORD), { ok: true })
-    assert.equal(
-      await recordAuditEvent({
-        from: "dev-a",
-        kind: "open_tabs",
-        verdict: "deny",
-        reason: "https://evil.example/path"
-      }),
-      false
-    )
-    assert.equal(
-      await recordAuditEvent({ from: "dev-a", kind: "Open docs", verdict: "hold", reason: null }),
-      false
-    )
-    const stored = JSON.stringify(fake.local.get(SECURITY_AUDIT_KEY) ?? null)
-    assert.ok(!stored.includes("evil.example") && !stored.includes("Open docs"))
-  })
-
   it("detects tampering and restarts the log with a tamper record", async () => {
     assert.deepEqual(await createVault(PASSWORD), { ok: true })
-    await recordAuditEvent({ from: "dev-a", kind: "open_tabs", verdict: "deny", reason: "hold_rejected" })
+    await runPeerGrantOp("dev-a", "deny", "dom")
     const doc = fake.local.get(SECURITY_AUDIT_KEY) as { records: { verdict: string }[] }
     const forged = structuredClone(doc)
     const first = forged.records[0]
@@ -133,7 +98,7 @@ describe("BMXt-gate audit log (todo §38.C)", () => {
     fake.local.set(SECURITY_AUDIT_KEY, forged)
     assert.deepEqual(await loadAuditLog(), { status: "tampered" })
 
-    await recordAuditEvent({ from: "dev-b", kind: "dom_list", verdict: "deny", reason: "peer_grant_denied:dom" })
+    await runPeerGrantOp("dev-b", "deny", "capture")
     const log = await loadAuditLog()
     assert.equal(log.status, "ok")
     if (log.status !== "ok") {
@@ -143,17 +108,15 @@ describe("BMXt-gate audit log (todo §38.C)", () => {
       log.records.map((r) => [r.from, r.verdict]),
       [
         ["local", "tamper"],
-        ["dev-b", "deny"]
+        ["dev-b", "revoke"]
       ]
     )
   })
 
-  it("serializes concurrent appends", async () => {
+  it("serializes concurrent writes", async () => {
     assert.deepEqual(await createVault(PASSWORD), { ok: true })
     await Promise.all(
-      Array.from({ length: 8 }, (_, i) =>
-        recordAuditEvent({ from: `dev-${String(i)}`, kind: "open_tabs", verdict: "hold", reason: null })
-      )
+      Array.from({ length: 8 }, (_, i) => runPeerGrantOp(`dev-${String(i)}`, "deny", "dom"))
     )
     const log = await loadAuditLog()
     assert.equal(log.status === "ok" ? log.records.length : -1, 8)
@@ -161,7 +124,7 @@ describe("BMXt-gate audit log (todo §38.C)", () => {
 
   it("keeps the log across a password change and locks with the vault", async () => {
     assert.deepEqual(await createVault(PASSWORD), { ok: true })
-    await recordAuditEvent({ from: "dev-a", kind: "peer_allow", verdict: "grant", reason: "dom" })
+    await runPeerGrantOp("dev-a", "deny", "dom")
     const next = "another long passphrase"
     assert.deepEqual(await changeVaultPassword(PASSWORD, next), { ok: true })
     const log = await loadAuditLog()

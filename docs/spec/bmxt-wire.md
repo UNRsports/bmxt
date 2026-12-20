@@ -159,7 +159,7 @@ Receiver policy: `sync -remote-nav --on|--off` (default **on**, so existing CLI 
 - Fixtures: `shared/manifest/wire-fixtures/valid.json` (MUST accept), `invalid.json` (MUST reject; `unknownType: true` cases MUST be classified as unknown type).
 - TS: `tests/unit/features/sync/wire-conformance.test.ts`. Rust: `shared/crates/bmxt-sync-wire/tests/conformance.rs` (also round-trips every valid fixture).
 - L3 behaviour: `tests/unit/features/sync/wire-l3-disconnect.test.ts`.
-- `pnpm run verify` runs `cargo test -p bmxt-core -p bmxt-sync-wire -p bmxt-family -p bmxt-security` and the unit suite. Fuzz seeds include every valid fixture (`sync_wire_parse_text`).
+- `pnpm run verify` runs `cargo test -p bmxt-core -p bmxt-sync-wire -p bmxt-family -p bmxt-security -p bmxt-vault -p bmxt-gate` and the unit suite. Fuzz seeds include every valid fixture (`sync_wire_parse_text`).
 
 ## 8. Cross-field rules
 
@@ -169,7 +169,7 @@ Receiver policy: `sync -remote-nav --on|--off` (default **on**, so existing CLI 
 
 ## 9. Security grants (§35, feature `security_grants`)
 
-Policy lives in `shared/crates/bmxt-security` (Rust, also shipped to the extension through bmxt-core WASM). The wire only carries **requests and outcomes**; no message can create a grant — grants are made by a click on the receiving browser or by `sync -allow` typed there.
+Policy lives in `shared/crates/bmxt-security`, and the receiver state machine that applies it (hold queue, audit, grant and roster MAC checks) in `shared/crates/bmxt-gate` (Rust, both shipped to the extension through bmxt-core WASM; the TypeScript host only executes their effects). The wire only carries **requests and outcomes**; no message can create a grant — grants are made by a click on the receiving browser or by `sync -allow` typed there.
 
 | Item | Rule |
 |------|------|

@@ -1,38 +1,21 @@
 /**
  * EN: BMXt-gate, receiver side — the single hook at the top of the bus inbound path.
- *     Rust decides allow / hold / deny; a held request runs only after a human click in this
- *     window, and then exactly the frozen command that was shown. Handlers receive only an
- *     `AdmittedCommand`, which nothing but this module can create (todo §38.B).
- * JA: BMXt-gate の受信側（バス受信経路の先頭の 1 フック）。判定は Rust。
- *     保留した要求はこのウィンドウでのクリック後にだけ、表示したとおりの凍結命令を実行する。
- *     処理側が受け取れるのは、このモジュールだけが作れる `AdmittedCommand` のみ（todo §38.B）。
+ *     Every decision (request or not, allow / hold / deny, queue, expiry, approval, audit) is made
+ *     by Rust `bmxt_gate::step` (todo §38.H). This file is the host: it feeds events and the raw
+ *     storage snapshot in, and carries out the returned effects, branching only on their `kind`.
+ *     Handlers receive only an `AdmittedCommand`, minted solely from a Rust `run` effect.
+ * JA: BMXt-gate の受信側（バス受信経路の先頭の 1 フック）。要求か否か · 許可 / 保留 / 拒否 · 列 ·
+ *     期限 · 承認 · 監査の判断はすべて Rust `bmxt_gate::step`（todo §38.H）。このファイルはホストで、
+ *     出来事と生の保存値を渡し、返った効果を `kind` だけで分岐して実行する。処理側が受け取れるのは
+ *     Rust の `run` 効果からだけ作られる `AdmittedCommand` のみ。
  */
 
-import { bytesToBase64Url, randomBytes } from "../../sync/crypto/bytes.ts"
+import { ensureBmxtCore, wasmSecurityGateStep } from "../../bmxt-core/wasm-host.ts"
 import type { SyncBusCommand } from "../../sync/types.ts"
-import { SYNC_BUS_MESSAGE_META } from "../../sync/wire/wire.gen.ts"
-import {
-  ensureSecurityCore,
-  securityEvaluate,
-  securityGrantExpiry,
-  securityNormalizeReason,
-  securityOffersWindowGrant,
-  type SecurityAuthorizeResult,
-  type SecurityGateAction,
-  type SecurityGrantDuration,
-  type SecurityPolicyState
-} from "../policy/policy-glue.ts"
-import type { AuditEvent } from "../audit/audit-store.ts"
-import type { HeldExecute, HeldRecord, HoldStore } from "../hold/hold-store.ts"
-import { opKindOf, summarizeHeldCommand } from "../hold/summarize-held.ts"
-import {
-  buildFailureReply,
-  HOLD_DENIED_DETAIL,
-  HOLD_EXPIRED_DETAIL,
-  HOLD_REJECTED_DETAIL,
-  SECURITY_INVALID_REASON_DETAIL
-} from "./failure-reply.ts"
-import type { SenderInfo } from "./sender-info.ts"
+import { decodeStepReply, type GateEffect, type GateStepReply } from "../host/effects.ts"
+import { applyStoreEffects } from "../host/security-ops.ts"
+import { readSecuritySnapshot, runSecurityExclusive, securityEntropyB64 } from "../host/storage-io.ts"
+import type { SecurityGrantDuration } from "../policy/policy-glue.ts"
 
 declare const ADMITTED: unique symbol
 
@@ -66,48 +49,48 @@ export function takeAdmittedCommand(token: AdmittedCommand): SyncBusCommand | nu
 
 export type HoldNoticeState = "held" | "approved" | "denied" | "expired" | "rejected"
 
+/** EN: Runs a command Rust admitted; only BMXt-gate can produce the argument. */
+export type HeldExecute = (command: AdmittedCommand) => Promise<void>
+
+/** EN: Where the opaque Rust gate state lives (survives a bus re-install in the same window). */
+export type GateStateCell = { get(): string; set(next: string): void }
+
 export type SecurityGateDeps = {
-  store: HoldStore
   selfId: () => Promise<string>
   /** EN: Bus reply path (completes idempotency bookkeeping). */
   reply: (to: string, command: SyncBusCommand) => Promise<void>
   /** EN: Best-effort informational message (hold_notice). */
   notify: (to: string, command: SyncBusCommand) => Promise<void>
-  senderInfo: (deviceId: string) => Promise<SenderInfo>
-  loadState: (nowMs: number) => Promise<SecurityPolicyState>
-  saveWindowGrant: (deviceId: string, expiresAtMs: number | null, nowMs: number) => Promise<void>
-  /** EN: Human-action authorization (`bmxt-security::authorize`); approve / deny ask it first. */
-  authorize: (action: SecurityGateAction) => Promise<SecurityAuthorizeResult>
-  /** EN: Audit sink (todo §38.C). Must not throw; the gate does not wait for it. */
-  audit: (event: AuditEvent) => void
+  /** EN: Runs a held command after a human approved it. */
+  execute: HeldExecute
+  /** EN: Latest held-request list for the UI (Rust `view` effect). */
+  onView: (holds: readonly unknown[]) => void
+  state: GateStateCell
   now?: () => number
 }
 
 export type GateDecision = { kind: "run"; admitted: AdmittedCommand } | { kind: "handled" }
 
-const HANDLED: GateDecision = { kind: "handled" }
-
 export type SecurityGate = {
   /** EN: `run` = caller executes the admitted command now; `handled` = replied, held, or dropped. */
-  admit(command: SyncBusCommand, execute: HeldExecute): Promise<GateDecision>
+  admit(command: SyncBusCommand): Promise<GateDecision>
   approve(holdId: string, grant: SecurityGrantDuration | null): Promise<boolean>
   deny(holdId: string): Promise<boolean>
   dispose(): void
 }
 
-function isRequest(command: SyncBusCommand): boolean {
-  const meta = SYNC_BUS_MESSAGE_META[command.type]
-  return meta !== undefined && meta.role === "request"
-}
+type GateEvent =
+  | { kind: "inbound"; command: SyncBusCommand }
+  | { kind: "approve"; holdId: string; grant?: SecurityGrantDuration }
+  | { kind: "deny"; holdId: string }
+  | { kind: "tick" }
 
-function deepFreeze<T>(value: T): T {
-  if (value !== null && typeof value === "object") {
-    for (const child of Object.values(value as Record<string, unknown>)) {
-      deepFreeze(child)
-    }
-    Object.freeze(value)
-  }
-  return value
+/**
+ * EN: A command object from a Rust effect. Rust only emits the inbound command it was given or
+ *     messages it built from the bus vocabulary, so the object is a `SyncBusCommand`.
+ */
+function asBusCommand(value: unknown): SyncBusCommand {
+  return value as SyncBusCommand
 }
 
 export function createSecurityGate(deps: SecurityGateDeps): SecurityGate {
@@ -115,205 +98,116 @@ export function createSecurityGate(deps: SecurityGateDeps): SecurityGate {
   let expiryTimer: ReturnType<typeof setTimeout> | null = null
   let disposed = false
 
-  async function sendNotice(
-    request: Readonly<SyncBusCommand>,
-    state: HoldNoticeState
-  ): Promise<void> {
-    try {
-      const selfId = await deps.selfId()
-      const notice: SyncBusCommand = {
-        type: "hold_notice",
-        id: bytesToBase64Url(randomBytes(8)),
-        from: selfId,
-        holdFor: request.id,
-        requestType: request.type,
-        state
+  function step(event: GateEvent): Promise<GateStepReply | null> {
+    return runSecurityExclusive(async () => {
+      await ensureBmxtCore()
+      const eventJson = JSON.stringify(event)
+      let reply = decodeStepReply(wasmSecurityGateStep(deps.state.get(), eventJson, "", "", now()))
+      if (reply === null) {
+        return null
       }
-      await deps.notify(request.from, notice)
-    } catch (err) {
-      console.warn("[bmxt-security] hold_notice failed", err)
-    }
+      if (reply.effects.some((effect) => effect.kind === "need_snapshot")) {
+        const snapshot = await readSecuritySnapshot(await deps.selfId())
+        reply = decodeStepReply(
+          wasmSecurityGateStep(
+            deps.state.get(),
+            eventJson,
+            JSON.stringify(snapshot),
+            securityEntropyB64(),
+            now()
+          )
+        )
+        if (reply === null) {
+          return null
+        }
+      }
+      deps.state.set(reply.state)
+      await applyStoreEffects(reply.effects)
+      return reply
+    })
   }
 
-  async function sendFailure(request: Readonly<SyncBusCommand>, detail: string): Promise<void> {
-    const selfId = await deps.selfId()
-    const reply = buildFailureReply(request, selfId, detail)
-    if (reply === null) {
-      return
-    }
-    await deps.reply(request.from, reply)
-  }
-
-  function audit(
-    command: Readonly<SyncBusCommand>,
-    verdict: AuditEvent["verdict"],
-    reason: string | null
-  ): void {
-    deps.audit({ from: command.from, kind: command.type, verdict, reason })
-  }
-
-  async function finishExpired(records: readonly HeldRecord[]): Promise<void> {
-    for (const record of records) {
-      audit(record.command, "expire", null)
-      await sendNotice(record.command, "expired")
-      await sendFailure(record.command, HOLD_EXPIRED_DETAIL)
-    }
-  }
-
-  function scheduleExpiry(): void {
+  function schedule(atMs: number | null): void {
     if (expiryTimer !== null) {
       clearTimeout(expiryTimer)
       expiryTimer = null
     }
-    if (disposed) {
+    if (disposed || atMs === null) {
       return
     }
-    const next = deps.store.nextExpiryMs()
-    if (next === null) {
-      return
-    }
-    const delay = Math.max(0, next - now()) + 5
     expiryTimer = setTimeout(() => {
       expiryTimer = null
-      const expired = deps.store.expire(now())
-      void finishExpired(expired).finally(scheduleExpiry)
-    }, delay)
+      void runEvent({ kind: "tick" })
+    }, Math.max(0, atMs - now()))
   }
 
-  async function hold(
-    command: SyncBusCommand,
-    execute: HeldExecute
-  ): Promise<GateDecision> {
-    const reason = securityNormalizeReason("reason" in command ? command.reason : undefined)
-    if (!reason.ok) {
-      audit(command, "reject", SECURITY_INVALID_REASON_DETAIL)
-      await sendFailure(command, SECURITY_INVALID_REASON_DETAIL)
-      return HANDLED
+  /** EN: Carry out every effect except `run`; returns the commands Rust admitted. */
+  async function perform(effects: readonly GateEffect[]): Promise<SyncBusCommand[]> {
+    const runs: SyncBusCommand[] = []
+    for (const effect of effects) {
+      switch (effect.kind) {
+        case "run":
+          runs.push(asBusCommand(effect.command))
+          break
+        case "reply":
+          await deps.reply(effect.to, asBusCommand(effect.command))
+          break
+        case "notify":
+          try {
+            await deps.notify(effect.to, asBusCommand(effect.command))
+          } catch (err) {
+            console.warn("[bmxt-security] hold_notice failed", err)
+          }
+          break
+        case "timer":
+          schedule(effect.atMs)
+          break
+        case "view":
+          deps.onView(effect.holds)
+          break
+        default:
+          break
+      }
     }
-    const frozen = deepFreeze(structuredClone(command))
-    const sender = await deps.senderInfo(frozen.from)
-    const result = deps.store.admit(
-      {
-        holdId: bytesToBase64Url(randomBytes(12)),
-        command: frozen,
-        execute,
-        senderLabel: sender.label,
-        senderKind: sender.kind,
-        offersWindowGrant: securityOffersWindowGrant(sender.kind),
-        reason: reason.reason,
-        summary: summarizeHeldCommand(frozen)
-      },
-      now()
-    )
-    await finishExpired(result.expired)
-    if (result.outcome === "admitted") {
-      audit(frozen, "hold", null)
-      await sendNotice(frozen, "held")
-    } else if (result.outcome !== "duplicate") {
-      audit(frozen, "reject", result.outcome)
-      await sendNotice(frozen, "rejected")
-      await sendFailure(frozen, HOLD_REJECTED_DETAIL)
+    return runs
+  }
+
+  async function runEvent(event: GateEvent): Promise<{ runs: SyncBusCommand[]; accepted: boolean }> {
+    const reply = await step(event)
+    if (reply === null) {
+      return { runs: [], accepted: false }
     }
-    scheduleExpiry()
-    return HANDLED
+    const runs = await perform(reply.effects)
+    return { runs, accepted: reply.accepted === true }
   }
 
   return {
-    async admit(command, execute) {
-      if (!isRequest(command)) {
-        return { kind: "run", admitted: admitCommand(command) }
+    async admit(command) {
+      const result = await runEvent({ kind: "inbound", command })
+      const first = result.runs[0]
+      if (first === undefined) {
+        return { kind: "handled" }
       }
-      await ensureSecurityCore()
-      const nowMs = now()
-      const state = await deps.loadState(nowMs)
-      const sender = await deps.senderInfo(command.from)
-      const verdict = securityEvaluate(
-        {
-          commandType: command.type,
-          from: command.from,
-          senderKind: sender.kind,
-          opKind: opKindOf(command)
-        },
-        state,
-        nowMs
-      )
-      if (verdict.verdict === "allow") {
-        if (verdict.audit) {
-          audit(command, "allow", null)
-        }
-        return { kind: "run", admitted: admitCommand(command) }
-      }
-      if (verdict.verdict === "deny") {
-        audit(command, "deny", verdict.detail)
-        await sendFailure(command, verdict.detail)
-        return HANDLED
-      }
-      return hold(command, execute)
+      return { kind: "run", admitted: admitCommand(first) }
     },
 
     async approve(holdId, grant) {
-      const pending = deps.store.list().find((view) => view.holdId === holdId)
-      if (pending === undefined) {
-        return false
-      }
-      const allowed = await deps.authorize(grant === null ? "approve_hold" : "grant_window")
-      if (allowed.ok === false) {
-        deps.audit({
-          from: pending.from,
-          kind: pending.summary.requestType,
-          verdict: "blocked",
-          reason: allowed.reason
-        })
-        return false
-      }
-      const taken = deps.store.take(holdId, now())
-      scheduleExpiry()
-      if (taken.kind === "expired") {
-        await finishExpired([taken.record])
-        return false
-      }
-      if (taken.kind === "missing") {
-        return false
-      }
-      const record = taken.record
-      let granted: string | null = null
-      if (grant !== null && record.view.offersWindowGrant) {
-        const nowMs = now()
-        const window = securityGrantExpiry(grant, nowMs)
-        if (window !== undefined) {
-          await deps.saveWindowGrant(record.view.from, window.expiresAtMs, nowMs)
-          granted = `grant:${grant}`
+      const event: GateEvent =
+        grant === null ? { kind: "approve", holdId } : { kind: "approve", holdId, grant }
+      const result = await runEvent(event)
+      for (const command of result.runs) {
+        try {
+          await deps.execute(admitCommand(command))
+        } catch (err) {
+          console.warn("[bmxt-security] approved request failed", err)
         }
       }
-      audit(record.command, "approve", granted)
-      await sendNotice(record.command, "approved")
-      try {
-        // EN: A fresh copy of the frozen command — handlers may not expect frozen objects.
-        await record.execute(admitCommand(structuredClone(record.command) as SyncBusCommand))
-      } catch (err) {
-        console.warn("[bmxt-security] approved request failed", err)
-      }
-      return true
+      return result.accepted
     },
 
     async deny(holdId) {
-      const allowed = await deps.authorize("deny_hold")
-      if (allowed.ok === false) {
-        return false
-      }
-      const taken = deps.store.take(holdId, now())
-      scheduleExpiry()
-      if (taken.kind === "missing") {
-        return false
-      }
-      if (taken.kind === "expired") {
-        await finishExpired([taken.record])
-        return false
-      }
-      audit(taken.record.command, "refuse", null)
-      await sendNotice(taken.record.command, "denied")
-      await sendFailure(taken.record.command, HOLD_DENIED_DETAIL)
-      return true
+      const result = await runEvent({ kind: "deny", holdId })
+      return result.accepted
     },
 
     dispose() {

@@ -112,7 +112,7 @@ First run (CLI 0.4.0+ / extension 0.96.6+): **`bmxt setup`** wizard does Family 
 
 ### Runtime split
 
-- **Rust → WASM (`shared/crates/bmxt-core/`):** parse, registry, cmd `run`, compound/pipe plans, tabs-picker plans, prompt semantics (usage keys, continuation `promptPrefix`, `complete`, compound eligibility). Budget: `bmxt_core_bg.wasm` ≤ ~400 KiB.
+- **Rust → WASM (`shared/crates/bmxt-core/`):** parse, registry, cmd `run`, compound/pipe plans, tabs-picker plans, prompt semantics (usage keys, continuation `promptPrefix`, `complete`, compound eligibility). Budget: `bmxt_core_bg.wasm` ≤ 1024 KiB (project ceiling).
 - **TypeScript:** host Effects (`shared/lib/features/dispatch/`), content scripts, React UI (`shared/lib/features/<feature>/`), thin glue `runDispatch` / `ensureBmxtCore` / `applyUiAction`.
 - **Codegen SoT:** `shared/manifest/bmxt-codegen.json` → `pnpm run codegen` (TS + Rust generated tables). Effects applied in `dispatch/handlers/effects/`. Host IR: **`bmxt-host/2`**.
 

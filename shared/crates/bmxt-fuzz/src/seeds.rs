@@ -232,6 +232,24 @@ pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
             join_fields(&[r#"[{"atMs":1,"from":"dev-a","kind":"dom_list","verdict":"deny","approval":false,"reason":"peer_grant_denied:dom"}]"#, r#"{"atMs":1768478400000,"from":"dev-a","kind":"approve_hold","verdict":"approve","approval":true,"reason":"grant:min15"}"#, "1768478400000"]),
             join_fields(&["", r#"{"atMs":5,"from":"dev-a","kind":"open_tabs","verdict":"deny","approval":false,"reason":"https://evil.example/"}"#, "5"]),
         ],
+        "security_gate_step" => {
+            let open = r#"{"type":"open_tabs","id":"r1","from":"dev-a","urls":["https://a.example/"]}"#;
+            let ack = r#"{"type":"ack","id":"a1","from":"dev-a","replyTo":"r0"}"#;
+            let snapshot = r#"{"selfId":"self","legacyMembership":false,"remoteNav":{"accept":true}}"#;
+            let entropy = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+            vec![
+                join_fields(&["", &format!(r#"{{"kind":"inbound","command":{ack}}}"#), "", "", "1768478400000"]),
+                join_fields(&["", &format!(r#"{{"kind":"inbound","command":{open}}}"#), "", "", "1768478400000"]),
+                join_fields(&["", &format!(r#"{{"kind":"inbound","command":{open}}}"#), snapshot, entropy, "1768478400000"]),
+                join_fields(&["", r#"{"kind":"approve","holdId":"h1","grant":"min15"}"#, snapshot, entropy, "1768478400000"]),
+                join_fields(&["", r#"{"kind":"deny","holdId":"h1"}"#, snapshot, entropy, "1"]),
+                join_fields(&["", r#"{"kind":"tick"}"#, snapshot, entropy, "1"]),
+            ]
+        }
+        "security_gate_view" => vec![
+            join_fields(&[r#"{"selfId":"self","legacyMembership":false}"#, "1768478400000"]),
+            join_fields(&[r#"{"selfId":"self","peerGrants":{"version":2,"peers":{"dev-a":{"dom":true,"capture":false}}},"audit":null,"roster":{"version":1,"familyId":"fam","members":[]}}"#, "1"]),
+        ],
         "security_hold_queue" => vec![vec![
             0, 1, 0, 0, 1, 0, 0, 2, 0, 1, 1, 0, 3, 61, 0, 1, 2, 0, 0, 9, 1, 2, 0, 0,
         ]],

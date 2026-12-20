@@ -1,20 +1,23 @@
 /**
  * EN: Vault persistence (todo §36). The sealed document lives in `chrome.storage.local`; the
  *     unlocked keys and the approval session live only in `chrome.storage.session` (trusted
- *     contexts, cleared when the browser session ends).
+ *     contexts, cleared when the browser session ends). Interpreting the stored values and the
+ *     vault status is Rust (`bmxt_vault::storage_state`, todo §38.G); this file reads and writes.
  * JA: 金庫の保存（todo §36）。封印済み文書は `chrome.storage.local`、解錠中の鍵と承認セッションは
- *     `chrome.storage.session` のみ（信頼済みコンテキスト専用 · ブラウザ終了で消える）。
+ *     `chrome.storage.session` のみ（信頼済みコンテキスト専用 · ブラウザ終了で消える）。保存値の解釈と
+ *     状態の判定は Rust（`bmxt_vault::storage_state`、todo §38.G）で、ここは読み書きだけ。
  */
 
+import { ensureBmxtCore, wasmSecurityVaultState } from "../../bmxt-core/wasm-host.ts"
 import {
   SECURITY_UNLOCKED_KEY,
   SECURITY_VAULT_KEY,
   SYNC_FAMILY_MEMBERSHIP_KEY
 } from "../../extension-storage/keys.ts"
 import {
-  deriveVaultStatus,
-  parseUnlockedState,
-  parseVaultRecord,
+  parseVaultDoc,
+  parseVaultKeys,
+  VAULT_KEY_GENERATION,
   type UnlockedState,
   type VaultRecord,
   type VaultStatus
@@ -24,9 +27,116 @@ function sessionArea(): chrome.storage.StorageArea | null {
   return chrome.storage?.session ?? null
 }
 
+type VaultStorageState = {
+  status: VaultStatus
+  record: VaultRecord | null
+  unlocked: UnlockedState | null
+  trusted: UnlockedState | null
+}
+
+const NO_VAULT: VaultStorageState = { status: { kind: "none" }, record: null, unlocked: null, trusted: null }
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+}
+
+function optionalNumber(value: unknown): number | null {
+  return typeof value === "number" ? value : null
+}
+
+function optionalString(value: unknown): string | null {
+  return typeof value === "string" ? value : null
+}
+
+function decodeStatus(raw: unknown): VaultStatus {
+  if (!isObject(raw)) {
+    return { kind: "none" }
+  }
+  switch (raw.kind) {
+    case "legacy":
+      return { kind: "legacy" }
+    case "newer":
+      return { kind: "newer", keyGen: optionalNumber(raw.keyGen) ?? 0 }
+    case "locked":
+      return { kind: "locked", familyId: optionalString(raw.familyId) }
+    case "unlocked":
+      return {
+        kind: "unlocked",
+        familyId: optionalString(raw.familyId),
+        approvalExpiresAtMs: optionalNumber(raw.approvalExpiresAtMs)
+      }
+    default:
+      return { kind: "none" }
+  }
+}
+
+function decodeRecord(raw: unknown): VaultRecord | null {
+  if (!isObject(raw)) {
+    return null
+  }
+  const doc = parseVaultDoc(raw.doc)
+  if (doc === null) {
+    return null
+  }
+  return { version: 1, doc, joinedAt: optionalString(raw.joinedAt) ?? "" }
+}
+
+function decodeUnlocked(raw: unknown): UnlockedState | null {
+  if (!isObject(raw) || typeof raw.unlockedAt !== "number") {
+    return null
+  }
+  const keys = parseVaultKeys(raw.keys)
+  if (keys === null) {
+    return null
+  }
+  return {
+    v: 1,
+    keyGen: VAULT_KEY_GENERATION,
+    familyId: optionalString(raw.familyId),
+    seedB64: optionalString(raw.seedB64),
+    keys,
+    approvalExpiresAtMs: optionalNumber(raw.approvalExpiresAtMs),
+    unlockedAt: raw.unlockedAt
+  }
+}
+
+function rawJson(value: unknown): string {
+  return value === undefined ? "" : JSON.stringify(value)
+}
+
+/** EN: One read of the three stored values, interpreted by Rust. */
+async function loadVaultStorageState(): Promise<VaultStorageState> {
+  const area = sessionArea()
+  const [local, session] = await Promise.all([
+    chrome.storage.local.get([SECURITY_VAULT_KEY, SYNC_FAMILY_MEMBERSHIP_KEY]),
+    area === null ? Promise.resolve({} as Record<string, unknown>) : area.get(SECURITY_UNLOCKED_KEY)
+  ])
+  await ensureBmxtCore()
+  let reply: unknown
+  try {
+    reply = JSON.parse(
+      wasmSecurityVaultState(
+        local[SYNC_FAMILY_MEMBERSHIP_KEY] !== undefined,
+        rawJson(local[SECURITY_VAULT_KEY]),
+        rawJson(session[SECURITY_UNLOCKED_KEY])
+      )
+    )
+  } catch {
+    return NO_VAULT
+  }
+  if (!isObject(reply)) {
+    return NO_VAULT
+  }
+  return {
+    status: decodeStatus(reply.status),
+    record: decodeRecord(reply.record),
+    unlocked: decodeUnlocked(reply.unlocked),
+    trusted: decodeUnlocked(reply.trusted)
+  }
+}
+
 export async function loadVaultRecord(): Promise<VaultRecord | null> {
-  const stored = await chrome.storage.local.get(SECURITY_VAULT_KEY)
-  return parseVaultRecord(stored[SECURITY_VAULT_KEY])
+  return (await loadVaultStorageState()).record
 }
 
 export async function saveVaultRecord(record: VaultRecord): Promise<void> {
@@ -34,12 +144,7 @@ export async function saveVaultRecord(record: VaultRecord): Promise<void> {
 }
 
 export async function loadUnlockedState(): Promise<UnlockedState | null> {
-  const area = sessionArea()
-  if (area === null) {
-    return null
-  }
-  const stored = await area.get(SECURITY_UNLOCKED_KEY)
-  return parseUnlockedState(stored[SECURITY_UNLOCKED_KEY])
+  return (await loadVaultStorageState()).unlocked
 }
 
 export async function saveUnlockedState(state: UnlockedState): Promise<boolean> {
@@ -79,29 +184,15 @@ export async function hasLegacyMembership(): Promise<boolean> {
 }
 
 /**
- * EN: Unlocked state only when it belongs to the stored current-generation vault; otherwise null.
- * JA: 保存済みの現行世代の金庫に属する解錠状態だけを返す。それ以外は null。
+ * EN: Unlocked state only when Rust trusts it (it belongs to the stored current-generation vault).
+ * JA: Rust が信用した解錠状態（保存済みの現行世代の金庫に属するもの）だけを返す。
  */
 export async function loadTrustedUnlockedState(): Promise<UnlockedState | null> {
-  const [legacy, record, unlocked] = await Promise.all([
-    hasLegacyMembership(),
-    loadVaultRecord(),
-    loadUnlockedState()
-  ])
-  const status = deriveVaultStatus(legacy, record, unlocked)
-  if (status.kind !== "unlocked") {
-    return null
-  }
-  return unlocked
+  return (await loadVaultStorageState()).trusted
 }
 
 export async function loadVaultStatus(): Promise<VaultStatus> {
-  const [legacy, record, unlocked] = await Promise.all([
-    hasLegacyMembership(),
-    loadVaultRecord(),
-    loadUnlockedState()
-  ])
-  return deriveVaultStatus(legacy, record, unlocked)
+  return (await loadVaultStorageState()).status
 }
 
 /**

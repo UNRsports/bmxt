@@ -37,6 +37,7 @@ use bmxt_vault::{
     seal_invite, VaultDoc, VaultError, VaultKeys, VaultKeysWire, FAMILY_KEY_GENERATION,
     INVITE_V2_PREFIX, LEGACY_INVITE_PREFIX, NONCE_BYTES,
 };
+use bmxt_gate::json_api::{gate_step_json, gate_view_json};
 use bmxt_security::json_api::{audit_append_json, authorize_json, evaluate_json};
 use bmxt_security::{
     classify, AdmitOutcome, HoldQueue, InboundMeta, PolicyClass, PolicyState, SenderKind,
@@ -96,6 +97,8 @@ pub const TARGETS: &[FuzzTarget] = &[
     FuzzTarget { name: "security_hold_queue", run: security_hold_queue },
     FuzzTarget { name: "security_authorize", run: security_authorize },
     FuzzTarget { name: "security_audit_append", run: security_audit_append },
+    FuzzTarget { name: "security_gate_step", run: security_gate_step },
+    FuzzTarget { name: "security_gate_view", run: security_gate_view },
 ];
 
 pub fn find_target(name: &str) -> Option<&'static FuzzTarget> {
@@ -928,4 +931,85 @@ pub fn security_hold_queue(data: &[u8]) {
             assert!(keys.insert((e.from.clone(), e.request_id.clone())), "duplicate pending hold");
         }
     }
+}
+
+const GATE_EFFECT_KINDS: [&str; 7] =
+    ["need_snapshot", "run", "reply", "notify", "store", "timer", "view"];
+
+/// EN: BMXt-gate state machine over JSON (`state \0 event \0 snapshot \0 entropy \0 now`).
+///     Fail-closed invariants: at most one `run`; without a snapshot only pass-through types run
+///     and nothing is stored; `deny` / `tick` never run; `approve` runs only when accepted and
+///     never while the snapshot carries no unlocked state.
+pub fn security_gate_step(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let fields = split_fields(text, 5);
+    let now: f64 = fields[4].trim().parse().unwrap_or(0.0);
+    let raw = gate_step_json(fields[0], fields[1], fields[2], fields[3], now);
+    let out: serde_json::Value = serde_json::from_str(&raw).expect("gate_step_json must emit JSON");
+    let state = out["state"].as_str().expect("state string");
+    let _: serde_json::Value = serde_json::from_str(state).expect("state must be JSON");
+    let effects = out["effects"].as_array().expect("effects array");
+    let mut runs = Vec::new();
+    for effect in effects {
+        let kind = effect["kind"].as_str().expect("effect kind");
+        assert!(GATE_EFFECT_KINDS.contains(&kind), "unknown effect kind {kind}");
+        if kind == "run" {
+            runs.push(effect["command"].clone());
+        }
+        if kind == "store" && fields[2].is_empty() {
+            panic!("store without a snapshot");
+        }
+    }
+    assert!(runs.len() <= 1, "more than one run effect");
+    let Some(command) = runs.first() else {
+        return;
+    };
+    let event: serde_json::Value = serde_json::from_str(fields[1]).expect("run needs a valid event");
+    match event["kind"].as_str() {
+        Some("inbound") => {
+            if fields[2].is_empty() {
+                let command_type = command["type"].as_str().unwrap_or("");
+                assert!(
+                    bmxt_security::PASS_THROUGH_TYPES.contains(&command_type),
+                    "request ran without a snapshot"
+                );
+            }
+        }
+        Some("approve") => {
+            assert_eq!(out["accepted"], serde_json::Value::Bool(true), "run without acceptance");
+            let snapshot: serde_json::Value =
+                serde_json::from_str(fields[2]).expect("approval needs a snapshot");
+            assert!(
+                snapshot.get("unlocked").is_some_and(|v| !v.is_null()),
+                "approval ran while locked"
+            );
+        }
+        other => panic!("run effect for event {other:?}"),
+    }
+}
+
+/// EN: Security view over JSON (`snapshot \0 now`). Invariant: without an unlocked state no
+///     grant is visible, the audit log is locked and the roster is unverified.
+pub fn security_gate_view(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let fields = split_fields(text, 2);
+    let now: f64 = fields[1].trim().parse().unwrap_or(0.0);
+    let raw = gate_view_json(fields[0], now);
+    let out: serde_json::Value = serde_json::from_str(&raw).expect("gate_view_json must emit JSON");
+    if out["ok"] != serde_json::Value::Bool(true) {
+        return;
+    }
+    let snapshot: serde_json::Value = serde_json::from_str(fields[0]).expect("ok needs a snapshot");
+    if snapshot.get("unlocked").is_some_and(|v| !v.is_null()) {
+        return;
+    }
+    let view = &out["view"];
+    assert_eq!(view["peerGrants"], serde_json::json!({}), "peer grants visible while locked");
+    assert_eq!(view["windowGrants"], serde_json::json!({}), "window grants visible while locked");
+    assert_eq!(view["audit"]["status"], "locked", "audit readable while locked");
+    assert_eq!(view["roster"]["verified"], false, "roster verified while locked");
 }

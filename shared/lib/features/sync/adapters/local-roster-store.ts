@@ -1,3 +1,4 @@
+import { sealAndStoreRoster } from "../../security/host/security-ops.ts"
 import { loadOrCreateDeviceIdentity } from "../device/device-identity.ts"
 import { loadFamilyMembership } from "../device/family-membership"
 import type { SyncRosterDocument, SyncRosterMember } from "../types"
@@ -24,8 +25,14 @@ export async function loadLocalRoster(): Promise<SyncRosterDocument | null> {
   return raw
 }
 
+/**
+ * EN: Stored with a MAC under the vault grants key while unlocked (BMXt-gate, todo §38.F); an
+ *     unsealed roster makes every sender `unknown` to the gate.
+ * JA: 解錠中は金庫の grants 鍵で MAC を付けて保存する（BMXt-gate、todo §38.F）。封印の無い名簿では
+ *     gate はどの送り主も `unknown` として扱う。
+ */
 export async function saveLocalRoster(doc: SyncRosterDocument): Promise<void> {
-  await chrome.storage.local.set({ [SYNC_ROSTER_STORAGE_KEY]: doc })
+  await sealAndStoreRoster(doc)
 }
 
 export async function upsertLocalRosterMember(member: SyncRosterMember): Promise<SyncRosterDocument> {
@@ -35,6 +42,12 @@ export async function upsertLocalRosterMember(member: SyncRosterMember): Promise
   const prev = await loadLocalRoster()
   const baseMembers = prev && prev.familyId === familyId ? prev.members : []
   const others = baseMembers.filter((m) => m.deviceId !== member.deviceId)
+  const previous = baseMembers.find((m) => m.deviceId === member.deviceId)
+  let incoming: SyncRosterMember = member
+  // EN: Mesh announces carry no browser kind; "unknown" must not erase a recorded one.
+  if (member.browser === "unknown" && previous !== undefined && previous.browser !== "unknown") {
+    incoming = { ...member, browser: previous.browser }
+  }
   const self: SyncRosterMember = {
     deviceId: device.deviceId,
     displayName: device.displayName,
@@ -44,7 +57,7 @@ export async function upsertLocalRosterMember(member: SyncRosterMember): Promise
     endpointHint: null
   }
   const withoutSelf = others.filter((m) => m.deviceId !== self.deviceId)
-  const merged = [...withoutSelf, member.deviceId === self.deviceId ? self : member, self].filter(
+  const merged = [...withoutSelf, member.deviceId === self.deviceId ? self : incoming, self].filter(
     (m, index, arr) => arr.findIndex((x) => x.deviceId === m.deviceId) === index
   )
   const doc: SyncRosterDocument = {

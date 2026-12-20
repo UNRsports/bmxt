@@ -14,16 +14,13 @@ import init, {
   parse_pipe,
   plan_compound,
   run,
-  security_evaluate,
-  security_audit_append,
-  security_authorize,
-  security_grant_expiry,
-  security_hold_admit,
-  security_hold_drop_sender,
-  security_hold_expire,
-  security_hold_take,
-  security_normalize_reason,
-  security_offers_window_grant,
+  security_gate_peer_grant,
+  security_gate_rekey,
+  security_gate_roster_seal,
+  security_gate_step,
+  security_gate_view,
+  security_gate_window_revoke,
+  security_vault_state,
   tabs_picker_confirm_plan,
   tabs_picker_create_group_plan,
   tabs_picker_enter_intent,
@@ -219,58 +216,62 @@ export function wasmTabsPickerTarget(contextJson: string): string {
   return tabs_picker_target(contextJson)
 }
 
-export function wasmSecurityEvaluate(metaJson: string, stateJson: string, nowMs: number): string {
-  assertReady()
-  return security_evaluate(metaJson, stateJson, nowMs)
-}
+/*
+ * EN: BMXt-gate (todo §38.E–H). Every decision is Rust (`bmxt-gate`); the host passes raw stored
+ *     values and executes the returned effects. Replies are JSON strings.
+ * JA: BMXt-gate（todo §38.E–H）。判断はすべて Rust。ホストは保存値を渡し、返った効果を実行する。
+ */
 
-export function wasmSecurityHoldAdmit(queueJson: string, entryJson: string, nowMs: number): string {
-  assertReady()
-  return security_hold_admit(queueJson, entryJson, nowMs)
-}
-
-export function wasmSecurityHoldExpire(queueJson: string, nowMs: number): string {
-  assertReady()
-  return security_hold_expire(queueJson, nowMs)
-}
-
-export function wasmSecurityHoldTake(queueJson: string, holdId: string, nowMs: number): string {
-  assertReady()
-  return security_hold_take(queueJson, holdId, nowMs)
-}
-
-export function wasmSecurityHoldDropSender(queueJson: string, from: string): string {
-  assertReady()
-  return security_hold_drop_sender(queueJson, from)
-}
-
-export function wasmSecurityNormalizeReason(raw: string): string {
-  assertReady()
-  return security_normalize_reason(raw)
-}
-
-export function wasmSecurityGrantExpiry(duration: string, nowMs: number): string {
-  assertReady()
-  return security_grant_expiry(duration, nowMs)
-}
-
-export function wasmSecurityAuditAppend(
-  recordsJson: string,
-  recordJson: string,
+export function wasmSecurityGateStep(
+  stateJson: string,
+  eventJson: string,
+  snapshotJson: string,
+  entropyB64: string,
   nowMs: number
 ): string {
   assertReady()
-  return security_audit_append(recordsJson, recordJson, nowMs)
+  return security_gate_step(stateJson, eventJson, snapshotJson, entropyB64, nowMs)
 }
 
-export function wasmSecurityAuthorize(inputJson: string, nowMs: number): string {
+export function wasmSecurityGateView(snapshotJson: string, nowMs: number): string {
   assertReady()
-  return security_authorize(inputJson, nowMs)
+  return security_gate_view(snapshotJson, nowMs)
 }
 
-export function wasmSecurityOffersWindowGrant(senderKind: string): boolean {
+export function wasmSecurityGatePeerGrant(
+  snapshotJson: string,
+  deviceId: string,
+  action: string,
+  kinds: string,
+  nowMs: number
+): string {
   assertReady()
-  return security_offers_window_grant(senderKind)
+  return security_gate_peer_grant(snapshotJson, deviceId, action, kinds, nowMs)
+}
+
+export function wasmSecurityGateWindowRevoke(snapshotJson: string, deviceId: string, nowMs: number): string {
+  assertReady()
+  return security_gate_window_revoke(snapshotJson, deviceId, nowMs)
+}
+
+export function wasmSecurityGateRosterSeal(snapshotJson: string, docJson: string, nowMs: number): string {
+  assertReady()
+  return security_gate_roster_seal(snapshotJson, docJson, nowMs)
+}
+
+export function wasmSecurityGateRekey(
+  snapshotJson: string,
+  previousKey: string,
+  nextKey: string,
+  nowMs: number
+): string {
+  assertReady()
+  return security_gate_rekey(snapshotJson, previousKey, nextKey, nowMs)
+}
+
+export function wasmSecurityVaultState(legacyPresent: boolean, recordJson: string, unlockedJson: string): string {
+  assertReady()
+  return security_vault_state(legacyPresent, recordJson, unlockedJson)
 }
 
 /*
@@ -319,14 +320,14 @@ export function wasmVaultInviteOpen(password: string, raw: string): string {
   return vault_invite_open(password, raw)
 }
 
-export function wasmVaultGrantsMac(grantsKeyB64: string, scope: "peer" | "window" | "audit", grantsJson: string): string {
+export function wasmVaultGrantsMac(grantsKeyB64: string, scope: "peer" | "window" | "audit" | "roster", grantsJson: string): string {
   assertReady()
   return vault_grants_mac(grantsKeyB64, scope, grantsJson)
 }
 
 export function wasmVaultGrantsVerify(
   grantsKeyB64: string,
-  scope: "peer" | "window" | "audit",
+  scope: "peer" | "window" | "audit" | "roster",
   grantsJson: string,
   macB64: string
 ): boolean {

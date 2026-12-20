@@ -7,9 +7,7 @@
  */
 
 import { generateFamilySeed } from "../../sync/crypto/family-crypto.ts"
-import { rekeyAuditLog } from "../audit/audit-store.ts"
-import { rekeyPeerGrants } from "../peer-grants/peer-grants-store.ts"
-import { rekeyWindowGrants } from "../window-grant/window-grant-store.ts"
+import { rekeySecurityState } from "../host/security-ops.ts"
 import {
   clearApprovalSession,
   clearUnlockedState,
@@ -176,9 +174,7 @@ export async function changeVaultPassword(current: string, next: string): Promis
   const previous = await loadUnlockedState()
   const approval = previous === null ? null : previous.approvalExpiresAtMs
   const nextRecord: VaultRecord = { version: VAULT_RECORD_VERSION, doc: created.doc, joinedAt: record.joinedAt }
-  await rekeyPeerGrants(opened.keys.grants, created.keys.grants)
-  await rekeyWindowGrants(opened.keys.grants, created.keys.grants, Date.now())
-  await rekeyAuditLog(opened.keys.grants, created.keys.grants)
+  await rekeySecurityState(opened.keys.grants, created.keys.grants)
   return persist(nextRecord, unlockedFrom(created.keys, created.family, approval))
 }
 

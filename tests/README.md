@@ -93,7 +93,7 @@ pnpm run verify           # full CI gate (includes Chrome + Firefox e2e)
 |-------|----------|
 | Family “create” | **Vault inject** (todo §36): one vault is created with the product WASM (`createMeshVault`) and written to CLI `~/.config/bmxt/config.json` (`vault`) under a temporary **`HOME`**, and to Chrome `bmxt_security_vault_v1` + unlocked state `bmxt_security_unlocked_v1` (session) — not the UI wizard or the password panel |
 | Daemon unlock | `startMeshDaemon` spawns `bmxt daemon run` and writes the unlocked keys line to its stdin (the same one-shot hand-off `daemon -start` uses after a terminal password); no password reaches the CLI |
-| Grants | `seedSecurityGrants` writes MAC'd documents (`{version:2, peers, mac}` · `{v:2, grants, mac}`) with the vault `grants` key |
+| Grants | `seedSecurityGrants` writes MAC'd documents (`{version:2, peers, mac}` · `{v:2, grants, mac}` · roster `mac` over `{deviceId: "browser"\|"unknown"}`) with the vault `grants` key |
 | Connect path | **localhost door** (`127.0.0.1:17653`) via product `tryLocalhostDoor` — not clipboard SDP; **MCP/LLM not required** |
 | Topology | Isolated-HOME `bmxt daemon` + dual Chrome (A/B), same vault (`familyId` / seed inside), distinct `deviceId` |
 | Asserts | `sync -status` / `sync -ping` · prompt `--device` activate/close · `--peers` picker mark/close |

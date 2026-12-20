@@ -8,7 +8,7 @@
 
 import { tSecurity } from "../../setting/i18n/ns/security"
 import type { UiLocale } from "../../setting/locale"
-import { resolveSenderInfo } from "../gate/sender-info.ts"
+import { resolveSenderLabel } from "../gate/sender-info.ts"
 import { loadAuditLog } from "./audit-store.ts"
 import { formatAuditLines } from "./format-audit.ts"
 
@@ -16,7 +16,7 @@ export async function runAuditCommand(locale: UiLocale): Promise<{ ok: boolean; 
   const log = await loadAuditLog()
   const lines = await formatAuditLines(log, {
     t: (key, params) => tSecurity(key, locale, params),
-    deviceLabel: async (deviceId) => (await resolveSenderInfo(deviceId)).label
+    deviceLabel: (deviceId) => resolveSenderLabel(deviceId)
   })
   return { ok: log.status === "ok", lines }
 }

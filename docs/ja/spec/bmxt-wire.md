@@ -159,7 +159,7 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 - Fixture: `shared/manifest/wire-fixtures/valid.json`（受理必須）、`invalid.json`（拒否必須。`unknownType: true` は未知 type と分類すること）。
 - TS: `tests/unit/features/sync/wire-conformance.test.ts`。Rust: `shared/crates/bmxt-sync-wire/tests/conformance.rs`（valid fixture の往復変換も検査）。
 - L3 の挙動: `tests/unit/features/sync/wire-l3-disconnect.test.ts`。
-- `pnpm run verify` が `cargo test -p bmxt-core -p bmxt-sync-wire -p bmxt-family -p bmxt-security` と unit テストを実行します。fuzz の seed には valid fixture をすべて含みます（`sync_wire_parse_text`）。
+- `pnpm run verify` が `cargo test -p bmxt-core -p bmxt-sync-wire -p bmxt-family -p bmxt-security -p bmxt-vault -p bmxt-gate` と unit テストを実行します。fuzz の seed には valid fixture をすべて含みます（`sync_wire_parse_text`）。
 
 ## 8. 横断規則
 
@@ -169,7 +169,7 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 
 ## 9. セキュリティ許可（§35、feature `security_grants`）
 
-判定は `shared/crates/bmxt-security`（Rust。bmxt-core WASM 経由で拡張にも同梱）にある。ワイヤが運ぶのは **要求と結果** のみで、許可を作るメッセージは存在しない。許可は受信側ブラウザでのクリック、またはそこで入力した `sync -allow` によってのみ作られる。
+判定は `shared/crates/bmxt-security`、それを適用する受信側の状態機械（保留の列 · 監査 · 許可と名簿の MAC 確認）は `shared/crates/bmxt-gate` にある（どちらも Rust。bmxt-core WASM 経由で拡張に同梱し、TypeScript のホストはその指示を実行するだけ）。ワイヤが運ぶのは **要求と結果** のみで、許可を作るメッセージは存在しない。許可は受信側ブラウザでのクリック、またはそこで入力した `sync -allow` によってのみ作られる。
 
 | 項目 | 規則 |
 |------|------|

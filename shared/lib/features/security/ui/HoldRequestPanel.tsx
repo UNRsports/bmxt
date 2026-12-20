@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { tSecurity } from "../../setting/i18n/ns/security"
 import type { UiLocale } from "../../setting/locale"
-import type { HeldRequestView } from "../hold/hold-store.ts"
+import type { HeldRequestView } from "../hold/held-view.ts"
 import { SECURITY_GRANT_DURATIONS, type SecurityGrantDuration } from "../policy/policy-glue.ts"
 import { approveHeldRequest, denyHeldRequest, getHoldStore } from "../runtime.ts"
 import { loadVaultStatus, subscribeVaultChanges } from "../vault/vault-store.ts"

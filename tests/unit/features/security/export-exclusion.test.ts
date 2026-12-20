@@ -80,10 +80,14 @@ describe("security state is excluded from settings export", () => {
   })
 
   it("held requests live in window memory only", () => {
-    const store = readFileSync(
-      join(root, "shared/lib/features/security/hold/hold-store.ts"),
-      "utf8"
-    )
-    assert.ok(!store.includes("chrome.storage"), "hold queue must not be persisted")
+    for (const path of [
+      "shared/lib/features/security/hold/held-view.ts",
+      "shared/lib/features/security/runtime.ts"
+    ]) {
+      const text = readFileSync(join(root, path), "utf8")
+      assert.ok(!text.includes("chrome.storage"), `${path}: hold queue must not be persisted`)
+    }
+    const io = readFileSync(join(root, "shared/lib/features/security/host/storage-io.ts"), "utf8")
+    assert.ok(!/\bheld\b|\bhold\b/.test(io), "no storage slot for held requests")
   })
 })

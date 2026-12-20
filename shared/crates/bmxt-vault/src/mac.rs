@@ -22,6 +22,8 @@ pub enum GrantScope {
     Window,
     /// EN: BMXt-gate audit log (canonical text from `bmxt_security::audit`).
     Audit,
+    /// EN: Family roster sender kinds (`deviceId` → `browser` | `unknown`), todo §38.F.
+    Roster,
 }
 
 impl GrantScope {
@@ -30,6 +32,7 @@ impl GrantScope {
             "peer" => Some(GrantScope::Peer),
             "window" => Some(GrantScope::Window),
             "audit" => Some(GrantScope::Audit),
+            "roster" => Some(GrantScope::Roster),
             _ => None,
         }
     }
@@ -39,6 +42,7 @@ impl GrantScope {
             GrantScope::Peer => "peer",
             GrantScope::Window => "window",
             GrantScope::Audit => "audit",
+            GrantScope::Roster => "roster",
         }
     }
 }
@@ -98,6 +102,33 @@ pub fn canonical_window_grants(grants: &BTreeMap<String, Option<i64>>) -> Result
             Some(ms) => out.push_str(&ms.to_string()),
             None => out.push_str("session"),
         }
+        out.push('\n');
+    }
+    Ok(out)
+}
+
+fn is_sender_kind_token(value: &str) -> bool {
+    !value.is_empty() && value.len() <= 16 && value.bytes().all(|b| b.is_ascii_lowercase())
+}
+
+/**
+ * EN: Canonical text of the roster's sender kinds (`id\tkind`, byte order). Only the kind each
+ *     member is treated as is covered; display names are presentation and stay outside the MAC.
+ * JA: 名簿の送り主の種類の正規形（`id\tkind`、バイト順）。扱いを決める種類だけを対象とし、
+ *     表示名は表示用のため MAC の外に置く。
+ */
+pub fn canonical_roster(kinds: &BTreeMap<String, String>) -> Result<String, VaultError> {
+    if kinds.len() > MAX_GRANT_ENTRIES {
+        return Err(VaultError::InvalidGrants);
+    }
+    let mut out = header(GrantScope::Roster);
+    for (device_id, kind) in kinds {
+        if !is_canonical_device_id(device_id) || !is_sender_kind_token(kind) {
+            return Err(VaultError::InvalidGrants);
+        }
+        out.push_str(device_id);
+        out.push('\t');
+        out.push_str(kind);
         out.push('\n');
     }
     Ok(out)
@@ -166,6 +197,19 @@ mod tests {
         assert!(!verify_grants_mac(&[9u8; KEY_BYTES], &canonical, &mac));
         assert!(!verify_grants_mac(&KEY, &canonical, "AAAA"));
         assert!(!verify_grants_mac(&KEY, &canonical, ""));
+    }
+
+    #[test]
+    fn roster_canonical_rejects_forged_lines() {
+        let mut kinds = BTreeMap::new();
+        kinds.insert("b".to_string(), "unknown".to_string());
+        kinds.insert("a".to_string(), "browser".to_string());
+        assert_eq!(
+            canonical_roster(&kinds).expect("canonical"),
+            "bmxt-grants|g2|roster\na\tbrowser\nb\tunknown\n"
+        );
+        kinds.insert("c".to_string(), "browser\nz\tbrowser".to_string());
+        assert!(canonical_roster(&kinds).is_err());
     }
 
     #[test]

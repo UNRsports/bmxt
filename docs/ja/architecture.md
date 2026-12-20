@@ -27,7 +27,7 @@ Enter / RUN_CMD
        ui → applyUiAction（描画／状態適用のみ・文法再解釈しない）
 ```
 
-WASM 予算: **`bmxt_core_bg.wasm` ≤ 400 KiB**。
+WASM 予算: **`bmxt_core_bg.wasm` ≤ 1024 KiB（1 MiB）**。
 
 <a id="prompt-semantics-sot-ja"></a>
 
@@ -253,7 +253,7 @@ manifest やコマンド実装を変えたら **`pnpm run codegen`** のあと *
   - **Effect:** `effects[]` → codegen → **`handlers/effects/<tsHandlerFile>.ts`**
   - **UiAction:** `uiActions[]` → codegen → **`crates/bmxt-core/src/generated/ui_action.rs`** / **`ui-action-types.ts`** + 手書き **`apply-ui-action.ts`**（`ir.rs` は生成 `UiAction` の re-export のみ。enum をそこに足さない）
   - **List / pipe kind:** `list-output/types.ts` + **`inter-command/vocabulary.ts`** + **`manifest/bmxt-rule.json`** + adapter / consumer
-- **検証:** **`verify:manifest`** / **`verify:host-blind`** / **`check:generated`** / **`check:cli-command-io`**（todo §15.4）/ **`cargo test -p bmxt-core`** / **`build:wasm`** / **`tsc`** / **`pnpm test`** / **`pnpm run build`**。
+- **検証:** **`verify:manifest`** / **`verify:host-blind`** / **`check:generated`** / **`check:cli-command-io`**（todo §15.4）/ **`check:security-host-blind`**（todo §38.I）/ **`cargo test -p bmxt-core`** / **`build:wasm`** / **`tsc`** / **`pnpm test`** / **`pnpm run build`**。
 - **BMXt POSIX Profile（todo §15）:** **`EXIT_*`** のみ · 成功→stdout / 診断→stderr · browse / ask は Interactive のみ · CLI は **`CommandIo`** · パイプは閉じた consumer + **`bmxtRule`**。Built-in Commands の Profile 節と [`new-command.checklist.md`](../../shared/manifest/templates/new-command.checklist.md) を参照。
 - **compound / pipe:** 計画は WASM、実行ループは **`command-line/`**。パイプ段間は **bmxtRule のみ**（コマンド名直結禁止）。
 

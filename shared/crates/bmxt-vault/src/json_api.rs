@@ -16,8 +16,8 @@ use crate::generation::{compare_generation, key_generation_of, FAMILY_KEY_GENERA
 use crate::invite::{inspect_invite, open_invite, seal_invite, InvitePlain};
 use crate::kdf::{VaultKeys, VaultKeysWire, KEY_BYTES, SALT_BYTES};
 use crate::mac::{
-    canonical_peer_grants, canonical_window_grants, grants_mac, verify_grants_mac, GrantScope,
-    PeerGrantFlags,
+    canonical_peer_grants, canonical_roster, canonical_window_grants, grants_mac, verify_grants_mac,
+    GrantScope, PeerGrantFlags,
 };
 use crate::password::validate_new_password;
 use crate::vault_doc::{create_vault, open_vault, reseal_vault, FamilySecret, VaultDoc};
@@ -228,6 +228,11 @@ fn canonical_for(scope: GrantScope, grants_json: &str) -> Result<String, VaultEr
         }
         GrantScope::Audit => bmxt_security::audit::canonical_audit_json(grants_json)
             .map_err(|_| VaultError::InvalidGrants),
+        GrantScope::Roster => {
+            let kinds: BTreeMap<String, String> =
+                serde_json::from_str(grants_json).map_err(|_| VaultError::InvalidGrants)?;
+            canonical_roster(&kinds)
+        }
     }
 }
 
@@ -235,7 +240,7 @@ fn parse_grants_key(key_b64: &str) -> Result<[u8; KEY_BYTES], VaultError> {
     b64::decode_array::<KEY_BYTES>(key_b64).ok_or(VaultError::InvalidKey)
 }
 
-/// EN: Reply: `{ ok, mac }`. `scope` = `peer` | `window` | `audit`.
+/// EN: Reply: `{ ok, mac }`. `scope` = `peer` | `window` | `audit` | `roster`.
 pub fn vault_grants_mac_json(grants_key_b64: &str, scope: &str, grants_json: &str) -> String {
     let result = (|| {
         let scope = GrantScope::parse(scope).ok_or(VaultError::InvalidGrants)?;

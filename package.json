@@ -33,6 +33,7 @@
     "check:generated": "node scripts/check-generated.mjs",
     "check:no-fetch": "node scripts/check-no-fetch.mjs",
     "check:cli-command-io": "node scripts/check-cli-command-io.mjs",
+    "check:security-host-blind": "node scripts/check-security-host-blind.mjs",
     "sync:completion-fallback": "pnpm run codegen",
     "sync:effect-types": "pnpm run codegen",
     "sync:generated-ts": "pnpm run codegen",

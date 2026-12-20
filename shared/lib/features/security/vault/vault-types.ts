@@ -1,7 +1,9 @@
 /**
- * EN: Password vault records (todo §36) and strict parsers. Pure — no chrome / WASM imports, so
- *     Node unit tests can load it.
- * JA: パスワード金庫の記録（todo §36）と厳格なパーサ。chrome / WASM を import しない純粋関数。
+ * EN: Password vault records (todo §36) and shape checks for Rust replies. Reading the stored
+ *     values and deciding the vault status is Rust (`bmxt_vault::storage_state`, todo §38.G).
+ *     Pure — no chrome / WASM imports, so Node unit tests can load it.
+ * JA: パスワード金庫の記録（todo §36）と Rust 応答の形の検査。保存値の解釈と状態の判定は Rust
+ *     （`bmxt_vault::storage_state`、todo §38.G）。chrome / WASM を import しない純粋関数。
  */
 
 /** EN: Must match `FAMILY_KEY_GENERATION` in Rust `bmxt-vault`. */
@@ -14,7 +16,6 @@ const KEY_B64_CHARS = 43
 const SEED_B64_CHARS = 43
 const FAMILY_ID_MIN = 8
 const FAMILY_ID_MAX = 64
-const ISO_MAX = 40
 
 export type VaultKdf = {
   alg: "argon2id"
@@ -140,18 +141,6 @@ export function parseVaultDoc(value: unknown): VaultDoc | null {
   return { v: 1, keyGen, familyId, kdf, nonce: value.nonce, ct: value.ct }
 }
 
-export function parseVaultRecord(value: unknown): VaultRecord | null {
-  if (!isRecord(value) || value.version !== VAULT_RECORD_VERSION) {
-    return null
-  }
-  const doc = parseVaultDoc(value.doc)
-  if (doc === null) {
-    return null
-  }
-  const joinedAt = typeof value.joinedAt === "string" && value.joinedAt.length <= ISO_MAX ? value.joinedAt : ""
-  return { version: 1, doc, joinedAt }
-}
-
 export function parseVaultKeys(value: unknown): VaultKeys | null {
   if (!isRecord(value)) {
     return null
@@ -160,75 +149,4 @@ export function parseVaultKeys(value: unknown): VaultKeys | null {
     return null
   }
   return { vault: value.vault, grants: value.grants, invite: value.invite }
-}
-
-export function parseUnlockedState(value: unknown): UnlockedState | null {
-  if (!isRecord(value) || value.v !== UNLOCKED_STATE_VERSION) {
-    return null
-  }
-  if (value.keyGen !== VAULT_KEY_GENERATION) {
-    return null
-  }
-  const keys = parseVaultKeys(value.keys)
-  if (keys === null) {
-    return null
-  }
-  const familyId = value.familyId ?? null
-  const seedB64 = value.seedB64 ?? null
-  if (familyId === null || seedB64 === null) {
-    if (familyId !== null || seedB64 !== null) {
-      return null
-    }
-  } else if (!isFamilyId(familyId) || !isSeedB64(seedB64)) {
-    return null
-  }
-  const approval = value.approvalExpiresAtMs ?? null
-  if (approval !== null && !isSafeInt(approval, 0, Number.MAX_SAFE_INTEGER)) {
-    return null
-  }
-  if (!isSafeInt(value.unlockedAt, 0, Number.MAX_SAFE_INTEGER)) {
-    return null
-  }
-  return {
-    v: 1,
-    keyGen: VAULT_KEY_GENERATION,
-    familyId: familyId as string | null,
-    seedB64: seedB64 as string | null,
-    keys,
-    approvalExpiresAtMs: approval as number | null,
-    unlockedAt: value.unlockedAt
-  }
-}
-
-/**
- * EN: Status from the raw storage values. `legacyPresent` = pre-§36 plain-text membership.
- *     An unlocked state is trusted only when it matches the stored vault's Family.
- * JA: 保存値から状態を決める。`legacyPresent` は §36 以前の平文の参加情報。
- *     解錠状態は保存済み金庫の Family と一致するときだけ信用する。
- */
-export function deriveVaultStatus(
-  legacyPresent: boolean,
-  record: VaultRecord | null,
-  unlocked: UnlockedState | null
-): VaultStatus {
-  if (legacyPresent) {
-    return { kind: "legacy" }
-  }
-  if (record === null) {
-    return { kind: "none" }
-  }
-  if (record.doc.keyGen < VAULT_KEY_GENERATION) {
-    return { kind: "legacy" }
-  }
-  if (record.doc.keyGen > VAULT_KEY_GENERATION) {
-    return { kind: "newer", keyGen: record.doc.keyGen }
-  }
-  if (unlocked === null || unlocked.familyId !== record.doc.familyId) {
-    return { kind: "locked", familyId: record.doc.familyId }
-  }
-  return {
-    kind: "unlocked",
-    familyId: record.doc.familyId,
-    approvalExpiresAtMs: unlocked.approvalExpiresAtMs
-  }
 }

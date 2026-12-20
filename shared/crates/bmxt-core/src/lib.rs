@@ -152,59 +152,6 @@ mod wasm_api {
     pub fn classify_pipe_consumer(segment: &str) -> String {
         crate::pipe_consumer::classify_pipe_consumer_json(segment)
     }
-
-    /** EN: Receiver policy verdict for one inbound bus message (todo §35). */
-    #[wasm_bindgen]
-    pub fn security_evaluate(meta_json: &str, state_json: &str, now_ms: f64) -> String {
-        bmxt_security::json_api::evaluate_json(meta_json, state_json, now_ms)
-    }
-
-    #[wasm_bindgen]
-    pub fn security_hold_admit(queue_json: &str, entry_json: &str, now_ms: f64) -> String {
-        bmxt_security::json_api::hold_admit_json(queue_json, entry_json, now_ms)
-    }
-
-    #[wasm_bindgen]
-    pub fn security_hold_expire(queue_json: &str, now_ms: f64) -> String {
-        bmxt_security::json_api::hold_expire_json(queue_json, now_ms)
-    }
-
-    #[wasm_bindgen]
-    pub fn security_hold_take(queue_json: &str, hold_id: &str, now_ms: f64) -> String {
-        bmxt_security::json_api::hold_take_json(queue_json, hold_id, now_ms)
-    }
-
-    #[wasm_bindgen]
-    pub fn security_hold_drop_sender(queue_json: &str, from: &str) -> String {
-        bmxt_security::json_api::hold_drop_sender_json(queue_json, from)
-    }
-
-    #[wasm_bindgen]
-    pub fn security_normalize_reason(raw: &str) -> String {
-        bmxt_security::json_api::normalize_reason_json(raw)
-    }
-
-    #[wasm_bindgen]
-    pub fn security_grant_expiry(duration: &str, now_ms: f64) -> String {
-        bmxt_security::json_api::grant_expiry_json(duration, now_ms)
-    }
-
-    /** EN: BMXt-gate authorization of a permission-changing human action (todo §38). */
-    #[wasm_bindgen]
-    pub fn security_authorize(input_json: &str, now_ms: f64) -> String {
-        bmxt_security::json_api::authorize_json(input_json, now_ms)
-    }
-
-    /** EN: Append one BMXt-gate audit record (validated, trimmed) (todo §38.C). */
-    #[wasm_bindgen]
-    pub fn security_audit_append(records_json: &str, record_json: &str, now_ms: f64) -> String {
-        bmxt_security::json_api::audit_append_json(records_json, record_json, now_ms)
-    }
-
-    #[wasm_bindgen]
-    pub fn security_offers_window_grant(sender_kind: &str) -> bool {
-        bmxt_security::json_api::offers_window_grant_str(sender_kind)
-    }
 }
 
 #[cfg(feature = "wasm")]
@@ -285,6 +232,59 @@ mod wasm_vault_api {
     #[wasm_bindgen]
     pub fn vault_validate_password(password: &str) -> String {
         bmxt_vault::json_api::vault_validate_password_json(password)
+    }
+
+    /** EN: BMXt-gate step (todo §38.H): opaque state + event (+ snapshot, entropy) → effects. */
+    #[wasm_bindgen]
+    pub fn security_gate_step(
+        state_json: &str,
+        event_json: &str,
+        snapshot_json: &str,
+        entropy_b64: &str,
+        now_ms: f64,
+    ) -> String {
+        bmxt_gate::json_api::gate_step_json(state_json, event_json, snapshot_json, entropy_b64, now_ms)
+    }
+
+    /** EN: Read view of the security state (vault, verified grants, roster kinds, audit). */
+    #[wasm_bindgen]
+    pub fn security_gate_view(snapshot_json: &str, now_ms: f64) -> String {
+        bmxt_gate::json_api::gate_view_json(snapshot_json, now_ms)
+    }
+
+    /** EN: `sync -allow` / `sync -deny` decision and storage effects. */
+    #[wasm_bindgen]
+    pub fn security_gate_peer_grant(
+        snapshot_json: &str,
+        device_id: &str,
+        action: &str,
+        kinds: &str,
+        now_ms: f64,
+    ) -> String {
+        bmxt_gate::json_api::gate_peer_grant_json(snapshot_json, device_id, action, kinds, now_ms)
+    }
+
+    #[wasm_bindgen]
+    pub fn security_gate_window_revoke(snapshot_json: &str, device_id: &str, now_ms: f64) -> String {
+        bmxt_gate::json_api::gate_window_revoke_json(snapshot_json, device_id, now_ms)
+    }
+
+    /** EN: Seal a roster document with the grants key (todo §38.F). */
+    #[wasm_bindgen]
+    pub fn security_gate_roster_seal(snapshot_json: &str, doc_json: &str, now_ms: f64) -> String {
+        bmxt_gate::json_api::gate_roster_seal_json(snapshot_json, doc_json, now_ms)
+    }
+
+    /** EN: Re-MAC every protected slot after a password change. */
+    #[wasm_bindgen]
+    pub fn security_gate_rekey(snapshot_json: &str, previous_key: &str, next_key: &str, now_ms: f64) -> String {
+        bmxt_gate::json_api::gate_rekey_json(snapshot_json, previous_key, next_key, now_ms)
+    }
+
+    /** EN: Vault status and trusted keys from the raw stored values (`""` = absent). */
+    #[wasm_bindgen]
+    pub fn security_vault_state(legacy_present: bool, record_json: &str, unlocked_json: &str) -> String {
+        bmxt_gate::json_api::vault_state_json(legacy_present, record_json, unlocked_json)
     }
 }
 

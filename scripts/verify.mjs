@@ -59,7 +59,22 @@ runPnpm(["verify:manifest"])
 runPnpm(["check:no-fetch"])
 runPnpm(["check:generated"])
 runPnpm(["check:cli-command-io"])
-run("cargo", ["test", "-p", "bmxt-core", "-p", "bmxt-sync-wire", "-p", "bmxt-family", "-p", "bmxt-security"])
+runPnpm(["check:security-host-blind"])
+run("cargo", [
+  "test",
+  "-p",
+  "bmxt-core",
+  "-p",
+  "bmxt-sync-wire",
+  "-p",
+  "bmxt-family",
+  "-p",
+  "bmxt-security",
+  "-p",
+  "bmxt-vault",
+  "-p",
+  "bmxt-gate"
+])
 runPnpm(["fuzz:smoke"])
 runPnpm(["build:wasm"])
 run("pnpm", ["exec", "tsc", "--noEmit"])

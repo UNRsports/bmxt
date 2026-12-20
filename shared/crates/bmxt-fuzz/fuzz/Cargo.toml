@@ -178,3 +178,17 @@ path = "fuzz_targets/security_audit_append.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "security_gate_step"
+path = "fuzz_targets/security_gate_step.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "security_gate_view"
+path = "fuzz_targets/security_gate_view.rs"
+test = false
+doc = false
+bench = false
