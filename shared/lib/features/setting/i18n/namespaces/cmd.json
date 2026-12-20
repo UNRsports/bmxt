@@ -728,24 +728,24 @@
     "en": "Tutorial skipped. Restart anytime with `tutorial`."
   },
   "cmd.password.usage.line0": {
-    "ja": "使い方: password -status — パスワード金庫の状態（ロック · 承認セッションの残り）",
-    "en": "usage: password -status — password vault state (lock · approval session time left)"
+    "ja": "使い方: password -status — 鍵（ロック中 / オープン）と承認（sudo）の残り",
+    "en": "usage: password -status — key (Locked / Open) and approval (sudo) time left"
   },
   "cmd.password.usage.line1": {
     "ja": "  password -set — パスワードを設定（未設定のとき）",
     "en": "  password -set — set the password (when none is set)"
   },
   "cmd.password.usage.line2": {
-    "ja": "  password -unlock — 解錠 / password -lock — ロック（承認セッションも終了）",
-    "en": "  password -unlock — unlock / password -lock — lock (also ends the approval session)"
+    "ja": "  password -unlock — 鍵をオープン / password -lock — 鍵をロック（承認（sudo）も終了）",
+    "en": "  password -unlock — open the key / password -lock — lock the key (also ends approval (sudo))"
   },
   "cmd.password.usage.line3": {
     "ja": "  password -change — パスワードを変更",
     "en": "  password -change — change the password"
   },
   "cmd.password.usage.line4": {
-    "ja": "  password -session 5|15 — 承認セッション（5 分 / 15 分）を開く",
-    "en": "  password -session 5|15 — open an approval session (5 / 15 min)"
+    "ja": "  password -session 5|15 — 承認（sudo）を 5 分 / 15 分開く（プロンプトが # になる）",
+    "en": "  password -session 5|15 — open approval (sudo) for 5 / 15 min (the prompt shows #)"
   },
   "cmd.password.usage.line5": {
     "ja": "  password -join — `sync -pair` で預けた招待に、招待した側のパスワードで参加",
@@ -1032,8 +1032,8 @@
     "en": "This browser has no BMXt password yet. Set it first."
   },
   "cmd.sync.dialogue.passwordFirstUnlock": {
-    "ja": "パスワード金庫がロックされています。先に解錠します。",
-    "en": "The password vault is locked. Unlock it first."
+    "ja": "鍵がロック中です。先に鍵をオープンします。",
+    "en": "The key is locked. Open it first."
   },
   "cmd.sync.dialogue.fileCancelled": {
     "ja": "ファイルは選ばれませんでした。",
@@ -1572,8 +1572,8 @@
     "en": "Another setup is already running in this browser."
   },
   "cmd.cli.setup.page.errVaultLocked": {
-    "ja": "このブラウザの BMXt パスワード金庫が解錠されていません。BMXt のプロンプトで `password -set`（未設定時）または `password -unlock` を実行してから、もう一度 `bmxt setup` を実行してください。",
-    "en": "BMXt's password vault in this browser is not unlocked. Run `password -set` (if no password is set) or `password -unlock` at the BMXt prompt, then run `bmxt setup` again."
+    "ja": "このブラウザの BMXt の鍵がオープンではありません。BMXt のプロンプトで `password -set`（未設定時）または `password -unlock` を実行してから、もう一度 `bmxt setup` を実行してください。",
+    "en": "BMXt's key in this browser is not open. Run `password -set` (if no password is set) or `password -unlock` at the BMXt prompt, then run `bmxt setup` again."
   },
   "cmd.cli.setup.page.errKeyGeneration": {
     "ja": "CLI と拡張機能で鍵の世代が違います。両方を最新版に更新してから、もう一度 `bmxt setup` を実行してください。",

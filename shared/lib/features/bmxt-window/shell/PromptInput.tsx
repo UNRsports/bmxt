@@ -30,6 +30,8 @@ type PromptInputProps = {
   sessionNameTyping: boolean
   /** EN: Set while a dialogue text question is open (todo §37). */
   dialoguePlaceholder: string | null
+  /** EN: Approval (sudo) active — glyph `#` instead of `>`. */
+  approvalActive: boolean
   showSearchListPatternPlaceholder: boolean
   /** EN: Command work in flight — prompt is input-locked (Ctrl+C only). */
   isCommandBusy: boolean
@@ -70,6 +72,7 @@ export function PromptInput({
   navTypingMultiline,
   sessionNameTyping,
   dialoguePlaceholder,
+  approvalActive,
   showSearchListPatternPlaceholder,
   isCommandBusy,
   showCommandBusy,
@@ -218,8 +221,12 @@ export function PromptInput({
 
   return (
     <div
-      className={`bmxt-prompt-line${navPageTyping ? " bmxt-prompt-line--nav-typing" : ""}${sessionNameTyping ? " bmxt-prompt-line--session-name-typing" : ""}${dialoguePlaceholder !== null ? " bmxt-prompt-line--dialogue" : ""}`}>
-      <span className="bmxt-prompt-glyph">{mode === "isearch" ? "?" : ">"}</span>
+      className={`bmxt-prompt-line${navPageTyping ? " bmxt-prompt-line--nav-typing" : ""}${sessionNameTyping ? " bmxt-prompt-line--session-name-typing" : ""}${dialoguePlaceholder !== null ? " bmxt-prompt-line--dialogue" : ""}${approvalActive ? " bmxt-prompt-line--approval" : ""}`}>
+      <span
+        className="bmxt-prompt-glyph"
+        title={approvalActive ? tPrompt("prompt.glyph.approval", uiLocale) : undefined}>
+        {mode === "isearch" ? "?" : approvalActive ? "#" : ">"}
+      </span>
       <div ref={promptFieldRef} className="bmxt-prompt-field">
         <div ref={promptMirrorRef} className="bmxt-prompt-mirror" aria-hidden>
           {mirror.composition ? (

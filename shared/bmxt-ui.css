@@ -891,6 +891,12 @@ body {
   color: #d29922;
 }
 
+/* EN: Approval (sudo) active — `#` glyph, like a root shell prompt. */
+.bmxt-prompt-line--approval .bmxt-prompt-glyph {
+  color: #f85149;
+  font-weight: 700;
+}
+
 /* EN: Secret input (todo §37) — a real password field, not the transparent prompt textarea. */
 .bmxt-prompt-line--secret {
   align-items: center;

@@ -17,6 +17,8 @@ export type SecretPromptInputProps = {
   label: string
   hint: string
   promptPaneFocused: boolean
+  /** EN: Approval (sudo) active — glyph `#` instead of `>`. */
+  approvalActive: boolean
   onSubmit: (value: string) => void
   onCancel: () => void
 }
@@ -37,7 +39,7 @@ function isCtrlC(e: React.KeyboardEvent<HTMLInputElement>): boolean {
 }
 
 export function SecretPromptInput(props: SecretPromptInputProps) {
-  const { label, hint, promptPaneFocused, onSubmit, onCancel } = props
+  const { label, hint, promptPaneFocused, approvalActive, onSubmit, onCancel } = props
   const inputRef = useRef<HTMLInputElement>(null)
   const inputId = useId()
 
@@ -128,7 +130,7 @@ export function SecretPromptInput(props: SecretPromptInputProps) {
   return (
     <div className="bmxt-prompt-line bmxt-prompt-line--secret">
       <span className="bmxt-prompt-glyph" aria-hidden>
-        {">"}
+        {approvalActive ? "#" : ">"}
       </span>
       <label className="bmxt-prompt-secret-label" htmlFor={inputId}>
         {label}

@@ -205,15 +205,15 @@
   },
   "security.password.state.locked": {
     "ja": "ロック中",
-    "en": "locked"
+    "en": "Locked"
   },
   "security.password.state.unlocked": {
-    "ja": "解錠中",
-    "en": "unlocked"
+    "ja": "オープン",
+    "en": "Open"
   },
   "security.password.status.line": {
-    "ja": "パスワード金庫: {state}",
-    "en": "Password vault: {state}"
+    "ja": "鍵: {state}",
+    "en": "Key: {state}"
   },
   "security.password.status.family": {
     "ja": "Family: {familyId}",
@@ -224,12 +224,12 @@
     "en": "Family: none (create with `sync -setup` or join with an invite)"
   },
   "security.password.status.session": {
-    "ja": "承認セッション: 残り {minutes} 分 {seconds} 秒",
-    "en": "Approval session: {minutes} min {seconds} s left"
+    "ja": "承認（sudo）: 残り {minutes} 分 {seconds} 秒（プロンプトは #）",
+    "en": "Approval (sudo): {minutes} min {seconds} s left (prompt shows #)"
   },
   "security.password.status.noSession": {
-    "ja": "承認セッション: なし（`password -session 5` で開く）",
-    "en": "Approval session: none (open with `password -session 5`)"
+    "ja": "承認（sudo）: なし（`password -session 5` で開く）",
+    "en": "Approval (sudo): none (open with `password -session 5`)"
   },
   "security.password.status.pendingJoin": {
     "ja": "参加待ちの招待があります。`password -join` で参加してください。",
@@ -244,8 +244,8 @@
     "en": "Set a password with `password -set`."
   },
   "security.password.hint.locked": {
-    "ja": "`password -unlock` で解錠してください。",
-    "en": "Unlock with `password -unlock`."
+    "ja": "`password -unlock` で鍵をオープンしてください。",
+    "en": "Open the key with `password -unlock`."
   },
   "security.password.hint.change": {
     "ja": "変更するには `password -change` を使ってください。",
@@ -280,20 +280,20 @@
     "en": "Set up Family sync with `sync -setup`."
   },
   "security.password.unlock.done": {
-    "ja": "解錠しました。Family 同期を再開します。",
-    "en": "Unlocked. Family sync resumes."
+    "ja": "鍵をオープンしました。Family 同期を再開します。",
+    "en": "Key open. Family sync resumes."
   },
   "security.password.unlock.already": {
-    "ja": "既に解錠されています。",
-    "en": "Already unlocked."
+    "ja": "鍵は既にオープンです。",
+    "en": "The key is already open."
   },
   "security.password.lock.done": {
-    "ja": "ロックしました（承認セッションも終了）。Family 同期を止めました。",
-    "en": "Locked (the approval session ended too). Family sync stopped."
+    "ja": "鍵をロックしました（承認（sudo）も終了）。Family 同期を止めました。",
+    "en": "Key locked (approval (sudo) ended too). Family sync stopped."
   },
   "security.password.lock.already": {
-    "ja": "既にロックされています。",
-    "en": "Already locked."
+    "ja": "鍵は既にロック中です。",
+    "en": "The key is already locked."
   },
   "security.password.change.lead": {
     "ja": "パスワードを変更します。他の端末のパスワードは変わりません。全端末で同じパスワードを使う場合は、各端末でも変更してください。以前のパスワードで発行した招待は使えなくなります。",
@@ -304,12 +304,12 @@
     "en": "Password changed."
   },
   "security.password.session.lead": {
-    "ja": "承認セッション（{minutes} 分）を開きます。セッション中は、保留中の要求の承認 · 期限付き許可 · `sync -allow` をクリックだけで行えます。",
-    "en": "Opening a {minutes}-minute approval session. During it, approving held requests, time-limited allows and `sync -allow` take a click only."
+    "ja": "承認（sudo）を {minutes} 分開きます。その間は、保留中の要求の承認 · 期限付き許可 · `sync -allow` をクリックだけで行えます。",
+    "en": "Opening approval (sudo) for {minutes} min. During it, approving held requests, time-limited allows and `sync -allow` take a click only."
   },
   "security.password.session.done": {
-    "ja": "承認セッションを開きました（{minutes} 分）。時間切れ · BMXt の窓を閉じる · `password -lock` のいずれかで終わります。",
-    "en": "Approval session opened ({minutes} min). It ends when the time runs out, when you close the BMXt window, or with `password -lock`."
+    "ja": "承認（sudo）を開きました（{minutes} 分）。プロンプトの記号が # になります。時間切れ · BMXt の窓を閉じる · `password -lock` のいずれかで終わり、> に戻ります。",
+    "en": "Approval (sudo) open ({minutes} min). The prompt shows #. It ends when the time runs out, when you close the BMXt window, or with `password -lock`, and the prompt returns to >."
   },
   "security.password.join.lead": {
     "ja": "`sync -pair` で預けた招待を開きます。招待した側の BMXt パスワード（全端末で共通）を入力してください。この端末のパスワードが未設定なら、同じパスワードで設定します。",
@@ -456,16 +456,16 @@
     "en": "No password is set yet. Start `bmxt` in a terminal to set one."
   },
   "security.vault.cli.locked": {
-    "ja": "パスワード金庫がロックされています。端末で `bmxt` を起動して解錠してください。",
-    "en": "The password vault is locked. Start `bmxt` in a terminal to unlock it."
+    "ja": "鍵がロック中です。端末で `bmxt` を起動して鍵をオープンしてください。",
+    "en": "The key is locked. Start `bmxt` in a terminal to open it."
   },
   "security.vault.cli.legacyPending": {
     "ja": "旧データの破棄が未確認のため設定を保存できません。端末で `bmxt` を起動し、案内に従ってください。",
     "en": "Cannot save settings until the old-data discard is confirmed. Start `bmxt` in a terminal and follow the prompts."
   },
   "security.vault.cli.noTty": {
-    "ja": "パスワードは人が端末で入力する必要があります（端末がありません）。人が端末で `bmxt` を実行してください。エージェントや MCP からは解錠できません。",
-    "en": "The password must be typed by a human in a terminal (no terminal here). Have a human run `bmxt` in a terminal; agents and MCP cannot unlock."
+    "ja": "パスワードは人が端末で入力する必要があります（端末がありません）。人が端末で `bmxt` を実行してください。エージェントや MCP からは鍵をオープンできません。",
+    "en": "The password must be typed by a human in a terminal (no terminal here). Have a human run `bmxt` in a terminal; agents and MCP cannot open the key."
   },
   "security.vault.cli.newPasswordIntro": {
     "ja": "BMXt のパスワードを設定します。全端末（各ブラウザと CLI）で同じパスワードを使い、招待もこのパスワードで暗号化します。忘れると復旧できず、Family を作り直すことになります。",
@@ -504,8 +504,8 @@
     "en": "Invalid key hand-off to the daemon. Start it with `bmxt daemon -start`."
   },
   "security.vault.cli.daemonLocked": {
-    "ja": "daemon を解錠できません（パスワード未入力）。人が端末で `bmxt daemon -start` を実行してください。ログイン時の自動起動ではパスワードを入力できません。",
-    "en": "The daemon cannot unlock (no password). Have a human run `bmxt daemon -start` in a terminal; login autostart cannot ask for the password."
+    "ja": "daemon の鍵をオープンできません（パスワード未入力）。人が端末で `bmxt daemon -start` を実行してください。ログイン時の自動起動ではパスワードを入力できません。",
+    "en": "The daemon cannot open the key (no password). Have a human run `bmxt daemon -start` in a terminal; login autostart cannot ask for the password."
   },
   "security.vault.cli.purgeTitle": {
     "ja": "=== 旧データの破棄（BMXt 更新に伴う必須の手順）===",
@@ -572,8 +572,8 @@
     "en": "The stored keys use a newer generation than this BMXt. Update the extension and the CLI to the latest version."
   },
   "security.vault.guidance.locked": {
-    "ja": "パスワード金庫がロックされているため Family 同期を止めています。プロンプトで `password -unlock` を実行して解錠してください。",
-    "en": "Family sync is stopped while the password vault is locked. Run `password -unlock` at the prompt."
+    "ja": "鍵がロック中のため Family 同期を止めています。プロンプトで `password -unlock` を実行して鍵をオープンしてください。",
+    "en": "Family sync is stopped while the key is locked. Run `password -unlock` at the prompt to open it."
   },
   "security.vault.guidance.passwordNeeded": {
     "ja": "招待を受け取りました。参加するには、プロンプトで `password -join` を実行し、表示される専用の入力欄に招待した側の BMXt パスワードを入力してください（コマンド行には書かないでください）。",
@@ -588,8 +588,8 @@
     "en": "This invite uses a newer key generation. Update this BMXt (extension and CLI) to the latest version."
   },
   "security.vault.guidance.sessionRequired": {
-    "ja": "承認セッションが開いていません。プロンプトで `password -session 5`（または 15）を実行してから、もう一度実行してください。",
-    "en": "No approval session is open. Run `password -session 5` (or 15) at the prompt, then try again."
+    "ja": "承認（sudo）がありません。プロンプトで `password -session 5`（または 15）を実行してから、もう一度実行してください。",
+    "en": "No approval (sudo) is active. Run `password -session 5` (or 15) at the prompt, then try again."
   },
   "security.vault.join.cancelled": {
     "ja": "招待による参加は完了しませんでした（取り消しまたは期限切れ）。もう一度招待を貼り付けてください。",
@@ -608,12 +608,12 @@
     "en": "A password is already set."
   },
   "security.vault.error.locked": {
-    "ja": "パスワード金庫がロックされています。先に解錠してください。",
-    "en": "The password vault is locked. Unlock it first."
+    "ja": "鍵がロック中です。先に鍵をオープンしてください。",
+    "en": "The key is locked. Open it first."
   },
   "security.vault.error.session_unavailable": {
-    "ja": "このブラウザでは解錠状態を保持できません（storage.session がありません）。",
-    "en": "This browser cannot hold the unlocked state (no storage.session)."
+    "ja": "このブラウザでは鍵のオープン状態を保持できません（storage.session がありません）。",
+    "en": "This browser cannot keep the key open (no storage.session)."
   },
   "security.vault.error.no_pending": {
     "ja": "参加待ちの招待がありません（期限切れの可能性があります）。",
@@ -624,8 +624,8 @@
     "en": "The operation failed ({code})."
   },
   "security.vault.bar.label": {
-    "ja": "パスワード金庫",
-    "en": "Password vault"
+    "ja": "鍵",
+    "en": "Key"
   },
   "security.vault.bar.legacy": {
     "ja": "旧データの破棄が必要です — Family 同期は停止中（`password -purge-legacy`）",
@@ -644,16 +644,16 @@
     "en": "Locked — Family sync stopped (`password -unlock`)"
   },
   "security.vault.bar.unlocked": {
-    "ja": "解錠中（ロックは `password -lock`）",
-    "en": "Unlocked (lock with `password -lock`)"
+    "ja": "オープン（ロックは `password -lock`）",
+    "en": "Open (lock with `password -lock`)"
   },
   "security.vault.bar.pendingJoin": {
     "ja": "招待の参加待ち — `password -join` で参加してください",
     "en": "Invite waiting — join with `password -join`"
   },
   "security.vault.bar.session": {
-    "ja": "承認セッション 残り {minutes}:{seconds}（終了は `password -lock`）",
-    "en": "Approval session {minutes}:{seconds} left (end with `password -lock`)"
+    "ja": "オープン · 承認（sudo）残り {minutes}:{seconds}（プロンプト #、終了は `password -lock`）",
+    "en": "Open · approval (sudo) {minutes}:{seconds} left (prompt #, end with `password -lock`)"
   },
   "security.vault.bar.grantTampered": {
     "ja": "警告: 保存された許可（{scopes}）が改ざんされた可能性があります。許可なしとして扱っています。必要なら sync -allow で付け直してください",
@@ -740,11 +740,11 @@
     "en": "Old data discarded. Now set the password."
   },
   "security.hold.sessionNeeded": {
-    "ja": "承認するには承認セッションが必要です。プロンプトで `password -session 5`（または 15）を実行してください（拒否はいつでもできます）。",
-    "en": "Approving needs an approval session. Run `password -session 5` (or 15) at the prompt (deny always works)."
+    "ja": "承認するには承認（sudo）が必要です。プロンプトで `password -session 5`（または 15）を実行してください（拒否はいつでもできます）。",
+    "en": "Approving needs approval (sudo). Run `password -session 5` (or 15) at the prompt (deny always works)."
   },
   "security.hold.sessionActive": {
-    "ja": "承認セッション中（残り {minutes}:{seconds}）— クリックで承認できます。",
-    "en": "Approval session open ({minutes}:{seconds} left) — a click approves."
+    "ja": "承認（sudo）中（残り {minutes}:{seconds}）— クリックで承認できます。",
+    "en": "Approval (sudo) active ({minutes}:{seconds} left) — a click approves."
   }
 }

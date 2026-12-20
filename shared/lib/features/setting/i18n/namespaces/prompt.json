@@ -78,5 +78,9 @@
   "prompt.dialogue.navTypingBlocked": {
     "ja": "nav の入力モード中は開始できません。先に nav の入力を終えてください。",
     "en": "Cannot start while nav typing is active. Finish nav typing first."
+  },
+  "prompt.glyph.approval": {
+    "ja": "承認（sudo）中 — `password -lock` で終了",
+    "en": "Approval (sudo) active — end with `password -lock`"
   }
 }

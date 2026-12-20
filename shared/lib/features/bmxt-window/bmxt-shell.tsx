@@ -74,7 +74,7 @@ import {
 } from "../sync/handshake/localhost/start-localhost-door-reconnect.ts"
 import { setSyncMasterEnabled } from "../sync/sync-master-gate.ts"
 import { SyncLinkStatusBar } from "../sync/link/sync-link-status-bar"
-import { HoldRequestPanel, VaultStatusBar, WindowGrantBar } from "../security/ui/index.ts"
+import { HoldRequestPanel, VaultStatusBar, WindowGrantBar, useApprovalActive } from "../security/ui/index.ts"
 import { useSyncLinkStatus } from "../sync/link/use-sync-link-status"
 import { useCliSetupSessionActive } from "../cli-setup/use-cli-setup-session-active"
 import { useCommandDispatch } from "./shell/useCommandDispatch"
@@ -260,6 +260,7 @@ export function BmxtShell({
   onNavArmedChange
 }: Props) {
   const { settings: uiSettings, replaceSettings: replaceUiSettingsState } = useUiSettings()
+  const approvalActive = useApprovalActive()
   const navReloadTabMetaRef = useRef<Map<number, NavReloadTabChipMeta>>(new Map())
   const [navReloadTabMetaRev, setNavReloadTabMetaRev] = useState(0)
   // EN: Must stay stable — `syncImeTokenPicker` depends on it and re-syncs on identity change.
@@ -1602,6 +1603,7 @@ export function BmxtShell({
             label={dialogueAsk.label}
             hint={tPrompt("prompt.dialogue.secretHint", uiSettings.locale)}
             promptPaneFocused={promptPaneFocused}
+            approvalActive={approvalActive}
             onSubmit={submitDialogueSecret}
             onCancel={cancelDialogue}
           />
@@ -1621,6 +1623,7 @@ export function BmxtShell({
               ? tPrompt("prompt.dialogue.placeholder", uiSettings.locale, { label: dialogueAsk.label })
               : null
           }
+          approvalActive={approvalActive}
           showSearchListPatternPlaceholder={showSearchListPatternPlaceholder}
           isCommandBusy={promptInputLocked}
           showCommandBusy={promptShowBusyAnim}

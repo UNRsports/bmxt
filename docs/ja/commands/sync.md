@@ -38,13 +38,15 @@
 
 <a id="password"></a>
 
+**用語:** **鍵** は **ロック中** か **オープン**（ログインしている状態に相当。オープンの間は Family 同期が動く）。**承認（sudo）** はパスワードで短時間開く「新しく許可を与えられる」状態で、その間はプロンプトの記号が root のシェルと同じく `>` から `#` に変わる。
+
 | コマンド | 動作 |
 |----------|------|
-| `password -status` | 金庫の状態（ロック / 解錠、Family、承認セッションの残り時間、招待の参加待ち） |
+| `password -status` | 鍵（ロック中 / オープン）、Family、承認（sudo）の残り時間、招待の参加待ち |
 | `password -set` | 未設定のときにパスワードを設定する（2 回入力） |
-| `password -unlock` / `password -lock` | 解錠 / ロック（ロックすると承認セッションも終わり、接続を切る） |
+| `password -unlock` / `password -lock` | 鍵をオープン / ロック（ロックすると承認（sudo）も終わり、接続を切る） |
 | `password -change` | パスワードを変更する（現在のパスワード → 新しいパスワードを 2 回）。既存の許可も保護し直す |
-| `password -session 5` / `password -session 15` | 承認セッションを 5 分または 15 分開く（BMXt の窓を閉じると終わる） |
+| `password -session 5` / `password -session 15` | 承認（sudo）を 5 分または 15 分開く。プロンプトが `#` になる（BMXt の窓を閉じると終わる） |
 | `password -join` | `sync -pair <コード>` で預けた招待に、招待した側のパスワードで参加する |
 | `password -purge-legacy` | 更新後に旧来の平文データを破棄する（確認に `discard` と入力） |
 | `password -reset` | パスワードを忘れたとき: 金庫 · Family · 名簿 · 許可 · 参加待ちを破棄し（確認に `reset` と入力）、新しいパスワードを設定する |
@@ -53,9 +55,9 @@
 
 | 状態 | 動作 |
 |------|------|
-| 未設定 / ロック中 | Family 同期は止まる。帯と `sync -status` に実行するコマンド（`password -set` / `password -unlock`）を表示。ブラウザを再起動すると再びロックされる（解錠中の鍵は `chrome.storage.session` にだけ置く） |
-| 解錠中 | 同期が動く。`password -lock` で即座に切断 |
-| 承認セッション（5 / 15 分） | `password -session 5` または `password -session 15` で開く（`sudo` と同じ考え方）。保留中の要求の **承認**・期限付き許可・`sync -allow` はセッション中だけ。**拒否** と `sync -deny` はいつでも可。`sudo` の承認が端末ごとなのと同じく、時間切れ · BMXt の窓を閉じる · `password -lock` のいずれかで終わる（金庫の解錠は続く） |
+| 未設定 / 鍵 ロック中 | Family 同期は止まる。帯と `sync -status` に実行するコマンド（`password -set` / `password -unlock`）を表示。ブラウザを再起動すると鍵は再びロック中になる（オープン中の鍵は `chrome.storage.session` にだけ置く） |
+| 鍵 オープン | 同期が動く。`password -lock` で即座に切断 |
+| 承認（sudo）（5 / 15 分、プロンプト `#`） | `password -session 5` または `password -session 15` で開く（`sudo` と同じ考え方）。保留中の要求の **承認**・期限付き許可・`sync -allow` は承認（sudo）中だけ。**拒否** と `sync -deny` はいつでも可。`sudo` の承認が端末ごとなのと同じく、時間切れ · BMXt の窓を閉じる · `password -lock` のいずれかで終わり、プロンプトは `>` に戻る（鍵はオープンのまま） |
 
 - 招待は **`bmxt-inv2.…`**。`sync -pair <コード>` は招待を預けるだけで、参加は `password -join` で招待した側のパスワードを入力して行う（パスワード未設定のブラウザは、同じパスワードがそのまま設定される）。`sync -setup` ではこの手順を対話の中で行う。旧 `bmxt1.…` は案内付きで拒否。新しい BMXt のコードには更新を案内する。
 - 読み取り許可（`sync -allow`）と期限付き許可には、パスワードから導いた鍵で MAC を付ける。ロック中は許可なしとして扱う。保存された許可が書き換えられていた場合も許可なしとして扱い、警告の帯を出す。必要なら `sync -allow` で付け直す。パスワードを変更すると既存の許可の MAC も付け直す。
