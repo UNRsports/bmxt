@@ -1,13 +1,19 @@
 /**
  * EN: Prompt sign in command echoes. Commands echo themselves as `> line`; while approval is active
- *     in this window, the log records them as `# line` (the sign shown when the line was entered).
- *     The rewrite happens once, where lines enter the session log.
+ *     in this window, the log records them as `!!!> line` (the prompt shown when the line was entered).
+ *     The sign is locale-independent, so stored logs have one form. The rewrite happens once, where
+ *     lines enter the session log.
  * JA: コマンドの控え行の記号。各コマンドは `> 行` で控えを出し、この窓で承認が有効な間は、ログに入る時点で
- *     `# 行` に置き換える（入力したときに表示されていた記号を残す）。
+ *     `!!!> 行` に置き換える（入力したときのプロンプトを残す）。記号は言語に依存せず、保存形式は 1 通り。
  */
 
-const NORMAL_ECHO_PREFIX = "> "
-const APPROVAL_ECHO_PREFIX = "# "
+/** EN: Prompt sign while approval is active (normal prompt is `>`). */
+export const APPROVAL_PROMPT_SIGN = "!!!>"
+
+const ECHO_PREFIX = "> "
+
+/** EN: `> ` or `!!!> ` at the start of a log line; group 1 is the command. */
+export const PROMPT_ECHO_LINE_RE = /^\s*(?:!!!)?>\s*(.+?)\s*$/
 
 let approvalActive = false
 
@@ -17,10 +23,10 @@ export function setPromptEchoApproval(active: boolean): void {
 }
 
 function rewriteEchoLine(line: string): string {
-  if (!line.startsWith(NORMAL_ECHO_PREFIX)) {
+  if (!line.startsWith(ECHO_PREFIX)) {
     return line
   }
-  return APPROVAL_ECHO_PREFIX + line.slice(NORMAL_ECHO_PREFIX.length)
+  return `!!!${line}`
 }
 
 /** EN: New lines appended to the log: every `> ` echo takes the current sign. */

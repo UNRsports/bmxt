@@ -12,12 +12,13 @@
 import React, { useCallback, useEffect, useId, useRef } from "react"
 import { beginSecretInput } from "../../prompt-dialogue/secret-guard.ts"
 import { VAULT_PASSWORD_MAX_CHARS } from "../../security/vault/vault-wasm.ts"
+import { APPROVAL_PROMPT_SIGN } from "../../command-line/prompt-echo.ts"
 
 export type SecretPromptInputProps = {
   label: string
   hint: string
   promptPaneFocused: boolean
-  /** EN: Approval (sudo) active — glyph `#` instead of `>`. */
+  /** EN: Approval active — prompt sign `!!!>` instead of `>`. */
   approvalActive: boolean
   onSubmit: (value: string) => void
   onCancel: () => void
@@ -130,7 +131,7 @@ export function SecretPromptInput(props: SecretPromptInputProps) {
   return (
     <div className="bmxt-prompt-line bmxt-prompt-line--secret">
       <span className="bmxt-prompt-glyph" aria-hidden>
-        {approvalActive ? "#" : ">"}
+        {approvalActive ? APPROVAL_PROMPT_SIGN : ">"}
       </span>
       <label className="bmxt-prompt-secret-label" htmlFor={inputId}>
         {label}

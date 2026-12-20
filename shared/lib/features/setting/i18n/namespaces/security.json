@@ -224,8 +224,8 @@
     "en": "Family: none (create with `sync -setup` or join with an invite)"
   },
   "security.password.status.session": {
-    "ja": "承認: 残り {minutes} 分 {seconds} 秒（プロンプトは #）",
-    "en": "Approval: {minutes} min {seconds} s left (prompt shows #)"
+    "ja": "承認: 残り {minutes} 分 {seconds} 秒（プロンプトは `!!!>`）",
+    "en": "Approval: {minutes} min {seconds} s left (prompt shows `!!!>`)"
   },
   "security.password.status.noSession": {
     "ja": "承認: なし（`password -session 5` で開く）",
@@ -308,8 +308,8 @@
     "en": "Opening approval for {minutes} min. During it, approving held requests, time-limited allows and `sync -allow` take a click only."
   },
   "security.password.session.done": {
-    "ja": "承認を開きました（{minutes} 分）。プロンプトの記号が # になります。時間切れ · BMXt の窓を閉じる · `password -lock` のいずれかで終わり、> に戻ります。",
-    "en": "Approval open ({minutes} min). The prompt shows #. It ends when the time runs out, when you close the BMXt window, or with `password -lock`, and the prompt returns to >."
+    "ja": "承認を開きました（{minutes} 分）。プロンプトが `!!!>` になります。時間切れ · BMXt の窓を閉じる · `password -lock` のいずれかで終わり、`>` に戻ります。",
+    "en": "Approval open ({minutes} min). The prompt shows `!!!>`. It ends when the time runs out, when you close the BMXt window, or with `password -lock`, and the prompt returns to `>`."
   },
   "security.password.join.lead": {
     "ja": "`sync -pair` で預けた招待を開きます。招待した側の BMXt パスワード（全端末で共通）を入力してください。この端末のパスワードが未設定なら、同じパスワードで設定します。",
@@ -652,8 +652,8 @@
     "en": "Invite waiting — join with `password -join`"
   },
   "security.vault.bar.session": {
-    "ja": "オープン · 承認中 残り {minutes}:{seconds}（プロンプト #、終了は `password -lock`）",
-    "en": "Open · approval {minutes}:{seconds} left (prompt #, end with `password -lock`)"
+    "ja": "オープン · 承認中 残り {minutes}:{seconds}（終了は `password -lock`）",
+    "en": "Open · approval {minutes}:{seconds} left (end with `password -lock`)"
   },
   "security.vault.bar.grantTampered": {
     "ja": "警告: 保存された許可（{scopes}）が改ざんされた可能性があります。許可なしとして扱っています。必要なら sync -allow で付け直してください",

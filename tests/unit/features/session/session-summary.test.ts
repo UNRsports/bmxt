@@ -45,9 +45,9 @@ describe("buildSessionSummary", () => {
 })
 
 describe("lastCommandFromSessionLog", () => {
-  it("reads echoes entered during approval (`# …`) but not `#t:` chips", () => {
-    assert.equal(lastCommandFromSessionLog(["> tab -list", "# password -lock", "#t:3"]), "password -lock")
-    assert.equal(lastCommandFromSessionLog(["# search foo", "# session -new"]), "search foo")
+  it("reads echoes entered during approval (`!!!> …`) but not `#t:` chips", () => {
+    assert.equal(lastCommandFromSessionLog(["> tab -list", "!!!> password -lock", "#t:3"]), "password -lock")
+    assert.equal(lastCommandFromSessionLog(["!!!> search foo", "!!!> session -new"]), "search foo")
   })
 
   it("skips session commands", () => {

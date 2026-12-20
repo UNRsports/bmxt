@@ -744,8 +744,8 @@
     "en": "  password -change — change the password"
   },
   "cmd.password.usage.line4": {
-    "ja": "  password -session 5|15 — 承認を 5 分 / 15 分開く（プロンプトが # になる）",
-    "en": "  password -session 5|15 — open approval for 5 / 15 min (the prompt shows #)"
+    "ja": "  password -session 5|15 — 承認を 5 分 / 15 分開く（プロンプトが `!!!>` になる）",
+    "en": "  password -session 5|15 — open approval for 5 / 15 min (the prompt shows `!!!>`)"
   },
   "cmd.password.usage.line5": {
     "ja": "  password -join — `sync -pair` で預けた招待に、招待した側のパスワードで参加",

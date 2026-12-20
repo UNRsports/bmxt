@@ -891,8 +891,8 @@ body {
   color: #d29922;
 }
 
-/* EN: Approval (sudo) active — `#` glyph, like a root shell prompt. */
-.bmxt-prompt-line--approval .bmxt-prompt-glyph {
+/* EN: Approval active — prompt sign `!!!>`. */
+.bmxt-prompt-line.bmxt-prompt-line--approval .bmxt-prompt-glyph {
   color: #f85149;
   font-weight: 700;
 }

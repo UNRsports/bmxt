@@ -9,6 +9,7 @@ import { SessionListCandidatePanel, type SessionCandidatePanelVariant, type Sess
 import { renderPromptMirrorChipsOnly, renderPromptMirrorLine } from "./prompt-mirror-chips"
 import type { NavReloadTabChipMeta } from "../../nav/nav-reload-tab-token"
 import { PromptEffectsOverlay } from "../../prompt-effects"
+import { APPROVAL_PROMPT_SIGN } from "../../command-line/prompt-echo.ts"
 
 type PromptMirrorSegments = {
   before: string
@@ -30,7 +31,7 @@ type PromptInputProps = {
   sessionNameTyping: boolean
   /** EN: Set while a dialogue text question is open (todo §37). */
   dialoguePlaceholder: string | null
-  /** EN: Approval (sudo) active — glyph `#` instead of `>`. */
+  /** EN: Approval active — prompt sign `!!!>` instead of `>`. */
   approvalActive: boolean
   showSearchListPatternPlaceholder: boolean
   /** EN: Command work in flight — prompt is input-locked (Ctrl+C only). */
@@ -225,7 +226,7 @@ export function PromptInput({
       <span
         className="bmxt-prompt-glyph"
         title={approvalActive ? tPrompt("prompt.glyph.approval", uiLocale) : undefined}>
-        {mode === "isearch" ? "?" : approvalActive ? "#" : ">"}
+        {mode === "isearch" ? "?" : approvalActive ? APPROVAL_PROMPT_SIGN : ">"}
       </span>
       <div ref={promptFieldRef} className="bmxt-prompt-field">
         <div ref={promptMirrorRef} className="bmxt-prompt-mirror" aria-hidden>

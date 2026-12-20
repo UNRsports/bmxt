@@ -1,4 +1,5 @@
 import type { SessionPickerState } from "../side-picker/session/session-pickers"
+import { PROMPT_ECHO_LINE_RE } from "../command-line/prompt-echo.ts"
 import {
   DEFAULT_UI_LOCALE,
   pickUiLabel,
@@ -20,7 +21,7 @@ export type SessionSwitchPickerMatchMode = "prefix" | "contains"
 
 export const MAX_SESSION_NAME_LEN = 64
 
-const SESSION_CMD_LOG_RE = /^\s*(?:>\s*|#\s+)session\b/i
+const SESSION_CMD_RE = /^session\b/i
 
 /** EN: Trim and validate user-supplied session name; returns null if empty or invalid. */
 export function sanitizeSessionName(raw: string): string | null {
@@ -163,19 +164,19 @@ export function buildSessionSummary(
   return parts.join("  ")
 }
 
-/** EN: Last `> …` / `# …` command line in session log, skipping session switch/create lines. */
+/** EN: Last `> …` / `!!!> …` command line in session log, skipping session switch/create lines. */
 export function lastCommandFromSessionLog(lines: readonly string[]): string | null {
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     const ln = lines[i]
     if (typeof ln !== "string") {
       continue
     }
-    const m = ln.match(/^\s*(?:>\s*|#\s+)(.+)\s*$/)
+    const m = PROMPT_ECHO_LINE_RE.exec(ln)
     if (!m) {
       continue
     }
     const cmd = m[1]!.trim()
-    if (cmd.length === 0 || SESSION_CMD_LOG_RE.test(ln)) {
+    if (cmd.length === 0 || SESSION_CMD_RE.test(cmd)) {
       continue
     }
     return cmd.length > MAX_SESSION_NAME_LEN ? cmd.slice(0, MAX_SESSION_NAME_LEN) : cmd
