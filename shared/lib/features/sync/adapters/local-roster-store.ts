@@ -32,9 +32,26 @@ export async function loadLocalRoster(): Promise<SyncRosterDocument | null> {
  *     （`bmxt-gate`、todo §38.K）が決める。ここは自端末の情報と端末をそのまま渡すだけ。
  */
 export async function upsertLocalRosterMember(member: SyncRosterMember): Promise<RosterUpsertStatus> {
+  return upsertRosterMemberOp(await selfDevice(), member)
+}
+
+/**
+ * EN: Record what a connected peer says about itself in `peer_announce` (browser kind, display
+ *     name from `sync -setname`). Values are passed through unread; Rust keeps the recorded kind
+ *     / name when they are absent or unrecognised, and stores nothing while the vault is locked.
+ * JA: 接続中の peer が `peer_announce` で自分について告げた内容（ブラウザの種類 · `sync -setname` の
+ *     表示名）を記録する。値は読まずにそのまま渡す。無い · 知らない値なら Rust が記録済みの値を残し、
+ *     金庫がロック中なら何も保存しない。
+ */
+export async function recordPeerSelfAnnounce(
+  deviceId: string,
+  browser: string | undefined,
+  displayName: string | undefined
+): Promise<RosterUpsertStatus> {
+  return upsertRosterMemberOp(await selfDevice(), { deviceId, browser, displayName })
+}
+
+async function selfDevice(): Promise<{ deviceId: string; displayName: string; browser: string }> {
   const device = await loadOrCreateDeviceIdentity()
-  return upsertRosterMemberOp(
-    { deviceId: device.deviceId, displayName: device.displayName, browser: device.browser },
-    member
-  )
+  return { deviceId: device.deviceId, displayName: device.displayName, browser: device.browser }
 }

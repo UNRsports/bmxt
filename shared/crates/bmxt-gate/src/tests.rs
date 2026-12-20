@@ -460,6 +460,17 @@ fn a_tampered_audit_log_restarts_with_a_tamper_record() {
 }
 
 #[test]
+fn an_audit_log_holding_an_invalid_record_restarts_instead_of_jamming() {
+    let mut h = Harness::new("chrome");
+    let records = json!([{ "atMs": 1, "from": PEER, "kind": "dom_list ", "verdict": "deny", "approval": false, "reason": null }]);
+    let sealed = mac::mac_of(KEY, Scope::Audit, &records);
+    h.snap.audit = Some(json!({ "version": 1, "records": records, "mac": sealed }));
+    h.inbound(dom_list("d5"));
+    let kinds: Vec<String> = h.audit().into_iter().map(|a| a.1).collect();
+    assert_eq!(kinds, vec!["tamper".to_string(), "deny".to_string()]);
+}
+
+#[test]
 fn tampered_grants_are_none_and_raise_the_alert() {
     let mut h = Harness::new("chrome");
     h.snap.peer_grants = Some(
@@ -674,8 +685,7 @@ fn upsert_rejects_malformed_input_and_a_full_roster() {
     let snap = base_snapshot(None);
     for bad in [
         announce("", "unknown"),
-        announce(PEER, "netscape"),
-        json!({ "deviceId": PEER }),
+        json!({ "displayName": "no id", "browser": "chrome" }),
         json!("peer-a"),
     ] {
         let (status, effects) = roster_upsert(&snap, &self_device(), &bad, START);
@@ -697,6 +707,68 @@ fn upsert_rejects_malformed_input_and_a_full_roster() {
     );
     assert_eq!(status, UpsertStatus::Full);
     assert!(effects.is_empty());
+}
+
+fn upsert_and_reload(snap: &mut Snapshot, member: &Value) -> Value {
+    let doc = upsert_stored(snap, member);
+    snap.roster = Some(doc.clone());
+    doc
+}
+
+fn name_of(doc: &Value, device_id: &str) -> Value {
+    doc["members"]
+        .as_array()
+        .expect("members")
+        .iter()
+        .find(|m| m["deviceId"] == device_id)
+        .map(|m| m["displayName"].clone())
+        .unwrap_or(Value::Null)
+}
+
+#[test]
+fn a_peer_announce_records_the_declared_kind_and_name() {
+    let mut snap = base_snapshot(None);
+    let doc = upsert_and_reload(
+        &mut snap,
+        &json!({ "deviceId": PEER, "displayName": "  Living room  ", "browser": "brave" }),
+    );
+    assert_eq!(browser_of(&doc, PEER), "brave");
+    assert_eq!(name_of(&doc, PEER), "Living room");
+    let (out, _) = view(&snap, START);
+    assert_eq!(out["roster"]["verified"], true);
+    let peer_kind = out["roster"]["members"]
+        .as_array()
+        .expect("members")
+        .iter()
+        .find(|m| m["deviceId"] == PEER)
+        .map(|m| m["senderKind"].clone());
+    assert_eq!(peer_kind, Some(json!("browser")));
+
+    let doc = upsert_and_reload(&mut snap, &json!({ "deviceId": PEER }));
+    assert_eq!(
+        browser_of(&doc, PEER),
+        "brave",
+        "a mesh introduction keeps the kind"
+    );
+    assert_eq!(name_of(&doc, PEER), "Living room", "and the name");
+
+    let doc = upsert_and_reload(
+        &mut snap,
+        &json!({ "deviceId": PEER, "displayName": "Study", "browser": "edge-future" }),
+    );
+    assert_eq!(
+        browser_of(&doc, PEER),
+        "brave",
+        "an unrecognised kind is not recorded"
+    );
+    assert_eq!(name_of(&doc, PEER), "Study", "a rename replaces the name");
+
+    let doc = upsert_and_reload(
+        &mut snap,
+        &json!({ "deviceId": "peer-new", "displayName": "" }),
+    );
+    assert_eq!(name_of(&doc, "peer-new"), "peer-new");
+    assert_eq!(browser_of(&doc, "peer-new"), "unknown");
 }
 
 #[test]

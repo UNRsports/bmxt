@@ -4,10 +4,11 @@
  */
 
 import { bytesToBase64Url, randomBytes } from "../crypto/bytes.ts"
+import { recordPeerSelfAnnounce } from "../adapters/local-roster-store.ts"
 import { loadOrCreateDeviceIdentity } from "../device/device-identity.ts"
 import type { CommandBusStabilizer } from "../stabilizers/command-bus.ts"
 import type { PeerHostStabilizer } from "../stabilizers/peer-host.ts"
-import type { SyncBusCommand, SyncDeviceId } from "../types.ts"
+import type { SyncBusCommand, SyncDeviceId, SyncDeviceIdentity } from "../types.ts"
 import { BMXT_COMPAT_FEATURES, BMXT_WIRE_PROTOCOL } from "./constants.ts"
 import { advertFromOptionalFields } from "./evaluate-compat.ts"
 import { collectLocalCapabilities } from "./local-capabilities.ts"
@@ -19,15 +20,17 @@ export type PeerCompatDeps = {
   commandBus: CommandBusStabilizer
 }
 
-function buildLocalAnnounce(from: SyncDeviceId, capabilities: string[]): SyncBusCommand {
+function buildLocalAnnounce(device: SyncDeviceIdentity, capabilities: string[]): SyncBusCommand {
   return {
     type: "peer_announce",
     id: bytesToBase64Url(randomBytes(8)),
-    from,
+    from: device.deviceId,
     wireProtocol: BMXT_WIRE_PROTOCOL,
     productVersion: localExtensionProductVersion(),
     features: [...BMXT_COMPAT_FEATURES].sort(),
-    capabilities
+    capabilities,
+    browser: device.browser,
+    displayName: device.displayName
   }
 }
 
@@ -62,7 +65,7 @@ export function installPeerCompat(deps: PeerCompatDeps): void {
   async function sendAnnounce(remoteDeviceId: SyncDeviceId): Promise<void> {
     const device = await loadOrCreateDeviceIdentity()
     const capabilities = await collectLocalCapabilities()
-    const command = buildLocalAnnounce(device.deviceId, capabilities)
+    const command = buildLocalAnnounce(device, capabilities)
     await deps.peerHost.sendCommand(remoteDeviceId, command)
   }
 
@@ -121,6 +124,13 @@ export function installPeerCompat(deps: PeerCompatDeps): void {
       capabilities: command.capabilities
     })
     rememberPeerCompat(command.from, advert)
+    // EN: `from` is the bound DataChannel remote (checked by the peer host). The kind and name
+    //     are what the peer says about itself; BMXt-gate decides what the roster keeps.
+    // JA: `from` は接続相手と照合済み（peer host）。種類と名前は相手の自己申告で、名簿に何を残すかは
+    //     BMXt-gate が決める。
+    void recordPeerSelfAnnounce(command.from, command.browser, command.displayName).catch((err: unknown) => {
+      console.warn("[bmxt peer-compat] roster update from peer_announce failed", err)
+    })
   })
 
   deps.commandBus.subscribeStates(() => {

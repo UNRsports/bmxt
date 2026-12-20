@@ -110,6 +110,19 @@
       }
     },
     {
+      "name": "peer_announce with browser kind and display name",
+      "message": {
+        "type": "peer_announce",
+        "id": "pa2",
+        "from": "dev-a",
+        "wireProtocol": 1,
+        "productVersion": "0.96.8",
+        "features": ["capabilities"],
+        "browser": "edge-future",
+        "displayName": "居間のノート"
+      }
+    },
+    {
       "name": "settings_apply at bounds",
       "message": {
         "type": "settings_apply",

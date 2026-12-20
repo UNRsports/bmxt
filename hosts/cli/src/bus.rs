@@ -2167,6 +2167,8 @@ async fn send_peer_announce(inner: Arc<Mutex<HubInner>>, neighbor_id: &str) {
                 .map(|s| (*s).to_string())
                 .collect(),
             capabilities: None,
+            browser: None,
+            display_name: None,
         }
     };
     let guard = inner.lock().await;

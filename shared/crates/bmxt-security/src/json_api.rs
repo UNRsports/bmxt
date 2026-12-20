@@ -430,6 +430,12 @@ mod tests {
         assert_eq!(parse(&audit_append_json("", url, 5.0))["ok"], false);
         assert_eq!(parse(&audit_append_json("{", rec, 5.0))["ok"], false);
         assert_eq!(parse(&audit_append_json("", rec, f64::NAN))["ok"], false);
+        let stored_bad = r#"[{"atMs":1,"from":"dev-a","kind":"dom_list ","verdict":"deny","approval":false,"reason":null}]"#;
+        assert_eq!(
+            parse(&audit_append_json(stored_bad, rec, 5.0))["ok"],
+            false,
+            "an invalid stored record is never carried forward"
+        );
     }
 
     #[test]

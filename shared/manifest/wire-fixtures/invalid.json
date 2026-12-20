@@ -54,6 +54,19 @@
       }
     },
     {
+      "name": "peer_announce displayName over 64 chars",
+      "repeat": { "path": ["displayName"], "char": "n", "count": 65 },
+      "message": {
+        "type": "peer_announce",
+        "id": "x8b",
+        "from": "dev-a",
+        "wireProtocol": 1,
+        "productVersion": "0.96.8",
+        "features": [],
+        "displayName": ""
+      }
+    },
+    {
       "name": "lease below NAV_LEASE_MIN_MS",
       "message": {
         "type": "nav_control",

@@ -90,7 +90,7 @@ Receiver behaviour on loss of the controller: see the nav lease (§6.2).
 
 ## 5. L4 Negotiation
 
-`peer_announce` is sent by both sides after the DataChannel opens (and again when capabilities change):
+`peer_announce` is sent by both sides after the DataChannel opens (and again when capabilities or the display name change):
 
 | Field | Meaning |
 |-------|---------|
@@ -98,8 +98,12 @@ Receiver behaviour on loss of the controller: see the nav lease (§6.2).
 | `productVersion` | Diagnostics only |
 | `features` | Closed vocabulary of **protocol** abilities of this build (static) |
 | `capabilities` | Closed vocabulary of **runtime** abilities (may change during a session) |
+| `browser` | Optional, ≤ 16 chars. The sender's own browser kind (`chrome`, `brave`, `firefox`). The CLI omits it |
+| `displayName` | Optional, ≤ 64 chars. The sender's own display name (`sync -setname`) |
 
 Unknown tokens are dropped on receipt. A peer that omits `capabilities` is "unknown", not "none".
+
+The receiving browser passes `from`, `browser` and `displayName` to BMXt-gate, which records them in the sealed Family roster (only while the vault is unlocked with a Family). These are self-declarations from a Family member, checked against the DataChannel peer (`from`). An absent, unknown or unrecognised `browser` never erases a recorded kind, and an absent or blank `displayName` keeps the recorded name. A kind recorded this way only lets the receiver **offer** a time-limited window; a person still approves each hold.
 
 ### 5.1 Version rules
 

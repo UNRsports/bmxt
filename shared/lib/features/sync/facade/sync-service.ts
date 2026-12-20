@@ -48,7 +48,7 @@ import {
 import { ensurePeerDocument } from "../peer/ensure-peer-document"
 import { installLocalInventoryAnnounce } from "../bus/local-inventory-announce.ts"
 import { installAutoMesh, requestFamilyRemesh } from "../mesh/auto-mesh.ts"
-import { installPeerCompat } from "../compat/install-peer-compat.ts"
+import { installPeerCompat, reannouncePeerCompat } from "../compat/install-peer-compat.ts"
 import { evaluateCompat } from "../compat/evaluate-compat.ts"
 import { compatVerdictToLogTokens } from "../compat/format-compat-lines.ts"
 import { rememberPeerCompat } from "../compat/peer-compat-store.ts"
@@ -1164,6 +1164,8 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       if (next === null) {
         return { ok: false, lines: [line("sync.name.invalid")] }
       }
+      // EN: Connected peers record the new name from peer_announce right away.
+      await reannouncePeerCompat()
       return { ok: true, lines: [line(`sync.name.ok:${next.displayName}`)] }
     }
   }

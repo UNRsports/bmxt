@@ -33,6 +33,7 @@ import {
 } from "../../../../shared/lib/features/security/vault/vault-store.ts"
 import {
   createVault,
+  ensureFamilyInVault,
   lockVault,
   openApprovalSession
 } from "../../../../shared/lib/features/security/vault/vault-actions.ts"
@@ -248,6 +249,26 @@ describe("security gate host (todo §38.H)", () => {
     await h.gate.admit(openTabs("o2b"))
     assert.equal(h.views.list()[0]?.senderKind, "browser")
     assert.equal(h.views.list()[0]?.offersWindowGrant, true)
+  })
+
+  it("a peer_announce kind and name make the sender a named browser (todo §38.K)", async () => {
+    const noFamily = await upsertRosterMemberOp(
+      { deviceId: "self-device", displayName: "self", browser: "firefox" },
+      { deviceId: PEER, browser: "chrome", displayName: "Living room" }
+    )
+    assert.equal(noFamily, "invalid", "nothing is recorded without a Family in the vault")
+    assert.equal((await ensureFamilyInVault()).ok, true)
+    const status = await upsertRosterMemberOp(
+      { deviceId: "self-device", displayName: "self", browser: "firefox" },
+      { deviceId: PEER, browser: "chrome", displayName: "Living room" }
+    )
+    assert.equal(status, "done")
+    const h = harness()
+    await h.gate.admit(openTabs("o2c"))
+    const view = h.views.list()[0]
+    assert.equal(view?.senderKind, "browser")
+    assert.equal(view?.offersWindowGrant, true)
+    assert.equal(view?.senderLabel.startsWith("Living room"), true)
   })
 
   it("treats a tampered roster as unknown senders", async () => {

@@ -626,7 +626,9 @@
         { "name": "wireProtocol", "type": "u32" },
         { "name": "productVersion", "type": "string", "doc": "Product semver for diagnostics only." },
         { "name": "features", "type": "string", "array": true },
-        { "name": "capabilities", "type": "string", "array": true, "optional": true, "maxItems": 64, "doc": "Closed capability tokens (unknown tokens are dropped by receivers)." }
+        { "name": "capabilities", "type": "string", "array": true, "optional": true, "maxItems": 64, "doc": "Closed capability tokens (unknown tokens are dropped by receivers)." },
+        { "name": "browser", "type": "string", "optional": true, "maxLen": 16, "doc": "Sender's own browser kind (`chrome` | `brave` | `firefox`; anything else counts as unknown). Recorded in the receiver's roster by BMXt-gate; omitted by the CLI." },
+        { "name": "displayName", "type": "string", "optional": true, "maxLen": 64, "doc": "Sender's own display name (`sync -setname`). Recorded in the receiver's roster." }
       ]
     },
     {

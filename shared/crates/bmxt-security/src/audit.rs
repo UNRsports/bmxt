@@ -156,12 +156,18 @@ pub fn trim(records: &mut Vec<AuditRecord>, now_ms: i64) {
     }
 }
 
-/// EN: Validate, append, and trim. An invalid record leaves the log unchanged.
+/// EN: Validate, append, and trim. An invalid record — the new one or one already in the log —
+///     leaves the log unchanged, so an invalid stored record is never carried forward.
+/// JA: 検証して追加し、上限で切る。新しい記録か既存の記録のどれかが不正なら記録は変えない
+///     （不正な既存記録を引き継がない）。
 pub fn append(
     records: &mut Vec<AuditRecord>,
     record: AuditRecord,
     now_ms: i64,
 ) -> Result<(), AuditError> {
+    for existing in records.iter() {
+        validate_record(existing)?;
+    }
     validate_record(&record)?;
     records.push(record);
     trim(records, now_ms);

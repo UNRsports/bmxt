@@ -976,6 +976,12 @@ pub enum SyncBusCommand {
         /// EN: Closed capability tokens (unknown tokens are dropped by receivers).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         capabilities: Option<Vec<String>>,
+        /// EN: Sender's own browser kind (`chrome` | `brave` | `firefox`; anything else counts as unknown). Recorded in the receiver's roster by BMXt-gate; omitted by the CLI.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        browser: Option<String>,
+        /// EN: Sender's own display name (`sync -setname`). Recorded in the receiver's roster.
+        #[serde(rename = "displayName", default, skip_serializing_if = "Option::is_none")]
+        display_name: Option<String>,
     },
     /// EN: Receiver to sender: state of a held mutate request (feature security_grants). The final outcome still arrives as the normal *_result.
     #[serde(rename = "hold_notice")]
@@ -1143,10 +1149,12 @@ impl SyncBusCommand {
                 if from.is_empty() { return Err(WireError::Invalid); }
                 if !["offer", "answer"].contains(&role.as_str()) { return Err(WireError::Invalid); }
             }
-            SyncBusCommand::PeerAnnounce { id, from, capabilities, .. } => {
+            SyncBusCommand::PeerAnnounce { id, from, capabilities, browser, display_name, .. } => {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
                 if let Some(value) = capabilities { if value.len() > 64 { return Err(WireError::TooLarge); } }
+                if let Some(value) = browser { if value.encode_utf16().count() > 16 { return Err(WireError::TooLarge); } }
+                if let Some(value) = display_name { if value.encode_utf16().count() > 64 { return Err(WireError::TooLarge); } }
             }
             SyncBusCommand::HoldNotice { id, from, hold_for, request_type, state, .. } => {
                 if id.is_empty() { return Err(WireError::Invalid); }

@@ -665,6 +665,10 @@ export type SyncBusCommand =
       features: string[]
       /** EN: Closed capability tokens (unknown tokens are dropped by receivers). */
       capabilities?: string[]
+      /** EN: Sender's own browser kind (`chrome` | `brave` | `firefox`; anything else counts as unknown). Recorded in the receiver's roster by BMXt-gate; omitted by the CLI. */
+      browser?: string
+      /** EN: Sender's own display name (`sync -setname`). Recorded in the receiver's roster. */
+      displayName?: string
     }
   /** EN: Receiver to sender: state of a held mutate request (feature security_grants). The final outcome still arrives as the normal *_result. */
   | {
@@ -1342,7 +1346,9 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         wireProtocol: wireReq(o, "wireProtocol", p, wireU32()),
         productVersion: wireReq(o, "productVersion", p, wireStr()),
         features: wireReq(o, "features", p, wireArr(wireStr())),
-        capabilities: wireOpt(o, "capabilities", p, wireArr(wireStr(), 64))
+        capabilities: wireOpt(o, "capabilities", p, wireArr(wireStr(), 64)),
+        browser: wireOpt(o, "browser", p, wireStr({ maxLen: 16 })),
+        displayName: wireOpt(o, "displayName", p, wireStr({ maxLen: 64 }))
       }
     case "hold_notice":
       return {

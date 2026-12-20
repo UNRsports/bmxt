@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Map, Value};
 
+use bmxt_security::audit::validate_record;
 use bmxt_security::{
     approval_active, AuditRecord, AuditVerdict, PeerGrant, PolicyState, SenderKind, WindowGrant,
 };
@@ -428,10 +429,13 @@ pub fn load_audit(raw: Option<&Value>, key: Option<&str>) -> AuditLoad {
     if !mac::verify(key, Scope::Audit, records, doc.get("mac")) {
         return AuditLoad::Tampered;
     }
-    match serde_json::from_value::<Vec<AuditRecord>>(records.clone()) {
-        Ok(list) => AuditLoad::Ok(list),
-        Err(_) => AuditLoad::Tampered,
+    let Ok(list) = serde_json::from_value::<Vec<AuditRecord>>(records.clone()) else {
+        return AuditLoad::Tampered;
+    };
+    if list.iter().any(|record| validate_record(record).is_err()) {
+        return AuditLoad::Tampered;
     }
+    AuditLoad::Ok(list)
 }
 
 pub fn tamper_record(now_ms: i64) -> AuditRecord {

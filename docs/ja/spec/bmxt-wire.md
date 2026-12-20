@@ -90,7 +90,7 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 
 ## 5. L4 Negotiation
 
-`peer_announce` は DataChannel 確立後に双方が送り、capability が変わったときにも再送します:
+`peer_announce` は DataChannel 確立後に双方が送り、capability か表示名が変わったときにも再送します:
 
 | フィールド | 意味 |
 |------------|------|
@@ -98,8 +98,12 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 | `productVersion` | 診断用のみ |
 | `features` | このビルドの **プロトコル** 能力（静的）の閉じた語彙 |
 | `capabilities` | **実行時** 能力（セッション中に変わりうる）の閉じた語彙 |
+| `browser` | 任意、16 文字以内。送り手自身のブラウザの種類（`chrome` · `brave` · `firefox`）。CLI は送らない |
+| `displayName` | 任意、64 文字以内。送り手自身の表示名（`sync -setname`） |
 
 未知のトークンは受信時に捨てます。`capabilities` を省略したピアは「なし」ではなく「不明」として扱います。
+
+受け側のブラウザは `from` · `browser` · `displayName` を BMXt-gate に渡し、BMXt-gate が封印済みの Family 名簿に記録します（金庫が Family つきで解錠中のときだけ）。これらは Family の端末の自己申告で、`from` は DataChannel の相手と照合済みです。`browser` が無い · `unknown` · 知らない値なら記録済みの種類を消さず、`displayName` が無い · 空なら記録済みの名前を残します。こうして記録された種類で受け側ができるのは、期限付き許可を **選択肢に出す** ことだけで、保留ごとの承認は人が行います。
 
 ### 5.1 版の規則
 

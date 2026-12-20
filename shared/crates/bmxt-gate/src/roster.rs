@@ -98,15 +98,29 @@ fn browser_token(value: Option<&Value>) -> Option<&'static str> {
     MEMBER_BROWSERS.iter().copied().find(|b| *b == text)
 }
 
-/// EN: Display names come from peers: control characters are dropped and the length capped.
+/// EN: A peer's declared kind: absent or not a kind this build knows → `unknown` (a newer peer
+///     may name a browser this build has never heard of; it is not trusted as one).
+fn declared_browser(value: Option<&Value>) -> &'static str {
+    browser_token(value).unwrap_or(UNKNOWN_BROWSER)
+}
+
+/// EN: Display names come from peers: control characters are dropped, surrounding blanks
+///     trimmed and the length capped.
 fn clean_display_name(value: Option<&Value>) -> Option<String> {
     let text = value?.as_str()?;
+    let cleaned: String = text.chars().filter(|c| !c.is_control()).collect();
     Some(
-        text.chars()
-            .filter(|c| !c.is_control())
+        cleaned
+            .trim()
+            .chars()
             .take(DISPLAY_NAME_MAX_CHARS)
             .collect(),
     )
+}
+
+/// EN: A non-empty cleaned display name, if the value carries one.
+fn announced_name(value: Option<&Value>) -> Option<String> {
+    clean_display_name(value).filter(|name| !name.is_empty())
 }
 
 fn bounded_text(value: Option<&Value>, max_chars: usize) -> Option<String> {
@@ -199,13 +213,17 @@ fn resolve_family_id(ctx: &Context, claimed: Option<&Value>) -> Option<String> {
  * EN: Record `member` in the roster, add this device (`self_device`: `deviceId`, `displayName`,
  *     `browser`), and store the result sealed (when the key is open). Rules:
  *     - carried-over kinds follow `carried_members`;
- *     - an incoming `unknown` keeps the kind already recorded for that device (mesh announces
- *       carry no browser kind and must not erase one);
+ *     - the member's kind is what the device declared about itself (`peer_announce`); an
+ *       absent, unknown or unrecognised kind keeps the kind already recorded for that device
+ *       (mesh introductions carry no kind and must not erase one);
+ *     - an absent or blank display name keeps the recorded one (else the device id);
  *     - this device always uses its own identity;
  *     - more than 256 members → `full`, nothing stored.
  * JA: `member` を名簿に記録し、自端末（`self_device`）を加え、（鍵が開いていれば）封印して保存する。
  *     - 引き継ぐ種類は `carried_members` に従う
- *     - 届いた `unknown` は、その端末について記録済みの種類を消さない（メッシュの告知は種類を持たない）
+ *     - 端末の種類はその端末が自分について告知した値（`peer_announce`）。無い · `unknown` · 知らない値は
+ *       記録済みの種類を消さない（メッシュの紹介は種類を持たない）
+ *     - 表示名が無い · 空なら記録済みの名前（無ければ端末 ID）を使う
  *     - 自端末は常に自分の情報を使う
  *     - 256 件を超えるなら `full` を返し、何も保存しない
  */
@@ -226,26 +244,26 @@ pub fn roster_upsert(
         return (UpsertStatus::Invalid, Vec::new());
     };
 
-    let (Some(self_id), Some(self_name), Some(self_browser)) = (
-        device_id(self_obj.get("deviceId")),
-        clean_display_name(self_obj.get("displayName")),
-        browser_token(self_obj.get("browser")),
-    ) else {
+    let Some(self_id) = device_id(self_obj.get("deviceId")) else {
         return (UpsertStatus::Invalid, Vec::new());
     };
-    let (Some(incoming_id), Some(incoming_name), Some(incoming_browser)) = (
-        device_id(member_obj.get("deviceId")),
-        clean_display_name(member_obj.get("displayName")),
-        browser_token(member_obj.get("browser")),
-    ) else {
+    let Some(incoming_id) = device_id(member_obj.get("deviceId")) else {
         return (UpsertStatus::Invalid, Vec::new());
     };
+    let self_name = announced_name(self_obj.get("displayName")).unwrap_or_else(|| self_id.clone());
+    let self_browser = declared_browser(self_obj.get("browser"));
+    let incoming_browser = declared_browser(member_obj.get("browser"));
 
     let carried = carried_members(snapshot.roster.as_ref(), &family_id, ctx.roster.verified);
-    let recorded_browser = carried
-        .iter()
-        .find(|m| m.device_id == incoming_id)
-        .map(|m| m.browser);
+    let recorded = carried.iter().find(|m| m.device_id == incoming_id);
+    let recorded_browser = recorded.map(|m| m.browser);
+    let incoming_name = announced_name(member_obj.get("displayName"))
+        .or_else(|| {
+            recorded
+                .map(|m| m.display_name.clone())
+                .filter(|n| !n.is_empty())
+        })
+        .unwrap_or_else(|| incoming_id.clone());
 
     let mut merged: Vec<Member> = carried
         .into_iter()
