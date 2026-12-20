@@ -2299,6 +2299,75 @@ Chrome: tab ピッカーで Firefox メンバーのタブを選択 → nav 開�
 
 **参照:** plan `bmxt_wire_規格化` · §6 · §10 · §17 · §29 · §33 · `_context/cli-peer/CONTRACT.md` · `shared/lib/features/sync/` · `shared/crates/bmxt-sync-wire/` · `shared/crates/bmxt-family/` · `shared/crates/bmxt-peer-rtc/` · `shared/lib/features/nav/` · `shared/lib/features/translate/`
 
+### 35. 混乱した代理人対策（A: MCP 読み取り専用既定 · B: ピア高リスク命令の端末別許可）
+
+**前提:** §14（ワンショット `/v1/exec`）· §21（daemon · door Bearer）· §25 / §32（MCP 離散 nav · `tab -shot`）· §34（送信元照合 `from === via` · `sync -remote-nav`）· plan `mcp_and_peer_hardening`。
+
+**目標:** 正規の資格（door トークン · Family 鍵）を持つ側が、攻撃者の用意したデータ（ページ本文 · DOM · タイトル）や乗っ取られた Family 端末によって悪用される経路を塞ぐ。直接の侵入口（`RUN_CMD` 送信元検証 · door の Host / Origin / Bearer · Family envelope）は既に塞がっているため、本節はトークンでは防げない経路が対象。A（出す側）→ B（受ける側）の順に導入し、それぞれ単独で確認・取り込みできる単位にする。
+
+**現状の問題**
+
+| 項目 | 内容 |
+|------|------|
+| MCP プロンプトインジェクション | `dom_list` / `tab_shot` / 一覧系がページ由来の文字列をそのまま LLM へ返す。ページに仕込まれた指示でエージェントが `bmxt_run` の `nav -type` · `tab_send` 等を実行しうる。エージェントは正規トークンを持つため door の認証では止まらない |
+| MCP の危険度表示なし | ツール注記（`readOnlyHint` / `destructiveHint`）なし。書き換え系ツールも常に公開 |
+| ピア命令は Family 内で無制限 | 1 台が乗っ取られると、他の全ブラウザで `nav_control`（クリック・入力）· `dom_list`（内容読み取り）· `tab_capture`（画面取得）が可能。受信側に端末別・命令種別の許可がない |
+| `sync -remote-nav` | 全体スイッチのみ・**既定オン**（§34.8）。端末の区別なし。本節 B で既定拒否の端末別許可へ方針変更 |
+
+**方針（決定済み）**
+
+| 項目 | 決定 |
+|------|------|
+| A の既定 | **読み取り専用**。書き換えは `bmxt mcp --allow-mutations` 指定時のみ |
+| A の強制点 | MCP 側の申告ではなく **常駐 door 側で強制**（`bmxt_run` 経由の書き換えも拒否）。古い常駐が指定を無視する場合は MCP 側で失敗させる（fail closed） |
+| B の既定 | 高リスク命令（`nav` · `dom` · `capture`）は **既存端末を含め既定拒否**。受信側ブラウザで端末ごとに明示許可 |
+| B の許可の置き場 | `chrome.storage.local` 専用キー。設定書き出し · `settings_apply` の対象外（遠隔から自己許可できない） |
+| `settings_apply` | 既存のセットアップセッション（単回 · 送信元束縛）のまま変更しない |
+| 低・中リスク命令 | タブ一覧 · 検索 · タブを開く · ブックマークは従来どおり受け付ける |
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `shared/manifest/bmxt-codegen.json` | `effects[]` / `uiActions[]` 全件に `access: "read" \| "write"`（必須 · 迷うものは `write`） |
+| `scripts/verify-manifest.mjs` · `scripts/codegen/` | `access` 欠落・不正値をエラー · Rust 生成物に `access()` |
+| `hosts/cli/src/door.rs` | `ExecRequest.read_only`（既定 false）· `ExecResponse.policy` を返す |
+| `hosts/cli/src/adapter.rs` | 読み取り専用時、bundle 適用前の全件検査 + `apply_effect` / UI 適用入口での拒否（`cmd.cli.exec.readOnlyRefused`） |
+| `hosts/cli/src/exec_client.rs` | `post_exec_line(line, read_only)` · `policy` 不在は旧常駐としてエラー |
+| `hosts/cli/src/mcp/mod.rs` · `hosts/cli/src/main.rs` | `--allow-mutations` · 書き換え系ツールを `remove_route` · 全ツールに注記 · 出力を nonce 付き「信頼できないデータ」枠で囲む · `instructions` 更新 |
+| `shared/lib/features/sync/bus/peer-grants.ts`（新規） | `bmxt_sync_peer_grants_v1` = `{ v: 1, devices: { [deviceId]: { nav, dom, capture } } }` · 正規化は不正値を拒否側へ |
+| `shared/lib/features/sync/adapters/webrtc-command-bus.ts` | `nav_control` / `dom_list` / `tab_capture` 受信時に `requirePeerGrant(from, class)` → `peer_grant_denied:<class>` |
+| `shared/lib/features/sync/bus/remote-nav-settings.ts` | 主スイッチとして存続（`--off` は端末別許可より優先） |
+| `shared/crates/bmxt-core/src/cmd/sync.rs` · manifest | `sync -allow <deviceId> [--nav] [--dom] [--capture] [--all]` · `sync -deny …` · 引数なし `sync -allow` で一覧 · `sync -members` に許可列 |
+| `shared/lib/features/sync/bus/peer-failure-tokens.ts` · CLI 失敗表示 | `peer_grant_denied:*` → 「相手ブラウザで `sync -allow <この端末ID> --nav` を実行」案内 |
+
+**実装チェック（段階）**
+
+- [ ] **35.A1 access 区分:** manifest 全 effects / uiActions に `access` · verify-manifest で必須化 · codegen で Rust `access()` · `check:generated`
+- [ ] **35.A2 door 強制:** `read_only` / `policy` · adapter の事前全件検査と適用入口拒否（effect 適用ループ 7 箇所を共通関数へ）· door ルーターテスト（書き換え拒否 · 読み取り成功 · `policy` 返却）
+- [ ] **35.A3 MCP:** `--allow-mutations`（既定読み取り専用）· 書き換え系ツール非公開 · 注記（一覧系 `read_only_hint` · `bmxt_run` `destructive_hint`）· nonce 付きデータ枠 · `instructions` · unit（枠 · ツール一覧 · 注記）
+- [ ] **35.A4 仕上げ:** i18n EN+JA（`readOnlyRefused` · 旧常駐案内）· README MCP 節（`mcp.json` の `args: ["mcp", "--allow-mutations"]` 例）· `pnpm run verify` · 実 MCP クライアントで確認依頼
+- [ ] **35.B1 許可ストア:** `peer-grants.ts` · keys 追加 · 書き出し / `settings_apply` 非対象 · `remote-nav` 主スイッチ併存
+- [ ] **35.B2 受信側検査:** 3 種の受信処理で許可確認 · 拒否応答 + 受信側ログ 1 行
+- [ ] **35.B3 コマンド:** `sync -allow` / `-deny`（skill `bmxt-add-command` · `SetMode` 流用）· `sync -members` 許可列 · CLI 実行時は「受信側ブラウザで実行」案内
+- [ ] **35.B4 送信側表示:** `peer_grant_denied:*` の案内化（拡張 + CLI）· MCP の Google 手順に必要な許可（`--dom --nav`、`tab_shot` は `--capture`）+ `--allow-mutations` を明記
+- [ ] **35.B5 仕上げ:** i18n EN+JA · README · `_context/map_command.csv` · release notes（既存端末も既定拒否 → 許可操作が必要）· Rust / TS テスト（構文 · 正規化 · 拒否 / 許可 · `--off` 優先 · 書き出し非包含）· `pnpm run verify` · `pnpm run fuzz:smoke`
+
+**手元スモーク**
+
+- [ ] 既定の `bmxt mcp` で書き換え系ツールが一覧に出ない · `bmxt_run` の `nav -click` / `tab -send` が `readOnlyRefused` で拒否される · 一覧系は成功
+- [ ] `--allow-mutations` で書き換え系ツールが出て実行できる
+- [ ] ツール出力が nonce 付き枠で囲まれ、呼び出しごとに nonce が変わる
+- [ ] 許可なしの端末からの `nav -click --device` · `dom -list --device` · `tab -shot --device` が `peer_grant_denied` で拒否され、送信側に案内が出る
+- [ ] `sync -allow <id> --nav` 後に nav が通る · `sync -deny` で再び拒否 · `sync -remote-nav --off` は許可より優先
+- [ ] 設定の書き出しファイルに許可情報が含まれない
+
+**スコープ外（本節）**
+
+- MAIN world `executeScript` 結果（Sheets）の監査 · セッション消去メッセージの送信元検証 · door 接続提案の検証前セッション生成（別途「細かい点」として扱う）
+- ブラウザ本体の脆弱性 · 同一 OS ユーザー権限のマルウェア
+- 命令ごとの都度確認ダイアログ（許可は端末 × 区分の静的設定のみ）
+
+**参照:** plan `mcp_and_peer_hardening` · §14 · §21 · §25 · §32 · §34 · `hosts/cli/src/mcp/` · `hosts/cli/src/door.rs` · `hosts/cli/src/door_auth.rs` · `shared/lib/features/sync/` · `shared/manifest/bmxt-codegen.json`
+
 ---
 
 ## Archive（ポインタのみ）
