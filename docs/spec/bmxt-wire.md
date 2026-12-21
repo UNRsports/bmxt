@@ -190,6 +190,21 @@ Policy lives in `shared/crates/bmxt-security`, and the receiver state machine th
 
 Result `detail` tokens: `hold_denied`, `hold_expired`, `hold_rejected`, `security_invalid_reason`, `security_unknown_request`, `security_invalid_request`, `peer_grant_denied:dom`, `peer_grant_denied:capture`. Senders map them to localized guidance (never shown raw).
 
+### 9.1 Destructive operations are explicit opt-in
+
+An op is **destructive** when it closes or removes browser state: in BMXT-WIRE/1 the union variants marked `destructive: true` in `bmxt-sync-wire.json` — `tabs_ops` `close_tabs` / `close_windows` / `close_group` and `bookmarks_ops` `remove`. The same rules govern the host-local close that may follow a wire operation (for example closing the local tabs after `open_tabs`). These rules are normative for every host; "MUST" / "MUST NOT" are as in RFC 2119.
+
+| # | Rule |
+|---|------|
+| D1 Explicit declaration | A sender MUST send a destructive op only as the direct result of an explicit user declaration for that request: a dedicated destructive command (`close …`, `tab -close`, `bookmark -remove`, the picker `close` action) or an explicit option on a compound command (`--close`). No setting, default, remembered choice, inference, LLM `reason`, or pipe stage may stand in for that declaration |
+| D2 Off by default | Every compound operation that may end with a destructive step (send, move or pull between devices) MUST keep the source by default. `--close`-style options are off unless typed, and MUST NOT be switched on by a setting |
+| D3 Separate request | A destructive op is always its own `mutate` request (one `op` per request) and is never folded into a non-destructive request. Example: the tab picker pull (peer tabs → local slot) opens the tabs here; only on `move --close` does it then send `tabs_ops` `close_tabs` to the peer as a separate request |
+| D4 Only what succeeded | When a destructive step follows a non-destructive one, it MUST name only the items the first step completed (`openedUrls` of `open_tabs_result`, tabs a pull actually opened). A partial failure never widens the close |
+| D5 Always held | A destructive op is `mutate` and MUST NOT be `policyPassive` (codegen rejects the combination); the receiver applies §9 to it like any other mutation |
+| D6 Marking | A new variant that closes, removes, deletes or clears user state MUST be marked `destructive: true`. Codegen emits the list to both languages (`SYNC_BUS_DESTRUCTIVE_OPS` in `wire.gen.ts`, `DESTRUCTIVE_OPS` in `policy_table.rs`) |
+
+Enforcement: `pnpm run check:wire-destructive` (part of `verify`) fails CI when a destructive op is built outside the explicit-command senders, or when a close-after flag is switched on outside the parsers that read an explicit `--close`. `destructive` is schema metadata only; it changes no bytes on the wire and does not bump `wireProtocol` (§5.1).
+
 ## 10. Key generations and invite v2 (§36)
 
 The Family key and every artifact derived from it carry a **key generation** `keyGen` (monotonic integer; `1` = pre-§36 plain-text keys, `2` = current). Logic: `shared/crates/bmxt-vault` (`generation.rs`, `invite.rs`), `shared/crates/bmxt-family` (`seal.rs`); the extension uses the same code through bmxt-core WASM.

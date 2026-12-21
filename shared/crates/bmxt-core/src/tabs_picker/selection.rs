@@ -36,7 +36,7 @@ impl SelectionRow {
     }
 }
 
-/** EN: Selection request (`op` = `insertSlot` / `beforeOutsideMovers` / `classify` / `familyDest`). */
+/** EN: Selection request (`op` = `insertSlot` / `beforeOutsideMovers` / `classify` / `familyDest` / `pullDest`). */
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SelectionRequest {
@@ -335,6 +335,52 @@ pub fn family_send_destination(rows: &[SelectionRow], req: &SelectionRequest) ->
     ]))
 }
 
+/**
+ * EN: Family pull: selected tabs all on one peer, destination row local → open them here at the
+ *     local insert slot. Closing the peer tabs is never part of this answer (wire §9.1); the caller
+ *     sends it separately and only on an explicit `--close`.
+ * JA: Family 取り込み: 選択タブがすべて同じ peer、移動先行がローカル → ここの挿入位置に開く。
+ *     peer 側タブを閉じることはこの答えに含めない（wire §9.1）。明示の `--close` 時だけ別途送る。
+ */
+pub fn family_pull_destination(rows: &[SelectionRow], req: &SelectionRequest) -> Option<Value> {
+    if req.tab_ids.is_empty() || !req.window_ids.is_empty() {
+        return None;
+    }
+    let dest = &rows[dest_row_index(rows, &req.visible, req.dest_hi)?];
+    if dest.remote {
+        return None;
+    }
+    let mut device: Option<&String> = None;
+    let mut peer_tabs: Vec<i64> = Vec::new();
+    for tab_id in &req.tab_ids {
+        let row = rows.iter().find(|row| row.tab() == Some(*tab_id))?;
+        if !row.remote {
+            return None;
+        }
+        let device_id = row.device_id.as_ref()?;
+        let peer = row.peer_tab_id?;
+        match device {
+            Some(seen) if seen != device_id => return None,
+            _ => device = Some(device_id),
+        }
+        peer_tabs.push(peer);
+    }
+    let device_id = device?.clone();
+    let slot = move_insert_slot(rows, req)?;
+    let Value::Object(slot) = slot else {
+        return None;
+    };
+    Some(obj(vec![
+        ("deviceId", Value::String(device_id)),
+        ("tabIds", ids(&req.tab_ids)),
+        ("peerTabIds", ids(&peer_tabs)),
+        ("windowId", slot.get("windowId").cloned().unwrap_or(Value::Null)),
+        ("beforeTabId", slot.get("beforeTabId").cloned().unwrap_or(Value::Null)),
+        ("groupId", slot.get("groupId").cloned().unwrap_or(Value::Null)),
+        ("ungroup", slot.get("ungroup").cloned().unwrap_or(Value::Bool(false))),
+    ]))
+}
+
 /** EN: JSON reply for `rows_json` + `request_json`; `{"error":"invalid_input"}` when unreadable. */
 pub fn selection_json(rows_json: &str, request_json: &str) -> String {
     let rows: Vec<SelectionRow> = match serde_json::from_str(rows_json) {
@@ -350,6 +396,7 @@ pub fn selection_json(rows_json: &str, request_json: &str) -> String {
         "beforeOutsideMovers" => opt(before_tab_outside_movers(&rows, &req)),
         "classify" => classify_selection(&rows, &req),
         "familyDest" => family_send_destination(&rows, &req).unwrap_or(Value::Null),
+        "pullDest" => family_pull_destination(&rows, &req).unwrap_or(Value::Null),
         _ => return String::from(r#"{"error":"invalid_input"}"#),
     };
     obj(vec![("value", reply)]).to_string()
@@ -420,5 +467,27 @@ mod tests {
             r#"{"value":{"deviceId":"p","peerWindowId":20}}"#
         );
         assert_eq!(selection_json("x", "{}"), r#"{"error":"invalid_input"}"#);
+    }
+
+    #[test]
+    fn family_pull_lands_on_local_slot() {
+        assert_eq!(
+            run(r#"{"op":"pullDest","visible":[0,1,2,3,4,5,6],"destHi":4,"tabIds":[13]}"#),
+            r#"{"value":{"beforeTabId":12,"deviceId":"p","groupId":null,"peerTabIds":[30],"tabIds":[13],"ungroup":true,"windowId":1}}"#
+        );
+        assert_eq!(
+            run(r#"{"op":"pullDest","visible":[0,1,2,3,4,5,6],"destHi":1,"tabIds":[13]}"#),
+            r#"{"value":{"beforeTabId":10,"deviceId":"p","groupId":7,"peerTabIds":[30],"tabIds":[13],"ungroup":false,"windowId":1}}"#
+        );
+        // EN: Remote destination, local selection, mixed selection, window marks → not a pull.
+        for request in [
+            r#"{"op":"pullDest","visible":[0,1,2,3,4,5,6],"destHi":5,"tabIds":[13]}"#,
+            r#"{"op":"pullDest","visible":[0,1,2,3,4,5,6],"destHi":0,"tabIds":[12]}"#,
+            r#"{"op":"pullDest","visible":[0,1,2,3,4,5,6],"destHi":0,"tabIds":[12,13]}"#,
+            r#"{"op":"pullDest","visible":[0,1,2,3,4,5,6],"destHi":0,"tabIds":[13],"windowIds":[2]}"#,
+            r#"{"op":"pullDest","visible":[0,1,2,3,4,5,6],"destHi":0,"tabIds":[]}"#,
+        ] {
+            assert_eq!(run(request), r#"{"value":null}"#, "{request}");
+        }
     }
 }

@@ -62,6 +62,7 @@ runPnpm(["check:cli-command-io"])
 runPnpm(["check:security-host-blind"])
 runPnpm(["check:sync-host-blind"])
 runPnpm(["check:dispatch-host-blind"])
+runPnpm(["check:wire-destructive"])
 run("cargo", [
   "test",
   "-p",

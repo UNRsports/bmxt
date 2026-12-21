@@ -2866,6 +2866,15 @@ TS に残す（ホストの事実による防御）: `close-current-window` の 
 - 検証（2026-12-21）: tsc · unit 1261 · `check:security-host-blind` · build ok。
 - 未確認: 実機での選択 · コピー · 貼り付け。
 
+**38.V タブ picker の取り込み（peer → ローカル）と破壊的操作の明示（2026-12-21、利用者の決定）**
+
+- 報告（利用者）: `tab -list --peers | picker` で Firefox のタブを Chrome へ移動すると「移動先が同じリモートデバイス上にありません」で失敗する。
+- 原因: picker の Family 移動はローカル → peer の送信（`tab -send`）だけで、peer → ローカルは未実装。リモート選択はすべて同じ peer 内の並べ替え（`buildRemoteMoveOpFromSlot`）へ流れていた。
+- 決定（利用者）: 案A。既定ではタブを閉じず、`--close` などで明示した場合だけ閉じる。BMXt-wire でも「閉じる」「消す」は常にオプションで、明示したうえでの処理として厳しく規定する。
+- 変更: Rust `tabs_picker::selection` に op `pullDest`（選択が 1 台の peer のタブだけ · 移動先行がローカル → ローカルの挿入位置）。TS `resolveFamilyPullDestination` · `family-pull.ts`（http(s) だけを背面タブで開き、グループ · ungroup は best effort、何も閉じない）。`executeFamilySendAtDest` が先に取り込みを判定し、`move --close` のときだけ開けたタブ分の `close --device … --tab …` を別に送る（peer 側で承認待ち）。i18n `tabs.picker.remote.pulled` / `pullSkipped` / `pullKeptSource`、`familyLocalOnly` の文言。
+- 規格: `docs/spec/bmxt-wire.md` · `docs/ja/spec/bmxt-wire.md` に §9.1（D1 明示の宣言 · D2 既定は非破壊 · D3 別の要求 · D4 成功した分だけ · D5 常に保留 · D6 印付け）。manifest の `destructive: true`（close_tabs · close_windows · close_group · bookmarks remove）、codegen の検査（true のみ · `policyPassive` と排他 · mutate 要求の union のみ）と出力（`SYNC_BUS_DESTRUCTIVE_OPS` · `DESTRUCTIVE_OPS`）、`bmxt-security` のテスト、`scripts/check-wire-destructive.mjs`（`verify` に追加）。
+- 未確認: 実機での取り込み（位置 · グループ）と `move --close` の承認の流れ。ウィンドウ許可（time window）中は破壊的 op も保留せず実行される（§9 の既存規則のまま）。
+
 **参照:** `shared/crates/bmxt-security/`（`policy.rs` · `hold.rs` · `grant.rs` · `json_api.rs`）· `shared/lib/features/security/`（`gate/gate.ts` · `runtime.ts` · `policy/policy-glue.ts` · `peer-grants/run-peer-grant-command.ts` · `vault/vault-actions.ts`）· `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/security/`
 
 ---

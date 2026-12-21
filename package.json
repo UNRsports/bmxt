@@ -36,6 +36,7 @@
     "check:security-host-blind": "node scripts/check-security-host-blind.mjs",
     "check:sync-host-blind": "node scripts/check-sync-host-blind.mjs",
     "check:dispatch-host-blind": "node scripts/check-dispatch-host-blind.mjs",
+    "check:wire-destructive": "node scripts/check-wire-destructive.mjs",
     "sync:completion-fallback": "pnpm run codegen",
     "sync:effect-types": "pnpm run codegen",
     "sync:generated-ts": "pnpm run codegen",

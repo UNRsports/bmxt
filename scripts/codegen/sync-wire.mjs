@@ -94,6 +94,23 @@ export function validateSyncWireManifest(m) {
       if (v.policyPassive !== undefined && v.policyPassive !== true) {
         fail(`${u.name}.${v.tag}: policyPassive must be true when present`)
       }
+      if (v.destructive !== undefined && v.destructive !== true) {
+        fail(`${u.name}.${v.tag}: destructive must be true when present`)
+      }
+      if (v.destructive && v.policyPassive) {
+        fail(`${u.name}.${v.tag}: a destructive op is always held (not policyPassive)`)
+      }
+    }
+  }
+  const mutateUnions = new Set()
+  for (const msg of m.messages.filter((x) => x.role === "request" && x.policyClass === "mutate")) {
+    for (const f of msg.fields) mutateUnions.add(f.type)
+  }
+  for (const u of m.unions) {
+    for (const v of u.variants) {
+      if (v.destructive && !mutateUnions.has(u.name)) {
+        fail(`${u.name}.${v.tag}: destructive ops must travel in a mutate-class request`)
+      }
     }
   }
 }
@@ -322,6 +339,12 @@ export type SyncBusMessageMeta = {
   out.push(`/** EN: Mutate-class (request type, op tag) pairs that only steer an overlay (§35 policyPassive). */
 export const SYNC_BUS_PASSIVE_OPS: readonly (readonly [SyncBusCommandType, string])[] = [
 ${passiveTs.join(",\n")}
+]
+`)
+  const destructiveTs = collectDestructiveOps(m).map(([t, tag]) => `  [${JSON.stringify(t)}, ${JSON.stringify(tag)}]`)
+  out.push(`/** EN: (request type, op tag) pairs that close / remove browser state (§9.1). Sent only on an explicit user declaration. */
+export const SYNC_BUS_DESTRUCTIVE_OPS: readonly (readonly [SyncBusCommandType, string])[] = [
+${destructiveTs.join(",\n")}
 ]
 `)
   const gated = []
@@ -748,6 +771,22 @@ function collectPassiveOps(m) {
   return pairs
 }
 
+/** EN: [request type, op tag] for union variants marked `destructive` (§9.1). */
+function collectDestructiveOps(m) {
+  const unionByName = new Map(m.unions.map((u) => [u.name, u]))
+  const pairs = []
+  for (const msg of m.messages.filter((x) => x.role === "request")) {
+    for (const f of msg.fields) {
+      const u = unionByName.get(f.type)
+      if (!u) continue
+      for (const v of u.variants) {
+        if (v.destructive) pairs.push([msg.type, v.tag])
+      }
+    }
+  }
+  return pairs
+}
+
 function securityConstant(m, name) {
   const c = m.constants.find((x) => x.name === name)
   if (!c) fail(`missing constant ${name}`)
@@ -764,6 +803,9 @@ function emitRustSecurityTable(m) {
     .filter((msg) => msg.role !== "request")
     .map((msg) => `    ${JSON.stringify(msg.type)},`)
   const passiveOps = collectPassiveOps(m).map(([t, tag]) => `    (${JSON.stringify(t)}, ${JSON.stringify(tag)}),`)
+  const destructiveOps = collectDestructiveOps(m).map(
+    ([t, tag]) => `    (${JSON.stringify(t)}, ${JSON.stringify(tag)}),`
+  )
   const consts = [
     "SECURITY_HOLD_TTL_MS",
     "SECURITY_HOLD_MAX",
@@ -791,6 +833,11 @@ ${rows.join("\n")}
 /// EN: Mutate-class (request type, op tag) pairs that only steer an overlay and commit nothing.
 pub const PASSIVE_OPS: &[(&str, &str)] = &[
 ${passiveOps.join("\n")}
+];
+
+/// EN: (request type, op tag) pairs that close / remove browser state (§9.1). Always held; never passive.
+pub const DESTRUCTIVE_OPS: &[(&str, &str)] = &[
+${destructiveOps.join("\n")}
 ];
 
 /// EN: Non-request types (responses / streams / broadcasts) handled by existing bus logic.

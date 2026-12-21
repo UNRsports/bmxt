@@ -298,16 +298,19 @@ pub enum SyncTabsOp {
         #[serde(rename = "focusWindow", default = "default_true")]
         focus_window: bool,
     },
+    /// EN: Destructive (§9.1): sent only on an explicit user declaration (dedicated command or --close-style option); never a default or implied step.
     #[serde(rename = "close_tabs")]
     CloseTabs {
         #[serde(rename = "tabIds")]
         tab_ids: Vec<i64>,
     },
+    /// EN: Destructive (§9.1): sent only on an explicit user declaration (dedicated command or --close-style option); never a default or implied step.
     #[serde(rename = "close_windows")]
     CloseWindows {
         #[serde(rename = "windowIds")]
         window_ids: Vec<i64>,
     },
+    /// EN: Destructive (§9.1): sent only on an explicit user declaration (dedicated command or --close-style option); never a default or implied step.
     #[serde(rename = "close_group")]
     CloseGroup {
         #[serde(rename = "groupId")]
@@ -413,6 +416,7 @@ pub enum SyncBookmarksOp {
         #[serde(rename = "parentId")]
         parent_id: Option<String>,
     },
+    /// EN: Destructive (§9.1): sent only on an explicit user declaration (dedicated command or --close-style option); never a default or implied step.
     #[serde(rename = "remove")]
     Remove {
         #[serde(rename = "bookmarkIds")]

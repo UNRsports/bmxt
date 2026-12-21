@@ -202,14 +202,17 @@ export type SyncTabsOp =
       /** EN: Also focus the browser window. Default true when omitted (wire compat). */
       focusWindow?: boolean
     }
+  /** EN: Destructive (§9.1): sent only on an explicit user declaration (dedicated command or --close-style option); never a default or implied step. */
   | {
       kind: "close_tabs"
       tabIds: number[]
     }
+  /** EN: Destructive (§9.1): sent only on an explicit user declaration (dedicated command or --close-style option); never a default or implied step. */
   | {
       kind: "close_windows"
       windowIds: number[]
     }
+  /** EN: Destructive (§9.1): sent only on an explicit user declaration (dedicated command or --close-style option); never a default or implied step. */
   | {
       kind: "close_group"
       groupId: number
@@ -263,6 +266,7 @@ export type SyncBookmarksOp =
       title: string
       parentId: string | null
     }
+  /** EN: Destructive (§9.1): sent only on an explicit user declaration (dedicated command or --close-style option); never a default or implied step. */
   | {
       kind: "remove"
       bookmarkIds: string[]
@@ -763,6 +767,14 @@ export const SYNC_BUS_PASSIVE_OPS: readonly (readonly [SyncBusCommandType, strin
   ["nav_control", "jump_query"],
   ["nav_control", "move_path"],
   ["nav_control", "heartbeat"]
+]
+
+/** EN: (request type, op tag) pairs that close / remove browser state (§9.1). Sent only on an explicit user declaration. */
+export const SYNC_BUS_DESTRUCTIVE_OPS: readonly (readonly [SyncBusCommandType, string])[] = [
+  ["tabs_ops", "close_tabs"],
+  ["tabs_ops", "close_windows"],
+  ["tabs_ops", "close_group"],
+  ["bookmarks_ops", "remove"]
 ]
 
 /** EN: Union variants that may only be sent to peers advertising the feature. */

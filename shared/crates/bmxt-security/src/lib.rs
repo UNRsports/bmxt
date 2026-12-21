@@ -19,7 +19,7 @@ pub mod policy;
 pub mod reason;
 
 pub use generated::policy_table::{
-    PASSIVE_OPS, PASS_THROUGH_TYPES, REQUEST_POLICY_TABLE, SECURITY_HOLD_MAX,
+    DESTRUCTIVE_OPS, PASSIVE_OPS, PASS_THROUGH_TYPES, REQUEST_POLICY_TABLE, SECURITY_HOLD_MAX,
     SECURITY_HOLD_MAX_PER_SENDER, SECURITY_HOLD_NOTICE_WAIT_MAX_MS, SECURITY_HOLD_PAUSE_MAX_MS,
     SECURITY_HOLD_TTL_MS, SECURITY_REASON_MAX_CHARS,
 };
@@ -95,6 +95,15 @@ mod tests {
         }
         for (t, _) in PASSIVE_OPS {
             assert_eq!(classify(t), Some(PolicyClass::Mutate));
+        }
+    }
+
+    #[test]
+    fn destructive_ops_are_held_mutations() {
+        assert!(!DESTRUCTIVE_OPS.is_empty());
+        for (t, tag) in DESTRUCTIVE_OPS {
+            assert_eq!(classify(t), Some(PolicyClass::Mutate), "{t}.{tag}");
+            assert!(!is_passive_op(t, Some(tag)), "{t}.{tag} must never skip the hold");
         }
     }
 }

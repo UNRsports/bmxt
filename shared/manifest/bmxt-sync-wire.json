@@ -157,9 +157,9 @@
             { "name": "focusWindow", "type": "bool", "optional": true, "default": true, "doc": "Also focus the browser window. Default true when omitted (wire compat)." }
           ]
         },
-        { "tag": "close_tabs", "rust": "CloseTabs", "fields": [{ "name": "tabIds", "type": "i64", "array": true }] },
-        { "tag": "close_windows", "rust": "CloseWindows", "fields": [{ "name": "windowIds", "type": "i64", "array": true }] },
-        { "tag": "close_group", "rust": "CloseGroup", "fields": [{ "name": "groupId", "type": "i64" }] },
+        { "tag": "close_tabs", "rust": "CloseTabs", "destructive": true, "doc": "Destructive (§9.1): sent only on an explicit user declaration (dedicated command or --close-style option); never a default or implied step.", "fields": [{ "name": "tabIds", "type": "i64", "array": true }] },
+        { "tag": "close_windows", "rust": "CloseWindows", "destructive": true, "doc": "Destructive (§9.1): sent only on an explicit user declaration (dedicated command or --close-style option); never a default or implied step.", "fields": [{ "name": "windowIds", "type": "i64", "array": true }] },
+        { "tag": "close_group", "rust": "CloseGroup", "destructive": true, "doc": "Destructive (§9.1): sent only on an explicit user declaration (dedicated command or --close-style option); never a default or implied step.", "fields": [{ "name": "groupId", "type": "i64" }] },
         { "tag": "reload", "rust": "Reload", "fields": [{ "name": "tabIds", "type": "i64", "array": true }] },
         {
           "tag": "pin",
@@ -228,7 +228,7 @@
             { "name": "parentId", "type": "string", "nullable": true }
           ]
         },
-        { "tag": "remove", "rust": "Remove", "fields": [{ "name": "bookmarkIds", "type": "string", "array": true }] },
+        { "tag": "remove", "rust": "Remove", "destructive": true, "doc": "Destructive (§9.1): sent only on an explicit user declaration (dedicated command or --close-style option); never a default or implied step.", "fields": [{ "name": "bookmarkIds", "type": "string", "array": true }] },
         {
           "tag": "move",
           "rust": "Move",

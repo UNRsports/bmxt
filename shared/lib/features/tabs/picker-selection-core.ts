@@ -13,6 +13,14 @@ export type PickerSelectionRequest =
   | { op: "beforeOutsideMovers"; beforeTabId: number; moving: readonly number[] }
   | { op: "classify"; tabIds: readonly number[]; windowIds: readonly number[] }
   | { op: "familyDest"; visible: readonly number[]; destHi: number }
+  | {
+      op: "pullDest"
+      visible: readonly number[]
+      destHi: number
+      headerDest: boolean
+      tabIds: readonly number[]
+      windowIds: readonly number[]
+    }
 
 export class PickerSelectionReplyError extends Error {
   constructor(detail: string) {

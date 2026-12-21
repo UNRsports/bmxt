@@ -43,6 +43,14 @@ pub const PASSIVE_OPS: &[(&str, &str)] = &[
     ("nav_control", "heartbeat"),
 ];
 
+/// EN: (request type, op tag) pairs that close / remove browser state (§9.1). Always held; never passive.
+pub const DESTRUCTIVE_OPS: &[(&str, &str)] = &[
+    ("tabs_ops", "close_tabs"),
+    ("tabs_ops", "close_windows"),
+    ("tabs_ops", "close_group"),
+    ("bookmarks_ops", "remove"),
+];
+
 /// EN: Non-request types (responses / streams / broadcasts) handled by existing bus logic.
 pub const PASS_THROUGH_TYPES: &[&str] = &[
     "ack",

@@ -30,7 +30,11 @@ import {
   resolveBeforeTabIdOutsideMovers,
   resolveMoveInsertSlot
 } from "./resolve-move-insert-slot.ts"
-import { resolveFamilySendDestination } from "./resolve-family-send-dest.ts"
+import {
+  resolveFamilyPullDestination,
+  resolveFamilySendDestination
+} from "./resolve-family-send-dest.ts"
+import { pullPeerTabsHere } from "./family-pull.ts"
 import {
   buildCloseWindowsCommandLine,
   buildGroupNewCommandLine,
@@ -293,7 +297,47 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
   ])
 
   const executeFamilySendAtDest = useCallback(
-    async (destHi: number, tabIds: number[], closeAfter: boolean): Promise<boolean> => {
+    async (
+      destHi: number,
+      tabIds: number[],
+      closeAfter: boolean,
+      headerDest: boolean
+    ): Promise<boolean> => {
+      const pull = resolveFamilyPullDestination(
+        rows,
+        visibleRowIndices,
+        destHi,
+        headerDest,
+        tabIds,
+        []
+      )
+      if (pull !== null) {
+        const result = await pullPeerTabsHere(rows, pull)
+        const lines = [
+          tTabs("tabs.picker.remote.pulled", locale, {
+            count: String(result.openedCount),
+            device: pull.deviceId
+          })
+        ]
+        if (result.skippedCount > 0) {
+          lines.push(
+            tTabs("tabs.picker.remote.pullSkipped", locale, { count: String(result.skippedCount) })
+          )
+        }
+        if (!closeAfter && result.openedCount > 0) {
+          lines.push(tTabs("tabs.picker.remote.pullKeptSource", locale))
+        }
+        await onAppendLog?.(lines)
+        if (closeAfter) {
+          const line = buildTabCloseCommandLine(result.openedPeerTabIds, {
+            deviceId: pull.deviceId
+          })
+          if (line !== null) {
+            submitLine(line)
+          }
+        }
+        return true
+      }
       const dest = resolveFamilySendDestination(rows, visibleRowIndices, destHi)
       if (dest === null) {
         return false
@@ -327,7 +371,13 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
     if (selectedTabIds.length === 0) {
       return
     }
-    const handled = await executeFamilySendAtDest(moveDestHi, selectedTabIds, moveCloseAfter)
+    const headerDestMode = isMoveHeaderDestMode(markedKind)
+    const handled = await executeFamilySendAtDest(
+      moveDestHi,
+      selectedTabIds,
+      moveCloseAfter,
+      headerDestMode
+    )
     if (handled) {
       clearMarkedViaReducer()
       await onRefreshRows?.()
@@ -336,7 +386,6 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
     if (visibleRowIndices.length === 0) {
       return
     }
-    const headerDestMode = isMoveHeaderDestMode(markedKind)
     const slot = resolveMoveInsertSlot(rows, visibleRowIndices, moveDestHi, {
       headerDestMode
     })
@@ -680,7 +729,8 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
         const familyHandled = await executeFamilySendAtDest(
           snapshot.moveDestHi,
           execTabIds,
-          moveCloseAfter
+          moveCloseAfter,
+          isMoveHeaderDestMode(snapshot.markedKind)
         )
         if (familyHandled) {
           clearMarkedViaReducer()
