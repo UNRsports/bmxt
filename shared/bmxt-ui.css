@@ -2759,6 +2759,13 @@ html[data-bmxt-unified-bg] .bmxt-picker-rail {
   padding: 0 2px 0 0;
 }
 
+.bmxt-subprompt .bmxt-out-line,
+.bmxt-subprompt .bmxt-prompt-line,
+.bmxt-subprompt-menu-help {
+  user-select: text;
+  cursor: text;
+}
+
 .bmxt-subprompt .bmxt-out-line {
   min-height: calc(var(--bmxt-line-height) * 1em);
   line-height: var(--bmxt-line-height);

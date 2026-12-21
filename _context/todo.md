@@ -2857,6 +2857,15 @@ TS に残す（ホストの事実による防御）: `close-current-window` の 
 - 検証（2026-12-21）: tsc · unit 1261 · `check:security-host-blind` · build ok。
 - 未確認: 実機での操作（クリック後の入力、候補の表示位置、候補が閉じたときのログの位置）。
 
+
+**38.U picker 内プロンプトの選択とコピペ（2026-12-21、利用者の報告）**
+
+- 報告（利用者）: マウスでテキストを選択できない。選択とコピペをできるようにする。
+- 原因: 1) 列の mousedown が `activatePaneFocus` → 次フレームで隠し textarea へフォーカスし、ドラッグ選択が消えた。2) §38.T のキー入力時のフォーカス戻しが Ctrl 単独でも働き、C の前に選択が消えた。3) Ctrl+C は枠が常に中止 · 行の消去として扱った。
+- 変更: `session-picker-columns.tsx` — フォーカス中の列のログ · プロンプト行（`.bmxt-out-line` / `.bmxt-prompt-line`）への押下ではフォーカスを動かさない（メインのログと同じ）。`SubPromptPane.tsx` — 修飾キー単独ではフォーカスを戻さない、列で文字が選択されているときの Ctrl/Cmd+C はブラウザのコピーに任せる。CSS でログ · プロンプト行 · 候補の説明を `user-select: text`。貼り付けは Ctrl/Cmd+V で入力行へ（改行は除去 · 64 文字まで）。
+- 検証（2026-12-21）: tsc · unit 1261 · `check:security-host-blind` · build ok。
+- 未確認: 実機での選択 · コピー · 貼り付け。
+
 **参照:** `shared/crates/bmxt-security/`（`policy.rs` · `hold.rs` · `grant.rs` · `json_api.rs`）· `shared/lib/features/security/`（`gate/gate.ts` · `runtime.ts` · `policy/policy-glue.ts` · `peer-grants/run-peer-grant-command.ts` · `vault/vault-actions.ts`）· `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/security/`
 
 ---

@@ -51,7 +51,9 @@ picker 列に専用のプロンプト（ログ · キャレット付き入力行
 - ↑↓ with the menu closed go to the adapter (`arrow`) on an idle line; ← on an empty line goes to
   `exitLeft`.
 - Focus: a key pressed while the column is active returns focus to the hidden textarea before the
-  key is delivered; a mouse-up without a text selection does the same.
+  key is delivered; a mouse-up without a text selection does the same. Modifier keys alone never
+  move focus, and Ctrl/Cmd+C with text selected in the column is left to the browser (copy).
+  A press on log / prompt text of the focused column does not move focus (drag-select works).
 - The whole menu is kept inside the column: the scroll follows the menu (and typing) to the bottom.
   When the menu closes, a blank of its peak height stays under the prompt so the log does not drop
   back; scrolling up releases it.

@@ -57,6 +57,24 @@ function isCtrlC(e: KeyboardEvent): boolean {
   return e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === "c" || e.key === "C")
 }
 
+const MODIFIER_KEYS: ReadonlySet<string> = new Set([
+  "Control",
+  "Meta",
+  "Shift",
+  "Alt",
+  "AltGraph",
+  "CapsLock"
+])
+
+function isCopyChord(e: KeyboardEvent): boolean {
+  return (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "c" || e.key === "C")
+}
+
+function hasPageSelection(): boolean {
+  const selection = window.getSelection()
+  return selection !== null && !selection.isCollapsed && selection.toString().length > 0
+}
+
 function isPlainKey(e: KeyboardEvent): boolean {
   return !e.ctrlKey && !e.metaKey && !e.altKey
 }
@@ -188,10 +206,19 @@ export function SubPromptPane({
       if (current.secret) {
         return
       }
-      // EN: Focus moved away (e.g. a click in the column): take it back before the key is
-      //     delivered, so the typed character lands on the line instead of being lost.
       const input = inputRef.current
-      if (input !== null && document.activeElement !== input) {
+      const inputFocused = input !== null && document.activeElement === input
+      // EN: A modifier alone must not move focus: that would clear a selection before Ctrl+C.
+      if (MODIFIER_KEYS.has(e.key)) {
+        return
+      }
+      // EN: Text selected in the log: the copy chord is the browser's (not cancel / clear line).
+      if (isCopyChord(e) && !inputFocused && hasPageSelection()) {
+        return
+      }
+      // EN: Focus moved away (e.g. a click in the column): take it back before the key is
+      //     delivered, so the typed or pasted text lands on the line instead of being lost.
+      if (input !== null && !inputFocused) {
         input.focus({ preventScroll: true })
       }
       const text = lineRef.current
