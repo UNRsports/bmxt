@@ -856,8 +856,8 @@
     "en": "setting: settings column closed"
   },
   "setting.cui.pickerRequired": {
-    "ja": "setting: 設定列が開いていません（`setting -list | browse`）",
-    "en": "setting: settings column is not open (`setting -list | browse`)"
+    "ja": "setting: 設定列が開いていません（`setting -list | picker`）",
+    "en": "setting: settings column is not open (`setting -list | picker`)"
   },
   "setting.cui.setUnknown": {
     "ja": "setting: 未知または無効なキーです: {key}",
@@ -959,7 +959,7 @@
     "ja": "⚠️現在の設定内容を一覧表示しています",
     "en": "⚠️ Showing the current settings (read-only list)"
   },
-  "setting.list.notice.useBrowse": {
+  "setting.list.notice.usePicker": {
     "ja": "設定の変更には下記コマンドを使用してください。",
     "en": "To change settings, use the command below."
   },

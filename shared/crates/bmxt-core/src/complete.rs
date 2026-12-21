@@ -1,5 +1,5 @@
 //! Fixed-token Tab / IME completion (first–third tiers) from the generated registry.
-//! EN: Also merges `| browse`… pipe-continuation candidates (same policy as extension TS).
+//! EN: Also merges `| picker`… pipe-continuation candidates (same policy as extension TS).
 
 use crate::cmd::all_completion_tokens;
 use crate::generated::{
@@ -54,14 +54,14 @@ fn word_bounds(line: &str, pos: usize) -> (usize, usize) {
 
 /** EN: Whole-token prefix (`fg` for `f`). */
 pub const MATCH_RANK_PREFIX: u8 = 0;
-/** EN: Option body / pipe consumer name prefix (`-enter` for `en`, `| browse` for `b`). */
+/** EN: Option body / pipe consumer name prefix (`-enter` for `en`, `| picker` for `b`). */
 pub const MATCH_RANK_BODY_PREFIX: u8 = 1;
 /** EN: Substring anywhere (`prompt-fire` for `f`). */
 pub const MATCH_RANK_SUBSTRING: u8 = 2;
 
 /**
  * EN: Contains-match rank for one candidate (lower = better), or `None` when `needle` is absent.
- *     Dash needles never match pipe tokens (`| browse`) and only substring-match literally.
+ *     Dash needles never match pipe tokens (`| picker`) and only substring-match literally.
  *     Same contract as extension `candidateMatchRank` (`ime-token-match.ts`).
  * JA: 部分一致の順位（小さいほど優先）。不一致は None。拡張 `candidateMatchRank` と同じ。
  */
@@ -150,7 +150,7 @@ fn third_token_candidates(canonical: &str, second_lower: &str) -> Vec<String> {
     Vec::new()
 }
 
-/** EN: First commands whose `-list` can feed `| browse`… (aligned with PICKER_LIST_PRODUCER_TOKENS). */
+/** EN: First commands whose `-list` can feed `| picker`… (aligned with PICKER_LIST_PRODUCER_TOKENS). */
 const PIPE_PRODUCER_FIRST: &[&str] = &[
     "tab",
     "dom",
@@ -166,7 +166,7 @@ const PIPE_PRODUCER_FIRST: &[&str] = &[
  * JA: パイプ右辺候補 id（TS の PIPE_CONSUMER_COMPLETION_IDS と揃える）。
  */
 const PIPE_CONSUMER_COMPLETION_IDS: &[&str] = &[
-    "browse",
+    "picker",
     "open",
     "jump",
     "move",
@@ -209,7 +209,7 @@ fn list_pipe_consumer_names() -> Vec<String> {
     out
 }
 
-/** EN: Display tokens like `| browse` (canonical name + aliases). */
+/** EN: Display tokens like `| picker` (canonical name + aliases). */
 fn list_pipe_continuation_candidate_tokens() -> Vec<String> {
     list_pipe_consumer_names()
         .into_iter()
@@ -218,8 +218,8 @@ fn list_pipe_continuation_candidate_tokens() -> Vec<String> {
 }
 
 /**
- * EN: Complete the first token of the pipe RHS (`… | b` → `browse`), extension-aligned.
- * JA: パイプ右辺の第一トークン補完（`… | b` → `browse`）。
+ * EN: Complete the first token of the pipe RHS (`… | p` → `picker`), extension-aligned.
+ * JA: パイプ右辺の第一トークン補完（`… | p` → `picker`）。
  */
 fn complete_pipe_rhs(line: &str, cursor: usize, pipe_at: usize) -> Option<CompleteHit> {
     let after_bar = pipe_at + 1;
@@ -327,7 +327,7 @@ fn is_cursor_on_complete_list_second(stage_line: &str, cursor: usize) -> bool {
 }
 
 /**
- * EN: True when the cursor may accept `| browse`… after a list producer `-list`
+ * EN: True when the cursor may accept `| picker`… after a list producer `-list`
  *     (third+ token zone, trailing space after `-list`, or complete `-list` at EOL).
  */
 fn is_pipe_continuation_offer_zone(stage_line: &str, cursor: usize) -> bool {
@@ -392,8 +392,8 @@ fn merge_option_and_pipe_continuation(option_candidates: &[String], prefix: &str
 }
 
 /**
- * EN: Merge `| browse`… into third-tier picks on list producers (extension-aligned).
- * JA: list プロデューサーの第三段に `| browse` 等を載せる（拡張と同じ判定）。
+ * EN: Merge `| picker`… into third-tier picks on list producers (extension-aligned).
+ * JA: list プロデューサーの第三段に `| picker` 等を載せる（拡張と同じ判定）。
  */
 fn apply_pipe_continuation_candidates(
     hit: Option<CompleteHit>,
@@ -625,8 +625,8 @@ fn first_pipe_byte_index(line: &str) -> Option<usize> {
 
 /**
  * EN: Resolve fixed-token candidates for the token under `cursor`, then merge
- *     `| browse`… when the stage is a list producer with `-list` (extension-aligned).
- *     On/after `|`, complete bare pipe-consumer names (`browse`, `close`, …).
+ *     `| picker`… when the stage is a list producer with `-list` (extension-aligned).
+ *     On/after `|`, complete bare pipe-consumer names (`picker`, `close`, …).
  * Returns `None` when no fixed-token menu applies (host may add live browser candidates).
  */
 pub fn complete_line(line: &str, cursor: usize) -> Option<CompleteHit> {
@@ -642,7 +642,7 @@ pub fn complete_line(line: &str, cursor: usize) -> Option<CompleteHit> {
     apply_pipe_continuation_candidates(hit, line, cursor)
 }
 
-/** EN: True when `token` is a pipe-continuation menu candidate (`| browse`, …). */
+/** EN: True when `token` is a pipe-continuation menu candidate (`| picker`, …). */
 pub fn is_pipe_continuation_token(token: &str) -> bool {
     is_pipe_continuation_candidate(token)
 }
@@ -670,7 +670,7 @@ mod tests {
 
     #[test]
     fn dash_needle_skips_pipe_tokens_and_body_substrings() {
-        let all: Vec<String> = ["| browse", "-url", "--peers"]
+        let all: Vec<String> = ["| picker", "-url", "--peers"]
             .iter()
             .map(|s| (*s).to_string())
             .collect();
@@ -741,7 +741,7 @@ mod tests {
         assert!(hit.candidates.iter().any(|c| c == "-url"));
         assert!(hit.candidates.iter().any(|c| c == "--device"));
         assert!(hit.candidates.iter().any(|c| c == "--peers"));
-        assert!(hit.candidates.iter().any(|c| c == "| browse"));
+        assert!(hit.candidates.iter().any(|c| c == "| picker"));
     }
 
     #[test]
@@ -749,7 +749,7 @@ mod tests {
         let line = "tab -list --peers ";
         let hit = complete_line(line, line.len()).expect("hit");
         assert_eq!(hit.tier, "third");
-        assert!(hit.candidates.iter().any(|c| c == "| browse"));
+        assert!(hit.candidates.iter().any(|c| c == "| picker"));
         assert!(hit.candidates.iter().any(|c| c == "| close"));
         assert!(hit.candidates.iter().any(|c| c == "| c"));
     }
@@ -760,7 +760,7 @@ mod tests {
         let hit = complete_line(line, line.len()).expect("hit");
         assert_eq!(hit.tier, "third");
         assert_eq!(hit.token_start, line.len());
-        assert!(hit.candidates.iter().any(|c| c == "| browse"));
+        assert!(hit.candidates.iter().any(|c| c == "| picker"));
         assert!(!hit.candidates.iter().any(|c| c == "-list"));
     }
 
@@ -769,14 +769,14 @@ mod tests {
         let all = list_pipe_continuation_candidate_tokens();
         let filtered = match_pipe_continuation_candidates(&all, "|");
         assert!(filtered.iter().all(|c| c.starts_with("| ")));
-        assert!(filtered.iter().any(|c| c == "| browse"));
+        assert!(filtered.iter().any(|c| c == "| picker"));
     }
 
     #[test]
     fn completes_pipe_rhs_consumer_after_bar() {
-        let line = "tab -list --peers | b";
+        let line = "tab -list --peers | p";
         let hit = complete_line(line, line.len()).expect("hit");
-        assert!(hit.candidates.iter().any(|c| c == "browse"));
+        assert!(hit.candidates.iter().any(|c| c == "picker"));
         assert!(!hit.candidates.iter().any(|c| c.starts_with("| ")));
     }
 
@@ -784,13 +784,13 @@ mod tests {
     fn completes_pipe_rhs_all_when_bar_only() {
         let line = "tab -list | ";
         let hit = complete_line(line, line.len()).expect("hit");
-        assert!(hit.candidates.iter().any(|c| c == "browse"));
+        assert!(hit.candidates.iter().any(|c| c == "picker"));
         assert!(hit.candidates.iter().any(|c| c == "close"));
     }
 
     #[test]
     fn no_hit_when_pipe_rhs_consumer_already_complete() {
-        let line = "tab -list | browse";
+        let line = "tab -list | picker";
         assert!(complete_line(line, line.len()).is_none());
     }
 
@@ -832,7 +832,7 @@ mod tests {
 
     #[test]
     fn does_not_panic_on_mid_utf8_cursor_inside_cjk() {
-        let line = "search -list --all リスト | browse";
+        let line = "search -list --all リスト | picker";
         // EN: JS UTF-16 indexes 20/21 land mid-character if mistaken for UTF-8 bytes.
         let _ = complete_line(line, 20);
         let _ = complete_line(line, 21);
@@ -842,13 +842,13 @@ mod tests {
 
     #[test]
     fn completes_safely_at_cjk_char_boundaries() {
-        let line = "search -list --all リスト | browse";
+        let line = "search -list --all リスト | picker";
         let start_of_pattern = "search -list --all ".len();
         assert!(line.is_char_boundary(start_of_pattern));
-        // EN: Still on producer stage — `| browse`… may appear (extension offer zone).
+        // EN: Still on producer stage — `| picker`… may appear (extension offer zone).
         let hit = complete_line(line, start_of_pattern);
         if let Some(h) = hit {
-            assert!(h.candidates.iter().any(|c| c == "| browse"));
+            assert!(h.candidates.iter().any(|c| c == "| picker"));
         }
         // EN: Cursor on RHS after `|` — no left-stage pipe-continuation merge.
         assert!(complete_line(line, line.len()).is_none());

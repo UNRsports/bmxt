@@ -398,9 +398,9 @@ mod tests {
 
     #[test]
     fn parse_pipe_keeps_cjk_inside_double_quotes() {
-        match parse_pipe_segments(r#"echo "日本語" | browse"#) {
+        match parse_pipe_segments(r#"echo "日本語" | picker"#) {
             ParsePipeSegmentsResult::Ok { segments, .. } => {
-                assert_eq!(segments, vec![r#"echo "日本語""#, "browse"]);
+                assert_eq!(segments, vec![r#"echo "日本語""#, "picker"]);
             }
             other => panic!("{other:?}"),
         }

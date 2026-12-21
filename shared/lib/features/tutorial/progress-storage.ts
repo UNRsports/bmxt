@@ -1,5 +1,5 @@
 import { TUTORIAL_PROGRESS_KEY } from "../extension-storage/keys.ts"
-import { DEFAULT_TUTORIAL_ID } from "./catalog.ts"
+import { DEFAULT_TUTORIAL_ID, LEGACY_TUTORIAL_IDS } from "./catalog.ts"
 import {
   TUTORIAL_SCHEMA_VERSION,
   type TutorialProgressEntry,
@@ -57,6 +57,16 @@ export function parseTutorialProgressStore(raw: unknown): TutorialProgressStore 
       tutorials[id] = {
         status: entry.status,
         stepIndex: Math.floor(entry.stepIndex)
+      }
+    }
+    for (const [legacyId, currentId] of LEGACY_TUTORIAL_IDS) {
+      const legacyEntry = tutorials[legacyId]
+      if (legacyEntry === undefined) {
+        continue
+      }
+      delete tutorials[legacyId]
+      if (tutorials[currentId] === undefined) {
+        tutorials[currentId] = legacyEntry
       }
     }
   }

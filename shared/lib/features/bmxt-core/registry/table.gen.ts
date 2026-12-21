@@ -87,9 +87,9 @@ export const COMMANDS: readonly CmdMeta[] = [
     usagePrimary: "snapshot -save [<tabId>]"
   },
   {
-    name: "browse",
+    name: "picker",
     aliases: [] as const,
-    usagePrimary: "<list-command> | browse"
+    usagePrimary: "<list-command> | picker"
   },
   {
     name: "setting",

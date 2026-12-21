@@ -1,8 +1,8 @@
 /**
  * EN: Command-adapter picker e2e — tabs multi-select + setting no-mark (todo §26.3–26.4).
- *     search/dom no-mark: unit (`picker-single-family-no-mark`) — `| browse` waits on ListResult.
+ *     search/dom no-mark: unit (`picker-single-family-no-mark`) — `| picker` waits on ListResult.
  * JA: コマンド別アダプタ e2e — tabs 複数選択＋setting no-mark（todo §26.3–26.4）。
- *     search/dom の no-mark は unit（`| browse` は ListResult 待ちで遅い）。
+ *     search/dom の no-mark は unit（`| picker` は ListResult 待ちで遅い）。
  */
 
 import assert from "node:assert/strict"
@@ -171,7 +171,7 @@ describe("picker adapters", () => {
   it("setting-no-mark: Tab / Space do not add --marked rows", async () => {
     const { driver } = session
     await resetShellBetweenTests(driver)
-    await runPromptLine(driver, "setting -list | browse")
+    await runPromptLine(driver, "setting -list | picker")
     await waitPickerOpen(driver)
     try {
       await sendPickerKey(driver, Key.ARROW_DOWN)

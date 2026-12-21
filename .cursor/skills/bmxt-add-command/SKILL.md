@@ -58,7 +58,7 @@ When adding or changing commands / CLI host paths, keep the Profile mouth stable
 
 1. **Exit:** use `EXIT_SUCCESS` / `EXIT_FAILURE` / `EXIT_MISUSE` / `EXIT_NOT_FOUND` only (TS `exit-status.ts`, Rust `bmxt_core::ir`).
 2. **Channels:** listings and success msgs → stdout; usage / parse / unknown / runtime → stderr (route by exit at the sink).
-3. **Interactive UI:** `| browse`, TUI pickers, handshake ask / zenity only under `InteractionMode::Interactive` (never on `bmxt exec` / NonInteractive).
+3. **Interactive UI:** `| picker`, TUI pickers, handshake ask / zenity only under `InteractionMode::Interactive` (never on `bmxt exec` / NonInteractive).
 4. **CLI output:** command results through `CommandIo` — do not add `println!` / `eprintln!` on the adapter command path (`pnpm run check:cli-command-io`).
 5. **Pipes:** register closed consumers + `bmxtRule` kinds; unknown consumer → misuse (exit 2).
 

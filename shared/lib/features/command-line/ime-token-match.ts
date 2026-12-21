@@ -42,14 +42,14 @@ export function matchesOptionTokenFilter(
 
 /** EN: Whole-token prefix (`fg` for `f`). */
 export const CANDIDATE_MATCH_RANK_PREFIX = 0
-/** EN: Option body / pipe consumer name prefix (`-enter` for `en`, `| browse` for `b`). */
+/** EN: Option body / pipe consumer name prefix (`-enter` for `en`, `| picker` for `b`). */
 export const CANDIDATE_MATCH_RANK_BODY_PREFIX = 1
 /** EN: Substring anywhere (`prompt-fire` for `f`). */
 export const CANDIDATE_MATCH_RANK_SUBSTRING = 2
 
 /**
  * EN: Contains-match rank for one candidate (lower = better), or null when `prefix` is absent.
- *     Dash needles never match pipe tokens (`| browse`) and only substring-match literally.
+ *     Dash needles never match pipe tokens (`| picker`) and only substring-match literally.
  * JA: 部分一致の順位（小さいほど優先）。不一致は null。`-` 始まりはパイプ候補に当てない。
  */
 export function candidateMatchRank(candidate: string, prefix: string): number | null {

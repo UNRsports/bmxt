@@ -55,8 +55,8 @@ fn run_list(args: &[String]) -> DispatchBundle {
             if device_scope != "local" {
                 return usage();
             }
-            // EN: Bare `--device` (no id) is a valid plan; host picks via `| browse` or misuse on plain.
-            // JA: ID なし `--device` は合法 plan。plain はホストが misuse、`| browse` で番号選択。
+            // EN: Bare `--device` (no id) is a valid plan; host picks via `| picker` or misuse on plain.
+            // JA: ID なし `--device` は合法 plan。plain はホストが misuse、`| picker` で番号選択。
             device_scope = "device".to_string();
             if let Some(id) =
                 helpers::optional_device_id_after_device_flag(args.get(i + 1).map(String::as_str))

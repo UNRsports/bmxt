@@ -36,11 +36,12 @@ const wasmDest = join(root, "shared", "public", "bmxt_core_bg.wasm")
 //     only. Sync connect / auto-mesh decisions (todo §38.K-5, `sync_decide`) measured
 //     917.3 → 941.9 KiB (output built without `json!`, no set types). Command execution
 //     (todo §38.K-6: send payloads, settings set / import, list lines, picker selection)
-//     measured 941.9 → 1007.6 KiB. The extension loads the
+//     measured 941.9 → 1007.6 KiB. The approval picker prompt (todo §38.L) measured 1000.5 KiB;
+//     1024 → 2048 KiB by the user's decision (2026-12-21). The extension loads the
 //     WASM asynchronously (`ensureBmxtCore`), so no synchronous-compile limit applies; the cost
-//     is launch time (`benchmark:launch`). 1 MiB is a project ceiling, not a platform limit.
+//     is launch time (`benchmark:launch`). 2 MiB is a project ceiling, not a platform limit.
 //     Raise only with a measured reason.
-const maxKiB = 1024
+const maxKiB = 2048
 
 execFileSync(
   "wasm-pack",

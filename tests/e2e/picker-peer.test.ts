@@ -112,14 +112,14 @@ describe(
       )
     })
 
-    it("mesh-peers-browse-mark-close: --peers picker marks remote tabs and closes without #t:", async () => {
+    it("mesh-peers-picker-mark-close: --peers picker marks remote tabs and closes without #t:", async () => {
       assert.ok(sessionA && sessionB)
       const { driver } = sessionA
       await resetShellBetweenTests(driver)
 
       const beforeHttp = await countHttpTabs(sessionB.driver)
 
-      await runPromptLine(driver, "tab -list --peers | browse")
+      await runPromptLine(driver, "tab -list --peers | picker")
       await waitPickerOpen(driver)
 
       // EN: Remote rows are labeled `[deviceName] …` (tag-list-records).

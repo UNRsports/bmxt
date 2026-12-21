@@ -30,7 +30,7 @@ https://github.com/UNRsports/bmxt/issues
 本プログラムは開発途上版です。そのため不具合を含む可能性があり、使用することで発生した如何なる事象についても、開発者（UNRsports）は責任を負いません。利用はユーザー自身の判断と責任において行ってください。
 
 ◆はじめ方
-`launch-bmxt` ショートカット（既定 Shift+Alt+C）で起動し、`tutorial` または `tab -list | browse` を試してください。
+`launch-bmxt` ショートカット（既定 Shift+Alt+C）で起動し、`tutorial` または `tab -list | picker` を試してください。
 
 ◆更新内容
 0.96.6：

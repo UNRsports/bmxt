@@ -5,12 +5,12 @@ import { openPickerFromListResult } from "../../../picker/open-from-list-result.
 import { segmentFailure } from "../../compound/classify-outcome.ts"
 import type { SegmentOutcome } from "../../compound/types.ts"
 import { tPipe } from "../../../setting/i18n/ns/pipe.ts"
-import { BROWSE_ACCEPTS_BMXT_RULE_KINDS, isBrowsePipeConsumer } from "./browse-match.ts"
+import { PICKER_ACCEPTS_BMXT_RULE_KINDS, isPickerPipeConsumer } from "./picker-match.ts"
 import type { PipeConsumerEntry, PipeConsumerRunContext } from "./types.ts"
 
-export { isBrowsePipeConsumer, BROWSE_ACCEPTS_BMXT_RULE_KINDS } from "./browse-match.ts"
+export { isPickerPipeConsumer, PICKER_ACCEPTS_BMXT_RULE_KINDS } from "./picker-match.ts"
 
-export async function runBrowseFromListResult(
+export async function runPickerFromListResult(
   _stream: BmxtRuleStream,
   deps: CommandDispatchDeps,
   locale: UiLocale,
@@ -18,15 +18,15 @@ export async function runBrowseFromListResult(
 ): Promise<SegmentOutcome> {
   const listResult = context.listResult
   if (listResult === undefined) {
-    return segmentFailure("runtime", [tPipe("pipe.browse.noListResult", locale)])
+    return segmentFailure("runtime", [tPipe("pipe.picker.noListResult", locale)])
   }
   return openPickerFromListResult(listResult, { showUrl: context.showUrl }, deps, locale)
 }
 
-export const browsePipeConsumer: PipeConsumerEntry = {
-  id: "browse",
-  match: isBrowsePipeConsumer,
-  acceptsKinds: BROWSE_ACCEPTS_BMXT_RULE_KINDS,
+export const pickerPipeConsumer: PipeConsumerEntry = {
+  id: "picker",
+  match: isPickerPipeConsumer,
+  acceptsKinds: PICKER_ACCEPTS_BMXT_RULE_KINDS,
   run: (stream, deps, locale, _segment, context) =>
-    runBrowseFromListResult(stream, deps, locale, context)
+    runPickerFromListResult(stream, deps, locale, context)
 }

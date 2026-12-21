@@ -436,9 +436,9 @@ mod wasm_api_tests {
 
     #[test]
     fn classify_pipe_consumer_json_export() {
-        let raw = classify_pipe_consumer("browse");
+        let raw = classify_pipe_consumer("picker");
         let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
-        assert_eq!(v["id"], "browse");
+        assert_eq!(v["id"], "picker");
         assert_eq!(classify_pipe_consumer("not-a-consumer"), "null");
     }
 }

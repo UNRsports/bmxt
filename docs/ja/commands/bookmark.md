@@ -8,7 +8,7 @@
 
 | 形式 | 効果 |
 |------|------|
-| `bookmark -list [--folder <id>] [--device <id>\|--peers]` | ローカルは `open_plain_list` のフォルダツリー（`bookmark.folder` / `bookmark.item`）。`| browse` → ツリー picker（open / remove / move / send）。ピアは `search_list --bookmark`。 |
+| `bookmark -list [--folder <id>] [--device <id>\|--peers]` | ローカルは `open_plain_list` のフォルダツリー（`bookmark.folder` / `bookmark.item`）。`| picker` → ツリー picker（open / remove / move / send）。ピアは `search_list --bookmark`。 |
 | `bookmark -add <url> [--title …] [--parent <id>]` | HostEffect `bookmark_create`（CLI から接続ピアへは **`bookmarks_ops`**） |
 | `bookmark -folder <title> [--parent <id>]` | HostEffect `bookmark_create_folder`（CLI → **`bookmarks_ops`**） |
 | `bookmark -remove <id…>` / `… \| bookmark -remove` | HostEffect `bookmark_remove`（パイプは `bookmark` / `bookmark.folder` 行の `bookmarkId` が必要。CLI → **`bookmarks_ops`**） |

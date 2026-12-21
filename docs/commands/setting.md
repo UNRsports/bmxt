@@ -12,7 +12,7 @@ UI locale and **terminal + picker appearance** are edited in a dedicated **setti
 |-------|--------|
 | Bare **`setting`** + **Enter** | Prints usage and restores **`setting `** (continuation). Tab completes **`-list`** / **`-set`** / **`-export`** / **`-import`** / **`-exit`** (and related one-shots). |
 | **`setting -list`** + **Enter** | **Plain** list of current UI settings (`setting.field` rows via **`-list` registry**). |
-| **`setting -list | browse`** + **Enter** | Opens the **setting** picker column (mirror of committed settings). Applies submit one-shot lines. |
+| **`setting -list | picker`** + **Enter** | Opens the **setting** picker column (mirror of committed settings). Applies submit one-shot lines. |
 | **`setting -set <key> <value>`** + **Enter** | Validates and **saves immediately** (closed key set below). |
 | **`setting -export`** / **`-import`** | Zip backup download / zip file picker → immediate save. |
 | **`setting -bg-import [--picker]`** | Background image file picker (optional **`--picker`** layer). |

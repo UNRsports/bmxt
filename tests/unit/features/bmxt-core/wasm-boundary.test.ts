@@ -23,9 +23,9 @@ import { complete as rawComplete } from "../../../../shared/lib/wasm/bmxt-core/b
 const here = dirname(fileURLToPath(import.meta.url))
 const effectsFixturePath = join(here, "..", "..", "..", "..", "scripts", "fixtures", "dispatch", "effects.json")
 
-const CJK_LINE = "search -list --all リスト | browse"
-const MIXED_LINE = "tab -list && echo '日本語' | browse"
-const EMOJI_LINE = "search -list --all 🔍test | browse"
+const CJK_LINE = "search -list --all リスト | picker"
+const MIXED_LINE = "tab -list && echo '日本語' | picker"
+const EMOJI_LINE = "search -list --all 🔍test | picker"
 
 function parseBundleTy(raw: string): string {
   const parsed: unknown = JSON.parse(raw)
@@ -193,9 +193,9 @@ describe("WASM boundary — compound / pipe with non-ASCII", () => {
 })
 
 describe("WASM boundary — pipe consumer classify", () => {
-  it("classifies bare browse / close alias / tab-send", () => {
-    const browse = JSON.parse(wasmClassifyPipeConsumer("browse")) as { id: string }
-    assert.equal(browse.id, "browse")
+  it("classifies bare picker / close alias / tab-send", () => {
+    const picker = JSON.parse(wasmClassifyPipeConsumer("picker")) as { id: string }
+    assert.equal(picker.id, "picker")
     const closeAlias = JSON.parse(wasmClassifyPipeConsumer("c")) as { id: string }
     assert.equal(closeAlias.id, "close")
     const send = JSON.parse(wasmClassifyPipeConsumer("tab -send peer1 --close")) as {

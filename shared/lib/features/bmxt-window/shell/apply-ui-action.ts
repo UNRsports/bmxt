@@ -1718,7 +1718,7 @@ function applyOpenPlainList(
 ): boolean {
   if (isBareDeviceScope(action.device_scope, action.device_id)) {
     finishCommand(ctx)
-    void ctx.deps.appendLogLines([tCmd("cmd.cli.device.needIdOrBrowse", ctx.locale)])
+    void ctx.deps.appendLogLines([tCmd("cmd.cli.device.needIdOrPicker", ctx.locale)])
     ctx.deps.focusPrompt()
     return true
   }
@@ -1760,7 +1760,7 @@ async function applyOpenPlainListSegment(
   action: Extract<UiActionIR, { kind: "open_plain_list" }>
 ): Promise<SegmentOutcome> {
   if (isBareDeviceScope(action.device_scope, action.device_id)) {
-    return segmentFailure("usage", [tCmd("cmd.cli.device.needIdOrBrowse", ctx.locale)])
+    return segmentFailure("usage", [tCmd("cmd.cli.device.needIdOrPicker", ctx.locale)])
   }
   const resolved = resolveOpenPlainListPlan(action)
   if (resolved === null) {
@@ -1817,7 +1817,7 @@ function applyOpenPicker(
 ): boolean {
   if (isBareDeviceScope(action.device_scope, action.device_id)) {
     finishCommand(ctx)
-    void ctx.deps.appendLogLines([tCmd("cmd.cli.device.needIdOrBrowse", ctx.locale)])
+    void ctx.deps.appendLogLines([tCmd("cmd.cli.device.needIdOrPicker", ctx.locale)])
     ctx.deps.focusPrompt()
     return true
   }
@@ -1877,7 +1877,7 @@ async function applyOpenPickerSegment(
   action: Extract<UiActionIR, { kind: "open_picker" }>
 ): Promise<SegmentOutcome> {
   if (isBareDeviceScope(action.device_scope, action.device_id)) {
-    return segmentFailure("usage", [tCmd("cmd.cli.device.needIdOrBrowse", ctx.locale)])
+    return segmentFailure("usage", [tCmd("cmd.cli.device.needIdOrPicker", ctx.locale)])
   }
   const resolved = resolveOpenPickerPlan(action)
   if (resolved === null) {

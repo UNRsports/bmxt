@@ -8,7 +8,7 @@
 
 | 形式 | 効果 |
 |------|------|
-| `history -list [<pattern>] [--device <id>\|--peers]` | ローカルは `open_plain_list` の日付ツリー（月→日→訪問）。`| browse` → ツリー picker（open / delete / delete-range）。ピアは `search_list --history`。 |
+| `history -list [<pattern>] [--device <id>\|--peers]` | ローカルは `open_plain_list` の日付ツリー（月→日→訪問）。`| picker` → ツリー picker（open / delete / delete-range）。ピアは `search_list --history`。 |
 | `history -delete <url…>` / `… \| history -delete` | HostEffect `history_delete_url`（拡張ローカルのみ） |
 | `history -delete-range --from <iso\|ms> --to <iso\|ms>` | HostEffect `history_delete_range`（拡張ローカルのみ）。範囲はエポックミリ秒、`YYYY-MM-DD` の日付（UTC）、または `Z` / `±HH:MM` 付きの日時。オフセットの無い日時と、`--to` が `--from` より前の指定は断る。 |
 | `history -backup` | UiAction ZIP（`manifest.json` + `history.json`）。拡張のみ。 |

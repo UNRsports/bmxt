@@ -80,13 +80,13 @@ describe("namespace message catalogs", () => {
     assert.equal(messages["prompt.placeholder"]?.en, "type or use TAB key")
   })
 
-  it("pads setting -list | browse notice with blank lines above and below", () => {
+  it("pads setting -list | picker notice with blank lines above and below", () => {
     assert.equal(
-      messages["setting.list.notice.useBrowse"]?.ja,
+      messages["setting.list.notice.usePicker"]?.ja,
       "設定の変更には下記コマンドを使用してください。"
     )
     assert.equal(
-      messages["setting.list.notice.useBrowse"]?.en,
+      messages["setting.list.notice.usePicker"]?.en,
       "To change settings, use the command below."
     )
   })

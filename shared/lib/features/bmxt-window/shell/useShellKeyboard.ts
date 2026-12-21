@@ -782,7 +782,7 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
         !options.sessionNameTypingRef.current
       ) {
         e.preventDefault()
-        // EN: Prefer offering `| browse`… once before bare submit. After Esc dismiss, submit as-is
+        // EN: Prefer offering `| picker`… once before bare submit. After Esc dismiss, submit as-is
         //     until Tab explicitly reopens candidates.
         if (
           options.subCmdPickerRef.current === null &&

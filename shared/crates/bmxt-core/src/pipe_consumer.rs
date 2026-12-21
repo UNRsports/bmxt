@@ -19,8 +19,8 @@ pub enum OpenPipeMode {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "id")]
 pub enum PipeConsumerClass {
-    #[serde(rename = "browse")]
-    Browse,
+    #[serde(rename = "picker")]
+    Picker,
     #[serde(rename = "close")]
     Close,
     #[serde(rename = "back")]
@@ -465,7 +465,7 @@ pub fn classify_pipe_consumer(segment: &str) -> Option<PipeConsumerClass> {
         return None;
     }
 
-    if let Some(c) = classify_bare_canonical(&parts, "browse", PipeConsumerClass::Browse) {
+    if let Some(c) = classify_bare_canonical(&parts, "picker", PipeConsumerClass::Picker) {
         return Some(c);
     }
     if let Some(c) = parse_open(&parts) {
@@ -528,14 +528,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bare_browse_and_close_alias() {
+    fn bare_picker_and_close_alias() {
         assert_eq!(
-            classify_pipe_consumer("browse"),
-            Some(PipeConsumerClass::Browse)
+            classify_pipe_consumer("picker"),
+            Some(PipeConsumerClass::Picker)
         );
         assert_eq!(
-            classify_pipe_consumer("  BROWSE  "),
-            Some(PipeConsumerClass::Browse)
+            classify_pipe_consumer("  PICKER  "),
+            Some(PipeConsumerClass::Picker)
         );
         assert_eq!(
             classify_pipe_consumer("close"),
@@ -545,7 +545,7 @@ mod tests {
             classify_pipe_consumer("c"),
             Some(PipeConsumerClass::Close)
         );
-        assert_eq!(classify_pipe_consumer("browse tab -list"), None);
+        assert_eq!(classify_pipe_consumer("picker tab -list"), None);
     }
 
     #[test]

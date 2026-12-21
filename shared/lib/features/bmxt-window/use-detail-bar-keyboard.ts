@@ -59,7 +59,7 @@ export type DetailBarKeyboardActions = {
   activateDetailBar: (id: DetailBarId) => void
   enterPickerFromDetailBar: () => void
   exitDetailBarToTerminal: () => void
-  exitBrowseFromDetailBar: () => void
+  exitPickerFromDetailBar: () => void
   exitNavFromDetailBar: () => void
   toggleNavActive: () => void
   cycleTranslatePair: (direction: 1 | -1) => void
@@ -159,7 +159,7 @@ export function useDetailBarKeyboard({
         if (isPickerDetailBar(current)) {
           e.preventDefault()
           e.stopImmediatePropagation()
-          actionsRef.current.exitBrowseFromDetailBar()
+          actionsRef.current.exitPickerFromDetailBar()
           return
         }
         if (current === "nav") {

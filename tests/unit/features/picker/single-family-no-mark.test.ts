@@ -1,8 +1,8 @@
 /**
  * EN: search / dom / setting pickers have no multi-mark model (todo §26.4).
- *     E2E for search/dom `| browse` waits on ListResult — contract is fixed here instead.
+ *     E2E for search/dom `| picker` waits on ListResult — contract is fixed here instead.
  * JA: search / dom / setting に複数 mark モデルは無い（todo §26.4）。
- *     search/dom の `| browse` e2e は ListResult 待ちのため、契約はここで固定する。
+ *     search/dom の `| picker` e2e は ListResult 待ちのため、契約はここで固定する。
  */
 
 import assert from "node:assert/strict"

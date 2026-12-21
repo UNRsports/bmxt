@@ -95,9 +95,9 @@ Press Tab in the terminal to open a command-candidate menu with help—use it as
 
 | Command | Description |
 | ------- | ----------- |
-| `setting -list \| browse` | Open BMXt and run this to open the settings GUI. Choose language to switch the UI language. |
+| `setting -list \| picker` | Open BMXt and run this to open the settings GUI. Choose language to switch the UI language. |
 | `tab -list` | List open tabs. |
-| `tab -list \| browse` | Show open tabs in an intuitive list UI you can browse and operate. |
+| `tab -list \| picker` | Show open tabs in an intuitive list UI you can browse and operate. |
 | `search -list --history` | Search browsing history as text. |
 | `search -list --bookmark` | Find bookmarks by pattern from the same prompt. |
 
@@ -145,7 +145,7 @@ BMXt keeps the Family key encrypted under a password that only you know, and ask
 | `sync -setup` / `sync -pair` | Join the same Family as the extension. |
 | `bmxt daemon -start` | Preferred resident after Family join (door + WebRTC). Check with `bmxt system -list`; stop with `bmxt daemon -close`. |
 | `bmxt` / `bmxt repl` | Interactive peer. While the daemon is running, attaches as a controller and drives the browser from the terminal. |
-| `tab -list --peers` | List tabs on connected peers (in the REPL; `| browse` opens a picker). |
+| `tab -list --peers` | List tabs on connected peers (in the REPL; `| picker` opens a picker). |
 | `bmxt exec -- 'tab -list --peers'` | Non-interactive oneshot (scripts / LLMs). `POST /v1/exec` to the resident door. |
 | `bmxt mcp` | stdio MCP facade. Connect from Cursor and similar tools to the same resident. |
 

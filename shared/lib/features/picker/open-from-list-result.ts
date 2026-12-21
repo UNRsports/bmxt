@@ -28,7 +28,7 @@ import { tSearch } from "../setting/i18n/ns/search.ts"
 import { tDom } from "../setting/i18n/ns/dom.ts"
 import { tSession } from "../setting/i18n/ns/session.ts"
 import { tSetting } from "../setting/i18n/ns/setting.ts"
-import { browseEmptyLines, browseMixedKindsLines } from "./usage.ts"
+import { pickerEmptyLines, pickerMixedKindsLines } from "./usage.ts"
 import { tError } from "../setting/i18n/ns/error.ts"
 import type { UiLocale } from "../setting/locale.ts"
 import {
@@ -64,9 +64,9 @@ export async function openPickerFromListResult(
   const resolved = resolvePickerFamily(listResult)
   if (resolved.ok === false) {
     if (resolved.reason === "mixed") {
-      return segmentFailure("runtime", browseMixedKindsLines(locale))
+      return segmentFailure("runtime", pickerMixedKindsLines(locale))
     }
-    return segmentFailure("runtime", browseEmptyLines(locale))
+    return segmentFailure("runtime", pickerEmptyLines(locale))
   }
 
   switch (resolved.family) {

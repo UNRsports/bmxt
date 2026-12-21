@@ -549,7 +549,7 @@ export function usePromptPickers(options: UsePromptPickersOptions) {
         emptyFirstPrefixShowsAll: pickerAlreadyOpen || tabOpenRequested || emptyFirstTab,
         candidateMatch: incrementalPickerMatchMode()
       })
-      // EN: Auto-open when `-list` is complete and `| browse`… are available (no Tab required).
+      // EN: Auto-open when `-list` is complete and `| picker`… are available (no Tab required).
       //     Still blocked after Esc until Tab via `isCandidateMenuSuppressedUntilTab` above.
       const autoOpenPipeContinuation =
         resolved !== null &&
@@ -568,7 +568,7 @@ export function usePromptPickers(options: UsePromptPickersOptions) {
           tabPickerOpenRequestRef.current = false
           return
         }
-        // EN: Complete pipe consumer (`… | browse`) — close; do not keep-alive hollow 第一コマンド.
+        // EN: Complete pipe consumer (`… | picker`) — close; do not keep-alive hollow 第一コマンド.
         if (isCompletePipeConsumerWithoutFurtherTokens(ln, pos)) {
           setSubCmdPicker(null)
           allowEmptyFirstPickerSyncRef.current = false

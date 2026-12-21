@@ -1,4 +1,4 @@
-//! EN: Flat URL picker (bookmark/history browse) with destination peer multi-mark.
+//! EN: Flat URL picker (bookmark/history picker) with destination peer multi-mark.
 //! JA: bookmark/history 用 flat URL picker（送信先ピア複数マーク）。
 
 use anyhow::Result;
@@ -9,7 +9,7 @@ use ratatui::widgets::{Block, Borders, List, ListItem, ListState, Paragraph};
 use crate::msgs::t_cli;
 use crate::picker::terminal;
 
-/** EN: Flat URL hit for bookmark/history CLI browse (open via open_tabs). */
+/** EN: Flat URL hit for bookmark/history CLI picker (open via open_tabs). */
 #[derive(Debug, Clone)]
 pub struct PeerUrlHit {
     pub source: String,

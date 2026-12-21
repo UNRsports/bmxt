@@ -380,7 +380,7 @@ export function BmxtShell({
   const holdPickerInputRef = useRef<HTMLTextAreaElement | null>(null)
 
   // EN: Sync during render (not useEffect) so rAF focus guards see the latest pane
-  // before paint — e.g. `| browse` activatePaneFocus then compound-end focusPrompt.
+  // before paint — e.g. `| picker` activatePaneFocus then compound-end focusPrompt.
   paneFocusRef.current = paneFocus
   isFocusedPaneRef.current = isFocusedPane
 
@@ -1021,7 +1021,7 @@ export function BmxtShell({
   })
 
   const focusPromptNow = useCallback(() => {
-    // EN: `| browse` / activatePaneFocus leaves paneFocus on a picker; compound
+    // EN: `| picker` / activatePaneFocus leaves paneFocus on a picker; compound
     // completion still calls focusPrompt — do not yank the hidden picker IME
     // (needed for `/` search) back to the prompt while the column stays "focused".
     if (!shouldFocusPromptIme(paneFocusRef.current)) {

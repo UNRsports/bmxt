@@ -7,11 +7,11 @@ use crate::ir::{msg_key, msgs, ui, DispatchBundle, UiAction};
 
 pub fn run(args: &[String]) -> DispatchBundle {
     if args.len() <= 1 {
-        return msgs(vec![msg_key("cmd.browse.usage.line1")]);
+        return msgs(vec![msg_key("cmd.picker.usage.line1")]);
     }
     let line = args.iter().skip(1).cloned().collect::<Vec<_>>().join(" ");
     if line.trim().is_empty() {
-        return msgs(vec![msg_key("cmd.browse.usage.line1")]);
+        return msgs(vec![msg_key("cmd.picker.usage.line1")]);
     }
     // EN: Prefer generic Host IR kinds (bmxt-host/2); no new TS executor.
     ui(UiAction::OpenPicker {

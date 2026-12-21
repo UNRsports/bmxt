@@ -370,10 +370,10 @@
       ]
     },
     {
-      "module": "browse",
-      "canonicalName": "browse",
+      "module": "picker",
+      "canonicalName": "picker",
       "aliases": [],
-      "usagePrimary": "<list-command> | browse",
+      "usagePrimary": "<list-command> | picker",
       "subcommands": []
     },
     {

@@ -80,7 +80,7 @@ pnpm run verify           # full CI gate (includes Chrome + Firefox e2e)
 |-------|----------|
 | Multi-select (tabs) | **`Tab`** toggles mark; **`Shift+↑/↓`** range — **not** Space |
 | Multi-select (bookmark/history tree) | **`Space`** marks (homogeneous kinds) |
-| search / dom / setting | Highlight only — **no mark model**. E2E representative: **setting**. search/dom no-mark = **unit** (`tests/unit/features/picker/single-family-no-mark.test.ts`) because `\| browse` waits on `ListResult` |
+| search / dom / setting | Highlight only — **no mark model**. E2E representative: **setting**. search/dom no-mark = **unit** (`tests/unit/features/picker/single-family-no-mark.test.ts`) because `\| picker` waits on `ListResult` |
 | Focus | `.bmxt-tab-picker-filter-ime` is `pointer-events: none` — script focus + keydown dispatch (Tab-safe) |
 | Selectors | `--hi` / `--marked` · remote rows via title `[deviceName]` (no `data-remote`) |
 | Close column | Prefer `*-exit -list` (Esc may only move focus) |

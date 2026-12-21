@@ -56,8 +56,8 @@
     "en": "DOM list picker is closed from the BMXt prompt with: dom -exit -list"
   },
   "cmd.dom.listPicker.title": {
-    "ja": "DOM list picker は次のように開きます: dom -list … | browse",
-    "en": "DOM list picker is opened with: dom -list … | browse"
+    "ja": "DOM list picker は次のように開きます: dom -list … | picker",
+    "en": "DOM list picker is opened with: dom -list … | picker"
   },
   "cmd.dom.runHint": {
     "ja": "実行例: dom -setting -page-active --auto または --manual",
@@ -72,8 +72,8 @@
     "en": "dom -setting — configure DOM picker page-active from the BMXt prompt"
   },
   "cmd.dom.usage.line1": {
-    "ja": "usage: dom -list [--normal|--with] [--html|--react] [--tag] [<pattern>]   — 既定はプレーン出力（--normal --html）。列 UI は `dom -list … | browse`",
-    "en": "usage: dom -list [--normal|--with] [--html|--react] [--tag] [<pattern>]   — plain output by default (--normal --html); column UI: `dom -list … | browse`"
+    "ja": "usage: dom -list [--normal|--with] [--html|--react] [--tag] [<pattern>]   — 既定はプレーン出力（--normal --html）。列 UI は `dom -list … | picker`",
+    "en": "usage: dom -list [--normal|--with] [--html|--react] [--tag] [<pattern>]   — plain output by default (--normal --html); column UI: `dom -list … | picker`"
   },
   "cmd.dom.usage.line2": {
     "ja": "       dom -exit -list — この BMXt ペインの DOM list ピッカーを閉じる",
@@ -84,8 +84,8 @@
     "en": "       dom -setting -page-active --auto | --manual — page jump preview on highlight"
   },
   "cmd.dom.usage.listDetail": {
-    "ja": "-list はプレーン出力。列 UI は `dom -list … | browse`。`--normal`（ツリー全体）| `--with`（ビューポート連動・既定は表示テキスト、`--tag` でタグ/HTML）。`--document`/`--viewport` は取得範囲。flavor: --html (default) | --react。peer: `--device` `--tab`。任意 `--scroll-scan`（遅延ロード観測）。",
-    "en": "-list prints plain output. Open the column with `dom -list … | browse`. `--normal` (full tree) | `--with` (viewport-sync; visible text by default, `--tag` for tag/HTML). `--document`/`--viewport` set capture scope. flavor: --html (default) | --react. Peer: `--device` `--tab`. Optional `--scroll-scan` (lazy-load observe)."
+    "ja": "-list はプレーン出力。列 UI は `dom -list … | picker`。`--normal`（ツリー全体）| `--with`（ビューポート連動・既定は表示テキスト、`--tag` でタグ/HTML）。`--document`/`--viewport` は取得範囲。flavor: --html (default) | --react。peer: `--device` `--tab`。任意 `--scroll-scan`（遅延ロード観測）。",
+    "en": "-list prints plain output. Open the column with `dom -list … | picker`. `--normal` (full tree) | `--with` (viewport-sync; visible text by default, `--tag` for tag/HTML). `--document`/`--viewport` set capture scope. flavor: --html (default) | --react. Peer: `--device` `--tab`. Optional `--scroll-scan` (lazy-load observe)."
   },
   "cmd.dom.usage.patternDetail": {
     "ja": "<pattern> は出力行に対する大文字小文字無視の部分一致フィルタ（正規表現なし）。",
@@ -195,41 +195,41 @@
     "ja": "nav typing 翻訳: `translate -on` を使用（translate コマンド参照）。",
     "en": "Nav typing translation: use `translate -on` (see translate command)."
   },
-  "cmd.browse.error.empty": {
+  "cmd.picker.error.empty": {
     "ja": "error: 表示するリストが空です",
     "en": "error: list to display is empty"
   },
-  "cmd.browse.error.mixedKinds": {
-    "ja": "error: browse は単一コマンド族のリストのみ表示できます（混在不可）",
-    "en": "error: browse can display a list from a single command family only (no mixed kinds)"
+  "cmd.picker.error.mixedKinds": {
+    "ja": "error: picker は単一コマンド族のリストのみ表示できます（混在不可）",
+    "en": "error: picker can display a list from a single command family only (no mixed kinds)"
   },
-  "cmd.browse.error.notListProducer": {
-    "ja": "error: browse は `-list` 列挙のパイプ右辺として使います（例: tab -list | browse）: {segment}",
-    "en": "error: use browse as a pipe consumer after a `-list` producer (e.g. tab -list | browse): {segment}"
+  "cmd.picker.error.notListProducer": {
+    "ja": "error: picker は `-list` 列挙のパイプ右辺として使います（例: tab -list | picker）: {segment}",
+    "en": "error: use picker as a pipe consumer after a `-list` producer (e.g. tab -list | picker): {segment}"
   },
-  "cmd.browse.error.usePipe": {
-    "ja": "error: プレフィックス形式は廃止されました。`{segment} | browse` を使ってください",
-    "en": "error: prefix form is removed. Use `{segment} | browse`"
+  "cmd.picker.error.usePipe": {
+    "ja": "error: プレフィックス形式は廃止されました。`{segment} | picker` を使ってください",
+    "en": "error: prefix form is removed. Use `{segment} | picker`"
   },
-  "cmd.browse.error.uiOnly": {
-    "ja": "error: browse は BMXt ウィンドウから実行してください（例: tab -list | browse）",
-    "en": "error: run browse from the BMXt window (e.g. tab -list | browse)"
+  "cmd.picker.error.uiOnly": {
+    "ja": "error: picker は BMXt ウィンドウから実行してください（例: tab -list | picker）",
+    "en": "error: run picker from the BMXt window (e.g. tab -list | picker)"
   },
-  "cmd.browse.usage.line1": {
-    "ja": "usage: <list-command> | browse",
-    "en": "usage: <list-command> | browse"
+  "cmd.picker.usage.line1": {
+    "ja": "usage: <list-command> | picker",
+    "en": "usage: <list-command> | picker"
   },
-  "cmd.browse.usage.line2": {
-    "ja": "  `-list` 列挙のあとに `| browse` でサイド列（または session 候補）を開きます。",
-    "en": "  Pipe a `-list` producer into `| browse` to open a side column (or session candidates)."
+  "cmd.picker.usage.line2": {
+    "ja": "  `-list` 列挙のあとに `| picker` でサイド列（または session 候補）を開きます。",
+    "en": "  Pipe a `-list` producer into `| picker` to open a side column (or session candidates)."
   },
-  "cmd.browse.usage.line3": {
-    "ja": "  例: tab -list | browse · tab -list -url | browse · search -list foo | browse · setting -list | browse",
-    "en": "  Examples: tab -list | browse · tab -list -url | browse · search -list foo | browse · setting -list | browse"
+  "cmd.picker.usage.line3": {
+    "ja": "  例: tab -list | picker · tab -list -url | picker · search -list foo | picker · setting -list | picker",
+    "en": "  Examples: tab -list | picker · tab -list -url | picker · search -list foo | picker · setting -list | picker"
   },
-  "cmd.browse.usage.line4": {
-    "ja": "  単体の `browse` では何も開きません。列を開くには `<list-command> | browse` を使います。",
-    "en": "  Bare `browse` does not open a column. Open a column with `<list-command> | browse`."
+  "cmd.picker.usage.line4": {
+    "ja": "  単体の `picker` では何も開きません。列を開くには `<list-command> | picker` を使います。",
+    "en": "  Bare `picker` does not open a column. Open a column with `<list-command> | picker`."
   },
   "cmd.open.usage.line1": {
     "ja": "usage: open <url> | open --window <url> | open --into-window <id> <url>",
@@ -296,16 +296,16 @@
     "en": "Search list picker is closed from the BMXt prompt with: search -exit -list"
   },
   "cmd.search.listPicker.title": {
-    "ja": "Search list picker は次のように開きます: search -list … | browse",
-    "en": "Search list picker is opened with: search -list … | browse"
+    "ja": "Search list picker は次のように開きます: search -list … | picker",
+    "en": "Search list picker is opened with: search -list … | picker"
   },
   "cmd.search.usage.line1": {
     "ja": "usage: search -list [--device <id>|--peers] [<pattern>] — 検索結果をプレーン一覧（既定は --all 相当）",
     "en": "usage: search -list [--device <id>|--peers] [<pattern>] — plain search hits (default scopes = --all)"
   },
   "cmd.search.usage.line2": {
-    "ja": "       search -list … — プレーン出力。列 UI: search -list … | browse",
-    "en": "       search -list … — plain output. Column UI: search -list … | browse"
+    "ja": "       search -list … — プレーン出力。列 UI: search -list … | picker",
+    "en": "       search -list … — plain output. Column UI: search -list … | picker"
   },
   "cmd.search.usage.line3": {
     "ja": "       search -exit -list — この BMXt ペインの search list ピッカーを閉じる",
@@ -340,8 +340,8 @@
     "en": "error: unknown session option: {option}"
   },
   "cmd.session.listPicker.title": {
-    "ja": "Session list picker は次のように開きます: session -list | browse",
-    "en": "Session list picker is opened with: session -list | browse"
+    "ja": "Session list picker は次のように開きます: session -list | picker",
+    "en": "Session list picker is opened with: session -list | picker"
   },
   "cmd.session.listPlain.hint": {
     "ja": "session -list — BMXt プロンプトから実行（プレーン一覧）",
@@ -428,16 +428,16 @@
     "en": "setting -exit -list — run from the BMXt prompt"
   },
   "cmd.setting.list.detail": {
-    "ja": "現在の UI 設定をプレーン一覧します。変更は `setting -list | browse`。",
-    "en": "Prints a plain list of current UI settings. To edit: `setting -list | browse`."
+    "ja": "現在の UI 設定をプレーン一覧します。変更は `setting -list | picker`。",
+    "en": "Prints a plain list of current UI settings. To edit: `setting -list | picker`."
   },
   "cmd.setting.list.title": {
     "ja": "setting -list — BMXt プロンプトから実行",
     "en": "setting -list — run from the BMXt prompt"
   },
   "cmd.setting.listPicker.title": {
-    "ja": "Setting picker は次のように開きます: setting -list | browse",
-    "en": "Setting picker is opened with: setting -list | browse"
+    "ja": "Setting picker は次のように開きます: setting -list | picker",
+    "en": "Setting picker is opened with: setting -list | picker"
   },
   "cmd.setting.listPlain.hint": {
     "ja": "setting -list — BMXt プロンプトから実行（プレーン一覧）",
@@ -448,8 +448,8 @@
     "en": "usage: setting -list              — plain list of current settings"
   },
   "cmd.setting.usage.line2": {
-    "ja": "       setting -list | browse     — 設定ピッカー列を開く",
-    "en": "       setting -list | browse     — open settings picker column"
+    "ja": "       setting -list | picker     — 設定ピッカー列を開く",
+    "en": "       setting -list | picker     — open settings picker column"
   },
   "cmd.setting.usage.line3": {
     "ja": "       setting -set <key> <value> — 即保存（locale / fg / size / prompt-fire / …）",
@@ -608,12 +608,12 @@
     "en": "tab -list — list windows, groups, and tabs with IDs in the terminal"
   },
   "cmd.tabs.listPicker.title": {
-    "ja": "Tab picker は次のように開きます: tab -list | browse（`tab -list -url | browse` で URL 表示）",
-    "en": "Tab picker is opened with: tab -list | browse (optional `tab -list -url | browse` for URLs)"
+    "ja": "Tab picker は次のように開きます: tab -list | picker（`tab -list -url | picker` で URL 表示）",
+    "en": "Tab picker is opened with: tab -list | picker (optional `tab -list -url | picker` for URLs)"
   },
   "cmd.tabs.runHint": {
-    "ja": "実行例: tab -list / tab -list -url / tab -list | browse · tab -exit -list · tab -setting -page-active --auto | --manual · tab -nowurl · tab -moveurl <url>（履歴・リロード・閉じるは back / forward / reload / close）",
-    "en": "Run: tab -list / tab -list -url / tab -list | browse. tab -exit -list. tab -setting -page-active --auto | --manual (from BMXt prompt). tab -nowurl. tab -moveurl <url>. History / reload / close: back | forward | reload | close."
+    "ja": "実行例: tab -list / tab -list -url / tab -list | picker · tab -exit -list · tab -setting -page-active --auto | --manual · tab -nowurl · tab -moveurl <url>（履歴・リロード・閉じるは back / forward / reload / close）",
+    "en": "Run: tab -list / tab -list -url / tab -list | picker. tab -exit -list. tab -setting -page-active --auto | --manual (from BMXt prompt). tab -nowurl. tab -moveurl <url>. History / reload / close: back | forward | reload | close."
   },
   "cmd.tabs.setting.pageActive": {
     "ja": "`--auto` は移動時にタブをアクティブ化（既定）。`--manual` は Alt 時のみ。",
@@ -624,8 +624,8 @@
     "en": "tab -setting is handled from the BMXt prompt with: tab -setting -page-active --auto or --manual"
   },
   "cmd.tabs.usage.line1": {
-    "ja": "usage: tab -list [-url] [--device <id>|--peers] — タブ列挙（`-url` は URL）。列 UI は `| browse`",
-    "en": "usage: tab -list [-url] [--device <id>|--peers] — list tabs (-url: URLs). Column UI: `| browse`"
+    "ja": "usage: tab -list [-url] [--device <id>|--peers] — タブ列挙（`-url` は URL）。列 UI は `| picker`",
+    "en": "usage: tab -list [-url] [--device <id>|--peers] — list tabs (-url: URLs). Column UI: `| picker`"
   },
   "cmd.tabs.usage.line2": {
     "ja": "       tab -exit -list — この BMXt ペインのタブピッカーを閉じる",
@@ -708,8 +708,8 @@
     "en": "usage: tutorial | tutorial -start | tutorial -skip"
   },
   "cmd.tutorial.usage.line2": {
-    "ja": "  tutorial / tutorial -start  — 対話チュートリアルを開始（既定: tab -list | browse）",
-    "en": "  tutorial / tutorial -start  — start the interactive tutorial (default: tab -list | browse)"
+    "ja": "  tutorial / tutorial -start  — 対話チュートリアルを開始（既定: tab -list | picker）",
+    "en": "  tutorial / tutorial -start  — start the interactive tutorial (default: tab -list | picker)"
   },
   "cmd.tutorial.usage.detail": {
     "ja": "  tutorial -skip  — チュートリアルをスキップ（初回自動開始も止める）",
@@ -1460,8 +1460,8 @@
     "en": "BMXt CLI — connected. Extension command grammar + line editor."
   },
   "cmd.cli.banner.connectedHint": {
-    "ja": "↑↓ 履歴 · 灰色ヒント · Tab 適用 · Enter 実行 · 例: tab -list --peers | browse · help · quit",
-    "en": "↑↓ history · grey hint · Tab apply · Enter run · e.g. tab -list --peers | browse · help · quit"
+    "ja": "↑↓ 履歴 · 灰色ヒント · Tab 適用 · Enter 実行 · 例: tab -list --peers | picker · help · quit",
+    "en": "↑↓ history · grey hint · Tab apply · Enter run · e.g. tab -list --peers | picker · help · quit"
   },
   "cmd.cli.banner.noFamily": {
     "ja": "BMXt CLI — 直接起動（まだ Family 未参加）。",
@@ -2199,9 +2199,9 @@
     "ja": "オフライン · quit",
     "en": "offline · quit"
   },
-  "cmd.cli.setting.browseUnsupported": {
-    "ja": "error: CLI では `setting -list | browse` は未対応です。`setting -set` を使うか、拡張の BMXt 窓で設定してください。",
-    "en": "error: `setting -list | browse` is not supported on CLI. Use `setting -set`, or change settings in the BMXt browser window."
+  "cmd.cli.setting.pickerUnsupported": {
+    "ja": "error: CLI では `setting -list | picker` は未対応です。`setting -set` を使うか、拡張の BMXt 窓で設定してください。",
+    "en": "error: `setting -list | picker` is not supported on CLI. Use `setting -set`, or change settings in the BMXt browser window."
   },
   "cmd.cli.setting.useSetSave": {
     "ja": "変更: setting -set <key> <value>（即保存）",
@@ -2499,9 +2499,9 @@
     "ja": "exec 行が長すぎます（上限 200000 バイト）。",
     "en": "Exec line too long (max 200000 bytes)."
   },
-  "cmd.cli.exec.browseForbidden": {
-    "ja": "非対話 exec では `| browse` / ピッカーは使えません。REPL で実行するか、一覧コマンドのみにしてください。",
-    "en": "`| browse` / pickers are not allowed in non-interactive exec. Use the REPL, or run a list-only command."
+  "cmd.cli.exec.pickerForbidden": {
+    "ja": "非対話 exec では `| picker` / ピッカーは使えません。REPL で実行するか、一覧コマンドのみにしてください。",
+    "en": "`| picker` / pickers are not allowed in non-interactive exec. Use the REPL, or run a list-only command."
   },
   "cmd.cli.exec.readOnlyRefused": {
     "ja": "読み取り専用の呼び出しでは書き換えを伴う操作（{kind}）は実行できません。変更が必要なら bmxt_run または書き換え系ツールに理由（reason）を付けて送ってください。受信側のブラウザでユーザーが承認するまで保留されます。",
@@ -2515,9 +2515,9 @@
     "ja": "非対話 exec では握手・配送の対話（ask / zenity）は禁止です。事前に `setting` / REPL で済ませてください。",
     "en": "Interactive handshake / delivery (ask / zenity) is forbidden in non-interactive exec. Configure via `setting` / REPL first."
   },
-  "cmd.cli.device.needIdOrBrowse": {
-    "ja": "`--device` には <id> が必要です。ワンショットは `--device <id>`、対話選択は `--device | browse` を使ってください。",
-    "en": "`--device` needs an <id>. For oneshot use `--device <id>`; for interactive pick use `--device | browse`."
+  "cmd.cli.device.needIdOrPicker": {
+    "ja": "`--device` には <id> が必要です。ワンショットは `--device <id>`、対話選択は `--device | picker` を使ってください。",
+    "en": "`--device` needs an <id>. For oneshot use `--device <id>`; for interactive pick use `--device | picker`."
   },
   "cmd.cli.device.noPeers": {
     "ja": "接続中のピアがありません。先にブラウザを Family 接続してください。",
@@ -2596,8 +2596,8 @@
     "en": "nav -exit: no CLI session to end (close overlay on the peer if needed)."
   },
   "cmd.cli.nav.windowCloseHint": {
-    "ja": "`nav -windowclose` は CLI では未対応です。`tab -list --device <id> | browse` から閉じるか `close --window <id>` を使ってください。",
-    "en": "`nav -windowclose` is not supported on CLI. Close via `tab -list --device <id> | browse` or `close --window <id>`."
+    "ja": "`nav -windowclose` は CLI では未対応です。`tab -list --device <id> | picker` から閉じるか `close --window <id>` を使ってください。",
+    "en": "`nav -windowclose` is not supported on CLI. Close via `tab -list --device <id> | picker` or `close --window <id>`."
   },
   "cmd.sync.open.notConnected": {
     "ja": "ピア未接続です。先に sync -connect <deviceId>（または -offer / -answer / -accept）で DataChannel を確立してください。",

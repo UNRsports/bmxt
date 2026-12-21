@@ -174,7 +174,7 @@ pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
                 .collect();
             seeds.extend(text_seeds(&[
                 "tab -list",
-                "tab -list | browse",
+                "tab -list | picker",
                 "tab -send dev https://example.com/ --group g --close",
                 "bookmark -send dev https://example.com/ --parent folder1",
                 "setting -set locale en",
@@ -189,7 +189,7 @@ pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
             "\"q\" \\&& r \\; s \\|| t",
             "a &&",
             "&& a",
-            "tab -list | browse | close",
+            "tab -list | picker | close",
         ]),
         "core_complete" => vec![
             join_fields(&["tab -l", "tab -l"]),

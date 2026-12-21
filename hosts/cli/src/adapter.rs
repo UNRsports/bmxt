@@ -213,7 +213,7 @@ impl<'a> CliHostAdapter<'a> {
     }
 
     fn refuse_bare_device(&mut self) -> RunOutcome {
-        self.err(t_cli("cmd.cli.device.needIdOrBrowse", &[]));
+        self.err(t_cli("cmd.cli.device.needIdOrPicker", &[]));
         RunOutcome::status(EXIT_MISUSE)
     }
 
@@ -222,8 +222,8 @@ impl<'a> CliHostAdapter<'a> {
     }
 
     /**
-     * EN: For bare `--device` in Interactive browse, pick one connected peer (ratatui).
-     * JA: Interactive の `| browse` で ID なし `--device` なら ratatui で1台選ぶ。
+     * EN: For bare `--device` in Interactive picker, pick one connected peer (ratatui).
+     * JA: Interactive の `| picker` で ID なし `--device` なら ratatui で1台選ぶ。
      */
     async fn resolve_source_device_id(
         &mut self,
@@ -315,18 +315,18 @@ impl<'a> CliHostAdapter<'a> {
         };
         // EN: Pipe consumers act directly (send / close / open / bookmark ops), bypassing effects.
         // JA: パイプ後段は effect を経ずに直接作用する（送信・閉じる・開く・ブックマーク操作）。
-        if self.read_only && !matches!(consumer, PipeConsumerClass::Browse) {
+        if self.read_only && !matches!(consumer, PipeConsumerClass::Picker) {
             return Ok(self.refuse_read_only("pipe"));
         }
 
         let producer_bundle = run_line(producer);
         match consumer {
-            PipeConsumerClass::Browse => {
+            PipeConsumerClass::Picker => {
                 if !self.mode.allows_interactive_ui() {
-                    return Ok(self.refuse_interactive("cmd.cli.exec.browseForbidden"));
+                    return Ok(self.refuse_interactive("cmd.cli.exec.pickerForbidden"));
                 }
                 if is_setting_list_bundle(&producer_bundle) {
-                    self.err(t_cli("cmd.cli.setting.browseUnsupported", &[]));
+                    self.err(t_cli("cmd.cli.setting.pickerUnsupported", &[]));
                     return Ok(RunOutcome::status(EXIT_MISUSE));
                 }
                 if let Some((kind, scope, device_id)) =
@@ -1153,7 +1153,7 @@ impl<'a> CliHostAdapter<'a> {
 
     async fn run_cli_dom_wizard(&mut self) -> Result<RunOutcome> {
         if !self.mode.allows_interactive_ui() {
-            return Ok(self.refuse_interactive("cmd.cli.exec.browseForbidden"));
+            return Ok(self.refuse_interactive("cmd.cli.exec.pickerForbidden"));
         }
         let client = self.require_client()?;
         let plan = dom_nav_host::run_dom_wizard(client, &self.cfg.device_id).await?;
@@ -1237,10 +1237,10 @@ impl<'a> CliHostAdapter<'a> {
                 ..
             } => {
                 if !self.mode.allows_interactive_ui() {
-                    return Ok(self.refuse_interactive("cmd.cli.exec.browseForbidden"));
+                    return Ok(self.refuse_interactive("cmd.cli.exec.pickerForbidden"));
                 }
                 if list_id == "setting" {
-                    self.err(t_cli("cmd.cli.setting.browseUnsupported", &[]));
+                    self.err(t_cli("cmd.cli.setting.pickerUnsupported", &[]));
                     return Ok(RunOutcome::status(EXIT_MISUSE));
                 }
                 if list_id == "close" {
@@ -1498,7 +1498,7 @@ impl<'a> CliHostAdapter<'a> {
             UiAction::PickerPass => Ok(RunOutcome::status(EXIT_SUCCESS)),
             UiAction::NavArm => {
                 if !self.mode.allows_interactive_ui() {
-                    return Ok(self.refuse_interactive("cmd.cli.exec.browseForbidden"));
+                    return Ok(self.refuse_interactive("cmd.cli.exec.pickerForbidden"));
                 }
                 let client = self.require_client()?;
                 dom_nav_host::run_nav_enter_session(client, &self.cfg.device_id).await?;
@@ -1574,7 +1574,7 @@ impl<'a> CliHostAdapter<'a> {
                     .await?;
                 Ok(Some(vec![remote]))
             }
-            "device" => Err(anyhow!(t_cli("cmd.cli.device.needIdOrBrowse", &[]))),
+            "device" => Err(anyhow!(t_cli("cmd.cli.device.needIdOrPicker", &[]))),
             "peers" | "local" | "" => Ok(None),
             other => Err(anyhow!("unknown device_scope for search: {other}")),
         }
@@ -1996,7 +1996,7 @@ impl<'a> CliHostAdapter<'a> {
     async fn materialize_urls_from_bundle(&self, bundle: &DispatchBundle) -> Result<Vec<String>> {
         if let Some((kind, scope, device_id)) = search_list_query_from_bundle(bundle) {
             if Self::is_bare_device(&scope, &device_id) {
-                return Err(anyhow!(t_cli("cmd.cli.device.needIdOrBrowse", &[])));
+                return Err(anyhow!(t_cli("cmd.cli.device.needIdOrPicker", &[])));
             }
             let hits = self.fetch_search_hits(kind, &scope, &device_id).await?;
             return Ok(hits
@@ -2007,7 +2007,7 @@ impl<'a> CliHostAdapter<'a> {
         }
         if let Ok((scope, device_id, _)) = tabs_list_query_from_bundle(bundle) {
             if Self::is_bare_device(&scope, &device_id) {
-                return Err(anyhow!(t_cli("cmd.cli.device.needIdOrBrowse", &[])));
+                return Err(anyhow!(t_cli("cmd.cli.device.needIdOrPicker", &[])));
             }
         }
         let rows = self.materialize_tab_rows(bundle).await?;
@@ -2024,7 +2024,7 @@ impl<'a> CliHostAdapter<'a> {
             String::new(),
         ));
         if Self::is_bare_device(&scope, &device_id) {
-            return Err(anyhow!(t_cli("cmd.cli.device.needIdOrBrowse", &[])));
+            return Err(anyhow!(t_cli("cmd.cli.device.needIdOrPicker", &[])));
         }
         let hits = self.fetch_search_hits(kind, &scope, &device_id).await?;
         Ok(hits
@@ -2516,8 +2516,8 @@ fn format_parse_error(error: ParseSegmentError) -> String {
 }
 
 /**
- * EN: One-shot y/N before tab browse — whether Enter includes `--focus`.
- * JA: tab browse 開始前の y/N。Enter 行に `--focus` を付けるか。
+ * EN: One-shot y/N before tab picker — whether Enter includes `--focus`.
+ * JA: tab picker 開始前の y/N。Enter 行に `--focus` を付けるか。
  */
 fn ask_browser_focus_confirm() -> bool {
     use std::io::{self, Write};

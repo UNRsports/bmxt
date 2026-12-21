@@ -29,8 +29,8 @@ import {
 } from "./harness.ts"
 import { waitForOutLine } from "./helpers/log.ts"
 
-const ASCII_LINE = "search -list --all test | browse"
-const CJK_LINE = "search -list --all リスト | browse"
+const ASCII_LINE = "search -list --all test | picker"
+const CJK_LINE = "search -list --all リスト | picker"
 const TAB_INCOMPLETE = "tab "
 
 describe("prompt UI integrity", () => {
@@ -153,7 +153,7 @@ describe("prompt UI integrity", () => {
     await setPromptLine(driver, ASCII_LINE)
     assert.equal(await promptValue(driver), ASCII_LINE)
     const mirror = await mirrorText(driver)
-    assert.match(mirror, /browse/)
+    assert.match(mirror, /picker/)
   })
 
   it("Backspace at end of ASCII shortens by one, does not wipe", async () => {

@@ -4,7 +4,7 @@ import {
   evaluateTutorialAssert,
   resolveSatisfiedStepIndex
 } from "../../../../shared/lib/features/tutorial/assert.ts"
-import { TAB_LIST_BROWSE_TUTORIAL } from "../../../../shared/lib/features/tutorial/tutorials/tab-list-browse.ts"
+import { TAB_LIST_PICKER_TUTORIAL } from "../../../../shared/lib/features/tutorial/tutorials/tab-list-picker.ts"
 import type { TutorialObservation } from "../../../../shared/lib/features/tutorial/types.ts"
 
 function obs(partial: Partial<TutorialObservation>): TutorialObservation {
@@ -59,15 +59,15 @@ describe("evaluateTutorialAssert", () => {
   })
 })
 
-describe("tab-list-browse soft advancement", () => {
+describe("tab-list-picker soft advancement", () => {
   it("stays on step 0 until tab + picker or -list prefix", () => {
     assert.equal(
-      resolveSatisfiedStepIndex(TAB_LIST_BROWSE_TUTORIAL.steps, obs({ promptLine: "" })),
+      resolveSatisfiedStepIndex(TAB_LIST_PICKER_TUTORIAL.steps, obs({ promptLine: "" })),
       0
     )
     assert.equal(
       resolveSatisfiedStepIndex(
-        TAB_LIST_BROWSE_TUTORIAL.steps,
+        TAB_LIST_PICKER_TUTORIAL.steps,
         obs({
           promptLine: "tab",
           tokenPicker: {
@@ -84,15 +84,15 @@ describe("tab-list-browse soft advancement", () => {
   it("advances through the full line before picker open", () => {
     assert.equal(
       resolveSatisfiedStepIndex(
-        TAB_LIST_BROWSE_TUTORIAL.steps,
-        obs({ promptLine: "tab -list | browse" })
+        TAB_LIST_PICKER_TUTORIAL.steps,
+        obs({ promptLine: "tab -list | picker" })
       ),
       4
     )
     assert.equal(
       resolveSatisfiedStepIndex(
-        TAB_LIST_BROWSE_TUTORIAL.steps,
-        obs({ promptLine: "tab -list | browse", tabsPickerOpen: true })
+        TAB_LIST_PICKER_TUTORIAL.steps,
+        obs({ promptLine: "tab -list | picker", tabsPickerOpen: true })
       ),
       5
     )

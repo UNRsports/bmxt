@@ -4,7 +4,7 @@ import type { UiLocale } from "../../../setting/locale.ts"
 import { segmentFailure } from "../../compound/classify-outcome.ts"
 import type { SegmentOutcome } from "../../compound/types.ts"
 import { tPipe } from "../../../setting/i18n/ns/pipe.ts"
-import { browsePipeConsumer } from "./browse-from-list.ts"
+import { pickerPipeConsumer } from "./picker-from-list.ts"
 import { bookmarkAddPipeConsumer } from "./bookmark-add-from-stream.ts"
 import { bookmarkMovePipeConsumer } from "./bookmark-move-from-stream.ts"
 import { bookmarkRemovePipeConsumer } from "./bookmark-remove-from-stream.ts"
@@ -38,7 +38,7 @@ export {
 
 /** EN: Registered pipe consumers (right-hand side of `|`). */
 export const PIPE_CONSUMER_ENTRIES: readonly PipeConsumerEntry[] = [
-  browsePipeConsumer,
+  pickerPipeConsumer,
   openPipeConsumer,
   jumpPipeConsumer,
   movePipeConsumer,

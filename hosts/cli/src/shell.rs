@@ -125,7 +125,7 @@ fn resolve_isearch_accept(
     matches[cycle % matches.len()].clone()
 }
 
-/** EN: Prefer shortest non-pipe; if only pipe, prefer `| browse` then shortest. */
+/** EN: Prefer shortest non-pipe; if only pipe, prefer `| picker` then shortest. */
 fn pick_primary_candidate(candidates: &[String]) -> Option<&str> {
     let non_pipe: Vec<&String> = candidates
         .iter()
@@ -133,11 +133,11 @@ fn pick_primary_candidate(candidates: &[String]) -> Option<&str> {
         .collect();
     let pool: Vec<&String> = if !non_pipe.is_empty() {
         non_pipe
-    } else if let Some(browse) = candidates
+    } else if let Some(picker) = candidates
         .iter()
-        .find(|c| c.eq_ignore_ascii_case("| browse"))
+        .find(|c| c.eq_ignore_ascii_case("| picker"))
     {
-        return Some(browse.as_str());
+        return Some(picker.as_str());
     } else {
         candidates.iter().collect()
     };
@@ -153,7 +153,7 @@ fn pick_primary_candidate(candidates: &[String]) -> Option<&str> {
 /**
  * EN: EOL / empty-span append — insert a leading space when the char before
  *     `token_start` is non-whitespace (extension append-at-end policy).
- *     Examples: `nav` + `-exit` → ` -exit`; `tab -list` + `| browse` → ` | browse`.
+ *     Examples: `nav` + `-exit` → ` -exit`; `tab -list` + `| picker` → ` | picker`.
  * JA: 行末への追記で、直前が非空白なら候補先頭に空白を入れる（拡張の append と同方針）。
  */
 fn completion_replacement(line: &str, token_start: usize, candidate: &str) -> String {
@@ -1542,15 +1542,15 @@ mod tests {
     #[test]
     fn pipe_continuation_replacement_inserts_leading_space() {
         let line = "tab -list";
-        let repl = completion_replacement(line, line.len(), "| browse");
-        assert_eq!(repl, " | browse");
+        let repl = completion_replacement(line, line.len(), "| picker");
+        assert_eq!(repl, " | picker");
     }
 
     #[test]
     fn pipe_continuation_replacement_keeps_existing_space() {
         let line = "tab -list ";
-        let repl = completion_replacement(line, line.len(), "| browse");
-        assert_eq!(repl, "| browse");
+        let repl = completion_replacement(line, line.len(), "| picker");
+        assert_eq!(repl, "| picker");
     }
 
     #[test]
@@ -1580,10 +1580,10 @@ mod tests {
     }
 
     #[test]
-    fn complete_line_offers_browse_after_peers() {
+    fn complete_line_offers_picker_after_peers() {
         let line = "tab -list --peers ";
         let hit = complete_line(line, line.len()).expect("hit");
-        assert!(hit.candidates.iter().any(|c| c == "| browse"));
+        assert!(hit.candidates.iter().any(|c| c == "| picker"));
     }
 
     #[test]
@@ -1607,8 +1607,8 @@ mod tests {
     #[test]
     fn apply_candidate_pipe_after_list() {
         let line = "tab -list";
-        let (next, _) = apply_candidate(line, line.len(), line.len(), "| browse");
-        assert_eq!(next, "tab -list | browse ");
+        let (next, _) = apply_candidate(line, line.len(), line.len(), "| picker");
+        assert_eq!(next, "tab -list | picker ");
     }
 
     #[test]
@@ -1770,24 +1770,27 @@ mod tests {
     }
 
     #[test]
-    fn prefix_pipe_name_matches_browse_for_tab_list_b() {
-        let line = "tab -list b";
+    fn prefix_pipe_name_matches_picker_for_tab_list_p() {
+        let line = "tab -list p";
         let (_s, _e, typed, full) = complete_full_slot(line, line.len()).expect("slot");
-        assert_eq!(typed, "b");
+        assert_eq!(typed, "p");
         let prefixed = filter_menu_candidates(&full, &typed);
         assert!(
-            prefixed.iter().any(|c| c == "| browse"),
-            "expected | browse in {prefixed:?}"
+            prefixed.iter().any(|c| c == "| picker"),
+            "expected | picker in {prefixed:?}"
         );
+        let line_b = "tab -list b";
+        let (_s, _e, typed_b, full_b) = complete_full_slot(line_b, line_b.len()).expect("slot");
+        let prefixed_b = filter_menu_candidates(&full_b, &typed_b);
         assert!(
-            prefixed.iter().any(|c| c == "| back"),
-            "expected | back in {prefixed:?}"
+            prefixed_b.iter().any(|c| c == "| back"),
+            "expected | back in {prefixed_b:?}"
         );
     }
 
     #[test]
-    fn auto_open_allows_tab_list_b_pipe_browse() {
-        let line = "tab -list b";
+    fn auto_open_allows_tab_list_p_pipe_picker() {
+        let line = "tab -list p";
         assert!(
             should_auto_open_menu(line, line.len(), false, false),
             "partial pipe consumer needle must auto-open"
@@ -1795,8 +1798,8 @@ mod tests {
     }
 
     #[test]
-    fn dash_prefix_does_not_match_pipe_browse() {
-        let all = vec!["| browse".to_string(), "-url".to_string()];
+    fn dash_prefix_does_not_match_pipe_picker() {
+        let all = vec!["| picker".to_string(), "-url".to_string()];
         let hit = filter_candidates_by_match(&all, "-u");
         assert_eq!(hit, vec!["-url".to_string()]);
     }

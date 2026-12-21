@@ -104,7 +104,7 @@ pnpm run dev
 | **`docs/`** | プロジェクト文書（コマンド仕様、アーキテクチャ、開発） |
 | **`.output/`** | ビルド出力（gitignore）: **`chrome-mv3`** / **`firefox-mv3`**, **`bmxt-<ver>-chrome.zip`** / **`bmxt-<ver>-firefox.zip`**（**`package`** / **`package:chrome`** / **`package:firefox`**） |
 
-**ビルドスクリプト:** **`pnpm run build`** は Chrome と Firefox の**両方**をビルドします（WASM は一度だけ）。単一ターゲットには **`build:chrome`** / **`build:firefox`** を使ってください。**`package`** は両方を zip；**`package:chrome`** / **`package:firefox`** は片方のみ。**`verify`** は **`build:chrome`** → Chromium E2E。**`postinstall`** は **`wxt prepare -c hosts/chrome/wxt.config.ts`** を実行します。WASM バイナリ上限: **≤ 1024 KiB（1 MiB）**（`scripts/build-wasm.mjs` / `benchmark:launch`）。気づかないうちの肥大化を防ぐプロジェクトの取り決めで、ブラウザやストアの上限ではありません。
+**ビルドスクリプト:** **`pnpm run build`** は Chrome と Firefox の**両方**をビルドします（WASM は一度だけ）。単一ターゲットには **`build:chrome`** / **`build:firefox`** を使ってください。**`package`** は両方を zip；**`package:chrome`** / **`package:firefox`** は片方のみ。**`verify`** は **`build:chrome`** → Chromium E2E。**`postinstall`** は **`wxt prepare -c hosts/chrome/wxt.config.ts`** を実行します。WASM バイナリ上限: **≤ 2048 KiB（2 MiB）**（`scripts/build-wasm.mjs` / `benchmark:launch`）。気づかないうちの肥大化を防ぐプロジェクトの取り決めで、ブラウザやストアの上限ではありません。
 
 <a id="main-sources-ja"></a>
 

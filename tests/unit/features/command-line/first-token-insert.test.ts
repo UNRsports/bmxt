@@ -29,28 +29,28 @@ describe("isFirstTierPrependPick", () => {
 })
 
 describe("buildFirstTierPrependPickLine", () => {
-  it("appends | browse when picking browse over setting -list", () => {
-    assert.deepEqual(buildFirstTierPrependPickLine("setting -list", 0, "browse"), {
-      line: "setting -list | browse",
-      cursor: "setting -list | browse".length
+  it("appends | picker when picking picker over setting -list", () => {
+    assert.deepEqual(buildFirstTierPrependPickLine("setting -list", 0, "picker"), {
+      line: "setting -list | picker",
+      cursor: "setting -list | picker".length
     })
   })
 
-  it("drops spaced filter prefix pi then appends | browse", () => {
-    assert.deepEqual(buildFirstTierPrependPickLine("pi setting -list", 2, "browse"), {
-      line: "setting -list | browse",
-      cursor: "setting -list | browse".length
+  it("drops spaced filter prefix pi then appends | picker", () => {
+    assert.deepEqual(buildFirstTierPrependPickLine("pi setting -list", 2, "picker"), {
+      line: "setting -list | picker",
+      cursor: "setting -list | picker".length
     })
   })
 
-  it("drops merged filter prefix pi then appends | browse", () => {
-    assert.deepEqual(buildFirstTierPrependPickLine("pisetting -list", 2, "browse"), {
-      line: "setting -list | browse",
-      cursor: "setting -list | browse".length
+  it("drops merged filter prefix pi then appends | picker", () => {
+    assert.deepEqual(buildFirstTierPrependPickLine("pisetting -list", 2, "picker"), {
+      line: "setting -list | picker",
+      cursor: "setting -list | picker".length
     })
   })
 
-  it("still prepends non-browse first tokens", () => {
+  it("still prepends non-picker first tokens", () => {
     assert.deepEqual(buildFirstTierPrependPickLine("setting -list", 0, "help"), {
       line: "help setting -list",
       cursor: 5

@@ -1,17 +1,17 @@
 import type { TutorialDefinition } from "../types.ts"
 
 /**
- * EN: Teach `tab -list | browse` — type each token, notice candidates, open the tab picker.
- * JA: `tab -list | browse` を段階的に体験（候補表示 → ピッカー列）。
+ * EN: Teach `tab -list | picker` — type each token, notice candidates, open the tab picker.
+ * JA: `tab -list | picker` を段階的に体験（候補表示 → ピッカー列）。
  */
-export const TAB_LIST_BROWSE_TUTORIAL: TutorialDefinition = {
-  id: "tab-list-browse",
-  titleKey: "tutorial.tabListBrowse.title",
+export const TAB_LIST_PICKER_TUTORIAL: TutorialDefinition = {
+  id: "tab-list-picker",
+  titleKey: "tutorial.tabListPicker.title",
   steps: [
     {
       id: "type-tab",
-      instructionKey: "tutorial.tabListBrowse.step.typeTab",
-      hintKey: "tutorial.tabListBrowse.hint.typeTab",
+      instructionKey: "tutorial.tabListPicker.step.typeTab",
+      hintKey: "tutorial.tabListPicker.hint.typeTab",
       assert: {
         kind: "any",
         of: [
@@ -29,8 +29,8 @@ export const TAB_LIST_BROWSE_TUTORIAL: TutorialDefinition = {
     },
     {
       id: "type-list",
-      instructionKey: "tutorial.tabListBrowse.step.typeList",
-      hintKey: "tutorial.tabListBrowse.hint.typeList",
+      instructionKey: "tutorial.tabListPicker.step.typeList",
+      hintKey: "tutorial.tabListPicker.hint.typeList",
       assert: {
         kind: "any",
         of: [
@@ -41,8 +41,8 @@ export const TAB_LIST_BROWSE_TUTORIAL: TutorialDefinition = {
     },
     {
       id: "type-pipe",
-      instructionKey: "tutorial.tabListBrowse.step.typePipe",
-      hintKey: "tutorial.tabListBrowse.hint.typePipe",
+      instructionKey: "tutorial.tabListPicker.step.typePipe",
+      hintKey: "tutorial.tabListPicker.hint.typePipe",
       assert: {
         kind: "any",
         of: [
@@ -52,21 +52,21 @@ export const TAB_LIST_BROWSE_TUTORIAL: TutorialDefinition = {
       }
     },
     {
-      id: "type-browse",
-      instructionKey: "tutorial.tabListBrowse.step.typeBrowse",
-      hintKey: "tutorial.tabListBrowse.hint.typeBrowse",
+      id: "type-picker",
+      instructionKey: "tutorial.tabListPicker.step.typePicker",
+      hintKey: "tutorial.tabListPicker.hint.typePicker",
       assert: {
         kind: "any",
         of: [
-          { kind: "promptTokenPrefix", tokens: ["tab", "-list", "|", "browse"] },
-          { kind: "promptMatches", pattern: "^tab\\s+-list\\s+\\|\\s*browse\\b" }
+          { kind: "promptTokenPrefix", tokens: ["tab", "-list", "|", "picker"] },
+          { kind: "promptMatches", pattern: "^tab\\s+-list\\s+\\|\\s*picker\\b" }
         ]
       }
     },
     {
       id: "open-picker",
-      instructionKey: "tutorial.tabListBrowse.step.openPicker",
-      hintKey: "tutorial.tabListBrowse.hint.openPicker",
+      instructionKey: "tutorial.tabListPicker.step.openPicker",
+      hintKey: "tutorial.tabListPicker.hint.openPicker",
       assert: { kind: "tabsPickerOpen" }
     }
   ]

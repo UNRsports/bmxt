@@ -90,22 +90,22 @@ mod tests {
     #[test]
     fn unknown_pipe_consumer_is_none() {
         assert!(classify_pipe_consumer("not-a-real-consumer").is_none());
-        assert!(classify_pipe_consumer("browse").is_some());
+        assert!(classify_pipe_consumer("picker").is_some());
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn noninteractive_refuses_browse_pipe() {
+    async fn noninteractive_refuses_picker_pipe() {
         let mut cfg = test_cfg();
         let mut draft = None;
         let mut adapter = noninteractive_adapter(&mut cfg, &mut draft);
         let outcome = adapter
-            .run_line("setting -list | browse")
+            .run_line("setting -list | picker")
             .await
             .expect("run_line");
         assert_eq!(outcome.exit_status, EXIT_MISUSE);
         assert!(
             outcome.output.stdout.is_empty(),
-            "browse refusal must not pollute stdout: {:?}",
+            "picker refusal must not pollute stdout: {:?}",
             outcome.output.stdout
         );
         assert!(

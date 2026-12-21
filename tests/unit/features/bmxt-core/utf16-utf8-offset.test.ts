@@ -12,7 +12,7 @@ describe("utf16OffsetToUtf8ByteOffset", () => {
   })
 
   it("expands for BMP CJK (3 UTF-8 bytes per char)", () => {
-    const line = "search -list --all リスト | browse"
+    const line = "search -list --all リスト | picker"
     assert.equal(line.length, 31)
     assert.equal(utf16OffsetToUtf8ByteOffset(line, 19), 19)
     assert.equal(utf16OffsetToUtf8ByteOffset(line, 20), 22)
@@ -24,7 +24,7 @@ describe("utf16OffsetToUtf8ByteOffset", () => {
 
 describe("utf8ByteOffsetToUtf16Offset", () => {
   it("round-trips CJK caret positions", () => {
-    const line = "search -list --all リスト | browse"
+    const line = "search -list --all リスト | picker"
     for (let utf16 = 0; utf16 <= line.length; utf16 += 1) {
       const bytes = utf16OffsetToUtf8ByteOffset(line, utf16)
       assert.equal(utf8ByteOffsetToUtf16Offset(line, bytes), utf16)
@@ -32,7 +32,7 @@ describe("utf8ByteOffsetToUtf16Offset", () => {
   })
 
   it("floors mid-sequence byte offsets to the prior character", () => {
-    const line = "search -list --all リスト | browse"
+    const line = "search -list --all リスト | picker"
     assert.equal(utf8ByteOffsetToUtf16Offset(line, 20), 19)
     assert.equal(utf8ByteOffsetToUtf16Offset(line, 21), 19)
     assert.equal(utf8ByteOffsetToUtf16Offset(line, 23), 20)

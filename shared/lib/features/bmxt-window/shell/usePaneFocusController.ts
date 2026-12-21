@@ -36,7 +36,7 @@ import type { TokenPickerModel } from "../token-picker-panel"
 import { openPickerSlots, type PickerSlotId, type SessionPickerState } from "../../side-picker/session/session-pickers"
 import type { PaneFocusTarget } from "../../side-picker/panel/pane-focus-nav"
 import { activateModeToolbar, deactivateModeToolbar, type ModeToolbarId } from "../mode-toolbar-order"
-import { closeBrowsePickerColumn } from "./close-browse-picker-column"
+import { closePickerColumn } from "./close-picker-column"
 import { closeNavFromDetailBar } from "./close-nav-from-detail-bar"
 
 export type UsePaneFocusControllerOptions = {
@@ -319,12 +319,12 @@ export function usePaneFocusController(options: UsePaneFocusControllerOptions) {
     [options]
   )
 
-  const exitBrowseFromDetailBar = useCallback(() => {
+  const exitPickerFromDetailBar = useCallback(() => {
     const id = options.detailBarId
     if (id === null || !isPickerDetailBar(id)) {
       return
     }
-    const message = closeBrowsePickerColumn(id, {
+    const message = closePickerColumn(id, {
       sessionId: options.sessionId,
       locale: options.uiLocale,
       jobRunner: options.jobRunner,
@@ -457,7 +457,7 @@ export function usePaneFocusController(options: UsePaneFocusControllerOptions) {
       activateDetailBar,
       enterPickerFromDetailBar,
       exitDetailBarToTerminal,
-      exitBrowseFromDetailBar,
+      exitPickerFromDetailBar,
       exitNavFromDetailBar,
       toggleNavActive: handleToggleNavActive,
       cycleTranslatePair: cycleTranslatePairFromDetailBar,

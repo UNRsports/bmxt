@@ -35,7 +35,7 @@ export const COMMAND_SMOKE_CASES: SmokeCase[] = [
   { id: "help", line: "help", assert: "log_ok" },
   { id: "clear", line: "clear", assert: "cleared" },
   { id: "aboutbmxt", line: "aboutbmxt", assert: "log_ok" },
-  { id: "browse-bare", line: "browse", assert: "usage", expectContains: "usage:" },
+  { id: "picker-bare", line: "picker", assert: "usage", expectContains: "usage:" },
   {
     id: "tab-help",
     line: "tab help",
@@ -87,8 +87,8 @@ export const COMMAND_SMOKE_CASES: SmokeCase[] = [
     expectContains: "tutorial"
   },
   {
-    id: "tab-list-browse",
-    line: "tab -list | browse",
+    id: "tab-list-picker",
+    line: "tab -list | picker",
     assert: "picker"
   },
   {

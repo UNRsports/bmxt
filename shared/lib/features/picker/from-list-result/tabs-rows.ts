@@ -1,4 +1,4 @@
-/** EN: Hydrate TabPickerRow[] from a tabs ListResult (cross-device browse). */
+/** EN: Hydrate TabPickerRow[] from a tabs ListResult (cross-device picker). */
 
 import type { ListResult } from "../../command-line/list-output/types.ts"
 import type { TabPickerRow } from "../../tabs/picker-rows.ts"

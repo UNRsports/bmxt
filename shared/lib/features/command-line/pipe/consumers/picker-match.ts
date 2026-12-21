@@ -1,8 +1,8 @@
-/** EN: Bare `browse` as a pipe consumer (right of `|`) — judgment via WASM. */
+/** EN: Bare `picker` as a pipe consumer (right of `|`) — judgment via WASM. */
 
 import { classifyPipeConsumer } from "./classify.ts"
 
-export const BROWSE_ACCEPTS_BMXT_RULE_KINDS = [
+export const PICKER_ACCEPTS_BMXT_RULE_KINDS = [
   "page.open",
   "page.window",
   "page.group",
@@ -17,6 +17,6 @@ export const BROWSE_ACCEPTS_BMXT_RULE_KINDS = [
   "setting.field"
 ] as const
 
-export function isBrowsePipeConsumer(segment: string): boolean {
-  return classifyPipeConsumer(segment)?.id === "browse"
+export function isPickerPipeConsumer(segment: string): boolean {
+  return classifyPipeConsumer(segment)?.id === "picker"
 }

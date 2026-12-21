@@ -2785,6 +2785,14 @@ TS に残す（ホストの事実による防御）: `close-current-window` の 
 - `pnpm run verify` ok（2026-12-21）: unit 1247 · e2e chrome 37 · e2e firefox 37 · family-mesh は :17653 使用中のためスキップ · WASM 1000.5 KiB。
 - 残り（利用者側）: 実機スモーク（MCP の変更要求 → 列が開きフォーカスは動かない → → で列へ → `approve` → 符号 → 実行、`deny`、符号の誤り 3 回、承認中でないときの案内）。
 
+**38.M `| browse` → `| picker`・WASM 上限 2 MiB（2026-12-21、利用者の決定）**
+
+- 理由（利用者）: 開発時の呼び名 picker に統一する。browse は入力しづらく「ブラウザ」と取り違えやすい。
+- `browse` / `| browse` は完全に廃止（別名なし・案内なし。未知のコマンド · 未知のパイプの受け手）。内部の識別子も picker に揃えた: manifest の `picker` コマンド（`cmd/picker.rs`）、`PipeConsumerClass::Picker`（JSON id `"picker"`）、i18n キー `cmd.picker.*` · `pipe.picker.*` · `setting.list.notice.usePicker` · `cmd.cli.*.picker*` · `tutorial.tabListPicker.*`、`picker-match.ts` · `picker-from-list.ts` · `close-picker-column.ts`、チュートリアル id `tab-list-picker`（保存済みの `tab-list-browse` の進捗は読み込み時に移す）。
+- 残した browse: 一般動詞の用法（ブックマーク picker の `phase: "browse"`、CLI の `UrlPickerMode::Browse`、履歴の `clear_hist_browse`、`search.history.notice.browseCapped`、browse-all / browse-like の注記）と、過去の版の記録（change-report、welcome-content のリリースノート、README.llm の版の要約、changelog）。
+- WASM 上限 1024 → 2048 KiB（`scripts/build-wasm.mjs` · `benchmark-launch-perf.mjs` · architecture / development の EN · JA · README.llm）。現在 1000.5 KiB。
+- `pnpm run verify` ok（2026-12-21）: unit 1249（チュートリアル進捗の移行テスト 2 件を追加）· e2e chrome 37 · e2e firefox 37 · family-mesh は :17653 使用中のためスキップ。`cargo test -p bmxt-cli` 190 件 ok。
+
 **参照:** `shared/crates/bmxt-security/`（`policy.rs` · `hold.rs` · `grant.rs` · `json_api.rs`）· `shared/lib/features/security/`（`gate/gate.ts` · `runtime.ts` · `policy/policy-glue.ts` · `peer-grants/run-peer-grant-command.ts` · `vault/vault-actions.ts`）· `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/security/`
 
 ---

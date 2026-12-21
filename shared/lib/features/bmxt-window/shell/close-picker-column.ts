@@ -13,7 +13,7 @@ import { closeTabPickerEngineForSession } from "../../tabs/engine"
 import type { PickerDetailBarId } from "../detail-bar-focus"
 import { deactivateModeToolbar, type ModeToolbarId } from "../mode-toolbar-order"
 
-export type CloseBrowsePickerColumnDeps = {
+export type ClosePickerColumnDeps = {
   sessionId: string
   locale: UiLocale
   jobRunner: JobRunner
@@ -34,10 +34,10 @@ export type CloseBrowsePickerColumnDeps = {
   clearSearchLoadingProgress: () => void
 }
 
-/** EN: Close the browse column for `slot` (same effect as `<cmd> -exit -list`). */
-export function closeBrowsePickerColumn(
+/** EN: Close the picker column for `slot` (same effect as `<cmd> -exit -list`). */
+export function closePickerColumn(
   slot: PickerDetailBarId,
-  deps: CloseBrowsePickerColumnDeps
+  deps: ClosePickerColumnDeps
 ): string {
   switch (slot) {
     case "tabs": {

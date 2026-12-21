@@ -82,7 +82,7 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
   "snapshot": [
     { head: "-save", trailingTokens: [] as const, tail: "rest" }
   ] as const,
-  "browse": [] as const,
+  "picker": [] as const,
   "setting": [
     { head: "-list", trailingTokens: [] as const, tail: "none" },
     { head: "-set", trailingTokens: [] as const, tail: "rest" },
@@ -266,7 +266,7 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
       const lower = token.toLowerCase()
       return lower === "-save"
     }
-    case "browse":
+    case "picker":
       return false
     case "setting": {
       const lower = token.toLowerCase()

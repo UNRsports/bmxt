@@ -10,7 +10,7 @@ export type OpenPipeMode = "new_tab" | "new_window" | "into_window" | "into_grou
 export type BookmarkSendMode = "open" | "save" | "both"
 
 export type PipeConsumerClass =
-  | { id: "browse" }
+  | { id: "picker" }
   | { id: "close" }
   | { id: "back" }
   | { id: "forward" }
@@ -49,7 +49,7 @@ export type PipeConsumerClass =
   | { id: "history-delete" }
 
 const KNOWN_IDS = new Set([
-  "browse",
+  "picker",
   "close",
   "back",
   "forward",
@@ -99,7 +99,7 @@ function parseClass(raw: unknown): PipeConsumerClass | null {
     return null
   }
   switch (id) {
-    case "browse":
+    case "picker":
     case "close":
     case "back":
     case "forward":

@@ -1,5 +1,5 @@
-//! EN: Tab list picker — live browse (`run_tab_picker`) and one-shot (`pick_tab_once`).
-//! JA: タブ一覧 picker。browse 用 live と wizard 用 oneshot。
+//! EN: Tab list picker — live picker (`run_tab_picker`) and one-shot (`pick_tab_once`).
+//! JA: タブ一覧 picker。picker 用 live と wizard 用 oneshot。
 
 use anyhow::{anyhow, Result};
 use bmxt_sync_wire::SyncRemoteTabRow;

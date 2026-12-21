@@ -30,7 +30,7 @@ https://github.com/UNRsports/bmxt/issues
 This program is under active development and may contain bugs. UNRsports (the developer) is not liable for any incidents, loss, or damage arising from your use of the extension. You use it at your own discretion and risk.
 
 ◆Getting started
-Launch with the `launch-bmxt` shortcut (default Shift+Alt+C), then try `tutorial` or `tab -list | browse`.
+Launch with the `launch-bmxt` shortcut (default Shift+Alt+C), then try `tutorial` or `tab -list | picker`.
 
 ◆Version history
 0.96.6:

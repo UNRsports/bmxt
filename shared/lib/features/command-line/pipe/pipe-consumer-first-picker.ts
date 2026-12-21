@@ -21,7 +21,7 @@ function isKnownPipeConsumerToken(token: string): boolean {
 
 /**
  * EN: Drop the exact current word from first-tier candidates when the token is already complete.
- * Empty result → null (no hollow “browse” after `… | browse`).
+ * Empty result → null (no hollow “picker” after `… | picker`).
  * Also: after a finished consumer + trailing space, do not reopen the full consumer list.
  */
 export function suppressExactCompletePipeConsumerFirstPicker(

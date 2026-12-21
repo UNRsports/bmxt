@@ -95,9 +95,9 @@ BMXt のターミナル画面に入力します。\
 
 | コマンド | 説明 |
 | -------- | ---- |
-| `setting -list \| browse` | BMXt を開き、このコマンドで設定 GUI を開きます。language（言語）を選ぶと UI を英語に切り替えられます。 |
+| `setting -list \| picker` | BMXt を開き、このコマンドで設定 GUI を開きます。language（言語）を選ぶと UI を英語に切り替えられます。 |
 | `tab -list` | 開いているタブを一覧します。 |
-| `tab -list \| browse` | 開いているタブを直感的な一覧表示と操作可能な GUI で表示します。 |
+| `tab -list \| picker` | 開いているタブを直感的な一覧表示と操作可能な GUI で表示します。 |
 | `search -list --history` | 閲覧履歴をテキストとして検索します。 |
 | `search -list --bookmark` | 同じプロンプトからブックマークをパターン検索します。 |
 
@@ -145,7 +145,7 @@ BMXt は Family 鍵を本人だけが知るパスワードで暗号化して保�
 | `sync -setup` / `sync -pair` | 拡張と同じ Family に参加します。 |
 | `bmxt daemon -start` | Family 参加後の推奨常駐（door + WebRTC）。確認は `bmxt system -list`、停止は `bmxt daemon -close`。 |
 | `bmxt` / `bmxt repl` | 対話 peer。daemon 起動中はコントローラとして attach し、端末からブラウザを操作できます。 |
-| `tab -list --peers` | 接続 peer のタブを一覧します（REPL 内。`\| browse` でピッカーも可）。 |
+| `tab -list --peers` | 接続 peer のタブを一覧します（REPL 内。`\| picker` でピッカーも可）。 |
 | `bmxt exec -- 'tab -list --peers'` | 非対話ワンショット（スクリプト / LLM）。常駐 door へ `POST /v1/exec` します。 |
 | `bmxt mcp` | stdio MCP ファサード。Cursor などから同じ常駐へ接続します。 |
 
