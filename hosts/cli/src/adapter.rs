@@ -1103,6 +1103,7 @@ impl<'a> CliHostAdapter<'a> {
                 }
                 Ok(())
             }
+            HostEffect::TabsPull { .. } => Err(anyhow!(t_cli("cmd.cli.tabs.pullNeedsBrowser", &[]))),
             HostEffect::TabShot {
                 tab_id,
                 device_id,
@@ -2754,6 +2755,7 @@ fn effect_kind(effect: &HostEffect) -> &'static str {
         HostEffect::TabGoForward { .. } => "tab_go_forward",
         HostEffect::TabReload { .. } => "tab_reload",
         HostEffect::TabPin { .. } => "tab_pin",
+        HostEffect::TabsPull { .. } => "tabs_pull",
         HostEffect::TabsActivate { .. } => "tabs_activate",
         HostEffect::TabsList { .. } => "tabs_list",
         HostEffect::TabsMove { .. } => "tabs_move",

@@ -34,7 +34,6 @@ import {
   resolveFamilyPullDestination,
   resolveFamilySendDestination
 } from "./resolve-family-send-dest.ts"
-import { pullPeerTabsHere } from "./family-pull.ts"
 import {
   buildCloseWindowsCommandLine,
   buildGroupNewCommandLine,
@@ -46,6 +45,7 @@ import {
   buildTabNewBlankCommandLine,
   buildTabNewWindowCommandLine,
   buildTabPinCommandLine,
+  buildTabPullCommandLine,
   buildTabReloadCommandLine,
   buildWindowFocusCommandLine
 } from "../picker/build-picker-command-line.ts"
@@ -312,30 +312,18 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
         []
       )
       if (pull !== null) {
-        const result = await pullPeerTabsHere(rows, pull)
-        const lines = [
-          tTabs("tabs.picker.remote.pulled", locale, {
-            count: String(result.openedCount),
-            device: pull.deviceId
-          })
-        ]
-        if (result.skippedCount > 0) {
-          lines.push(
-            tTabs("tabs.picker.remote.pullSkipped", locale, { count: String(result.skippedCount) })
-          )
+        const line = buildTabPullCommandLine(pull.deviceId, pull.peerTabIds, {
+          windowId: pull.windowId,
+          beforeTabId: pull.beforeTabId,
+          groupId: pull.groupId,
+          ungroup: pull.ungroup,
+          close: closeAfter
+        })
+        if (line === null) {
+          await onAppendLog?.([tTabs("tabs.picker.error.executeFailed", locale)])
+          return true
         }
-        if (!closeAfter && result.openedCount > 0) {
-          lines.push(tTabs("tabs.picker.remote.pullKeptSource", locale))
-        }
-        await onAppendLog?.(lines)
-        if (closeAfter) {
-          const line = buildTabCloseCommandLine(result.openedPeerTabIds, {
-            deviceId: pull.deviceId
-          })
-          if (line !== null) {
-            submitLine(line)
-          }
-        }
+        submitLine(line)
         return true
       }
       const dest = resolveFamilySendDestination(rows, visibleRowIndices, destHi)

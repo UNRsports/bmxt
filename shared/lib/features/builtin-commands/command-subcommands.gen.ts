@@ -51,6 +51,7 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
     { head: "-moveurl", trailingTokens: [] as const, tail: "rest_http_url" },
     { head: "-nowurl", trailingTokens: [] as const, tail: "none" },
     { head: "-send", trailingTokens: [] as const, tail: "rest" },
+    { head: "-pull", trailingTokens: ["--device","--tab","--window","--before","--group","--ungroup","--close"] as const, tail: "rest" },
     { head: "help", trailingTokens: [] as const, tail: "none" }
   ] as const,
   "nav": [
@@ -244,7 +245,7 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
       return false
     case "tab": {
       const lower = token.toLowerCase()
-      return lower === "-list" || lower === "-exit" || lower === "-setting" || lower === "-activate" || lower === "-shot" || lower === "-new" || lower === "-pin-on" || lower === "-pin-off" || lower === "-moveurl" || lower === "-nowurl" || lower === "-send" || lower === "help"
+      return lower === "-list" || lower === "-exit" || lower === "-setting" || lower === "-activate" || lower === "-shot" || lower === "-new" || lower === "-pin-on" || lower === "-pin-off" || lower === "-moveurl" || lower === "-nowurl" || lower === "-send" || lower === "-pull" || lower === "help"
     }
     case "nav": {
       const lower = token.toLowerCase()

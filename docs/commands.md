@@ -56,6 +56,7 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `tab -exit -list` | Close tab picker column in this session (including `group new` picker) |
 | `tab -setting -page-active --auto \| --manual` | Tab picker: toggle whether moving the highlight auto-activates the tab (`--auto` default; `--manual` uses Alt+↑↓); saved in `chrome.storage.local` |
 | `tab -pin-on` / `tab -pin-off [<tabId>…] [--device <id>]` | Pin / unpin tabs (no id = operation-target tab); also a pipe consumer (`tab -list \| tab -pin-on`). Tab picker action menu offers the same (**since 0.96.7**) |
+| `tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>\|--ungroup] [--close]` | Open a Family peer's tabs on this browser at the given spot (http(s) only, background tabs). The peer tabs stay open unless `--close` is typed; then only the tabs that opened here are closed, as a separate request held for approval on the peer (BMXT-WIRE §9.1). Tab picker `move` from a peer onto a local row builds this line. Browser window only (the CLI refuses it) |
 | `tab -moveurl <url>` | Focus matching URL tab or open new tab (http/https) |
 | `tab -nowurl` | Print current tab URL |
 | `tab help` | Show the `tab` manual section |

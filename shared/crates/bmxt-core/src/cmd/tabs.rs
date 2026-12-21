@@ -15,6 +15,7 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.tabs.usage.line8",
     "cmd.tabs.usage.line9",
     "cmd.tabs.usage.line10",
+    "cmd.tabs.usage.line11",
 ];
 
 /** EN: Host fills this param from live UI state before expand-msgs. */
@@ -23,6 +24,7 @@ const HOST_PAGE_ACTIVE_TOKEN: &str = "__HOST_PAGE_ACTIVE__";
 const MAX_DEVICE_ID_LEN: usize = 64;
 const MAX_SEND_PAYLOAD_LEN: usize = 8192;
 const TAB_SHOT_DEFAULT_QUALITY: i64 = 60;
+const MAX_PULL_TABS: usize = 200;
 
 fn norm_tabs_flag(arg: &str) -> Option<&'static str> {
     match normalize_token(arg).as_str() {
@@ -37,6 +39,7 @@ fn norm_tabs_flag(arg: &str) -> Option<&'static str> {
         "-moveurl" => Some("-moveurl"),
         "-nowurl" => Some("-nowurl"),
         "-send" => Some("-send"),
+        "-pull" => Some("-pull"),
         _ => None,
     }
 }
@@ -313,6 +316,124 @@ fn parse_tabs_shot_args(args: &[String]) -> Result<TabsShotPlan, ()> {
     })
 }
 
+/**
+ * EN: Parsed `tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>]
+ *     [--group <groupId>|--ungroup] [--close]`. Peer tabs open on this browser; `-1` = unset.
+ *     `close` is true only when `--close` is typed (BMXT-WIRE §9.1).
+ * JA: peer のタブをこのブラウザに開く。`-1` は未指定。`close` は `--close` を入力したときだけ true
+ *     （BMXT-WIRE §9.1）。
+ */
+struct TabsPullPlan {
+    device_id: String,
+    tab_ids: Vec<i64>,
+    window_id: i64,
+    before_tab_id: i64,
+    group_id: i64,
+    ungroup: bool,
+    close: bool,
+}
+
+fn parse_non_negative_id(raw: Option<&String>) -> Result<i64, ()> {
+    let Some(raw) = raw else {
+        return Err(());
+    };
+    match raw.parse::<i64>() {
+        Ok(id) if id >= 0 => Ok(id),
+        _ => Err(()),
+    }
+}
+
+fn set_once(slot: &mut i64, value: i64) -> Result<(), ()> {
+    if *slot >= 0 {
+        return Err(());
+    }
+    *slot = value;
+    Ok(())
+}
+
+fn parse_tabs_pull_args(args: &[String]) -> Result<TabsPullPlan, ()> {
+    let mut device_id = String::new();
+    let mut tab_ids: Vec<i64> = Vec::new();
+    let mut window_id: i64 = -1;
+    let mut before_tab_id: i64 = -1;
+    let mut group_id: i64 = -1;
+    let mut ungroup = false;
+    let mut close = false;
+    let mut i = 2usize;
+    while i < args.len() {
+        let token = normalize_token(&args[i]);
+        match token.as_str() {
+            "--device" => {
+                if !device_id.is_empty() {
+                    return Err(());
+                }
+                let Some(id) = args.get(i + 1).and_then(|raw| sanitize_device_id(raw)) else {
+                    return Err(());
+                };
+                device_id = id;
+                i += 2;
+            }
+            "--tab" => {
+                if !tab_ids.is_empty() {
+                    return Err(());
+                }
+                i += 1;
+                while i < args.len() && !args[i].starts_with("--") {
+                    let id = parse_non_negative_id(args.get(i))?;
+                    if !tab_ids.contains(&id) {
+                        tab_ids.push(id);
+                    }
+                    i += 1;
+                }
+                if tab_ids.is_empty() || tab_ids.len() > MAX_PULL_TABS {
+                    return Err(());
+                }
+            }
+            "--window" => {
+                set_once(&mut window_id, parse_non_negative_id(args.get(i + 1))?)?;
+                i += 2;
+            }
+            "--before" => {
+                set_once(&mut before_tab_id, parse_non_negative_id(args.get(i + 1))?)?;
+                i += 2;
+            }
+            "--group" => {
+                set_once(&mut group_id, parse_non_negative_id(args.get(i + 1))?)?;
+                i += 2;
+            }
+            "--ungroup" => {
+                ungroup = true;
+                i += 1;
+            }
+            "--close" => {
+                close = true;
+                i += 1;
+            }
+            _ => return Err(()),
+        }
+    }
+    if device_id.is_empty() || tab_ids.is_empty() || (ungroup && group_id >= 0) {
+        return Err(());
+    }
+    Ok(TabsPullPlan {
+        device_id,
+        tab_ids,
+        window_id,
+        before_tab_id,
+        group_id,
+        ungroup,
+        close,
+    })
+}
+
+fn flag(value: bool) -> String {
+    if value {
+        "true".to_string()
+    } else {
+        "false".to_string()
+    }
+}
+
 fn usage_msgs(extra: crate::ir::Msg) -> DispatchBundle {
     let mut msgs_vec = vec![extra];
     for key in USAGE_KEYS {
@@ -496,6 +617,18 @@ pub fn run(args: &[String]) -> DispatchBundle {
                 payload,
             })
         }
+        "-pull" => match parse_tabs_pull_args(args) {
+            Ok(plan) => effects(vec![HostEffect::TabsPull {
+                device_id: plan.device_id,
+                tab_ids: plan.tab_ids,
+                window_id: plan.window_id,
+                before_tab_id: plan.before_tab_id,
+                group_id: plan.group_id,
+                ungroup: flag(plan.ungroup),
+                close: flag(plan.close),
+            }]),
+            Err(()) => usage_msgs(msg_key("cmd.tabs.error.pullUsage")),
+        },
         _ => usage_msgs(msg_key("cmd.tabs.error.internalDispatchOutOfSync")),
     }
 }
@@ -776,5 +909,81 @@ mod tests {
             "--quality".into(),
             "101".into()
         ])));
+    }
+
+    fn words(line: &str) -> Vec<String> {
+        line.split_whitespace().map(String::from).collect()
+    }
+
+    fn expect_tabs_pull(line: &str) -> HostEffect {
+        match run(&words(line)) {
+            DispatchBundle::Effects { effects, .. } => {
+                assert_eq!(effects.len(), 1);
+                effects[0].clone()
+            }
+            other => panic!("expected Effects for {line}, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn pull_keeps_source_unless_close_is_typed() {
+        assert_eq!(
+            expect_tabs_pull("tab -pull --device peer1 --tab 42 43 42"),
+            HostEffect::TabsPull {
+                device_id: "peer1".into(),
+                tab_ids: vec![42, 43],
+                window_id: -1,
+                before_tab_id: -1,
+                group_id: -1,
+                ungroup: "false".into(),
+                close: "false".into(),
+            }
+        );
+        assert_eq!(
+            expect_tabs_pull(
+                "tab -pull --tab 5 --device -tDtGd8UJLYBejru2OhRgw --window 10 --before 3 --group 7 --close"
+            ),
+            HostEffect::TabsPull {
+                device_id: "-tDtGd8UJLYBejru2OhRgw".into(),
+                tab_ids: vec![5],
+                window_id: 10,
+                before_tab_id: 3,
+                group_id: 7,
+                ungroup: "false".into(),
+                close: "true".into(),
+            }
+        );
+        match expect_tabs_pull("tab -pull --device p --tab 1 --ungroup") {
+            HostEffect::TabsPull { ungroup, close, .. } => {
+                assert_eq!(ungroup, "true");
+                assert_eq!(close, "false");
+            }
+            other => panic!("expected TabsPull, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn pull_rejects_bad_args() {
+        for line in [
+            "tab -pull",
+            "tab -pull --device p",
+            "tab -pull --tab 1",
+            "tab -pull --device p --tab",
+            "tab -pull --device p --tab -1",
+            "tab -pull --device p --tab 1 --tab 2",
+            "tab -pull --device p --device q --tab 1",
+            "tab -pull --device p --tab 1 --group 2 --ungroup",
+            "tab -pull --device p --tab 1 --window",
+            "tab -pull --device p --tab 1 --before x",
+            "tab -pull --device p --tab 1 --window 1 --window 2",
+            "tab -pull --device bad/id --tab 1",
+            "tab -pull --device p --tab 1 extra",
+        ] {
+            assert!(is_usage_msgs(&run(&words(line))), "{line}");
+        }
+        let many = (0..=MAX_PULL_TABS).map(|n| n.to_string()).collect::<Vec<_>>().join(" ");
+        assert!(is_usage_msgs(&run(&words(&format!(
+            "tab -pull --device p --tab {many}"
+        )))));
     }
 }

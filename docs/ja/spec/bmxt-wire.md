@@ -198,12 +198,12 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 |---|------|
 | D1 明示の宣言 | 送信側は、その要求に対する利用者の明示の宣言を直接の理由とする場合に限り、破壊的な op を送らなければならない。宣言とは、破壊専用のコマンド（`close …` · `tab -close` · `bookmark -remove` · picker の `close` 操作）か、複合コマンドの明示オプション（`--close`）である。設定 · 既定値 · 記憶した選択 · 推測 · LLM の `reason` · パイプの段は、この宣言の代わりにしてはならない |
 | D2 既定は非破壊 | 最後に破壊的な段を持ちうる複合操作（デバイス間の送信 · 移動 · 取り込み）は、既定で元を残さなければならない。`--close` 型のオプションは入力しない限りオフで、設定でオンにしてはならない |
-| D3 別の要求 | 破壊的な op は常に単独の `mutate` 要求（1 要求に 1 `op`）として送り、非破壊の要求に混ぜてはならない。例: タブ picker の取り込み（peer のタブ → ローカルの位置）はタブをここに開く。`move --close` のときだけ、続けて別の要求として peer へ `tabs_ops` の `close_tabs` を送る |
+| D3 別の要求 | 破壊的な op は常に単独の `mutate` 要求（1 要求に 1 `op`）として送り、非破壊の要求に混ぜてはならない。例: `tab -pull`（peer のタブ → このブラウザ。タブ picker はこの行を組み立てるだけ）はタブをここに開く。`--close` のときだけ、続けて別の要求として peer へ `tabs_ops` の `close_tabs` を送る |
 | D4 成功した分だけ | 非破壊の段の後に破壊的な段が続く場合、最初の段で完了した項目（`open_tabs_result` の `openedUrls`、取り込みで実際に開いたタブ）だけを指定しなければならない。一部が失敗しても「閉じる」範囲を広げてはならない |
 | D5 常に保留 | 破壊的な op は `mutate` であり、`policyPassive` にしてはならない（codegen がこの組み合わせを拒否する）。受信側は他の変更と同じく §9 を適用する |
 | D6 印付け | 利用者の状態を閉じる · 消す · 削除する · 空にする variant を新しく足す場合は `destructive: true` を付けなければならない。codegen が両言語に一覧を出力する（`wire.gen.ts` の `SYNC_BUS_DESTRUCTIVE_OPS`、`policy_table.rs` の `DESTRUCTIVE_OPS`） |
 
-強制: `pnpm run check:wire-destructive`（`verify` に含む）は、明示コマンドの送信元以外で破壊的な op を組み立てた場合と、明示の `--close` を読むパーサ以外で close-after を true にした場合に CI を落とす。`destructive` はスキーマ上の印で、ワイヤのバイト列を変えず `wireProtocol` も上げない（§5.1）。
+強制: `pnpm run check:wire-destructive`（`verify` に含む）は、明示コマンドの送信元（`close` · `tab -pull --close` の effect 処理と CLI アダプタ）以外で破壊的な op を組み立てた場合と、明示の `--close` を読むパーサ以外で close-after を true にした場合に CI を落とす。`destructive` はスキーマ上の印で、ワイヤのバイト列を変えず `wireProtocol` も上げない（§5.1）。
 
 ## 10. 鍵の世代と招待 v2（§36）
 

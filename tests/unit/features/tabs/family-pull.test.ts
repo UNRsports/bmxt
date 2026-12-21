@@ -1,9 +1,11 @@
-import { after, before, describe, it } from "node:test"
+import { before, describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { ensureBmxtCoreForTests } from "../../../../shared/lib/features/bmxt-core/test-ensure-wasm.ts"
 import type { TabPickerRow } from "../../../../shared/lib/features/tabs/picker-rows.ts"
 import { resolveFamilyPullDestination } from "../../../../shared/lib/features/tabs/resolve-family-send-dest.ts"
-import { pullPeerTabsHere } from "../../../../shared/lib/features/tabs/family-pull.ts"
+import { buildTabPullCommandLine } from "../../../../shared/lib/features/picker/build-picker-command-line.ts"
+import { pullSourcesFromPeerRows } from "../../../../shared/lib/features/tabs/pull-sources.ts"
+import type { SyncRemoteTabRow } from "../../../../shared/lib/features/sync/types.ts"
 
 before(() => {
   ensureBmxtCoreForTests()
@@ -64,16 +66,16 @@ const rows: TabPickerRow[] = [
 const visible = [0, 1, 2, 3, 4]
 
 describe("resolveFamilyPullDestination", () => {
-  it("pulls peer tabs to a local window (end of window)", () => {
-    const pull = resolveFamilyPullDestination(rows, visible, 0, false, [-2, -4], [])
+  it("answers the tab -pull arguments for a local destination", () => {
+    const pull = resolveFamilyPullDestination(rows, visible, 1, false, [-2, -4], [])
     assert.deepEqual(pull, {
       deviceId: "peerDev",
       tabIds: [-2, -4],
       peerTabIds: [42, 43],
       windowId: 10,
-      beforeTabId: null,
+      beforeTabId: 1,
       groupId: null,
-      ungroup: false
+      ungroup: true
     })
   })
 
@@ -84,42 +86,66 @@ describe("resolveFamilyPullDestination", () => {
   })
 })
 
-describe("pullPeerTabsHere", () => {
-  type Created = { windowId?: number; url?: string; index?: number; active?: boolean }
-  const created: Created[] = []
-  let removeCalls = 0
-  const g = globalThis as typeof globalThis & { chrome?: unknown }
-  const previousChrome = g.chrome
+describe("buildTabPullCommandLine", () => {
+  const slot = { windowId: 10, beforeTabId: 1, groupId: null, ungroup: true }
 
-  before(() => {
-    let nextId = 100
-    g.chrome = {
-      tabs: {
-        create: async (props: Created) => {
-          created.push(props)
-          nextId += 1
-          return { id: nextId, index: 0, windowId: props.windowId }
-        },
-        get: async () => ({ id: 1, index: 3 }),
-        group: async () => 0,
-        ungroup: async () => undefined,
-        remove: async () => {
-          removeCalls += 1
-        }
+  it("adds --close only when asked", () => {
+    assert.equal(
+      buildTabPullCommandLine("peerDev", [42, 43], { ...slot, close: false }),
+      "tab -pull --device peerDev --tab 42 43 --window 10 --before 1 --ungroup"
+    )
+    assert.equal(
+      buildTabPullCommandLine("peerDev", [42], {
+        windowId: 10,
+        beforeTabId: null,
+        groupId: 5,
+        ungroup: false,
+        close: true
+      }),
+      "tab -pull --device peerDev --tab 42 --window 10 --group 5 --close"
+    )
+  })
+
+  it("refuses unsafe or empty arguments", () => {
+    assert.equal(buildTabPullCommandLine("bad id", [42], { ...slot, close: false }), null)
+    assert.equal(buildTabPullCommandLine("peerDev", [], { ...slot, close: false }), null)
+    assert.equal(
+      buildTabPullCommandLine("peerDev", [42], { ...slot, windowId: -1, close: false }),
+      null
+    )
+  })
+})
+
+describe("pullSourcesFromPeerRows", () => {
+  it("keeps http(s) URLs the peer lists, in request order", () => {
+    const peerRows: SyncRemoteTabRow[] = [
+      { kind: "window", windowId: 7, title: "w", focused: true },
+      {
+        kind: "tab",
+        tabId: 42,
+        windowId: 7,
+        groupId: -1,
+        title: "a",
+        url: "https://remote.example/",
+        active: true,
+        favIconUrl: null,
+        pinned: false
+      },
+      {
+        kind: "tab",
+        tabId: 43,
+        windowId: 7,
+        groupId: -1,
+        title: "b",
+        url: "about:debugging",
+        active: false,
+        favIconUrl: null,
+        pinned: false
       }
-    }
-  })
-
-  after(() => {
-    g.chrome = previousChrome
-  })
-
-  it("opens only http(s) URLs here, in the background, and never closes anything", async () => {
-    const pull = resolveFamilyPullDestination(rows, visible, 0, false, [-2, -4], [])
-    assert.ok(pull)
-    const result = await pullPeerTabsHere(rows, pull)
-    assert.deepEqual(created, [{ windowId: 10, url: "https://remote.example/", active: false }])
-    assert.deepEqual(result, { openedPeerTabIds: [42], openedCount: 1, skippedCount: 1 })
-    assert.equal(removeCalls, 0)
+    ]
+    assert.deepEqual(pullSourcesFromPeerRows(peerRows, [99, 43, 42]), {
+      sources: [{ peerTabId: 42, url: "https://remote.example/" }],
+      skipped: 2
+    })
   })
 })

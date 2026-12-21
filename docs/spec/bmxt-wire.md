@@ -198,12 +198,12 @@ An op is **destructive** when it closes or removes browser state: in BMXT-WIRE/1
 |---|------|
 | D1 Explicit declaration | A sender MUST send a destructive op only as the direct result of an explicit user declaration for that request: a dedicated destructive command (`close …`, `tab -close`, `bookmark -remove`, the picker `close` action) or an explicit option on a compound command (`--close`). No setting, default, remembered choice, inference, LLM `reason`, or pipe stage may stand in for that declaration |
 | D2 Off by default | Every compound operation that may end with a destructive step (send, move or pull between devices) MUST keep the source by default. `--close`-style options are off unless typed, and MUST NOT be switched on by a setting |
-| D3 Separate request | A destructive op is always its own `mutate` request (one `op` per request) and is never folded into a non-destructive request. Example: the tab picker pull (peer tabs → local slot) opens the tabs here; only on `move --close` does it then send `tabs_ops` `close_tabs` to the peer as a separate request |
+| D3 Separate request | A destructive op is always its own `mutate` request (one `op` per request) and is never folded into a non-destructive request. Example: `tab -pull` (peer tabs → this browser; the tab picker only builds this line) opens the tabs here; only with `--close` does it then send `tabs_ops` `close_tabs` to the peer as a separate request |
 | D4 Only what succeeded | When a destructive step follows a non-destructive one, it MUST name only the items the first step completed (`openedUrls` of `open_tabs_result`, tabs a pull actually opened). A partial failure never widens the close |
 | D5 Always held | A destructive op is `mutate` and MUST NOT be `policyPassive` (codegen rejects the combination); the receiver applies §9 to it like any other mutation |
 | D6 Marking | A new variant that closes, removes, deletes or clears user state MUST be marked `destructive: true`. Codegen emits the list to both languages (`SYNC_BUS_DESTRUCTIVE_OPS` in `wire.gen.ts`, `DESTRUCTIVE_OPS` in `policy_table.rs`) |
 
-Enforcement: `pnpm run check:wire-destructive` (part of `verify`) fails CI when a destructive op is built outside the explicit-command senders, or when a close-after flag is switched on outside the parsers that read an explicit `--close`. `destructive` is schema metadata only; it changes no bytes on the wire and does not bump `wireProtocol` (§5.1).
+Enforcement: `pnpm run check:wire-destructive` (part of `verify`) fails CI when a destructive op is built outside the explicit-command senders (the `close` / `tab -pull --close` effect handlers and the CLI adapter), or when a close-after flag is switched on outside the parsers that read an explicit `--close`. `destructive` is schema metadata only; it changes no bytes on the wire and does not bump `wireProtocol` (§5.1).
 
 ## 10. Key generations and invite v2 (§36)
 

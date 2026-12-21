@@ -336,11 +336,12 @@ pub fn family_send_destination(rows: &[SelectionRow], req: &SelectionRequest) ->
 }
 
 /**
- * EN: Family pull: selected tabs all on one peer, destination row local → open them here at the
- *     local insert slot. Closing the peer tabs is never part of this answer (wire §9.1); the caller
- *     sends it separately and only on an explicit `--close`.
- * JA: Family 取り込み: 選択タブがすべて同じ peer、移動先行がローカル → ここの挿入位置に開く。
- *     peer 側タブを閉じることはこの答えに含めない（wire §9.1）。明示の `--close` 時だけ別途送る。
+ * EN: Family pull: selected tabs all on one peer, destination row local → the arguments of
+ *     `tab -pull` (peer tab ids + local insert slot). Whether to close is not part of this answer;
+ *     the picker adds `--close` only when the user typed `move --close` (wire §9.1).
+ * JA: Family 取り込み: 選択タブがすべて同じ peer、移動先行がローカル → `tab -pull` の引数
+ *     （peer の tabId とローカルの挿入位置）。閉じるかどうかはこの答えに含めない。
+ *     picker は利用者が `move --close` と入力したときだけ `--close` を付ける（wire §9.1）。
  */
 pub fn family_pull_destination(rows: &[SelectionRow], req: &SelectionRequest) -> Option<Value> {
     if req.tab_ids.is_empty() || !req.window_ids.is_empty() {

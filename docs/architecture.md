@@ -7,6 +7,8 @@
 
 **Authoritative lists** live in **`manifest/bmxt-codegen.json`** (`commands[]`, `effects[]`, **`uiActions[]`**). **`pnpm run codegen`** regenerates TS metadata (`registry/table.gen.ts`, `effect-types.ts`, `ui-action-types.ts`, `apply-dispatch.gen.ts`, completion helpers) **and** Rust tables (`crates/bmxt-core/src/generated/` including **`ui_action.rs`**). Built-in command **`run`** logic is in **`crates/bmxt-core/src/cmd/*.rs`**. Chrome effects are applied in **`lib/features/dispatch/handlers/effects/`**. Host IR contract: **`bmxt-host/2`** (generic UiAction primitives; see `lib/features/command-line/inter-command/`). Command-name semantic branches in the TS host are gated by **`pnpm run verify:host-blind`**.
 
+**Rust core first; pickers only build command lines.** New command behavior goes into the Rust core first (`crates/bmxt-core`: parsing, validation, the `HostEffect` / `UiAction` plan, and selection decisions), as far as the spec allows. The typed command is the source of truth and behaves the same from the prompt, pipes and `bmxt exec` / MCP. A picker only builds that command line (`lib/features/picker/build-picker-command-line.ts`) from Rust's answers and submits it; it adds no decisions or browser / sync calls of its own unless a GUI constraint (keys, focus, IME, scroll, layout, live rows) makes that unavoidable, in which case the reason is stated in a code comment and in `_context/todo.md`. Example: the Family pull is `tab -pull`, which the tab picker only assembles. Rule file: `.cursor/rules/rust-core-first-picker-builds-lines.mdc`.
+
 **Host / extension URL boundary**
 
 | Layer | Owns |

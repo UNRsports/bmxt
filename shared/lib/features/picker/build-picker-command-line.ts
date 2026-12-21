@@ -140,6 +140,42 @@ export function buildTabMoveCommandLine(
 }
 
 /**
+ * EN: `tab -pull --device <id> --tab <peerTabId…> --window <id> [--before <tabId>]
+ *     [--group <gid>|--ungroup] [--close]`. `--close` only when the user typed `move --close`.
+ * JA: `--close` は利用者が `move --close` と入力したときだけ付ける。
+ */
+export function buildTabPullCommandLine(
+  deviceId: string,
+  peerTabIds: readonly number[],
+  opts: {
+    windowId: number
+    beforeTabId: number | null
+    groupId: number | null
+    ungroup: boolean
+    close: boolean
+  }
+): string | null {
+  const device = deviceId.trim()
+  const ids = peerTabIds.filter((id) => Number.isSafeInteger(id) && id >= 0)
+  if (!isSafeDeviceIdToken(device) || ids.length === 0 || opts.windowId < 0) {
+    return null
+  }
+  const parts = [`tab -pull --device ${device} --tab ${ids.join(" ")} --window ${opts.windowId}`]
+  if (opts.beforeTabId !== null && opts.beforeTabId >= 0) {
+    parts.push(`--before ${opts.beforeTabId}`)
+  }
+  if (opts.groupId !== null && opts.groupId >= 0) {
+    parts.push(`--group ${opts.groupId}`)
+  } else if (opts.ungroup) {
+    parts.push("--ungroup")
+  }
+  if (opts.close) {
+    parts.push("--close")
+  }
+  return parts.join(" ")
+}
+
+/**
  * EN: `#t:… | new-window [--as-group <gid>…]`.
  * JA: `--as-group` で複数タブグループを一括指定（実行側は逐次 tabGroups.move）。
  */

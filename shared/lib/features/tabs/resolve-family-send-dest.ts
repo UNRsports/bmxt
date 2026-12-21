@@ -43,9 +43,9 @@ export function resolveFamilySendDestination(
 
 export type FamilyPullDestination = {
   deviceId: string
-  /** EN: Picker tab ids of the selected peer tabs (rows carry their URLs). */
+  /** EN: Picker tab ids of the selected peer tabs. */
   tabIds: number[]
-  /** EN: Peer-local tab ids, for an explicit `--close` only. */
+  /** EN: Peer-local tab ids — the `--tab` arguments of `tab -pull`. */
   peerTabIds: number[]
   windowId: number
   beforeTabId: number | null
@@ -54,8 +54,8 @@ export type FamilyPullDestination = {
 }
 
 /**
- * EN: Selected tabs on one peer + a local destination row → pull (open here). Decided by Rust.
- * JA: 選択タブが 1 台の peer 上 + 移動先行がローカル → 取り込み（ここに開く）。判断は Rust。
+ * EN: Selected tabs on one peer + a local destination row → arguments for `tab -pull`. Decided by Rust.
+ * JA: 選択タブが 1 台の peer 上 + 移動先行がローカル → `tab -pull` の引数。判断は Rust。
  */
 export function resolveFamilyPullDestination(
   rows: readonly TabPickerRow[],

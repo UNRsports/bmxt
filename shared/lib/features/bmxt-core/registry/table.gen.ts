@@ -59,7 +59,7 @@ export const COMMANDS: readonly CmdMeta[] = [
   {
     name: "tab",
     aliases: [] as const,
-    usagePrimary: "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -shot --device <id> --tab <n> [--quality <0-100>] | tab -new [--window <id>] [--device <id>] | tab -pin-on [<tabId>…] [--device <id>] | tab -pin-off [<tabId>…] [--device <id>] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab help"
+    usagePrimary: "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -shot --device <id> --tab <n> [--quality <0-100>] | tab -new [--window <id>] [--device <id>] | tab -pin-on [<tabId>…] [--device <id>] | tab -pin-off [<tabId>…] [--device <id>] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>|--ungroup] [--close] | tab help"
   },
   {
     name: "nav",

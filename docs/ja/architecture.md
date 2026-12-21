@@ -7,6 +7,8 @@
 
 **一覧の真実**は **`manifest/bmxt-codegen.json`**（`commands[]`・`effects[]`・**`uiActions[]`**）です。**`pnpm run codegen`** で TS メタデータ（`table.gen.ts`・`effect-types.ts`・`ui-action-types.ts`・`apply-dispatch.gen.ts`・補完ヘルパ）と Rust 生成物（`crates/bmxt-core/src/generated/`・**`ui_action.rs` 含む**）を再生成します。コマンド意味論の **`run`** は **`crates/bmxt-core/src/cmd/*.rs`**（WASM）、Chrome 副作用は **`lib/features/dispatch/handlers/effects/`**、UI は **`apply-ui-action.ts`**（`UiActionIR`）。Host IR 契約は **`bmxt-host/2`**（`lib/features/command-line/inter-command/`）。TS ホストのコマンド名意味分岐は **`pnpm run verify:host-blind`** で検査します。
 
+**Rust コア優先 · picker はコマンド行を組み立てるだけ。** コマンドに仕様を追加するときは、仕様上可能な限りまず Rust コア（`crates/bmxt-core`: 解析 · 検証 · `HostEffect` / `UiAction` の計画 · 選択の判断）に追加します。動作の正本は型付きのコマンドで、プロンプト · パイプ · `bmxt exec` / MCP のどこからでも同じ結果になります。picker は Rust の答えからそのコマンド行を組み立てて（`lib/features/picker/build-picker-command-line.ts`）送るだけで、GUI 上の縛り（キー操作 · フォーカス · IME · スクロール · レイアウト · 表示中の行）その他やむを得ない事情が無い限り、判断やブラウザ · 同期 API の呼び出しを持ちません。例外を設けるときは、該当箇所のコメントと `_context/todo.md` に理由を書きます。例: Family の取り込みは `tab -pull` で、タブ picker はこの行を組み立てるだけです。規則ファイル: `.cursor/rules/rust-core-first-picker-builds-lines.mdc`。
+
 **ホスト / 拡張 URL 境界**
 
 | 層 | 担当 |

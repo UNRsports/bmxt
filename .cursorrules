@@ -68,6 +68,10 @@ Detailed BMXt workflows live in **`.cursor/skills/`** (also visible in Cursor Se
 
 User-visible text = **EN + JA**. Add keys under `shared/lib/features/setting/i18n/namespaces/` (`cmd.json`, `tabs.json`, `setting.json`); resolve via `tCmd`, `tTabs`, `tSetting`. Non-React: `getRunLocale()`. Details: skill **`bmxt-i18n`**.
 
+## Rust core first / pickers only build lines (summary)
+
+New command capabilities go into the **Rust core first** (`shared/crates/bmxt-core/`, manifest + codegen) as far as the spec allows; the typed command is the source of truth. Pickers **only build command lines** (`build-picker-command-line.ts` → `submitConstructedLine`) from Rust's answers and add no decisions or browser / sync calls of their own, except where a GUI constraint makes it unavoidable (note the reason in a comment and in `_context/todo.md`). 新しい仕様はまず Rust コアへ。picker は GUI 上やむを得ない事情が無い限り判断 · 処理を持たず、コマンド行を組み立てるだけ。Details: `.cursor/rules/rust-core-first-picker-builds-lines.mdc`.
+
 ## Command-line model (summary)
 
 First command → second command; no short aliases for first/second tiers; continuation when second is required. Inter-command handoff uses closed IR only (`DispatchBundle` / `ListResult` / `bmxtRule` / exit status) — see **`shared/lib/features/command-line/inter-command/`** and skill **`bmxt-add-command`**.

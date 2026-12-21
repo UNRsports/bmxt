@@ -15,9 +15,10 @@ import { fileURLToPath } from "node:url"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 
-/** EN: Senders that run only from explicit commands (`close …`, `tab -close`, `bookmark -remove`). */
+/** EN: Senders that run only from explicit commands (`close …`, `bookmark -remove`, `tab -pull --close`). */
 const DESTRUCTIVE_SENDERS = new Set([
   "shared/lib/features/dispatch/handlers/effects/close-tab.ts",
+  "shared/lib/features/dispatch/handlers/effects/tabs-pull.ts",
   "shared/lib/features/dispatch/handlers/effects/close-window.ts",
   "shared/lib/features/dispatch/handlers/effects/close-group.ts",
   "hosts/cli/src/adapter.rs",

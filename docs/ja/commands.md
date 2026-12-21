@@ -56,6 +56,7 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `tab -exit -list` | 当該セッションのタブピッカー列を閉じる（`group new` 含む） |
 | `tab -setting -page-active --auto \| --manual` | タブピッカー：ハイライト移動時のタブ自動アクティブ化を切替（`--auto` 既定、`--manual` は Alt+↑↓）。`chrome.storage.local` に保存 |
 | `tab -pin-on` / `tab -pin-off [<tabId>…] [--device <id>]` | タブをピン留め／解除（ID 省略時は操作先タブ）。パイプの受け手にもなる（`tab -list \| tab -pin-on`）。タブピッカーの操作メニューからも可（**0.96.7 以降**） |
+| `tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>\|--ungroup] [--close]` | Family peer のタブをこのブラウザの指定位置に開く（http(s) のみ · 背面タブ）。`--close` を入力しない限り peer 側のタブは残す。`--close` のときは、ここで開けたタブだけを別の要求で閉じ、peer 側で承認待ちになる（BMXT-WIRE §9.1）。タブピッカーで peer のタブをローカルの行へ `move` すると、この行を組み立てる。ブラウザの窓のみ（CLI は断る） |
 | `tab -moveurl <url>` | 指定 URL タブがあれば前面化、なければ新規タブを開く（http/https）。 |
 | `tab -nowurl` | 現在タブの URL を表示。 |
 | `tab help` | `tab` のマニュアル節を表示 |

@@ -268,6 +268,16 @@ pub enum HostEffect {
     },
     #[serde(rename = "tabs_nu")]
     TabsNu,
+    #[serde(rename = "tabs_pull")]
+    TabsPull {
+    before_tab_id: i64,
+    close: String,
+    device_id: String,
+    group_id: i64,
+    tab_ids: Vec<i64>,
+    ungroup: String,
+    window_id: i64,
+    },
     #[serde(rename = "window_focus")]
     WindowFocus {
     device_id: String,
@@ -329,6 +339,7 @@ impl HostEffect {
             Self::TabsNewBlank { .. } => Access::Write,
             Self::TabsNewWindow { .. } => Access::Write,
             Self::TabsNu => Access::Read,
+            Self::TabsPull { .. } => Access::Write,
             Self::WindowFocus { .. } => Access::Write,
         }
     }
@@ -386,6 +397,7 @@ impl HostEffect {
             Self::TabsNewBlank { .. } => Some(Scope::Peer),
             Self::TabsNewWindow { .. } => Some(Scope::Peer),
             Self::TabsNu => None,
+            Self::TabsPull { .. } => Some(Scope::Peer),
             Self::WindowFocus { .. } => Some(Scope::Peer),
         }
     }

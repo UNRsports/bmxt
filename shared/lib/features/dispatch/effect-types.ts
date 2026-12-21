@@ -4,6 +4,7 @@
  */
 
 export type HostEffect =
+  | { before_tab_id: number; close: string; device_id: string; group_id: number; kind: "tabs_pull"; tab_ids: number[]; ungroup: string; window_id: number }
   | { before_tab_id: number; device_id: string; group_id: number; group_ids: number[]; kind: "tabs_move"; tab_ids: number[]; window_id: number }
   | { color: string; device_id: string; kind: "group_new"; tab_ids: number[]; title: string }
   | { device_id: string; device_scope: string; dispatch_line: string; kind: "search_list"; peer_dispatch_line: string }

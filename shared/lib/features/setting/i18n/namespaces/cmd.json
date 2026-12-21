@@ -2755,6 +2755,14 @@
     "ja": "        tab -pin-on|-pin-off [<tabId>…] [--device <id>] — タブをピン留め／解除（ID 省略時は操作先タブ）",
     "en": "        tab -pin-on|-pin-off [<tabId>…] [--device <id>] — pin / unpin tabs (no id = operation-target tab)"
   },
+  "cmd.tabs.usage.line11": {
+    "ja": "        tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>|--ungroup] [--close] — peer のタブをここに開く（元は残す。--close のときだけ閉じる）",
+    "en": "        tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>|--ungroup] [--close] — open a peer's tabs here (source kept; closed only with --close)"
+  },
+  "cmd.tabs.error.pullUsage": {
+    "ja": "usage: tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>|--ungroup] [--close]",
+    "en": "usage: tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>|--ungroup] [--close]"
+  },
   "cmd.tabs.error.pinUsage": {
     "ja": "usage: tab -pin-on|-pin-off [<tabId>…] [--device <id>]",
     "en": "usage: tab -pin-on|-pin-off [<tabId>…] [--device <id>]"
@@ -2762,6 +2770,10 @@
   "cmd.tabs.error.shotUsage": {
     "ja": "usage: tab -shot --device <id> --tab <n> [--quality <0-100>]",
     "en": "usage: tab -shot --device <id> --tab <n> [--quality <0-100>]"
+  },
+  "cmd.cli.tabs.pullNeedsBrowser": {
+    "ja": "`tab -pull` はブラウザの BMXt 窓で実行してください（CLI には開く先のタブがありません）。CLI からは元のブラウザで `tab -send` を使います。",
+    "en": "Run `tab -pull` in a browser's BMXt window (the CLI has no tabs to open into). From the CLI, use `tab -send` on the source browser."
   },
   "cmd.cli.tabs.shotNeedDeviceTab": {
     "ja": "`tab -shot` には CLI では `--device <id>` と `--tab <n>` が必要です。",

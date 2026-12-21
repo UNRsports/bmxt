@@ -447,18 +447,6 @@
     "ja": "error: 別のデバイスどうしの直接移動はできません（ローカル → Family、Family → ローカルのみ）。",
     "en": "error: tabs cannot move directly between two other devices (local → Family or Family → local only)."
   },
-  "tabs.picker.remote.pulled": {
-    "ja": "{device} のタブ {count} 件をここに開きました。",
-    "en": "Opened {count} tab(s) from {device} here."
-  },
-  "tabs.picker.remote.pullSkipped": {
-    "ja": "{count} 件は開けませんでした（http(s) 以外の URL など）。元のタブは閉じません。",
-    "en": "{count} tab(s) could not be opened (non-http(s) URL, etc.); their source tabs are not closed."
-  },
-  "tabs.picker.remote.pullKeptSource": {
-    "ja": "元のタブは閉じていません（閉じるには move --close）。",
-    "en": "Source tabs were not closed (use move --close to close them)."
-  },
   "tabs.picker.family.destList": {
     "ja": "Family 宛先",
     "en": "Family destinations"

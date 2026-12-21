@@ -27,6 +27,14 @@ Index: `lib/features/command-line/inter-command/`. **Prefer reuse**; extend cata
 
 **Reuse path = Rust only:** If the command can be expressed with existing `HostEffect` / `UiAction` / list kinds, implement only in `crates/bmxt-core/src/cmd/*.rs` (+ manifest `commands[]` / codegen / i18n keys). **Do not** add TypeScript executors. Completeness check: `pnpm run verify:host-blind`.
 
+## Rust core first; pickers only build lines (invariant)
+
+- New behavior goes into **`crates/bmxt-core`** first (parse / validate / plan as `HostEffect` · `UiAction` · msgs; selection decisions in Rust too). The typed command is the source of truth and must work from the prompt, pipes and `bmxt exec` / MCP.
+- A picker that offers the behavior **only builds the command line** (`lib/features/picker/build-picker-command-line.ts`) from Rust's answers and submits it. Do not add decisions or browser / sync API calls to picker code.
+- Exception: only an unavoidable GUI constraint (keys, focus, IME, scroll, layout, live rows) — state it in a code comment and in `_context/todo.md`.
+- 新しい仕様はまず Rust コアへ。picker は GUI 上やむを得ない事情が無い限り判断 · 処理を持たず、コマンド行を組み立てるだけ。
+- Full rule: `.cursor/rules/rust-core-first-picker-builds-lines.mdc`. Example: `tab -pull` (picker `move` from a peer builds it).
+
 ## Command-line model (invariants)
 
 - Prompt = **token sequence**. **First command** = initial keyword (`tabs`, `split`). **Second command** = next fixed token (`-list`, `-row`). Document and implement **first → second**.

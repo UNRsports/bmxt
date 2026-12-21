@@ -166,7 +166,7 @@
       "module": "tabs",
       "canonicalName": "tab",
       "aliases": [],
-      "usagePrimary": "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -shot --device <id> --tab <n> [--quality <0-100>] | tab -new [--window <id>] [--device <id>] | tab -pin-on [<tabId>…] [--device <id>] | tab -pin-off [<tabId>…] [--device <id>] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab help",
+      "usagePrimary": "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -shot --device <id> --tab <n> [--quality <0-100>] | tab -new [--window <id>] [--device <id>] | tab -pin-on [<tabId>…] [--device <id>] | tab -pin-off [<tabId>…] [--device <id>] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>|--ungroup] [--close] | tab help",
       "subcommands": [
         {
           "head": "-list",
@@ -240,6 +240,19 @@
         },
         {
           "head": "-send",
+          "tail": "rest"
+        },
+        {
+          "head": "-pull",
+          "trailingTokens": [
+            "--device",
+            "--tab",
+            "--window",
+            "--before",
+            "--group",
+            "--ungroup",
+            "--close"
+          ],
           "tail": "rest"
         },
         {
@@ -1124,6 +1137,24 @@
       },
       "tsHandlerFile": "tab-pin",
       "tsHandlerExport": "applyTabPinEffect"
+    },
+    {
+      "kind": "tabs_pull",
+      "rustVariant": "TabsPull",
+      "access": "write",
+      "scope": "peer",
+      "shape": "record",
+      "fields": {
+        "device_id": "string",
+        "tab_ids": "vec_i32",
+        "window_id": "i32",
+        "before_tab_id": "i32",
+        "group_id": "i32",
+        "ungroup": "string",
+        "close": "string"
+      },
+      "tsHandlerFile": "tabs-pull",
+      "tsHandlerExport": "applyTabsPullEffect"
     },
     {
       "kind": "open_url_new_tab",

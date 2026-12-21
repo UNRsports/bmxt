@@ -55,6 +55,7 @@ import { applyTabsMoveUrlEffect } from "./effects/tabs-move-url"
 import { applyTabsNewBlankEffect } from "./effects/tabs-new-blank"
 import { applyTabsNewWindowEffect } from "./effects/tabs-new-window"
 import { applyTabsNuEffect } from "./effects/tabs-nu"
+import { applyTabsPullEffect } from "./effects/tabs-pull"
 import { applyWindowFocusEffect } from "./effects/window-focus"
 
 export async function applyOne(
@@ -162,6 +163,8 @@ export async function applyOne(
       return applyTabsNewWindowEffect(ctx, e)
     case "tabs_nu":
       return applyTabsNuEffect(ctx, e)
+    case "tabs_pull":
+      return applyTabsPullEffect(ctx, e)
     case "window_focus":
       return applyWindowFocusEffect(ctx, e)
     default: {
