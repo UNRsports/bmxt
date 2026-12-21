@@ -4,7 +4,7 @@
 use pretty_assertions::assert_eq;
 use serde_json::{json, Value};
 
-use bmxt_security::SECURITY_HOLD_TTL_MS;
+use bmxt_security::{SECURITY_HOLD_PAUSE_MAX_MS, SECURITY_HOLD_TTL_MS};
 
 use crate::effect::{Effect, Slot};
 use crate::gate::{step, GateEvent, GateState, StepResult};
@@ -403,6 +403,88 @@ fn a_click_after_the_ttl_does_not_run_the_command() {
     h.now += SECURITY_HOLD_TTL_MS as i64;
     assert_eq!(h.approve(&id, None), Some(false));
     assert!(h.runs.is_empty());
+    assert_eq!(h.last_detail(), "hold_expired");
+}
+
+fn engage(h: &mut Harness, hold_id: &str) {
+    h.send(GateEvent::Engage {
+        hold_id: hold_id.to_string(),
+    });
+}
+
+fn release(h: &mut Harness, hold_id: &str) {
+    h.send(GateEvent::Release {
+        hold_id: hold_id.to_string(),
+    });
+}
+
+#[test]
+fn engaging_a_wait_extends_request_stops_its_clock_and_tells_the_sender() {
+    let mut h = Harness::new("cli");
+    h.inbound(open_tabs("w1", json!({ "waitExtends": true })));
+    let id = h.hold_id(0);
+    h.now += 10_000;
+    engage(&mut h, &id);
+    assert_eq!(h.holds[0]["paused"], true);
+    let (to, notice) = h.notices.last().cloned().expect("paused notice");
+    assert_eq!(to, PEER);
+    assert_eq!(notice["state"], "paused");
+    assert_eq!(notice["holdFor"], "w1");
+    let wait = notice["waitMs"].as_u64().expect("waitMs");
+    assert_eq!(
+        wait,
+        SECURITY_HOLD_TTL_MS - 10_000 + SECURITY_HOLD_PAUSE_MAX_MS
+    );
+    h.now += SECURITY_HOLD_TTL_MS as i64;
+    h.send(GateEvent::Tick);
+    assert_eq!(h.holds.len(), 1, "a stopped clock does not expire");
+    assert_eq!(h.approve(&id, None), Some(true));
+    assert_eq!(h.runs.len(), 1);
+}
+
+#[test]
+fn releasing_restarts_the_clock_with_the_time_that_was_left() {
+    let mut h = Harness::new("cli");
+    h.inbound(open_tabs("w2", json!({ "waitExtends": true })));
+    let id = h.hold_id(0);
+    h.now += 50_000;
+    engage(&mut h, &id);
+    h.now += 120_000;
+    release(&mut h, &id);
+    assert_eq!(h.holds[0]["paused"], false);
+    assert_eq!(
+        h.holds[0]["expiresAtMs"].as_i64(),
+        Some(h.now + SECURITY_HOLD_TTL_MS as i64 - 50_000)
+    );
+    h.now += SECURITY_HOLD_TTL_MS as i64;
+    h.send(GateEvent::Tick);
+    assert!(h.holds.is_empty());
+    assert_eq!(h.last_detail(), "hold_expired");
+}
+
+#[test]
+fn the_clock_keeps_running_for_senders_without_wait_extends() {
+    let mut h = Harness::new("cli");
+    h.inbound(open_tabs("w3", json!({})));
+    let id = h.hold_id(0);
+    let notices = h.notices.len();
+    engage(&mut h, &id);
+    assert_eq!(h.holds[0]["paused"], false);
+    assert_eq!(h.notices.len(), notices, "no paused notice");
+    h.now += SECURITY_HOLD_TTL_MS as i64;
+    assert_eq!(h.approve(&id, None), Some(false));
+    assert_eq!(h.last_detail(), "hold_expired");
+}
+
+#[test]
+fn a_paused_request_still_expires_after_the_pause_budget() {
+    let mut h = Harness::new("cli");
+    h.inbound(open_tabs("w4", json!({ "waitExtends": true })));
+    let id = h.hold_id(0);
+    engage(&mut h, &id);
+    h.now += (SECURITY_HOLD_TTL_MS + SECURITY_HOLD_PAUSE_MAX_MS) as i64;
+    h.send(GateEvent::Tick);
+    assert!(h.holds.is_empty());
     assert_eq!(h.last_detail(), "hold_expired");
 }
 

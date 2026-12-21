@@ -16,7 +16,8 @@ use crate::msgs::t_cli;
 use crate::security;
 use crate::security::exec_policy::door_policy_echo;
 
-const EXEC_TIMEOUT: Duration = Duration::from_secs(120);
+/// EN: Longer than a held change can take: hold TTL (60 s) + picker pause (300 s) + reply margin.
+const EXEC_TIMEOUT: Duration = Duration::from_secs(420);
 /// EN: Max grammar line UTF-8 bytes (CONTRACT §14). Shared with MCP facade.
 pub const MAX_LINE_BYTES: usize = 200_000;
 

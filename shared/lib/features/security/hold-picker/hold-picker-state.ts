@@ -18,6 +18,8 @@ export type HoldPickerState = {
   buffer: string
   promptState: string
   ask: string
+  /** EN: The prompt asks for a password: a masked field replaces the line (value never kept here). */
+  secret: boolean
   transcript: readonly HoldPromptLine[]
   busy: boolean
 }
@@ -28,6 +30,7 @@ export function initialHoldPickerState(): HoldPickerState {
     buffer: "",
     promptState: "",
     ask: HOLD_PROMPT_IDLE_ASK,
+    secret: false,
     transcript: [],
     busy: false
   }

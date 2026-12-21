@@ -3,7 +3,10 @@
 //! JA: 送信側の第 1 層。受信側で保留される要求か · 相手が保留に対応するか · 待ち時間。
 
 use bmxt_security::{classify, is_passive_op, PolicyClass};
-use bmxt_sync_wire::{SyncBusCommand, SECURITY_MUTATE_REPLY_TIMEOUT_MS, SYNC_REMOTE_QUERY_TIMEOUT_MS};
+use bmxt_sync_wire::{
+    SyncBusCommand, SECURITY_HOLD_NOTICE_WAIT_MAX_MS, SECURITY_HOLD_TTL_MS,
+    SECURITY_MUTATE_REPLY_TIMEOUT_MS, SYNC_REMOTE_QUERY_TIMEOUT_MS,
+};
 
 /// EN: Feature token a receiver advertises when it holds mutations for approval.
 pub const SECURITY_GRANTS_FEATURE: &str = "security_grants";
@@ -43,6 +46,14 @@ pub fn reply_timeout_ms(cmd: &SyncBusCommand) -> u64 {
     }
 }
 
+/// EN: Reply wait after the receiver sent `hold_notice` `paused` with `wait_ms` (the user is
+///     answering in its approval picker): the stated wait plus the usual margin.
+pub fn paused_reply_timeout_ms(wait_ms: u32) -> u64 {
+    let bounded = u64::from(wait_ms.min(SECURITY_HOLD_NOTICE_WAIT_MAX_MS));
+    let margin = SECURITY_MUTATE_REPLY_TIMEOUT_MS.saturating_sub(SECURITY_HOLD_TTL_MS);
+    bounded.saturating_add(margin)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -56,7 +67,22 @@ mod tests {
             op,
             idempotency_key: None,
             reason: None,
+            wait_extends: None,
         }
+    }
+
+    #[test]
+    fn a_paused_hold_extends_the_wait_within_the_wire_bound() {
+        let margin = SECURITY_MUTATE_REPLY_TIMEOUT_MS - SECURITY_HOLD_TTL_MS;
+        assert_eq!(paused_reply_timeout_ms(1_000), 1_000 + margin);
+        assert_eq!(
+            paused_reply_timeout_ms(u32::MAX),
+            u64::from(SECURITY_HOLD_NOTICE_WAIT_MAX_MS) + margin
+        );
+        assert!(
+            paused_reply_timeout_ms(u32::MAX) < 420_000,
+            "exec / hub RPC wait longer"
+        );
     }
 
     #[test]
@@ -70,6 +96,7 @@ mod tests {
             window_id: None,
             idempotency_key: None,
             reason: None,
+            wait_extends: None,
         };
         assert!(receiver_holds(&open));
         assert_eq!(reply_timeout_ms(&open), SECURITY_MUTATE_REPLY_TIMEOUT_MS);
@@ -86,6 +113,7 @@ mod tests {
             op: SyncTabsOp::CloseTabs { tab_ids: vec![1] },
             idempotency_key: None,
             reason: None,
+            wait_extends: None,
         };
         assert!(receiver_holds(&ops));
     }

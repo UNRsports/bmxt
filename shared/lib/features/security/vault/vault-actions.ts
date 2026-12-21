@@ -10,14 +10,14 @@
 
 import type { FamilySecret } from "./vault-types.ts"
 import { runVaultOp, type JoinedPeer, type VaultEffectHooks, type VaultOpResult } from "./vault-io.ts"
+import type { ApprovalSessionMinutes } from "./vault-session-minutes.ts"
 
 /** EN: Error codes are Rust's (`bmxt_vault::ops::OpError`); kept as text for display only. */
 export type VaultActionError = string
 
 export type VaultActionResult = { ok: true } | { ok: false; error: VaultActionError; keyGen?: number }
 
-export const APPROVAL_SESSION_MINUTES = [5, 15] as const
-export type ApprovalSessionMinutes = (typeof APPROVAL_SESSION_MINUTES)[number]
+export { APPROVAL_SESSION_MINUTES, type ApprovalSessionMinutes } from "./vault-session-minutes.ts"
 
 function errorOf(result: VaultOpResult): VaultActionError {
   return typeof result.error === "string" ? result.error : "bad_input"

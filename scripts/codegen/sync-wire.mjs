@@ -119,6 +119,12 @@ function messageFields(msg) {
       maxLen: 300,
       doc: "Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants)."
     })
+    out.push({
+      name: "waitExtends",
+      type: "bool",
+      optional: true,
+      doc: "Sender extends its reply wait when the receiver answers `hold_notice` `paused` with `waitMs`."
+    })
   }
   if (msg.role === "request" && msg.idempotent === false) {
     out.push({
@@ -640,6 +646,21 @@ ${tagArms.join("\n")}
         : `            SyncBusCommand::${msg.rust} { .. } => None,`
     )
     .join("\n")
+  const isMutateRequest = (msg) => msg.role === "request" && msg.policyClass === "mutate"
+  const setWaitArms = m.messages
+    .map((msg) =>
+      isMutateRequest(msg)
+        ? `            SyncBusCommand::${msg.rust} { wait_extends, .. } => *wait_extends = Some(value),`
+        : `            SyncBusCommand::${msg.rust} { .. } => {}`
+    )
+    .join("\n")
+  const getWaitArms = m.messages
+    .map((msg) =>
+      isMutateRequest(msg)
+        ? `            SyncBusCommand::${msg.rust} { wait_extends, .. } => *wait_extends == Some(true),`
+        : `            SyncBusCommand::${msg.rust} { .. } => false,`
+    )
+    .join("\n")
   const policyArms = m.messages
     .map((msg) =>
       msg.role === "request"
@@ -692,6 +713,20 @@ ${idemArms}
 ${policyArms}
         }
     }
+
+    /// EN: Mark a mutate request with \`waitExtends\` (no-op for other messages).
+    pub fn set_wait_extends(&mut self, value: bool) {
+        match self {
+${setWaitArms}
+        }
+    }
+
+    /// EN: \`true\` when a mutate request carries \`waitExtends: true\`.
+    pub fn wait_extends(&self) -> bool {
+        match self {
+${getWaitArms}
+        }
+    }
 }
 `)
   return out.join("\n")
@@ -733,7 +768,9 @@ function emitRustSecurityTable(m) {
     "SECURITY_HOLD_TTL_MS",
     "SECURITY_HOLD_MAX",
     "SECURITY_HOLD_MAX_PER_SENDER",
-    "SECURITY_REASON_MAX_CHARS"
+    "SECURITY_REASON_MAX_CHARS",
+    "SECURITY_HOLD_PAUSE_MAX_MS",
+    "SECURITY_HOLD_NOTICE_WAIT_MAX_MS"
   ].map((name) => {
     const c = securityConstant(m, name)
     const value = String(c.value).replace(/\B(?=(\d{3})+(?!\d))/g, "_")

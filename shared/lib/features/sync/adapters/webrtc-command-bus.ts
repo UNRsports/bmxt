@@ -37,6 +37,7 @@ import { createIdempotencyCache } from "../bus/idempotency-cache.ts"
 import { DISCONNECTED_GRACE_MS } from "../wire/wire.gen.ts"
 import {
   installSecurityGate,
+  pausedReplyTimeoutMs,
   senderReplyTimeoutMs,
   takeAdmittedCommand,
   type AdmittedCommand,
@@ -242,6 +243,8 @@ export function createWebrtcCommandBusStabilizer(
   const pending = new Map<string, PendingWaiter>()
   /** EN: Request id → remote it was sent to (reply sender check + fail-fast on disconnect). */
   const pendingRemote = new Map<string, SyncDeviceId>()
+  /** EN: Request id → its reply timer (re-armed when the receiver pauses a held request). */
+  const replyTimers = new Map<string, ReturnType<typeof setTimeout>>()
   /** EN: Remote → timer that fails its pending requests if a transient disconnect persists. */
   const disconnectGraceTimers = new Map<SyncDeviceId, ReturnType<typeof setTimeout>>()
   const idempotency = createIdempotencyCache<SyncBusCommand>()
@@ -1136,6 +1139,11 @@ export function createWebrtcCommandBusStabilizer(
       if (expected === undefined || expected !== command.from) {
         return
       }
+      // EN: The user is answering this request in the receiver's approval picker: wait longer.
+      // JA: 受信側の承認 picker で回答中なので、待ち時間を延ばす。
+      if (command.state === "paused" && typeof command.waitMs === "number") {
+        rearmTimeout(command.holdFor, pausedReplyTimeoutMs(command.waitMs))
+      }
     } else if (command.type === "tabs_changed") {
       const signal = buildTabsChangedSignal({
         reason: command.reason,
@@ -1158,6 +1166,11 @@ export function createWebrtcCommandBusStabilizer(
   function failWaiter(id: string, detail: string): void {
     const waiter = pending.get(id)
     pendingRemote.delete(id)
+    const replyTimer = replyTimers.get(id)
+    if (replyTimer !== undefined) {
+      clearTimeout(replyTimer)
+      replyTimers.delete(id)
+    }
     if (!waiter) {
       return
     }
@@ -1260,16 +1273,53 @@ export function createWebrtcCommandBusStabilizer(
     }
   })
 
+  function setReplyTimer(id: string, timeoutMs: number): ReturnType<typeof setTimeout> {
+    const previous = replyTimers.get(id)
+    if (previous !== undefined) {
+      clearTimeout(previous)
+    }
+    const timeoutId = setTimeout(() => {
+      replyTimers.delete(id)
+      failWaiter(id, "timeout")
+    }, timeoutMs)
+    replyTimers.set(id, timeoutId)
+    return timeoutId
+  }
+
+  /** EN: Restart the reply timer of a request that is still waiting (no-op otherwise). */
+  function rearmTimeout(id: string, timeoutMs: number): void {
+    if (!pending.has(id) || !pendingRemote.has(id)) {
+      return
+    }
+    const timeoutId = setReplyTimer(id, timeoutMs)
+    const waiter = pending.get(id)
+    if (
+      waiter &&
+      (waiter.kind === "search_query" ||
+        waiter.kind === "dom_list" ||
+        waiter.kind === "tab_capture")
+    ) {
+      waiter.timeoutId = timeoutId
+    }
+  }
+
   function armTimeout(id: string, timeoutMs: number, remoteDeviceId: SyncDeviceId): void {
     for (const trackedId of pendingRemote.keys()) {
       if (!pending.has(trackedId)) {
         pendingRemote.delete(trackedId)
       }
     }
+    for (const trackedId of replyTimers.keys()) {
+      if (!pending.has(trackedId)) {
+        const stale = replyTimers.get(trackedId)
+        if (stale !== undefined) {
+          clearTimeout(stale)
+        }
+        replyTimers.delete(trackedId)
+      }
+    }
     pendingRemote.set(id, remoteDeviceId)
-    const timeoutId = setTimeout(() => {
-      failWaiter(id, "timeout")
-    }, timeoutMs)
+    const timeoutId = setReplyTimer(id, timeoutMs)
     const waiter = pending.get(id)
     if (
       waiter &&

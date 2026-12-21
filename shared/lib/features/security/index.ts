@@ -20,7 +20,12 @@ export type {
   HoldNoticeState,
   SecurityGate
 } from "./gate/gate.ts"
-export { isHoldableRequest, senderReplyTimeoutMs } from "./sender/reply-timeout.ts"
+export {
+  isHoldableRequest,
+  outboundWireCommand,
+  pausedReplyTimeoutMs,
+  senderReplyTimeoutMs
+} from "./sender/reply-timeout.ts"
 export type { HeldField, HeldRequestView, HeldSummary, HeldViewStore } from "./hold/held-view.ts"
 export {
   SECURITY_GRANT_DURATIONS,

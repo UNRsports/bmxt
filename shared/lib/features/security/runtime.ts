@@ -76,3 +76,23 @@ export async function denyHeldRequest(holdId: string): Promise<boolean> {
   }
   return activeGate.deny(holdId)
 }
+
+/**
+ * EN: Approval picker prompt only: a dialogue on `holdId` started / ended. Rust stops the clock
+ *     only for requests whose sender waits longer on `hold_notice` `paused`.
+ * JA: 承認 picker のプロンプト専用。`holdId` の対話の開始 / 終了。時計を止めるのは、送信側が
+ *     `paused` で待ち時間を延ばす要求だけ（Rust が判定）。
+ */
+export async function engageHeldRequest(holdId: string): Promise<void> {
+  if (activeGate === null) {
+    return
+  }
+  await activeGate.engage(holdId)
+}
+
+export async function releaseHeldRequest(holdId: string): Promise<void> {
+  if (activeGate === null) {
+    return
+  }
+  await activeGate.release(holdId)
+}

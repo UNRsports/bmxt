@@ -41,7 +41,8 @@ use bmxt_gate::json_api::{gate_roster_upsert_json, gate_step_json, gate_view_jso
 use bmxt_security::json_api::{audit_append_json, authorize_json, evaluate_json};
 use bmxt_security::{
     classify, AdmitOutcome, HoldQueue, InboundMeta, PolicyClass, PolicyState, SenderKind,
-    PASSIVE_OPS, SECURITY_HOLD_MAX, SECURITY_HOLD_MAX_PER_SENDER, SECURITY_HOLD_TTL_MS,
+    PASSIVE_OPS, SECURITY_HOLD_MAX, SECURITY_HOLD_MAX_PER_SENDER, SECURITY_HOLD_PAUSE_MAX_MS,
+    SECURITY_HOLD_TTL_MS,
 };
 use bmxt_sync_wire::{
     evaluate_compat, normalize_peer_features, CompatAdvert, SyncBusCommand, WireError,
@@ -936,7 +937,7 @@ pub fn security_hold_queue(data: &[u8]) {
     let mut queue = HoldQueue::new();
     let mut now: u64 = 1_000;
     for (step, chunk) in data.chunks(3).enumerate() {
-        let op = chunk[0] % 4;
+        let op = chunk[0] % 6;
         let id = chunk.get(1).copied().unwrap_or(0) % 32;
         let sender = chunk.get(2).copied().unwrap_or(0) % 6;
         let hold_id = format!("h{id}");
@@ -965,10 +966,39 @@ pub fn security_hold_queue(data: &[u8]) {
                 }
                 assert!(queue.entries.iter().all(|e| now < e.expires_at_ms));
             }
+            3 => {
+                let before = queue.entries.iter().find(|e| e.hold_id == hold_id).cloned();
+                if let Some(wait) = queue.pause(&hold_id, now) {
+                    let entry = before.expect("paused an unknown hold");
+                    assert!(entry.paused_at_ms.is_none(), "paused twice");
+                    assert!(now < entry.expires_at_ms, "paused an expired hold");
+                    assert!(wait <= SECURITY_HOLD_TTL_MS + SECURITY_HOLD_PAUSE_MAX_MS);
+                }
+            }
+            4 => {
+                let before = queue.entries.iter().find(|e| e.hold_id == hold_id).cloned();
+                if queue.resume(&hold_id, now) {
+                    let old = before.expect("resumed an unknown hold");
+                    let new = queue
+                        .entries
+                        .iter()
+                        .find(|e| e.hold_id == hold_id)
+                        .expect("resume keeps the hold");
+                    assert!(new.expires_at_ms <= old.expires_at_ms, "resume moved the deadline later");
+                    assert!(new.paused_at_ms.is_none());
+                }
+            }
             _ => {
                 let advance = u64::from(chunk.get(1).copied().unwrap_or(0)) * 1_000;
                 now = now.saturating_add(advance.min(SECURITY_HOLD_TTL_MS));
             }
+        }
+        for e in &queue.entries {
+            assert!(e.paused_total_ms <= SECURITY_HOLD_PAUSE_MAX_MS, "pause budget exceeded");
+            assert!(
+                e.expires_at_ms <= e.created_at_ms + SECURITY_HOLD_TTL_MS + SECURITY_HOLD_PAUSE_MAX_MS,
+                "hold outlives TTL + pause budget"
+            );
         }
         assert!(queue.entries.len() <= SECURITY_HOLD_MAX, "step {step}: queue over cap");
         for s in 0..6u8 {
@@ -1013,6 +1043,9 @@ pub fn security_gate_step(data: &[u8]) {
         }
     }
     assert!(runs.len() <= 1, "more than one run effect");
+    if let Ok(parsed_event) = serde_json::from_str::<serde_json::Value>(fields[1]) {
+        gate_engage_invariants(state, &parsed_event, effects);
+    }
     let Some(command) = runs.first() else {
         return;
     };
@@ -1054,6 +1087,44 @@ pub fn security_gate_step(data: &[u8]) {
     }
 }
 
+/// EN: `engage` / `release` only stop or restart a clock: they never run anything, reply only to
+///     report an expiry, and a `paused` notice is sent only on `engage` for a held request whose
+///     sender set `waitExtends` (`state_after` is the state the step returned).
+fn gate_engage_invariants(
+    state_after: &str,
+    event: &serde_json::Value,
+    effects: &[serde_json::Value],
+) {
+    let kind = event["kind"].as_str().unwrap_or("");
+    let engage_or_release = kind == "engage" || kind == "release";
+    for effect in effects {
+        let effect_kind = effect["kind"].as_str().unwrap_or("");
+        let paused_notice = effect_kind == "notify" && effect["command"]["state"] == "paused";
+        if paused_notice {
+            assert_eq!(kind, "engage", "paused notice outside engage");
+            let state: serde_json::Value =
+                serde_json::from_str(state_after).expect("state must be JSON");
+            let hold_for = &effect["command"]["holdFor"];
+            let extends = state["held"]
+                .as_array()
+                .and_then(|records| records.iter().find(|r| &r["command"]["id"] == hold_for))
+                .map(|r| r["waitExtends"] == serde_json::Value::Bool(true))
+                .unwrap_or(false);
+            assert!(extends, "paused notice for a sender without waitExtends");
+        }
+        if !engage_or_release {
+            continue;
+        }
+        assert!(effect_kind != "run", "{kind} ran a command");
+        if effect_kind == "reply" {
+            assert_eq!(
+                effect["command"]["detail"], "hold_expired",
+                "{kind} replied with something other than an expiry"
+            );
+        }
+    }
+}
+
 /// EN: Approval picker prompt over JSON (`state \0 event \0 context \0 now`, todo §38.L).
 ///     Fail-closed invariants: malformed input gives `{"ok":false}`; the state reads back; an
 ///     approve action names a held request whose code it repeats, inside an approval session,
@@ -1087,6 +1158,20 @@ pub fn security_hold_prompt(data: &[u8]) {
         let key = line["key"].as_str().expect("line key");
         assert!(security.get(key).is_some(), "unknown line key {key}");
     }
+    let secret = turn["secret"].as_bool().expect("secret flag");
+    assert_eq!(
+        secret,
+        ask == "security.holdPrompt.ask.password",
+        "the masked field is used exactly for the password"
+    );
+    assert_eq!(secret, state["step"] == "password", "masked field only in the password step");
+    for name in ["engage", "release"] {
+        let value = &turn[name];
+        assert!(value.is_null() || value.is_string(), "{name} must be a hold id or null");
+    }
+    if turn["engage"].is_string() {
+        assert_eq!(turn["engage"], state["holdId"], "engage names the dialogue's request");
+    }
     let action = &turn["action"];
     if action.is_null() {
         return;
@@ -1101,6 +1186,18 @@ pub fn security_hold_prompt(data: &[u8]) {
         .expect("action names a held request");
     match action["kind"].as_str() {
         Some("deny") => {}
+        Some("open_session") => {
+            assert_eq!(event["kind"], "secret", "a session opens only from the masked field");
+            let minutes = action["minutes"].as_u64().expect("minutes");
+            assert!(minutes == 5 || minutes == 15, "session minutes {minutes}");
+            assert_eq!(state["step"], "opening", "open_session waits for its result");
+            let now_ms = bmxt_gate::json_api::now_from_js(now).expect("now");
+            let created = hold["createdAtMs"].as_i64().expect("created");
+            assert!(
+                now_ms.saturating_sub(created) >= bmxt_gate::hold_prompt::HOLD_PROMPT_ARM_DELAY_MS,
+                "session opened before the arm delay"
+            );
+        }
         Some("approve") => {
             assert_eq!(event["kind"], "line", "approval only answers a typed line");
             let confirm = action["confirm"].as_str().expect("confirm");

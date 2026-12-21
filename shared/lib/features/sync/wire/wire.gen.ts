@@ -75,6 +75,12 @@ export const SECURITY_REASON_MAX_CHARS = 300 as const
 /** EN: Sender wait for a mutate reply from security_grants peers (exceeds the hold TTL). */
 export const SECURITY_MUTATE_REPLY_TIMEOUT_MS = 90000 as const
 
+/** EN: Longest total time a receiver stops the hold clock while the user answers that request in the approval picker. Only for requests sent with `waitExtends`. */
+export const SECURITY_HOLD_PAUSE_MAX_MS = 300000 as const
+
+/** EN: Upper bound of `hold_notice.waitMs` (hold TTL + pause budget). */
+export const SECURITY_HOLD_NOTICE_WAIT_MAX_MS = 360000 as const
+
 /** EN: Closed feature vocabulary this build advertises. */
 export const BMXT_COMPAT_FEATURES = [
   "tabs_list",
@@ -362,6 +368,8 @@ export type SyncBusCommand =
       windowId: number | null
       /** EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants). */
       reason?: string
+      /** EN: Sender extends its reply wait when the receiver answers `hold_notice` `paused` with `waitMs`. */
+      waitExtends?: boolean
       /** EN: Receiver de-duplicates retries with the same key (feature idempotency_key). */
       idempotencyKey?: string
     }
@@ -424,6 +432,8 @@ export type SyncBusCommand =
       op: SyncTabsOp
       /** EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants). */
       reason?: string
+      /** EN: Sender extends its reply wait when the receiver answers `hold_notice` `paused` with `waitMs`. */
+      waitExtends?: boolean
       /** EN: Receiver de-duplicates retries with the same key (feature idempotency_key). */
       idempotencyKey?: string
     }
@@ -476,6 +486,8 @@ export type SyncBusCommand =
       items: BookmarkImportItem[]
       /** EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants). */
       reason?: string
+      /** EN: Sender extends its reply wait when the receiver answers `hold_notice` `paused` with `waitMs`. */
+      waitExtends?: boolean
       /** EN: Receiver de-duplicates retries with the same key (feature idempotency_key). */
       idempotencyKey?: string
     }
@@ -496,6 +508,8 @@ export type SyncBusCommand =
       op: SyncBookmarksOp
       /** EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants). */
       reason?: string
+      /** EN: Sender extends its reply wait when the receiver answers `hold_notice` `paused` with `waitMs`. */
+      waitExtends?: boolean
       /** EN: Receiver de-duplicates retries with the same key (feature idempotency_key). */
       idempotencyKey?: string
     }
@@ -609,6 +623,8 @@ export type SyncBusCommand =
       op: SyncNavControlOp
       /** EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants). */
       reason?: string
+      /** EN: Sender extends its reply wait when the receiver answers `hold_notice` `paused` with `waitMs`. */
+      waitExtends?: boolean
       /** EN: Receiver de-duplicates retries with the same key (feature idempotency_key). */
       idempotencyKey?: string
     }
@@ -678,7 +694,10 @@ export type SyncBusCommand =
       /** EN: `id` of the held request. */
       holdFor: string
       requestType: string
-      state: "held" | "approved" | "denied" | "expired" | "rejected"
+      /** EN: `paused`: the user is answering this request in the approval picker; sent only for requests with `waitExtends`. */
+      state: "held" | "approved" | "denied" | "expired" | "rejected" | "paused"
+      /** EN: With `paused`: the receiver keeps the request at most this much longer. The sender extends its reply wait to at least this (plus its usual margin). */
+      waitMs?: number
     }
 
 export type SyncBusCommandType = SyncBusCommand["type"]
@@ -1055,6 +1074,7 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         groupColor: wireOptNul(o, "groupColor", p, wireStr()),
         windowId: wireNul(o, "windowId", p, wireI64),
         reason: wireOpt(o, "reason", p, wireStr({ maxLen: 300 })),
+        waitExtends: wireOpt(o, "waitExtends", p, wireBool),
         idempotencyKey: wireOpt(o, "idempotencyKey", p, wireStr({ maxLen: 64 }))
       }
     case "open_tabs_result":
@@ -1120,6 +1140,7 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
         op: wireReq(o, "op", p, readSyncTabsOp),
         reason: wireOpt(o, "reason", p, wireStr({ maxLen: 300 })),
+        waitExtends: wireOpt(o, "waitExtends", p, wireBool),
         idempotencyKey: wireOpt(o, "idempotencyKey", p, wireStr({ maxLen: 64 }))
       }
     case "tabs_ops_result":
@@ -1170,6 +1191,7 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         parentId: wireNul(o, "parentId", p, wireStr()),
         items: wireReq(o, "items", p, wireArr(readBookmarkImportItem)),
         reason: wireOpt(o, "reason", p, wireStr({ maxLen: 300 })),
+        waitExtends: wireOpt(o, "waitExtends", p, wireBool),
         idempotencyKey: wireOpt(o, "idempotencyKey", p, wireStr({ maxLen: 64 }))
       }
     case "bookmarks_import_result":
@@ -1189,6 +1211,7 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
         op: wireReq(o, "op", p, readSyncBookmarksOp),
         reason: wireOpt(o, "reason", p, wireStr({ maxLen: 300 })),
+        waitExtends: wireOpt(o, "waitExtends", p, wireBool),
         idempotencyKey: wireOpt(o, "idempotencyKey", p, wireStr({ maxLen: 64 }))
       }
     case "bookmarks_ops_result":
@@ -1296,6 +1319,7 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         tabId: wireReq(o, "tabId", p, wireI64),
         op: wireReq(o, "op", p, readSyncNavControlOp),
         reason: wireOpt(o, "reason", p, wireStr({ maxLen: 300 })),
+        waitExtends: wireOpt(o, "waitExtends", p, wireBool),
         idempotencyKey: wireOpt(o, "idempotencyKey", p, wireStr({ maxLen: 64 }))
       }
     case "nav_control_result":
@@ -1357,7 +1381,8 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
         holdFor: wireReq(o, "holdFor", p, wireStr({ maxLen: 64 })),
         requestType: wireReq(o, "requestType", p, wireStr({ maxLen: 64 })),
-        state: wireReq(o, "state", p, wireStrEnum(["held", "approved", "denied", "expired", "rejected"] as const))
+        state: wireReq(o, "state", p, wireStrEnum(["held", "approved", "denied", "expired", "rejected", "paused"] as const)),
+        waitMs: wireOpt(o, "waitMs", p, wireU32({ max: 360000 }))
       }
     default:
       throw new WireValidationError(`${p}.type`, "unknown_type", tag)

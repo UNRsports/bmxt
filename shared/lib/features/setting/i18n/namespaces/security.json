@@ -35,6 +35,18 @@
     "en": "Expires in {seconds} s (nothing runs if you do not answer)",
     "ja": "残り {seconds} 秒（応答しなければ実行されません）"
   },
+  "security.hold.pausedFor": {
+    "en": "Paused while you answer here (at most {seconds} s more; nothing runs if you do not answer)",
+    "ja": "ここで答えている間は止めています（最大あと {seconds} 秒。応答しなければ実行されません）"
+  },
+  "security.holdPicker.rowPaused": {
+    "en": "paused ≤{seconds}s",
+    "ja": "停止中 ≤{seconds}秒"
+  },
+  "security.holdPicker.hintSecret": {
+    "en": "Enter submit · Esc cancel · hidden, not kept in history",
+    "ja": "Enter 確定 · Esc 中止 · 伏せ字 · 履歴に残しません"
+  },
   "security.hold.windowNote": {
     "en": "A time-limited allow runs this request and later changes from this browser without asking until it ends.",
     "ja": "期限付きで許可すると、この要求と、期限までにこのブラウザから届く変更を確認なしで実行します。"
@@ -91,9 +103,49 @@
     "en": "allow 1-4",
     "ja": "許可 1-4"
   },
+  "security.holdPrompt.ask.minutes": {
+    "en": "minutes 5/15",
+    "ja": "分 5/15"
+  },
+  "security.holdPrompt.ask.password": {
+    "en": "password",
+    "ja": "パスワード"
+  },
+  "security.holdPrompt.ask.wait": {
+    "en": "opening…",
+    "ja": "開いています…"
+  },
   "security.holdPrompt.help": {
-    "en": "approve — approve the highlighted request (asks for its confirmation code). deny — refuse it. help — this text. ↑↓ chooses the request.",
-    "ja": "approve — 選択中の要求を承認する（確認用の符号を尋ねます）。deny — 拒否する。help — この説明。↑↓ で要求を選びます。"
+    "en": "approve — approve the highlighted request (opens approval here if it is closed, then asks for its confirmation code). deny — refuse it. help — this text. ↑↓ chooses the request. While you answer, the request does not expire (up to 5 more minutes).",
+    "ja": "approve — 選択中の要求を承認する（承認が閉じていればここで開き、確認用の符号を尋ねます）。deny — 拒否する。help — この説明。↑↓ で要求を選びます。答えている間、その要求は期限切れになりません（最大 5 分延長）。"
+  },
+  "security.holdPrompt.sessionIntro": {
+    "en": "Approval is closed. Open it here for how many minutes? Type 5 or 15 (Enter = 5, q cancels).",
+    "ja": "承認は閉じています。ここで何分間開きますか。5 か 15 を打ってください（Enter で 5、q で中止）。"
+  },
+  "security.holdPrompt.minutesInvalid": {
+    "en": "Type 5 or 15 (Enter = 5, q cancels).",
+    "ja": "5 か 15 を打ってください（Enter で 5、q で中止）。"
+  },
+  "security.holdPrompt.passwordIntro": {
+    "en": "Type the BMXt password. It is hidden and not kept in history (Esc cancels).",
+    "ja": "BMXt のパスワードを入力してください。伏せ字で表示し、履歴には残しません（Esc で中止）。"
+  },
+  "security.holdPrompt.passwordWrong": {
+    "en": "Wrong password ({left} tries left).",
+    "ja": "パスワードが違います（残り {left} 回）。"
+  },
+  "security.holdPrompt.passwordTooMany": {
+    "en": "Wrong password three times. Nothing was approved.",
+    "ja": "パスワードを 3 回間違えました。何も承認していません。"
+  },
+  "security.holdPrompt.sessionFailed": {
+    "en": "Approval could not be opened ({code}). Nothing was approved.",
+    "ja": "承認を開けませんでした（{code}）。何も承認していません。"
+  },
+  "security.holdPrompt.sessionOpened": {
+    "en": "Approval is open for {minutes} minutes.",
+    "ja": "承認を {minutes} 分間開きました。"
   },
   "security.holdPrompt.unknown": {
     "en": "Unknown input. Type approve, deny or help.",
@@ -104,8 +156,8 @@
     "ja": "要求が選ばれていません。"
   },
   "security.holdPrompt.sessionNeeded": {
-    "en": "Approval is closed. Run `password -session 5` (or 15) at the main prompt first. Nothing was approved.",
-    "ja": "承認は閉じています。先にメインのプロンプトで `password -session 5`（または 15）を実行してください。何も承認していません。"
+    "en": "Approval closed. Type approve again to reopen it here. Nothing was approved.",
+    "ja": "承認が閉じました。もう一度 approve と打つと、ここで開き直せます。何も承認していません。"
   },
   "security.holdPrompt.justArrived": {
     "en": "This request has just arrived. Read it, then type approve again.",
@@ -824,8 +876,8 @@
     "en": "Old data discarded. Now set the password."
   },
   "security.hold.sessionNeeded": {
-    "ja": "承認は閉じています。承認するには、先にメインのプロンプトで `password -session 5`（または 15）を実行してください（拒否はいつでもできます）。",
-    "en": "Approval is closed. To approve, first run `password -session 5` (or 15) at the main prompt (deny always works)."
+    "ja": "承認は閉じています。このプロンプトで approve と打つと、ここで承認を開いてから（分数とパスワード）確認用の符号を尋ねます（拒否はいつでもできます）。",
+    "en": "Approval is closed. Type approve at this prompt: it opens approval here (minutes and password), then asks for the confirmation code (deny always works)."
   },
   "security.hold.sessionActive": {
     "ja": "承認中です。このプロンプトで approve と打ち、確認用の符号を入力すると承認できます。",

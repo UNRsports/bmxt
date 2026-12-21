@@ -8,20 +8,31 @@
  */
 
 import { ensureBmxtCore, wasmSecurityHoldPromptStep } from "../../bmxt-core/wasm-host.ts"
-import { approveHeldRequest, denyHeldRequest, getHoldStore } from "../runtime.ts"
+import {
+  approveHeldRequest,
+  denyHeldRequest,
+  engageHeldRequest,
+  getHoldStore,
+  releaseHeldRequest
+} from "../runtime.ts"
+import { openApprovalSession } from "../vault/vault-actions.ts"
 import { loadVaultStatus } from "../vault/vault-store.ts"
 import {
   decodeHoldPromptReply,
   holdPromptContextJson,
   holdPromptEventJson,
+  type HoldPromptAction,
   type HoldPromptEvent,
-  type HoldPromptLine
+  type HoldPromptLine,
+  type HoldPromptReply
 } from "./hold-prompt.ts"
 
 export type HoldPromptOutcome = {
   state: string
   lines: HoldPromptLine[]
   ask: string
+  /** EN: Show a masked field for the next input (never echoed, never kept in history). */
+  secret: boolean
 }
 
 const FAILED_LINE: HoldPromptLine = {
@@ -45,26 +56,71 @@ async function stepOnce(state: string, event: HoldPromptEvent, selectedHoldId: s
   )
 }
 
-/** EN: A failed step returns to the idle prompt (fresh state) with an error line; nothing runs. */
-export async function runHoldPromptStep(
-  state: string,
-  event: HoldPromptEvent,
-  selectedHoldId: string | null,
-  idleAsk: string
-): Promise<HoldPromptOutcome> {
-  const failed: HoldPromptOutcome = { state: "", lines: [FAILED_LINE], ask: idleAsk }
-  let first
+/** EN: Request whose clock this window's picker dialogue stopped (restarted on any way out). */
+let engagedHoldId: string | null = null
+
+async function releaseEngaged(): Promise<void> {
+  const holdId = engagedHoldId
+  engagedHoldId = null
+  if (holdId === null) {
+    return
+  }
   try {
-    first = await stepOnce(state, event, selectedHoldId)
-  } catch {
-    return failed
+    await releaseHeldRequest(holdId)
+  } catch (err) {
+    console.warn("[bmxt-security] hold clock restart failed", err)
   }
-  if (first === null) {
-    return failed
+}
+
+/** EN: Stop / restart the clock of the request a turn names (best effort; Rust decides). */
+async function applyClock(turn: Pick<HoldPromptReply, "engage" | "release">): Promise<void> {
+  if (turn.release !== null) {
+    if (engagedHoldId === turn.release) {
+      await releaseEngaged()
+    } else {
+      try {
+        await releaseHeldRequest(turn.release)
+      } catch (err) {
+        console.warn("[bmxt-security] hold clock restart failed", err)
+      }
+    }
   }
-  const action = first.action
-  if (action === null) {
-    return { state: first.state, lines: first.lines, ask: first.ask }
+  if (turn.engage !== null) {
+    if (engagedHoldId !== null && engagedHoldId !== turn.engage) {
+      await releaseEngaged()
+    }
+    engagedHoldId = turn.engage
+    try {
+      await engageHeldRequest(turn.engage)
+    } catch (err) {
+      console.warn("[bmxt-security] hold clock stop failed", err)
+    }
+  }
+}
+
+/**
+ * EN: The picker closed or its prompt state was dropped: end the dialogue's clock stop.
+ * JA: picker が閉じた · プロンプト状態を捨てたときに、対話で止めた時計を再開する。
+ */
+export async function endHoldPromptDialogue(): Promise<void> {
+  await releaseEngaged()
+}
+
+/** EN: Carry out the action Rust returned and build the `result` event for it. */
+async function perform(action: HoldPromptAction, password: string | null): Promise<HoldPromptEvent> {
+  if (action.kind === "open_session") {
+    if (password === null || password.length === 0) {
+      return { kind: "result", action: "session", accepted: false, error: "bad_input" }
+    }
+    try {
+      const opened = await openApprovalSession(password, action.minutes)
+      if ("error" in opened) {
+        return { kind: "result", action: "session", accepted: false, error: opened.error }
+      }
+      return { kind: "result", action: "session", accepted: opened.ok, error: null }
+    } catch {
+      return { kind: "result", action: "session", accepted: false, error: "io" }
+    }
   }
   let accepted = false
   try {
@@ -75,14 +131,54 @@ export async function runHoldPromptStep(
   } catch {
     accepted = false
   }
+  return { kind: "result", action: action.kind, accepted }
+}
+
+/**
+ * EN: A failed step returns to the idle prompt (fresh state) with an error line; nothing runs.
+ *     `password` is the masked field's value for a `secret` event (otherwise `null`); it is used
+ *     only for the `open_session` action Rust returns and is never stored or logged.
+ */
+export async function runHoldPromptStep(
+  state: string,
+  event: HoldPromptEvent,
+  selectedHoldId: string | null,
+  idleAsk: string,
+  password: string | null = null
+): Promise<HoldPromptOutcome> {
+  const failed: HoldPromptOutcome = { state: "", lines: [FAILED_LINE], ask: idleAsk, secret: false }
+  let first
+  try {
+    first = await stepOnce(state, event, selectedHoldId)
+  } catch {
+    first = null
+  }
+  if (first === null) {
+    await releaseEngaged()
+    return failed
+  }
+  const action = first.action
+  if (action === null) {
+    await applyClock(first)
+    return { state: first.state, lines: first.lines, ask: first.ask, secret: first.secret }
+  }
+  const result = await perform(action, event.kind === "secret" ? password : null)
+  await applyClock(first)
   let second
   try {
-    second = await stepOnce(first.state, { kind: "result", action: action.kind, accepted }, selectedHoldId)
+    second = await stepOnce(first.state, result, selectedHoldId)
   } catch {
-    return { state: "", lines: [...first.lines, FAILED_LINE], ask: idleAsk }
+    second = null
   }
   if (second === null || second.action !== null) {
-    return { state: "", lines: [...first.lines, FAILED_LINE], ask: idleAsk }
+    await releaseEngaged()
+    return { state: "", lines: [...first.lines, FAILED_LINE], ask: idleAsk, secret: false }
   }
-  return { state: second.state, lines: [...first.lines, ...second.lines], ask: second.ask }
+  await applyClock(second)
+  return {
+    state: second.state,
+    lines: [...first.lines, ...second.lines],
+    ask: second.ask,
+    secret: second.secret
+  }
 }

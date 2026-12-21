@@ -12,6 +12,10 @@ pub const SECURITY_HOLD_MAX: usize = 20;
 pub const SECURITY_HOLD_MAX_PER_SENDER: usize = 5;
 /// EN: Max chars of the optional human-readable reason on mutate requests.
 pub const SECURITY_REASON_MAX_CHARS: usize = 300;
+/// EN: Longest total time a receiver stops the hold clock while the user answers that request in the approval picker. Only for requests sent with `waitExtends`.
+pub const SECURITY_HOLD_PAUSE_MAX_MS: u64 = 300_000;
+/// EN: Upper bound of `hold_notice.waitMs` (hold TTL + pause budget).
+pub const SECURITY_HOLD_NOTICE_WAIT_MAX_MS: u32 = 360_000;
 
 /// EN: Request `type` → policy class. Unknown request types are denied by `evaluate`.
 pub const REQUEST_POLICY_TABLE: &[(&str, PolicyClass)] = &[

@@ -33,6 +33,8 @@ export type HeldRequestView = {
   confirmCode: string
   createdAtMs: number
   expiresAtMs: number
+  /** EN: The clock is stopped while the picker dialogue answers this request. */
+  paused: boolean
 }
 
 export type HeldViewStore = {
@@ -94,7 +96,8 @@ export function decodeHeldView(raw: unknown): HeldRequestView | null {
     summary,
     confirmCode: raw.confirmCode,
     createdAtMs: raw.createdAtMs,
-    expiresAtMs: raw.expiresAtMs
+    expiresAtMs: raw.expiresAtMs,
+    paused: raw.paused === true
   }
 }
 

@@ -10,6 +10,7 @@
 
 import type { HeldRequestView } from "../hold/held-view.ts"
 import { SECURITY_GRANT_DURATIONS, type SecurityGrantDuration } from "../policy/policy-glue.ts"
+import { APPROVAL_SESSION_MINUTES, type ApprovalSessionMinutes } from "../vault/vault-session-minutes.ts"
 
 /** EN: Longest prompt line sent to Rust (Rust refuses longer lines too). */
 export const HOLD_PROMPT_MAX_LINE = 64
@@ -19,6 +20,7 @@ export type HoldPromptLine = { key: string; params: Readonly<Record<string, stri
 export type HoldPromptAction =
   | { kind: "approve"; holdId: string; confirm: string; grant: SecurityGrantDuration | null }
   | { kind: "deny"; holdId: string }
+  | { kind: "open_session"; holdId: string; minutes: ApprovalSessionMinutes }
 
 export type HoldPromptReply = {
   state: string
@@ -26,12 +28,24 @@ export type HoldPromptReply = {
   /** EN: i18n key of the prompt label for the next input. */
   ask: string
   action: HoldPromptAction | null
+  /** EN: The next input is a password (masked field, never echoed or kept in history). */
+  secret: boolean
+  /** EN: Dialogue on this request started (stop its clock). */
+  engage: string | null
+  /** EN: Dialogue on this request ended (restart its clock, after the action). */
+  release: string | null
 }
 
+/**
+ * EN: `secret` carries no text: the password stays with the host and is used only for the
+ *     `open_session` action Rust returns for it.
+ */
 export type HoldPromptEvent =
   | { kind: "line"; text: string }
   | { kind: "cancel" }
+  | { kind: "secret" }
   | { kind: "result"; action: "approve" | "deny"; accepted: boolean }
+  | { kind: "result"; action: "session"; accepted: boolean; error: string | null }
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -68,6 +82,25 @@ function decodeGrant(raw: unknown): SecurityGrantDuration | null | undefined {
   return undefined
 }
 
+function decodeMinutes(raw: unknown): ApprovalSessionMinutes | undefined {
+  for (const minutes of APPROVAL_SESSION_MINUTES) {
+    if (raw === minutes) {
+      return minutes
+    }
+  }
+  return undefined
+}
+
+function decodeHoldIdOrNull(raw: unknown): string | null | undefined {
+  if (raw === null || raw === undefined) {
+    return null
+  }
+  if (typeof raw === "string") {
+    return raw
+  }
+  return undefined
+}
+
 function decodeAction(raw: unknown): HoldPromptAction | null | undefined {
   if (raw === null || raw === undefined) {
     return null
@@ -84,6 +117,13 @@ function decodeAction(raw: unknown): HoldPromptAction | null | undefined {
       return undefined
     }
     return { kind: "approve", holdId: raw.holdId, confirm: raw.confirm, grant }
+  }
+  if (raw.kind === "open_session") {
+    const minutes = decodeMinutes(raw.minutes)
+    if (minutes === undefined) {
+      return undefined
+    }
+    return { kind: "open_session", holdId: raw.holdId, minutes }
   }
   return undefined
 }
@@ -115,7 +155,23 @@ export function decodeHoldPromptReply(raw: string): HoldPromptReply | null {
   if (action === undefined) {
     return null
   }
-  return { state: reply.state, lines, ask: turn.ask, action }
+  if (typeof turn.secret !== "boolean") {
+    return null
+  }
+  const engage = decodeHoldIdOrNull(turn.engage)
+  const release = decodeHoldIdOrNull(turn.release)
+  if (engage === undefined || release === undefined) {
+    return null
+  }
+  return {
+    state: reply.state,
+    lines,
+    ask: turn.ask,
+    action,
+    secret: turn.secret,
+    engage,
+    release
+  }
 }
 
 /** EN: Step context: the held requests as published by the gate, the highlight and approval end. */

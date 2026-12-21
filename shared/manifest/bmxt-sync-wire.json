@@ -18,7 +18,9 @@
     { "name": "SECURITY_HOLD_MAX", "rust": "usize", "value": 20, "doc": "Receiver hold queue capacity (new holds beyond it are rejected; older holds are never evicted)." },
     { "name": "SECURITY_HOLD_MAX_PER_SENDER", "rust": "usize", "value": 5, "doc": "Per-sender share of the hold queue." },
     { "name": "SECURITY_REASON_MAX_CHARS", "rust": "usize", "value": 300, "doc": "Max chars of the optional human-readable reason on mutate requests." },
-    { "name": "SECURITY_MUTATE_REPLY_TIMEOUT_MS", "rust": "u64", "value": 90000, "doc": "Sender wait for a mutate reply from security_grants peers (exceeds the hold TTL)." }
+    { "name": "SECURITY_MUTATE_REPLY_TIMEOUT_MS", "rust": "u64", "value": 90000, "doc": "Sender wait for a mutate reply from security_grants peers (exceeds the hold TTL)." },
+    { "name": "SECURITY_HOLD_PAUSE_MAX_MS", "rust": "u64", "value": 300000, "doc": "Longest total time a receiver stops the hold clock while the user answers that request in the approval picker. Only for requests sent with `waitExtends`." },
+    { "name": "SECURITY_HOLD_NOTICE_WAIT_MAX_MS", "rust": "u32", "value": 360000, "doc": "Upper bound of `hold_notice.waitMs` (hold TTL + pause budget)." }
   ],
   "features": [
     "tabs_list",
@@ -639,7 +641,8 @@
       "fields": [
         { "name": "holdFor", "type": "string", "maxLen": 64, "doc": "`id` of the held request." },
         { "name": "requestType", "type": "string", "maxLen": 64 },
-        { "name": "state", "type": "string", "enum": ["held", "approved", "denied", "expired", "rejected"] }
+        { "name": "state", "type": "string", "enum": ["held", "approved", "denied", "expired", "rejected", "paused"], "doc": "`paused`: the user is answering this request in the approval picker; sent only for requests with `waitExtends`." },
+        { "name": "waitMs", "type": "u32", "optional": true, "max": 360000, "doc": "With `paused`: the receiver keeps the request at most this much longer. The sender extends its reply wait to at least this (plus its usual margin)." }
       ]
     }
   ]

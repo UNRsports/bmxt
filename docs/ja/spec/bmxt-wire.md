@@ -180,7 +180,8 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 | `policyClass`（スキーマ） | 全要求メッセージを `bmxt-sync-wire.json` で `read` / `mutate` / `dom` / `capture` / `setup` に分類。codegen が両言語へ表を出力（`policy_table.rs`）。未分類は codegen 失敗 |
 | `reason` | `mutate` 要求に任意で付く。≤ `SECURITY_REASON_MAX_CHARS`（300）、制御文字・bidi 文字は拒否。表示専用で判定には使わない |
 | Mutate | 受信側が送信元を評価。有効な期限付き許可（ブラウザ送信元のみ）があれば実行、なければ **保留**（≤ `SECURITY_HOLD_TTL_MS` 60 000、キュー `SECURITY_HOLD_MAX` 20、`SECURITY_HOLD_MAX_PER_SENDER` 5。満杯時は新規を拒否し、既存を追い出さない） |
-| `hold_notice` | 受信側 → 送信側: `{ holdFor, requestType, state: held \| approved \| denied \| expired \| rejected }`。最終結果は通常の `*_result` で届く。送信側は要求先の peer からのものだけ受理 |
+| `hold_notice` | 受信側 → 送信側: `{ holdFor, requestType, state: held \| approved \| denied \| expired \| rejected \| paused, waitMs? }`。最終結果は通常の `*_result` で届く。送信側は要求先の peer からのものだけ受理 |
+| `waitExtends` / `paused` | `mutate` 要求に任意で付く `waitExtends: true` は「送信側は `paused` で応答待ちを延ばす」という意味。受信側の承認 picker で利用者がその要求に答えている間（承認を開く · パスワード · 確認用の符号 · 許可の選択）、受信側は保留の時計を止めて `paused` と `waitMs`（≤ `SECURITY_HOLD_NOTICE_WAIT_MAX_MS` 360 000）を送り、送信側は `waitMs` + 30 000 待つ。止めた時間は要求ごとに合計 `SECURITY_HOLD_PAUSE_MAX_MS`（300 000）まで。対話が終われば止めた時点の残り時間で再開する。`waitExtends` の無い要求は通常の TTL のまま |
 | `dom` / `capture` | 受信側の peer ごとの永続許可（既定拒否）。無ければ結果 `detail: "peer_grant_denied:dom"` / `"peer_grant_denied:capture"` |
 | `setup` | ゲートは通過。`settings_apply` の処理側で、人が承認した有効なセットアップセッション（`setupSessionId`）を引き続き要求 |
 | Passive / リモート nav | オーバーレイのみの nav 操作（マニフェストの `policyPassive`）は保留しない。`sync -remote-nav` オフ時の `nav_control` は保留前に拒否 |

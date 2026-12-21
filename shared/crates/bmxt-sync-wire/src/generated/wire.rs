@@ -45,6 +45,10 @@ pub const SECURITY_HOLD_MAX_PER_SENDER: usize = 5;
 pub const SECURITY_REASON_MAX_CHARS: usize = 300;
 /// EN: Sender wait for a mutate reply from security_grants peers (exceeds the hold TTL).
 pub const SECURITY_MUTATE_REPLY_TIMEOUT_MS: u64 = 90_000;
+/// EN: Longest total time a receiver stops the hold clock while the user answers that request in the approval picker. Only for requests sent with `waitExtends`.
+pub const SECURITY_HOLD_PAUSE_MAX_MS: u64 = 300_000;
+/// EN: Upper bound of `hold_notice.waitMs` (hold TTL + pause budget).
+pub const SECURITY_HOLD_NOTICE_WAIT_MAX_MS: u32 = 360_000;
 
 /// EN: Closed feature vocabulary advertised by this build.
 pub const BMXT_COMPAT_FEATURES: &[&str] = &[
@@ -613,6 +617,9 @@ pub enum SyncBusCommand {
         /// EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
+        /// EN: Sender extends its reply wait when the receiver answers `hold_notice` `paused` with `waitMs`.
+        #[serde(rename = "waitExtends", default, skip_serializing_if = "Option::is_none")]
+        wait_extends: Option<bool>,
         /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
         #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
         idempotency_key: Option<String>,
@@ -684,6 +691,9 @@ pub enum SyncBusCommand {
         /// EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
+        /// EN: Sender extends its reply wait when the receiver answers `hold_notice` `paused` with `waitMs`.
+        #[serde(rename = "waitExtends", default, skip_serializing_if = "Option::is_none")]
+        wait_extends: Option<bool>,
         /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
         #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
         idempotency_key: Option<String>,
@@ -746,6 +756,9 @@ pub enum SyncBusCommand {
         /// EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
+        /// EN: Sender extends its reply wait when the receiver answers `hold_notice` `paused` with `waitMs`.
+        #[serde(rename = "waitExtends", default, skip_serializing_if = "Option::is_none")]
+        wait_extends: Option<bool>,
         /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
         #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
         idempotency_key: Option<String>,
@@ -769,6 +782,9 @@ pub enum SyncBusCommand {
         /// EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
+        /// EN: Sender extends its reply wait when the receiver answers `hold_notice` `paused` with `waitMs`.
+        #[serde(rename = "waitExtends", default, skip_serializing_if = "Option::is_none")]
+        wait_extends: Option<bool>,
         /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
         #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
         idempotency_key: Option<String>,
@@ -900,6 +916,9 @@ pub enum SyncBusCommand {
         /// EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
+        /// EN: Sender extends its reply wait when the receiver answers `hold_notice` `paused` with `waitMs`.
+        #[serde(rename = "waitExtends", default, skip_serializing_if = "Option::is_none")]
+        wait_extends: Option<bool>,
         /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
         #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
         idempotency_key: Option<String>,
@@ -993,7 +1012,11 @@ pub enum SyncBusCommand {
         hold_for: String,
         #[serde(rename = "requestType")]
         request_type: String,
+        /// EN: `paused`: the user is answering this request in the approval picker; sent only for requests with `waitExtends`.
         state: String,
+        /// EN: With `paused`: the receiver keeps the request at most this much longer. The sender extends its reply wait to at least this (plus its usual margin).
+        #[serde(rename = "waitMs", default, skip_serializing_if = "Option::is_none")]
+        wait_ms: Option<u32>,
     },
 }
 
@@ -1156,12 +1179,13 @@ impl SyncBusCommand {
                 if let Some(value) = browser { if value.encode_utf16().count() > 16 { return Err(WireError::TooLarge); } }
                 if let Some(value) = display_name { if value.encode_utf16().count() > 64 { return Err(WireError::TooLarge); } }
             }
-            SyncBusCommand::HoldNotice { id, from, hold_for, request_type, state, .. } => {
+            SyncBusCommand::HoldNotice { id, from, hold_for, request_type, state, wait_ms, .. } => {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
                 if hold_for.encode_utf16().count() > 64 { return Err(WireError::TooLarge); }
                 if request_type.encode_utf16().count() > 64 { return Err(WireError::TooLarge); }
-                if !["held", "approved", "denied", "expired", "rejected"].contains(&state.as_str()) { return Err(WireError::Invalid); }
+                if !["held", "approved", "denied", "expired", "rejected", "paused"].contains(&state.as_str()) { return Err(WireError::Invalid); }
+                if let Some(value) = wait_ms { if *value > 360000 { return Err(WireError::Invalid); } }
             }
         }
         Ok(())
@@ -1387,6 +1411,82 @@ impl SyncBusCommand {
             SyncBusCommand::MeshSignal { .. } => None,
             SyncBusCommand::PeerAnnounce { .. } => None,
             SyncBusCommand::HoldNotice { .. } => None,
+        }
+    }
+
+    /// EN: Mark a mutate request with `waitExtends` (no-op for other messages).
+    pub fn set_wait_extends(&mut self, value: bool) {
+        match self {
+            SyncBusCommand::Ping { .. } => {}
+            SyncBusCommand::Ack { .. } => {}
+            SyncBusCommand::OpenTabs { wait_extends, .. } => *wait_extends = Some(value),
+            SyncBusCommand::OpenTabsResult { .. } => {}
+            SyncBusCommand::TabsList { .. } => {}
+            SyncBusCommand::TabsListResult { .. } => {}
+            SyncBusCommand::SearchQuery { .. } => {}
+            SyncBusCommand::SearchQueryResult { .. } => {}
+            SyncBusCommand::SearchQueryChunk { .. } => {}
+            SyncBusCommand::TabsOps { wait_extends, .. } => *wait_extends = Some(value),
+            SyncBusCommand::TabsOpsResult { .. } => {}
+            SyncBusCommand::TabsChanged { .. } => {}
+            SyncBusCommand::SettingsApply { .. } => {}
+            SyncBusCommand::SettingsApplyResult { .. } => {}
+            SyncBusCommand::BookmarksImport { wait_extends, .. } => *wait_extends = Some(value),
+            SyncBusCommand::BookmarksImportResult { .. } => {}
+            SyncBusCommand::BookmarksOps { wait_extends, .. } => *wait_extends = Some(value),
+            SyncBusCommand::BookmarksOpsResult { .. } => {}
+            SyncBusCommand::ProbeCapabilities { .. } => {}
+            SyncBusCommand::ProbeCapabilitiesResult { .. } => {}
+            SyncBusCommand::DomList { .. } => {}
+            SyncBusCommand::DomListResult { .. } => {}
+            SyncBusCommand::DomListChunk { .. } => {}
+            SyncBusCommand::TabCapture { .. } => {}
+            SyncBusCommand::TabCaptureResult { .. } => {}
+            SyncBusCommand::TabCaptureChunk { .. } => {}
+            SyncBusCommand::NavControl { wait_extends, .. } => *wait_extends = Some(value),
+            SyncBusCommand::NavControlResult { .. } => {}
+            SyncBusCommand::MeshPeers { .. } => {}
+            SyncBusCommand::MeshSignal { .. } => {}
+            SyncBusCommand::PeerAnnounce { .. } => {}
+            SyncBusCommand::HoldNotice { .. } => {}
+        }
+    }
+
+    /// EN: `true` when a mutate request carries `waitExtends: true`.
+    pub fn wait_extends(&self) -> bool {
+        match self {
+            SyncBusCommand::Ping { .. } => false,
+            SyncBusCommand::Ack { .. } => false,
+            SyncBusCommand::OpenTabs { wait_extends, .. } => *wait_extends == Some(true),
+            SyncBusCommand::OpenTabsResult { .. } => false,
+            SyncBusCommand::TabsList { .. } => false,
+            SyncBusCommand::TabsListResult { .. } => false,
+            SyncBusCommand::SearchQuery { .. } => false,
+            SyncBusCommand::SearchQueryResult { .. } => false,
+            SyncBusCommand::SearchQueryChunk { .. } => false,
+            SyncBusCommand::TabsOps { wait_extends, .. } => *wait_extends == Some(true),
+            SyncBusCommand::TabsOpsResult { .. } => false,
+            SyncBusCommand::TabsChanged { .. } => false,
+            SyncBusCommand::SettingsApply { .. } => false,
+            SyncBusCommand::SettingsApplyResult { .. } => false,
+            SyncBusCommand::BookmarksImport { wait_extends, .. } => *wait_extends == Some(true),
+            SyncBusCommand::BookmarksImportResult { .. } => false,
+            SyncBusCommand::BookmarksOps { wait_extends, .. } => *wait_extends == Some(true),
+            SyncBusCommand::BookmarksOpsResult { .. } => false,
+            SyncBusCommand::ProbeCapabilities { .. } => false,
+            SyncBusCommand::ProbeCapabilitiesResult { .. } => false,
+            SyncBusCommand::DomList { .. } => false,
+            SyncBusCommand::DomListResult { .. } => false,
+            SyncBusCommand::DomListChunk { .. } => false,
+            SyncBusCommand::TabCapture { .. } => false,
+            SyncBusCommand::TabCaptureResult { .. } => false,
+            SyncBusCommand::TabCaptureChunk { .. } => false,
+            SyncBusCommand::NavControl { wait_extends, .. } => *wait_extends == Some(true),
+            SyncBusCommand::NavControlResult { .. } => false,
+            SyncBusCommand::MeshPeers { .. } => false,
+            SyncBusCommand::MeshSignal { .. } => false,
+            SyncBusCommand::PeerAnnounce { .. } => false,
+            SyncBusCommand::HoldNotice { .. } => false,
         }
     }
 }

@@ -14,6 +14,7 @@ use bmxt_security::{
     authorize, evaluate, is_valid_id, normalize_reason, offers_window_grant, AdmitOutcome,
     ApprovalState, AuditVerdict, AuthorizeVerdict, DenyReason, GateAction, GrantDuration,
     HoldEntry, HoldQueue, InboundMeta, Verdict, PASS_THROUGH_TYPES,
+    SECURITY_HOLD_NOTICE_WAIT_MAX_MS,
 };
 
 use crate::audit_log::AuditWriter;
@@ -50,6 +51,10 @@ pub struct HeldRecord {
     ///     Records saved before codes existed have none and cannot be approved.
     #[serde(default)]
     pub confirm_code: String,
+    /// EN: The sender extends its reply wait on `hold_notice` `paused`; only then may the clock
+    ///     stop while the user answers in the picker.
+    #[serde(default)]
+    pub wait_extends: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -77,6 +82,16 @@ pub enum GateEvent {
         confirm: String,
     },
     Deny {
+        #[serde(rename = "holdId")]
+        hold_id: String,
+    },
+    /// EN: The approval picker started a dialogue on this request (stop its clock).
+    Engage {
+        #[serde(rename = "holdId")]
+        hold_id: String,
+    },
+    /// EN: The dialogue ended or was cancelled (restart its clock).
+    Release {
         #[serde(rename = "holdId")]
         hold_id: String,
     },
@@ -223,6 +238,7 @@ fn view_effect(state: &GateState) -> Effect {
             "confirmCode": record.confirm_code,
             "createdAtMs": entry.created_at_ms,
             "expiresAtMs": entry.expires_at_ms,
+            "paused": entry.paused_at_ms.is_some(),
         }));
     }
     Effect::View { holds }
@@ -291,6 +307,7 @@ fn hold(state: &mut GateState, work: &mut Work, command: Value, env: &Envelope) 
         AdmitOutcome::Admitted => {
             let kind = work.ctx.roster.sender_kind(&env.from);
             let summary = summarize(&command, &env.command_type);
+            let wait_extends = command.get("waitExtends") == Some(&Value::Bool(true));
             state.held.push(HeldRecord {
                 hold_id,
                 command,
@@ -300,6 +317,7 @@ fn hold(state: &mut GateState, work: &mut Work, command: Value, env: &Envelope) 
                 display_name: work.ctx.roster.display_name(&env.from),
                 summary,
                 confirm_code,
+                wait_extends,
             });
             work.audit
                 .record(&env.from, &env.command_type, AuditVerdict::Hold, None);
@@ -524,6 +542,40 @@ fn tick(state: &mut GateState, mut work: Work) -> StepResult {
     StepResult::effects(work.finish(state))
 }
 
+fn engage(state: &mut GateState, mut work: Work, hold_id: &str) -> StepResult {
+    let now = now_u64(work.ctx.now_ms);
+    let expired_entries = state.queue.expire(now);
+    let expired = detach(state, &expired_entries);
+    work.finish_expired(expired);
+    prune(state);
+    let Some(record) = state.held.iter().find(|r| r.hold_id == hold_id) else {
+        return StepResult::effects(work.finish(state));
+    };
+    if !record.wait_extends {
+        return StepResult::effects(work.finish(state));
+    }
+    let Some(env) = Envelope::of(&record.command) else {
+        return StepResult::effects(work.finish(state));
+    };
+    if let Some(wait) = state.queue.pause(hold_id, now) {
+        let wait_ms = u32::try_from(wait)
+            .unwrap_or(SECURITY_HOLD_NOTICE_WAIT_MAX_MS)
+            .min(SECURITY_HOLD_NOTICE_WAIT_MAX_MS);
+        work.notice(&env, NoticeState::Paused { wait_ms });
+    }
+    StepResult::effects(work.finish(state))
+}
+
+fn release(state: &mut GateState, mut work: Work, hold_id: &str) -> StepResult {
+    let now = now_u64(work.ctx.now_ms);
+    state.queue.resume(hold_id, now);
+    let expired_entries = state.queue.expire(now);
+    let expired = detach(state, &expired_entries);
+    work.finish_expired(expired);
+    prune(state);
+    StepResult::effects(work.finish(state))
+}
+
 /**
  * EN: One step. Events other than a pass-through message need a storage snapshot and 32 bytes
  *     of entropy; without them the step asks for a snapshot (`need_snapshot`) and changes
@@ -558,6 +610,8 @@ pub fn step(
             confirm,
         } => approve(state, work, &hold_id, grant.as_deref(), &confirm),
         GateEvent::Deny { hold_id } => deny(state, work, &hold_id),
+        GateEvent::Engage { hold_id } => engage(state, work, &hold_id),
+        GateEvent::Release { hold_id } => release(state, work, &hold_id),
         GateEvent::Tick => tick(state, work),
         GateEvent::Inbound { .. } => StepResult::effects(Vec::new()),
     }

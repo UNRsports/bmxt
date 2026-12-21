@@ -35,7 +35,8 @@ function held(grant: boolean): HeldRequestView {
     summary: { requestType: "open_tabs", opKind: null, fields: [], hiddenFieldCount: 0 },
     confirmCode: "K7PF",
     createdAtMs: NOW - 5_000,
-    expiresAtMs: NOW + 60_000
+    expiresAtMs: NOW + 60_000,
+    paused: false
   }
 }
 
@@ -67,13 +68,47 @@ describe("approval picker prompt (todo §38.L)", () => {
     )
   })
 
-  it("never approves without an approval session or after a wrong code", () => {
+  it("opens a closed approval session inside the picker before asking for the code", () => {
     const closed = step("", { kind: "line", text: "approve" }, false, null)
     assert.equal(closed.action, null)
     assert.deepEqual(
       closed.lines.map((line) => line.key),
-      ["security.holdPrompt.sessionNeeded"]
+      ["security.holdPrompt.sessionIntro"]
     )
+    assert.equal(closed.ask, "security.holdPrompt.ask.minutes")
+    assert.equal(closed.engage, "h1")
+    assert.equal(closed.secret, false)
+    const password = step(closed.state, { kind: "line", text: "15" }, false, null)
+    assert.equal(password.secret, true)
+    assert.equal(password.ask, "security.holdPrompt.ask.password")
+    assert.ok(password.lines.some((line) => line.key === "security.vault.agentWarning"))
+    const open = step(password.state, { kind: "secret" }, false, null)
+    assert.deepEqual(open.action, { kind: "open_session", holdId: "h1", minutes: 15 })
+    assert.ok(!holdPromptEventJson({ kind: "secret" }).includes("text"), "the secret event carries no text")
+    const wrong = step(open.state, { kind: "result", action: "session", accepted: false, error: "crypto" }, false, null)
+    assert.deepEqual(wrong.lines[0], { key: "security.holdPrompt.passwordWrong", params: { left: "2" } })
+    assert.equal(wrong.secret, true)
+    const again = step(wrong.state, { kind: "secret" }, false, null)
+    const opened = step(again.state, { kind: "result", action: "session", accepted: true, error: null }, false, NOW + 300_000)
+    assert.equal(opened.ask, "security.holdPrompt.ask.code")
+    const done = step(opened.state, { kind: "line", text: "K7PF" }, false, NOW + 300_000)
+    assert.deepEqual(done.action, { kind: "approve", holdId: "h1", confirm: "K7PF", grant: null })
+    assert.equal(done.release, "h1")
+  })
+
+  it("never treats a visible line as the password", () => {
+    const closed = step("", { kind: "line", text: "approve" }, false, null)
+    const password = step(closed.state, { kind: "line", text: "" }, false, null)
+    const typed = step(password.state, { kind: "line", text: "hunter2" }, false, null)
+    assert.equal(typed.action, null)
+    assert.deepEqual(
+      typed.lines.map((line) => line.key),
+      ["security.holdPrompt.cancelled"]
+    )
+    assert.equal(typed.release, "h1")
+  })
+
+  it("never approves after a wrong code", () => {
     const asked = step("", { kind: "line", text: "approve" }, false, NOW + 60_000)
     const wrong = step(asked.state, { kind: "line", text: "AAAA" }, false, NOW + 60_000)
     assert.equal(wrong.action, null)
@@ -101,6 +136,25 @@ describe("approval picker prompt (todo §38.L)", () => {
       turn: { lines: [], ask: "x", action: { kind: "approve", holdId: "h1", confirm: "K7PF", grant: "forever" } }
     })
     assert.equal(decodeHoldPromptReply(forged), null)
+    const longSession = JSON.stringify({
+      ok: true,
+      state: "{}",
+      turn: {
+        lines: [],
+        ask: "x",
+        action: { kind: "open_session", holdId: "h1", minutes: 600 },
+        secret: false,
+        engage: null,
+        release: null
+      }
+    })
+    assert.equal(decodeHoldPromptReply(longSession), null)
+    const noSecretFlag = JSON.stringify({
+      ok: true,
+      state: "{}",
+      turn: { lines: [], ask: "x", action: null, engage: null, release: null }
+    })
+    assert.equal(decodeHoldPromptReply(noSecretFlag), null)
     assert.equal(decodeHoldPromptReply('{"ok":false}'), null)
   })
 

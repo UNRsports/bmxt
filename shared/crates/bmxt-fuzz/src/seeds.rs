@@ -237,6 +237,7 @@ pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
             let ack = r#"{"type":"ack","id":"a1","from":"dev-a","replyTo":"r0"}"#;
             let snapshot = r#"{"selfId":"self","legacyMembership":false,"remoteNav":{"accept":true}}"#;
             let entropy = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+            let paused_state = r#"{"queue":{"entries":[{"holdId":"h1","requestId":"r1","from":"dev-a","requestType":"open_tabs","createdAtMs":1768478390000,"expiresAtMs":1768478450000}]},"held":[{"holdId":"h1","command":{"type":"open_tabs","id":"r1","from":"dev-a","urls":["https://a.example/"],"waitExtends":true},"senderKind":"cli","offersWindowGrant":false,"reason":null,"displayName":null,"summary":{"requestType":"open_tabs","opKind":null,"fields":[],"hiddenFieldCount":0},"confirmCode":"K7PF","waitExtends":true}]}"#;
             vec![
                 join_fields(&["", &format!(r#"{{"kind":"inbound","command":{ack}}}"#), "", "", "1768478400000"]),
                 join_fields(&["", &format!(r#"{{"kind":"inbound","command":{open}}}"#), "", "", "1768478400000"]),
@@ -245,6 +246,8 @@ pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
                 join_fields(&[r#"{"queue":{"entries":[]},"held":[{"holdId":"h1","command":{},"senderKind":"cli","offersWindowGrant":false,"reason":null,"displayName":null,"summary":{"requestType":"open_tabs","opKind":null,"fields":[],"hiddenFieldCount":0},"confirmCode":"K7PF"}]}"#, r#"{"kind":"approve","holdId":"h1","confirm":"K7PF"}"#, snapshot, entropy, "1768478400000"]),
                 join_fields(&["", r#"{"kind":"deny","holdId":"h1"}"#, snapshot, entropy, "1"]),
                 join_fields(&["", r#"{"kind":"tick"}"#, snapshot, entropy, "1"]),
+                join_fields(&[paused_state, r#"{"kind":"engage","holdId":"h1"}"#, snapshot, entropy, "1768478400000"]),
+                join_fields(&[paused_state, r#"{"kind":"release","holdId":"h1"}"#, snapshot, entropy, "1768478460000"]),
             ]
         }
         "security_gate_view" => vec![
@@ -318,9 +321,10 @@ pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
             "2026-11-20T23:59:59.999Z",
             "9999-12-31T23:59:59.999-23:59",
         ]),
-        "security_hold_queue" => vec![vec![
-            0, 1, 0, 0, 1, 0, 0, 2, 0, 1, 1, 0, 3, 61, 0, 1, 2, 0, 0, 9, 1, 2, 0, 0,
-        ]],
+        "security_hold_queue" => vec![
+            vec![0, 1, 0, 0, 1, 0, 0, 2, 0, 1, 1, 0, 3, 61, 0, 1, 2, 0, 0, 9, 1, 2, 0, 0],
+            vec![0, 1, 0, 3, 1, 0, 5, 120, 0, 5, 200, 0, 4, 1, 0, 2, 0, 0, 3, 1, 0, 1, 1, 0],
+        ],
         _ => Vec::new(),
     }
 }
@@ -474,8 +478,11 @@ fn hold_prompt_seeds() -> Vec<Vec<u8>> {
         r#"{"holds":[{"holdId":"h1","confirmCode":"K7PF","offersWindowGrant":true,"createdAtMs":1768478390000}],"selectedHoldId":"h1","approvalExpiresAtMs":1768478460000}"#,
         r#"{"holds":[{"holdId":"h1","confirmCode":"K7PF","offersWindowGrant":false,"createdAtMs":1768478399900}],"selectedHoldId":"h1","approvalExpiresAtMs":null}"#,
         r#"{"holds":[],"selectedHoldId":null}"#,
+        r#"{"holds":[{"holdId":"h1","confirmCode":"K7PF","offersWindowGrant":false,"createdAtMs":1768478390000}],"selectedHoldId":"h1","approvalExpiresAtMs":null}"#,
     ];
-    let scripts: [&[&str]; 4] = [
+    let scripts: [&[&str]; 6] = [
+        &[r#"{"kind":"line","text":"approve"}"#, r#"{"kind":"line","text":"15"}"#, r#"{"kind":"secret"}"#, r#"{"kind":"result","action":"session","accepted":false,"error":"crypto"}"#, r#"{"kind":"secret"}"#, r#"{"kind":"result","action":"session","accepted":true,"error":null}"#],
+        &[r#"{"kind":"line","text":"approve"}"#, r#"{"kind":"line","text":""}"#, r#"{"kind":"line","text":"hunter2"}"#, r#"{"kind":"secret"}"#],
         &[r#"{"kind":"line","text":"approve"}"#, r#"{"kind":"line","text":"k7pf"}"#, r#"{"kind":"line","text":"2"}"#, r#"{"kind":"result","action":"approve","accepted":true}"#],
         &[r#"{"kind":"line","text":"approve"}"#, r#"{"kind":"line","text":"AAAA"}"#, r#"{"kind":"cancel"}"#],
         &[r#"{"kind":"line","text":"deny"}"#, r#"{"kind":"result","action":"deny","accepted":false}"#],

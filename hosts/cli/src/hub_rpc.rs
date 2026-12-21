@@ -15,7 +15,8 @@ use crate::door::DOOR_PORT;
 use crate::msgs::t_cli;
 use crate::security::{self, hub_rpc_policy};
 
-const HUB_RPC_TIMEOUT: Duration = Duration::from_secs(120);
+/// EN: Longer than a held change can take: hold TTL (60 s) + picker pause (300 s) + reply margin.
+const HUB_RPC_TIMEOUT: Duration = Duration::from_secs(420);
 const MAX_RPC_BYTES: usize = 2_000_000;
 
 #[derive(Debug, Serialize, Deserialize)]

@@ -2793,6 +2793,19 @@ TS に残す（ホストの事実による防御）: `close-current-window` の 
 - WASM 上限 1024 → 2048 KiB（`scripts/build-wasm.mjs` · `benchmark-launch-perf.mjs` · architecture / development の EN · JA · README.llm）。現在 1000.5 KiB。
 - `pnpm run verify` ok（2026-12-21）: unit 1249（チュートリアル進捗の移行テスト 2 件を追加）· e2e chrome 37 · e2e firefox 37 · family-mesh は :17653 使用中のためスキップ。`cargo test -p bmxt-cli` 190 件 ok。
 
+**38.N 承認 picker をサブプロンプトにする（2026-12-21、利用者の決定）**
+
+- 理由（利用者）: 承認のためにメインのプロンプトで `password -session 5` を打つ必要があると、「どこで何をするか」を把握するだけで 60 秒を使い切り、操作の成功率も落ちる。picker の中で承認の操作を完結させる。
+- 対話（Rust `bmxt_gate::hold_prompt`）: `approve` → 承認が閉じていれば分数（5 / 15、Enter で 5）→ 伏せ字の欄でパスワード（`secret` 出来事は文字列を持たない。パスワードは TS の DOM ノードだけにあり、`open_session` 操作のときだけ `openApprovalSession` へ渡す。見える行が来たら中止。誤り 3 回で終了。`crypto` 以外の誤りは `sessionFailed`）→ 確認用の符号 → ブラウザの peer は許可の選択 → 実行。手順の各段で要求の存在と 800 ms の待ちを確かめ直す。新しい段 `minutes` / `password` / `opening`。
+- 時計の停止（決定: ttl = pause、pause_scope = full）: 対話の対象が変わると turn が `engage` / `release` を返し、ホストが gate の出来事 `engage` / `release` を送る。`HoldQueue::pause` / `resume`（合計 `SECURITY_HOLD_PAUSE_MAX_MS` 300 000 まで、再開は止めた時点の残り時間、停止中の期限より後にはしない）。止めるのは `waitExtends: true` の要求だけで、そのとき送信元へ `hold_notice` `paused` + `waitMs` を送る。失敗 · 列を閉じたときも `endHoldPromptDialogue` で再開。
+- ワイヤ（任意フィールド、`wireProtocol` 1 のまま）: mutate 要求に `waitExtends`、`hold_notice` に `paused` と `waitMs`（≤ `SECURITY_HOLD_NOTICE_WAIT_MAX_MS` 360 000）。codegen が `set_wait_extends` / `wait_extends` を生成。
+- 送信側: 拡張は `webrtc-session.sendCommand` で保留されうる要求に `waitExtends` を付け、`paused` で応答待ちを `waitMs` + 30 秒に張り直す（`replyTimers`）。CLI は `request_on` で付け、`PendingRpc.extend_to` で締め切りを延ばす。`EXEC_TIMEOUT` / `HUB_RPC_TIMEOUT` 120 → 420 秒。
+- 表示: 詳細に「ここで答えている間は止めています（最大あと N 秒）」、行に「停止中 ≤N秒」。`security.hold.sessionNeeded` · `holdPrompt.sessionNeeded` の文言を picker 内で開く案内に変更。
+- 検査: `check:security-host-blind` に `engageHeldRequest` / `releaseHeldRequest` の呼び出し元制限と `hold-ts-pause` を追加。ファズ `security_hold_queue`（pause / resume）· `security_gate_step`（engage / release は実行しない、`paused` は `waitExtends` のみ）· `security_hold_prompt`（`open_session` は `secret` からだけ、`secret` はパスワードの段だけ）。WASM 1000.5 → 1017.0 KiB。
+- 検証（2026-12-21）: `pnpm run verify` EXIT 0（unit 1253 · e2e chrome 37 / firefox 37 合格。family-mesh は :17653 使用中で省略）。
+- 未確認: Cursor の MCP クライアント側のツール呼び出しの打ち切り時間（BMXt からは決められない）。
+- 残り（利用者側）: CLI の再ビルドと `bmxt` / `bmxt mcp` の再起動、拡張の再読み込み。実機スモーク（承認が閉じた状態で MCP の変更要求 → 列で `approve` → 5 → パスワード → 符号 → 実行、パスワード誤り、Esc 中止で時計の再開）。
+
 **参照:** `shared/crates/bmxt-security/`（`policy.rs` · `hold.rs` · `grant.rs` · `json_api.rs`）· `shared/lib/features/security/`（`gate/gate.ts` · `runtime.ts` · `policy/policy-glue.ts` · `peer-grants/run-peer-grant-command.ts` · `vault/vault-actions.ts`）· `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/security/`
 
 ---

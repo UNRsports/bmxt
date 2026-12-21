@@ -33,8 +33,9 @@ import {
   HOLD_PROMPT_IDLE_ASK,
   type HoldPickerState
 } from "./hold-picker-state.ts"
+import { SecretPromptInput } from "../../bmxt-window/shell/SecretPromptInput"
 import { HOLD_PROMPT_MAX_LINE, type HoldPromptEvent, type HoldPromptLine } from "./hold-prompt.ts"
-import { runHoldPromptStep } from "./hold-prompt-runtime.ts"
+import { endHoldPromptDialogue, runHoldPromptStep } from "./hold-prompt-runtime.ts"
 
 const ROW_ID_PREFIX = "bmxt-hold-row"
 
@@ -101,6 +102,14 @@ function secondsLeft(hold: HeldRequestView, nowMs: number): number {
   return Math.max(0, Math.ceil((hold.expiresAtMs - nowMs) / 1000))
 }
 
+function rowTimeOf(hold: HeldRequestView, nowMs: number, locale: UiLocale): string {
+  const seconds = String(secondsLeft(hold, nowMs))
+  if (hold.paused) {
+    return tSecurity("security.holdPicker.rowPaused", locale, { seconds })
+  }
+  return `${seconds}s`
+}
+
 function HoldDetail({
   hold,
   locale,
@@ -144,7 +153,9 @@ function HoldDetail({
         <span className="bmxt-security-hold-code-value">{hold.confirmCode}</span>
       </div>
       <div className="bmxt-security-hold-line bmxt-security-hold-muted">
-        {tSecurity("security.hold.expiresIn", locale, { seconds: String(secondsLeft(hold, nowMs)) })}
+        {tSecurity(hold.paused ? "security.hold.pausedFor" : "security.hold.expiresIn", locale, {
+          seconds: String(secondsLeft(hold, nowMs))
+        })}
       </div>
       <div className="bmxt-security-hold-line">
         {approvalActive
@@ -178,6 +189,22 @@ export function HoldPickerWrapper({
   const stateRef = useRef(state)
   stateRef.current = state
   const inFlightRef = useRef(false)
+  const onStateChangeRef = useRef(onStateChange)
+  onStateChangeRef.current = onStateChange
+
+  // EN: Closing the column ends any dialogue: restart the clock it stopped and drop the question.
+  useEffect(() => {
+    return () => {
+      void endHoldPromptDialogue()
+      onStateChangeRef.current((prev) => ({
+        ...prev,
+        promptState: "",
+        ask: HOLD_PROMPT_IDLE_ASK,
+        secret: false,
+        busy: false
+      }))
+    }
+  }, [])
 
   const hi = holds.length === 0 ? 0 : Math.min(Math.max(0, state.hi), holds.length - 1)
   const current = holds[hi]
@@ -214,7 +241,7 @@ export function HoldPickerWrapper({
   )
 
   const submit = useCallback(
-    async (event: HoldPromptEvent, echo: HoldPromptLine | null) => {
+    async (event: HoldPromptEvent, echo: HoldPromptLine | null, password: string | null = null) => {
       const snapshot = stateRef.current
       if (inFlightRef.current) {
         return
@@ -229,7 +256,13 @@ export function HoldPickerWrapper({
       }))
       let outcome
       try {
-        outcome = await runHoldPromptStep(snapshot.promptState, event, selectedHoldId, HOLD_PROMPT_IDLE_ASK)
+        outcome = await runHoldPromptStep(
+          snapshot.promptState,
+          event,
+          selectedHoldId,
+          HOLD_PROMPT_IDLE_ASK,
+          password
+        )
       } finally {
         inFlightRef.current = false
       }
@@ -238,6 +271,7 @@ export function HoldPickerWrapper({
         busy: false,
         promptState: outcome.state,
         ask: outcome.ask,
+        secret: outcome.secret,
         transcript: appendHoldTranscript(prev.transcript, outcome.lines)
       }))
       const logged = outcome.lines
@@ -260,6 +294,10 @@ export function HoldPickerWrapper({
         return
       }
       const snapshot = stateRef.current
+      // EN: The masked field handles its own keys (Enter / Esc / Ctrl+C); nothing else may read them.
+      if (snapshot.secret) {
+        return
+      }
       if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
         stopKey(e)
         if (!e.isTrusted) {
@@ -342,7 +380,7 @@ export function HoldPickerWrapper({
             </span>
           </div>
           <div className="bmxt-tab-picker-tab-url">
-            {`${requestLineOf(hold, locale)} · ${String(secondsLeft(hold, nowMs))}s`}
+            {`${requestLineOf(hold, locale)} · ${rowTimeOf(hold, nowMs, locale)}`}
           </div>
         </div>
       ))
@@ -370,7 +408,33 @@ export function HoldPickerWrapper({
     ? tSecurity(state.ask, locale)
     : tSecurity("security.holdPrompt.ask.command", locale)
 
-  const commandFooter = (
+  const onSecretSubmit = useCallback(
+    (value: string) => {
+      if (value.length === 0) {
+        void submit({ kind: "cancel" }, null)
+        return
+      }
+      void submit({ kind: "secret" }, null, value)
+    },
+    [submit]
+  )
+
+  const onSecretCancel = useCallback(() => {
+    void submit({ kind: "cancel" }, null)
+  }, [submit])
+
+  const commandFooter = state.secret ? (
+    <div className="bmxt-tab-picker-filter bmxt-tab-picker-filter--command-col">
+      <SecretPromptInput
+        label={promptLabel}
+        hint={tSecurity("security.holdPicker.hintSecret", locale)}
+        promptPaneFocused={keyboardActive}
+        approvalActive={approvalActive}
+        onSubmit={onSecretSubmit}
+        onCancel={onSecretCancel}
+      />
+    </div>
+  ) : (
     <div className="bmxt-tab-picker-filter bmxt-tab-picker-filter--command-col">
       <div className="bmxt-tab-picker-filter-row">
         <span className="bmxt-tab-picker-filter-label">{`${promptLabel} >`}</span>

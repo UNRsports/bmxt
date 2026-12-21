@@ -139,8 +139,15 @@ const RULES = [
   {
     id: "hold-approve-call",
     applies: (rel) => rel !== SECURITY_RUNTIME && rel !== HOLD_PROMPT_RUNTIME,
-    re: /\b(approveHeldRequest|denyHeldRequest)\s*\(/,
-    message: "held requests are approved / denied only from the approval picker prompt (Rust hold_prompt step)"
+    re: /\b(approveHeldRequest|denyHeldRequest|engageHeldRequest|releaseHeldRequest)\s*\(/,
+    message:
+      "held requests are approved / denied (and their clock stopped / restarted) only from the approval picker prompt (Rust hold_prompt step)"
+  },
+  {
+    id: "hold-ts-pause",
+    applies: (rel) => !rel.endsWith(".gen.ts"),
+    re: /\b(SECURITY_HOLD_PAUSE_MAX_MS|MAX_PASSWORD_ATTEMPTS)\b/,
+    message: "how long a held request may pause and how many passwords are tried are decided by Rust (bmxt-security / hold_prompt)"
   },
   {
     id: "hold-prompt-step-call",

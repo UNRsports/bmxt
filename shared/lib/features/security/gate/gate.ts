@@ -47,7 +47,7 @@ export function takeAdmittedCommand(token: AdmittedCommand): SyncBusCommand | nu
   return command
 }
 
-export type HoldNoticeState = "held" | "approved" | "denied" | "expired" | "rejected"
+export type HoldNoticeState = "held" | "approved" | "denied" | "expired" | "rejected" | "paused"
 
 /** EN: Runs a command Rust admitted; only BMXt-gate can produce the argument. */
 export type HeldExecute = (command: AdmittedCommand) => Promise<void>
@@ -77,6 +77,9 @@ export type SecurityGate = {
   /** EN: `confirm` = the confirmation code typed in the approval picker (Rust compares it). */
   approve(holdId: string, grant: SecurityGrantDuration | null, confirm: string): Promise<boolean>
   deny(holdId: string): Promise<boolean>
+  /** EN: The approval picker started / ended a dialogue on this request (Rust stops / restarts its clock). */
+  engage(holdId: string): Promise<void>
+  release(holdId: string): Promise<void>
   dispose(): void
 }
 
@@ -84,6 +87,8 @@ type GateEvent =
   | { kind: "inbound"; command: SyncBusCommand }
   | { kind: "approve"; holdId: string; confirm: string; grant?: SecurityGrantDuration }
   | { kind: "deny"; holdId: string }
+  | { kind: "engage"; holdId: string }
+  | { kind: "release"; holdId: string }
   | { kind: "tick" }
 
 /**
@@ -211,6 +216,14 @@ export function createSecurityGate(deps: SecurityGateDeps): SecurityGate {
     async deny(holdId) {
       const result = await runEvent({ kind: "deny", holdId })
       return result.accepted
+    },
+
+    async engage(holdId) {
+      await runEvent({ kind: "engage", holdId })
+    },
+
+    async release(holdId) {
+      await runEvent({ kind: "release", holdId })
     },
 
     dispose() {

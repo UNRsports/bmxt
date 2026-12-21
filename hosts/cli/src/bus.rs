@@ -62,6 +62,8 @@ struct PendingRpc {
     remote: String,
     /// EN: Set when that peer reported the request as held for approval (§35).
     held: bool,
+    /// EN: Later reply deadline after that peer reported `paused` (user answering there).
+    extend_to: Option<tokio::time::Instant>,
 }
 
 /** EN: Live search stream events for CLI progress + final aggregation. */
@@ -523,8 +525,12 @@ impl BusClient {
         if self.is_daemon_proxy() {
             return Err(anyhow!("request_on is local-hub only"));
         }
+        let mut cmd = cmd;
         let id = cmd.id().to_string();
         let holds = send_policy::receiver_holds(&cmd);
+        if holds {
+            cmd.set_wait_extends(true);
+        }
         let (tx, rx) = oneshot::channel();
         let (session, device) = {
             let mut guard = self.inner.lock().await;
@@ -553,6 +559,7 @@ impl BusClient {
                     tx,
                     remote: remote_id.to_string(),
                     held: false,
+                    extend_to: None,
                 },
             );
             (session, device)
@@ -563,7 +570,7 @@ impl BusClient {
             return Err(anyhow!(err));
         }
         let wait = Duration::from_millis(send_policy::reply_timeout_ms(&cmd));
-        match tokio::time::timeout(wait, rx).await {
+        match self.wait_reply(&id, wait, rx).await {
             Ok(Ok(resp)) => {
                 if let Some(detail) = hold_view::security_failure_detail(&resp) {
                     if let Some(text) = hold_view::guidance_text(&detail, &device) {
@@ -583,6 +590,32 @@ impl BusClient {
                     }
                 }
                 Err(anyhow!("RPC timeout waiting for {id}"))
+            }
+        }
+    }
+
+    /// EN: Wait for the reply to `id`; the deadline moves later when the peer reports `paused`.
+    /// JA: `id` の応答を待つ。相手が `paused` を知らせたら締め切りを後ろへずらす。
+    async fn wait_reply(
+        &self,
+        id: &str,
+        wait: Duration,
+        mut rx: oneshot::Receiver<SyncBusCommand>,
+    ) -> Result<std::result::Result<SyncBusCommand, oneshot::error::RecvError>, ()> {
+        let mut deadline = tokio::time::Instant::now() + wait;
+        loop {
+            match tokio::time::timeout_at(deadline, &mut rx).await {
+                Ok(received) => return Ok(received),
+                Err(_) => {
+                    let extended = {
+                        let guard = self.inner.lock().await;
+                        guard.pending_rpc.get(id).and_then(|p| p.extend_to)
+                    };
+                    match extended {
+                        Some(later) if later > deadline => deadline = later,
+                        _ => return Err(()),
+                    }
+                }
             }
         }
     }
@@ -702,6 +735,7 @@ impl BusClient {
                     op,
                     idempotency_key: None,
                     reason: crate::security::current_reason(),
+                    wait_extends: None,
                 },
             )
             .await?;
@@ -790,6 +824,7 @@ impl BusClient {
                     window_id,
                     idempotency_key: None,
                     reason: crate::security::current_reason(),
+                    wait_extends: None,
                 },
             )
             .await?;
@@ -854,6 +889,7 @@ impl BusClient {
                     items,
                     idempotency_key: None,
                     reason: crate::security::current_reason(),
+                    wait_extends: None,
                 },
             )
             .await?;
@@ -970,6 +1006,7 @@ impl BusClient {
                     op,
                     idempotency_key: None,
                     reason: crate::security::current_reason(),
+                    wait_extends: None,
                 },
             )
             .await?;
@@ -1265,6 +1302,7 @@ impl BusClient {
                     op,
                     idempotency_key: None,
                     reason: crate::security::current_reason(),
+                    wait_extends: None,
                 },
             )
             .await?;
@@ -1741,6 +1779,7 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
             from,
             hold_for,
             state,
+            wait_ms,
             ..
         } => {
             // EN: Informational only — the final outcome still arrives as the normal *_result.
@@ -1750,6 +1789,15 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
                 if pending.remote == via_remote && from == via_remote && state == "held" {
                     newly_held = !pending.held;
                     pending.held = true;
+                }
+                // EN: The user is answering this request in the receiver's approval picker.
+                if pending.remote == via_remote && from == via_remote && state == "paused" {
+                    if let Some(wait_ms) = wait_ms {
+                        let extra = send_policy::paused_reply_timeout_ms(*wait_ms);
+                        pending.held = true;
+                        pending.extend_to =
+                            Some(tokio::time::Instant::now() + Duration::from_millis(extra));
+                    }
                 }
             }
             if newly_held {

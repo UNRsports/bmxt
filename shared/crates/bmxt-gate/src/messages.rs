@@ -16,6 +16,10 @@ pub enum NoticeState {
     Denied,
     Expired,
     Rejected,
+    /// EN: The user is answering this request; the receiver keeps it at most `wait_ms` longer.
+    Paused {
+        wait_ms: u32,
+    },
 }
 
 impl NoticeState {
@@ -26,6 +30,7 @@ impl NoticeState {
             NoticeState::Denied => "denied",
             NoticeState::Expired => "expired",
             NoticeState::Rejected => "rejected",
+            NoticeState::Paused { .. } => "paused",
         }
     }
 }
@@ -98,12 +103,16 @@ pub fn failure_reply(request: &Envelope, self_id: &str, id: &str, detail: &str) 
 }
 
 pub fn hold_notice(request: &Envelope, self_id: &str, id: &str, state: NoticeState) -> Value {
-    json!({
+    let mut notice = json!({
         "type": "hold_notice",
         "id": id,
         "from": self_id,
         "holdFor": request.id,
         "requestType": request.command_type,
         "state": state.token(),
-    })
+    });
+    if let (NoticeState::Paused { wait_ms }, Value::Object(fields)) = (state, &mut notice) {
+        fields.insert("waitMs".to_string(), json!(wait_ms));
+    }
+    notice
 }
