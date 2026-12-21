@@ -258,8 +258,7 @@ function stageFailureLine(failure: Extract<StageJoinResult, { ok: false }>): str
       return vaultGuidanceToken("legacy")
     case "newer_vault":
       return vaultGuidanceToken("newer")
-    case "invalid_invite":
-    case "session_unavailable":
+    default:
       return vaultGuidanceToken("invalidInvite")
   }
 }

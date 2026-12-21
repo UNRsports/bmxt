@@ -12,6 +12,8 @@ import init, {
   initSync,
   parse_compound,
   parse_pipe,
+  password_dialogue_accepts,
+  password_dialogue_step,
   plan_compound,
   run,
   security_gate_peer_grant,
@@ -39,6 +41,7 @@ import init, {
   vault_invite_open,
   vault_invite_seal,
   vault_key_generation,
+  vault_op,
   vault_open,
   vault_reseal,
   vault_validate_password
@@ -359,4 +362,51 @@ export function wasmVaultApprovalActive(expiresAtMs: number, nowMs: number): boo
 export function wasmVaultValidatePassword(password: string): string {
   assertReady()
   return vault_validate_password(password)
+}
+
+/**
+ * EN: Vault operation (todo §38.K-2). `secretA` / `secretB` are typed passwords for this call
+ *     only (`""` when unused); `entropyB64` = 96 bytes from `crypto.getRandomValues`.
+ * JA: 金庫の操作（todo §38.K-2）。`secretA` / `secretB` はこの呼び出しだけのパスワード（不要なら `""`）。
+ */
+export function wasmVaultOp(
+  storageJson: string,
+  opJson: string,
+  secretA: string,
+  secretB: string,
+  entropyB64: string,
+  nowMs: number
+): string {
+  assertReady()
+  return vault_op(storageJson, opJson, secretA, secretB, entropyB64, nowMs)
+}
+
+/**
+ * EN: One `password -…` dialogue step (todo §38.K-3). Secrets are arguments only.
+ * JA: `password -…` の対話の 1 手（todo §38.K-3）。秘密は引数でだけ渡す。
+ */
+export function wasmPasswordDialogueStep(
+  stateJson: string,
+  eventJson: string,
+  storageJson: string,
+  secrets: { answer: string; heldCurrent: string; heldFirst: string },
+  entropyB64: string,
+  nowMs: number
+): string {
+  assertReady()
+  return password_dialogue_step(
+    stateJson,
+    eventJson,
+    storageJson,
+    secrets.answer,
+    secrets.heldCurrent,
+    secrets.heldFirst,
+    entropyB64,
+    nowMs
+  )
+}
+
+export function wasmPasswordDialogueAccepts(op: string, minutes: string): boolean {
+  assertReady()
+  return password_dialogue_accepts(op, minutes)
 }

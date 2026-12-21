@@ -199,3 +199,17 @@ path = "fuzz_targets/security_gate_roster_upsert.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "vault_op"
+path = "fuzz_targets/vault_op.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "password_dialogue"
+path = "fuzz_targets/password_dialogue.rs"
+test = false
+doc = false
+bench = false

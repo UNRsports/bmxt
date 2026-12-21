@@ -234,6 +234,57 @@ mod wasm_vault_api {
         bmxt_vault::json_api::vault_validate_password_json(password)
     }
 
+    /** EN: Vault operation (todo §38.K-2): stored values + op + this call's passwords → result + effects. */
+    #[wasm_bindgen]
+    pub fn vault_op(
+        storage_json: &str,
+        op_json: &str,
+        secret_a: &str,
+        secret_b: &str,
+        entropy_b64: &str,
+        now_ms: f64,
+    ) -> String {
+        bmxt_vault::json_api::vault_op_json(
+            storage_json,
+            op_json,
+            secret_a,
+            secret_b,
+            entropy_b64,
+            now_ms,
+        )
+    }
+
+    /** EN: One `password -…` dialogue step (todo §38.K-3); secrets are arguments only, never state. */
+    #[wasm_bindgen]
+    #[allow(clippy::too_many_arguments)]
+    pub fn password_dialogue_step(
+        state_json: &str,
+        event_json: &str,
+        storage_json: &str,
+        answer: &str,
+        held_current: &str,
+        held_first: &str,
+        entropy_b64: &str,
+        now_ms: f64,
+    ) -> String {
+        bmxt_vault::json_api::password_dialogue_json(
+            state_json,
+            event_json,
+            storage_json,
+            answer,
+            held_current,
+            held_first,
+            entropy_b64,
+            now_ms,
+        )
+    }
+
+    /** EN: Whether `password -<op> [minutes]` starts a dialogue (unknown op / bad minutes → false). */
+    #[wasm_bindgen]
+    pub fn password_dialogue_accepts(op: &str, minutes: &str) -> bool {
+        bmxt_vault::password_dialogue::password_dialogue_accepts(op, minutes)
+    }
+
     /** EN: BMXt-gate step (todo §38.H): opaque state + event (+ snapshot, entropy) → effects. */
     #[wasm_bindgen]
     pub fn security_gate_step(

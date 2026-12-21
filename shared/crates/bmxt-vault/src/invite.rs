@@ -7,7 +7,7 @@ use crate::aead::{self, NONCE_BYTES};
 use crate::b64;
 use crate::error::VaultError;
 use crate::generation::{require_current_generation, FAMILY_KEY_GENERATION};
-use crate::kdf::{derive_keys, KdfSpec, VaultKeys};
+use crate::kdf::{derive_keys, DeriveKeys, KdfSpec, VaultKeys};
 use crate::vault_doc::FamilySecret;
 
 pub const INVITE_V2_PREFIX: &str = "bmxt-inv2.";
@@ -179,8 +179,17 @@ fn open_envelope(keys: &VaultKeys, envelope: &InviteEnvelope) -> Result<InvitePl
  * JA: 参加側。パスワード → 鍵（招待の KDF 仕様で導出）→ 復号。`Crypto` はパスワード違い。
  */
 pub fn open_invite(password: &str, raw: &str) -> Result<InvitePlain, VaultError> {
+    open_invite_with(password, raw, derive_keys)
+}
+
+/// EN: `open_invite` with the key derivation passed in (see `DeriveKeys`).
+pub fn open_invite_with(
+    password: &str,
+    raw: &str,
+    derive: DeriveKeys,
+) -> Result<InvitePlain, VaultError> {
     let envelope = inspect_invite(raw)?;
-    let keys = derive_keys(password, &envelope.kdf)?;
+    let keys = derive(password, &envelope.kdf)?;
     open_envelope(&keys, &envelope)
 }
 

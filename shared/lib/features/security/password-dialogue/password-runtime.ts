@@ -1,77 +1,32 @@
 /**
- * EN: Wires the `password` dialogues to the real vault, pending join and purge functions (todo §37).
- * JA: `password` の対話を実際の金庫 · 参加待ち · 破棄の関数につなぐ（todo §37）。
+ * EN: Wires the `password` dialogues to the vault host I/O and the i18n table (todo §37 / §38.K-3).
+ * JA: `password` の対話を金庫のホスト入出力と i18n 表につなぐ（todo §37 / §38.K-3）。
  */
 
+import { isBmxtCoreReady, wasmPasswordDialogueAccepts } from "../../bmxt-core/wasm-host.ts"
 import type { DialogueFlow } from "../../prompt-dialogue/dialogue-types.ts"
-import { tSecurity } from "../../setting/i18n/ns/security"
+import { isSecurityMessageKey, tSecurity } from "../../setting/i18n/ns/security"
 import type { UiLocale } from "../../setting/locale"
 import { rememberInvitePeer } from "../../sync/device/invite-peer.ts"
-import {
-  LEGACY_PURGE_KEPT,
-  LEGACY_PURGE_TARGETS,
-  purgeLegacyData,
-  resetSecurityData,
-  SECURITY_RESET_TARGETS
-} from "../legacy-purge/legacy-purge.ts"
-import { completePendingJoin, loadPendingJoin } from "../vault/pending-join.ts"
-import {
-  changeVaultPassword,
-  createVault,
-  lockVault,
-  openApprovalSession,
-  unlockVault,
-  type ApprovalSessionMinutes
-} from "../vault/vault-actions.ts"
-import { loadVaultStatus } from "../vault/vault-store.ts"
-import {
-  createPasswordDialogue,
-  isPasswordOpName,
-  type PasswordServices
-} from "./password-dialogue.ts"
+import { runPasswordDialogueStep } from "../vault/vault-io.ts"
+import { createPasswordDialogue, type PasswordDialogueHost } from "./password-dialogue.ts"
 
-function passwordServices(): PasswordServices {
+function passwordHost(locale: UiLocale): PasswordDialogueHost {
   return {
-    loadStatus: loadVaultStatus,
-    loadPendingJoin: () => loadPendingJoin(Date.now()),
-    createVault,
-    unlockVault,
-    lockVault,
-    changeVaultPassword,
-    openApprovalSession,
-    completePendingJoin: (password) => completePendingJoin(password, rememberInvitePeer),
-    purgeLegacyData,
-    resetSecurityData,
-    nowMs: () => Date.now(),
-    legacyTargets: LEGACY_PURGE_TARGETS,
-    legacyKept: LEGACY_PURGE_KEPT,
-    resetTargets: SECURITY_RESET_TARGETS
+    text: (key, params) => (isSecurityMessageKey(key) ? tSecurity(key, locale, params) : key),
+    step: (stateJson, eventJson, secrets) =>
+      runPasswordDialogueStep(stateJson, eventJson, secrets, { onJoinedPeer: rememberInvitePeer })
   }
-}
-
-function parseMinutes(raw: string): ApprovalSessionMinutes | null {
-  if (raw === "5") {
-    return 5
-  }
-  if (raw === "15") {
-    return 15
-  }
-  return null
 }
 
 /**
- * EN: Build the dialogue for a `password_op` UiAction; null when the op / minutes are invalid.
- * JA: `password_op` の UiAction から対話を作る。op · 分が不正なら null。
+ * EN: Build the dialogue for a `password_op` UiAction; null when Rust refuses the op / minutes or
+ *     the WASM core is not loaded yet.
+ * JA: `password_op` の UiAction から対話を作る。Rust が op · 分を断るか、WASM が未読み込みなら null。
  */
 export function passwordDialogueForOp(op: string, minutesRaw: string, locale: UiLocale): DialogueFlow | null {
-  if (!isPasswordOpName(op)) {
+  if (!isBmxtCoreReady() || !wasmPasswordDialogueAccepts(op, minutesRaw)) {
     return null
   }
-  const minutes = parseMinutes(minutesRaw)
-  if (op === "session" && minutes === null) {
-    return null
-  }
-  return createPasswordDialogue(op, minutes, passwordServices(), (key, params) =>
-    tSecurity(key, locale, params)
-  )
+  return createPasswordDialogue(op, minutesRaw, passwordHost(locale))
 }

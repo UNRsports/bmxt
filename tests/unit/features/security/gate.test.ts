@@ -27,11 +27,9 @@ import {
   type HeldViewStore
 } from "../../../../shared/lib/features/security/hold/held-view.ts"
 import { loadWindowGrants } from "../../../../shared/lib/features/security/window-grant/window-grant-store.ts"
+import { loadTrustedUnlockedState } from "../../../../shared/lib/features/security/vault/vault-store.ts"
 import {
-  clearApprovalSession,
-  loadTrustedUnlockedState
-} from "../../../../shared/lib/features/security/vault/vault-store.ts"
-import {
+  closeApprovalSession,
   createVault,
   ensureFamilyInVault,
   lockVault,
@@ -321,7 +319,7 @@ describe("security gate host (todo §38.H)", () => {
     await h.gate.admit(openTabs("o6"))
     const view = h.views.list()[0]
     assert.ok(view)
-    await clearApprovalSession()
+    await closeApprovalSession()
     assert.equal(await h.gate.approve(view.holdId, null), false)
     assert.equal(h.executed.length, 0)
     assert.equal(h.views.list().length, 1, "the hold stays for a later approval")

@@ -59,6 +59,8 @@ Reading another browser's page is a separate, persistent switch, **denied by def
 
 Esc (or `q` / `cancel` on a text question) ends any of these dialogues. Only `password -status` and `password -lock` can be used in a compound line (`&&` / `||` / `;`); the CLI prints guidance instead of running `password`.
 
+The steps of these dialogues and every vault operation are decided in Rust (`bmxt-vault`, §38.K); the extension only shows the questions and stores what Rust returns. The typed password is passed for one step and never kept in the dialogue state. Vault operations in one browser context run one at a time; a refused operation (wrong password, legacy or newer data, no session storage) stores nothing. `password -change` keeps an open approval only when the current key was Open, and is refused like `password -unlock` while old (legacy) or newer data is stored.
+
 | State | What happens |
 |-------|--------------|
 | Not set / key Locked | Family sync is stopped; the bar and `sync -status` name the `password -set` / `password -unlock` command to run. The key is Locked again after a browser restart (open keys live only in `chrome.storage.session`) |

@@ -11,15 +11,22 @@ use serde_json::{json, Value};
 use crate::aead::NONCE_BYTES;
 use crate::approval::{approval_session_active, approval_session_expiry};
 use crate::b64;
+use crate::clock::now_from_js;
 use crate::error::VaultError;
 use crate::generation::{compare_generation, key_generation_of, FAMILY_KEY_GENERATION};
 use crate::invite::{inspect_invite, open_invite, seal_invite, InvitePlain};
+use crate::kdf::{derive_keys, DeriveKeys};
 use crate::kdf::{VaultKeys, VaultKeysWire, KEY_BYTES, SALT_BYTES};
 use crate::mac::{
     canonical_peer_grants, canonical_roster, canonical_window_grants, grants_mac, verify_grants_mac,
     GrantScope, PeerGrantFlags,
 };
+use crate::ops::{run_vault_op, Entropy, OpEnv, Secrets, VaultOp, VaultStorage};
 use crate::password::validate_new_password;
+use crate::password_dialogue::{
+    invalid_input_step, parse_session_minutes, password_dialogue_step, DialogueEvent,
+    DialogueInput, DialogueState, DialogueStep, PasswordOp,
+};
 use crate::vault_doc::{create_vault, open_vault, reseal_vault, FamilySecret, VaultDoc};
 
 fn fail(err: VaultError) -> String {
@@ -300,6 +307,167 @@ pub fn vault_validate_password_json(password: &str) -> String {
     }
 }
 
+const OP_INPUT_FAILED: &str = r#"{"ok":false,"effects":[]}"#;
+
+fn parse_storage(storage_json: &str) -> Option<VaultStorage> {
+    let value: Value = serde_json::from_str(storage_json).ok()?;
+    VaultStorage::from_value(&value)
+}
+
+/**
+ * EN: One vault operation (see `ops`). `secret_a` / `secret_b` are the typed passwords for this
+ *     call only (`""` when unused). Reply: `{"ok":true,"result":{ok,...},"effects":[...]}`, or
+ *     `{"ok":false,"effects":[]}` when the input itself is unreadable.
+ * JA: 金庫の操作 1 回（`ops`）。`secret_a` / `secret_b` はこの呼び出しだけのパスワード（不要なら `""`）。
+ */
+pub fn vault_op_json(
+    storage_json: &str,
+    op_json: &str,
+    secret_a: &str,
+    secret_b: &str,
+    entropy_b64: &str,
+    now_ms: f64,
+) -> String {
+    vault_op_json_with(
+        storage_json,
+        op_json,
+        secret_a,
+        secret_b,
+        entropy_b64,
+        now_ms,
+        derive_keys,
+    )
+}
+
+/// EN: [`vault_op_json`] with an explicit key derivation (tests and fuzz pass a cheap one).
+pub fn vault_op_json_with(
+    storage_json: &str,
+    op_json: &str,
+    secret_a: &str,
+    secret_b: &str,
+    entropy_b64: &str,
+    now_ms: f64,
+    derive: DeriveKeys,
+) -> String {
+    let (Some(storage), Some(entropy), Some(now_ms)) = (
+        parse_storage(storage_json),
+        Entropy::from_b64(entropy_b64),
+        now_from_js(now_ms),
+    ) else {
+        return OP_INPUT_FAILED.to_string();
+    };
+    let Some(op) = serde_json::from_str::<Value>(op_json)
+        .ok()
+        .and_then(|v| VaultOp::from_value(&v))
+    else {
+        return OP_INPUT_FAILED.to_string();
+    };
+    let env = OpEnv {
+        entropy: &entropy,
+        now_ms,
+        derive,
+    };
+    let secrets = Secrets {
+        first: secret_a,
+        second: secret_b,
+    };
+    let outcome = run_vault_op(&storage, &op, secrets, &env);
+    json!({
+        "ok": true,
+        "result": outcome.result_value(),
+        "effects": outcome.effects,
+    })
+    .to_string()
+}
+
+fn parse_dialogue_event(event_json: &str) -> Option<DialogueEvent> {
+    let value: Value = serde_json::from_str(event_json).ok()?;
+    let obj = value.as_object()?;
+    match obj.get("kind")?.as_str()? {
+        "start" => {
+            let op = PasswordOp::parse(obj.get("op")?.as_str()?)?;
+            let minutes_raw = obj.get("minutes").and_then(Value::as_str).unwrap_or("");
+            let minutes = parse_session_minutes(minutes_raw);
+            if op == PasswordOp::Session && minutes.is_none() {
+                return None;
+            }
+            Some(DialogueEvent::Start { op, minutes })
+        }
+        "answer" => Some(DialogueEvent::Answer),
+        "cancel" => Some(DialogueEvent::Cancel),
+        _ => None,
+    }
+}
+
+fn dialogue_out(step: &DialogueStep) -> String {
+    let state = serde_json::to_string(&step.state).unwrap_or_default();
+    json!({ "state": state, "turn": step.turn, "effects": step.effects }).to_string()
+}
+
+/**
+ * EN: One `password -…` dialogue step (see `password_dialogue`). `state_json` = opaque state from
+ *     the previous step (`""` = fresh). `answer` / `held_current` / `held_first` are used for this
+ *     call only and never returned. Reply: `{"state": string, "turn": {...}, "effects": [...]}`.
+ * JA: `password -…` の対話の 1 手（`password_dialogue`）。`state_json` は前回の不透明な状態（`""` は初期）。
+ *     `answer` · `held_current` · `held_first` はこの呼び出しの間だけ使い、返さない。
+ */
+#[allow(clippy::too_many_arguments)]
+pub fn password_dialogue_json(
+    state_json: &str,
+    event_json: &str,
+    storage_json: &str,
+    answer: &str,
+    held_current: &str,
+    held_first: &str,
+    entropy_b64: &str,
+    now_ms: f64,
+) -> String {
+    password_dialogue_json_with(
+        state_json,
+        event_json,
+        storage_json,
+        DialogueInput {
+            answer,
+            held_current,
+            held_first,
+        },
+        entropy_b64,
+        now_ms,
+        derive_keys,
+    )
+}
+
+/// EN: [`password_dialogue_json`] with an explicit key derivation (tests and fuzz pass a cheap one).
+pub fn password_dialogue_json_with(
+    state_json: &str,
+    event_json: &str,
+    storage_json: &str,
+    input: DialogueInput<'_>,
+    entropy_b64: &str,
+    now_ms: f64,
+    derive: DeriveKeys,
+) -> String {
+    let state: DialogueState = if state_json.is_empty() {
+        DialogueState::default()
+    } else {
+        serde_json::from_str(state_json).unwrap_or_default()
+    };
+    let (Some(event), Some(storage), Some(entropy), Some(now_ms)) = (
+        parse_dialogue_event(event_json),
+        parse_storage(storage_json),
+        Entropy::from_b64(entropy_b64),
+        now_from_js(now_ms),
+    ) else {
+        return dialogue_out(&invalid_input_step());
+    };
+    let env = OpEnv {
+        entropy: &entropy,
+        now_ms,
+        derive,
+    };
+    dialogue_out(&password_dialogue_step(state, event, &storage, input, &env))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -402,5 +570,79 @@ mod tests {
         assert_eq!(parse(&vault_validate_password_json("short"))["error"], "password_too_short");
         assert_eq!(parse(&vault_validate_password_json("long enough pw"))["ok"], true);
         assert_eq!(vault_compare_generation_str(1), "older");
+    }
+
+    #[test]
+    fn vault_op_and_dialogue_through_json() {
+        use crate::kdf::insecure_test_derive_keys;
+        let entropy = b64::encode(&[4u8; crate::ops::VAULT_ENTROPY_BYTES]);
+        let now = 1_700_000_000_000.0;
+        let empty = r#"{"legacyMembership":false,"sessionAvailable":true}"#;
+        let created = parse(&vault_op_json_with(
+            empty,
+            r#"{"op":"create"}"#,
+            PASSWORD,
+            "",
+            &entropy,
+            now,
+            insecure_test_derive_keys,
+        ));
+        assert_eq!(created["ok"], true);
+        assert_eq!(created["result"]["ok"], true);
+        let kinds: Vec<&str> = created["effects"]
+            .as_array()
+            .expect("effects")
+            .iter()
+            .filter_map(|e| e["slot"].as_str())
+            .collect();
+        assert_eq!(kinds, ["vault_record", "unlocked"]);
+        assert!(!created.to_string().contains(PASSWORD));
+
+        for bad in [
+            vault_op_json(empty, r#"{"op":"create"}"#, PASSWORD, "", "short", now),
+            vault_op_json(
+                empty,
+                r#"{"op":"create"}"#,
+                PASSWORD,
+                "",
+                &entropy,
+                f64::NAN,
+            ),
+            vault_op_json("{}", r#"{"op":"create"}"#, PASSWORD, "", &entropy, now),
+            vault_op_json(empty, r#"{"op":"nope"}"#, PASSWORD, "", &entropy, now),
+        ] {
+            assert_eq!(bad, OP_INPUT_FAILED);
+        }
+
+        let step = parse(&password_dialogue_json_with(
+            "",
+            r#"{"kind":"start","op":"set"}"#,
+            empty,
+            DialogueInput {
+                answer: "",
+                held_current: "",
+                held_first: "",
+            },
+            &entropy,
+            now,
+            insecure_test_derive_keys,
+        ));
+        assert_eq!(step["turn"]["outcome"], "continue");
+        assert_eq!(step["turn"]["ask"]["kind"], "secret");
+        let state = step["state"].as_str().expect("state string");
+        assert!(serde_json::from_str::<Value>(state).is_ok());
+
+        let invalid = parse(&password_dialogue_json(
+            state,
+            r#"{"kind":"start","op":"session","minutes":"30"}"#,
+            empty,
+            "",
+            "",
+            "",
+            &entropy,
+            now,
+        ));
+        assert_eq!(invalid["turn"]["outcome"], "failed");
+        assert_eq!(invalid["effects"], json!([{ "kind": "forget" }]));
     }
 }

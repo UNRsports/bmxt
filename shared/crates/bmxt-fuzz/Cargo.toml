@@ -19,5 +19,5 @@ bmxt-gate = { path = "../bmxt-gate" }
 bmxt-security = { path = "../bmxt-security" }
 bmxt-sync-wire = { path = "../bmxt-sync-wire" }
 bmxt-ui-settings = { path = "../bmxt-ui-settings" }
-bmxt-vault = { path = "../bmxt-vault" }
+bmxt-vault = { path = "../bmxt-vault", features = ["insecure-test-kdf"] }
 serde_json = "1.0"

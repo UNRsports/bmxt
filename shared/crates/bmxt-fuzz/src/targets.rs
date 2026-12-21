@@ -100,6 +100,8 @@ pub const TARGETS: &[FuzzTarget] = &[
     FuzzTarget { name: "security_gate_step", run: security_gate_step },
     FuzzTarget { name: "security_gate_view", run: security_gate_view },
     FuzzTarget { name: "security_gate_roster_upsert", run: security_gate_roster_upsert },
+    FuzzTarget { name: "vault_op", run: vault_op },
+    FuzzTarget { name: "password_dialogue", run: password_dialogue },
 ];
 
 pub fn find_target(name: &str) -> Option<&'static FuzzTarget> {
@@ -1084,5 +1086,230 @@ pub fn security_gate_roster_upsert(data: &[u8]) {
                 || (is_incoming && !is_self && declares_browser(&member)),
             "roster merge laundered a browser kind for {id}"
         );
+    }
+}
+
+/// EN: Fixed 96-byte entropy for the vault targets (`VAULT_ENTROPY_BYTES`).
+pub const VAULT_OP_ENTROPY_B64: &str =
+    "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD";
+const VAULT_EFFECT_KINDS: &[&str] = &["store", "rekey", "joined_peer"];
+const VAULT_OWNED_SLOTS: &[&str] = &["vault_record", "unlocked", "pending_join"];
+const DIALOGUE_EFFECT_KINDS: &[&str] = &["store", "rekey", "joined_peer", "hold", "forget"];
+const SECURITY_I18N_JSON: &str =
+    include_str!("../../../lib/features/setting/i18n/namespaces/security.json");
+
+/// EN: Host side of a vault `store` effect on the storage JSON the vault reads (tests / seeds).
+pub fn apply_vault_effects(storage: &mut serde_json::Value, effects: &serde_json::Value) {
+    let Some(list) = effects.as_array() else {
+        return;
+    };
+    for effect in list {
+        if effect["kind"] != "store" {
+            continue;
+        }
+        let value = effect["value"].clone();
+        let key = match effect["slot"].as_str() {
+            Some("vault_record") => "vaultRecord",
+            Some("unlocked") => "unlocked",
+            Some("pending_join") => "pendingJoin",
+            Some("family_membership") => {
+                storage["legacyMembership"] = serde_json::Value::Bool(!value.is_null());
+                continue;
+            }
+            _ => continue,
+        };
+        storage[key] = value;
+    }
+}
+
+/// EN: A secret is checked for leaks only when it is long and not already part of the inputs
+///     (the fuzzer may copy stored text into the password field).
+fn secret_to_check<'a>(secret: &'a str, inputs: &[&str]) -> Option<&'a str> {
+    if secret.chars().count() < 8 || inputs.iter().any(|input| input.contains(secret)) {
+        return None;
+    }
+    Some(secret)
+}
+
+fn assert_vault_effects(effects: &[serde_json::Value], storage: &serde_json::Value) {
+    let legacy = storage["legacyMembership"] == serde_json::Value::Bool(true);
+    for effect in effects {
+        let kind = effect["kind"].as_str().expect("effect kind");
+        assert!(
+            VAULT_EFFECT_KINDS.contains(&kind),
+            "unknown vault effect {kind}"
+        );
+        if kind != "store" {
+            continue;
+        }
+        let slot = effect["slot"].as_str().expect("store slot");
+        if !VAULT_OWNED_SLOTS.contains(&slot) {
+            assert!(
+                effect["value"].is_null(),
+                "vault wrote the protected slot {slot}"
+            );
+        }
+        if legacy && slot == "vault_record" {
+            assert!(
+                effect["value"].is_null(),
+                "a vault was written over legacy data"
+            );
+        }
+    }
+}
+
+/// EN: Vault operation over JSON (`storage \0 op \0 secretA \0 secretB \0 now`). Invariants: a
+///     refused op stores nothing; passwords never leave; only the vault's own slots get values
+///     (every other slot is only removed); `rekey` comes only from `change` and comes first;
+///     `purge_legacy` never touches a current vault; nothing is written over legacy data.
+pub fn vault_op(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let fields = split_fields(text, 5);
+    let now: f64 = fields[4].trim().parse().unwrap_or(0.0);
+    let raw = bmxt_vault::json_api::vault_op_json_with(
+        fields[0],
+        fields[1],
+        fields[2],
+        fields[3],
+        VAULT_OP_ENTROPY_B64,
+        now,
+        bmxt_vault::insecure_test_derive_keys,
+    );
+    let out: serde_json::Value = serde_json::from_str(&raw).expect("vault_op_json must emit JSON");
+    let effects = out["effects"].as_array().expect("effects array");
+    for secret in [fields[2], fields[3]] {
+        if let Some(secret) = secret_to_check(secret, &[fields[0], fields[1]]) {
+            assert!(!raw.contains(secret), "a password left the vault");
+        }
+    }
+    if out["ok"] != serde_json::Value::Bool(true)
+        || out["result"]["ok"] != serde_json::Value::Bool(true)
+    {
+        assert!(effects.is_empty(), "a refused op stored something");
+        return;
+    }
+    let storage: serde_json::Value = serde_json::from_str(fields[0]).expect("ok needs storage");
+    let op: serde_json::Value = serde_json::from_str(fields[1]).expect("ok needs an op");
+    let name = op["op"].as_str().expect("op name");
+    assert_vault_effects(effects, &storage);
+    for (index, effect) in effects.iter().enumerate() {
+        if effect["kind"] == "rekey" {
+            assert_eq!(name, "change", "rekey outside change");
+            assert_eq!(index, 0, "rekey must precede the new record");
+        }
+        if effect["kind"] == "joined_peer" {
+            assert_eq!(name, "complete_join", "joined_peer outside complete_join");
+        }
+    }
+    if name == "purge_legacy" {
+        let present = |key: &str| storage.get(key).filter(|v| !v.is_null());
+        let status = bmxt_vault::storage_state::vault_storage_state(
+            storage["legacyMembership"] == serde_json::Value::Bool(true),
+            present("vaultRecord"),
+            present("unlocked"),
+        )
+        .status;
+        if status != bmxt_vault::storage_state::VaultStatus::Legacy {
+            assert_eq!(out["result"]["purged"], false, "purged a current vault");
+            assert!(effects.is_empty(), "purge touched a current vault");
+        }
+    }
+    if name == "lock" || name == "session_close" || name == "session_state" {
+        assert!(
+            effects.iter().all(|e| e["slot"] == "unlocked"),
+            "{name} wrote something besides the unlocked state"
+        );
+    }
+}
+
+fn assert_dialogue_line(
+    line: &serde_json::Value,
+    keys: &serde_json::Map<String, serde_json::Value>,
+) {
+    let key = line["key"].as_str().expect("line key");
+    assert!(keys.contains_key(key), "unknown i18n key {key}");
+    if let Some(params) = line["params"].as_object() {
+        for value in params.values() {
+            if value.is_object() {
+                assert_dialogue_line(value, keys);
+            } else {
+                assert!(value.is_string(), "param must be text or a line");
+            }
+        }
+    }
+}
+
+/// EN: `password` dialogue over JSON (`state \0 event \0 storage \0 answer \0 heldCurrent \0
+///     heldFirst \0 now`). Invariants: the state stays JSON and never holds a secret; secrets never
+///     appear in the turn or effects; a question is asked iff the dialogue continues; a finished
+///     dialogue always forgets the held secrets; every line uses a known i18n key.
+pub fn password_dialogue(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let fields = split_fields(text, 7);
+    let now: f64 = fields[6].trim().parse().unwrap_or(0.0);
+    let raw = bmxt_vault::json_api::password_dialogue_json_with(
+        fields[0],
+        fields[1],
+        fields[2],
+        bmxt_vault::password_dialogue::DialogueInput {
+            answer: fields[3],
+            held_current: fields[4],
+            held_first: fields[5],
+        },
+        VAULT_OP_ENTROPY_B64,
+        now,
+        bmxt_vault::insecure_test_derive_keys,
+    );
+    let out: serde_json::Value =
+        serde_json::from_str(&raw).expect("password_dialogue_json must emit JSON");
+    for secret in [fields[3], fields[4], fields[5]] {
+        if let Some(secret) = secret_to_check(secret, &[fields[0], fields[1], fields[2]]) {
+            assert!(!raw.contains(secret), "a secret left the dialogue");
+        }
+    }
+    let state = out["state"].as_str().expect("state string");
+    let _: serde_json::Value = serde_json::from_str(state).expect("state must be JSON");
+    let turn = &out["turn"];
+    let outcome = turn["outcome"].as_str().expect("outcome");
+    assert_eq!(
+        outcome == "continue",
+        !turn["ask"].is_null(),
+        "ask iff continue"
+    );
+    let keys: serde_json::Value = serde_json::from_str(SECURITY_I18N_JSON).expect("security.json");
+    let keys = keys.as_object().expect("security.json object");
+    for line in turn["lines"].as_array().expect("lines") {
+        assert_dialogue_line(line, keys);
+    }
+    if let Some(label) = turn["ask"]["label"].as_str() {
+        assert!(keys.contains_key(label), "unknown ask label {label}");
+    }
+    let effects = out["effects"].as_array().expect("effects array");
+    for effect in effects {
+        let kind = effect["kind"].as_str().expect("effect kind");
+        assert!(
+            DIALOGUE_EFFECT_KINDS.contains(&kind),
+            "unknown dialogue effect {kind}"
+        );
+    }
+    if outcome != "continue" {
+        assert!(
+            effects.iter().any(|e| e["kind"] == "forget"),
+            "finished without forgetting"
+        );
+    }
+    let vault_effects: Vec<serde_json::Value> = effects
+        .iter()
+        .filter(|e| VAULT_EFFECT_KINDS.contains(&e["kind"].as_str().unwrap_or("")))
+        .cloned()
+        .collect();
+    if !vault_effects.is_empty() {
+        let storage: serde_json::Value =
+            serde_json::from_str(fields[2]).expect("vault effects need storage");
+        assert_vault_effects(&vault_effects, &storage);
     }
 }

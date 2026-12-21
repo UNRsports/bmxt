@@ -7,7 +7,7 @@ use crate::aead::{self, NONCE_BYTES};
 use crate::b64;
 use crate::error::VaultError;
 use crate::generation::{require_current_generation, FAMILY_KEY_GENERATION};
-use crate::kdf::{derive_keys, KdfSpec, VaultKeys, SALT_BYTES};
+use crate::kdf::{derive_keys, DeriveKeys, KdfSpec, VaultKeys, SALT_BYTES};
 
 pub const VAULT_DOC_VERSION: u32 = 1;
 pub const SEED_BYTES: usize = 32;
@@ -121,9 +121,20 @@ pub fn create_vault(
     salt: &[u8; SALT_BYTES],
     nonce: &[u8; NONCE_BYTES],
 ) -> Result<(VaultDoc, VaultKeys), VaultError> {
+    create_vault_with(password, family, salt, nonce, derive_keys)
+}
+
+/// EN: `create_vault` with the key derivation passed in (see `DeriveKeys`).
+pub fn create_vault_with(
+    password: &str,
+    family: Option<&FamilySecret>,
+    salt: &[u8; SALT_BYTES],
+    nonce: &[u8; NONCE_BYTES],
+    derive: DeriveKeys,
+) -> Result<(VaultDoc, VaultKeys), VaultError> {
     crate::password::validate_new_password(password).map_err(VaultError::Password)?;
     let kdf = KdfSpec::with_default_params(salt);
-    let keys = derive_keys(password, &kdf)?;
+    let keys = derive(password, &kdf)?;
     let doc = seal_with_keys(&keys, &kdf, family, nonce)?;
     Ok((doc, keys))
 }
@@ -202,8 +213,17 @@ pub fn open_vault(
     password: &str,
     doc: &VaultDoc,
 ) -> Result<(VaultKeys, Option<FamilySecret>), VaultError> {
+    open_vault_with(password, doc, derive_keys)
+}
+
+/// EN: `open_vault` with the key derivation passed in (see `DeriveKeys`).
+pub fn open_vault_with(
+    password: &str,
+    doc: &VaultDoc,
+    derive: DeriveKeys,
+) -> Result<(VaultKeys, Option<FamilySecret>), VaultError> {
     check_doc_header(doc)?;
-    let keys = derive_keys(password, &doc.kdf)?;
+    let keys = derive(password, &doc.kdf)?;
     let family = open_vault_with_keys(&keys, doc)?;
     Ok((keys, family))
 }

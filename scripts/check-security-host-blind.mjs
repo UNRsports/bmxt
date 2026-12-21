@@ -8,10 +8,14 @@
  *       3. writing a protected slot (grants, audit, roster, alert) outside the host executor,
  *       4. reintroducing the removed TS decision functions,
  *       5. minting an `AdmittedCommand` anywhere but the gate host,
- *       6. composing or sealing a roster document in TS (the merge is Rust, todo §38.K).
+ *       6. composing or sealing a roster document in TS (the merge is Rust, todo §38.K),
+ *       7. writing vault slots, calling low-level vault crypto, or deciding vault / password
+ *          dialogue rules outside `vault-io.ts` (todo §38.K-2/3).
  * JA: BMXt-gate ホストの「判断しない」原則（todo §38.I）。セキュリティの判断はすべて Rust で、
  *     TypeScript は保存値を読み、Rust を呼び、効果を実行するだけ。TS が再び判断を始めたら CI を落とす。
  *     名簿の結合も Rust（todo §38.K）で、TS で名簿を組み立てたり封印したりしたら CI を落とす。
+ *     金庫の操作とパスワードの対話も Rust（todo §38.K-2/3）で、金庫の保存先への書き込み · 低水準の
+ *     暗号呼び出し · 対話の規則を `vault-io.ts` の外に書いたら CI を落とす。
  */
 import { readdir, readFile } from "node:fs/promises"
 import { dirname, join, relative } from "node:path"
@@ -31,6 +35,11 @@ const MAC_WRAPPERS = new Set([
 const GATE_HOST = "shared/lib/features/security/gate/gate.ts"
 /** EN: Only the op wrappers call the Rust roster seal / merge. */
 const SECURITY_OPS = "shared/lib/features/security/host/security-ops.ts"
+const WASM_HOST = "shared/lib/features/bmxt-core/wasm-host.ts"
+/** EN: Vault host I/O: the only writer of vault slots and caller of `vault_op` (todo §38.K-2). */
+const VAULT_IO = "shared/lib/features/security/vault/vault-io.ts"
+/** EN: Maps a status Rust already decided to a display token (no permission decision). */
+const VAULT_GUIDANCE = "shared/lib/features/security/vault/vault-guidance.ts"
 /**
  * EN: Sender-side wait time only (how long this browser waits for a reply), not a gate decision.
  * JA: 送信側の待ち時間だけで、gate の判断ではない。
@@ -76,9 +85,48 @@ const RULES = [
   },
   {
     id: "roster-seal",
-    applies: (rel) => rel !== SECURITY_OPS && rel !== "shared/lib/features/bmxt-core/wasm-host.ts",
+    applies: (rel) => rel !== SECURITY_OPS && rel !== WASM_HOST,
     re: /\b(sealAndStoreRoster|wasmSecurityGateRosterSeal|wasmSecurityGateRosterUpsert)\s*\(/,
     message: "roster writes go through upsertRosterMemberOp (Rust merges and seals)"
+  },
+  {
+    id: "vault-slot-write",
+    applies: (rel) => rel !== VAULT_IO,
+    re: /\[\s*(SECURITY_VAULT_KEY|SECURITY_UNLOCKED_KEY|SECURITY_PENDING_JOIN_KEY)\s*\]\s*:|\.remove\(\s*\[?\s*(SECURITY_VAULT_KEY|SECURITY_UNLOCKED_KEY|SECURITY_PENDING_JOIN_KEY)\b/,
+    message: "vault slots are written only from Rust vault effects (vault/vault-io.ts, todo §38.K-2)"
+  },
+  {
+    id: "vault-low-level",
+    applies: (rel) => rel !== WASM_HOST,
+    re: /\bwasmVault(Open|Reseal|InviteSeal|InviteInspect|InviteOpen|ApprovalExpiry|ApprovalActive|ValidatePassword|KeyGeneration|CurrentGeneration)\s*\(/,
+    message: "vault operations go through vault_op (Rust decides order and permissions, todo §38.K-2)"
+  },
+  {
+    id: "vault-op-call",
+    applies: (rel) => rel !== WASM_HOST && rel !== VAULT_IO,
+    re: /\b(wasmVaultOp|wasmPasswordDialogueStep)\s*\(/,
+    message: "vault_op / password_dialogue_step are called only from vault/vault-io.ts"
+  },
+  {
+    id: "vault-ts-decision",
+    applies: () => true,
+    re: /\bfunction\s+(vaultErrorMessage|isRetryablePasswordError|tooLong|unlockedFrom|resealFamily|blockedByStatus|stateText|countFailure|retryPassword|retryNew|isPasswordOpName|parseMinutes|parseRecord|remainingParts|isLegacyPurgePending|removeSecurityData)\b/,
+    message: "this vault / password-dialogue decision moved to Rust (todo §38.K-2/3); do not reintroduce it in TS"
+  },
+  {
+    id: "vault-ts-constant",
+    applies: () => true,
+    re: /\b(PASSWORD_MAX_ATTEMPTS|PURGE_CONFIRM_WORD|RESET_CONFIRM_WORD|PENDING_JOIN_TTL_MS|LEGACY_PURGE_TARGETS|SECURITY_RESET_TARGETS)\b/,
+    message: "dialogue / purge rules live in Rust (bmxt_vault::password_dialogue, ops)"
+  },
+  {
+    id: "vault-status-branch",
+    applies: (rel) =>
+      (rel.startsWith("shared/lib/features/security/vault/") ||
+        rel.startsWith("shared/lib/features/security/password-dialogue/")) &&
+      rel !== VAULT_GUIDANCE,
+    re: /\.kind\s*[!=]==\s*"(legacy|none|newer|locked|unlocked)"/,
+    message: "which vault state allows what is decided by Rust (bmxt_vault::ops / password_dialogue)"
   }
 ]
 

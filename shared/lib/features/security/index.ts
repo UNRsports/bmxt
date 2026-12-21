@@ -55,37 +55,28 @@ export type { FamilySecret, VaultStatus } from "./vault/vault-types.ts"
 export { loadVaultStatus, subscribeVaultChanges } from "./vault/vault-store.ts"
 export {
   APPROVAL_SESSION_MINUTES,
+  cancelPendingJoin,
   changeVaultPassword,
   closeApprovalSession,
+  completePendingJoin,
   createVault,
   isApprovalSessionActive,
   joinFamilyInVault,
+  loadPendingJoin,
   lockVault,
   openApprovalSession,
+  purgeLegacyData,
+  stagePendingJoin,
   unlockVault,
   type ApprovalSessionMinutes,
+  type CompleteJoinResult,
+  type StageJoinResult,
   type VaultActionError,
   type VaultActionResult
 } from "./vault/vault-actions.ts"
-export {
-  cancelPendingJoin,
-  completePendingJoin,
-  loadPendingJoin,
-  stagePendingJoin,
-  subscribePendingJoin,
-  waitForPendingJoin,
-  type CompleteJoinResult,
-  type StageJoinResult
-} from "./vault/pending-join.ts"
-export type { InvitePlain } from "./vault/vault-wasm.ts"
+export { subscribePendingJoin, type JoinedPeer } from "./vault/vault-io.ts"
 export {
   vaultGuidanceToken,
   vaultStatusGuidanceCode,
   type VaultGuidanceCode
 } from "./vault/vault-guidance.ts"
-export {
-  isLegacyPurgePending,
-  LEGACY_PURGE_KEPT,
-  LEGACY_PURGE_TARGETS,
-  purgeLegacyData
-} from "./legacy-purge/legacy-purge.ts"

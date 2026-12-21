@@ -1,24 +1,14 @@
 /**
  * EN: Typed calls into the bmxt-core WASM vault (todo §36). All crypto (Argon2id, AES-GCM, MAC,
  *     generation checks) runs in Rust; this file only supplies randomness and decodes replies.
+ *     Vault operations themselves go through `vault-io.ts` (todo §38.K-2); what is left here is the
+ *     grants MAC and `vaultCreate` for the e2e mesh helper.
  * JA: bmxt-core WASM の金庫への型付き呼び出し（todo §36）。暗号処理と世代判定はすべて Rust。
- *     ここでは乱数を渡し、返り値を読むだけ。
+ *     ここでは乱数を渡し、返り値を読むだけ。金庫の操作は `vault-io.ts`（todo §38.K-2）を通し、ここに
+ *     残るのは許可の MAC と e2e 用の `vaultCreate` だけ。
  */
 
-import {
-  ensureBmxtCore,
-  wasmVaultApprovalActive,
-  wasmVaultApprovalExpiry,
-  wasmVaultCreate,
-  wasmVaultGrantsMac,
-  wasmVaultGrantsVerify,
-  wasmVaultInviteInspect,
-  wasmVaultInviteOpen,
-  wasmVaultInviteSeal,
-  wasmVaultOpen,
-  wasmVaultReseal,
-  wasmVaultValidatePassword
-} from "../../bmxt-core/wasm-host.ts"
+import { ensureBmxtCore, wasmVaultCreate, wasmVaultGrantsMac, wasmVaultGrantsVerify } from "../../bmxt-core/wasm-host.ts"
 import {
   isFamilyId,
   isSeedB64,
@@ -128,15 +118,6 @@ function unlockedFromReply(reply: Record<string, unknown> | null): VaultResult<U
   return { ok: true, keys, family }
 }
 
-export async function vaultValidatePassword(password: string): Promise<VaultResult<object>> {
-  await ensureBmxtCore()
-  const reply = decode(wasmVaultValidatePassword(password))
-  if (reply !== null && reply.ok === true) {
-    return { ok: true }
-  }
-  return failure(reply)
-}
-
 export async function vaultCreate(
   password: string,
   family: FamilySecret | null
@@ -152,87 +133,6 @@ export async function vaultCreate(
     return { ok: false, error: "bad_reply" }
   }
   return { ...unlocked, doc }
-}
-
-export async function vaultOpen(password: string, doc: VaultDoc): Promise<VaultResult<UnlockReply>> {
-  await ensureBmxtCore()
-  return unlockedFromReply(decode(wasmVaultOpen(password, JSON.stringify(doc))))
-}
-
-export async function vaultReseal(
-  keys: VaultKeys,
-  doc: VaultDoc,
-  family: FamilySecret | null
-): Promise<VaultResult<{ doc: VaultDoc }>> {
-  await ensureBmxtCore()
-  const reply = decode(
-    wasmVaultReseal(JSON.stringify(keys), JSON.stringify(doc), JSON.stringify(family), randomB64(12))
-  )
-  if (reply === null || reply.ok !== true) {
-    return failure(reply)
-  }
-  const next = parseVaultDoc(reply.doc)
-  if (next === null) {
-    return { ok: false, error: "bad_reply" }
-  }
-  return { ok: true, doc: next }
-}
-
-export type InvitePlain = FamilySecret & { fromDeviceId: string; fromDisplayName: string }
-
-export async function vaultInviteSeal(
-  keys: VaultKeys,
-  doc: VaultDoc,
-  plain: InvitePlain
-): Promise<VaultResult<{ code: string }>> {
-  await ensureBmxtCore()
-  const reply = decode(
-    wasmVaultInviteSeal(JSON.stringify(keys), JSON.stringify(doc), JSON.stringify(plain), randomB64(12))
-  )
-  if (reply === null || reply.ok !== true || typeof reply.code !== "string") {
-    return failure(reply)
-  }
-  return { ok: true, code: reply.code }
-}
-
-/** EN: Header-only check (legacy `bmxt1.` / generation) before asking for the password. */
-export async function vaultInviteInspect(raw: string): Promise<VaultResult<{ keyGen: number }>> {
-  await ensureBmxtCore()
-  const reply = decode(wasmVaultInviteInspect(raw))
-  if (reply === null || reply.ok !== true || typeof reply.keyGen !== "number") {
-    return failure(reply)
-  }
-  return { ok: true, keyGen: reply.keyGen }
-}
-
-export async function vaultInviteOpen(password: string, raw: string): Promise<VaultResult<{ plain: InvitePlain }>> {
-  await ensureBmxtCore()
-  const reply = decode(wasmVaultInviteOpen(password, raw))
-  if (reply === null || reply.ok !== true) {
-    return failure(reply)
-  }
-  const plain = reply.plain
-  if (plain === null || typeof plain !== "object") {
-    return { ok: false, error: "bad_reply" }
-  }
-  const p = plain as Record<string, unknown>
-  if (
-    !isFamilyId(p.familyId) ||
-    !isSeedB64(p.seedB64) ||
-    typeof p.fromDeviceId !== "string" ||
-    typeof p.fromDisplayName !== "string"
-  ) {
-    return { ok: false, error: "bad_reply" }
-  }
-  return {
-    ok: true,
-    plain: {
-      familyId: p.familyId,
-      seedB64: p.seedB64,
-      fromDeviceId: p.fromDeviceId,
-      fromDisplayName: p.fromDisplayName
-    }
-  }
 }
 
 export type GrantScope = "peer" | "window"
@@ -261,19 +161,4 @@ export async function vaultGrantsVerify(
 ): Promise<boolean> {
   await ensureBmxtCore()
   return wasmVaultGrantsVerify(grantsKey, scope, grantsJson, mac)
-}
-
-/** EN: Approval session end for 5 / 15 minutes (other values are refused by Rust). */
-export async function vaultApprovalExpiry(minutes: number, nowMs: number): Promise<number | null> {
-  await ensureBmxtCore()
-  const reply = decode(wasmVaultApprovalExpiry(minutes, nowMs))
-  if (reply === null || reply.ok !== true || typeof reply.expiresAtMs !== "number") {
-    return null
-  }
-  return reply.expiresAtMs
-}
-
-export async function vaultApprovalActive(expiresAtMs: number | null, nowMs: number): Promise<boolean> {
-  await ensureBmxtCore()
-  return wasmVaultApprovalActive(expiresAtMs === null ? -1 : expiresAtMs, nowMs)
 }

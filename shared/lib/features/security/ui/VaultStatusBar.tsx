@@ -16,7 +16,8 @@ import {
   subscribeGrantAlert,
   type GrantAlert
 } from "../grant-mac/grant-mac.ts"
-import { loadPendingJoin, subscribePendingJoin } from "../vault/pending-join.ts"
+import { loadPendingJoin } from "../vault/vault-actions.ts"
+import { subscribePendingJoin } from "../vault/vault-io.ts"
 import { loadVaultStatus, subscribeVaultChanges } from "../vault/vault-store.ts"
 import type { VaultStatus } from "../vault/vault-types.ts"
 

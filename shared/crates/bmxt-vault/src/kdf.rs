@@ -27,6 +27,14 @@ pub const SALT_BYTES: usize = 16;
 pub const KEY_BYTES: usize = 32;
 
 /**
+ * EN: Password → sub-keys. Production always passes `derive_keys`; the seam exists so the vault
+ *     operations can be tested and fuzzed without paying for Argon2id on every input.
+ * JA: パスワード → サブ鍵。本番は常に `derive_keys`。Argon2id の費用なしで金庫の操作を
+ *     テスト · fuzz できるよう、関数を差し替えられる形にしている。
+ */
+pub type DeriveKeys = fn(&str, &KdfSpec) -> Result<VaultKeys, VaultError>;
+
+/**
  * EN: Stored KDF parameters (kept with the ciphertext so they can be raised later).
  * JA: 保存する KDF パラメータ（将来強化できるよう暗号文と一緒に保存する）。
  */
@@ -170,6 +178,28 @@ pub fn derive_keys(password: &str, spec: &KdfSpec) -> Result<VaultKeys, VaultErr
     argon
         .hash_password_into(password.as_bytes(), &salt, &mut master[..])
         .map_err(|_| VaultError::InvalidKdf)?;
+    Ok(VaultKeys {
+        vault: expand_subkey(&master, "vault")?,
+        grants: expand_subkey(&master, "grants")?,
+        invite: expand_subkey(&master, "invite")?,
+    })
+}
+
+/**
+ * EN: Test-only stand-in for `derive_keys`: same validation and sub-key expansion, but the master
+ *     key is SHA-256(password ‖ salt). Never compiled into the extension or the CLI.
+ * JA: テスト専用の `derive_keys` の代わり。検査とサブ鍵の展開は同じで、マスター鍵だけ
+ *     SHA-256(パスワード ‖ ソルト)。拡張にも CLI にも入らない。
+ */
+#[cfg(any(test, feature = "insecure-test-kdf"))]
+pub fn insecure_test_derive_keys(password: &str, spec: &KdfSpec) -> Result<VaultKeys, VaultError> {
+    use sha2::Digest;
+    let salt = spec.validate()?;
+    let mut hasher = Sha256::new();
+    hasher.update(password.as_bytes());
+    hasher.update(salt);
+    let mut master = Zeroizing::new([0u8; KEY_BYTES]);
+    master.copy_from_slice(&hasher.finalize());
     Ok(VaultKeys {
         vault: expand_subkey(&master, "vault")?,
         grants: expand_subkey(&master, "grants")?,

@@ -1,296 +1,169 @@
 /**
- * EN: Vault operations for trusted extension UI and the background (todo §36 / §37). Passwords reach
- *     these functions only from the prompt's secret input (`password -…` dialogues; `type=password`,
- *     trusted key events).
- * JA: 金庫の操作（todo §36 / §37）。パスワードはプロンプトの秘密入力（`password -…` の対話。
- *     `type=password` · 人のキー操作のみ）からだけ渡される。
+ * EN: Vault operations for trusted extension UI and the background (todo §36 / §37 / §38.K-2).
+ *     Passwords reach these functions only from the prompt's secret input (`password -…`
+ *     dialogues; `type=password`, trusted key events). Every decision is Rust
+ *     (`bmxt_vault::ops`); these wrappers only name the operation and pass the password through.
+ * JA: 金庫の操作（todo §36 / §37 / §38.K-2）。パスワードはプロンプトの秘密入力（`password -…` の対話。
+ *     `type=password` · 人のキー操作のみ）からだけ渡される。判断はすべて Rust（`bmxt_vault::ops`）で、
+ *     ここは操作名とパスワードを渡すだけ。
  */
 
-import { generateFamilySeed } from "../../sync/crypto/family-crypto.ts"
-import { rekeySecurityState } from "../host/security-ops.ts"
-import {
-  clearApprovalSession,
-  clearUnlockedState,
-  loadTrustedUnlockedState,
-  loadUnlockedState,
-  loadVaultRecord,
-  loadVaultStatus,
-  saveUnlockedState,
-  saveVaultRecord
-} from "./vault-store.ts"
-import {
-  UNLOCKED_STATE_VERSION,
-  VAULT_KEY_GENERATION,
-  VAULT_RECORD_VERSION,
-  type FamilySecret,
-  type UnlockedState,
-  type VaultKeys,
-  type VaultRecord
-} from "./vault-types.ts"
-import {
-  VAULT_PASSWORD_MAX_CHARS,
-  vaultApprovalActive,
-  vaultApprovalExpiry,
-  vaultCreate,
-  vaultInviteSeal,
-  vaultOpen,
-  vaultReseal,
-  vaultValidatePassword,
-  type InvitePlain,
-  type VaultErrorCode
-} from "./vault-wasm.ts"
+import type { FamilySecret } from "./vault-types.ts"
+import { runVaultOp, type JoinedPeer, type VaultEffectHooks, type VaultOpResult } from "./vault-io.ts"
 
-export type VaultActionError =
-  | VaultErrorCode
-  | "legacy_pending"
-  | "no_vault"
-  | "vault_exists"
-  | "locked"
-  | "newer_vault"
-  | "session_unavailable"
-  | "password_too_long_input"
+/** EN: Error codes are Rust's (`bmxt_vault::ops::OpError`); kept as text for display only. */
+export type VaultActionError = string
 
 export type VaultActionResult = { ok: true } | { ok: false; error: VaultActionError; keyGen?: number }
 
 export const APPROVAL_SESSION_MINUTES = [5, 15] as const
 export type ApprovalSessionMinutes = (typeof APPROVAL_SESSION_MINUTES)[number]
 
-function nowIso(): string {
-  return new Date().toISOString()
+function errorOf(result: VaultOpResult): VaultActionError {
+  return typeof result.error === "string" ? result.error : "bad_input"
 }
 
-function tooLong(password: string): boolean {
-  return password.length > VAULT_PASSWORD_MAX_CHARS
-}
-
-function unlockedFrom(
-  keys: VaultKeys,
-  family: FamilySecret | null,
-  approvalExpiresAtMs: number | null
-): UnlockedState {
-  return {
-    v: UNLOCKED_STATE_VERSION,
-    keyGen: VAULT_KEY_GENERATION,
-    familyId: family === null ? null : family.familyId,
-    seedB64: family === null ? null : family.seedB64,
-    keys,
-    approvalExpiresAtMs,
-    unlockedAt: Date.now()
+function toActionResult(result: VaultOpResult): VaultActionResult {
+  if (result.ok) {
+    return { ok: true }
   }
-}
-
-async function persist(record: VaultRecord, unlocked: UnlockedState): Promise<VaultActionResult> {
-  await saveVaultRecord(record)
-  const saved = await saveUnlockedState(unlocked)
-  if (!saved) {
-    return { ok: false, error: "session_unavailable" }
+  const error = errorOf(result)
+  if (typeof result.keyGen === "number") {
+    return { ok: false, error, keyGen: result.keyGen }
   }
-  return { ok: true }
+  return { ok: false, error }
 }
 
 /** EN: First password (status `none`). The vault starts without a Family. */
 export async function createVault(password: string): Promise<VaultActionResult> {
-  if (tooLong(password)) {
-    return { ok: false, error: "password_too_long_input" }
-  }
-  const status = await loadVaultStatus()
-  if (status.kind === "legacy") {
-    return { ok: false, error: "legacy_pending" }
-  }
-  if (status.kind !== "none") {
-    return { ok: false, error: "vault_exists" }
-  }
-  const valid = await vaultValidatePassword(password)
-  if (valid.ok === false) {
-    return valid
-  }
-  const created = await vaultCreate(password, null)
-  if (created.ok === false) {
-    return created
-  }
-  const record: VaultRecord = { version: VAULT_RECORD_VERSION, doc: created.doc, joinedAt: "" }
-  return persist(record, unlockedFrom(created.keys, created.family, null))
+  return toActionResult(await runVaultOp({ op: "create" }, password, ""))
 }
 
 export async function unlockVault(password: string): Promise<VaultActionResult> {
-  if (tooLong(password)) {
-    return { ok: false, error: "password_too_long_input" }
-  }
-  const status = await loadVaultStatus()
-  if (status.kind === "legacy") {
-    return { ok: false, error: "legacy_pending" }
-  }
-  if (status.kind === "none") {
-    return { ok: false, error: "no_vault" }
-  }
-  if (status.kind === "newer") {
-    return { ok: false, error: "newer_vault", keyGen: status.keyGen }
-  }
-  const record = await loadVaultRecord()
-  if (record === null) {
-    return { ok: false, error: "no_vault" }
-  }
-  const opened = await vaultOpen(password, record.doc)
-  if (opened.ok === false) {
-    return opened
-  }
-  const saved = await saveUnlockedState(unlockedFrom(opened.keys, opened.family, null))
-  if (!saved) {
-    return { ok: false, error: "session_unavailable" }
-  }
-  return { ok: true }
+  return toActionResult(await runVaultOp({ op: "unlock" }, password, ""))
 }
 
 export async function lockVault(): Promise<void> {
-  await clearUnlockedState()
+  await runVaultOp({ op: "lock" }, "", "")
 }
 
 /**
  * EN: New password → new salt and new sub-keys; the Family secret is kept. Stored grants are
- *     re-MACed under the new grants key (grants that fail the old key are dropped).
- * JA: 新しいパスワードで salt とサブ鍵を作り直す（Family 鍵は維持）。grants 鍵が変わるため、保存済みの許可は
- *     新しい鍵で MAC を付け直す（古い鍵で検証できない許可は捨てる）。
+ *     re-MACed under the new grants key first (`rekey` effect).
+ * JA: 新しいパスワードで salt とサブ鍵を作り直す（Family 鍵は維持）。保存済みの許可は先に新しい鍵で
+ *     MAC を付け直す（`rekey` 効果）。
  */
 export async function changeVaultPassword(current: string, next: string): Promise<VaultActionResult> {
-  if (tooLong(current) || tooLong(next)) {
-    return { ok: false, error: "password_too_long_input" }
-  }
-  const record = await loadVaultRecord()
-  if (record === null) {
-    return { ok: false, error: "no_vault" }
-  }
-  const opened = await vaultOpen(current, record.doc)
-  if (opened.ok === false) {
-    return opened
-  }
-  const valid = await vaultValidatePassword(next)
-  if (valid.ok === false) {
-    return valid
-  }
-  const created = await vaultCreate(next, opened.family)
-  if (created.ok === false) {
-    return created
-  }
-  const previous = await loadUnlockedState()
-  const approval = previous === null ? null : previous.approvalExpiresAtMs
-  const nextRecord: VaultRecord = { version: VAULT_RECORD_VERSION, doc: created.doc, joinedAt: record.joinedAt }
-  await rekeySecurityState(opened.keys.grants, created.keys.grants)
-  return persist(nextRecord, unlockedFrom(created.keys, created.family, approval))
-}
-
-async function resealFamily(family: FamilySecret): Promise<VaultActionResult> {
-  const unlocked = await loadTrustedUnlockedState()
-  if (unlocked === null) {
-    return { ok: false, error: "locked" }
-  }
-  const record = await loadVaultRecord()
-  if (record === null) {
-    return { ok: false, error: "no_vault" }
-  }
-  const resealed = await vaultReseal(unlocked.keys, record.doc, family)
-  if (resealed.ok === false) {
-    return resealed
-  }
-  const nextRecord: VaultRecord = { version: VAULT_RECORD_VERSION, doc: resealed.doc, joinedAt: nowIso() }
-  return persist(nextRecord, unlockedFrom(unlocked.keys, family, unlocked.approvalExpiresAtMs))
+  return toActionResult(await runVaultOp({ op: "change" }, current, next))
 }
 
 /** EN: Create a new Family inside the unlocked vault when it has none. */
 export async function ensureFamilyInVault(): Promise<VaultActionResult> {
-  const unlocked = await loadTrustedUnlockedState()
-  if (unlocked === null) {
-    return { ok: false, error: "locked" }
-  }
-  if (unlocked.familyId !== null) {
-    return { ok: true }
-  }
-  return resealFamily(generateFamilySeed())
+  return toActionResult(await runVaultOp({ op: "ensure_family" }, "", ""))
 }
 
-/** EN: Join (replace) the Family inside the unlocked vault (invite v2 or `bmxt setup`). */
+/** EN: Join (replace) the Family inside the unlocked vault (`bmxt setup`). */
 export async function joinFamilyInVault(family: FamilySecret): Promise<VaultActionResult> {
-  return resealFamily(family)
+  return toActionResult(
+    await runVaultOp({ op: "join_family", familyId: family.familyId, seedB64: family.seedB64 }, "", "")
+  )
 }
 
 /** EN: `bmxt-inv2.` code sealed under the vault password (KDF spec of this vault). */
-export async function issueInviteCode(
-  device: { deviceId: string; displayName: string }
-): Promise<{ ok: true; code: string } | { ok: false; error: VaultActionError }> {
-  const unlocked = await loadTrustedUnlockedState()
-  if (unlocked === null) {
-    return { ok: false, error: "locked" }
+export async function issueInviteCode(device: {
+  deviceId: string
+  displayName: string
+}): Promise<{ ok: true; code: string } | { ok: false; error: VaultActionError }> {
+  const result = await runVaultOp(
+    { op: "issue_invite", deviceId: device.deviceId, displayName: device.displayName },
+    "",
+    ""
+  )
+  if (result.ok && typeof result.code === "string") {
+    return { ok: true, code: result.code }
   }
-  if (unlocked.familyId === null || unlocked.seedB64 === null) {
-    return { ok: false, error: "invalid_family" }
-  }
-  const record = await loadVaultRecord()
-  if (record === null) {
-    return { ok: false, error: "no_vault" }
-  }
-  const plain: InvitePlain = {
-    familyId: unlocked.familyId,
-    seedB64: unlocked.seedB64,
-    fromDeviceId: device.deviceId,
-    fromDisplayName: device.displayName
-  }
-  const sealed = await vaultInviteSeal(unlocked.keys, record.doc, plain)
-  if (sealed.ok === false) {
-    return { ok: false, error: sealed.error }
-  }
-  return { ok: true, code: sealed.code }
+  return { ok: false, error: errorOf(result) }
 }
 
 /**
- * EN: sudo-style approval session. Re-checks the password against the vault, then (re)opens a
- *     5 / 15-minute session. Also unlocks the vault when it was locked.
+ * EN: sudo-style approval session: the password is checked against the vault, then a 5 / 15-minute
+ *     session opens (also unlocks the vault when it was locked).
  * JA: sudo 式承認セッション。パスワードを金庫で確かめ、5 / 15 分のセッションを開く（ロック中なら解錠も兼ねる）。
  */
 export async function openApprovalSession(
   password: string,
   minutes: ApprovalSessionMinutes
 ): Promise<VaultActionResult> {
-  if (tooLong(password)) {
-    return { ok: false, error: "password_too_long_input" }
-  }
-  const status = await loadVaultStatus()
-  if (status.kind === "legacy") {
-    return { ok: false, error: "legacy_pending" }
-  }
-  if (status.kind === "none") {
-    return { ok: false, error: "no_vault" }
-  }
-  if (status.kind === "newer") {
-    return { ok: false, error: "newer_vault", keyGen: status.keyGen }
-  }
-  const record = await loadVaultRecord()
-  if (record === null) {
-    return { ok: false, error: "no_vault" }
-  }
-  const opened = await vaultOpen(password, record.doc)
-  if (opened.ok === false) {
-    return opened
-  }
-  const now = Date.now()
-  const expiresAtMs = await vaultApprovalExpiry(minutes, now)
-  if (expiresAtMs === null) {
-    return { ok: false, error: "invalid_clock" }
-  }
-  const saved = await saveUnlockedState(unlockedFrom(opened.keys, opened.family, expiresAtMs))
-  if (!saved) {
-    return { ok: false, error: "session_unavailable" }
-  }
-  return { ok: true }
+  return toActionResult(await runVaultOp({ op: "session_open", minutes }, password, ""))
 }
 
+/**
+ * EN: End the approval session but keep the vault unlocked (sudo ticket of the closed prompt window).
+ * JA: 承認セッションだけを終え、解錠は保つ（閉じたプロンプト窓の sudo 承認に相当）。
+ */
 export async function closeApprovalSession(): Promise<void> {
-  await clearApprovalSession()
+  await runVaultOp({ op: "session_close" }, "", "")
 }
 
 /** EN: True while the vault is unlocked and the approval session has not expired. */
 export async function isApprovalSessionActive(nowMs: number): Promise<boolean> {
-  const unlocked = await loadTrustedUnlockedState()
-  if (unlocked === null) {
-    return false
+  const result = await runVaultOp({ op: "session_state" }, "", "", {}, nowMs)
+  return result.ok && result.active === true
+}
+
+export type StageJoinResult = VaultActionResult
+
+/** EN: Stage a pasted `bmxt-inv2.` invite (header checked by Rust) for `password -join`. */
+export async function stagePendingJoin(rawInvite: string): Promise<StageJoinResult> {
+  return toActionResult(await runVaultOp({ op: "stage_join", raw: rawInvite }, "", ""))
+}
+
+export async function cancelPendingJoin(): Promise<void> {
+  await runVaultOp({ op: "cancel_join" }, "", "")
+}
+
+/** EN: Staged invite still waiting for the password (expired records are removed). */
+export async function loadPendingJoin(nowMs: number): Promise<{ savedAtMs: number } | null> {
+  const result = await runVaultOp({ op: "pending_join" }, "", "", {}, nowMs)
+  if (!result.ok || result.state !== "waiting" || typeof result.savedAtMs !== "number") {
+    return null
   }
-  return vaultApprovalActive(unlocked.approvalExpiresAtMs, nowMs)
+  return { savedAtMs: result.savedAtMs }
+}
+
+export type CompleteJoinResult = { ok: true; peer: JoinedPeer } | { ok: false; error: VaultActionError }
+
+/**
+ * EN: Open the staged invite with the shared password; Rust creates / unlocks this vault with it
+ *     when needed and seals the Family. `hooks.onJoinedPeer` records the inviting device.
+ * JA: 預けた招待を共通のパスワードで開く。必要なら Rust が同じパスワードで金庫を作成 · 解錠し、
+ *     Family 鍵を封印する。`hooks.onJoinedPeer` で招待元の端末を記録する。
+ */
+export async function completePendingJoin(password: string, hooks: VaultEffectHooks): Promise<CompleteJoinResult> {
+  const result = await runVaultOp({ op: "complete_join" }, password, "", hooks)
+  const { familyId, fromDeviceId, fromDisplayName } = result
+  if (
+    result.ok &&
+    typeof familyId === "string" &&
+    typeof fromDeviceId === "string" &&
+    typeof fromDisplayName === "string"
+  ) {
+    return { ok: true, peer: { familyId, fromDeviceId, fromDisplayName } }
+  }
+  return { ok: false, error: errorOf(result) }
+}
+
+/**
+ * EN: Remove pre-§36 data. Call only after a trusted human confirmation; Rust refuses unless the
+ *     stored data is legacy, so a stray call cannot wipe a current vault.
+ * JA: §36 以前のデータを消す。人の確認の後だけ呼ぶ。旧データでなければ Rust が断る。
+ */
+export async function purgeLegacyData(): Promise<boolean> {
+  const result = await runVaultOp({ op: "purge_legacy" }, "", "")
+  return result.ok && result.purged === true
+}
+
+/** EN: Forgotten-password reset (todo §37). Call only after the confirmation word was typed. */
+export async function resetSecurityData(): Promise<void> {
+  await runVaultOp({ op: "reset" }, "", "")
 }

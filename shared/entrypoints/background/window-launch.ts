@@ -10,7 +10,7 @@ import {
 } from "../../lib/features/launch/launch-perf"
 import { ensureFirefoxHttpsHostGrant } from "../../lib/features/extension-permissions/ensure-firefox-https-host-grant"
 import { broadcastSessionClearToUi } from "../../lib/features/bmxt-window/terminal-sessions/session-runtime-notify"
-import { clearApprovalSession } from "../../lib/features/security/vault/vault-store"
+import { closeApprovalSession } from "../../lib/features/security/vault/vault-actions"
 import { loadBackgroundServicesAsync } from "./load-background-services"
 import { flushPersistBmxtWindowBounds } from "./window-bounds"
 import {
@@ -108,7 +108,7 @@ async function handleWindowRemovedAsync(windowId: number): Promise<void> {
   void loadBackgroundServicesAsync().then((services) =>
     services.removeAllTerminalSessionsFromStorageAsync()
   )
-  await clearApprovalSession()
+  await closeApprovalSession()
 }
 
 export function setupWindowLaunch(): void {

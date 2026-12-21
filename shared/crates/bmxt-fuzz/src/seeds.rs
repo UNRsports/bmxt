@@ -266,9 +266,153 @@ pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
                 join_fields(&[&format!("{{\"selfId\":\"self\",{vault}}}"), self_device, r#"{"deviceId":"self","displayName":"x","browser":"chrome","familyId":"f"}"#, "1"]),
             ]
         }
+        "vault_op" => vault_op_seeds(),
+        "password_dialogue" => password_dialogue_seeds(),
         "security_hold_queue" => vec![vec![
             0, 1, 0, 0, 1, 0, 0, 2, 0, 1, 1, 0, 3, 61, 0, 1, 2, 0, 0, 9, 1, 2, 0, 0,
         ]],
         _ => Vec::new(),
     }
+}
+
+const SEED_PASSWORD: &str = "correct horse battery";
+const SEED_NOW: &str = "1768478400000";
+
+/// EN: Run one vault op with the test KDF and apply its stores (seed building only).
+fn seed_vault_op(storage: &mut Value, op: &str, secret: &str) -> Value {
+    let raw = bmxt_vault::json_api::vault_op_json_with(
+        &storage.to_string(),
+        op,
+        secret,
+        "",
+        crate::targets::VAULT_OP_ENTROPY_B64,
+        FIXTURE_NOW_MS as f64,
+        bmxt_vault::insecure_test_derive_keys,
+    );
+    let out: Value = serde_json::from_str(&raw).expect("seed vault op");
+    crate::targets::apply_vault_effects(storage, &out["effects"]);
+    out
+}
+
+/// EN: Stored states: empty, legacy, unlocked with a family and session, locked, staged join.
+fn vault_seed_storages() -> Vec<Value> {
+    let empty = serde_json::json!({ "legacyMembership": false, "sessionAvailable": true });
+    let legacy = serde_json::json!({ "legacyMembership": true, "sessionAvailable": true });
+    let mut unlocked = empty.clone();
+    seed_vault_op(&mut unlocked, r#"{"op":"create"}"#, SEED_PASSWORD);
+    seed_vault_op(&mut unlocked, r#"{"op":"ensure_family"}"#, "");
+    seed_vault_op(
+        &mut unlocked,
+        r#"{"op":"session_open","minutes":5}"#,
+        SEED_PASSWORD,
+    );
+    let mut locked = unlocked.clone();
+    seed_vault_op(&mut locked, r#"{"op":"lock"}"#, "");
+    let invite = seed_vault_op(
+        &mut unlocked.clone(),
+        r#"{"op":"issue_invite","deviceId":"ZGV2aWNlLWFhYS1ieXRlcyE","displayName":"desk"}"#,
+        "",
+    );
+    let code = invite["result"]["code"].as_str().unwrap_or("").to_string();
+    let mut staged = empty.clone();
+    let stage = serde_json::json!({ "op": "stage_join", "raw": code }).to_string();
+    seed_vault_op(&mut staged, &stage, "");
+    vec![empty, legacy, unlocked, locked, staged]
+}
+
+fn vault_op_seeds() -> Vec<Vec<u8>> {
+    let ops = [
+        r#"{"op":"create"}"#,
+        r#"{"op":"unlock"}"#,
+        r#"{"op":"lock"}"#,
+        r#"{"op":"change"}"#,
+        r#"{"op":"ensure_family"}"#,
+        r#"{"op":"issue_invite","deviceId":"ZGV2aWNlLWFhYS1ieXRlcyE","displayName":"desk"}"#,
+        r#"{"op":"session_open","minutes":15}"#,
+        r#"{"op":"session_close"}"#,
+        r#"{"op":"session_state"}"#,
+        r#"{"op":"cancel_join"}"#,
+        r#"{"op":"complete_join"}"#,
+        r#"{"op":"pending_join"}"#,
+        r#"{"op":"purge_legacy"}"#,
+        r#"{"op":"reset"}"#,
+    ];
+    let mut seeds = Vec::new();
+    for storage in vault_seed_storages() {
+        let storage = storage.to_string();
+        for op in ops {
+            seeds.push(join_fields(&[
+                &storage,
+                op,
+                SEED_PASSWORD,
+                "another long passphrase",
+                SEED_NOW,
+            ]));
+        }
+    }
+    seeds.push(join_fields(&[
+        r#"{"legacyMembership":false,"sessionAvailable":true}"#,
+        r#"{"op":"stage_join","raw":"sync -pair bmxt1.eyJ2ZXJzaW9uIjoxfQ"}"#,
+        "",
+        "",
+        SEED_NOW,
+    ]));
+    seeds
+}
+
+fn password_dialogue_seeds() -> Vec<Vec<u8>> {
+    let starts = [
+        r#"{"kind":"start","op":"status"}"#,
+        r#"{"kind":"start","op":"set"}"#,
+        r#"{"kind":"start","op":"unlock"}"#,
+        r#"{"kind":"start","op":"lock"}"#,
+        r#"{"kind":"start","op":"change"}"#,
+        r#"{"kind":"start","op":"session","minutes":"5"}"#,
+        r#"{"kind":"start","op":"join"}"#,
+        r#"{"kind":"start","op":"reset"}"#,
+        r#"{"kind":"start","op":"purge_legacy"}"#,
+    ];
+    let mut seeds = Vec::new();
+    for storage in vault_seed_storages() {
+        let storage = storage.to_string();
+        for start in starts {
+            seeds.push(join_fields(&["", start, &storage, "", "", "", SEED_NOW]));
+            let raw = bmxt_vault::json_api::password_dialogue_json_with(
+                "",
+                start,
+                &storage,
+                bmxt_vault::password_dialogue::DialogueInput {
+                    answer: "",
+                    held_current: "",
+                    held_first: "",
+                },
+                crate::targets::VAULT_OP_ENTROPY_B64,
+                FIXTURE_NOW_MS as f64,
+                bmxt_vault::insecure_test_derive_keys,
+            );
+            let out: Value = serde_json::from_str(&raw).expect("seed dialogue step");
+            let state = out["state"].as_str().unwrap_or("").to_string();
+            for answer in [SEED_PASSWORD, "reset", "discard"] {
+                seeds.push(join_fields(&[
+                    &state,
+                    r#"{"kind":"answer"}"#,
+                    &storage,
+                    answer,
+                    SEED_PASSWORD,
+                    SEED_PASSWORD,
+                    SEED_NOW,
+                ]));
+            }
+            seeds.push(join_fields(&[
+                &state,
+                r#"{"kind":"cancel"}"#,
+                &storage,
+                "",
+                "",
+                "",
+                SEED_NOW,
+            ]));
+        }
+    }
+    seeds
 }

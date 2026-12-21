@@ -29,7 +29,8 @@ const wasmDest = join(root, "shared", "public", "bmxt_core_bg.wasm")
 //     measured 435 → 617.5 KiB (crypto primitives ~35 KiB, the rest JSON boundary / serde).
 //     Kept in one WASM because grant MAC checks need it on every lookup while unlocked.
 //     640 → 1024 KiB for BMXt-gate in Rust (`bmxt-gate`, todo §38.E–H): every security decision
-//     moved out of TypeScript (measured 634 → 771 KiB). The extension loads the
+//     moved out of TypeScript (measured 634 → 771 KiB). Vault operations and the `password`
+//     dialogue in Rust (todo §38.K-2/3) measured 786 → 880 KiB. The extension loads the
 //     WASM asynchronously (`ensureBmxtCore`), so no synchronous-compile limit applies; the cost
 //     is launch time (`benchmark:launch`). 1 MiB is a project ceiling, not a platform limit.
 //     Raise only with a measured reason.

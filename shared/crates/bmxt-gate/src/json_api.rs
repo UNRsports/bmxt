@@ -4,6 +4,7 @@
 use serde::Serialize;
 use serde_json::{json, Value};
 
+pub use bmxt_vault::clock::now_from_js;
 use bmxt_vault::storage_state::vault_storage_state;
 
 use crate::effect::Effect;
@@ -12,15 +13,6 @@ use crate::ids::IdSource;
 use crate::ops::{peer_grant_command, rekey, roster_seal, view, window_grant_revoke};
 use crate::roster::roster_upsert;
 use crate::snapshot::Snapshot;
-
-const MAX_NOW_MS: f64 = 9.0e15;
-
-pub fn now_from_js(now_ms: f64) -> Option<i64> {
-    if !now_ms.is_finite() || !(1.0..=MAX_NOW_MS).contains(&now_ms) || now_ms.fract() != 0.0 {
-        return None;
-    }
-    Some(now_ms as i64)
-}
 
 fn parse_snapshot(snapshot_json: &str) -> Option<Snapshot> {
     serde_json::from_str(snapshot_json).ok()
