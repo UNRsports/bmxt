@@ -15,7 +15,7 @@ export type SubPromptArrow = "up" | "down"
 export type SubPromptAdapter = {
   /** EN: Text before the prompt sign, e.g. `hold` (already localized). */
   label: string
-  /** EN: Prompt sign after the label (`>` or the approval sign). */
+  /** EN: Prompt sign after the label. The approval sign belongs to the main prompt only. */
   sign: string
   /** EN: Log above the line (the column's content, echoes, answers). Plain text only. */
   log: readonly SubPromptLogLine[]
@@ -29,6 +29,8 @@ export type SubPromptAdapter = {
   busy: boolean
   /** EN: The next input is a password: a masked field replaces the line. */
   secret: boolean
+  /** EN: Draw the typed text in bold (e.g. a code the person copies from the log). */
+  emphasizeInput?: boolean
   /** EN: Key hint under the line. */
   hint: string
   /** EN: Accessible name of the candidate menu. */

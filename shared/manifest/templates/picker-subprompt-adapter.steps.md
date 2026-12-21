@@ -40,8 +40,14 @@ picker 列に専用のプロンプト（ログ · キャレット付き入力行
 
 ## Frame rules (do not change per column) / 枠の決まり
 
-- Enter submits only on trusted key presses; Tab / Shift+Tab fill and cycle, never submit.
-- No history. The masked field (`SecretPromptInput`) keeps its value in the DOM node only.
-- Esc / Ctrl+C: cancel an open question → clear the line → leave the column (Esc on an empty idle line).
-- ↑↓ go to the adapter (`arrow`) only on an idle line; ← on an empty line goes to `exitLeft`.
+- Candidate menu keys follow the main prompt (`menuKey` in `subprompt-model.ts`): ↓ / Tab next,
+  ↑ previous (closes on the first item), Shift+Tab previous, Esc closes; a closed menu stays
+  closed until Tab, a new question or a submit. Enter puts the highlighted word on the line
+  (closing the menu); Enter again — or Enter on a line that already is the word — submits.
+- Enter submits only on trusted key presses. No history. The masked field (`SecretPromptInput`)
+  keeps its value in the DOM node only.
+- Esc / Ctrl+C with the menu closed: cancel an open question → clear the line → leave the column
+  (Esc on an empty idle line).
+- ↑↓ with the menu closed go to the adapter (`arrow`) on an idle line; ← on an empty line goes to
+  `exitLeft`.
 - Every adapter string is rendered as React text (no HTML).

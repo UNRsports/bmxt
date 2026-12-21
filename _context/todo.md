@@ -2831,6 +2831,23 @@ TS に残す（ホストの事実による防御）: `close-current-window` の 
 - 検証（2026-12-21）: tsc · `check:security-host-blind` · unit 1259 · build（chrome / firefox）ok。
 - 未確認: 実機での見た目。
 
+
+**38.R picker 内プロンプトの候補メニューをメインと同じ操作にする（2026-12-21、利用者の決定）**
+
+- 理由（利用者）: 候補を矢印キー上下で選べるようにし、メインのプロンプトの候補メニューの動作を踏襲する。
+- 変更: `subprompt-model.ts` `menuKey`（純粋関数）と `SubPromptMenu.dismissed`。開いているとき ↓ / Tab 次（巡回）· ↑ 前（先頭で閉じる）· Shift+Tab 前 · Esc 閉じる · Enter 選択中の語を行に入れて閉じる（行が既にその語なら送信）。閉じているときは Tab で開き直し、ほかのキーは従来どおり（↑↓ は要求の選択、Esc は中止 → 行の消去 → 列を出る）。閉じた状態は Tab · 新しい問い（候補の変化）· 送信まで続く。`tabCandidate` を削除。キー案内（`holdPicker.hintIdle` / `hintAsking` EN+JA）とテンプレートの枠の決まりを更新。
+- 注意: 分数の段で空のまま Enter は、まず候補 `5` を行に入れる（もう一度 Enter で 5 分）。
+- 検証（2026-12-21）: tsc · unit 1261 · `check:security-host-blind` · build ok。
+- 未確認: 実機での操作。
+
+
+**38.S picker 内プロンプトの見やすさ（2026-12-21、利用者の決定）**
+
+- 理由（利用者）: 符号の段が `符号!!!>` で分かりにくい。符号が見にくい。拡張のプロンプト全体の行間が詰まっている。
+- 変更: 承認中の印 `!!!>` はメインのプロンプトだけ。サブプロンプト枠は常に `>`（伏せ字欄も `approvalActive={false}`、`SubPromptPane` の `approvalActive` を削除）。`security.holdPrompt.ask.code` を `[符号を入力してください]` / `[enter the confirmation code]`。符号の行（tone `code`）を 700 の太字、符号の段の入力文字も太字（アダプタの任意項目 `emphasizeInput`）。CSS 変数 `--bmxt-line-height: 1.5` を `.bmxt-root--terminal` とプロンプト行（`bmxt-prompt-line` · `-field` · `-mirror` · `-ime` · `-secret-input` · `-busy` · `-effect-origin`）· サブプロンプトの行に適用（mirror と textarea は同じ値でキャレット位置を保つ）。
+- 検証（2026-12-21）: tsc · unit 1261 · `check:security-host-blind` · build ok。
+- 未確認: 実機での見た目（行間 · キャレット位置 · 太字）。
+
 **参照:** `shared/crates/bmxt-security/`（`policy.rs` · `hold.rs` · `grant.rs` · `json_api.rs`）· `shared/lib/features/security/`（`gate/gate.ts` · `runtime.ts` · `policy/policy-glue.ts` · `peer-grants/run-peer-grant-command.ts` · `vault/vault-actions.ts`）· `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/security/`
 
 ---

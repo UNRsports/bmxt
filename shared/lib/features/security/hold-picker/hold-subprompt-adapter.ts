@@ -10,7 +10,6 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { APPROVAL_PROMPT_SIGN } from "../../command-line/prompt-echo.ts"
 import { isSecurityMessageKey, tSecurity } from "../../setting/i18n/ns/security"
 import type { UiLocale } from "../../setting/locale"
 import type { SubPromptAdapter } from "../../side-picker/subprompt/subprompt-adapter.ts"
@@ -25,6 +24,7 @@ import type { HoldPromptCandidate, HoldPromptEvent, HoldPromptLine } from "./hol
 import { endHoldPromptDialogue, loadHoldPromptCandidates, runHoldPromptStep } from "./hold-prompt-runtime.ts"
 
 const ECHO_KEY = "security.holdPicker.echo"
+const CODE_ASK_KEY = "security.holdPrompt.ask.code"
 
 /** EN: Outcome lines also written to the terminal log. */
 const LOGGED_KEYS: ReadonlySet<string> = new Set([
@@ -201,13 +201,14 @@ export function useHoldSubPromptAdapter(input: HoldSubPromptInput): SubPromptAda
   return useMemo<SubPromptAdapter>(
     () => ({
       label,
-      sign: approvalActive ? APPROVAL_PROMPT_SIGN : ">",
+      sign: ">",
       log,
       logLabel: tSecurity("security.holdPicker.listAria", locale),
       candidates,
       idle,
       busy: state.busy,
       secret: state.secret,
+      emphasizeInput: state.ask === CODE_ASK_KEY,
       hint: idle
         ? tSecurity("security.holdPicker.hintIdle", locale)
         : tSecurity("security.holdPicker.hintAsking", locale),
@@ -228,12 +229,12 @@ export function useHoldSubPromptAdapter(input: HoldSubPromptInput): SubPromptAda
     }),
     [
       label,
-      approvalActive,
       log,
       candidates,
       idle,
       state.busy,
       state.secret,
+      state.ask,
       locale,
       submit,
       onReturnToPrompt,

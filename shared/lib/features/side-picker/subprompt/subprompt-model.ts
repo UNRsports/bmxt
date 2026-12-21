@@ -20,13 +20,17 @@ export type SubPromptLogLine = {
   tone: SubPromptLogTone
 }
 
-/** EN: Candidate menu cursor: `query` is what the user typed; Tab fills the line, not the query. */
+/**
+ * EN: Candidate menu cursor: `query` is what the user typed; `dismissed` hides the menu until Tab,
+ *     a new question or a submit (same as the main prompt's candidate menu).
+ */
 export type SubPromptMenu = {
   query: string
   hi: number
+  dismissed: boolean
 }
 
-export const SUBPROMPT_MENU_START: SubPromptMenu = { query: "", hi: 0 }
+export const SUBPROMPT_MENU_START: SubPromptMenu = { query: "", hi: 0, dismissed: false }
 
 /** EN: Candidates whose token starts with the typed query (ASCII case-insensitive). */
 export function matchCandidates(
@@ -57,38 +61,83 @@ export function clampMenuHi(hi: number, count: number): number {
   return hi
 }
 
-export type SubPromptTabResult = {
-  line: string
+/** EN: The menu is drawn: not dismissed and at least one candidate matches the typed text. */
+export function menuMatches(
+  candidates: readonly SubPromptCandidate[],
   menu: SubPromptMenu
+): SubPromptCandidate[] {
+  if (menu.dismissed) {
+    return []
+  }
+  return matchCandidates(candidates, menu.query)
 }
 
+export type SubPromptMenuKey = "up" | "down" | "tab" | "shiftTab" | "enter" | "escape"
+
 /**
- * EN: Tab / Shift+Tab. The first press fills the line with the highlighted match; further presses
- *     cycle through the matches of the same query. `null` when nothing matches. Never submits.
- * JA: Tab / Shift+Tab。最初は選択中の候補で行を埋め、続けて押すと同じ入力の候補を巡回する。
- *     一致がなければ `null`。送信はしない。
+ * EN: `menu` = new cursor only; `fill` = put the token on the line (menu closes); `submit` = send
+ *     the line as typed; `pass` = the menu does not use this key.
  */
-export function tabCandidate(
+export type SubPromptMenuKeyResult =
+  | { kind: "menu"; menu: SubPromptMenu }
+  | { kind: "fill"; line: string; menu: SubPromptMenu }
+  | { kind: "submit" }
+  | { kind: "pass" }
+
+/**
+ * EN: Menu keys, following the main prompt's candidate menu. Open menu: ↓ / Tab next (wraps),
+ *     ↑ previous (closes the menu on the first item), Shift+Tab previous (wraps), Esc closes,
+ *     Enter puts the highlighted word on the line — or submits when the line already is that word.
+ *     Closed menu: Tab opens it again; other keys pass. Never submits a word the user did not see.
+ * JA: 候補メニューのキー（メインのプロンプトの候補メニューに合わせる）。開いているとき: ↓ / Tab で次
+ *     （巡回）、↑ で前（先頭では閉じる）、Shift+Tab で前（巡回）、Esc で閉じる、Enter は選択中の語を
+ *     行に入れる（行が既にその語なら送信）。閉じているとき: Tab で開き直す。ほかのキーは通す。
+ */
+export function menuKey(
   candidates: readonly SubPromptCandidate[],
   line: string,
   menu: SubPromptMenu,
-  direction: "forward" | "backward"
-): SubPromptTabResult | null {
-  const matches = matchCandidates(candidates, menu.query)
+  key: SubPromptMenuKey
+): SubPromptMenuKeyResult {
+  const matches = menuMatches(candidates, menu)
   if (matches.length === 0) {
-    return null
+    if (key !== "tab" && key !== "shiftTab") {
+      return { kind: "pass" }
+    }
+    if (matchCandidates(candidates, line).length === 0) {
+      return { kind: "menu", menu }
+    }
+    return { kind: "menu", menu: { query: line, hi: 0, dismissed: false } }
   }
-  let hi = clampMenuHi(menu.hi, matches.length)
-  const current = matches[hi]
-  if (current !== undefined && current.token === line) {
-    const step = direction === "forward" ? 1 : matches.length - 1
-    hi = (hi + step) % matches.length
+  const count = matches.length
+  const hi = clampMenuHi(menu.hi, count)
+  if (key === "down" || key === "tab") {
+    return { kind: "menu", menu: { ...menu, hi: (hi + 1) % count } }
   }
-  const chosen = matches[hi]
-  if (chosen === undefined) {
-    return null
+  if (key === "shiftTab") {
+    return { kind: "menu", menu: { ...menu, hi: (hi - 1 + count) % count } }
   }
-  return { line: chosen.token, menu: { query: menu.query, hi } }
+  if (key === "up") {
+    if (hi === 0) {
+      return { kind: "menu", menu: { ...menu, hi: 0, dismissed: true } }
+    }
+    return { kind: "menu", menu: { ...menu, hi: hi - 1 } }
+  }
+  if (key === "escape") {
+    return { kind: "menu", menu: { ...menu, hi: 0, dismissed: true } }
+  }
+  const picked = matches[hi]
+  if (picked === undefined) {
+    return { kind: "pass" }
+  }
+  if (line.trim().toLowerCase() === picked.token.toLowerCase()) {
+    return { kind: "submit" }
+  }
+  return {
+    kind: "fill",
+    line: picked.token,
+    menu: { query: picked.token, hi: 0, dismissed: true }
+  }
 }
 
 export type CaretSegments = {

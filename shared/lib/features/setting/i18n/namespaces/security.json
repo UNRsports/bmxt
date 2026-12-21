@@ -80,8 +80,8 @@
     "ja": "> {text}"
   },
   "security.holdPicker.hintIdle": {
-    "en": "Enter run · Tab complete · ↑↓ request · Esc main prompt · ← detail bar",
-    "ja": "Enter 実行 · Tab 補完 · ↑↓ 要求 · Esc メインのプロンプトへ · ← 詳細バー"
+    "en": "↑↓/Tab choose a word · Enter put it on the line / run · Esc close the menu · menu closed: ↑↓ request, Esc main prompt · ← detail bar",
+    "ja": "↑↓/Tab 候補を選ぶ · Enter 行に入れる / 実行 · Esc 候補を閉じる · 候補を閉じた状態で ↑↓ 要求、Esc メインのプロンプトへ · ← 詳細バー"
   },
   "security.holdPicker.menuAria": {
     "en": "Words this prompt accepts",
@@ -132,8 +132,8 @@
     "ja": "上の要求にここで答えてください: approve（承認）/ deny（拒否）/ help（説明）"
   },
   "security.holdPicker.hintAsking": {
-    "en": "Enter answer · Tab complete · Esc cancel",
-    "ja": "Enter 回答 · Tab 補完 · Esc 中止"
+    "en": "↑↓/Tab choose a word · Enter put it on the line / answer · Esc close the menu, then cancel",
+    "ja": "↑↓/Tab 候補を選ぶ · Enter 行に入れる / 回答 · Esc 候補を閉じる → もう一度で中止"
   },
   "security.holdPicker.staysOpen": {
     "en": "The approval column stays open while requests are waiting. Refuse them with deny in its prompt.",
@@ -144,8 +144,8 @@
     "ja": "hold"
   },
   "security.holdPrompt.ask.code": {
-    "en": "code",
-    "ja": "符号"
+    "en": "[enter the confirmation code]",
+    "ja": "[符号を入力してください]"
   },
   "security.holdPrompt.ask.grant": {
     "en": "allow 1-4",

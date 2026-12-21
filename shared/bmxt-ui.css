@@ -8,6 +8,8 @@ html {
   --bmxt-bg-repeat: no-repeat;
   --bmxt-font-size: 12px;
   --bmxt-font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+  /* EN: Line spacing of the terminal log and every prompt line (main and picker). */
+  --bmxt-line-height: 1.5;
   --bmxt-picker-fg: var(--bmxt-fg);
   --bmxt-picker-bg: var(--bmxt-bg);
   --bmxt-picker-bg-image: var(--bmxt-bg-image);
@@ -71,6 +73,7 @@ body {
   margin: 0;
   font-family: var(--bmxt-font-family);
   font-size: var(--bmxt-font-size);
+  line-height: var(--bmxt-line-height);
   background-color: var(--bmxt-bg);
   background-image: var(--bmxt-bg-image);
   background-size: var(--bmxt-bg-size);
@@ -927,7 +930,7 @@ body {
   background: rgba(210, 153, 34, 0.06);
   color: inherit;
   font: inherit;
-  line-height: 1.35;
+  line-height: var(--bmxt-line-height);
 }
 
 .bmxt-prompt-secret-input:focus {
@@ -1147,8 +1150,8 @@ body {
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  min-height: 1.35em;
-  line-height: 1.35;
+  min-height: calc(var(--bmxt-line-height) * 1em);
+  line-height: var(--bmxt-line-height);
   margin-top: 4px;
   padding-bottom: 6px;
 }
@@ -1230,7 +1233,7 @@ body {
   flex: 1;
   min-width: 0;
   position: relative;
-  min-height: 1.35em;
+  min-height: calc(var(--bmxt-line-height) * 1em);
 }
 
 .bmxt-prompt-effects-canvas {
@@ -1261,7 +1264,7 @@ body {
   word-break: break-word;
   overflow: hidden;
   color: #c9d1d9;
-  line-height: 1.35;
+  line-height: var(--bmxt-line-height);
   z-index: 0;
 }
 
@@ -1271,7 +1274,7 @@ body {
   position: relative;
   z-index: 2;
   width: 100%;
-  min-height: 1.35em;
+  min-height: calc(var(--bmxt-line-height) * 1em);
   margin: 0;
   padding: 0;
   border: none;
@@ -1288,7 +1291,7 @@ body {
   caret-color: transparent;
   font: inherit;
   font-size: inherit;
-  line-height: 1.35;
+  line-height: var(--bmxt-line-height);
   outline: none;
   vertical-align: top;
 }
@@ -1313,7 +1316,7 @@ body {
 .bmxt-prompt-effect-origin {
   display: inline-block;
   width: 0;
-  height: 1.35em;
+  height: calc(var(--bmxt-line-height) * 1em);
   overflow: hidden;
   vertical-align: bottom;
   pointer-events: none;
@@ -1461,7 +1464,7 @@ body {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
     "Courier New", monospace;
   font-size: 12px;
-  line-height: 1.35;
+  line-height: var(--bmxt-line-height);
   color: #8b949e;
   white-space: nowrap;
   overflow: hidden;
@@ -2757,8 +2760,8 @@ html[data-bmxt-unified-bg] .bmxt-picker-rail {
 }
 
 .bmxt-subprompt .bmxt-out-line {
-  min-height: 1.35em;
-  line-height: 1.35;
+  min-height: calc(var(--bmxt-line-height) * 1em);
+  line-height: var(--bmxt-line-height);
   overflow-wrap: anywhere;
 }
 
@@ -2773,7 +2776,11 @@ html[data-bmxt-unified-bg] .bmxt-picker-rail {
 
 .bmxt-subprompt-log--code {
   color: #ffd866;
-  font-weight: 600;
+  font-weight: 700;
+}
+
+.bmxt-subprompt-text--strong {
+  font-weight: 700;
 }
 
 .bmxt-subprompt-log--echo,

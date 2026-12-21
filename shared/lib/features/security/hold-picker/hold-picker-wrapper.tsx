@@ -148,7 +148,6 @@ export function HoldPickerWrapper({
         onLineChange={onLineChange}
         inputRef={inputRef}
         keyboardActive={keyboardActive}
-        approvalActive={approvalActive}
       />
     </div>
   )

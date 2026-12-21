@@ -3,12 +3,13 @@
  *     with a caret, masked field and key hint — drawn like the main prompt. It owns only editing
  *     and keys; every meaning comes from the adapter (`subprompt-adapter.ts`). Text is typed into
  *     the column's hidden textarea (`inputRef`), so native editing (←→, Home/End, IME) works and
- *     the caret is read back from it. Only trusted Enter presses submit; Tab only fills the line.
- *     No history is kept.
+ *     the caret is read back from it. The candidate menu keys follow the main prompt (`menuKey`).
+ *     Only trusted Enter presses submit. No history is kept.
  * JA: サブプロンプト枠（todo §38.P）。列の専用プロンプト（ログ · 候補メニュー · キャレット付きの入力行 ·
  *     伏せ字欄 · キー案内）をメインのプロンプトと同じ形で描く。枠が持つのは編集とキーだけで、意味は
  *     すべてアダプタが決める。入力は列の隠し textarea に入るため、標準の編集（←→ · Home/End · IME）が
- *     使え、キャレット位置もそこから読む。送信は人の Enter のみ。Tab は行を埋めるだけ。履歴は持たない。
+ *     使え、キャレット位置もそこから読む。候補メニューのキーはメインのプロンプトに合わせる（`menuKey`）。
+ *     送信は人の Enter のみ。履歴は持たない。
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
@@ -20,9 +21,9 @@ import type { SubPromptAdapter } from "./subprompt-adapter.ts"
 import {
   caretSegments,
   clampMenuHi,
-  matchCandidates,
+  menuKey,
+  menuMatches,
   SUBPROMPT_MENU_START,
-  tabCandidate,
   type SubPromptMenu
 } from "./subprompt-model.ts"
 
@@ -35,8 +36,6 @@ export type SubPromptPaneProps = {
   /** EN: The column's (hidden) textarea that receives typed text. */
   inputRef: RefObject<HTMLTextAreaElement | null>
   keyboardActive: boolean
-  /** EN: Approval active — the masked field shows the approval sign. */
-  approvalActive: boolean
 }
 
 function stopKey(e: KeyboardEvent): void {
@@ -57,12 +56,10 @@ export function SubPromptPane({
   line,
   onLineChange,
   inputRef,
-  keyboardActive,
-  approvalActive
+  keyboardActive
 }: SubPromptPaneProps) {
   const [menu, setMenu] = useState<SubPromptMenu>(SUBPROMPT_MENU_START)
   const [caret, setCaret] = useState(line.length)
-  const filledLineRef = useRef<string | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const adapterRef = useRef(adapter)
   adapterRef.current = adapter
@@ -71,18 +68,14 @@ export function SubPromptPane({
   const menuRef = useRef(menu)
   menuRef.current = menu
 
-  // EN: Typing (anything but a Tab fill) restarts the menu from the typed text.
+  // EN: Typing filters from the first match; a dismissed menu stays closed until Tab (main prompt).
   useEffect(() => {
-    if (filledLineRef.current !== null && filledLineRef.current === line) {
-      return
-    }
-    filledLineRef.current = null
-    setMenu({ query: line, hi: 0 })
+    setMenu((prev) => ({ query: line, hi: 0, dismissed: prev.dismissed }))
   }, [line])
 
+  // EN: A new question offers its words again.
   useEffect(() => {
-    filledLineRef.current = null
-    setMenu({ query: lineRef.current, hi: 0 })
+    setMenu({ query: lineRef.current, hi: 0, dismissed: false })
   }, [adapter.candidates])
 
   const readCaret = useCallback(() => {
@@ -146,8 +139,15 @@ export function SubPromptPane({
         if (!e.isTrusted || current.busy) {
           return
         }
+        const picked = menuKey(current.candidates, text, menuRef.current, "enter")
+        if (picked.kind === "fill") {
+          setMenu(picked.menu)
+          onLineChange(picked.line)
+          return
+        }
         current.submitLine(text)
         onLineChange("")
+        setMenu(SUBPROMPT_MENU_START)
         return
       }
       if (e.key === "Tab" && isPlainKey(e)) {
@@ -155,18 +155,19 @@ export function SubPromptPane({
         if (current.busy) {
           return
         }
-        const filled = tabCandidate(
-          current.candidates,
-          text,
-          menuRef.current,
-          e.shiftKey ? "backward" : "forward"
-        )
-        if (filled !== null) {
-          filledLineRef.current = filled.line
-          setMenu(filled.menu)
-          onLineChange(filled.line)
+        const moved = menuKey(current.candidates, text, menuRef.current, e.shiftKey ? "shiftTab" : "tab")
+        if (moved.kind === "menu") {
+          setMenu(moved.menu)
         }
         return
+      }
+      if (e.key === "Escape" && isPlainKey(e) && !e.shiftKey) {
+        const closed = menuKey(current.candidates, text, menuRef.current, "escape")
+        if (closed.kind === "menu") {
+          stopKey(e)
+          setMenu(closed.menu)
+          return
+        }
       }
       if (e.key === "Escape" || isCtrlC(e)) {
         stopKey(e)
@@ -190,7 +191,15 @@ export function SubPromptPane({
       const dir = physicalArrowVerticalNavDirection(e)
       if (dir !== null) {
         stopKey(e)
-        if (current.idle && !current.busy && current.arrow !== undefined) {
+        if (current.busy) {
+          return
+        }
+        const moved = menuKey(current.candidates, text, menuRef.current, dir)
+        if (moved.kind === "menu") {
+          setMenu(moved.menu)
+          return
+        }
+        if (current.idle && current.arrow !== undefined) {
           current.arrow(dir)
         }
         return
@@ -219,7 +228,7 @@ export function SubPromptPane({
     adapterRef.current.cancel()
   }, [])
 
-  const matches = adapter.secret || adapter.busy ? [] : matchCandidates(adapter.candidates, menu.query)
+  const matches = adapter.secret || adapter.busy ? [] : menuMatches(adapter.candidates, menu)
   const hi = clampMenuHi(menu.hi, matches.length)
   const highlighted = matches[hi]
 
@@ -252,14 +261,14 @@ export function SubPromptPane({
       label={adapter.label}
       hint={adapter.secretHint}
       promptPaneFocused={keyboardActive}
-      approvalActive={approvalActive}
+      approvalActive={false}
       onSubmit={onSecretSubmit}
       onCancel={onSecretCancel}
     />
   ) : (
     <div className="bmxt-prompt-line bmxt-subprompt-line" aria-busy={adapter.busy}>
       <span className="bmxt-prompt-glyph">{`${adapter.label}${adapter.sign}`}</span>
-      <span className="bmxt-prompt-text">
+      <span className={`bmxt-prompt-text${adapter.emphasizeInput === true ? " bmxt-subprompt-text--strong" : ""}`}>
         {segments.before}
         <span
           className={`bmxt-cursor-cell${segments.atEnd ? " bmxt-cursor-cell--eol" : ""}${keyboardActive ? "" : " bmxt-cursor-cell--inactive"}`}
