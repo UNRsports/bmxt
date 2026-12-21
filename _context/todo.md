@@ -2878,6 +2878,51 @@ TS に残す（ホストの事実による防御）: `close-current-window` の 
 
 **参照:** `shared/crates/bmxt-security/`（`policy.rs` · `hold.rs` · `grant.rs` · `json_api.rs`）· `shared/lib/features/security/`（`gate/gate.ts` · `runtime.ts` · `policy/policy-glue.ts` · `peer-grants/run-peer-grant-command.ts` · `vault/vault-actions.ts`）· `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/security/`
 
+### 39. テスト追加フェーズ（verify の抜けの補完 · プロパティテスト · モデル検査 · 形式検証）
+
+**前提:** §34（BMXT-WIRE/1）· §36（`bmxt-vault`）· §38（BMXt-gate · `bmxt-gate`）· ローカル fuzz（`pnpm run fuzz`、CI 外）。
+
+**目標:** 1) `pnpm run verify`（= CI）に入っていないテストを組み込み、全体を自動で確かめられる状態にする。2) fuzz の先として「異常な状態に到達しないこと」「手順の筋が通っていること」を確かめる 3 つの手法（プロパティテスト · TLA+ によるモデル検査 · Kani による形式検証）を段階的に入れる。
+
+**調査で判明した前提（2026-12-21）**
+
+| 項目 | 内容 |
+|------|------|
+| verify の Rust テスト | `cargo test -p` の対象は core · sync-wire · family · security · vault · gate · sync の 7 つ（+ `fuzz:smoke` で cli-input · fuzz）。**`bmxt-cli`（191 件 · `security/vault.rs` を含む）と `bmxt-ui-settings`（10 件）は対象外**。手元では全件成功（2026-12-21）。`release-cli.yml` もビルドのみ |
+| テスト 0 件 | `bmxt-peer-rtc` |
+| 静的解析 | `cargo fmt --check` · `cargo clippy` は未実施。`bmxt-family` に generic-array の非推奨警告 5 件（`seal.rs` · `setup_claim.rs` の `Nonce::from_slice` · `.as_slice()`） |
+| e2e | `test:e2e:cli-setup` · `test:e2e:picker-peer` は環境変数つきの手動のみ。`family-mesh` は :17653 使用中（常駐 `bmxt` あり）だとスキップされ、手元の verify では毎回省略。gate の承認 · `password` 対話を画面から操作する e2e はない（`family-mesh` は vault を直接注入） |
+| 純粋性 | `bmxt-gate` · `bmxt-vault` は `forbid(unsafe_code)` · 時刻は `now_ms` で受け取る。gate は `step(state, event, snapshot, ids, now_ms)` の形で状態機械テストに向く |
+| 受信側の L3 / L5 | 冪等性キャッシュ（`sync/bus/idempotency-cache.ts`）とリース（`sync/bus/nav-remote-lease.ts`）は **TS にしかない**。CLI は送信のみで `idempotency_key: None` · `lease_ms: None`。TS↔Rust の差分テストは不可 → TS で参照モデルと突き合わせる |
+| 仕様の食い違い | BMXT-WIRE/1 §6.5「同じ `idempotencyKey` で再送するので二重に適用されない」に対し、§4.2 はキーの記憶が 120 秒 · 256 件まで。再接続が 120 秒を超える · 間に 256 件を超えると二重適用があり得る |
+| 算術 | `bmxt-family/src/seal.rs` の `expires_at: ms_to_iso(now_ms + ttl_ms)` が i64 の素の加算 |
+| 既存のプロパティテスト | TS: `fast-check` 4.11.0 · `tests/property/` に 4 ファイル。Rust: なし |
+
+**決定済み（2026-12-21、利用者の選択）**
+
+| 項目 | 決定 |
+|------|------|
+| 取り組む手法 | プロパティテスト · TLA+ · Kani の 3 つすべて |
+| 順序 | 39.A（verify の抜けの補完）→ 39.B（プロパティテスト）→ 39.C（TLA+）/ 39.D（Kani） |
+| 実行場所 | 39.A · 39.B は verify（= CI）に入れる。TLA+ · Kani は fuzz と同じくローカル実行（CI 外） |
+| 依存の追加 | Rust の dev-dependency `proptest` のみ。TS は既存の `fast-check` を使う |
+
+**工程（チェックリスト）**
+
+- [ ] **39.A1 Rust テストの追加:** `scripts/verify.mjs` の `cargo test` に `-p bmxt-cli -p bmxt-ui-settings`。TTY に依存するテスト（`security/password_tty.rs` 等）が CI の非 TTY で通るか確認し、通らなければ TTY がないときはスキップする書き方へ
+- [ ] **39.A2 静的解析:** `cargo fmt --all --check` · `cargo clippy --workspace --all-targets -- -D warnings` を verify へ。先に現状の警告を数えて解消（generic-array は `Nonce::from(iv)` 等へ）。多すぎる場合は CI のみで有効にし段階的に厳しくする
+- [ ] **39.A3 e2e の組み込み:** `test:e2e:cli-setup` · `test:e2e:picker-peer` を verify へ（条件は `family-mesh` と同じ: :17653 が空き · debug 版 `bmxt`）。スキップした e2e を最後に一覧表示。CI（`CI=true`）ではスキップを失敗にする
+- [ ] **39.A4 gate / vault の画面操作 e2e:** `tests/e2e/security-vault.test.ts`。単体ブラウザで `password` 対話（作成 · ロック · 解錠 · 誤パスワード）。保留の承認は `tests/e2e/helpers/family-mesh.ts` を使い、CLI daemon から保留対象を送って確認コードの誤り → 拒否 · 正しい → 実行。文言の照合は i18n キーで（skill `bmxt-i18n`）
+- [ ] **39.A5 `bmxt-peer-rtc` のテスト:** ネットワークを使わない部分（ICE candidate の JSON · エラー変換）の単体テスト。プロセス内で 2 つの `PeerSession` をつなぎ DataChannel が開くテストを試し、不安定なら `#[ignore]` で手動実行に
+- [ ] **39.A6 CI の時間:** `ci.yml` の `timeout-minutes: 35` を超えるなら e2e を別ジョブに分ける
+- [ ] **39.B1 Rust プロパティテスト（proptest）:** gate — `GateEvent` のランダム列（既存 / 存在しない holdId を混ぜ、時刻は単調増加）で「`hold_id` が重複しない」「確認コードの誤りで実行の効果が出ない」「期限後の `Tick` で `held` から消える」「`GateState` の JSON 往復で一致」。`ReplayGuard` — 期限内の同一 ID は `Replayed` · 期限後は受理 · 件数が上限内。`bmxt-sync` dialogue — どの入力列でもパニックしない · 終了状態へ到達可能。`compound.rs` — `should_run_after_operator` が `&&` / `||` の規則どおり
+- [ ] **39.B2 TS プロパティテスト（fast-check `fc.commands`）:** `tests/property/idempotency-cache.property.test.ts`（begin · complete · 時刻の進行を参照モデルと突き合わせ、120 秒 · 256 件の追い出しを含む）· `tests/property/nav-remote-lease.property.test.ts`（`node:test` の `mock.timers` で arm · renew · release · 期限切れが §6.2 どおり）
+- [ ] **39.C TLA+ モデル検査:** `docs/spec/tla/` に `BmxtWireL3.tla`（§4.2 · §4.3 · §6.5: 端末 2 台 · キー 1〜2 個 · 切断 · 5 秒の猶予 · 再接続 · 遅れて届く応答 · 再送）と `BmxtNavLease.tla`（§6.2: リースの作成 · 更新 · 期限切れ · 遅れて届く `apply_typing`）。性質: `NoDoubleApply` · `PendingFailsOnDisconnect` · `LeaseExpiryClearsTyping` · デッドロックなし。120 秒 · 256 件をモデルに入れて `NoDoubleApply` の反例を確認し、仕様の修正案（§6.5 に条件を明記 / 送信側の再送期限を 120 秒未満に制限）を出す。`scripts/tla.mjs` · `pnpm run tla`（`tla2tools.jar` はバージョン固定 · SHA-256 確認 · Java が必要なので verify 外）
+- [ ] **39.D Kani 形式検証:** 各 crate に `#[cfg(kani)] mod proofs`、`scripts/kani.mjs` · `pnpm run kani`（前提ツールの確認と導入案内 · CI 外）。対象: `seal.rs` の有効期限の計算（オーバーフローしない / エラーを返す。必要なら `checked_add` へ修正）· `bmxt-sync-wire` の分割転送の境界（`seq < total` · 上限。判定を純粋関数に切り出す）· `compound.rs` の判定関数 · `ReplayGuard` の容量（件数を絞って）。暗号処理 · serde_json は対象外とスクリプト冒頭に明記
+- [ ] **39.E 文書:** `tests/README.md`（「Rust テストは bmxt-core のみ」と読める記述を実態に合わせる · property / TLA+ / Kani の位置づけと実行コマンド）· `.cursorrules` の verify の手順の記述
+
+**参照:** `scripts/verify.mjs` · `.github/workflows/ci.yml` · `scripts/fuzz.mjs` · `tests/README.md` · `tests/property/` · `tests/e2e/`（`harness.ts` · `helpers/family-mesh.ts`）· `docs/spec/bmxt-wire.md`（§4.2 · §4.3 · §6.2 · §6.5）· `shared/crates/bmxt-gate/src/gate.rs` · `shared/crates/bmxt-family/src/`（`seal.rs` · `replay.rs`）· `shared/crates/bmxt-sync-wire/src/lib.rs` · `shared/crates/bmxt-core/src/compound.rs` · `shared/lib/features/sync/bus/`（`idempotency-cache.ts` · `nav-remote-lease.ts`）
+
 ---
 
 ## Archive（ポインタのみ）
