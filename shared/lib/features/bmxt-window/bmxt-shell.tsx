@@ -74,7 +74,9 @@ import {
 } from "../sync/handshake/localhost/start-localhost-door-reconnect.ts"
 import { setSyncMasterEnabled } from "../sync/sync-master-gate.ts"
 import { SyncLinkStatusBar } from "../sync/link/sync-link-status-bar"
-import { HoldRequestPanel, VaultStatusBar, WindowGrantBar, useApprovalActive } from "../security/ui/index.ts"
+import { VaultStatusBar, WindowGrantBar, useApprovalActive } from "../security/ui/index.ts"
+import { useHoldPickerAutoOpen } from "../security/hold-picker/use-hold-picker-auto-open"
+import type { HoldPickerState } from "../security/hold-picker/hold-picker-state"
 import { setPromptEchoApproval } from "../command-line/prompt-echo.ts"
 import { useSyncLinkStatus } from "../sync/link/use-sync-link-status"
 import { useCliSetupSessionActive } from "../cli-setup/use-cli-setup-session-active"
@@ -375,6 +377,7 @@ export function BmxtShell({
   const settingPickerInputRef = useRef<HTMLTextAreaElement | null>(null)
   const bookmarkPickerInputRef = useRef<HTMLTextAreaElement | null>(null)
   const historyPickerInputRef = useRef<HTMLTextAreaElement | null>(null)
+  const holdPickerInputRef = useRef<HTMLTextAreaElement | null>(null)
 
   // EN: Sync during render (not useEffect) so rAF focus guards see the latest pane
   // before paint — e.g. `| browse` activatePaneFocus then compound-end focusPrompt.
@@ -397,12 +400,14 @@ export function BmxtShell({
     settingListPicker,
     bookmarkPicker,
     historyPicker,
+    holdPicker,
     setTabPicker,
     setSearchListPicker,
     setDomListPicker,
     setSettingListPicker,
     setBookmarkListPicker,
     setHistoryListPicker,
+    setHoldPicker,
     sidePickerOpen
   } = usePickerManager({
     sessionId,
@@ -435,6 +440,7 @@ export function BmxtShell({
   const displaySettingListPicker = displaySessionPickers.setting
   const displayBookmarkPicker = displaySessionPickers.bookmark
   const displayHistoryPicker = displaySessionPickers.history
+  const displayHoldPicker = displaySessionPickers.hold
 
   const tabsPickerKeyboardActive = paneFocus === "tabs" && isFocusedPane
   const searchPickerKeyboardActive = paneFocus === "search" && isFocusedPane
@@ -442,6 +448,7 @@ export function BmxtShell({
   const settingPickerKeyboardActive = paneFocus === "setting" && isFocusedPane
   const bookmarkPickerKeyboardActive = paneFocus === "bookmark" && isFocusedPane
   const historyPickerKeyboardActive = paneFocus === "history" && isFocusedPane
+  const holdPickerKeyboardActive = paneFocus === "hold" && isFocusedPane
 
   const tabPickerRef = useRef<TabPickerState | null>(null)
   useEffect(() => {
@@ -483,6 +490,21 @@ export function BmxtShell({
     },
     [sessionId, setHistoryListPicker]
   )
+  const onHoldPickerStateChange = useCallback(
+    (update: (prev: HoldPickerState) => HoldPickerState) => {
+      setHoldPicker(sessionId, (prev: HoldPickerState | null) =>
+        prev === null ? prev : update(prev)
+      )
+    },
+    [sessionId, setHoldPicker]
+  )
+  useHoldPickerAutoOpen({
+    sessionId,
+    isFocusedPane,
+    holdPicker,
+    setHoldPicker,
+    onModeToolbarOrderChange
+  })
   const jobRunner = useSessionJobRunner(sessionId)
   const {
     isCommandBusy,
@@ -747,6 +769,7 @@ export function BmxtShell({
         settingListPicker !== null ? "1" : "0",
         bookmarkPicker !== null ? "1" : "0",
         historyPicker !== null ? "1" : "0",
+        holdPicker !== null ? "1" : "0",
         tabPicker !== null ? "1" : "0",
         searchListPicker !== null ? "1" : "0",
         domListPicker !== null ? "1" : "0",
@@ -762,6 +785,7 @@ export function BmxtShell({
       settingListPicker,
       bookmarkPicker,
       historyPicker,
+      holdPicker,
       tabPicker,
       searchListPicker,
       domListPicker,
@@ -1071,6 +1095,7 @@ export function BmxtShell({
     settingListPicker,
     bookmarkPicker,
     historyPicker,
+    holdPicker,
     translateEnabled,
     translatePairIdRef,
     tabsPageActiveModeRef,
@@ -1092,6 +1117,7 @@ export function BmxtShell({
     settingPickerInputRef,
     bookmarkPickerInputRef,
     historyPickerInputRef,
+    holdPickerInputRef,
     pickersForColumnOrder,
     openPickers,
     focusPrompt,
@@ -1728,6 +1754,9 @@ export function BmxtShell({
           history={{
             pickerOpen: historyPicker !== null
           }}
+          hold={{
+            pickerOpen: holdPicker !== null
+          }}
         />
         <div ref={scrollAnchorRef} className="bmxt-scroll-anchor" aria-hidden />
     </>
@@ -1771,7 +1800,6 @@ export function BmxtShell({
           }}>
           <SyncLinkStatusBar locale={uiSettings.locale} />
           <VaultStatusBar locale={uiSettings.locale} />
-          <HoldRequestPanel locale={uiSettings.locale} />
           <WindowGrantBar locale={uiSettings.locale} />
           <div ref={scrollRef} className={shellScrollClassName} tabIndex={-1}>
             {shellContent}
@@ -1795,20 +1823,24 @@ export function BmxtShell({
           settingListPicker={displaySettingListPicker}
           bookmarkPicker={displayBookmarkPicker}
           historyPicker={displayHistoryPicker}
+          holdPicker={displayHoldPicker}
           tabsPickerKeyboardActive={tabsPickerKeyboardActive}
           searchPickerKeyboardActive={searchPickerKeyboardActive}
           domPickerKeyboardActive={domPickerKeyboardActive}
           settingPickerKeyboardActive={settingPickerKeyboardActive}
           bookmarkPickerKeyboardActive={bookmarkPickerKeyboardActive}
           historyPickerKeyboardActive={historyPickerKeyboardActive}
+          holdPickerKeyboardActive={holdPickerKeyboardActive}
           tabPickerInputRef={tabPickerInputRef}
           searchPickerInputRef={searchPickerInputRef}
           domPickerInputRef={domPickerInputRef}
           settingPickerInputRef={settingPickerInputRef}
           bookmarkPickerInputRef={bookmarkPickerInputRef}
           historyPickerInputRef={historyPickerInputRef}
+          holdPickerInputRef={holdPickerInputRef}
           onBookmarkPickerStateChange={onBookmarkPickerStateChange}
           onHistoryPickerStateChange={onHistoryPickerStateChange}
+          onHoldPickerStateChange={onHoldPickerStateChange}
           onSettingPickerStateChange={onSettingPickerStateChange}
           onSettingPickerRowAction={onSettingPickerRowAction}
           onSettingPickerApplyEdit={onSettingPickerApplyEdit}

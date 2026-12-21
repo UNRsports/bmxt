@@ -4,6 +4,7 @@ import { tBookmark } from "../../setting/i18n/ns/bookmark"
 import { tDom } from "../../setting/i18n/ns/dom"
 import { tHistory } from "../../setting/i18n/ns/history"
 import { tSearch } from "../../setting/i18n/ns/search"
+import { tSecurity } from "../../setting/i18n/ns/security"
 import { tSetting } from "../../setting/i18n/ns/setting"
 import { tTabs } from "../../setting/i18n/ns/tabs"
 import type { UiLocale } from "../../setting/locale"
@@ -99,6 +100,10 @@ export function closeBrowsePickerColumn(
       }
       deps.closeHistoryPickerColumn()
       return tHistory("history.picker.closed", deps.locale)
+    }
+    case "hold": {
+      // EN: The approval column follows the held requests; it closes when none are waiting.
+      return tSecurity("security.holdPicker.staysOpen", deps.locale)
     }
   }
 }

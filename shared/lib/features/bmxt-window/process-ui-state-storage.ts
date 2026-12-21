@@ -369,7 +369,8 @@ export async function rebuildSessionPickersFromStorage(
       dom: null,
       setting: null,
       bookmark: null,
-      history: null
+      history: null,
+      hold: null
     }
 
     if (leaf.pickers.tabs) {

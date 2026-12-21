@@ -30,13 +30,19 @@ impl IdSource {
     }
 
     pub fn next(&mut self, len: usize) -> Option<String> {
+        let bytes = self.next_bytes(len)?;
+        Some(URL_SAFE_NO_PAD.encode(&bytes))
+    }
+
+    /// EN: Raw bytes (at most 32) from the same counter sequence as `next`.
+    pub fn next_bytes(&mut self, len: usize) -> Option<Vec<u8>> {
         let mut mac = HmacSha256::new_from_slice(&self.seed).ok()?;
         mac.update(b"bmxt-gate-id|");
         mac.update(&self.counter.to_be_bytes());
         self.counter = self.counter.checked_add(1)?;
         let digest = mac.finalize().into_bytes();
         let take = len.min(digest.len());
-        Some(URL_SAFE_NO_PAD.encode(&digest[..take]))
+        Some(digest[..take].to_vec())
     }
 }
 

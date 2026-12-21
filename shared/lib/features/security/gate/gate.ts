@@ -74,14 +74,15 @@ export type GateDecision = { kind: "run"; admitted: AdmittedCommand } | { kind: 
 export type SecurityGate = {
   /** EN: `run` = caller executes the admitted command now; `handled` = replied, held, or dropped. */
   admit(command: SyncBusCommand): Promise<GateDecision>
-  approve(holdId: string, grant: SecurityGrantDuration | null): Promise<boolean>
+  /** EN: `confirm` = the confirmation code typed in the approval picker (Rust compares it). */
+  approve(holdId: string, grant: SecurityGrantDuration | null, confirm: string): Promise<boolean>
   deny(holdId: string): Promise<boolean>
   dispose(): void
 }
 
 type GateEvent =
   | { kind: "inbound"; command: SyncBusCommand }
-  | { kind: "approve"; holdId: string; grant?: SecurityGrantDuration }
+  | { kind: "approve"; holdId: string; confirm: string; grant?: SecurityGrantDuration }
   | { kind: "deny"; holdId: string }
   | { kind: "tick" }
 
@@ -191,9 +192,11 @@ export function createSecurityGate(deps: SecurityGateDeps): SecurityGate {
       return { kind: "run", admitted: admitCommand(first) }
     },
 
-    async approve(holdId, grant) {
+    async approve(holdId, grant, confirm) {
       const event: GateEvent =
-        grant === null ? { kind: "approve", holdId } : { kind: "approve", holdId, grant }
+        grant === null
+          ? { kind: "approve", holdId, confirm }
+          : { kind: "approve", holdId, confirm, grant }
       const result = await runEvent(event)
       for (const command of result.runs) {
         try {

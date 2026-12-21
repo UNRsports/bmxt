@@ -9,6 +9,7 @@ use bmxt_vault::storage_state::vault_storage_state;
 
 use crate::effect::Effect;
 use crate::gate::{step, GateEvent, GateState};
+use crate::hold_prompt::{prompt_step, PromptContext, PromptEvent, PromptState};
 use crate::ids::IdSource;
 use crate::ops::{peer_grant_command, rekey, roster_seal, view, window_grant_revoke};
 use crate::roster::roster_upsert;
@@ -168,6 +169,51 @@ pub fn gate_rekey_json(
         return FAILED.to_string();
     };
     effects_out(&rekey(&snapshot, previous_key, next_key, now), None)
+}
+
+/**
+ * EN: One step of the approval picker prompt (`hold_prompt::prompt_step`). `state_json` = the
+ *     opaque state from the previous step (`""` = fresh). Output:
+ *     `{"ok":true,"state":string,"turn":{"lines":[...],"ask":key,"action":null|{...}}}`;
+ *     malformed input gives `{"ok":false}` (no action).
+ * JA: 承認 picker プロンプトの 1 手。不正な入力は `{"ok":false}`（操作なし）。
+ */
+pub fn hold_prompt_step_json(
+    state_json: &str,
+    event_json: &str,
+    context_json: &str,
+    now_ms: f64,
+) -> String {
+    const PROMPT_FAILED: &str = r#"{"ok":false}"#;
+    let mut state = if state_json.is_empty() {
+        PromptState::default()
+    } else {
+        let parsed = serde_json::from_str::<Value>(state_json)
+            .ok()
+            .and_then(|value| PromptState::from_value(&value));
+        match parsed {
+            Some(state) => state,
+            None => return PROMPT_FAILED.to_string(),
+        }
+    };
+    let Some(now) = now_from_js(now_ms) else {
+        return PROMPT_FAILED.to_string();
+    };
+    let event = serde_json::from_str::<Value>(event_json)
+        .ok()
+        .and_then(|value| PromptEvent::from_value(&value));
+    let Some(event) = event else {
+        return PROMPT_FAILED.to_string();
+    };
+    let context = serde_json::from_str::<Value>(context_json)
+        .ok()
+        .and_then(|value| PromptContext::from_value(&value, now));
+    let Some(context) = context else {
+        return PROMPT_FAILED.to_string();
+    };
+    let turn = prompt_step(&mut state, event, &context);
+    json!({ "ok": true, "state": state.to_value().to_string(), "turn": turn.to_value() })
+        .to_string()
 }
 
 /// EN: Vault state from the three raw stored values (`""` = absent). See `storage_state`.

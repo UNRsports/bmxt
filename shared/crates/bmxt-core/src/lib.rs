@@ -352,6 +352,12 @@ mod wasm_vault_api {
         bmxt_gate::json_api::gate_step_json(state_json, event_json, snapshot_json, entropy_b64, now_ms)
     }
 
+    /** EN: Approval picker prompt step (todo §38.L): opaque state + event + held context → turn. */
+    #[wasm_bindgen]
+    pub fn security_hold_prompt_step(state_json: &str, event_json: &str, context_json: &str, now_ms: f64) -> String {
+        bmxt_gate::json_api::hold_prompt_step_json(state_json, event_json, context_json, now_ms)
+    }
+
     /** EN: Read view of the security state (vault, verified grants, roster kinds, audit). */
     #[wasm_bindgen]
     pub fn security_gate_view(snapshot_json: &str, now_ms: f64) -> String {

@@ -84,6 +84,7 @@ describe("BMXt-gate host decoding", () => {
       offersWindowGrant: true,
       reason: null,
       summary: { requestType: "open_tabs", opKind: null, fields: [], hiddenFieldCount: 0 },
+      confirmCode: "K7PF",
       createdAtMs: 1,
       expiresAtMs: 2
     }
@@ -92,5 +93,6 @@ describe("BMXt-gate host decoding", () => {
     assert.equal(view.senderLabel, "desk (dev-a)")
     assert.equal(decodeHeldView({ ...base, summary: { requestType: "open_tabs", fields: [{ path: 1 }] } }), null)
     assert.equal(decodeHeldView({ ...base, offersWindowGrant: "yes" }), null)
+    assert.equal(decodeHeldView({ ...base, confirmCode: undefined }), null)
   })
 })

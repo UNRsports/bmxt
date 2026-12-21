@@ -137,9 +137,26 @@ impl Harness {
     }
 
     fn approve(&mut self, hold_id: &str, grant: Option<&str>) -> Option<bool> {
+        let code = self
+            .holds
+            .iter()
+            .find(|h| h["holdId"] == hold_id)
+            .and_then(|h| h["confirmCode"].as_str())
+            .unwrap_or("")
+            .to_string();
+        self.approve_with_code(hold_id, grant, &code)
+    }
+
+    fn approve_with_code(
+        &mut self,
+        hold_id: &str,
+        grant: Option<&str>,
+        confirm: &str,
+    ) -> Option<bool> {
         self.send(GateEvent::Approve {
             hold_id: hold_id.to_string(),
             grant: grant.map(str::to_string),
+            confirm: confirm.to_string(),
         })
         .accepted
     }
@@ -329,6 +346,39 @@ fn a_tampered_or_unsealed_roster_makes_the_sender_unknown() {
     locked.snap.unlocked = None;
     locked.inbound(open_tabs("o5", json!({})));
     assert_eq!(locked.holds[0]["senderKind"], "unknown");
+}
+
+#[test]
+fn approval_needs_the_confirmation_code_shown_in_this_browser() {
+    let mut h = Harness::new("cli");
+    h.inbound(open_tabs("c1", json!({})));
+    let id = h.hold_id(0);
+    let code = h.holds[0]["confirmCode"]
+        .as_str()
+        .expect("confirm code")
+        .to_string();
+    assert_eq!(code.len(), 4);
+    assert!(
+        h.notices
+            .iter()
+            .chain(h.replies.iter())
+            .all(|(_, c)| !c.to_string().contains(&code)),
+        "the code never leaves this browser"
+    );
+    assert_eq!(h.approve_with_code(&id, None, ""), Some(false));
+    let wrong = if code == "AAAA" { "CCCC" } else { "AAAA" };
+    assert_eq!(h.approve_with_code(&id, None, wrong), Some(false));
+    assert!(h.runs.is_empty());
+    assert_eq!(h.holds.len(), 1, "a wrong code keeps the request pending");
+    assert!(h
+        .audit()
+        .iter()
+        .any(|(_, verdict, reason)| verdict == "blocked" && reason == &json!("confirm_mismatch")));
+    assert_eq!(
+        h.approve_with_code(&id, None, &code.to_ascii_lowercase()),
+        Some(true)
+    );
+    assert_eq!(h.runs.len(), 1);
 }
 
 #[test]

@@ -242,6 +242,7 @@ pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
                 join_fields(&["", &format!(r#"{{"kind":"inbound","command":{open}}}"#), "", "", "1768478400000"]),
                 join_fields(&["", &format!(r#"{{"kind":"inbound","command":{open}}}"#), snapshot, entropy, "1768478400000"]),
                 join_fields(&["", r#"{"kind":"approve","holdId":"h1","grant":"min15"}"#, snapshot, entropy, "1768478400000"]),
+                join_fields(&[r#"{"queue":{"entries":[]},"held":[{"holdId":"h1","command":{},"senderKind":"cli","offersWindowGrant":false,"reason":null,"displayName":null,"summary":{"requestType":"open_tabs","opKind":null,"fields":[],"hiddenFieldCount":0},"confirmCode":"K7PF"}]}"#, r#"{"kind":"approve","holdId":"h1","confirm":"K7PF"}"#, snapshot, entropy, "1768478400000"]),
                 join_fields(&["", r#"{"kind":"deny","holdId":"h1"}"#, snapshot, entropy, "1"]),
                 join_fields(&["", r#"{"kind":"tick"}"#, snapshot, entropy, "1"]),
             ]
@@ -266,6 +267,7 @@ pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
                 join_fields(&[&format!("{{\"selfId\":\"self\",{vault}}}"), self_device, r#"{"deviceId":"self","displayName":"x","browser":"chrome","familyId":"f"}"#, "1"]),
             ]
         }
+        "security_hold_prompt" => hold_prompt_seeds(),
         "vault_op" => vault_op_seeds(),
         "password_dialogue" => password_dialogue_seeds(),
         "sync_dialogue" => sync_dialogue_seeds(),
@@ -460,6 +462,35 @@ fn password_dialogue_seeds() -> Vec<Vec<u8>> {
                 "",
                 SEED_NOW,
             ]));
+        }
+    }
+    seeds
+}
+
+/// EN: Walk scripted approval prompts and keep every `(state, event, context, now)` on the way.
+fn hold_prompt_seeds() -> Vec<Vec<u8>> {
+    let now = "1768478400000";
+    let contexts = [
+        r#"{"holds":[{"holdId":"h1","confirmCode":"K7PF","offersWindowGrant":true,"createdAtMs":1768478390000}],"selectedHoldId":"h1","approvalExpiresAtMs":1768478460000}"#,
+        r#"{"holds":[{"holdId":"h1","confirmCode":"K7PF","offersWindowGrant":false,"createdAtMs":1768478399900}],"selectedHoldId":"h1","approvalExpiresAtMs":null}"#,
+        r#"{"holds":[],"selectedHoldId":null}"#,
+    ];
+    let scripts: [&[&str]; 4] = [
+        &[r#"{"kind":"line","text":"approve"}"#, r#"{"kind":"line","text":"k7pf"}"#, r#"{"kind":"line","text":"2"}"#, r#"{"kind":"result","action":"approve","accepted":true}"#],
+        &[r#"{"kind":"line","text":"approve"}"#, r#"{"kind":"line","text":"AAAA"}"#, r#"{"kind":"cancel"}"#],
+        &[r#"{"kind":"line","text":"deny"}"#, r#"{"kind":"result","action":"deny","accepted":false}"#],
+        &[r#"{"kind":"line","text":"help"}"#, r#"{"kind":"line","text":"approve"}"#, r#"{"kind":"line","text":"q"}"#],
+    ];
+    let mut seeds = Vec::new();
+    for context in contexts {
+        for script in &scripts {
+            let mut state = String::new();
+            for event in *script {
+                seeds.push(join_fields(&[&state, event, context, now]));
+                let raw = bmxt_gate::json_api::hold_prompt_step_json(&state, event, context, 1768478400000.0);
+                let out: Value = serde_json::from_str(&raw).expect("seed hold prompt step");
+                state = out["state"].as_str().unwrap_or("").to_string();
+            }
         }
     }
     seeds

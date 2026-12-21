@@ -262,3 +262,10 @@ path = "fuzz_targets/core_tabs_selection.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "security_hold_prompt"
+path = "fuzz_targets/security_hold_prompt.rs"
+test = false
+doc = false
+bench = false

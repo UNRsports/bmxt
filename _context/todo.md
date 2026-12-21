@@ -2771,6 +2771,20 @@ TS に残す（ホストの事実による防御）: `close-current-window` の 
 - WASM: 941.9 → **1007.6 KiB**（上限 1024 KiB、上げずに収まった）。
 - `pnpm run verify` ok（2026-12-21）: unit 1241/1241 · e2e chrome 37/37 · e2e firefox 37/37 · family-mesh 4/4。
 
+**38.L 承認 picker（2026-12-21、利用者の決定）**
+
+承認パネル（プロンプト上の重ね表示）は目線と操作が混乱しやすいため、保留要求を picker の列へ移す。利用者の決定: 対象は全保留（CLI · MCP · 他ブラウザ）、要求の到着時は列と詳細バーを開くがフォーカスは移さない、承認は「既存の方法で picker に移動し、その中のプロンプトに必要なコマンドを打ち、対話式に進める」キーボード操作のみ、確認用の符号の入力（条件 3）を入れる。
+
+- [x] **Rust（`bmxt-gate`）:** `HeldRecord.confirm_code`（4 文字、紛らわしい字を除いた 22 字から、乱数は `IdSource::next_bytes`）。`view` にだけ出し、送信元への `hold_notice` · 返信には出さない。`GateEvent::Approve` に `confirm`。gate は符号を照合してから `authorize`（不一致は監査 `blocked` · `confirm_mismatch`、保留は残る）。
+- [x] **対話 `hold_prompt.rs`:** `prompt_step(state, event{line|cancel|result}, context{holds, selectedHoldId, approvalExpiresAtMs}, now)` → `{lines, ask, action}`。待機中は `approve` / `deny` / `help`。`approve` は選択 · 承認中 · 到着から 800 ms を確かめて符号を尋ね（3 回まで、`q` / `cancel` で中止）、ブラウザの peer には 1〜4 の許可範囲を尋ねる。状態はホストが持つので、符号と許可の段でも条件をすべて確かめ直す（偽の状態で飛ばせない）。JSON は手書き（serde の派生は WASM が約 45 KiB 増えた）。WASM 出力 `security_hold_prompt_step`。
+- [x] **TS:** `security/hold-picker/`（`hold-prompt.ts` 形の検査 · `hold-prompt-runtime.ts` 唯一の承認 / 拒否の呼び出し元 · `hold-picker-state.ts` · `hold-picker-wrapper.tsx` · `hold-status-bar.tsx` · `use-hold-picker-auto-open.ts`）。slot `hold` を `PickerSlotId` · 詳細バー · mode toolbar · 列の並び · pane フォーカスに追加。新しく開いた列への自動フォーカスから `hold` を除外。保存しない（`PANE_FOCUS_VALUES` にも入れない）。詳細バーの Ctrl+C では閉じない（案内を出す）。待機中の要求がなくなると閉じる。Enter は `isTrusted` のときだけ送信。`HoldRequestPanel` と未使用の文言 · CSS を削除。
+- [x] **CI:** `check:security-host-blind` に `hold-approve-call`（承認 / 拒否は `hold-prompt-runtime.ts` からだけ）· `hold-prompt-step-call` · `hold-ts-decision`（TS で符号を比べる · 遅延 · 回数の定数）。fuzz `security_hold_prompt`（承認は保留中の要求 · 一致する符号 · 承認中 · 遅延後 · 行の入力のときだけ）、`security_gate_step` に「符号なしで実行しない」を追加。
+- [x] 文書（`sync.md` · `cli.md` EN+JA）· changelog（EN+JA）。
+- テスト: Rust `bmxt-gate` 46 件（新規 11）· `bmxt-core` 180 件。TS 新規 `hold-prompt.test.ts`、`gate.test.ts` に符号の不一致、`host-effects.test.ts` に符号なしの表示を拒否。fuzz 30000 回で全ターゲット ok。
+- WASM: 1007.6 → **1000.4 KiB**（`[profile.release.package.bmxt-gate] opt-level = "z"`。無しでは 1025.9 KiB で上限超え）。
+- `pnpm run verify` ok（2026-12-21）: unit 1247 · e2e chrome 37 · e2e firefox 37 · family-mesh は :17653 使用中のためスキップ · WASM 1000.5 KiB。
+- 残り（利用者側）: 実機スモーク（MCP の変更要求 → 列が開きフォーカスは動かない → → で列へ → `approve` → 符号 → 実行、`deny`、符号の誤り 3 回、承認中でないときの案内）。
+
 **参照:** `shared/crates/bmxt-security/`（`policy.rs` · `hold.rs` · `grant.rs` · `json_api.rs`）· `shared/lib/features/security/`（`gate/gate.ts` · `runtime.ts` · `policy/policy-glue.ts` · `peer-grants/run-peer-grant-command.ts` · `vault/vault-actions.ts`）· `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/security/`
 
 ---

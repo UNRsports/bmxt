@@ -511,7 +511,8 @@ function pickersFromStoredLeaf(
     dom: p.dom,
     setting: null,
     bookmark: null,
-    history: null
+    history: null,
+    hold: null
   }
 }
 

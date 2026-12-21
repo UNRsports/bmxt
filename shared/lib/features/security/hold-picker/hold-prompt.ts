@@ -1,0 +1,144 @@
+/**
+ * EN: Approval picker prompt (todo §38.L), host side. What the typed line means, the next question,
+ *     every message and whether to approve or deny are decided by Rust
+ *     (`bmxt_gate::hold_prompt`). This module only builds the step input, checks the reply shape
+ *     (fails closed: a malformed reply carries no action) and keeps the opaque state string.
+ *     No chrome / WASM / i18n imports, so Node tests drive it with the real WASM step.
+ * JA: 承認 picker のプロンプト（todo §38.L）のホスト側。入力の意味 · 次の問い · 文言 · 承認か拒否かは
+ *     Rust が決める。ここは入力を組み立て、返答の形を確かめ（不正なら操作なし）、不透明な状態文字列を保つだけ。
+ */
+
+import type { HeldRequestView } from "../hold/held-view.ts"
+import { SECURITY_GRANT_DURATIONS, type SecurityGrantDuration } from "../policy/policy-glue.ts"
+
+/** EN: Longest prompt line sent to Rust (Rust refuses longer lines too). */
+export const HOLD_PROMPT_MAX_LINE = 64
+
+export type HoldPromptLine = { key: string; params: Readonly<Record<string, string>> }
+
+export type HoldPromptAction =
+  | { kind: "approve"; holdId: string; confirm: string; grant: SecurityGrantDuration | null }
+  | { kind: "deny"; holdId: string }
+
+export type HoldPromptReply = {
+  state: string
+  lines: HoldPromptLine[]
+  /** EN: i18n key of the prompt label for the next input. */
+  ask: string
+  action: HoldPromptAction | null
+}
+
+export type HoldPromptEvent =
+  | { kind: "line"; text: string }
+  | { kind: "cancel" }
+  | { kind: "result"; action: "approve" | "deny"; accepted: boolean }
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+}
+
+function decodeLine(raw: unknown): HoldPromptLine | null {
+  if (!isObject(raw) || typeof raw.key !== "string") {
+    return null
+  }
+  const params: Record<string, string> = {}
+  if (raw.params !== undefined) {
+    if (!isObject(raw.params)) {
+      return null
+    }
+    for (const [name, value] of Object.entries(raw.params)) {
+      if (typeof value !== "string") {
+        return null
+      }
+      params[name] = value
+    }
+  }
+  return { key: raw.key, params }
+}
+
+function decodeGrant(raw: unknown): SecurityGrantDuration | null | undefined {
+  if (raw === null || raw === undefined) {
+    return null
+  }
+  for (const duration of SECURITY_GRANT_DURATIONS) {
+    if (raw === duration) {
+      return duration
+    }
+  }
+  return undefined
+}
+
+function decodeAction(raw: unknown): HoldPromptAction | null | undefined {
+  if (raw === null || raw === undefined) {
+    return null
+  }
+  if (!isObject(raw) || typeof raw.holdId !== "string") {
+    return undefined
+  }
+  if (raw.kind === "deny") {
+    return { kind: "deny", holdId: raw.holdId }
+  }
+  if (raw.kind === "approve" && typeof raw.confirm === "string") {
+    const grant = decodeGrant(raw.grant)
+    if (grant === undefined) {
+      return undefined
+    }
+    return { kind: "approve", holdId: raw.holdId, confirm: raw.confirm, grant }
+  }
+  return undefined
+}
+
+/** EN: `null` for any reply that is not exactly the documented shape. */
+export function decodeHoldPromptReply(raw: string): HoldPromptReply | null {
+  let reply: unknown
+  try {
+    reply = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (!isObject(reply) || reply.ok !== true || typeof reply.state !== "string" || !isObject(reply.turn)) {
+    return null
+  }
+  const turn = reply.turn
+  if (!Array.isArray(turn.lines) || typeof turn.ask !== "string") {
+    return null
+  }
+  const lines: HoldPromptLine[] = []
+  for (const item of turn.lines) {
+    const line = decodeLine(item)
+    if (line === null) {
+      return null
+    }
+    lines.push(line)
+  }
+  const action = decodeAction(turn.action)
+  if (action === undefined) {
+    return null
+  }
+  return { state: reply.state, lines, ask: turn.ask, action }
+}
+
+/** EN: Step context: the held requests as published by the gate, the highlight and approval end. */
+export function holdPromptContextJson(
+  holds: readonly HeldRequestView[],
+  selectedHoldId: string | null,
+  approvalExpiresAtMs: number | null
+): string {
+  return JSON.stringify({
+    holds: holds.map((hold) => ({
+      holdId: hold.holdId,
+      confirmCode: hold.confirmCode,
+      offersWindowGrant: hold.offersWindowGrant,
+      createdAtMs: hold.createdAtMs
+    })),
+    selectedHoldId,
+    approvalExpiresAtMs
+  })
+}
+
+export function holdPromptEventJson(event: HoldPromptEvent): string {
+  if (event.kind === "line") {
+    return JSON.stringify({ kind: "line", text: event.text.slice(0, HOLD_PROMPT_MAX_LINE + 1) })
+  }
+  return JSON.stringify(event)
+}

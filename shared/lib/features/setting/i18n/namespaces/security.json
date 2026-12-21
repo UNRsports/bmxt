@@ -1,8 +1,4 @@
 {
-  "security.hold.panelLabel": {
-    "en": "Change requests waiting for your approval",
-    "ja": "承認待ちの変更要求"
-  },
   "security.hold.title": {
     "en": "{sender} wants to change this browser",
     "ja": "{sender} がこのブラウザの変更を求めています"
@@ -39,26 +35,6 @@
     "en": "Expires in {seconds} s (nothing runs if you do not answer)",
     "ja": "残り {seconds} 秒（応答しなければ実行されません）"
   },
-  "security.hold.approveOnce": {
-    "en": "Run this once",
-    "ja": "今回だけ実行"
-  },
-  "security.hold.deny": {
-    "en": "Deny",
-    "ja": "拒否"
-  },
-  "security.hold.grant.min15": {
-    "en": "Allow 15 min",
-    "ja": "15 分間許可"
-  },
-  "security.hold.grant.hour1": {
-    "en": "Allow 1 hour",
-    "ja": "1 時間許可"
-  },
-  "security.hold.grant.browser_session": {
-    "en": "Allow until the browser closes",
-    "ja": "ブラウザを閉じるまで許可"
-  },
   "security.hold.windowNote": {
     "en": "A time-limited allow runs this request and later changes from this browser without asking until it ends.",
     "ja": "期限付きで許可すると、この要求と、期限までにこのブラウザから届く変更を確認なしで実行します。"
@@ -67,9 +43,117 @@
     "en": "Requests from a CLI or unknown device are approved one at a time.",
     "ja": "CLI や不明な端末からの要求は一件ずつ承認します。"
   },
-  "security.hold.more": {
-    "en": "{count} more waiting",
-    "ja": "ほか {count} 件が待機中"
+  "security.holdPicker.headline": {
+    "en": "Approvals — {count} waiting",
+    "ja": "承認待ち — {count} 件"
+  },
+  "security.holdPicker.empty": {
+    "en": "No requests are waiting.",
+    "ja": "承認待ちの要求はありません。"
+  },
+  "security.holdPicker.inputAria": {
+    "en": "Approval prompt",
+    "ja": "承認プロンプト"
+  },
+  "security.holdPicker.listAria": {
+    "en": "Requests waiting for approval",
+    "ja": "承認待ちの要求"
+  },
+  "security.holdPicker.confirmCode": {
+    "en": "Confirmation code:",
+    "ja": "確認用の符号:"
+  },
+  "security.holdPicker.echo": {
+    "en": "> {text}",
+    "ja": "> {text}"
+  },
+  "security.holdPicker.hintIdle": {
+    "en": "Enter run · ↑↓ request · Esc prompt · ← detail bar",
+    "ja": "Enter 実行 · ↑↓ 要求 · Esc プロンプト · ← 詳細バー"
+  },
+  "security.holdPicker.hintAsking": {
+    "en": "Enter answer · Esc cancel",
+    "ja": "Enter 回答 · Esc 中止"
+  },
+  "security.holdPicker.staysOpen": {
+    "en": "The approval column stays open while requests are waiting. Refuse them with deny in its prompt.",
+    "ja": "承認待ちの要求がある間、承認の列は閉じません。不要な要求は列のプロンプトで deny と打って拒否してください。"
+  },
+  "security.holdPrompt.ask.command": {
+    "en": "hold",
+    "ja": "hold"
+  },
+  "security.holdPrompt.ask.code": {
+    "en": "code",
+    "ja": "符号"
+  },
+  "security.holdPrompt.ask.grant": {
+    "en": "allow 1-4",
+    "ja": "許可 1-4"
+  },
+  "security.holdPrompt.help": {
+    "en": "approve — approve the highlighted request (asks for its confirmation code). deny — refuse it. help — this text. ↑↓ chooses the request.",
+    "ja": "approve — 選択中の要求を承認する（確認用の符号を尋ねます）。deny — 拒否する。help — この説明。↑↓ で要求を選びます。"
+  },
+  "security.holdPrompt.unknown": {
+    "en": "Unknown input. Type approve, deny or help.",
+    "ja": "不明な入力です。approve · deny · help のいずれかを打ってください。"
+  },
+  "security.holdPrompt.noSelection": {
+    "en": "No request is selected.",
+    "ja": "要求が選ばれていません。"
+  },
+  "security.holdPrompt.sessionNeeded": {
+    "en": "Approval is closed. Run `password -session 5` (or 15) at the main prompt first. Nothing was approved.",
+    "ja": "承認は閉じています。先にメインのプロンプトで `password -session 5`（または 15）を実行してください。何も承認していません。"
+  },
+  "security.holdPrompt.justArrived": {
+    "en": "This request has just arrived. Read it, then type approve again.",
+    "ja": "この要求は届いたばかりです。内容を確かめてから、もう一度 approve と打ってください。"
+  },
+  "security.holdPrompt.codeIntro": {
+    "en": "Type the confirmation code shown for this request (q cancels).",
+    "ja": "この要求に表示された確認用の符号を入力してください（q で中止）。"
+  },
+  "security.holdPrompt.codeWrong": {
+    "en": "The code does not match ({left} tries left).",
+    "ja": "符号が一致しません（残り {left} 回）。"
+  },
+  "security.holdPrompt.codeTooMany": {
+    "en": "Wrong code three times. Nothing was approved.",
+    "ja": "符号を 3 回間違えました。何も承認していません。"
+  },
+  "security.holdPrompt.gone": {
+    "en": "This request is no longer waiting (answered or expired). Nothing was approved.",
+    "ja": "この要求はもう待機していません（応答済みか期限切れ）。何も承認していません。"
+  },
+  "security.holdPrompt.cancelled": {
+    "en": "Cancelled. Nothing was approved.",
+    "ja": "中止しました。何も承認していません。"
+  },
+  "security.holdPrompt.grantChoices": {
+    "en": "1 run once · 2 allow 15 min · 3 allow 1 hour · 4 allow until the browser closes (q cancels). A time-limited allow also runs later changes from this browser without asking.",
+    "ja": "1 今回だけ実行 · 2 15 分間許可 · 3 1 時間許可 · 4 ブラウザを閉じるまで許可（q で中止）。期限付きの許可では、期限までにこのブラウザから届く変更も確認なしで実行します。"
+  },
+  "security.holdPrompt.grantInvalid": {
+    "en": "Type 1, 2, 3 or 4 (q cancels).",
+    "ja": "1 · 2 · 3 · 4 のいずれかを打ってください（q で中止）。"
+  },
+  "security.holdPrompt.approved": {
+    "en": "Approved: the held request was run.",
+    "ja": "承認しました。保留中の要求を実行しました。"
+  },
+  "security.holdPrompt.approveFailed": {
+    "en": "Not approved (the request ended, the code did not match, or approval closed). Nothing ran.",
+    "ja": "承認できませんでした（要求の終了 · 符号の不一致 · 承認の終了のいずれか）。何も実行していません。"
+  },
+  "security.holdPrompt.denied": {
+    "en": "Denied. The sender was told.",
+    "ja": "拒否しました。送信元へ伝えました。"
+  },
+  "security.holdPrompt.denyFailed": {
+    "en": "The request was no longer waiting.",
+    "ja": "その要求はもう待機していませんでした。"
   },
   "security.window.label": {
     "en": "Time-limited allows",
@@ -740,12 +824,12 @@
     "en": "Old data discarded. Now set the password."
   },
   "security.hold.sessionNeeded": {
-    "ja": "承認ボタンを使うには、先にプロンプトで `password -session 5`（または 15）を実行して承認を開いてください（拒否はいつでもできます）。",
-    "en": "To use Approve, first open approval with `password -session 5` (or 15) at the prompt (deny always works)."
+    "ja": "承認は閉じています。承認するには、先にメインのプロンプトで `password -session 5`（または 15）を実行してください（拒否はいつでもできます）。",
+    "en": "Approval is closed. To approve, first run `password -session 5` (or 15) at the main prompt (deny always works)."
   },
   "security.hold.sessionActive": {
-    "ja": "承認中（残り {minutes}:{seconds}）— クリックで承認できます。",
-    "en": "Approval active ({minutes}:{seconds} left) — a click approves."
+    "ja": "承認中です。このプロンプトで approve と打ち、確認用の符号を入力すると承認できます。",
+    "en": "Approval is active. Type approve at this prompt, then the confirmation code, to approve."
   },
   "security.audit.title": {
     "ja": "BMXt-gate 監査記録（新しい順 · {shown}/{total} 件）",

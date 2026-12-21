@@ -53,18 +53,21 @@ export function installSecurityGate(deps: InstallSecurityGateDeps): SecurityGate
 }
 
 /**
- * EN: UI click handlers only. Rust authorizes inside the step (approval required to approve;
- *     refusing is always allowed). `grant` is ignored for senders without a window option.
- * JA: UI のクリック専用。承認の要否は Rust が判定する（承認には承認セッションが必要、拒否は常に可）。
+ * EN: Approval picker prompt only (the action comes from the Rust prompt step). Rust authorizes
+ *     inside the gate step (confirmation code and approval session required to approve; refusing
+ *     is always allowed). `grant` is ignored for senders without a window option.
+ * JA: 承認 picker のプロンプト専用（操作は Rust のプロンプト処理が返す）。gate 内で Rust が判定する
+ *     （承認には確認用の符号と承認セッションが必要、拒否は常に可）。
  */
 export async function approveHeldRequest(
   holdId: string,
-  grant: SecurityGrantDuration | null
+  grant: SecurityGrantDuration | null,
+  confirm: string
 ): Promise<boolean> {
   if (activeGate === null) {
     return false
   }
-  return activeGate.approve(holdId, grant)
+  return activeGate.approve(holdId, grant, confirm)
 }
 
 export async function denyHeldRequest(holdId: string): Promise<boolean> {

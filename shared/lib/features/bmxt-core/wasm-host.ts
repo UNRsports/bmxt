@@ -23,6 +23,7 @@ import init, {
   security_gate_step,
   security_gate_view,
   security_gate_window_revoke,
+  security_hold_prompt_step,
   security_vault_state,
   send_payload_plan,
   setting_set_patch,
@@ -249,6 +250,16 @@ export function wasmSecurityGateStep(
 ): string {
   assertReady()
   return security_gate_step(stateJson, eventJson, snapshotJson, entropyB64, nowMs)
+}
+
+export function wasmSecurityHoldPromptStep(
+  stateJson: string,
+  eventJson: string,
+  contextJson: string,
+  nowMs: number
+): string {
+  assertReady()
+  return security_hold_prompt_step(stateJson, eventJson, contextJson, nowMs)
 }
 
 export function wasmSecurityGateView(snapshotJson: string, nowMs: number): string {

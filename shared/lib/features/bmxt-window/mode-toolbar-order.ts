@@ -10,6 +10,7 @@ export type ModeToolbarId =
   | "setting"
   | "bookmark"
   | "history"
+  | "hold"
 
 export const MODE_TOOLBAR_IDS: readonly ModeToolbarId[] = [
   "nav",
@@ -19,7 +20,8 @@ export const MODE_TOOLBAR_IDS: readonly ModeToolbarId[] = [
   "dom",
   "setting",
   "bookmark",
-  "history"
+  "history",
+  "hold"
 ]
 
 export function isModeToolbarId(v: unknown): v is ModeToolbarId {
@@ -52,6 +54,9 @@ export function deriveModeToolbarOrderFromPickers(
   }
   if (pickers?.history !== null && pickers?.history !== undefined) {
     order.push("history")
+  }
+  if (pickers?.hold !== null && pickers?.hold !== undefined) {
+    order.push("hold")
   }
   return order
 }

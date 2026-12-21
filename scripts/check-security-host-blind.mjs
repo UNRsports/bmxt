@@ -10,12 +10,16 @@
  *       5. minting an `AdmittedCommand` anywhere but the gate host,
  *       6. composing or sealing a roster document in TS (the merge is Rust, todo §38.K),
  *       7. writing vault slots, calling low-level vault crypto, or deciding vault / password
- *          dialogue rules outside `vault-io.ts` (todo §38.K-2/3).
+ *          dialogue rules outside `vault-io.ts` (todo §38.K-2/3),
+ *       8. approving / denying a held request, or checking its confirmation code, anywhere but
+ *          the approval picker prompt runtime (todo §38.L).
  * JA: BMXt-gate ホストの「判断しない」原則（todo §38.I）。セキュリティの判断はすべて Rust で、
  *     TypeScript は保存値を読み、Rust を呼び、効果を実行するだけ。TS が再び判断を始めたら CI を落とす。
  *     名簿の結合も Rust（todo §38.K）で、TS で名簿を組み立てたり封印したりしたら CI を落とす。
  *     金庫の操作とパスワードの対話も Rust（todo §38.K-2/3）で、金庫の保存先への書き込み · 低水準の
  *     暗号呼び出し · 対話の規則を `vault-io.ts` の外に書いたら CI を落とす。
+ *     保留要求の承認 · 拒否と確認用の符号の照合も Rust（todo §38.L）で、承認 picker のプロンプト処理の
+ *     外から承認 · 拒否を呼んだり、TS で符号を比べたりしたら CI を落とす。
  */
 import { readdir, readFile } from "node:fs/promises"
 import { dirname, join, relative } from "node:path"
@@ -38,6 +42,10 @@ const SECURITY_OPS = "shared/lib/features/security/host/security-ops.ts"
 const WASM_HOST = "shared/lib/features/bmxt-core/wasm-host.ts"
 /** EN: Vault host I/O: the only writer of vault slots and caller of `vault_op` (todo §38.K-2). */
 const VAULT_IO = "shared/lib/features/security/vault/vault-io.ts"
+/** EN: Security runtime (defines the approve / deny entry points the picker prompt calls). */
+const SECURITY_RUNTIME = "shared/lib/features/security/runtime.ts"
+/** EN: Approval picker prompt runtime: the only caller of approve / deny (todo §38.L). */
+const HOLD_PROMPT_RUNTIME = "shared/lib/features/security/hold-picker/hold-prompt-runtime.ts"
 /** EN: Maps a status Rust already decided to a display token (no permission decision). */
 const VAULT_GUIDANCE = "shared/lib/features/security/vault/vault-guidance.ts"
 /**
@@ -127,6 +135,24 @@ const RULES = [
       rel !== VAULT_GUIDANCE,
     re: /\.kind\s*[!=]==\s*"(legacy|none|newer|locked|unlocked)"/,
     message: "which vault state allows what is decided by Rust (bmxt_vault::ops / password_dialogue)"
+  },
+  {
+    id: "hold-approve-call",
+    applies: (rel) => rel !== SECURITY_RUNTIME && rel !== HOLD_PROMPT_RUNTIME,
+    re: /\b(approveHeldRequest|denyHeldRequest)\s*\(/,
+    message: "held requests are approved / denied only from the approval picker prompt (Rust hold_prompt step)"
+  },
+  {
+    id: "hold-prompt-step-call",
+    applies: (rel) => rel !== WASM_HOST && rel !== HOLD_PROMPT_RUNTIME,
+    re: /\bwasmSecurityHoldPromptStep\s*\(/,
+    message: "the approval prompt step is called only from hold-picker/hold-prompt-runtime.ts"
+  },
+  {
+    id: "hold-ts-decision",
+    applies: () => true,
+    re: /confirmCode\s*[!=]==(?!\s*"(string|undefined)")|[!=]==\s*[\w.]*confirmCode\b|\b(HOLD_PROMPT_ARM_DELAY_MS|MAX_CODE_ATTEMPTS|CONFIRM_ALPHABET)\b/,
+    message: "confirmation codes, attempts and the arm delay are decided by Rust (bmxt_gate::hold_prompt)"
   }
 ]
 

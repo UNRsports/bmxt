@@ -3,9 +3,10 @@ import type { SearchListPickerState } from "../../search/search-list-picker-inpu
 import type { SettingListPickerState } from "../../setting/setting-list-picker-state"
 import type { BookmarkPickerState } from "../../bookmark/bookmark-picker-state"
 import type { HistoryPickerState } from "../../history/history-picker-state"
+import type { HoldPickerState } from "../../security/hold-picker/hold-picker-state"
 import type { TabPickerState } from "./tab-picker-state"
 
-export type PickerSlotId = "tabs" | "search" | "dom" | "setting" | "bookmark" | "history"
+export type PickerSlotId = "tabs" | "search" | "dom" | "setting" | "bookmark" | "history" | "hold"
 
 export type SessionPickerState = {
   tabs: TabPickerState | null
@@ -14,6 +15,8 @@ export type SessionPickerState = {
   setting: SettingListPickerState | null
   bookmark: BookmarkPickerState | null
   history: HistoryPickerState | null
+  /** EN: Approval picker (todo §38.L); opened when requests are held, never persisted. */
+  hold: HoldPickerState | null
 }
 
 export const EMPTY_SESSION_PICKERS: SessionPickerState = {
@@ -22,7 +25,8 @@ export const EMPTY_SESSION_PICKERS: SessionPickerState = {
   dom: null,
   setting: null,
   bookmark: null,
-  history: null
+  history: null,
+  hold: null
 }
 
 export type SessionPickersByLeaf = Record<string, SessionPickerState>
@@ -41,7 +45,8 @@ export function anySessionPickerOpen(pickers: SessionPickerState): boolean {
     pickers.dom !== null ||
     pickers.setting !== null ||
     pickers.bookmark !== null ||
-    pickers.history !== null
+    pickers.history !== null ||
+    pickers.hold !== null
   )
 }
 
@@ -72,6 +77,9 @@ export function openPickerSlots(pickers: SessionPickerState): PickerSlotId[] {
   }
   if (pickers.history !== null) {
     open.push("history")
+  }
+  if (pickers.hold !== null) {
+    open.push("hold")
   }
   return open
 }
@@ -110,7 +118,8 @@ export function setSessionPickerSlot<K extends PickerSlotId>(
       nextSlot.dom === null &&
       nextSlot.setting === null &&
       nextSlot.bookmark === null &&
-      nextSlot.history === null
+      nextSlot.history === null &&
+      nextSlot.hold === null
     if (allClosed) {
       if (!(sessionId in prev)) {
         return prev

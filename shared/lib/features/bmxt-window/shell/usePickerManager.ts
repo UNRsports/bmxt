@@ -4,6 +4,7 @@ import type { ModeToolbarId } from "../mode-toolbar-order"
 import type { PaneFocusTarget } from "../../side-picker/panel/pane-focus-nav"
 import type { DetailBarId } from "../detail-bar-focus"
 import type { SessionPickerState, PickerSlotId } from "../../side-picker/session/session-pickers"
+import type { HoldPickerState } from "../../security/hold-picker/hold-picker-state"
 
 export type PickerManagerDeps = {
   sessionId: string
@@ -30,6 +31,7 @@ export function usePickerManager(deps: PickerManagerDeps) {
   const settingListPicker = deps.sessionPickers.setting
   const bookmarkPicker = deps.sessionPickers.bookmark
   const historyPicker = deps.sessionPickers.history
+  const holdPicker = deps.sessionPickers.hold
 
   const setTabPicker = useCallback(
     (forSessionId: string, v: any) => {
@@ -68,6 +70,15 @@ export function usePickerManager(deps: PickerManagerDeps) {
     },
     [deps]
   )
+  const setHoldPicker = useCallback(
+    (
+      forSessionId: string,
+      v: HoldPickerState | null | ((prev: HoldPickerState | null) => HoldPickerState | null)
+    ) => {
+      deps.setSessionPickerSlot(forSessionId, "hold", v)
+    },
+    [deps]
+  )
 
   const sidePickerOpen =
     tabPicker !== null ||
@@ -75,7 +86,8 @@ export function usePickerManager(deps: PickerManagerDeps) {
     domListPicker !== null ||
     settingListPicker !== null ||
     bookmarkPicker !== null ||
-    historyPicker !== null
+    historyPicker !== null ||
+    holdPicker !== null
 
   useEffect(() => {
     if (deps.paneFocus === "detailBar" && deps.detailBarId === null) {
@@ -105,6 +117,9 @@ export function usePickerManager(deps: PickerManagerDeps) {
     } else if (deps.paneFocus === "history" && historyPicker === null) {
       deps.onPaneFocusChange("terminal")
       deps.onDetailBarIdChange(null)
+    } else if (deps.paneFocus === "hold" && holdPicker === null) {
+      deps.onPaneFocusChange("terminal")
+      deps.onDetailBarIdChange(null)
     } else if (deps.paneFocus === "detailBar" && deps.detailBarId !== null) {
       if (deps.detailBarId === "tabs" && tabPicker === null) {
         deps.onPaneFocusChange("terminal")
@@ -122,6 +137,9 @@ export function usePickerManager(deps: PickerManagerDeps) {
         deps.onPaneFocusChange("terminal")
         deps.onDetailBarIdChange(null)
       } else if (deps.detailBarId === "history" && historyPicker === null) {
+        deps.onPaneFocusChange("terminal")
+        deps.onDetailBarIdChange(null)
+      } else if (deps.detailBarId === "hold" && holdPicker === null) {
         deps.onPaneFocusChange("terminal")
         deps.onDetailBarIdChange(null)
       } else if (deps.detailBarId === "nav" && !deps.navArmed) {
@@ -144,6 +162,7 @@ export function usePickerManager(deps: PickerManagerDeps) {
     settingListPicker,
     bookmarkPicker,
     historyPicker,
+    holdPicker,
     tabPicker,
     deps.translateEnabled
   ])
@@ -155,12 +174,14 @@ export function usePickerManager(deps: PickerManagerDeps) {
     settingListPicker,
     bookmarkPicker,
     historyPicker,
+    holdPicker,
     setTabPicker,
     setSearchListPicker,
     setDomListPicker,
     setSettingListPicker,
     setBookmarkListPicker,
     setHistoryListPicker,
+    setHoldPicker,
     sidePickerOpen
   }
 }

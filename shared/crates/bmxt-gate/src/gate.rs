@@ -18,6 +18,7 @@ use bmxt_security::{
 
 use crate::audit_log::AuditWriter;
 use crate::effect::{Effect, Slot};
+use crate::hold_prompt::{confirm_code_from, confirm_matches, CONFIRM_CODE_LEN};
 use crate::ids::{IdSource, HOLD_ID_BYTES, MESSAGE_ID_BYTES};
 use crate::mac::{self, Scope};
 use crate::messages::{
@@ -31,6 +32,8 @@ use crate::summary::{summarize, HeldSummary};
 
 /// EN: Timer slack so the tick lands after the expiry instant.
 const TIMER_SLACK_MS: i64 = 5;
+/// EN: Audit reason when an approval carries the wrong confirmation code.
+const CONFIRM_MISMATCH_REASON: &str = "confirm_mismatch";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,6 +46,10 @@ pub struct HeldRecord {
     pub reason: Option<String>,
     pub display_name: Option<String>,
     pub summary: HeldSummary,
+    /// EN: Shown only in this browser's approval picker; approval must repeat it.
+    ///     Records saved before codes existed have none and cannot be approved.
+    #[serde(default)]
+    pub confirm_code: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -65,6 +72,9 @@ pub enum GateEvent {
         hold_id: String,
         #[serde(default)]
         grant: Option<String>,
+        /// EN: Confirmation code typed in the approval picker.
+        #[serde(default)]
+        confirm: String,
     },
     Deny {
         #[serde(rename = "holdId")]
@@ -210,6 +220,7 @@ fn view_effect(state: &GateState) -> Effect {
             "offersWindowGrant": record.offers_window_grant,
             "reason": record.reason,
             "summary": record.summary,
+            "confirmCode": record.confirm_code,
             "createdAtMs": entry.created_at_ms,
             "expiresAtMs": entry.expires_at_ms,
         }));
@@ -266,6 +277,13 @@ fn hold(state: &mut GateState, work: &mut Work, command: Value, env: &Envelope) 
     let Some(hold_id) = work.ids.next(HOLD_ID_BYTES) else {
         return;
     };
+    let Some(confirm_code) = work
+        .ids
+        .next_bytes(CONFIRM_CODE_LEN)
+        .and_then(|bytes| confirm_code_from(&bytes))
+    else {
+        return;
+    };
     let outcome = state
         .queue
         .admit(&hold_id, &env.id, &env.from, &env.command_type, now);
@@ -281,6 +299,7 @@ fn hold(state: &mut GateState, work: &mut Work, command: Value, env: &Envelope) 
                 reason,
                 display_name: work.ctx.roster.display_name(&env.from),
                 summary,
+                confirm_code,
             });
             work.audit
                 .record(&env.from, &env.command_type, AuditVerdict::Hold, None);
@@ -400,10 +419,22 @@ fn approve(
     mut work: Work,
     hold_id: &str,
     grant: Option<&str>,
+    confirm: &str,
 ) -> StepResult {
     let Some(pending) = state.held.iter().find(|r| r.hold_id == hold_id).cloned() else {
         return StepResult::click(work.finish(state), false);
     };
+    if !confirm_matches(&pending.confirm_code, confirm) {
+        if let Some(env) = Envelope::of(&pending.command) {
+            work.audit.record(
+                &env.from,
+                &env.command_type,
+                AuditVerdict::Blocked,
+                Some(CONFIRM_MISMATCH_REASON),
+            );
+        }
+        return StepResult::click(work.finish(state), false);
+    }
     let duration = match grant {
         None => None,
         Some(token) => match GrantDuration::from_token(token) {
@@ -521,7 +552,11 @@ pub fn step(
     };
     let work = Work::new(Context::derive(snapshot, now_ms), ids);
     match event {
-        GateEvent::Approve { hold_id, grant } => approve(state, work, &hold_id, grant.as_deref()),
+        GateEvent::Approve {
+            hold_id,
+            grant,
+            confirm,
+        } => approve(state, work, &hold_id, grant.as_deref(), &confirm),
         GateEvent::Deny { hold_id } => deny(state, work, &hold_id),
         GateEvent::Tick => tick(state, work),
         GateEvent::Inbound { .. } => StepResult::effects(Vec::new()),

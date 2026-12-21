@@ -199,12 +199,31 @@ describe("security gate host (todo §38.H)", () => {
     // EN: Mutating the caller's object after the hold must not change what runs.
     ;(original as { urls: string[] }).urls.push("https://evil.example/")
 
-    assert.equal(await h.gate.approve(view.holdId, "hour1"), true)
+    assert.equal(await h.gate.approve(view.holdId, "hour1", view.confirmCode), true)
     assert.equal(h.executed.length, 1)
     assert.deepEqual((h.executed[0] as { urls: string[] }).urls, ["https://example.com/"])
     assert.deepEqual(await loadWindowGrants(), {}, "an unknown sender never receives a window grant")
     assert.equal(h.views.list().length, 0)
-    assert.equal(await h.gate.approve(view.holdId, null), false, "second click is a no-op")
+    assert.equal(await h.gate.approve(view.holdId, null, view.confirmCode), false, "second click is a no-op")
+    assert.equal(h.executed.length, 1)
+  })
+
+  it("refuses an approval whose confirmation code does not match (todo §38.L)", async () => {
+    const h = harness()
+    await h.gate.admit(openTabs("c1"))
+    const view = h.views.list()[0]
+    assert.ok(view)
+    assert.match(view.confirmCode, /^[A-Z0-9]{4}$/)
+    assert.ok(
+      [...h.notices, ...h.replies].every((sent) => !JSON.stringify(sent.command).includes(view.confirmCode)),
+      "the code never leaves this browser"
+    )
+    assert.equal(await h.gate.approve(view.holdId, null, ""), false)
+    const wrong = view.confirmCode === "AAAA" ? "CCCC" : "AAAA"
+    assert.equal(await h.gate.approve(view.holdId, null, wrong), false)
+    assert.equal(h.executed.length, 0)
+    assert.equal(h.views.list().length, 1, "a wrong code keeps the request pending")
+    assert.equal(await h.gate.approve(view.holdId, null, view.confirmCode.toLowerCase()), true)
     assert.equal(h.executed.length, 1)
   })
 
@@ -217,7 +236,7 @@ describe("security gate host (todo §38.H)", () => {
     assert.equal(view.senderKind, "browser")
     assert.equal(view.offersWindowGrant, true)
     assert.equal(view.senderLabel.startsWith("desk"), true)
-    assert.equal(await h.gate.approve(view.holdId, "min15"), true)
+    assert.equal(await h.gate.approve(view.holdId, "min15", view.confirmCode), true)
     const grants = await loadWindowGrants()
     assert.equal(grants[PEER]?.expiresAtMs, h.clock.now + 15 * 60 * 1000)
     assert.ok(fake.session.has(SECURITY_WINDOW_GRANTS_KEY))
@@ -297,7 +316,7 @@ describe("security gate host (todo §38.H)", () => {
     const view = h.views.list()[0]
     assert.ok(view)
     h.clock.now += SECURITY_HOLD_TTL_MS
-    assert.equal(await h.gate.approve(view.holdId, null), false)
+    assert.equal(await h.gate.approve(view.holdId, null, view.confirmCode), false)
     assert.equal(h.executed.length, 0)
     assert.equal(detailOf(h.replies.at(-1)), "hold_expired")
   })
@@ -320,7 +339,7 @@ describe("security gate host (todo §38.H)", () => {
     const view = h.views.list()[0]
     assert.ok(view)
     await closeApprovalSession()
-    assert.equal(await h.gate.approve(view.holdId, null), false)
+    assert.equal(await h.gate.approve(view.holdId, null, view.confirmCode), false)
     assert.equal(h.executed.length, 0)
     assert.equal(h.views.list().length, 1, "the hold stays for a later approval")
     assert.equal(await h.gate.deny(view.holdId), true, "refusing never needs approval")
@@ -345,7 +364,7 @@ describe("security gate host (todo §38.H)", () => {
     await h.gate.admit(openTabs("o7", { reason: "Open docs" }))
     const view = h.views.list()[0]
     assert.ok(view)
-    await h.gate.approve(view.holdId, null)
+    await h.gate.approve(view.holdId, null, view.confirmCode)
     const log = await loadAuditLog()
     assert.equal(log.status, "ok")
     if (log.status !== "ok") {

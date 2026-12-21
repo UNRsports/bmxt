@@ -26,6 +26,10 @@ opt-level = 3
 [profile.release.package.bmxt-sync]
 opt-level = "z"
 
+# EN: Gate decisions (todo §38.H / §38.L) run once per message or keystroke; size first as above.
+[profile.release.package.bmxt-gate]
+opt-level = "z"
+
 [profile.release]
 lto = true
 opt-level = "s"

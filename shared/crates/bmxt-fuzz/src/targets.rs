@@ -100,6 +100,7 @@ pub const TARGETS: &[FuzzTarget] = &[
     FuzzTarget { name: "security_gate_step", run: security_gate_step },
     FuzzTarget { name: "security_gate_view", run: security_gate_view },
     FuzzTarget { name: "security_gate_roster_upsert", run: security_gate_roster_upsert },
+    FuzzTarget { name: "security_hold_prompt", run: security_hold_prompt },
     FuzzTarget { name: "vault_op", run: vault_op },
     FuzzTarget { name: "password_dialogue", run: password_dialogue },
     FuzzTarget { name: "sync_dialogue", run: sync_dialogue },
@@ -1034,8 +1035,99 @@ pub fn security_gate_step(data: &[u8]) {
                 snapshot.get("unlocked").is_some_and(|v| !v.is_null()),
                 "approval ran while locked"
             );
+            let held: serde_json::Value =
+                serde_json::from_str(fields[0]).expect("approval needs a held record");
+            let hold_id = event["holdId"].as_str().expect("hold id");
+            let record = held["held"]
+                .as_array()
+                .and_then(|records| records.iter().find(|r| r["holdId"] == hold_id))
+                .expect("approved record");
+            assert!(
+                bmxt_gate::hold_prompt::confirm_matches(
+                    record["confirmCode"].as_str().unwrap_or(""),
+                    event["confirm"].as_str().unwrap_or("")
+                ),
+                "approval ran without the confirmation code"
+            );
         }
         other => panic!("run effect for event {other:?}"),
+    }
+}
+
+/// EN: Approval picker prompt over JSON (`state \0 event \0 context \0 now`, todo §38.L).
+///     Fail-closed invariants: malformed input gives `{"ok":false}`; the state reads back; an
+///     approve action names a held request whose code it repeats, inside an approval session,
+///     after the arm delay, and only on a line event; a deny action names a held request; every
+///     line key and the prompt label exist in `security.json`.
+pub fn security_hold_prompt(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let fields = split_fields(text, 4);
+    let now: f64 = fields[3].trim().parse().unwrap_or(0.0);
+    let raw = bmxt_gate::json_api::hold_prompt_step_json(fields[0], fields[1], fields[2], now);
+    let out: serde_json::Value =
+        serde_json::from_str(&raw).expect("hold_prompt_step_json must emit JSON");
+    if out["ok"] != serde_json::Value::Bool(true) {
+        assert_eq!(out, serde_json::json!({ "ok": false }), "failure carries nothing else");
+        return;
+    }
+    let state_text = out["state"].as_str().expect("state string");
+    let state: serde_json::Value = serde_json::from_str(state_text).expect("state must be JSON");
+    assert!(
+        bmxt_gate::hold_prompt::PromptState::from_value(&state).is_some(),
+        "the returned state must read back"
+    );
+    let security: serde_json::Value =
+        serde_json::from_str(SECURITY_I18N_JSON).expect("security.json");
+    let turn = &out["turn"];
+    let ask = turn["ask"].as_str().expect("ask key");
+    assert!(security.get(ask).is_some(), "unknown ask key {ask}");
+    for line in turn["lines"].as_array().expect("lines") {
+        let key = line["key"].as_str().expect("line key");
+        assert!(security.get(key).is_some(), "unknown line key {key}");
+    }
+    let action = &turn["action"];
+    if action.is_null() {
+        return;
+    }
+    let event: serde_json::Value = serde_json::from_str(fields[1]).expect("action needs an event");
+    let context: serde_json::Value =
+        serde_json::from_str(fields[2]).expect("action needs a context");
+    let hold_id = action["holdId"].as_str().expect("action hold id");
+    let hold = context["holds"]
+        .as_array()
+        .and_then(|holds| holds.iter().find(|h| h["holdId"] == hold_id))
+        .expect("action names a held request");
+    match action["kind"].as_str() {
+        Some("deny") => {}
+        Some("approve") => {
+            assert_eq!(event["kind"], "line", "approval only answers a typed line");
+            let confirm = action["confirm"].as_str().expect("confirm");
+            assert!(
+                bmxt_gate::hold_prompt::confirm_matches(
+                    hold["confirmCode"].as_str().unwrap_or(""),
+                    confirm
+                ),
+                "approval without the confirmation code"
+            );
+            let now_ms = bmxt_gate::json_api::now_from_js(now).expect("now");
+            let until = context["approvalExpiresAtMs"].as_i64().expect("approval session");
+            assert!(until > now_ms, "approval outside the session");
+            let created = hold["createdAtMs"].as_i64().expect("created");
+            assert!(
+                now_ms.saturating_sub(created) >= bmxt_gate::hold_prompt::HOLD_PROMPT_ARM_DELAY_MS,
+                "approval before the arm delay"
+            );
+            if let Some(grant) = action["grant"].as_str() {
+                assert!(
+                    hold["offersWindowGrant"] == serde_json::Value::Bool(true),
+                    "grant offered to a one-shot sender"
+                );
+                assert!(["min15", "hour1", "browser_session"].contains(&grant));
+            }
+        }
+        other => panic!("unknown action {other:?}"),
     }
 }
 

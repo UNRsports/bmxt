@@ -29,6 +29,8 @@ export type HeldRequestView = {
   offersWindowGrant: boolean
   reason: string | null
   summary: HeldSummary
+  /** EN: Shown in the approval picker only; approval must repeat it (checked by Rust). */
+  confirmCode: string
   createdAtMs: number
   expiresAtMs: number
 }
@@ -73,6 +75,7 @@ export function decodeHeldView(raw: unknown): HeldRequestView | null {
     typeof raw.holdId !== "string" ||
     typeof raw.from !== "string" ||
     typeof raw.offersWindowGrant !== "boolean" ||
+    typeof raw.confirmCode !== "string" ||
     typeof raw.createdAtMs !== "number" ||
     typeof raw.expiresAtMs !== "number"
   ) {
@@ -89,6 +92,7 @@ export function decodeHeldView(raw: unknown): HeldRequestView | null {
     offersWindowGrant: raw.offersWindowGrant,
     reason: typeof raw.reason === "string" ? raw.reason : null,
     summary,
+    confirmCode: raw.confirmCode,
     createdAtMs: raw.createdAtMs,
     expiresAtMs: raw.expiresAtMs
   }

@@ -13,6 +13,7 @@
 pub mod audit_log;
 pub mod effect;
 pub mod gate;
+pub mod hold_prompt;
 pub mod ids;
 pub mod json_api;
 pub mod mac;
