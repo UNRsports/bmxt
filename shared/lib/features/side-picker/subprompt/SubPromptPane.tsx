@@ -12,7 +12,17 @@
  *     送信は人の Enter のみ。履歴は持たない。
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+  type WheelEvent
+} from "react"
+import { CSP_DYNAMIC_SCOPE_ATTR, useCspDynamicStyle } from "../../bmxt-window/csp-dynamic-stylesheet"
 import { SecretPromptInput } from "../../bmxt-window/shell/SecretPromptInput"
 import { useWindowKeydownCapture } from "../hooks/use-window-keydown-capture"
 import { pickerArrowLeft } from "../interaction/picker-key-event"
@@ -108,7 +118,39 @@ export function SubPromptPane({
     }
   }, [inputRef, readCaret])
 
-  // EN: Like the main terminal, new output and a new question keep the prompt line in view.
+  const matches = adapter.secret || adapter.busy ? [] : menuMatches(adapter.candidates, menu)
+  const menuShown = matches.length > 0
+
+  // EN: Space under the prompt line: the menu's height, kept as a blank reserve after the menu closes
+  //     so the log that moved up for it does not drop back (released when the person scrolls up).
+  const menuElRef = useRef<HTMLDivElement | null>(null)
+  const [menuPx, setMenuPx] = useState(0)
+  const [reservePeakPx, setReservePeakPx] = useState(0)
+  useLayoutEffect(() => {
+    const el = menuElRef.current
+    const measured = menuShown && el !== null ? Math.ceil(el.getBoundingClientRect().height) : 0
+    if (measured !== menuPx) {
+      setMenuPx(measured)
+    }
+    if (measured > reservePeakPx) {
+      setReservePeakPx(measured)
+    }
+  })
+  const reservePx = Math.max(0, reservePeakPx - menuPx)
+  const reserveScopeId = `bmxt-subprompt-reserve-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`
+  useCspDynamicStyle(reservePx > 0 ? reserveScopeId : null, { height: `${String(reservePx)}px` })
+
+  const onScrollWheel = useCallback(
+    (e: WheelEvent<HTMLDivElement>) => {
+      if (e.deltaY < 0 && reservePeakPx > menuPx) {
+        setReservePeakPx(menuPx)
+      }
+    },
+    [reservePeakPx, menuPx]
+  )
+
+  // EN: Like the main terminal, new output, a new question, typing and a (taller) menu keep the
+  //     prompt line and the whole menu in view.
   const logLength = adapter.log.length
   const secret = adapter.secret
   const busy = adapter.busy
@@ -117,7 +159,20 @@ export function SubPromptPane({
     if (el !== null) {
       el.scrollTop = el.scrollHeight
     }
-  }, [logLength, secret, busy])
+  }, [logLength, secret, busy, line, menuPx, reservePeakPx])
+
+  // EN: A click in the column (log, menu) takes focus from the hidden textarea; give it back when
+  //     no text was selected, like the main prompt.
+  const onColumnMouseUp = useCallback(() => {
+    if (!keyboardActive || adapterRef.current.secret) {
+      return
+    }
+    const selection = window.getSelection()
+    if (selection !== null && !selection.isCollapsed) {
+      return
+    }
+    inputRef.current?.focus({ preventScroll: true })
+  }, [inputRef, keyboardActive])
 
   const onWindowKeydownCapture = useCallback(
     (e: KeyboardEvent) => {
@@ -132,6 +187,12 @@ export function SubPromptPane({
       // EN: The masked field handles its own keys (Enter / Esc / Ctrl+C); nothing else may read them.
       if (current.secret) {
         return
+      }
+      // EN: Focus moved away (e.g. a click in the column): take it back before the key is
+      //     delivered, so the typed character lands on the line instead of being lost.
+      const input = inputRef.current
+      if (input !== null && document.activeElement !== input) {
+        input.focus({ preventScroll: true })
       }
       const text = lineRef.current
       if (e.key === "Enter" && !e.shiftKey && isPlainKey(e)) {
@@ -211,7 +272,7 @@ export function SubPromptPane({
         }
       }
     },
-    [keyboardActive, onLineChange]
+    [keyboardActive, onLineChange, inputRef]
   )
 
   useWindowKeydownCapture(onWindowKeydownCapture)
@@ -228,12 +289,11 @@ export function SubPromptPane({
     adapterRef.current.cancel()
   }, [])
 
-  const matches = adapter.secret || adapter.busy ? [] : menuMatches(adapter.candidates, menu)
   const hi = clampMenuHi(menu.hi, matches.length)
   const highlighted = matches[hi]
 
-  const menuView =
-    matches.length === 0 ? null : (
+  const menuView = !menuShown ? null : (
+    <div ref={menuElRef} className="bmxt-subprompt-menu-slot">
       <div className="bmxt-subprompt-menu">
         <div
           className="bmxt-subprompt-menu-list"
@@ -253,7 +313,8 @@ export function SubPromptPane({
         </div>
         <div className="bmxt-subprompt-menu-help">{highlighted === undefined ? null : highlighted.help}</div>
       </div>
-    )
+    </div>
+  )
 
   const segments = caretSegments(line, caret)
   const promptLine = adapter.secret ? (
@@ -281,7 +342,11 @@ export function SubPromptPane({
   )
 
   return (
-    <div ref={scrollRef} className="bmxt-scroll bmxt-scroll--scrollable bmxt-subprompt">
+    <div
+      ref={scrollRef}
+      className="bmxt-scroll bmxt-scroll--scrollable bmxt-subprompt"
+      onMouseUp={onColumnMouseUp}
+      onWheel={onScrollWheel}>
       <div className="bmxt-subprompt-log" role="log" aria-label={adapter.logLabel} aria-live="polite">
         {adapter.log.map((entry, index) => (
           <div
@@ -294,6 +359,9 @@ export function SubPromptPane({
       {promptLine}
       {menuView}
       <div className="bmxt-subprompt-hint">{adapter.secret ? null : adapter.hint}</div>
+      {reservePx > 0 ? (
+        <div className="bmxt-subprompt-reserve" {...{ [CSP_DYNAMIC_SCOPE_ATTR]: reserveScopeId }} aria-hidden />
+      ) : null}
     </div>
   )
 }

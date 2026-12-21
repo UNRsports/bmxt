@@ -2848,6 +2848,15 @@ TS に残す（ホストの事実による防御）: `close-current-window` の 
 - 検証（2026-12-21）: tsc · unit 1261 · `check:security-host-blind` · build ok。
 - 未確認: 実機での見た目（行間 · キャレット位置 · 太字）。
 
+
+**38.T picker 内プロンプトの入力と候補メニューの位置（2026-12-21、利用者の報告）**
+
+- 報告（利用者）: 1) 候補メニューが出ているとき、文字を続けて入力できないことがある。2) 候補メニューがプロンプト外に出て見えないことがある。候補は最小限で全体をプロンプト内に入れ、ログは候補と入力行の高さ分だけ上へ逃げる。候補が消えても、上に逃げたログはスクロールしない限り下がらない。
+- 原因: 1) 列の中（候補 · ログ）をクリックすると隠し textarea からフォーカスが外れ、列は既に有効なので `keyboardActive` が変わらず戻されなかった。2) 候補は入力行の下に描くが、最下部への追従はログ件数 · 問い · busy の変化だけだった。
+- 変更（`SubPromptPane.tsx`）: キー入力時に隠し textarea へフォーカスを戻してから処理（文字はそのまま入る）、選択のないマウスアップでも戻す。候補の高さを測り（`bmxt-subprompt-menu-slot`、flow-root）、候補 · 行 · 予約の変化で最下部へ。候補が閉じたら最大の高さ分の空白（`bmxt-subprompt-reserve`、高さは CSP の動的シート）を入力行の下に残し、上方向のホイールで解放。候補の最大高さ `min(9.5em, 40vh)`。テンプレートの枠の決まりに追記。
+- 検証（2026-12-21）: tsc · unit 1261 · `check:security-host-blind` · build ok。
+- 未確認: 実機での操作（クリック後の入力、候補の表示位置、候補が閉じたときのログの位置）。
+
 **参照:** `shared/crates/bmxt-security/`（`policy.rs` · `hold.rs` · `grant.rs` · `json_api.rs`）· `shared/lib/features/security/`（`gate/gate.ts` · `runtime.ts` · `policy/policy-glue.ts` · `peer-grants/run-peer-grant-command.ts` · `vault/vault-actions.ts`）· `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/security/`
 
 ---

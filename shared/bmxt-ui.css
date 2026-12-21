@@ -2788,11 +2788,21 @@ html[data-bmxt-unified-bg] .bmxt-picker-rail {
   color: #8b949e;
 }
 
+/* EN: Measured box of the menu (flow-root keeps the menu's margin inside the measured height). */
+.bmxt-subprompt-menu-slot {
+  display: flow-root;
+}
+
+/* EN: Blank kept under the prompt after the menu closes; height set at run time (CSP sheet). */
+.bmxt-subprompt-reserve {
+  flex: none;
+}
+
 .bmxt-subprompt-menu {
   display: flex;
   flex-direction: row;
   align-items: stretch;
-  max-height: 9.5em;
+  max-height: min(9.5em, 40vh);
   margin: 0 0 2px;
   overflow: hidden;
   background: #161b22;
