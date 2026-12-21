@@ -97,12 +97,7 @@ mod tests {
 
     #[test]
     fn rename_emits_ui() {
-        let bundle = run(&[
-            "window".into(),
-            "rename".into(),
-            "12".into(),
-            "Main".into(),
-        ]);
+        let bundle = run(&["window".into(), "rename".into(), "12".into(), "Main".into()]);
         match bundle {
             DispatchBundle::Ui {
                 action: UiAction::WindowRename { window_id, name },

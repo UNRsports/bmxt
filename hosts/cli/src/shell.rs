@@ -15,9 +15,7 @@ use bmxt_core::{
 use crossterm::cursor::{self, MoveTo};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crossterm::style::{Attribute, Color, Print, ResetColor, SetAttribute, SetForegroundColor};
-use crossterm::terminal::{
-    disable_raw_mode, enable_raw_mode, Clear, ClearType, ScrollUp,
-};
+use crossterm::terminal::{disable_raw_mode, enable_raw_mode, Clear, ClearType, ScrollUp};
 use crossterm::{execute, queue};
 use rand::rngs::StdRng;
 use rand::SeedableRng;
@@ -112,12 +110,7 @@ fn matches_for_search(history: &[String], query: &str) -> Vec<String> {
  * EN: Line to restore on isearch Enter — current match, or snapshot when none.
  * JA: isearch の Enter でプロンプトに戻す行（一致が無ければスナップショット）。
  */
-fn resolve_isearch_accept(
-    history: &[String],
-    query: &str,
-    cycle: usize,
-    snapshot: &str,
-) -> String {
+fn resolve_isearch_accept(history: &[String], query: &str, cycle: usize, snapshot: &str) -> String {
     let matches = matches_for_search(history, query);
     if matches.is_empty() {
         return snapshot.to_string();
@@ -317,22 +310,24 @@ fn tokens_before_byte(line: &str, token_start: usize) -> Vec<&str> {
     if left.trim().is_empty() {
         return Vec::new();
     }
-    left.trim().split_whitespace().collect()
+    left.split_whitespace().collect()
 }
 
 /**
  * EN: Append CLI-host-only candidates when the slot is that command's second token.
  * JA: 当該コマンドの第二トークンスロットなら CLI 専用候補を追加する。
  */
-fn merge_cli_host_candidates(line: &str, token_start: usize, mut candidates: Vec<String>) -> Vec<String> {
+fn merge_cli_host_candidates(
+    line: &str,
+    token_start: usize,
+    mut candidates: Vec<String>,
+) -> Vec<String> {
     let before = tokens_before_byte(line, token_start);
     if before.len() != 1 {
         return candidates;
     }
     for extra in cli_host_second_tokens(before[0]) {
-        let already = candidates
-            .iter()
-            .any(|c| c.eq_ignore_ascii_case(extra));
+        let already = candidates.iter().any(|c| c.eq_ignore_ascii_case(extra));
         if !already {
             candidates.push((*extra).to_string());
         }
@@ -368,7 +363,8 @@ fn should_auto_open_menu(
     if cursor_byte < line.len() {
         return false;
     }
-    let Some((_token_start, _token_end, typed, full)) = complete_full_slot(line, cursor_byte) else {
+    let Some((_token_start, _token_end, typed, full)) = complete_full_slot(line, cursor_byte)
+    else {
         return false;
     };
     if typed.is_empty() {
@@ -428,10 +424,7 @@ fn setting_set_completion_slot(
  *     slot uses `all_completion_tokens` when core returns None for empty prefix.
  * JA: 拡張の Tab（空 prefix で第一コマンド全件）に合わせた全候補取得。
  */
-fn complete_full_slot(
-    line: &str,
-    cursor: usize,
-) -> Option<(usize, usize, String, Vec<String>)> {
+fn complete_full_slot(line: &str, cursor: usize) -> Option<(usize, usize, String, Vec<String>)> {
     if let Some(hit) = setting_set_completion_slot(line, cursor) {
         return Some(hit);
     }
@@ -467,7 +460,7 @@ fn complete_full_slot(
     let tokens_before: Vec<&str> = if left.trim().is_empty() {
         Vec::new()
     } else {
-        left.trim().split_whitespace().collect()
+        left.split_whitespace().collect()
     };
     let typed_end = if cursor >= token_start {
         cursor.min(line.len())
@@ -488,11 +481,7 @@ fn complete_full_slot(
     emptied.push_str(line.get(..token_start)?);
     emptied.push_str(line.get(token_end..)?);
     let full_hit = complete_line(&emptied, token_start)?;
-    let full = merge_cli_host_candidates(
-        line,
-        token_start,
-        sort_candidates(full_hit.candidates),
-    );
+    let full = merge_cli_host_candidates(line, token_start, sort_candidates(full_hit.candidates));
     if full.is_empty() {
         return None;
     }
@@ -701,10 +690,7 @@ impl PromptShell {
         prompt_row: &mut u16,
     ) -> Result<()> {
         let messages: Vec<String> = {
-            let mut guard = self
-                .pending_logs
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
+            let mut guard = self.pending_logs.lock().unwrap_or_else(|e| e.into_inner());
             if guard.is_empty() {
                 return Ok(());
             }
@@ -800,9 +786,7 @@ impl PromptShell {
             let total = m.candidates.len();
             let hi = m.highlight.min(total.saturating_sub(1));
             let max_rows = MENU_MAX_ROWS.min(total).max(1);
-            let start = if total <= max_rows {
-                0
-            } else if hi < max_rows / 2 {
+            let start = if total <= max_rows || hi < max_rows / 2 {
                 0
             } else if hi + (max_rows - max_rows / 2) >= total {
                 total - max_rows
@@ -1005,11 +989,7 @@ impl PromptShell {
      * EN: When the menu is open, reverse-video the replace span (`token_start..token_end`).
      * JA: メニュー開中は置換対象トークンを反転表示する。
      */
-    fn draw_line_with_token_span(
-        &self,
-        out: &mut impl Write,
-        state: &LineEditState,
-    ) -> Result<()> {
+    fn draw_line_with_token_span(&self, out: &mut impl Write, state: &LineEditState) -> Result<()> {
         let Some(m) = state.menu.as_ref() else {
             queue!(out, Print(&state.line))?;
             return Ok(());
@@ -1690,8 +1670,7 @@ mod tests {
     #[test]
     fn dom_partial_wizard_filters() {
         let line = "dom -wiz";
-        let (_s, _e, typed, full) =
-            complete_full_slot(line, line.len()).expect("partial wizard");
+        let (_s, _e, typed, full) = complete_full_slot(line, line.len()).expect("partial wizard");
         assert_eq!(typed, "-wiz");
         let prefixed = filter_menu_candidates(&full, &typed);
         assert_eq!(prefixed, vec!["-wizard".to_string()]);
@@ -1814,10 +1793,7 @@ mod tests {
         let hits = matches_for_search(&history, "tab");
         assert_eq!(
             hits,
-            vec![
-                "tab -list --peers".to_string(),
-                "tab -list".to_string(),
-            ]
+            vec!["tab -list --peers".to_string(), "tab -list".to_string(),]
         );
     }
 
@@ -1894,8 +1870,7 @@ mod tests {
     #[test]
     fn setting_set_partial_prompt_fire_filters() {
         let line = "setting -set pr";
-        let (_s, _e, typed, full) =
-            complete_full_slot(line, line.len()).expect("partial key");
+        let (_s, _e, typed, full) = complete_full_slot(line, line.len()).expect("partial key");
         assert_eq!(typed, "pr");
         let prefixed = filter_menu_candidates(&full, &typed);
         assert_eq!(prefixed, vec!["prompt-fire".to_string()]);
@@ -1904,8 +1879,7 @@ mod tests {
     #[test]
     fn setting_set_single_letter_lists_substring_keys_after_prefix_keys() {
         let line = "setting -set f";
-        let (_s, _e, typed, full) =
-            complete_full_slot(line, line.len()).expect("partial key");
+        let (_s, _e, typed, full) = complete_full_slot(line, line.len()).expect("partial key");
         assert_eq!(typed, "f");
         let filtered = filter_menu_candidates(&full, &typed);
         assert_eq!(filtered[0], "fg");

@@ -2909,17 +2909,35 @@ TS に残す（ホストの事実による防御）: `close-current-window` の 
 
 **工程（チェックリスト）**
 
-- [ ] **39.A1 Rust テストの追加:** `scripts/verify.mjs` の `cargo test` に `-p bmxt-cli -p bmxt-ui-settings`。TTY に依存するテスト（`security/password_tty.rs` 等）が CI の非 TTY で通るか確認し、通らなければ TTY がないときはスキップする書き方へ
-- [ ] **39.A2 静的解析:** `cargo fmt --all --check` · `cargo clippy --workspace --all-targets -- -D warnings` を verify へ。先に現状の警告を数えて解消（generic-array は `Nonce::from(iv)` 等へ）。多すぎる場合は CI のみで有効にし段階的に厳しくする
-- [ ] **39.A3 e2e の組み込み:** `test:e2e:cli-setup` · `test:e2e:picker-peer` を verify へ（条件は `family-mesh` と同じ: :17653 が空き · debug 版 `bmxt`）。スキップした e2e を最後に一覧表示。CI（`CI=true`）ではスキップを失敗にする
-- [ ] **39.A4 gate / vault の画面操作 e2e:** `tests/e2e/security-vault.test.ts`。単体ブラウザで `password` 対話（作成 · ロック · 解錠 · 誤パスワード）。保留の承認は `tests/e2e/helpers/family-mesh.ts` を使い、CLI daemon から保留対象を送って確認コードの誤り → 拒否 · 正しい → 実行。文言の照合は i18n キーで（skill `bmxt-i18n`）
-- [ ] **39.A5 `bmxt-peer-rtc` のテスト:** ネットワークを使わない部分（ICE candidate の JSON · エラー変換）の単体テスト。プロセス内で 2 つの `PeerSession` をつなぎ DataChannel が開くテストを試し、不安定なら `#[ignore]` で手動実行に
-- [ ] **39.A6 CI の時間:** `ci.yml` の `timeout-minutes: 35` を超えるなら e2e を別ジョブに分ける
-- [ ] **39.B1 Rust プロパティテスト（proptest）:** gate — `GateEvent` のランダム列（既存 / 存在しない holdId を混ぜ、時刻は単調増加）で「`hold_id` が重複しない」「確認コードの誤りで実行の効果が出ない」「期限後の `Tick` で `held` から消える」「`GateState` の JSON 往復で一致」。`ReplayGuard` — 期限内の同一 ID は `Replayed` · 期限後は受理 · 件数が上限内。`bmxt-sync` dialogue — どの入力列でもパニックしない · 終了状態へ到達可能。`compound.rs` — `should_run_after_operator` が `&&` / `||` の規則どおり
-- [ ] **39.B2 TS プロパティテスト（fast-check `fc.commands`）:** `tests/property/idempotency-cache.property.test.ts`（begin · complete · 時刻の進行を参照モデルと突き合わせ、120 秒 · 256 件の追い出しを含む）· `tests/property/nav-remote-lease.property.test.ts`（`node:test` の `mock.timers` で arm · renew · release · 期限切れが §6.2 どおり）
-- [ ] **39.C TLA+ モデル検査:** `docs/spec/tla/` に `BmxtWireL3.tla`（§4.2 · §4.3 · §6.5: 端末 2 台 · キー 1〜2 個 · 切断 · 5 秒の猶予 · 再接続 · 遅れて届く応答 · 再送）と `BmxtNavLease.tla`（§6.2: リースの作成 · 更新 · 期限切れ · 遅れて届く `apply_typing`）。性質: `NoDoubleApply` · `PendingFailsOnDisconnect` · `LeaseExpiryClearsTyping` · デッドロックなし。120 秒 · 256 件をモデルに入れて `NoDoubleApply` の反例を確認し、仕様の修正案（§6.5 に条件を明記 / 送信側の再送期限を 120 秒未満に制限）を出す。`scripts/tla.mjs` · `pnpm run tla`（`tla2tools.jar` はバージョン固定 · SHA-256 確認 · Java が必要なので verify 外）
-- [ ] **39.D Kani 形式検証:** 各 crate に `#[cfg(kani)] mod proofs`、`scripts/kani.mjs` · `pnpm run kani`（前提ツールの確認と導入案内 · CI 外）。対象: `seal.rs` の有効期限の計算（オーバーフローしない / エラーを返す。必要なら `checked_add` へ修正）· `bmxt-sync-wire` の分割転送の境界（`seq < total` · 上限。判定を純粋関数に切り出す）· `compound.rs` の判定関数 · `ReplayGuard` の容量（件数を絞って）。暗号処理 · serde_json は対象外とスクリプト冒頭に明記
-- [ ] **39.E 文書:** `tests/README.md`（「Rust テストは bmxt-core のみ」と読める記述を実態に合わせる · property / TLA+ / Kani の位置づけと実行コマンド）· `.cursorrules` の verify の手順の記述
+- [x] **39.A1 Rust テストの追加:** `scripts/verify.mjs` の `cargo test` に `-p bmxt-cli -p bmxt-ui-settings`。TTY に依存するテスト（`security/password_tty.rs` 等）が CI の非 TTY で通るか確認し、通らなければ TTY がないときはスキップする書き方へ
+- [x] **39.A2 静的解析:** `cargo fmt --all --check` · `cargo clippy --workspace --all-targets -- -D warnings` を verify へ。先に現状の警告を数えて解消（generic-array は `Nonce::from(iv)` 等へ）。多すぎる場合は CI のみで有効にし段階的に厳しくする
+- [x] **39.A3 e2e の組み込み:** `test:e2e:cli-setup` · `test:e2e:picker-peer` を verify へ（条件は `family-mesh` と同じ: :17653 が空き · debug 版 `bmxt`）。スキップした e2e を最後に一覧表示。CI（`CI=true`）ではスキップを失敗にする
+- [x] **39.A4 gate / vault の画面操作 e2e:** `tests/e2e/security-vault.test.ts`。単体ブラウザで `password` 対話（作成 · ロック · 解錠 · 誤パスワード）。保留の承認は `tests/e2e/helpers/family-mesh.ts` を使い、CLI daemon から保留対象を送って確認コードの誤り → 拒否 · 正しい → 実行。文言の照合は i18n キーで（skill `bmxt-i18n`）
+- [x] **39.A5 `bmxt-peer-rtc` のテスト:** ネットワークを使わない部分（ICE candidate の JSON · エラー変換）の単体テスト。プロセス内で 2 つの `PeerSession` をつなぎ DataChannel が開くテストを試し、不安定なら `#[ignore]` で手動実行に
+- [x] **39.A6 CI の時間:** `ci.yml` の `timeout-minutes: 35` を超えるなら e2e を別ジョブに分ける
+- [x] **39.B1 Rust プロパティテスト（proptest）:** gate — `GateEvent` のランダム列（既存 / 存在しない holdId を混ぜ、時刻は単調増加）で「`hold_id` が重複しない」「確認コードの誤りで実行の効果が出ない」「期限後の `Tick` で `held` から消える」「`GateState` の JSON 往復で一致」。`ReplayGuard` — 期限内の同一 ID は `Replayed` · 期限後は受理 · 件数が上限内。`bmxt-sync` dialogue — どの入力列でもパニックしない · 終了状態へ到達可能。`compound.rs` — `should_run_after_operator` が `&&` / `||` の規則どおり
+- [x] **39.B2 TS プロパティテスト（fast-check `fc.commands`）:** `tests/property/idempotency-cache.property.test.ts`（begin · complete · 時刻の進行を参照モデルと突き合わせ、120 秒 · 256 件の追い出しを含む）· `tests/property/nav-remote-lease.property.test.ts`（`node:test` の `mock.timers` で arm · renew · release · 期限切れが §6.2 どおり）
+- [x] **39.C TLA+ モデル検査:** `docs/spec/tla/` に `BmxtWireL3.tla`（§4.2 · §4.3 · §6.5: 端末 2 台 · キー 1〜2 個 · 切断 · 5 秒の猶予 · 再接続 · 遅れて届く応答 · 再送）と `BmxtNavLease.tla`（§6.2: リースの作成 · 更新 · 期限切れ · 遅れて届く `apply_typing`）。性質: `NoDoubleApply` · `PendingFailsOnDisconnect` · `LeaseExpiryClearsTyping` · デッドロックなし。120 秒 · 256 件をモデルに入れて `NoDoubleApply` の反例を確認し、仕様の修正案（§6.5 に条件を明記 / 送信側の再送期限を 120 秒未満に制限）を出す。`scripts/tla.mjs` · `pnpm run tla`（`tla2tools.jar` はバージョン固定 · SHA-256 確認 · Java が必要なので verify 外）
+- [~] **39.D Kani 形式検証:** 各 crate に `#[cfg(kani)] mod proofs`、`scripts/kani.mjs` · `pnpm run kani`（前提ツールの確認と導入案内 · CI 外）。対象: `seal.rs` の有効期限の計算（オーバーフローしない / エラーを返す。必要なら `checked_add` へ修正）· `bmxt-sync-wire` の分割転送の境界（`seq < total` · 上限。判定を純粋関数に切り出す）· `compound.rs` の判定関数 · `ReplayGuard` の容量（件数を絞って）。暗号処理 · serde_json は対象外とスクリプト冒頭に明記
+- [x] **39.E 文書:** `tests/README.md`（「Rust テストは bmxt-core のみ」と読める記述を実態に合わせる · property / TLA+ / Kani の位置づけと実行コマンド）· `.cursorrules` の verify の手順の記述
+
+**実施結果（2026-12-21）** — `[~]` は実装済みで未実行の部分があるもの
+
+| 工程 | 結果 |
+|------|------|
+| 39.A1 | `RUST_TEST_PACKAGES` に ui-settings · peer-rtc · cli を追加（計 10 crate）。非 TTY でも全件成功 |
+| 39.A2 | `cargo fmt --all --check` · `cargo clippy --workspace --all-targets -- -D warnings` を verify へ。既存の警告を解消（生成コードは `#[rustfmt::skip]`、許容する lint は workspace の `[workspace.lints]` に理由つきで集約）。generic-array の非推奨 0 件 |
+| 39.A3 | door を使う e2e（family-mesh · picker-peer · cli-setup · security-hold）を verify へ。スキップは最後に一覧表示、`CI=true` では失敗 |
+| 39.A4 | `security-vault.test.ts`（password の作成 · 解錠（誤り → 再質問）· Esc 中止、ログ · 履歴 · ミラーに出ないこと）は Chrome / Firefox とも 3/3 成功。`security-hold.test.ts`（2 ブラウザ + door: 拒否は実行されない · 承認 → 分 → 伏せ字のパスワード → 違う符号では実行されない → 表示した符号で実行）は常駐 `bmxt` を止めて実行し 2/2 成功（`pnpm run test:e2e:security-hold`） |
+| 39.A5 | `bmxt-peer-rtc` に 7 件（ICE の sdpMid 正規化 · セッション ID · プロセス内 2 セッションの ping 往復 · 擬似時間でのチャネル未開通エラー）。3 回連続で安定 |
+| 39.A6 | 直近の CI（main）は 6.6〜7.6 分。追加分を含めても 35 分に余裕があるため分割しない。超えたら door e2e を別ジョブへ |
+| 39.B1 | proptest 9 件: gate（承認されて符号が正しいときだけ 1 件実行 · hold_id 一意 · 記録とキューの整合 · JSON 往復 · 期限 + 一時停止の上限後の Tick で全消去）· `ReplayGuard`（参照の表と一致 · 空 ID は記憶しない）· sync dialogue（どの列でも panic せず turn と call が同時に出ない）· compound（演算子の規則 · 演算子で連結した列の往復 · 引用内の演算子で分割しない · 任意の行で計画が整合） |
+| 39.B2 | `idempotency-cache.property.test.ts`（参照モデルと突き合わせ · TTL 境界 · 上限）と `nav-remote-lease.property.test.ts`（`mock.timers`）。**不具合を発見 · 修正:** 冪等性キャッシュが新しいキーの追加時に 257 件になり得た（掃除の後に追加していた）→ 追加前に上限 − 1 まで追い出す。修正前のコードでテストが失敗することを確認 |
+| 39.C | `docs/spec/tla/`（`BmxtWireL3` · `BmxtNavLease` · 設定 6 つ · `README.md`）と `pnpm run tla`（tla2tools v1.7.4 を SHA-256 固定で `.cache/tla/` に取得）。現行の §4.2 で `NoDoubleApply` の反例 2 つ（TTL 経過後の再送 · 上限での追い出し）、修正案（再送期限 < TTL · 上限時は追い出さず `busy`）で成立。リースは heartbeat + 遅延 < リース長で成立、等しいと反例。§4.3 の切断時の即時失敗 · 5 秒の猶予（`PendingFailsOnDisconnect`）と遅れて届く `apply_typing` は**未モデル化**（必要なら追加）。**修正を `bmxt-wire.md` §4.2 · §4.3 · §6.5 と実装に反映済み:** 定数 `IDEMPOTENCY_TTL_MS`（120 000）· `IDEMPOTENCY_MAX_KEYS`（256）· `IDEMPOTENCY_RETRY_WINDOW_MS`（90 000）を manifest から生成。受信側は TTL 内のキーを追い出さず、満杯なら新しいキーに `detail: "busy"`（応答は Rust の `idempotency_busy_reply_json` → WASM `wire_idempotency_busy_reply`）。送信側（リモート nav の確定）は再送期限を過ぎたら送らず `commit-outcome-unknown`（EN / JA の文言あり）。プロパティテストを `busy` のモデルへ変更（上限を超えても TTL 内の二重実行なし）|
+| 39.D | `seal.rs` の有効期限を `envelope_expiry_ms`（`checked_add`、溢れたら `InvalidTtl`）へ修正。`settings_apply_chunk_check` を純粋関数に切り出し。`#[cfg(kani)] mod proofs` を family（期限 · 日付の分解）· sync-wire（分割の境界）· core（演算子 · 4 文字以下の行でパーサが panic しない）に追加し、同じ性質を `cargo test` で境界値 · 全列挙で実行。`pnpm run kani` を追加。**Kani は未導入のため証明は未実行**。`ReplayGuard` は HashMap と ISO 文字列の整形 · 解析を含み Kani 向きでないため、39.B1 の参照モデルのプロパティテストで代替 |
+| 39.E | `tests/README.md`（Rust テストの場所 · proptest · Kani · TLA+ · door e2e · コマンド）と `.cursorrules` の verify の記述を更新 |
+
+**気づいた点（未対応）:** `bmxt-sync-wire` の `settings_apply.data` の長さは UTF-8 のバイト数で判定しており、仕様 §8 の「length」（UTF-16 長）より厳しい（非 ASCII を含むと仕様上は有効な分割を拒否し得る）。data が ASCII に限られるかは仕様に明記がない。
 
 **参照:** `scripts/verify.mjs` · `.github/workflows/ci.yml` · `scripts/fuzz.mjs` · `tests/README.md` · `tests/property/` · `tests/e2e/`（`harness.ts` · `helpers/family-mesh.ts`）· `docs/spec/bmxt-wire.md`（§4.2 · §4.3 · §6.2 · §6.5）· `shared/crates/bmxt-gate/src/gate.rs` · `shared/crates/bmxt-family/src/`（`seal.rs` · `replay.rs`）· `shared/crates/bmxt-sync-wire/src/lib.rs` · `shared/crates/bmxt-core/src/compound.rs` · `shared/lib/features/sync/bus/`（`idempotency-cache.ts` · `nav-remote-lease.ts`）
 

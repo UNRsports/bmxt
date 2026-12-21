@@ -1,6 +1,6 @@
 use crate::cmd::helpers;
-use crate::line_parse::unquote_words;
 use crate::ir::{msg_key, msg_param, msgs, ui, DispatchBundle, UiAction};
+use crate::line_parse::unquote_words;
 
 const USAGE_KEYS: &[&str] = &[
     "cmd.setting.usage.line1",
@@ -155,12 +155,7 @@ pub fn run(args: &[String]) -> DispatchBundle {
             {
                 return msgs(vec![msg_key("cmd.setting.error.setUsage")]);
             }
-            let joined = args
-                .iter()
-                .skip(3)
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(" ");
+            let joined = args.iter().skip(3).cloned().collect::<Vec<_>>().join(" ");
             let value = unquote_words(&joined);
             if value.len() > 512 {
                 return msgs(vec![msg_key("cmd.setting.error.setUsage")]);

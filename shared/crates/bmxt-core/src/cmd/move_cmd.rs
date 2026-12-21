@@ -1,4 +1,4 @@
-use crate::ir::{effects, msg_key, msgs, HostEffect, DispatchBundle};
+use crate::ir::{effects, msg_key, msgs, DispatchBundle, HostEffect};
 
 const MAX_DEVICE_ID_LEN: usize = 64;
 
@@ -154,13 +154,7 @@ pub fn run(args: &[String]) -> DispatchBundle {
         return usage();
     }
 
-    let gid = if ungroup {
-        0
-    } else if let Some(g) = group_id {
-        g
-    } else {
-        -1
-    };
+    let gid = if ungroup { 0 } else { group_id.unwrap_or(-1) };
 
     effects(vec![HostEffect::TabsMove {
         tab_ids,

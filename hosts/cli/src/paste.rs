@@ -13,9 +13,7 @@ use bmxt_family::extract_rtc_handshake_code;
  *     クリックでファイルを開く。ファイル選択ダイアログは起動しない。
  */
 pub fn print_path_hyperlink(path: &Path) {
-    let abs = path
-        .canonicalize()
-        .unwrap_or_else(|_| path.to_path_buf());
+    let abs = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let url = format!("file://{}", abs.display());
     // EN: OSC 8 hyperlink — BEL terminator is widely accepted.
     print!("\x1b]8;;{url}\x07");
@@ -55,8 +53,7 @@ fn try_zenity_pick(title: &str, start: Option<&Path>) -> Result<Option<PathBuf>>
         .arg("All | *");
     if let Some(dir) = start {
         if dir.is_dir() {
-            cmd.arg("--filename")
-                .arg(format!("{}/", dir.display()));
+            cmd.arg("--filename").arg(format!("{}/", dir.display()));
         }
     }
     match cmd.output() {
@@ -91,7 +88,9 @@ fn try_kdialog_pick(title: &str, start: Option<&Path>) -> Result<Option<PathBuf>
     } else {
         cmd.arg(".");
     }
-    cmd.arg("*.json|BMXt handshake\n*|All files").arg("--title").arg(title);
+    cmd.arg("*.json|BMXt handshake\n*|All files")
+        .arg("--title")
+        .arg(title);
     match cmd.output() {
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(anyhow!("kdialog failed: {err}")),

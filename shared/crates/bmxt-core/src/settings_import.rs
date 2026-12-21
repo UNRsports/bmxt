@@ -156,8 +156,8 @@ pub fn settings_import(raw_text: &str) -> Result<Value, &'static str> {
         _ => return Err(INVALID_JSON),
     };
     let version = match root.get("version").and_then(Value::as_f64) {
-        Some(v) if v == 1.0 => 1,
-        Some(v) if v == 2.0 => 2,
+        Some(1.0) => 1,
+        Some(2.0) => 2,
         _ => return Err(UNSUPPORTED_VERSION),
     };
     let locale = match text_field(&root, "locale") {

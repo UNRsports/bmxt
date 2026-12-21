@@ -23,7 +23,11 @@ fn target_names_are_unique_identifiers() {
             "target name must be snake_case: {}",
             target.name
         );
-        assert!(seen.insert(target.name), "duplicate target: {}", target.name);
+        assert!(
+            seen.insert(target.name),
+            "duplicate target: {}",
+            target.name
+        );
     }
 }
 
@@ -45,18 +49,33 @@ fn every_target_has_a_cargo_fuzz_binary() {
         }
     }
 
-    let expected: BTreeSet<String> = TARGETS.iter().map(|target| target.name.to_string()).collect();
+    let expected: BTreeSet<String> = TARGETS
+        .iter()
+        .map(|target| target.name.to_string())
+        .collect();
     assert_eq!(files, expected, "fuzz/fuzz_targets/*.rs must match TARGETS");
 
     for target in TARGETS {
         let bin_name = format!("name = \"{}\"", target.name);
         let bin_path = format!("path = \"fuzz_targets/{}.rs\"", target.name);
-        assert!(manifest.contains(&bin_name), "fuzz/Cargo.toml lacks [[bin]] {}", target.name);
-        assert!(manifest.contains(&bin_path), "fuzz/Cargo.toml lacks path for {}", target.name);
+        assert!(
+            manifest.contains(&bin_name),
+            "fuzz/Cargo.toml lacks [[bin]] {}",
+            target.name
+        );
+        assert!(
+            manifest.contains(&bin_path),
+            "fuzz/Cargo.toml lacks path for {}",
+            target.name
+        );
 
         let source = fs::read_to_string(targets_dir.join(format!("{}.rs", target.name)))
             .expect("read fuzz target source");
         let call = format!("bmxt_fuzz::targets::{}(data)", target.name);
-        assert!(source.contains(&call), "fuzz_targets/{}.rs must call {call}", target.name);
+        assert!(
+            source.contains(&call),
+            "fuzz_targets/{}.rs must call {call}",
+            target.name
+        );
     }
 }

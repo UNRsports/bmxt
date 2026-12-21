@@ -1,4 +1,4 @@
-use crate::ir::{effects, msg_key, msgs, HostEffect, DispatchBundle};
+use crate::ir::{effects, msg_key, msgs, DispatchBundle, HostEffect};
 
 const MAX_DEVICE_ID_LEN: usize = 64;
 
@@ -24,10 +24,7 @@ fn sanitize_device_id(raw: &str) -> Option<String> {
  */
 pub fn run(args: &[String]) -> DispatchBundle {
     match parse_reload_args(args) {
-        Ok((tab_ids, device_id)) => effects(vec![HostEffect::TabReload {
-            tab_ids,
-            device_id,
-        }]),
+        Ok((tab_ids, device_id)) => effects(vec![HostEffect::TabReload { tab_ids, device_id }]),
         Err(()) => msgs(vec![
             msg_key("cmd.reload.error.badArgs"),
             msg_key("cmd.reload.usage"),

@@ -14,15 +14,22 @@ JA: BMXt の **JS/TS** 自動テストはすべてこのディレクトリ配下
 
 ## Rust / WASM (not under this directory) / Rust・WASM（このディレクトリ外）
 
-**Policy:** Rust tests stay in **`crates/bmxt-core/`**. They are **intentionally not** colocated under repo-root **`tests/`**. This is the supported layout.
+**Policy:** Rust tests stay inside each crate under **`shared/crates/<crate>/`** and **`hosts/cli/`**. They are **intentionally not** colocated under repo-root **`tests/`**. This is the supported layout.
 
 | Kind | Location | Why |
 |------|----------|-----|
-| **Unit** (`#[cfg(test)]`) | **`crates/bmxt-core/src/**/*.rs`** | Cargo unit tests live next to the code they exercise (including private items). |
-| **Integration** | **`crates/bmxt-core/tests/`** (e.g. `dispatch_effects.rs`) | Cargo discovers integration tests only as `{package}/tests/` beside that crate’s **`Cargo.toml`**. |
+| **Unit** (`#[cfg(test)]`) | **`<crate>/src/**/*.rs`** | Cargo unit tests live next to the code they exercise (including private items). |
+| **Integration** | **`<crate>/tests/`** (e.g. `bmxt-core/tests/dispatch_effects.rs`) | Cargo discovers integration tests only as `{package}/tests/` beside that crate’s **`Cargo.toml`**. |
+| **Property** (`proptest`, todo §39.B1) | `mod properties` in the same files | gate `step` (random event sequences: only an accepted approval with the shown code runs, unique hold ids, state JSON round-trip, expiry), Family `ReplayGuard` (reference table), sync dialogue (total, never turn + call), compound parser / operators |
+| **Kani proofs** (todo §39.D) | `#[cfg(kani)] mod proofs` | envelope expiry / date parts (`bmxt-family`), `settings_apply` chunk bounds (`bmxt-sync-wire`), compound (`bmxt-core`). Each proof checks an `assert_*_properties` function that `cargo test` also runs on edge values |
 
-- **EN:** Do **not** move Rust tests into this `tests/` tree. `pnpm test` does not run them; use **`cargo test -p bmxt-core`** (also part of **`pnpm run verify`**).
-- **JA:** Rust テストをこの `tests/` へ移さない。`pnpm test` の対象外。**`cargo test -p bmxt-core`**（**`pnpm run verify`** にも含まれる）で実行する。
+- **EN:** Do **not** move Rust tests into this `tests/` tree. `pnpm test` does not run them. **`pnpm run verify`** runs `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings` and `cargo test` for every member with tests (`RUST_TEST_PACKAGES` in `scripts/verify.mjs`: core, sync-wire, family, security, vault, gate, sync, ui-settings, peer-rtc, cli). Kani is **local only**: `pnpm run kani` (install once: `cargo install --locked kani-verifier && cargo kani setup`).
+- **JA:** Rust テストをこの `tests/` へ移さない。`pnpm test` の対象外。**`pnpm run verify`** が `cargo fmt --check`・`cargo clippy --workspace --all-targets -D warnings`・テストを持つ全メンバーの `cargo test`（`scripts/verify.mjs` の `RUST_TEST_PACKAGES`）を実行する。Kani は**ローカル専用**: `pnpm run kani`（初回のみ `cargo install --locked kani-verifier && cargo kani setup`）。
+
+## Model checking (TLA+) / モデル検査（TLA+）
+
+- **EN:** BMXT-WIRE/1 receiver rules are modelled in **`docs/spec/tla/`** (`BmxtWireL3` = §4.2 idempotency vs. §6.5, `BmxtNavLease` = §6.2 lease). `pnpm run tla` runs TLC on every config and fails unless each result matches the table in `docs/spec/tla/README.md` (models of the current text **must** show the documented counterexample; fixed models must pass). Local only; needs Java 11+; the TLA+ tools jar is cached in `.cache/tla/` and checked against a pinned SHA-256.
+- **JA:** BMXT-WIRE/1 の受信側の規則を **`docs/spec/tla/`** にモデル化した（`BmxtWireL3` = §4.2 冪等性と §6.5、`BmxtNavLease` = §6.2 リース）。`pnpm run tla` は全設定で TLC を実行し、`docs/spec/tla/README.md` の表と結果が一致しなければ失敗する（現行の文面のモデルは記載どおりの反例を**出すべき**、修正案のモデルは成立すべき）。ローカル専用。Java 11 以上。jar は `.cache/tla/` に置き、固定した SHA-256 で照合する。
 
 ## Fuzzing / ファジング
 
@@ -50,12 +57,18 @@ pnpm test                 # JS/TS unit + property (glob under tests/)
 pnpm run test:e2e:chrome  # WebDriver Chrome headless (requires pnpm run build:chrome)
 pnpm run test:e2e:firefox # WebDriver Firefox headless (requires pnpm run build:firefox)
 pnpm run test:e2e:all     # Chrome then Firefox
-pnpm run test:e2e:picker-peer  # Family mesh + peer picker (opt-in; BMXT_E2E_PICKER_PEER=1; needs free :17653 + bmxt)
-cargo test -p bmxt-core   # Rust (crates/bmxt-core — not under tests/)
+pnpm run test:e2e:picker-peer    # Family mesh + peer picker (BMXT_E2E_PICKER_PEER=1; needs free :17653 + bmxt)
+pnpm run test:e2e:security-hold  # BMXt-gate hold approval between two browsers (BMXT_E2E_SECURITY_HOLD=1; needs free :17653 + bmxt)
+cargo test -p bmxt-core   # Rust (one crate; verify runs every member with tests)
 pnpm run fuzz:smoke       # stable fuzz smoke (all targets; also in verify)
 pnpm run fuzz -- <target> # nightly cargo-fuzz, local only (see Fuzzing above)
-pnpm run verify           # full CI gate (includes Chrome + Firefox e2e)
+pnpm run tla              # TLC on docs/spec/tla/ models, local only (Java)
+pnpm run kani             # Kani proofs, local only (cargo-kani)
+pnpm run verify           # full CI gate (fmt, clippy, all Rust tests, Chrome + Firefox e2e, door e2e)
 ```
+
+`pnpm run verify` runs the **door e2e suites** (`family-mesh`, `picker-peer`, `cli-setup`, `security-hold`) only when `127.0.0.1:17653` is free (stop a local `bmxt` resident first). Skipped suites are listed at the end; in CI (`CI=true`) any skip fails verify.
+/ `pnpm run verify` は `127.0.0.1:17653` が空いているときだけ **door を使う e2e**（`family-mesh`・`picker-peer`・`cli-setup`・`security-hold`）を実行する（先にローカルの常駐 `bmxt` を止める）。スキップしたスイートは最後に一覧表示し、CI（`CI=true`）ではスキップがあれば失敗する。
 
 ## E2E (WebDriver) / E2E（WebDriver）
 
@@ -72,7 +85,7 @@ pnpm run verify           # full CI gate (includes Chrome + Firefox e2e)
 - Scripts use **`--test-concurrency=1`** so suites do not launch browsers in parallel
 - Each suite keeps **one** browser session (Firefox Marionette is unstable under per-test relaunch)
 - Drivers are fetched by **Selenium Manager** (no separate `test:e2e:install`)
-- Suites: command smoke (`commands-smoke.test.ts` + `command-matrix.ts`), prompt integrity (`prompt-integrity.test.ts`), CJK caret (`prompt-cjk.test.ts`), **picker detail** (`picker-shared.test.ts` · `picker-adapters.test.ts` · opt-in `family-mesh.test.ts` / `picker-peer.test.ts`) — todo **§26–§27**; opt-in **setup wizard** (`cli-setup.test.ts`, `pnpm run test:e2e:cli-setup`; daemon `/setup` page → claim → 6-digit code → join → settings push; needs free :17653) — todo **§33**
+- Suites: command smoke (`commands-smoke.test.ts` + `command-matrix.ts`), prompt integrity (`prompt-integrity.test.ts`), CJK caret (`prompt-cjk.test.ts`), **picker detail** (`picker-shared.test.ts` · `picker-adapters.test.ts` · opt-in `family-mesh.test.ts` / `picker-peer.test.ts`) — todo **§26–§27**; opt-in **setup wizard** (`cli-setup.test.ts`, `pnpm run test:e2e:cli-setup`; daemon `/setup` page → claim → 6-digit code → join → settings push; needs free :17653) — todo **§33**; **security** (todo §39.A4): `security-vault.test.ts` (both browsers: password set / unlock / cancel in the masked field, never echoed to log, history or mirror) and opt-in `security-hold.test.ts` (two Chrome + door: deny never runs; approve → minutes → masked password → a wrong confirmation code runs nothing → the shown code runs the request). Locale-independent text checks use `helpers/i18n.ts` (EN + JA from the product i18n JSON)
 
 ### Picker e2e contract (todo §26) / picker e2e 契約
 
@@ -84,7 +97,7 @@ pnpm run verify           # full CI gate (includes Chrome + Firefox e2e)
 | Focus | `.bmxt-tab-picker-filter-ime` is `pointer-events: none` — script focus + keydown dispatch (Tab-safe) |
 | Selectors | `--hi` / `--marked` · remote rows via title `[deviceName]` (no `data-remote`) |
 | Close column | Prefer `*-exit -list` (Esc may only move focus) |
-| Peer | Dual Chrome + Family; enable with **`BMXT_E2E_PICKER_PEER=1`** / `pnpm run test:e2e:picker-peer` (not in default verify yet) |
+| Peer | Dual Chrome + Family; enable with **`BMXT_E2E_PICKER_PEER=1`** / `pnpm run test:e2e:picker-peer` (part of verify when the door is free) |
 | Helpers | **`tests/e2e/helpers/picker.ts`** · **`tests/e2e/helpers/family-mesh.ts`** · **`tests/e2e/helpers/cli-setup.ts`** (hub rpc with the door token) |
 
 ### Family mesh e2e contract (todo §27) / Family mesh e2e 契約
@@ -107,13 +120,13 @@ Do **not** drive the extension picker via CLI `dom`/`nav` or Playwright.
 ## Adding tests / テスト追加
 
 - **Unit (TS):** add `tests/unit/features/<same-path-as-lib>/<name>.test.ts` and import production modules from `lib/features/...` with a `.ts` extension.
-- **Property:** add `tests/property/<name>.property.test.ts` using `fast-check` (`fc.assert` / `fc.property`). Boundary suites: `utf16-utf8-offset.property.test.ts`, `wasm-boundary.property.test.ts` (needs built `lib/wasm/bmxt-core/bmxt_core_bg.wasm`).
+- **Property:** add `tests/property/<name>.property.test.ts` using `fast-check` (`fc.assert` / `fc.property`). Boundary suites: `utf16-utf8-offset.property.test.ts`, `wasm-boundary.property.test.ts` (needs built `lib/wasm/bmxt-core/bmxt_core_bg.wasm`). State machines (todo §39.B2): `idempotency-cache.property.test.ts` and `nav-remote-lease.property.test.ts` drive the real module beside a reference model with `fc.commands` / `fc.modelRun` (lease timers via `node:test` `mock.timers`). Node strips types only, so write explicit class fields (no constructor parameter properties).
 - **E2E:** add `tests/e2e/<name>.test.ts` using **`harness.ts`** (runs on both browsers via the scripts above).
 - **E2E command smoke:** add a row to `tests/e2e/command-matrix.ts` (`id`, `line`, `assert`, optional `tags` / `expectContains`). Assertions: `usage` | `log_ok` | `log_or_empty` | `picker` | `cleared` | `help_text`. Prefer locale-stable substrings (`usage:`, `error:`). Tag `needs_https` when content scripts / page tabs are required. Do **not** explode into full flag/compound combinatorics.
 - **E2E prompt integrity:** add cases to `tests/e2e/prompt-integrity.test.ts` for UI breakage classes (wipe, busy, picker, history, focus) — not command matrices. Reuse `tests/e2e/helpers/` and `harness.ts`.
 - **E2E picker detail (§26):** extend `picker-shared.test.ts` / `picker-adapters.test.ts` / `helpers/picker.ts`.
 - **E2E Family mesh (§27):** extend `helpers/family-mesh.ts`, `family-mesh.test.ts`, `picker-peer.test.ts` behind `BMXT_E2E_PICKER_PEER` (vault inject + door; not MCP).
-- **Rust:** add `#[cfg(test)]` modules under `crates/bmxt-core/src/`, or integration files under `crates/bmxt-core/tests/` — **not** under this directory.
+- **Rust:** add `#[cfg(test)]` modules under `<crate>/src/`, or integration files under `<crate>/tests/` — **not** under this directory. A new crate with tests goes into `RUST_TEST_PACKAGES` in `scripts/verify.mjs`.
 
 Do **not** put `*.test.ts` next to production files under `lib/`.
 Do **not** reintroduce Playwright-based e2e or root-level `playwright.config.ts`.

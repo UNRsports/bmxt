@@ -185,11 +185,22 @@ mod tests {
         let html = render_setup_page();
         assert!(html.contains(r#"<script src="/setup/app.js" defer></script>"#));
         assert_eq!(html.matches("<script").count(), 1);
-        for section in ["detecting", "missing", "claiming", "sas", "joined", "opened", "error"] {
+        for section in [
+            "detecting",
+            "missing",
+            "claiming",
+            "sas",
+            "joined",
+            "opened",
+            "error",
+        ] {
             assert!(html.contains(&format!("data-bmxt-section=\"{section}\"")));
         }
         assert!(html.contains("id=\"bmxt-setup-sas-code\""));
         assert!(html.contains("id=\"bmxt-setup-open-prompt\""));
-        assert!(!html.contains("cmd.cli.setup.page."), "all i18n keys resolved");
+        assert!(
+            !html.contains("cmd.cli.setup.page."),
+            "all i18n keys resolved"
+        );
     }
 }

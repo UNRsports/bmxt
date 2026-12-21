@@ -137,7 +137,10 @@ fn print_warning(findings: &LegacyFindings) {
         .unwrap_or_else(|_| "settings.json".to_string());
     eprintln!(
         "{}",
-        t_cli("security.vault.cli.purgeBackup", &[("settings", settings.as_str())])
+        t_cli(
+            "security.vault.cli.purgeBackup",
+            &[("settings", settings.as_str())]
+        )
     );
     eprintln!("{}", t_cli("security.vault.cli.purgeAfter", &[]));
 }
@@ -243,8 +246,11 @@ mod tests {
         fs::write(dir.join("bmxt-20260101-000000-invite.json"), "{}").expect("ticket");
         fs::write(dir.join("notes.json"), "{}").expect("other");
         #[cfg(unix)]
-        std::os::unix::fs::symlink(dir.join("notes.json"), dir.join("bmxt-20260101-000001-offer.json"))
-            .expect("symlink");
+        std::os::unix::fs::symlink(
+            dir.join("notes.json"),
+            dir.join("bmxt-20260101-000001-offer.json"),
+        )
+        .expect("symlink");
         let found = ticket_files_in(&dir);
         assert_eq!(found, vec![dir.join("bmxt-20260101-000000-invite.json")]);
         let _ = fs::remove_dir_all(&dir);

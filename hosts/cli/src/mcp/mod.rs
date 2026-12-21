@@ -425,8 +425,12 @@ impl BmxtMcpServer {
         &self,
         Parameters(params): Parameters<OpenUrlParams>,
     ) -> Result<CallToolResult, McpError> {
-        Ok(run_assembled_with_reason(grammar::line_open_url(&params.url), WRITE_TOOL,
-            params.reason.as_deref()).await)
+        Ok(run_assembled_with_reason(
+            grammar::line_open_url(&params.url),
+            WRITE_TOOL,
+            params.reason.as_deref(),
+        )
+        .await)
     }
 
     #[tool(

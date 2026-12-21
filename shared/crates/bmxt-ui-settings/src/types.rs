@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 pub type UiLocale = String;
 pub type SearchLegendMode = String;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppearanceLayerFile {
     #[serde(default)]
@@ -21,19 +21,7 @@ pub struct AppearanceLayerFile {
     pub bg_image_file: Option<String>,
 }
 
-impl Default for AppearanceLayerFile {
-    fn default() -> Self {
-        Self {
-            fg: None,
-            bg_color: None,
-            font_size: None,
-            font_family: None,
-            bg_image_file: None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UiAppearanceFile {
     #[serde(flatten)]
@@ -50,20 +38,6 @@ pub struct UiAppearanceFile {
     pub edit_picker: bool,
     #[serde(default)]
     pub picker: AppearanceLayerFile,
-}
-
-impl Default for UiAppearanceFile {
-    fn default() -> Self {
-        Self {
-            layer: AppearanceLayerFile::default(),
-            search_hit_highlight_bg: None,
-            search_jump_highlight_bg: None,
-            sync_link_bg: None,
-            sync_link_fg: None,
-            edit_picker: false,
-            picker: AppearanceLayerFile::default(),
-        }
-    }
 }
 
 /// EN: Committed / draft settings (host-agnostic).

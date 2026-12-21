@@ -175,9 +175,13 @@ mod tests {
             key: "help.builtInCommandUsages".to_string(),
             params: None,
         }]);
-        assert!(lines.iter().any(|l| l.starts_with("  setup | setup --answers <file>")));
+        assert!(lines
+            .iter()
+            .any(|l| l.starts_with("  setup | setup --answers <file>")));
         assert!(lines.iter().any(|l| l == "  clear | cls"));
-        assert!(!lines.iter().any(|l| l.contains("help.builtInCommandUsages")));
+        assert!(!lines
+            .iter()
+            .any(|l| l.contains("help.builtInCommandUsages")));
     }
 
     #[test]

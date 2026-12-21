@@ -1,4 +1,4 @@
-use crate::ir::{effects, msgs, ui, HostEffect, DispatchBundle, Msg, UiAction};
+use crate::ir::{effects, msgs, ui, DispatchBundle, HostEffect, Msg, UiAction};
 use crate::line_parse::unquote_token;
 
 const GROUP_COLORS: &[&str] = &[
@@ -259,12 +259,7 @@ mod tests {
 
     #[test]
     fn rename_emits_effect() {
-        let bundle = run(&[
-            "group".into(),
-            "rename".into(),
-            "5".into(),
-            "Alpha".into(),
-        ]);
+        let bundle = run(&["group".into(), "rename".into(), "5".into(), "Alpha".into()]);
         match bundle {
             DispatchBundle::Effects { effects, .. } => match &effects[0] {
                 HostEffect::GroupRename { group_id, title } => {

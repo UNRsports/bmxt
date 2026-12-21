@@ -157,7 +157,9 @@ pub fn join_from_invite_interactive(cfg: &mut CliConfig, raw: &str) -> Result<()
         let password = password_tty::read_password("security.vault.cli.invitePasswordPrompt")?;
         match open_invite(password.as_str(), raw) {
             Ok(plain) => {
-                let family = plain.family_secret().map_err(|e| anyhow!(vault_error_text(e)))?;
+                let family = plain
+                    .family_secret()
+                    .map_err(|e| anyhow!(vault_error_text(e)))?;
                 return cfg.join_family(family);
             }
             Err(VaultError::Crypto) => {
@@ -200,7 +202,8 @@ fn parse_daemon_keys_line(line: &str) -> Result<VaultKeys> {
     if parsed.v != DAEMON_KEYS_VERSION {
         return Err(anyhow!(t_cli("security.vault.cli.daemonKeysInvalid", &[])));
     }
-    VaultKeys::from_wire(&parsed.keys).map_err(|_| anyhow!(t_cli("security.vault.cli.daemonKeysInvalid", &[])))
+    VaultKeys::from_wire(&parsed.keys)
+        .map_err(|_| anyhow!(t_cli("security.vault.cli.daemonKeysInvalid", &[])))
 }
 
 /**
@@ -243,9 +246,13 @@ mod tests {
 
     fn unlocked_cfg() -> CliConfig {
         let mut cfg = CliConfig::new_identity("dev".into(), "terminal@dev".into());
-        let (doc, keys) =
-            create_vault("long enough password", None, &[1u8; SALT_BYTES], &[2u8; NONCE_BYTES])
-                .expect("create");
+        let (doc, keys) = create_vault(
+            "long enough password",
+            None,
+            &[1u8; SALT_BYTES],
+            &[2u8; NONCE_BYTES],
+        )
+        .expect("create");
         cfg.vault = Some(doc);
         cfg.unlocked = Some(UnlockedVault { keys, family: None });
         cfg
@@ -281,7 +288,10 @@ mod tests {
         let plain = open_invite("long enough password", &code).expect("open");
         assert_eq!(plain.family_id, family_id);
         assert_eq!(plain.from_device_id, "dev");
-        assert_eq!(open_invite("other password!!", &code).unwrap_err(), VaultError::Crypto);
+        assert_eq!(
+            open_invite("other password!!", &code).unwrap_err(),
+            VaultError::Crypto
+        );
     }
 
     #[test]

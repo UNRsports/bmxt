@@ -15,6 +15,23 @@ members = [
   "hosts/cli",
 ]
 
+# EN: `cargo clippy --workspace --all-targets -- -D warnings` runs in `pnpm run verify`. The lints
+#     allowed here conflict with the project style (explicit `let … else` / comparisons, pure
+#     functions that take every input as an argument); everything else must be fixed.
+# JA: `pnpm run verify` で clippy を -D warnings で実行する。ここで許可するのはプロジェクトの
+#     書き方（明示的な `let … else` · 比較、入力をすべて引数で受ける純粋関数）と衝突するものだけ。
+[workspace.lints.clippy]
+question_mark = "allow"
+manual_range_contains = "allow"
+too_many_arguments = "allow"
+result_large_err = "allow"
+large_enum_variant = "allow"
+
+# EN: `#[cfg(kani)]` proof harnesses (todo §39.D, `pnpm run kani`) are compiled only by Kani.
+# JA: `#[cfg(kani)]` の証明ハーネス（todo §39.D、`pnpm run kani`）は Kani だけがコンパイルする。
+[workspace.lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
 # EN: Argon2id (19 MiB, t=2) is unusably slow unoptimized; tests and debug CLI builds unlock too.
 [profile.dev.package.argon2]
 opt-level = 3

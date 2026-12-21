@@ -88,10 +88,7 @@ pub fn require_second_token(
         for key in usage_keys {
             keys.push(msg_key(key));
         }
-        return Err(crate::ir::msgs_with_prompt(
-            keys,
-            format!("{canonical} "),
-        ));
+        return Err(crate::ir::msgs_with_prompt(keys, format!("{canonical} ")));
     };
     if !is_second_token(canonical, first) {
         return Err(unknown_option(canonical, first, usage_keys));

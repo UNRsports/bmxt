@@ -43,7 +43,8 @@ This repository uses **pnpm** only (`pnpm-lock.yaml`). Do **not** run `npm insta
 - **Install:** `pnpm install --frozen-lockfile` (CI/clone); `pnpm install` only when updating `package.json` and committing the lockfile.
 - **Scripts:** `pnpm run <script>` or `pnpm <script>` when defined.
 - **Binaries:** `pnpm exec <bin>` — not `npx`.
-- **Verification (match CI):** `pnpm run verify` (manifest → no-fetch → generated → cli-command-io → cargo test → build:wasm → tsc → unit → build → e2e).
+- **Verification (match CI):** `pnpm run verify` (manifest → no-fetch → generated → cli-command-io → host-blind checks → cargo fmt --check → cargo clippy -D warnings → cargo test (all Rust members with tests) → fuzz:smoke → build:wasm → tsc → unit + property → Chrome build + e2e → door e2e (family-mesh, picker-peer, cli-setup, security-hold; only when :17653 is free, skips fail CI) → Firefox build + e2e).
+- **Local-only checks (not in verify):** `pnpm run fuzz` (nightly cargo-fuzz), `pnpm run tla` (TLC, Java), `pnpm run kani` (cargo-kani).
 - **Node scripts:** call `pnpm run …` or `node scripts/…` directly; never hard-code `npm`.
 
 # Directory organization

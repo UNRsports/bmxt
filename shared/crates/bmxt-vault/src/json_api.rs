@@ -18,8 +18,8 @@ use crate::invite::{inspect_invite, open_invite, seal_invite, InvitePlain};
 use crate::kdf::{derive_keys, DeriveKeys};
 use crate::kdf::{VaultKeys, VaultKeysWire, KEY_BYTES, SALT_BYTES};
 use crate::mac::{
-    canonical_peer_grants, canonical_roster, canonical_window_grants, grants_mac, verify_grants_mac,
-    GrantScope, PeerGrantFlags,
+    canonical_peer_grants, canonical_roster, canonical_window_grants, grants_mac,
+    verify_grants_mac, GrantScope, PeerGrantFlags,
 };
 use crate::ops::{run_vault_op, Entropy, OpEnv, Secrets, VaultOp, VaultStorage};
 use crate::password::validate_new_password;
@@ -56,7 +56,8 @@ fn parse_family(family_json: &str) -> Result<Option<FamilySecret>, VaultError> {
     if value.is_null() {
         return Ok(None);
     }
-    let input: FamilyInput = serde_json::from_value(value).map_err(|_| VaultError::InvalidFamily)?;
+    let input: FamilyInput =
+        serde_json::from_value(value).map_err(|_| VaultError::InvalidFamily)?;
     FamilySecret::new(&input.family_id, &input.seed_b64).map(Some)
 }
 
@@ -65,7 +66,8 @@ fn parse_doc(doc_json: &str) -> Result<VaultDoc, VaultError> {
 }
 
 fn parse_keys(keys_json: &str) -> Result<VaultKeys, VaultError> {
-    let wire: VaultKeysWire = serde_json::from_str(keys_json).map_err(|_| VaultError::InvalidKey)?;
+    let wire: VaultKeysWire =
+        serde_json::from_str(keys_json).map_err(|_| VaultError::InvalidKey)?;
     VaultKeys::from_wire(&wire)
 }
 
@@ -118,7 +120,12 @@ pub fn vault_open_json(password: &str, doc_json: &str) -> String {
 }
 
 /// EN: Reply: `{ ok, doc }`.
-pub fn vault_reseal_json(keys_json: &str, doc_json: &str, family_json: &str, nonce_b64: &str) -> String {
+pub fn vault_reseal_json(
+    keys_json: &str,
+    doc_json: &str,
+    family_json: &str,
+    nonce_b64: &str,
+) -> String {
     let result = (|| {
         let keys = parse_keys(keys_json)?;
         let doc = parse_doc(doc_json)?;
@@ -151,7 +158,12 @@ pub fn vault_current_generation() -> u32 {
 }
 
 /// EN: Reply: `{ ok, code }`. `plain_json` = invite body (camelCase).
-pub fn vault_invite_seal_json(keys_json: &str, doc_json: &str, plain_json: &str, nonce_b64: &str) -> String {
+pub fn vault_invite_seal_json(
+    keys_json: &str,
+    doc_json: &str,
+    plain_json: &str,
+    nonce_b64: &str,
+) -> String {
     let result = (|| {
         let keys = parse_keys(keys_json)?;
         let doc = parse_doc(doc_json)?;
@@ -229,8 +241,10 @@ fn canonical_for(scope: GrantScope, grants_json: &str) -> Result<String, VaultEr
         GrantScope::Window => {
             let raw: BTreeMap<String, WindowGrantJson> =
                 serde_json::from_str(grants_json).map_err(|_| VaultError::InvalidGrants)?;
-            let expiries: BTreeMap<String, Option<i64>> =
-                raw.into_iter().map(|(id, g)| (id, g.expires_at_ms)).collect();
+            let expiries: BTreeMap<String, Option<i64>> = raw
+                .into_iter()
+                .map(|(id, g)| (id, g.expires_at_ms))
+                .collect();
             canonical_window_grants(&expiries)
         }
         GrantScope::Audit => bmxt_security::audit::canonical_audit_json(grants_json)
@@ -263,7 +277,12 @@ pub fn vault_grants_mac_json(grants_key_b64: &str, scope: &str, grants_json: &st
 }
 
 /// EN: `true` only for a well-formed map whose MAC matches.
-pub fn vault_grants_verify(grants_key_b64: &str, scope: &str, grants_json: &str, mac_b64: &str) -> bool {
+pub fn vault_grants_verify(
+    grants_key_b64: &str,
+    scope: &str,
+    grants_json: &str,
+    mac_b64: &str,
+) -> bool {
     let Some(scope) = GrantScope::parse(scope) else {
         return false;
     };
@@ -479,7 +498,8 @@ mod tests {
     }
 
     fn family_json() -> String {
-        json!({ "familyId": "ZmFtaWx5LWlkLTE2Ynl0ZSE", "seedB64": b64::encode(&[5u8; 32]) }).to_string()
+        json!({ "familyId": "ZmFtaWx5LWlkLTE2Ynl0ZSE", "seedB64": b64::encode(&[5u8; 32]) })
+            .to_string()
     }
 
     fn parse(raw: &str) -> Value {
@@ -500,7 +520,12 @@ mod tests {
         let wrong = parse(&vault_open_json("not the password", &doc));
         assert_eq!(wrong["error"], "crypto");
 
-        let resealed = parse(&vault_reseal_json(&keys, &doc, &family_json(), &b64::encode(&[2u8; 12])));
+        let resealed = parse(&vault_reseal_json(
+            &keys,
+            &doc,
+            &family_json(),
+            &b64::encode(&[2u8; 12]),
+        ));
         assert_eq!(resealed["ok"], true);
         let doc2 = resealed["doc"].to_string();
         let reopened = parse(&vault_open_json(PASSWORD, &doc2));
@@ -513,7 +538,12 @@ mod tests {
             "fromDisplayName": "chrome@abc"
         })
         .to_string();
-        let sealed = parse(&vault_invite_seal_json(&keys, &doc2, &plain, &b64::encode(&[3u8; 12])));
+        let sealed = parse(&vault_invite_seal_json(
+            &keys,
+            &doc2,
+            &plain,
+            &b64::encode(&[3u8; 12]),
+        ));
         let code = sealed["code"].as_str().expect("code").to_string();
         assert_eq!(parse(&vault_invite_inspect_json(&code))["keyGen"], 2);
         let joined = parse(&vault_invite_open_json(PASSWORD, &code));
@@ -525,7 +555,11 @@ mod tests {
     #[test]
     fn invite_seal_refuses_keys_of_another_vault() {
         let mine = parse(&vault_create_json(PASSWORD, &family_json(), &random_b64()));
-        let other = parse(&vault_create_json("another password", "null", &random_b64()));
+        let other = parse(&vault_create_json(
+            "another password",
+            "null",
+            &random_b64(),
+        ));
         let plain = json!({
             "familyId": "ZmFtaWx5LWlkLTE2Ynl0ZSE",
             "seedB64": b64::encode(&[5u8; 32]),
@@ -549,13 +583,28 @@ mod tests {
         let mac = parse(&vault_grants_mac_json(&key, "peer", grants));
         let mac = mac["mac"].as_str().expect("mac").to_string();
         assert!(vault_grants_verify(&key, "peer", grants, &mac));
-        assert!(!vault_grants_verify(&key, "peer", r#"{"dev1":{"dom":true,"capture":true}}"#, &mac));
+        assert!(!vault_grants_verify(
+            &key,
+            "peer",
+            r#"{"dev1":{"dom":true,"capture":true}}"#,
+            &mac
+        ));
         assert!(!vault_grants_verify(&key, "window", grants, &mac));
-        assert!(!vault_grants_verify(&key, "peer", r#"{"dev1":{"dom":1,"capture":false}}"#, &mac));
+        assert!(!vault_grants_verify(
+            &key,
+            "peer",
+            r#"{"dev1":{"dom":1,"capture":false}}"#,
+            &mac
+        ));
 
         let window = r#"{"dev1":{"expiresAtMs":1700000000000},"dev2":{"expiresAtMs":null}}"#;
         let wmac = parse(&vault_grants_mac_json(&key, "window", window));
-        assert!(vault_grants_verify(&key, "window", window, wmac["mac"].as_str().expect("mac")));
+        assert!(vault_grants_verify(
+            &key,
+            "window",
+            window,
+            wmac["mac"].as_str().expect("mac")
+        ));
     }
 
     #[test]
@@ -567,8 +616,14 @@ mod tests {
         assert!(!vault_approval_active(expires, now + 300_000.0));
         assert!(!vault_approval_active(-1.0, now));
         assert_eq!(parse(&vault_approval_expiry_json(30, now))["ok"], false);
-        assert_eq!(parse(&vault_validate_password_json("short"))["error"], "password_too_short");
-        assert_eq!(parse(&vault_validate_password_json("long enough pw"))["ok"], true);
+        assert_eq!(
+            parse(&vault_validate_password_json("short"))["error"],
+            "password_too_short"
+        );
+        assert_eq!(
+            parse(&vault_validate_password_json("long enough pw"))["ok"],
+            true
+        );
         assert_eq!(vault_compare_generation_str(1), "older");
     }
 

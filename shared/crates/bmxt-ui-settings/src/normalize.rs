@@ -1,9 +1,7 @@
 //! EN: Normalize partial / legacy settings (match extension TS semantics).
 //! JA: 部分・レガシー設定の正規化（拡張 TS と意味を揃える）。
 
-use crate::types::{
-    AppearanceLayerFile, SearchLegendMode, UiAppearanceFile, UiLocale, UiSettings,
-};
+use crate::types::{AppearanceLayerFile, SearchLegendMode, UiAppearanceFile, UiLocale, UiSettings};
 
 pub const DEFAULT_UI_LOCALE: &str = "ja";
 pub const DEFAULT_IME_CANDIDATE_HELP: bool = true;
@@ -102,6 +100,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[allow(clippy::assertions_on_constants)]
     fn prompt_fire_defaults_off() {
         assert!(!DEFAULT_PROMPT_FIRE);
         assert!(!default_ui_settings().prompt_fire);
@@ -110,21 +109,14 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::assertions_on_constants)]
     fn sync_gates_default_on() {
         assert!(DEFAULT_SYNC_ENABLED);
         assert!(DEFAULT_SYNC_AUTO_RECONNECT);
         let normalized = normalize_ui_settings(None, None, None, None, None, None, None);
         assert!(normalized.sync_enabled);
         assert!(normalized.sync_auto_reconnect);
-        let off = normalize_ui_settings(
-            None,
-            None,
-            None,
-            Some(false),
-            Some(false),
-            None,
-            None,
-        );
+        let off = normalize_ui_settings(None, None, None, Some(false), Some(false), None, None);
         assert!(!off.sync_enabled);
         assert!(!off.sync_auto_reconnect);
     }

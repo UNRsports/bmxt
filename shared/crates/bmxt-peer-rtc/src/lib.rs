@@ -3,6 +3,4 @@
 
 mod session;
 
-pub use session::{
-    LocalDescriptionBundle, PeerRtcError, PeerSession, PeerSessionEvent, SessionId,
-};
+pub use session::{LocalDescriptionBundle, PeerRtcError, PeerSession, PeerSessionEvent, SessionId};

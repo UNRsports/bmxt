@@ -41,10 +41,7 @@ mod tests {
     #[test]
     fn default_path_uses_cli_bundle_name() {
         let dir = cli_ui_settings_dir(Path::new("/tmp/bmxt"));
-        assert_eq!(
-            dir,
-            PathBuf::from("/tmp/bmxt").join("bmxt-cli-ui-settings")
-        );
+        assert_eq!(dir, PathBuf::from("/tmp/bmxt").join("bmxt-cli-ui-settings"));
         assert_eq!(
             cli_ui_settings_path(Path::new("/tmp/bmxt")),
             PathBuf::from("/tmp/bmxt/bmxt-cli-ui-settings/settings.json")

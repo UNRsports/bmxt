@@ -2,7 +2,6 @@ use crate::ir::DispatchBundle;
 
 pub mod aboutbmxt;
 pub mod back;
-pub mod picker;
 pub mod clear;
 pub mod close;
 pub mod dom;
@@ -11,6 +10,7 @@ pub mod forward;
 pub mod group;
 pub mod help_cmd;
 pub mod nav;
+pub mod picker;
 pub mod reload;
 pub mod search;
 pub mod session;

@@ -25,17 +25,11 @@ use bmxt_core::{
 };
 use bmxt_family::{
     base64url_looks_corrupted, base64url_to_bytes, bytes_to_base64url, claim_token_digest,
-    claim_token_matches, compact_rtc_handshake_code, derive_setup_keys_from_shared,
-    envelope_aad, envelope_expires_at_ms, extract_rtc_handshake_code, is_envelope_expired,
-    is_well_formed_claim_token, is_well_formed_opaque_id, parse_rtc_handshake_code,
-    parse_seed_b64, unseal_json_payload, FamilyError, ReplayGuard, SealKind, SealedEnvelope,
-    SetupClaimResultPlain, SetupEphemeral, SetupSealedResult, ENVELOPE_VERSION,
-    RTC_HANDSHAKE_PREFIX, SEED_BYTES,
-};
-use bmxt_vault::{
-    compact_invite, inspect_invite, open_invite_with_keys, open_vault_with_keys, reseal_vault,
-    seal_invite, VaultDoc, VaultError, VaultKeys, VaultKeysWire, FAMILY_KEY_GENERATION,
-    INVITE_V2_PREFIX, LEGACY_INVITE_PREFIX, NONCE_BYTES,
+    claim_token_matches, compact_rtc_handshake_code, derive_setup_keys_from_shared, envelope_aad,
+    envelope_expires_at_ms, extract_rtc_handshake_code, is_envelope_expired,
+    is_well_formed_claim_token, is_well_formed_opaque_id, parse_rtc_handshake_code, parse_seed_b64,
+    unseal_json_payload, FamilyError, ReplayGuard, SealKind, SealedEnvelope, SetupClaimResultPlain,
+    SetupEphemeral, SetupSealedResult, ENVELOPE_VERSION, RTC_HANDSHAKE_PREFIX, SEED_BYTES,
 };
 use bmxt_gate::json_api::{gate_roster_upsert_json, gate_step_json, gate_view_json};
 use bmxt_security::json_api::{audit_append_json, authorize_json, evaluate_json};
@@ -52,6 +46,11 @@ use bmxt_ui_settings::{
     apply_setting_set_patch, default_ui_settings, format_setting_list_lines,
     setting_set_patch_from_args, setting_set_value_candidates, settings_from_file,
     settings_to_file, SettingsFileV2, StoreError, UiSettings,
+};
+use bmxt_vault::{
+    compact_invite, inspect_invite, open_invite_with_keys, open_vault_with_keys, reseal_vault,
+    seal_invite, VaultDoc, VaultError, VaultKeys, VaultKeysWire, FAMILY_KEY_GENERATION,
+    INVITE_V2_PREFIX, LEGACY_INVITE_PREFIX, NONCE_BYTES,
 };
 
 use crate::seeds::{FIXTURE_NOW_MS, FIXTURE_SEED_B64, VAULT_FIXTURE_JSON};
@@ -75,42 +74,150 @@ pub struct FuzzTarget {
 
 /// EN: Registry; every name must have `fuzz/fuzz_targets/<name>.rs` (checked by `tests/registry.rs`).
 pub const TARGETS: &[FuzzTarget] = &[
-    FuzzTarget { name: "sync_wire_parse_text", run: sync_wire_parse_text },
-    FuzzTarget { name: "sync_wire_compat", run: sync_wire_compat },
-    FuzzTarget { name: "family_invite", run: family_invite },
-    FuzzTarget { name: "vault_open_invite", run: vault_open_invite },
-    FuzzTarget { name: "vault_open_seed", run: vault_open_seed },
-    FuzzTarget { name: "family_handshake_code", run: family_handshake_code },
-    FuzzTarget { name: "family_envelope", run: family_envelope },
-    FuzzTarget { name: "family_base64", run: family_base64 },
-    FuzzTarget { name: "family_setup_claim", run: family_setup_claim },
-    FuzzTarget { name: "family_replay_guard", run: family_replay_guard },
-    FuzzTarget { name: "ui_settings_file", run: ui_settings_file },
-    FuzzTarget { name: "ui_settings_set_args", run: ui_settings_set_args },
-    FuzzTarget { name: "core_dispatch", run: core_dispatch },
-    FuzzTarget { name: "core_compound", run: core_compound },
-    FuzzTarget { name: "core_complete", run: core_complete },
-    FuzzTarget { name: "cli_open_payload", run: cli_open_payload },
-    FuzzTarget { name: "cli_bookmark_send_payload", run: cli_bookmark_send_payload },
-    FuzzTarget { name: "cli_delivery_token", run: cli_delivery_token },
-    FuzzTarget { name: "cli_setup_answers", run: cli_setup_answers },
-    FuzzTarget { name: "security_evaluate", run: security_evaluate },
-    FuzzTarget { name: "security_hold_queue", run: security_hold_queue },
-    FuzzTarget { name: "security_authorize", run: security_authorize },
-    FuzzTarget { name: "security_audit_append", run: security_audit_append },
-    FuzzTarget { name: "security_gate_step", run: security_gate_step },
-    FuzzTarget { name: "security_gate_view", run: security_gate_view },
-    FuzzTarget { name: "security_gate_roster_upsert", run: security_gate_roster_upsert },
-    FuzzTarget { name: "security_hold_prompt", run: security_hold_prompt },
-    FuzzTarget { name: "vault_op", run: vault_op },
-    FuzzTarget { name: "password_dialogue", run: password_dialogue },
-    FuzzTarget { name: "sync_dialogue", run: sync_dialogue },
-    FuzzTarget { name: "sync_decide", run: sync_decide },
-    FuzzTarget { name: "core_time_bound", run: core_time_bound },
-    FuzzTarget { name: "core_setting_set", run: core_setting_set },
-    FuzzTarget { name: "core_settings_import", run: core_settings_import },
-    FuzzTarget { name: "core_list_line", run: core_list_line },
-    FuzzTarget { name: "core_tabs_selection", run: core_tabs_selection },
+    FuzzTarget {
+        name: "sync_wire_parse_text",
+        run: sync_wire_parse_text,
+    },
+    FuzzTarget {
+        name: "sync_wire_compat",
+        run: sync_wire_compat,
+    },
+    FuzzTarget {
+        name: "family_invite",
+        run: family_invite,
+    },
+    FuzzTarget {
+        name: "vault_open_invite",
+        run: vault_open_invite,
+    },
+    FuzzTarget {
+        name: "vault_open_seed",
+        run: vault_open_seed,
+    },
+    FuzzTarget {
+        name: "family_handshake_code",
+        run: family_handshake_code,
+    },
+    FuzzTarget {
+        name: "family_envelope",
+        run: family_envelope,
+    },
+    FuzzTarget {
+        name: "family_base64",
+        run: family_base64,
+    },
+    FuzzTarget {
+        name: "family_setup_claim",
+        run: family_setup_claim,
+    },
+    FuzzTarget {
+        name: "family_replay_guard",
+        run: family_replay_guard,
+    },
+    FuzzTarget {
+        name: "ui_settings_file",
+        run: ui_settings_file,
+    },
+    FuzzTarget {
+        name: "ui_settings_set_args",
+        run: ui_settings_set_args,
+    },
+    FuzzTarget {
+        name: "core_dispatch",
+        run: core_dispatch,
+    },
+    FuzzTarget {
+        name: "core_compound",
+        run: core_compound,
+    },
+    FuzzTarget {
+        name: "core_complete",
+        run: core_complete,
+    },
+    FuzzTarget {
+        name: "cli_open_payload",
+        run: cli_open_payload,
+    },
+    FuzzTarget {
+        name: "cli_bookmark_send_payload",
+        run: cli_bookmark_send_payload,
+    },
+    FuzzTarget {
+        name: "cli_delivery_token",
+        run: cli_delivery_token,
+    },
+    FuzzTarget {
+        name: "cli_setup_answers",
+        run: cli_setup_answers,
+    },
+    FuzzTarget {
+        name: "security_evaluate",
+        run: security_evaluate,
+    },
+    FuzzTarget {
+        name: "security_hold_queue",
+        run: security_hold_queue,
+    },
+    FuzzTarget {
+        name: "security_authorize",
+        run: security_authorize,
+    },
+    FuzzTarget {
+        name: "security_audit_append",
+        run: security_audit_append,
+    },
+    FuzzTarget {
+        name: "security_gate_step",
+        run: security_gate_step,
+    },
+    FuzzTarget {
+        name: "security_gate_view",
+        run: security_gate_view,
+    },
+    FuzzTarget {
+        name: "security_gate_roster_upsert",
+        run: security_gate_roster_upsert,
+    },
+    FuzzTarget {
+        name: "security_hold_prompt",
+        run: security_hold_prompt,
+    },
+    FuzzTarget {
+        name: "vault_op",
+        run: vault_op,
+    },
+    FuzzTarget {
+        name: "password_dialogue",
+        run: password_dialogue,
+    },
+    FuzzTarget {
+        name: "sync_dialogue",
+        run: sync_dialogue,
+    },
+    FuzzTarget {
+        name: "sync_decide",
+        run: sync_decide,
+    },
+    FuzzTarget {
+        name: "core_time_bound",
+        run: core_time_bound,
+    },
+    FuzzTarget {
+        name: "core_setting_set",
+        run: core_setting_set,
+    },
+    FuzzTarget {
+        name: "core_settings_import",
+        run: core_settings_import,
+    },
+    FuzzTarget {
+        name: "core_list_line",
+        run: core_list_line,
+    },
+    FuzzTarget {
+        name: "core_tabs_selection",
+        run: core_tabs_selection,
+    },
 ];
 
 pub fn find_target(name: &str) -> Option<&'static FuzzTarget> {
@@ -147,8 +254,14 @@ fn payload_words(payload: &str) -> Vec<String> {
 
 fn assert_http_url_token(url: &str, words: &[String]) {
     assert!(!url.is_empty(), "empty url accepted");
-    assert!(!url.chars().any(char::is_whitespace), "url contains whitespace: {url:?}");
-    assert!(!url.chars().any(char::is_control), "url contains control chars: {url:?}");
+    assert!(
+        !url.chars().any(char::is_whitespace),
+        "url contains whitespace: {url:?}"
+    );
+    assert!(
+        !url.chars().any(char::is_control),
+        "url contains control chars: {url:?}"
+    );
     let lower = url.to_ascii_lowercase();
     assert!(
         lower.starts_with("http://") || lower.starts_with("https://"),
@@ -162,9 +275,15 @@ fn assert_http_url_token(url: &str, words: &[String]) {
 
 fn assert_group_title(title: &str) {
     assert!(!title.is_empty(), "empty group title accepted");
-    assert!(title.len() <= PAYLOAD_MAX_GROUP_TITLE_LEN, "group title too long");
+    assert!(
+        title.len() <= PAYLOAD_MAX_GROUP_TITLE_LEN,
+        "group title too long"
+    );
     assert_eq!(title, title.trim(), "group title not trimmed");
-    assert!(!title.chars().any(is_control_char), "group title has control chars");
+    assert!(
+        !title.chars().any(is_control_char),
+        "group title has control chars"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -179,13 +298,19 @@ pub fn sync_wire_parse_text(data: &[u8]) {
     let Ok(command) = SyncBusCommand::parse_text(text) else {
         return;
     };
-    assert!(command.validate().is_ok(), "parse_text accepted an invalid command");
+    assert!(
+        command.validate().is_ok(),
+        "parse_text accepted an invalid command"
+    );
     assert!(!command.id().is_empty(), "parse_text accepted an empty id");
     match command.to_text() {
         Ok(encoded) => {
             let again = SyncBusCommand::parse_text(&encoded)
                 .expect("parse_text must accept its own to_text output");
-            assert_eq!(again, command, "to_text → parse_text round trip changed the command");
+            assert_eq!(
+                again, command,
+                "to_text → parse_text round trip changed the command"
+            );
         }
         // EN: Inbound cap (chars) is larger than the outbound soft cap (bytes) by design.
         Err(WireError::TooLarge) => {}
@@ -201,10 +326,16 @@ pub fn sync_wire_compat(data: &[u8]) {
     let raw_features: Vec<String> = text.split(FIELD_SEPARATOR).map(str::to_string).collect();
     let normalized = normalize_peer_features(&raw_features);
     for pair in normalized.windows(2) {
-        assert!(pair[0] < pair[1], "normalized features not sorted/unique: {normalized:?}");
+        assert!(
+            pair[0] < pair[1],
+            "normalized features not sorted/unique: {normalized:?}"
+        );
     }
     for feature in &normalized {
-        assert!(BMXT_COMPAT_FEATURES.contains(&feature.as_str()), "unknown feature kept");
+        assert!(
+            BMXT_COMPAT_FEATURES.contains(&feature.as_str()),
+            "unknown feature kept"
+        );
     }
 
     let wire_protocol = data.first().map(|byte| u32::from(*byte));
@@ -216,11 +347,17 @@ pub fn sync_wire_compat(data: &[u8]) {
     let verdict = evaluate_compat(&advert);
     assert!(verdict.continue_connection, "compat must stay warn-only");
     for missing in &verdict.missing_features {
-        assert!(BMXT_COMPAT_FEATURES.contains(&missing.as_str()), "unknown missing feature");
+        assert!(
+            BMXT_COMPAT_FEATURES.contains(&missing.as_str()),
+            "unknown missing feature"
+        );
     }
     if verdict.ok {
         assert!(!verdict.wire_mismatch, "ok with wire mismatch");
-        assert!(verdict.missing_features.is_empty(), "ok with missing features");
+        assert!(
+            verdict.missing_features.is_empty(),
+            "ok with missing features"
+        );
         assert!(!verdict.legacy_peer, "ok for legacy peer");
     }
 }
@@ -238,16 +375,31 @@ pub fn family_invite(data: &[u8]) {
     let compact = compact_invite(text);
     match inspect_invite(text) {
         Ok(envelope) => {
-            assert!(compact.starts_with(INVITE_V2_PREFIX), "invite accepted without v2 prefix");
+            assert!(
+                compact.starts_with(INVITE_V2_PREFIX),
+                "invite accepted without v2 prefix"
+            );
             assert_eq!(envelope.v, 2, "invite with wrong version accepted");
-            assert_eq!(envelope.key_gen, FAMILY_KEY_GENERATION, "other generation accepted");
-            assert!(envelope.kdf.validate().is_ok(), "invite with invalid kdf accepted");
+            assert_eq!(
+                envelope.key_gen, FAMILY_KEY_GENERATION,
+                "other generation accepted"
+            );
+            assert!(
+                envelope.kdf.validate().is_ok(),
+                "invite with invalid kdf accepted"
+            );
         }
         Err(VaultError::LegacyInvite) => {
-            assert!(compact.starts_with(LEGACY_INVITE_PREFIX), "non-legacy flagged as legacy");
+            assert!(
+                compact.starts_with(LEGACY_INVITE_PREFIX),
+                "non-legacy flagged as legacy"
+            );
         }
         Err(_) => {
-            assert!(!compact.starts_with(LEGACY_INVITE_PREFIX), "legacy invite not flagged");
+            assert!(
+                !compact.starts_with(LEGACY_INVITE_PREFIX),
+                "legacy invite not flagged"
+            );
         }
     }
 }
@@ -311,8 +463,12 @@ pub fn vault_open_seed(data: &[u8]) {
         .expect("reseal must accept a document its keys opened");
     let reopened = open_vault_with_keys(&keys, &resealed).expect("resealed document must open");
     assert_eq!(
-        reopened.as_ref().map(|s| (s.family_id.clone(), s.seed_b64.to_string())),
-        family.as_ref().map(|s| (s.family_id.clone(), s.seed_b64.to_string())),
+        reopened
+            .as_ref()
+            .map(|s| (s.family_id.clone(), s.seed_b64.to_string())),
+        family
+            .as_ref()
+            .map(|s| (s.family_id.clone(), s.seed_b64.to_string())),
         "reseal → open changed the family secret"
     );
 }
@@ -323,21 +479,37 @@ pub fn family_handshake_code(data: &[u8]) {
         return;
     };
     let compact = compact_rtc_handshake_code(text);
-    assert!(!compact.chars().any(char::is_whitespace), "compact code keeps whitespace");
-    assert_eq!(compact_rtc_handshake_code(&compact), compact, "compact is not idempotent");
+    assert!(
+        !compact.chars().any(char::is_whitespace),
+        "compact code keeps whitespace"
+    );
+    assert_eq!(
+        compact_rtc_handshake_code(&compact),
+        compact,
+        "compact is not idempotent"
+    );
 
     if let Some(code) = extract_rtc_handshake_code(text) {
-        assert!(code.starts_with(RTC_HANDSHAKE_PREFIX), "extracted code lacks prefix");
+        assert!(
+            code.starts_with(RTC_HANDSHAKE_PREFIX),
+            "extracted code lacks prefix"
+        );
         assert!(
             code.len() >= HANDSHAKE_CODE_MIN_LEN && code.len() <= HANDSHAKE_CODE_MAX_LEN,
             "extracted code length out of bounds: {}",
             code.len()
         );
-        assert!(!code.chars().any(char::is_whitespace), "extracted code keeps whitespace");
+        assert!(
+            !code.chars().any(char::is_whitespace),
+            "extracted code keeps whitespace"
+        );
     }
 
     if let Ok(parsed) = parse_rtc_handshake_code(text, FIXTURE_SEED_B64, FIXTURE_NOW_MS) {
-        assert!(parsed.plain.validate().is_ok(), "accepted handshake fails validate");
+        assert!(
+            parsed.plain.validate().is_ok(),
+            "accepted handshake fails validate"
+        );
         assert_eq!(parsed.plain.family_id, parsed.envelope.family_id);
         assert_eq!(parsed.plain.from_device_id, parsed.envelope.from_device_id);
         assert!(
@@ -361,13 +533,23 @@ pub fn family_envelope(data: &[u8]) {
     let expires_at = envelope_expires_at_ms(&envelope);
     let expired = is_envelope_expired(&envelope, FIXTURE_NOW_MS);
     match expires_at {
-        Some(ms) => assert_eq!(expired, ms <= FIXTURE_NOW_MS, "expiry disagrees with expires_at"),
+        Some(ms) => assert_eq!(
+            expired,
+            ms <= FIXTURE_NOW_MS,
+            "expiry disagrees with expires_at"
+        ),
         None => assert!(expired, "unparsable expiresAt must count as expired"),
     }
 
     if unseal_json_payload(&envelope, FIXTURE_SEED_B64, FIXTURE_NOW_MS).is_ok() {
-        assert_eq!(envelope.version, ENVELOPE_VERSION, "non-v2 envelope unsealed");
-        assert_eq!(envelope.key_gen, FAMILY_KEY_GENERATION, "other generation unsealed");
+        assert_eq!(
+            envelope.version, ENVELOPE_VERSION,
+            "non-v2 envelope unsealed"
+        );
+        assert_eq!(
+            envelope.key_gen, FAMILY_KEY_GENERATION,
+            "other generation unsealed"
+        );
         assert!(!expired, "expired envelope unsealed");
         let mut guard = ReplayGuard::new();
         guard
@@ -390,14 +572,21 @@ pub fn family_base64(data: &[u8]) {
     if data.is_empty() {
         assert_eq!(decoded, None, "empty input must decode to None");
     } else {
-        assert_eq!(decoded.as_deref(), Some(data), "encode → decode round trip failed");
+        assert_eq!(
+            decoded.as_deref(),
+            Some(data),
+            "encode → decode round trip failed"
+        );
     }
 
     let Some(text) = as_text(data) else {
         return;
     };
     if let Some(bytes) = base64url_to_bytes(text) {
-        assert!(!base64url_looks_corrupted(text), "decodable text flagged as corrupted");
+        assert!(
+            !base64url_looks_corrupted(text),
+            "decodable text flagged as corrupted"
+        );
         if !bytes.is_empty() {
             let reencoded = bytes_to_base64url(&bytes);
             assert_eq!(base64url_to_bytes(&reencoded), Some(bytes));
@@ -424,7 +613,11 @@ pub fn family_setup_claim(data: &[u8]) {
 
     let well_formed = is_well_formed_claim_token(token);
     if well_formed {
-        assert_eq!(token.len(), CLAIM_TOKEN_LEN, "claim token with wrong length accepted");
+        assert_eq!(
+            token.len(),
+            CLAIM_TOKEN_LEN,
+            "claim token with wrong length accepted"
+        );
     }
     let digest = claim_token_digest(token);
     assert_eq!(claim_token_matches(&digest, token), well_formed);
@@ -441,7 +634,10 @@ pub fn family_setup_claim(data: &[u8]) {
     )
     .expect("HKDF expand of 4 + 32 bytes cannot fail");
     assert_eq!(keys.sas.len(), 6, "SAS must be 6 digits");
-    assert!(keys.sas.chars().all(|ch| ch.is_ascii_digit()), "SAS must be digits");
+    assert!(
+        keys.sas.chars().all(|ch| ch.is_ascii_digit()),
+        "SAS must be digits"
+    );
 
     let forged = SetupSealedResult {
         iv_b64: iv_b64.to_string(),
@@ -536,11 +732,14 @@ pub fn family_replay_guard(data: &[u8]) {
         let key = envelope.envelope_id.trim().to_string();
         let expected = if key.is_empty() {
             "invalid"
-        } else if model.contains_key(&key) {
-            "replayed"
         } else {
-            model.insert(key, expires_at_ms);
-            "ok"
+            match model.entry(key) {
+                std::collections::hash_map::Entry::Occupied(_) => "replayed",
+                std::collections::hash_map::Entry::Vacant(slot) => {
+                    slot.insert(expires_at_ms);
+                    "ok"
+                }
+            }
         };
 
         let actual = match guard.check_and_remember(&envelope, now_ms) {
@@ -549,7 +748,10 @@ pub fn family_replay_guard(data: &[u8]) {
             Err(FamilyError::InvalidEnvelope) => "invalid",
             Err(other) => panic!("unexpected replay guard error: {other}"),
         };
-        assert_eq!(actual, expected, "ReplayGuard diverged from the reference model");
+        assert_eq!(
+            actual, expected,
+            "ReplayGuard diverged from the reference model"
+        );
     }
 }
 
@@ -564,7 +766,10 @@ fn assert_settings_invariants(settings: &UiSettings) {
         settings.locale
     );
     assert!(
-        matches!(settings.search_legend_mode.as_str(), "text" | "emoji" | "text_emoji"),
+        matches!(
+            settings.search_legend_mode.as_str(),
+            "text" | "emoji" | "text_emoji"
+        ),
         "search legend not normalized: {:?}",
         settings.search_legend_mode
     );
@@ -581,14 +786,20 @@ pub fn ui_settings_file(data: &[u8]) {
     let version = file.version;
     match settings_from_file(file) {
         Ok(settings) => {
-            assert!(version == 1 || version == 2, "unsupported version accepted: {version}");
+            assert!(
+                version == 1 || version == 2,
+                "unsupported version accepted: {version}"
+            );
             assert_settings_invariants(&settings);
             let exported = settings_to_file(&settings);
             let json = serde_json::to_string(&exported).expect("settings file must serialize");
             let reparsed: SettingsFileV2 =
                 serde_json::from_str(&json).expect("exported settings file must parse");
             let again = settings_from_file(reparsed).expect("exported settings file must load");
-            assert_eq!(again, settings, "export → import round trip changed settings");
+            assert_eq!(
+                again, settings,
+                "export → import round trip changed settings"
+            );
             assert!(!format_setting_list_lines(&settings).is_empty());
         }
         Err(StoreError::UnsupportedVersion(rejected)) => assert_eq!(rejected, version),
@@ -613,7 +824,10 @@ pub fn ui_settings_set_args(data: &[u8]) {
     assert_settings_invariants(&once);
     let mut twice = once.clone();
     apply_setting_set_patch(&mut twice, &patch);
-    assert_eq!(twice, once, "applying the same patch twice is not idempotent");
+    assert_eq!(
+        twice, once,
+        "applying the same patch twice is not idempotent"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -626,7 +840,8 @@ pub fn core_dispatch(data: &[u8]) {
         return;
     };
     let bundle = run_line(text);
-    serde_json::to_string(&bundle).expect("DispatchBundle must serialize (WASM `run` relies on it)");
+    serde_json::to_string(&bundle)
+        .expect("DispatchBundle must serialize (WASM `run` relies on it)");
     let _ = classify_segment(text);
     let _ = classify_pipe_consumer(text);
 }
@@ -645,10 +860,17 @@ pub fn core_compound(data: &[u8]) {
         );
         for segment in &parsed.segments {
             assert!(!segment.is_empty(), "empty compound segment");
-            assert_eq!(segment.as_str(), segment.trim(), "compound segment not trimmed");
+            assert_eq!(
+                segment.as_str(),
+                segment.trim(),
+                "compound segment not trimmed"
+            );
         }
         for operator in &parsed.operators {
-            assert!(matches!(operator.as_str(), "&&" | "||" | ";"), "unknown operator");
+            assert!(
+                matches!(operator.as_str(), "&&" | "||" | ";"),
+                "unknown operator"
+            );
         }
     }
 
@@ -662,8 +884,15 @@ pub fn core_compound(data: &[u8]) {
     let plan = plan_compound_line(text);
     match (&compound, &plan) {
         (ParseCompoundSegmentsResult::Ok(parsed), CompoundPlanResult::Ok(planned)) => {
-            assert_eq!(planned.pipes.len(), parsed.segments.len(), "plan lost segments");
-            assert_eq!(planned.operators, parsed.operators, "plan changed operators");
+            assert_eq!(
+                planned.pipes.len(),
+                parsed.segments.len(),
+                "plan lost segments"
+            );
+            assert_eq!(
+                planned.operators, parsed.operators,
+                "plan changed operators"
+            );
         }
         (ParseCompoundSegmentsResult::Err { .. }, CompoundPlanResult::Ok(_)) => {
             panic!("plan succeeded although compound parsing failed");
@@ -675,7 +904,11 @@ pub fn core_compound(data: &[u8]) {
     let value: serde_json::Value =
         serde_json::from_str(&plan_json).expect("plan JSON must be valid JSON");
     let ok_flag = value.get("ok").and_then(serde_json::Value::as_bool);
-    assert_eq!(ok_flag, Some(matches!(plan, CompoundPlanResult::Ok(_))), "plan JSON ok flag");
+    assert_eq!(
+        ok_flag,
+        Some(matches!(plan, CompoundPlanResult::Ok(_))),
+        "plan JSON ok flag"
+    );
 }
 
 /// EN: Tab completion. Fields: line \0 needle (cursor = needle byte length, may exceed line).
@@ -696,9 +929,15 @@ pub fn core_complete(data: &[u8]) {
 
     let candidates: Vec<String> = line.split_whitespace().map(str::to_string).collect();
     let filtered = filter_candidates_by_match(&candidates, needle);
-    assert!(filtered.len() <= candidates.len(), "filter added candidates");
+    assert!(
+        filtered.len() <= candidates.len(),
+        "filter added candidates"
+    );
     for candidate in &filtered {
-        assert!(candidates.contains(candidate), "filter invented a candidate");
+        assert!(
+            candidates.contains(candidate),
+            "filter invented a candidate"
+        );
         assert!(
             candidate_match_rank(candidate, needle).is_some(),
             "filter kept a non-matching candidate"
@@ -726,7 +965,10 @@ pub fn cli_open_payload(data: &[u8]) {
         assert_group_title(title);
     }
     if parsed.close_after {
-        assert!(words.iter().any(|word| word == "--close"), "close without flag");
+        assert!(
+            words.iter().any(|word| word == "--close"),
+            "close without flag"
+        );
     }
     assert_send_plan_matches(
         &bmxt_core::send_payload::send_payload_plan_json("open", "", text),
@@ -771,7 +1013,10 @@ pub fn cli_bookmark_send_payload(data: &[u8]) {
     }
     if let Some(parent_id) = &parsed.parent_id {
         assert!(!parent_id.is_empty(), "empty parent id accepted");
-        assert!(parent_id.len() <= PAYLOAD_MAX_PARENT_ID_LEN, "parent id too long");
+        assert!(
+            parent_id.len() <= PAYLOAD_MAX_PARENT_ID_LEN,
+            "parent id too long"
+        );
         assert!(
             parent_id
                 .chars()
@@ -814,7 +1059,10 @@ pub fn cli_setup_answers(data: &[u8]) {
         return;
     };
     assert_eq!(answers.version, ANSWERS_VERSION);
-    assert!(!(answers.autostart && answers.remove_autostart), "conflicting autostart accepted");
+    assert!(
+        !(answers.autostart && answers.remove_autostart),
+        "conflicting autostart accepted"
+    );
     if let Some(host) = answers.host.as_deref() {
         assert!(host == "daemon" || host == "repl", "invalid host accepted");
     }
@@ -823,7 +1071,10 @@ pub fn cli_setup_answers(data: &[u8]) {
     }
     let json = serde_json::to_string(&answers).expect("answers must serialize");
     let again = parse_answers(&json).expect("serialized answers must parse");
-    assert_eq!(again, answers, "serialize → parse round trip changed answers");
+    assert_eq!(
+        again, answers,
+        "serialize → parse round trip changed answers"
+    );
 }
 
 /// EN: Receiver policy over JSON (`meta \0 state \0 now`). Fail-closed invariants:
@@ -837,12 +1088,19 @@ pub fn security_evaluate(data: &[u8]) {
     let raw = evaluate_json(fields[0], fields[1], now);
     let out: serde_json::Value = serde_json::from_str(&raw).expect("evaluate_json must emit JSON");
     let verdict = out["verdict"].as_str().expect("verdict string");
-    assert!(matches!(verdict, "allow" | "hold" | "deny"), "unexpected verdict {verdict}");
+    assert!(
+        matches!(verdict, "allow" | "hold" | "deny"),
+        "unexpected verdict {verdict}"
+    );
     if verdict == "deny" {
         assert!(out["detail"].is_string(), "deny without detail token");
     }
     if verdict != "allow" {
-        assert_eq!(out["audit"], serde_json::Value::Bool(true), "hold / deny must be audited");
+        assert_eq!(
+            out["audit"],
+            serde_json::Value::Bool(true),
+            "hold / deny must be audited"
+        );
     }
     let Ok(meta) = serde_json::from_str::<InboundMeta>(fields[0]) else {
         assert_eq!(verdict, "deny", "unparseable meta must deny");
@@ -886,22 +1144,33 @@ pub fn security_authorize(data: &[u8]) {
     let raw = authorize_json(fields[0], now);
     let out: serde_json::Value = serde_json::from_str(&raw).expect("authorize_json must emit JSON");
     let verdict = out["verdict"].as_str().expect("verdict string");
-    assert!(matches!(verdict, "allow" | "deny"), "unexpected verdict {verdict}");
+    assert!(
+        matches!(verdict, "allow" | "deny"),
+        "unexpected verdict {verdict}"
+    );
     if verdict == "deny" {
         assert!(out["reason"].is_string(), "deny without reason token");
         return;
     }
     let input: serde_json::Value =
         serde_json::from_str(fields[0]).expect("allowed input must be JSON");
-    let action = input["action"].as_str().expect("allowed input has an action");
+    let action = input["action"]
+        .as_str()
+        .expect("allowed input has an action");
     let Some(action) = bmxt_security::GateAction::from_token(action) else {
         panic!("unknown action allowed");
     };
     if !action.grants() {
         return;
     }
-    assert_eq!(input["keyOpen"], serde_json::Value::Bool(true), "grant allowed while locked");
-    let expires = input["approvalExpiresAtMs"].as_f64().expect("grant allowed without approval");
+    assert_eq!(
+        input["keyOpen"],
+        serde_json::Value::Bool(true),
+        "grant allowed while locked"
+    );
+    let expires = input["approvalExpiresAtMs"]
+        .as_f64()
+        .expect("grant allowed without approval");
     assert!(expires > now, "grant allowed after approval expired");
     assert!(
         expires <= now + bmxt_security::APPROVAL_MAX_MS as f64,
@@ -919,17 +1188,27 @@ pub fn security_audit_append(data: &[u8]) {
     let fields = split_fields(text, 3);
     let now: f64 = fields[2].trim().parse().unwrap_or(0.0);
     let raw = audit_append_json(fields[0], fields[1], now);
-    let out: serde_json::Value = serde_json::from_str(&raw).expect("audit_append_json must emit JSON");
+    let out: serde_json::Value =
+        serde_json::from_str(&raw).expect("audit_append_json must emit JSON");
     if out["ok"] != serde_json::Value::Bool(true) {
         return;
     }
     let records: Vec<bmxt_security::AuditRecord> =
         serde_json::from_value(out["records"].clone()).expect("records decode");
-    assert!(records.len() <= bmxt_security::AUDIT_MAX_RECORDS, "audit log over cap");
+    assert!(
+        records.len() <= bmxt_security::AUDIT_MAX_RECORDS,
+        "audit log over cap"
+    );
     for record in &records {
-        assert!(bmxt_security::audit::validate_record(record).is_ok(), "invalid record kept");
+        assert!(
+            bmxt_security::audit::validate_record(record).is_ok(),
+            "invalid record kept"
+        );
     }
-    assert!(bmxt_security::audit::canonical_audit(&records).is_ok(), "canonical rejects kept log");
+    assert!(
+        bmxt_security::audit::canonical_audit(&records).is_ok(),
+        "canonical rejects kept log"
+    );
 }
 
 /// EN: Hold queue state machine vs. caps / TTL. Bytes drive (op, id, sender, time advance).
@@ -950,7 +1229,11 @@ pub fn security_hold_queue(data: &[u8]) {
                 if outcome == AdmitOutcome::Admitted {
                     assert_eq!(queue.entries.len(), before + 1);
                 } else {
-                    assert_eq!(queue.entries.len(), before, "rejected admit changed the queue");
+                    assert_eq!(
+                        queue.entries.len(),
+                        before,
+                        "rejected admit changed the queue"
+                    );
                 }
             }
             1 => {
@@ -984,7 +1267,10 @@ pub fn security_hold_queue(data: &[u8]) {
                         .iter()
                         .find(|e| e.hold_id == hold_id)
                         .expect("resume keeps the hold");
-                    assert!(new.expires_at_ms <= old.expires_at_ms, "resume moved the deadline later");
+                    assert!(
+                        new.expires_at_ms <= old.expires_at_ms,
+                        "resume moved the deadline later"
+                    );
                     assert!(new.paused_at_ms.is_none());
                 }
             }
@@ -994,27 +1280,47 @@ pub fn security_hold_queue(data: &[u8]) {
             }
         }
         for e in &queue.entries {
-            assert!(e.paused_total_ms <= SECURITY_HOLD_PAUSE_MAX_MS, "pause budget exceeded");
             assert!(
-                e.expires_at_ms <= e.created_at_ms + SECURITY_HOLD_TTL_MS + SECURITY_HOLD_PAUSE_MAX_MS,
+                e.paused_total_ms <= SECURITY_HOLD_PAUSE_MAX_MS,
+                "pause budget exceeded"
+            );
+            assert!(
+                e.expires_at_ms
+                    <= e.created_at_ms + SECURITY_HOLD_TTL_MS + SECURITY_HOLD_PAUSE_MAX_MS,
                 "hold outlives TTL + pause budget"
             );
         }
-        assert!(queue.entries.len() <= SECURITY_HOLD_MAX, "step {step}: queue over cap");
+        assert!(
+            queue.entries.len() <= SECURITY_HOLD_MAX,
+            "step {step}: queue over cap"
+        );
         for s in 0..6u8 {
             let name = format!("peer{s}");
             let n = queue.entries.iter().filter(|e| e.from == name).count();
-            assert!(n <= SECURITY_HOLD_MAX_PER_SENDER, "step {step}: sender over cap");
+            assert!(
+                n <= SECURITY_HOLD_MAX_PER_SENDER,
+                "step {step}: sender over cap"
+            );
         }
         let mut keys = std::collections::BTreeSet::new();
         for e in &queue.entries {
-            assert!(keys.insert((e.from.clone(), e.request_id.clone())), "duplicate pending hold");
+            assert!(
+                keys.insert((e.from.clone(), e.request_id.clone())),
+                "duplicate pending hold"
+            );
         }
     }
 }
 
-const GATE_EFFECT_KINDS: [&str; 7] =
-    ["need_snapshot", "run", "reply", "notify", "store", "timer", "view"];
+const GATE_EFFECT_KINDS: [&str; 7] = [
+    "need_snapshot",
+    "run",
+    "reply",
+    "notify",
+    "store",
+    "timer",
+    "view",
+];
 
 /// EN: BMXt-gate state machine over JSON (`state \0 event \0 snapshot \0 entropy \0 now`).
 ///     Fail-closed invariants: at most one `run`; without a snapshot only pass-through types run
@@ -1034,7 +1340,10 @@ pub fn security_gate_step(data: &[u8]) {
     let mut runs = Vec::new();
     for effect in effects {
         let kind = effect["kind"].as_str().expect("effect kind");
-        assert!(GATE_EFFECT_KINDS.contains(&kind), "unknown effect kind {kind}");
+        assert!(
+            GATE_EFFECT_KINDS.contains(&kind),
+            "unknown effect kind {kind}"
+        );
         if kind == "run" {
             runs.push(effect["command"].clone());
         }
@@ -1049,7 +1358,8 @@ pub fn security_gate_step(data: &[u8]) {
     let Some(command) = runs.first() else {
         return;
     };
-    let event: serde_json::Value = serde_json::from_str(fields[1]).expect("run needs a valid event");
+    let event: serde_json::Value =
+        serde_json::from_str(fields[1]).expect("run needs a valid event");
     match event["kind"].as_str() {
         Some("inbound") => {
             if fields[2].is_empty() {
@@ -1061,7 +1371,11 @@ pub fn security_gate_step(data: &[u8]) {
             }
         }
         Some("approve") => {
-            assert_eq!(out["accepted"], serde_json::Value::Bool(true), "run without acceptance");
+            assert_eq!(
+                out["accepted"],
+                serde_json::Value::Bool(true),
+                "run without acceptance"
+            );
             let snapshot: serde_json::Value =
                 serde_json::from_str(fields[2]).expect("approval needs a snapshot");
             assert!(
@@ -1140,7 +1454,11 @@ pub fn security_hold_prompt(data: &[u8]) {
     let out: serde_json::Value =
         serde_json::from_str(&raw).expect("hold_prompt_step_json must emit JSON");
     if out["ok"] != serde_json::Value::Bool(true) {
-        assert_eq!(out, serde_json::json!({ "ok": false }), "failure carries nothing else");
+        assert_eq!(
+            out,
+            serde_json::json!({ "ok": false }),
+            "failure carries nothing else"
+        );
         return;
     }
     let state_text = out["state"].as_str().expect("state string");
@@ -1164,18 +1482,32 @@ pub fn security_hold_prompt(data: &[u8]) {
         ask == "security.holdPrompt.ask.password",
         "the masked field is used exactly for the password"
     );
-    assert_eq!(secret, state["step"] == "password", "masked field only in the password step");
+    assert_eq!(
+        secret,
+        state["step"] == "password",
+        "masked field only in the password step"
+    );
     for name in ["engage", "release"] {
         let value = &turn[name];
-        assert!(value.is_null() || value.is_string(), "{name} must be a hold id or null");
+        assert!(
+            value.is_null() || value.is_string(),
+            "{name} must be a hold id or null"
+        );
     }
     if turn["engage"].is_string() {
-        assert_eq!(turn["engage"], state["holdId"], "engage names the dialogue's request");
+        assert_eq!(
+            turn["engage"], state["holdId"],
+            "engage names the dialogue's request"
+        );
     }
     let menu_raw = bmxt_gate::json_api::hold_prompt_candidates_json(state_text);
     let menu: serde_json::Value =
         serde_json::from_str(&menu_raw).expect("hold_prompt_candidates_json must emit JSON");
-    assert_eq!(menu["ok"], serde_json::Value::Bool(true), "a returned state has a menu");
+    assert_eq!(
+        menu["ok"],
+        serde_json::Value::Bool(true),
+        "a returned state has a menu"
+    );
     let offered = menu["candidates"].as_array().expect("candidates");
     if secret {
         assert!(offered.is_empty(), "nothing is offered for the password");
@@ -1190,7 +1522,10 @@ pub fn security_hold_prompt(data: &[u8]) {
             "candidate token {token}"
         );
         let help = candidate["help"].as_str().expect("candidate help");
-        assert!(security.get(help).is_some(), "unknown candidate help {help}");
+        assert!(
+            security.get(help).is_some(),
+            "unknown candidate help {help}"
+        );
     }
     let action = &turn["action"];
     if action.is_null() {
@@ -1207,10 +1542,16 @@ pub fn security_hold_prompt(data: &[u8]) {
     match action["kind"].as_str() {
         Some("deny") => {}
         Some("open_session") => {
-            assert_eq!(event["kind"], "secret", "a session opens only from the masked field");
+            assert_eq!(
+                event["kind"], "secret",
+                "a session opens only from the masked field"
+            );
             let minutes = action["minutes"].as_u64().expect("minutes");
             assert!(minutes == 5 || minutes == 15, "session minutes {minutes}");
-            assert_eq!(state["step"], "opening", "open_session waits for its result");
+            assert_eq!(
+                state["step"], "opening",
+                "open_session waits for its result"
+            );
             let now_ms = bmxt_gate::json_api::now_from_js(now).expect("now");
             let created = hold["createdAtMs"].as_i64().expect("created");
             assert!(
@@ -1229,7 +1570,9 @@ pub fn security_hold_prompt(data: &[u8]) {
                 "approval without the confirmation code"
             );
             let now_ms = bmxt_gate::json_api::now_from_js(now).expect("now");
-            let until = context["approvalExpiresAtMs"].as_i64().expect("approval session");
+            let until = context["approvalExpiresAtMs"]
+                .as_i64()
+                .expect("approval session");
             assert!(until > now_ms, "approval outside the session");
             let created = hold["createdAtMs"].as_i64().expect("created");
             assert!(
@@ -1266,10 +1609,24 @@ pub fn security_gate_view(data: &[u8]) {
         return;
     }
     let view = &out["view"];
-    assert_eq!(view["peerGrants"], serde_json::json!({}), "peer grants visible while locked");
-    assert_eq!(view["windowGrants"], serde_json::json!({}), "window grants visible while locked");
-    assert_eq!(view["audit"]["status"], "locked", "audit readable while locked");
-    assert_eq!(view["roster"]["verified"], false, "roster verified while locked");
+    assert_eq!(
+        view["peerGrants"],
+        serde_json::json!({}),
+        "peer grants visible while locked"
+    );
+    assert_eq!(
+        view["windowGrants"],
+        serde_json::json!({}),
+        "window grants visible while locked"
+    );
+    assert_eq!(
+        view["audit"]["status"], "locked",
+        "audit readable while locked"
+    );
+    assert_eq!(
+        view["roster"]["verified"], false,
+        "roster verified while locked"
+    );
 }
 
 /// EN: `deviceId` → sender kind BMXt-gate derives from `snapshot` (empty when unreadable).
@@ -1288,7 +1645,10 @@ fn roster_sender_kinds(snapshot: &serde_json::Value, now: f64) -> BTreeMap<Strin
 }
 
 fn declares_browser(value: &serde_json::Value) -> bool {
-    matches!(value["browser"].as_str(), Some("chrome" | "brave" | "firefox"))
+    matches!(
+        value["browser"].as_str(),
+        Some("chrome" | "brave" | "firefox")
+    )
 }
 
 /// EN: Roster merge over JSON (`snapshot \0 self \0 member \0 now`). Invariants: only the roster
@@ -1569,8 +1929,7 @@ pub fn password_dialogue(data: &[u8]) {
     }
 }
 
-const CMD_I18N_JSON: &str =
-    include_str!("../../../lib/features/setting/i18n/namespaces/cmd.json");
+const CMD_I18N_JSON: &str = include_str!("../../../lib/features/setting/i18n/namespaces/cmd.json");
 const SYNC_DIALOGUE_EFFECT_KINDS: &[&str] = &["set_active", "clear_pending", "watch_connected"];
 const SYNC_DIALOGUE_CALLS: &[&str] = &[
     "has_family",
@@ -1628,7 +1987,10 @@ fn assert_sync_line(
     if let Some(params) = line["params"].as_object() {
         for value in params.values() {
             let value = value.as_str().expect("param string");
-            assert!(!value.chars().any(is_control_char), "control char in a param");
+            assert!(
+                !value.chars().any(is_control_char),
+                "control char in a param"
+            );
         }
     }
 }
@@ -1689,7 +2051,11 @@ pub fn sync_dialogue(data: &[u8]) {
         return;
     }
     let outcome = turn["outcome"].as_str().expect("outcome");
-    assert_eq!(outcome == "continue", !turn["ask"].is_null(), "ask iff continue");
+    assert_eq!(
+        outcome == "continue",
+        !turn["ask"].is_null(),
+        "ask iff continue"
+    );
     for line in turn["lines"].as_array().expect("lines") {
         assert_sync_line(line, cmd, security, &inputs);
     }
@@ -1741,7 +2107,12 @@ fn peer_ids(value: &serde_json::Value) -> Vec<String> {
     let mut out = Vec::new();
     if let Some(list) = value.as_array() {
         for entry in list {
-            out.push(entry["deviceId"].as_str().expect("peer deviceId").to_string());
+            out.push(
+                entry["deviceId"]
+                    .as_str()
+                    .expect("peer deviceId")
+                    .to_string(),
+            );
         }
     }
     out
@@ -1760,7 +2131,8 @@ pub fn sync_decide(data: &[u8]) {
     let fields = split_fields(text, 2);
     let kind = fields[0];
     let raw = bmxt_sync::decide::sync_decide_json(kind, fields[1]);
-    let out: serde_json::Value = serde_json::from_str(&raw).expect("sync_decide_json must emit JSON");
+    let out: serde_json::Value =
+        serde_json::from_str(&raw).expect("sync_decide_json must emit JSON");
     let out_obj = out.as_object().expect("decision object");
     if out_obj.contains_key("error") {
         assert_eq!(out_obj.len(), 1, "an error answer carries nothing else");
@@ -1792,19 +2164,32 @@ pub fn sync_decide(data: &[u8]) {
             assert_eq!(input["syncEnabled"], true, "routed with sync off");
             let signal = &input["signal"];
             assert!(input["familyId"].is_string(), "routed without a Family");
-            assert_eq!(input["familyId"], signal["familyId"], "routed across Families");
+            assert_eq!(
+                input["familyId"], signal["familyId"],
+                "routed across Families"
+            );
             let target = signal["targetDeviceId"].as_str().expect("target");
             let origin = signal["originDeviceId"].as_str().expect("origin");
             match route {
                 "forward" => {
                     assert_ne!(target, self_id, "forwarded a signal addressed to us");
-                    assert_ne!(Some(target), input["via"].as_str(), "forwarded back to the sender");
-                    assert!(snapshot_live(&input, target), "forwarded to a target that is not live");
+                    assert_ne!(
+                        Some(target),
+                        input["via"].as_str(),
+                        "forwarded back to the sender"
+                    );
+                    assert!(
+                        snapshot_live(&input, target),
+                        "forwarded to a target that is not live"
+                    );
                 }
                 "accept_offer" => {
                     assert_eq!(target, self_id);
                     assert_eq!(signal["role"], "offer");
-                    assert!(!snapshot_live(&input, origin), "accepted an offer from a live origin");
+                    assert!(
+                        !snapshot_live(&input, origin),
+                        "accepted an offer from a live origin"
+                    );
                 }
                 "apply_answer" => {
                     assert_eq!(target, self_id);
@@ -1846,11 +2231,18 @@ pub fn sync_decide(data: &[u8]) {
             assert!(peers.len() <= bmxt_sync::mesh::MAX_MESH_PEERS);
             for id in &peers {
                 assert!(id != self_id && id != neighbor && id != "pending-offer");
-                assert!(snapshot_live(&input, id), "announced a peer that is not live");
+                assert!(
+                    snapshot_live(&input, id),
+                    "announced a peer that is not live"
+                );
             }
         }
         "mesh_live" | "mesh_connected" => {
-            let key = if kind == "mesh_live" { "connected" } else { "announce" };
+            let key = if kind == "mesh_live" {
+                "connected"
+            } else {
+                "announce"
+            };
             for id in json_strings(&out[key]) {
                 assert!(snapshot_live(&input, &id), "{kind}: {id} is not live");
             }
@@ -1926,7 +2318,11 @@ pub fn core_time_bound(data: &[u8]) {
     };
     let trimmed = text.trim();
     if trimmed.chars().all(|c| c.is_ascii_digit()) {
-        assert_eq!(trimmed.parse::<u64>().ok(), Some(ms), "digits changed value");
+        assert_eq!(
+            trimmed.parse::<u64>().ok(),
+            Some(ms),
+            "digits changed value"
+        );
         return;
     }
     const LAST_MS: u64 = 253_402_300_799_999 + 86_400_000;
@@ -1971,7 +2367,8 @@ pub fn core_setting_set(data: &[u8]) {
         setting_patch_strings(&parsed, &mut strings);
         for s in strings {
             assert!(
-                !s.chars().any(|c| matches!(c, '<' | '>' | ';' | '{' | '}' | '\\' | '(' | ')')),
+                !s.chars()
+                    .any(|c| matches!(c, '<' | '>' | ';' | '{' | '}' | '\\' | '(' | ')')),
                 "unsafe patch string: {s:?}"
             );
         }
@@ -1985,7 +2382,10 @@ pub fn core_setting_set(data: &[u8]) {
         );
     if shared_key {
         let cli_accepts = bmxt_ui_settings::setting_set_patch_from_args(key, value).is_some();
-        assert_eq!(core_accepts, cli_accepts, "extension / CLI disagree on {key:?} {value:?}");
+        assert_eq!(
+            core_accepts, cli_accepts,
+            "extension / CLI disagree on {key:?} {value:?}"
+        );
     }
 }
 
@@ -2023,9 +2423,15 @@ pub fn core_settings_import(data: &[u8]) {
                     continue;
                 }
                 let file = image["file"].as_str().unwrap_or("/");
-                assert!(!file.contains('/') && !file.contains(".."), "image escapes bundle: {file}");
                 assert!(
-                    matches!(image["mime"].as_str(), Some("image/png" | "image/jpeg" | "image/webp")),
+                    !file.contains('/') && !file.contains(".."),
+                    "image escapes bundle: {file}"
+                );
+                assert!(
+                    matches!(
+                        image["mime"].as_str(),
+                        Some("image/png" | "image/jpeg" | "image/webp")
+                    ),
                     "image mime: {image}"
                 );
             }
@@ -2033,7 +2439,8 @@ pub fn core_settings_import(data: &[u8]) {
             setting_patch_strings(&settings["appearance"], &mut strings);
             for s in strings {
                 assert!(
-                    !s.chars().any(|c| matches!(c, '<' | '>' | ';' | '{' | '}' | '\\' | '(' | ')')),
+                    !s.chars()
+                        .any(|c| matches!(c, '<' | '>' | ';' | '{' | '}' | '\\' | '(' | ')')),
                     "unsafe stored string: {s:?}"
                 );
             }
@@ -2052,7 +2459,9 @@ pub fn core_list_line(data: &[u8]) {
     let Some(text) = as_text(data) else {
         return;
     };
-    for list_id in ["tabs", "dom", "search", "bookmark", "history", "session", "setting"] {
+    for list_id in [
+        "tabs", "dom", "search", "bookmark", "history", "session", "setting",
+    ] {
         for (mode, show_url) in [("plain", false), ("picker", true)] {
             let json = bmxt_core::list_line::list_match_json(list_id, text, mode, show_url);
             let value: serde_json::Value = match serde_json::from_str(&json) {
@@ -2060,7 +2469,11 @@ pub fn core_list_line(data: &[u8]) {
                 Err(err) => panic!("list_match_json not JSON ({err}): {json}"),
             };
             if list_id == "tabs" && mode == "picker" {
-                assert_eq!(value["showUrl"], serde_json::Value::Bool(true), "picker -url lost");
+                assert_eq!(
+                    value["showUrl"],
+                    serde_json::Value::Bool(true),
+                    "picker -url lost"
+                );
             }
             if value.is_null() {
                 continue;

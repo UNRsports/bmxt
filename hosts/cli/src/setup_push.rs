@@ -90,14 +90,18 @@ fn read_bundle_image(dir: &Path, name: &str) -> Result<Option<SettingsTransferFi
  * EN: Build the transfer document from the CLI bundle dir (missing `settings.json` → defaults).
  * JA: CLI バンドルディレクトリから転送文書を作る（`settings.json` が無ければ既定値）。
  */
-pub fn build_transfer_document(settings_path: &Path, include_images: bool) -> Result<SettingsTransferDocument> {
+pub fn build_transfer_document(
+    settings_path: &Path,
+    include_images: bool,
+) -> Result<SettingsTransferDocument> {
     let file: SettingsFileV2 = if settings_path.is_file() {
         let raw = std::fs::read_to_string(settings_path)
             .with_context(|| format!("read {}", settings_path.display()))?;
         let parsed: SettingsFileV2 = serde_json::from_str(&raw)?;
         let settings = bmxt_ui_settings::settings_from_file(parsed.clone())?;
         let mut normalized = settings_to_file(&settings);
-        if let (Some(dst), Some(src)) = (normalized.appearance.as_mut(), parsed.appearance.as_ref()) {
+        if let (Some(dst), Some(src)) = (normalized.appearance.as_mut(), parsed.appearance.as_ref())
+        {
             dst.layer.bg_image_file = src.layer.bg_image_file.clone();
             dst.picker.bg_image_file = src.picker.bg_image_file.clone();
         }
@@ -108,8 +112,14 @@ pub fn build_transfer_document(settings_path: &Path, include_images: bool) -> Re
     let mut files = Vec::new();
     let mut out_file = file;
     if let Some(appearance) = out_file.appearance.as_mut() {
-        let dir = settings_path.parent().map(Path::to_path_buf).unwrap_or_default();
-        for slot in [&mut appearance.layer.bg_image_file, &mut appearance.picker.bg_image_file] {
+        let dir = settings_path
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default();
+        for slot in [
+            &mut appearance.layer.bg_image_file,
+            &mut appearance.picker.bg_image_file,
+        ] {
             let Some(name) = slot.clone() else {
                 continue;
             };
@@ -135,7 +145,11 @@ pub fn build_transfer_document(settings_path: &Path, include_images: bool) -> Re
  * EN: Push to `remote` within the open setup session, then consume the session.
  * JA: 開いているセットアップセッション内で `remote` へ push し、セッションを消費する。
  */
-pub async fn push_settings(hub: &BusClient, remote: &str, include_images: bool) -> Result<SettingsPushReport> {
+pub async fn push_settings(
+    hub: &BusClient,
+    remote: &str,
+    include_images: bool,
+) -> Result<SettingsPushReport> {
     let status = crate::setup_session::status();
     let Some(session_id) = status.setup_session_id.clone() else {
         return Err(anyhow!("no setup session (approve the browser first)"));

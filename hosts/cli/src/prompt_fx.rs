@@ -145,11 +145,8 @@ pub fn step_particles(
             p.ch = p.flicker_pool[rng.gen_range(0..4)];
             p.flicker_at = p.life * 0.55;
         }
-        let dead = p.life <= 0.0
-            || p.x < -1.0
-            || p.y < -1.0
-            || p.x > max_x + 1.0
-            || p.y > max_y + 1.0;
+        let dead =
+            p.life <= 0.0 || p.x < -1.0 || p.y < -1.0 || p.x > max_x + 1.0 || p.y > max_y + 1.0;
         if dead {
             particles.remove(i);
         } else {

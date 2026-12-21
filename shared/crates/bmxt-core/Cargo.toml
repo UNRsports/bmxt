@@ -26,6 +26,7 @@ bmxt-gate = { path = "../bmxt-gate", optional = true }
 bmxt-sync = { path = "../bmxt-sync", optional = true }
 
 [dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
 pretty_assertions = "1.4"
 
 [package.metadata.wasm-pack.profile.release]
@@ -33,3 +34,6 @@ wasm-opt = false
 
 [package.metadata.wasm-pack.profile.dev]
 wasm-opt = false
+
+[lints]
+workspace = true

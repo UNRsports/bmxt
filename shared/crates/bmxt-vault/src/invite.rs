@@ -62,7 +62,8 @@ fn is_bounded_label(value: &str, max_chars: usize) -> bool {
 
 impl InvitePlain {
     pub fn validate(&self) -> Result<(), VaultError> {
-        FamilySecret::new(&self.family_id, &self.seed_b64).map_err(|_| VaultError::InvalidInvite)?;
+        FamilySecret::new(&self.family_id, &self.seed_b64)
+            .map_err(|_| VaultError::InvalidInvite)?;
         if !is_bounded_label(&self.from_device_id, DEVICE_ID_MAX_CHARS) {
             return Err(VaultError::InvalidInvite);
         }
@@ -117,8 +118,12 @@ pub fn inspect_invite(raw: &str) -> Result<InviteEnvelope, VaultError> {
     if envelope.v != INVITE_ENVELOPE_VERSION {
         return Err(VaultError::InvalidInvite);
     }
-    envelope.kdf.validate().map_err(|_| VaultError::InvalidInvite)?;
-    if b64::decode_array::<NONCE_BYTES>(&envelope.nonce).is_none() || b64::decode(&envelope.ct).is_none()
+    envelope
+        .kdf
+        .validate()
+        .map_err(|_| VaultError::InvalidInvite)?;
+    if b64::decode_array::<NONCE_BYTES>(&envelope.nonce).is_none()
+        || b64::decode(&envelope.ct).is_none()
     {
         return Err(VaultError::InvalidInvite);
     }
@@ -164,7 +169,8 @@ pub fn open_invite_with_keys(keys: &VaultKeys, raw: &str) -> Result<InvitePlain,
 }
 
 fn open_envelope(keys: &VaultKeys, envelope: &InviteEnvelope) -> Result<InvitePlain, VaultError> {
-    let nonce = b64::decode_array::<NONCE_BYTES>(&envelope.nonce).ok_or(VaultError::InvalidInvite)?;
+    let nonce =
+        b64::decode_array::<NONCE_BYTES>(&envelope.nonce).ok_or(VaultError::InvalidInvite)?;
     let ct = b64::decode(&envelope.ct).ok_or(VaultError::InvalidInvite)?;
     let aad = invite_aad(envelope.key_gen, &envelope.kdf);
     let plain = aead::open(&keys.invite, &nonce, &aad, &ct)?;
@@ -225,21 +231,39 @@ mod tests {
         let wrapped = format!("{}\n  {}", &code[..20], &code[20..]);
         let opened = open_invite(PASSWORD, &wrapped).expect("open");
         assert_eq!(opened, plain());
-        assert_eq!(inspect_invite(&code).expect("inspect").key_gen, FAMILY_KEY_GENERATION);
+        assert_eq!(
+            inspect_invite(&code).expect("inspect").key_gen,
+            FAMILY_KEY_GENERATION
+        );
     }
 
     #[test]
     fn wrong_password_fails() {
-        assert_eq!(open_invite("wrong password!", &sealed()).unwrap_err(), VaultError::Crypto);
+        assert_eq!(
+            open_invite("wrong password!", &sealed()).unwrap_err(),
+            VaultError::Crypto
+        );
     }
 
     #[test]
     fn legacy_and_garbage_are_rejected_with_reason() {
-        assert_eq!(inspect_invite("bmxt1.eyJ2ZXJzaW9uIjoxfQ").unwrap_err(), VaultError::LegacyInvite);
-        assert_eq!(inspect_invite("hello").unwrap_err(), VaultError::InvalidInvite);
-        assert_eq!(inspect_invite("bmxt-inv2.!!!").unwrap_err(), VaultError::InvalidInvite);
+        assert_eq!(
+            inspect_invite("bmxt1.eyJ2ZXJzaW9uIjoxfQ").unwrap_err(),
+            VaultError::LegacyInvite
+        );
+        assert_eq!(
+            inspect_invite("hello").unwrap_err(),
+            VaultError::InvalidInvite
+        );
+        assert_eq!(
+            inspect_invite("bmxt-inv2.!!!").unwrap_err(),
+            VaultError::InvalidInvite
+        );
         let long = format!("{INVITE_V2_PREFIX}{}", "A".repeat(MAX_INVITE_CHARS));
-        assert_eq!(inspect_invite(&long).unwrap_err(), VaultError::InvalidInvite);
+        assert_eq!(
+            inspect_invite(&long).unwrap_err(),
+            VaultError::InvalidInvite
+        );
     }
 
     fn reencode(mutate: impl FnOnce(&mut serde_json::Value)) -> String {
@@ -248,24 +272,39 @@ mod tests {
         let mut value: serde_json::Value =
             serde_json::from_slice(&b64::decode(body).expect("b64")).expect("json");
         mutate(&mut value);
-        format!("{INVITE_V2_PREFIX}{}", b64::encode(value.to_string().as_bytes()))
+        format!(
+            "{INVITE_V2_PREFIX}{}",
+            b64::encode(value.to_string().as_bytes())
+        )
     }
 
     #[test]
     fn generation_is_judged_before_decrypting() {
         let older = reencode(|v| v["keyGen"] = serde_json::json!(1));
-        assert_eq!(inspect_invite(&older).unwrap_err(), VaultError::OlderGeneration { found: 1 });
+        assert_eq!(
+            inspect_invite(&older).unwrap_err(),
+            VaultError::OlderGeneration { found: 1 }
+        );
         let newer = reencode(|v| v["keyGen"] = serde_json::json!(3));
-        assert_eq!(inspect_invite(&newer).unwrap_err(), VaultError::NewerGeneration { found: 3 });
+        assert_eq!(
+            inspect_invite(&newer).unwrap_err(),
+            VaultError::NewerGeneration { found: 3 }
+        );
     }
 
     #[test]
     fn tampered_kdf_fails_decryption() {
         let keys = derive_keys(PASSWORD, &kdf()).expect("keys");
         let swapped = reencode(|v| v["kdf"]["t"] = serde_json::json!(3));
-        assert_eq!(open_invite_with_keys(&keys, &swapped).unwrap_err(), VaultError::Crypto);
+        assert_eq!(
+            open_invite_with_keys(&keys, &swapped).unwrap_err(),
+            VaultError::Crypto
+        );
         let weak = reencode(|v| v["kdf"]["mKib"] = serde_json::json!(8));
-        assert_eq!(inspect_invite(&weak).unwrap_err(), VaultError::InvalidInvite);
+        assert_eq!(
+            inspect_invite(&weak).unwrap_err(),
+            VaultError::InvalidInvite
+        );
     }
 
     #[test]

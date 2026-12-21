@@ -1,5 +1,5 @@
 use crate::cmd::helpers::{self, normalize_token};
-use crate::ir::{effects, msg_key, msgs, ui, HostEffect, DispatchBundle, UiAction};
+use crate::ir::{effects, msg_key, msgs, ui, DispatchBundle, HostEffect, UiAction};
 
 const USAGE_KEYS: &[&str] = &[
     "cmd.search.usage.line1",

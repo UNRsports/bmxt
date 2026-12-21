@@ -912,3 +912,220 @@ fn upsert_of_this_device_uses_its_own_identity() {
     assert_eq!(doc["members"][0]["displayName"], "Desk");
     assert_eq!(doc["updatedAt"], "2023-11-14T22:13:20.000Z");
 }
+
+#[test]
+fn idempotency_busy_reply_matches_the_request_type_and_rejects_junk() {
+    use crate::json_api::idempotency_busy_reply_json;
+    let request = json!({ "type": "nav_control", "id": "req-1", "from": PEER, "tabId": 3, "op": { "kind": "apply_typing", "text": "x" }, "idempotencyKey": "k1" });
+    let raw = idempotency_busy_reply_json(&request.to_string(), SELF, "rep-1");
+    let reply: Value = serde_json::from_str(&raw).expect("reply json");
+    assert_eq!(reply["type"], "nav_control_result");
+    assert_eq!(reply["id"], "rep-1");
+    assert_eq!(reply["replyTo"], "req-1");
+    assert_eq!(reply["from"], SELF);
+    assert_eq!(reply["ok"], false);
+    assert_eq!(reply["detail"], "busy");
+
+    let open = open_tabs("o-busy", json!({}));
+    let raw = idempotency_busy_reply_json(&open.to_string(), SELF, "rep-2");
+    let reply: Value = serde_json::from_str(&raw).expect("reply json");
+    assert_eq!(reply["type"], "open_tabs_result");
+    assert_eq!(reply["openedUrls"], json!([]));
+
+    assert_eq!(idempotency_busy_reply_json("not json", SELF, "r"), "null");
+    let ping = json!({ "type": "ping", "id": "p", "from": PEER, "at": 1 });
+    assert_eq!(
+        idempotency_busy_reply_json(&ping.to_string(), SELF, "r"),
+        "null"
+    );
+    let no_from = json!({ "type": "open_tabs", "id": "x", "from": "" });
+    assert_eq!(
+        idempotency_busy_reply_json(&no_from.to_string(), SELF, "r"),
+        "null"
+    );
+    assert_eq!(
+        idempotency_busy_reply_json(&open.to_string(), "", "r"),
+        "null"
+    );
+    assert_eq!(
+        idempotency_busy_reply_json(&open.to_string(), SELF, "a\nb"),
+        "null"
+    );
+}
+
+/// EN: Property tests (todo §39.B1): random event sequences against the invariants of the gate.
+/// JA: プロパティテスト（todo §39.B1）。ランダムな出来事の列に対して gate の不変条件を確かめる。
+mod properties {
+    use std::collections::HashSet;
+
+    use proptest::prelude::*;
+
+    use super::{open_tabs, Harness, PEER};
+    use crate::gate::{GateEvent, GateState};
+
+    const OTHER_PEER: &str = "peer-b";
+
+    #[derive(Debug, Clone)]
+    enum Op {
+        Inbound { id: u8, other_sender: bool },
+        Approve { pick: usize, right_code: bool },
+        Deny { pick: usize },
+        Engage { pick: usize },
+        Release { pick: usize },
+        Tick,
+        Advance { ms: i64 },
+    }
+
+    fn op_strategy() -> impl Strategy<Value = Op> {
+        prop_oneof![
+            4 => (0u8..12, any::<bool>()).prop_map(|(id, other_sender)| Op::Inbound { id, other_sender }),
+            3 => (0usize..8, any::<bool>()).prop_map(|(pick, right_code)| Op::Approve { pick, right_code }),
+            1 => (0usize..8).prop_map(|pick| Op::Deny { pick }),
+            1 => (0usize..8).prop_map(|pick| Op::Engage { pick }),
+            1 => (0usize..8).prop_map(|pick| Op::Release { pick }),
+            1 => Just(Op::Tick),
+            2 => (1i64..400_000).prop_map(|ms| Op::Advance { ms }),
+        ]
+    }
+
+    fn picked_hold(h: &Harness, pick: usize) -> Option<(String, String)> {
+        if h.holds.is_empty() {
+            return None;
+        }
+        let hold = &h.holds[pick % h.holds.len()];
+        let id = hold["holdId"].as_str()?.to_string();
+        let code = hold["confirmCode"].as_str()?.to_string();
+        Some((id, code))
+    }
+
+    fn wrong_code(code: &str) -> String {
+        if code == "AAAA" {
+            "CCCC".to_string()
+        } else {
+            "AAAA".to_string()
+        }
+    }
+
+    fn check_invariants(h: &Harness) -> Result<(), TestCaseError> {
+        let mut seen = HashSet::new();
+        for hold in &h.holds {
+            let id = hold["holdId"].as_str().unwrap_or("").to_string();
+            prop_assert!(!id.is_empty(), "every shown hold has an id");
+            prop_assert!(seen.insert(id), "hold ids are unique");
+        }
+        for record in &h.state.held {
+            prop_assert!(
+                h.state
+                    .queue
+                    .entries
+                    .iter()
+                    .any(|entry| entry.hold_id == record.hold_id),
+                "every held record has a queue entry"
+            );
+        }
+        let encoded =
+            serde_json::to_string(&h.state).map_err(|e| TestCaseError::fail(e.to_string()))?;
+        let decoded: GateState =
+            serde_json::from_str(&encoded).map_err(|e| TestCaseError::fail(e.to_string()))?;
+        prop_assert_eq!(&decoded, &h.state, "the state survives a JSON round-trip");
+        Ok(())
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(256))]
+
+        #[test]
+        fn only_an_accepted_approval_with_the_shown_code_runs_a_command(
+            ops in proptest::collection::vec(op_strategy(), 1..60)
+        ) {
+            let mut h = Harness::new("cli");
+            let mut accepted_approvals = 0usize;
+            for op in ops {
+                let runs_before = h.runs.len();
+                match op {
+                    Op::Inbound { id, other_sender } => {
+                        let mut command = open_tabs(&format!("m{id}"), serde_json::json!({}));
+                        if other_sender {
+                            command["from"] = serde_json::json!(OTHER_PEER);
+                        } else {
+                            command["from"] = serde_json::json!(PEER);
+                        }
+                        h.inbound(command);
+                        prop_assert_eq!(h.runs.len(), runs_before, "an inbound change never runs unapproved");
+                    }
+                    Op::Approve { pick, right_code } => {
+                        let Some((hold_id, code)) = picked_hold(&h, pick) else {
+                            continue;
+                        };
+                        let typed = if right_code { code } else { wrong_code(&code) };
+                        let accepted = h.approve_with_code(&hold_id, None, &typed);
+                        if accepted == Some(true) {
+                            prop_assert!(right_code, "a wrong code is never accepted");
+                            accepted_approvals += 1;
+                            prop_assert_eq!(h.runs.len(), runs_before + 1, "an approval runs exactly one command");
+                            prop_assert!(
+                                h.holds.iter().all(|hold| hold["holdId"] != hold_id.as_str()),
+                                "an approved hold leaves the queue"
+                            );
+                        } else {
+                            prop_assert_eq!(h.runs.len(), runs_before, "a refused approval runs nothing");
+                        }
+                    }
+                    Op::Deny { pick } => {
+                        let Some((hold_id, _)) = picked_hold(&h, pick) else {
+                            continue;
+                        };
+                        h.deny(&hold_id);
+                        prop_assert_eq!(h.runs.len(), runs_before, "a refusal never runs");
+                    }
+                    Op::Engage { pick } => {
+                        if let Some((hold_id, _)) = picked_hold(&h, pick) {
+                            h.send(GateEvent::Engage { hold_id });
+                        }
+                        prop_assert_eq!(h.runs.len(), runs_before);
+                    }
+                    Op::Release { pick } => {
+                        if let Some((hold_id, _)) = picked_hold(&h, pick) {
+                            h.send(GateEvent::Release { hold_id });
+                        }
+                        prop_assert_eq!(h.runs.len(), runs_before);
+                    }
+                    Op::Tick => {
+                        h.send(GateEvent::Tick);
+                        prop_assert_eq!(h.runs.len(), runs_before, "expiry never runs");
+                    }
+                    Op::Advance { ms } => {
+                        h.now += ms;
+                    }
+                }
+                check_invariants(&h)?;
+            }
+            prop_assert_eq!(h.runs.len(), accepted_approvals);
+        }
+
+        #[test]
+        fn a_tick_after_every_deadline_clears_all_holds(
+            count in 1u8..5,
+            engaged in any::<bool>()
+        ) {
+            let mut h = Harness::new("cli");
+            for id in 0..count {
+                let command = open_tabs(&format!("t{id}"), serde_json::json!({ "waitExtends": true }));
+                h.inbound(command);
+            }
+            prop_assert_eq!(h.holds.len(), usize::from(count));
+            if engaged {
+                let hold_id = h.hold_id(0);
+                h.send(GateEvent::Engage { hold_id });
+            }
+            let far = bmxt_security::SECURITY_HOLD_TTL_MS as i64
+                + bmxt_security::SECURITY_HOLD_PAUSE_MAX_MS as i64
+                + 1_000;
+            h.now += far;
+            h.send(GateEvent::Tick);
+            prop_assert!(h.holds.is_empty(), "no hold outlives its deadline plus the pause budget");
+            prop_assert!(h.state.held.is_empty());
+            prop_assert!(h.runs.is_empty());
+        }
+    }
+}

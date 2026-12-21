@@ -58,9 +58,15 @@ pub enum PickerEvent {
     // EN: Internally tagged enums do not apply enum-level rename_all to variant fields.
     // JA: タグ付き enum では enum の rename_all がバリアント内フィールドに効かない。
     #[serde(rename_all = "camelCase")]
-    MoveHi { delta: i32, visible_len: i32 },
+    MoveHi {
+        delta: i32,
+        visible_len: i32,
+    },
     #[serde(rename_all = "camelCase")]
-    MoveDest { delta: i32, visible_len: i32 },
+    MoveDest {
+        delta: i32,
+        visible_len: i32,
+    },
     #[serde(rename_all = "camelCase")]
     CycleSubMode {
         direction: i32,
@@ -68,8 +74,12 @@ pub enum PickerEvent {
         implicit_kind: Option<SelectKind>,
     },
     #[serde(rename_all = "camelCase")]
-    ToggleCurrent { row: CurrentRow },
+    ToggleCurrent {
+        row: CurrentRow,
+    },
     #[serde(rename_all = "camelCase")]
-    SelectRange { input: RangeSelectInput },
+    SelectRange {
+        input: RangeSelectInput,
+    },
     ClearMarked,
 }

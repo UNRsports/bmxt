@@ -1,17 +1,6 @@
 const INVISIBLE_FORMAT_CHARS: &[char] = &[
-    '\u{FEFF}',
-    '\u{200B}',
-    '\u{200E}',
-    '\u{200F}',
-    '\u{202A}',
-    '\u{202B}',
-    '\u{202C}',
-    '\u{202D}',
-    '\u{202E}',
-    '\u{2066}',
-    '\u{2067}',
-    '\u{2068}',
-    '\u{2069}',
+    '\u{FEFF}', '\u{200B}', '\u{200E}', '\u{200F}', '\u{202A}', '\u{202B}', '\u{202C}', '\u{202D}',
+    '\u{202E}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
 ];
 
 /// Strip invisible directional / format chars (same unicode set as TS).
@@ -111,7 +100,8 @@ pub fn split_shell_words(line: &str) -> Vec<ShellWord> {
                 let mut j = i + 1;
                 while j < end {
                     let inner = chars[j];
-                    if inner == '\\' && j + 1 < end && (chars[j + 1] == '"' || chars[j + 1] == '\\') {
+                    if inner == '\\' && j + 1 < end && (chars[j + 1] == '"' || chars[j + 1] == '\\')
+                    {
                         value.push(chars[j + 1]);
                         j += 2;
                         continue;
@@ -181,9 +171,9 @@ pub fn unquote_words(text: &str) -> String {
 /// JA: コマンド行・payload 用に値をクォートする（picker の `shellQuote` 相当）。
 pub fn quote_word(value: &str) -> String {
     let safe = !value.is_empty()
-        && value.chars().all(|c| {
-            c.is_ascii_alphanumeric() || "_./:?&=%+#@~-".contains(c)
-        });
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_./:?&=%+#@~-".contains(c));
     if safe {
         return value.to_string();
     }
@@ -249,7 +239,10 @@ mod tests {
 
     #[test]
     fn tokenize_keeps_unclosed_quote_literal() {
-        assert_eq!(tokenize("window rename 1 don't"), vec!["window", "rename", "1", "don't"]);
+        assert_eq!(
+            tokenize("window rename 1 don't"),
+            vec!["window", "rename", "1", "don't"]
+        );
     }
 
     #[test]
@@ -265,7 +258,14 @@ mod tests {
 
     #[test]
     fn quote_word_round_trips_through_unquote() {
-        for value in ["仕事", "My Work", "it's", "a\"b", "Work", "https://a.example/?q=1"] {
+        for value in [
+            "仕事",
+            "My Work",
+            "it's",
+            "a\"b",
+            "Work",
+            "https://a.example/?q=1",
+        ] {
             let quoted = quote_word(value);
             let tokens = tokenize(&quoted);
             assert_eq!(tokens.len(), 1, "{quoted}");

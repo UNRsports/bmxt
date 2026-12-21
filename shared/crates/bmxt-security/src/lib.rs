@@ -18,14 +18,14 @@ pub mod json_api;
 pub mod policy;
 pub mod reason;
 
+pub use approval::{approval_active, APPROVAL_MAX_MS};
+pub use audit::{AuditRecord, AuditVerdict, AUDIT_MAX_AGE_MS, AUDIT_MAX_RECORDS};
+pub use authorize::{authorize, ApprovalState, AuthorizeDenyReason, AuthorizeVerdict, GateAction};
 pub use generated::policy_table::{
     DESTRUCTIVE_OPS, PASSIVE_OPS, PASS_THROUGH_TYPES, REQUEST_POLICY_TABLE, SECURITY_HOLD_MAX,
     SECURITY_HOLD_MAX_PER_SENDER, SECURITY_HOLD_NOTICE_WAIT_MAX_MS, SECURITY_HOLD_PAUSE_MAX_MS,
     SECURITY_HOLD_TTL_MS, SECURITY_REASON_MAX_CHARS,
 };
-pub use approval::{approval_active, APPROVAL_MAX_MS};
-pub use audit::{AuditRecord, AuditVerdict, AUDIT_MAX_AGE_MS, AUDIT_MAX_RECORDS};
-pub use authorize::{authorize, ApprovalState, AuthorizeDenyReason, AuthorizeVerdict, GateAction};
 pub use grant::{offers_window_grant, GrantDuration, WindowGrant};
 pub use hold::{AdmitOutcome, HoldEntry, HoldQueue};
 pub use policy::{
@@ -103,7 +103,10 @@ mod tests {
         assert!(!DESTRUCTIVE_OPS.is_empty());
         for (t, tag) in DESTRUCTIVE_OPS {
             assert_eq!(classify(t), Some(PolicyClass::Mutate), "{t}.{tag}");
-            assert!(!is_passive_op(t, Some(tag)), "{t}.{tag} must never skip the hold");
+            assert!(
+                !is_passive_op(t, Some(tag)),
+                "{t}.{tag} must never skip the hold"
+            );
         }
     }
 }

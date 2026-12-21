@@ -14,10 +14,7 @@ use crate::picker::terminal;
  *     Cancel (q/Esc) → error. Empty → error.
  * JA: `(id, label)` を1つ選ぶ。1件なら自動確定。キャンセルはエラー。
  */
-pub fn pick_labeled_once(
-    title: &str,
-    choices: &[(String, String)],
-) -> Result<String> {
+pub fn pick_labeled_once(title: &str, choices: &[(String, String)]) -> Result<String> {
     if choices.is_empty() {
         return Err(anyhow!("empty choices"));
     }

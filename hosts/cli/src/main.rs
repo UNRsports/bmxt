@@ -136,7 +136,7 @@ async fn main() -> Result<ExitCode> {
     let mut cfg = CliConfig::load_or_create()?;
     if let Err(err) = ui_settings_host::bootstrap_locale() {
         eprintln!("warn: ui settings locale bootstrap failed ({err:#})");
-        msgs::set_runtime_locale(&msgs::locale_from_env());
+        msgs::set_runtime_locale(msgs::locale_from_env());
     }
     // EN: Commands that use the Family unlock on the terminal first (todo §36). `exec` / `mcp` /
     //     `status` / `system` / `daemon` (handled inside) never ask for the password.

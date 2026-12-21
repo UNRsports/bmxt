@@ -16,7 +16,7 @@ pub(crate) fn seal(
     let cipher = Aes256Gcm::new_from_slice(&key[..]).map_err(|_| VaultError::InvalidKey)?;
     cipher
         .encrypt(
-            Nonce::from_slice(&nonce[..]),
+            &Nonce::from(*nonce),
             Payload {
                 msg: plain,
                 aad: aad.as_bytes(),
@@ -34,7 +34,7 @@ pub(crate) fn open(
     let cipher = Aes256Gcm::new_from_slice(&key[..]).map_err(|_| VaultError::InvalidKey)?;
     let plain = cipher
         .decrypt(
-            Nonce::from_slice(&nonce[..]),
+            &Nonce::from(*nonce),
             Payload {
                 msg: ciphertext,
                 aad: aad.as_bytes(),

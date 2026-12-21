@@ -1,4 +1,4 @@
-use crate::ir::{effects, msg_key, msgs, HostEffect, DispatchBundle};
+use crate::ir::{effects, msg_key, msgs, DispatchBundle, HostEffect};
 
 const USAGE_KEYS: &[&str] = &[
     "cmd.newWindow.usage.line1",

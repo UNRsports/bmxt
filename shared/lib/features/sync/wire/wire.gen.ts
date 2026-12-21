@@ -48,6 +48,15 @@ export const SETTINGS_APPLY_MAX_CHUNKS = 100 as const
 /** EN: Max length of idempotencyKey. */
 export const IDEMPOTENCY_KEY_MAX_CHARS = 64 as const
 
+/** EN: Receiver remembers an idempotencyKey this long after first sight. */
+export const IDEMPOTENCY_TTL_MS = 120000 as const
+
+/** EN: Receiver key table capacity; a key inside its TTL is never evicted (a new key is refused as busy). */
+export const IDEMPOTENCY_MAX_KEYS = 256 as const
+
+/** EN: Sender re-sends a key only while it is younger than this (must stay below IDEMPOTENCY_TTL_MS). */
+export const IDEMPOTENCY_RETRY_WINDOW_MS = 90000 as const
+
 /** EN: Max text for nav apply_typing / type_path and initialValue. */
 export const NAV_TEXT_MAX_CHARS = 8000 as const
 

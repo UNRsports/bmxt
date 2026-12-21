@@ -1,8 +1,6 @@
 use crate::cmd;
 use crate::generated::{all_command_metas, resolve_canonical};
-use crate::ir::{
-    effects, lines, msg_param, msg_with, msgs_not_found, HostEffect, DispatchBundle,
-};
+use crate::ir::{effects, lines, msg_param, msg_with, msgs_not_found, DispatchBundle, HostEffect};
 use crate::line_parse::{parse_http_url_candidate, tokenize};
 use std::collections::BTreeMap;
 
@@ -40,15 +38,15 @@ fn unknown_command_msgs(cmd_token: &str) -> DispatchBundle {
 fn try_url_line(trimmed: &str) -> Option<DispatchBundle> {
     const NW_SUFFIXES: &[&str] = &[" -nw", " -nW", " -Nw", " -NW"];
     for suf in NW_SUFFIXES {
-        if trimmed.ends_with(suf) {
-            let inner = trimmed[..trimmed.len() - suf.len()].trim_end();
+        if let Some(stripped) = trimmed.strip_suffix(suf) {
+            let inner = stripped.trim_end();
             if let Some(url) = parse_http_url_candidate(inner) {
                 return Some(effects(vec![HostEffect::OpenUrlNewWindow { url }]));
             }
         }
     }
-    if trimmed.ends_with(" .") {
-        let inner = trimmed[..trimmed.len() - 2].trim_end();
+    if let Some(stripped) = trimmed.strip_suffix(" .") {
+        let inner = stripped.trim_end();
         if let Some(url) = parse_http_url_candidate(inner) {
             return Some(effects(vec![HostEffect::NavigateCurrentTab { url }]));
         }
@@ -97,9 +95,7 @@ mod tests {
     fn unknown_command_returns_msg() {
         match run_line("notacommand") {
             DispatchBundle::Msgs {
-                msgs,
-                exit_status,
-                ..
+                msgs, exit_status, ..
             } => {
                 assert_eq!(msgs[0].key, "cmd.error.unknownCommand");
                 assert_eq!(exit_status, crate::ir::EXIT_NOT_FOUND);
@@ -112,9 +108,7 @@ mod tests {
     fn unknown_command_prefix_suggests_registry_match() {
         match run_line("ta") {
             DispatchBundle::Msgs {
-                msgs,
-                exit_status,
-                ..
+                msgs, exit_status, ..
             } => {
                 assert_eq!(msgs[0].key, "cmd.error.unknownCommandSuggest");
                 let params = msgs[0].params.as_ref().expect("params");

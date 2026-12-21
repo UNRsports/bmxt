@@ -26,11 +26,13 @@ import { resolveActiveTargetTabId, type NavMenuInput, type NavPoint } from "./na
 import { localNavTabDriver } from "./nav-tab-driver-local"
 import {
   createRemoteNavTabDriver,
+  NAV_COMMIT_OUTCOME_UNKNOWN_REASON,
   NAV_REMOTE_UNSUPPORTED_REASON,
   type NavRemoteTarget,
   type NavTabDriver
 } from "./nav-tab-driver"
 import { createDefaultRemoteNavTransport } from "./nav-remote-transport"
+import { IDEMPOTENCY_BUSY_DETAIL } from "../sync/bus/idempotency-cache.ts"
 
 export type NavPositionsByTab = Record<number, NavPoint>
 
@@ -98,6 +100,12 @@ function overlayErrorLabel(
   }
   if (reason === NAV_REMOTE_UNSUPPORTED_REASON) {
     return tNav("nav.overlay.error.remoteUnsupported", locale)
+  }
+  if (reason === NAV_COMMIT_OUTCOME_UNKNOWN_REASON) {
+    return tNav("nav.overlay.error.commitOutcomeUnknown", locale)
+  }
+  if (reason === IDEMPOTENCY_BUSY_DETAIL) {
+    return tNav("nav.overlay.error.remoteBusy", locale)
   }
   if (isRemoteDisconnectReason(reason)) {
     return tNav("nav.overlay.error.remoteDisconnected", locale)

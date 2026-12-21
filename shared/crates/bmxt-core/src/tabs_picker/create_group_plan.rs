@@ -78,9 +78,8 @@ pub fn resolve_create_group_plan(ctx: &CreateGroupPlanContext) -> CreateGroupPla
 
 pub fn resolve_create_group_plan_json(context_json: &str) -> String {
     match serde_json::from_str::<CreateGroupPlanContext>(context_json) {
-        Ok(ctx) => serde_json::to_string(&resolve_create_group_plan(&ctx)).unwrap_or_else(|e| {
-            format!(r#"{{"error":"{}"}}"#, e)
-        }),
+        Ok(ctx) => serde_json::to_string(&resolve_create_group_plan(&ctx))
+            .unwrap_or_else(|e| format!(r#"{{"error":"{}"}}"#, e)),
         Err(e) => format!(r#"{{"error":"{}"}}"#, e),
     }
 }

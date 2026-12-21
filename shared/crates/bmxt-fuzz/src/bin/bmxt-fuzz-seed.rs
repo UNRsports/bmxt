@@ -77,7 +77,10 @@ fn write_dictionary(path: &Path) -> Result<(), String> {
 
 fn resolve_names(requested: &[String]) -> Result<Vec<String>, String> {
     if requested.is_empty() {
-        return Ok(TARGETS.iter().map(|target| target.name.to_string()).collect());
+        return Ok(TARGETS
+            .iter()
+            .map(|target| target.name.to_string())
+            .collect());
     }
     let mut names = Vec::new();
     for name in requested {
@@ -92,7 +95,12 @@ fn resolve_names(requested: &[String]) -> Result<Vec<String>, String> {
 fn install_capturing_panic_hook() {
     std::panic::set_hook(Box::new(|info| {
         let site = match info.location() {
-            Some(location) => format!("{}:{}:{}", location.file(), location.line(), location.column()),
+            Some(location) => format!(
+                "{}:{}:{}",
+                location.file(),
+                location.line(),
+                location.column()
+            ),
             None => "(unknown location)".to_string(),
         };
         let payload = info.payload();
@@ -135,9 +143,12 @@ struct SiteGroup {
  *     ここで panic しない入力はタイムアウト／OOM／サニタイザ限定の検出。
  */
 fn triage(target_name: &str, files: &[String]) -> Result<(), String> {
-    let target = find_target(target_name).ok_or_else(|| format!("unknown fuzz target: {target_name}"))?;
+    let target =
+        find_target(target_name).ok_or_else(|| format!("unknown fuzz target: {target_name}"))?;
     if files.len() > MAX_TRIAGE_FILES {
-        return Err(format!("too many files for triage (max {MAX_TRIAGE_FILES})"));
+        return Err(format!(
+            "too many files for triage (max {MAX_TRIAGE_FILES})"
+        ));
     }
     install_capturing_panic_hook();
     let mut groups: BTreeMap<String, SiteGroup> = BTreeMap::new();
@@ -148,8 +159,8 @@ fn triage(target_name: &str, files: &[String]) -> Result<(), String> {
             return Err(format!("not a small regular file: {file}"));
         }
         let data = fs::read(path).map_err(|err| format!("read {file}: {err}"))?;
-        let (site, message) = replay(target, &data)
-            .unwrap_or_else(|| (NO_PANIC_SITE.to_string(), String::new()));
+        let (site, message) =
+            replay(target, &data).unwrap_or_else(|| (NO_PANIC_SITE.to_string(), String::new()));
         let group = groups.entry(site).or_insert_with(|| SiteGroup {
             message,
             files: Vec::new(),
@@ -159,7 +170,12 @@ fn triage(target_name: &str, files: &[String]) -> Result<(), String> {
     let _ = std::panic::take_hook();
 
     let mut sites: Vec<(&String, &SiteGroup)> = groups.iter().collect();
-    sites.sort_by(|a, b| b.1.files.len().cmp(&a.1.files.len()).then_with(|| a.0.cmp(b.0)));
+    sites.sort_by(|a, b| {
+        b.1.files
+            .len()
+            .cmp(&a.1.files.len())
+            .then_with(|| a.0.cmp(b.0))
+    });
     let report: Vec<serde_json::Value> = sites
         .into_iter()
         .map(|(site, group)| {

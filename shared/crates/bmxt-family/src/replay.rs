@@ -94,6 +94,84 @@ mod tests {
             guard.check_and_remember(&env, 10_500),
             Err(FamilyError::Replayed)
         ));
-        guard.check_and_remember(&env, 11_001).expect("pruned after expiry");
+        guard
+            .check_and_remember(&env, 11_001)
+            .expect("pruned after expiry");
+    }
+
+    mod properties {
+        use std::collections::HashMap;
+
+        use proptest::prelude::*;
+
+        use super::super::ReplayGuard;
+        use crate::envelope::{SealKind, SealedEnvelope};
+        use crate::seal::{ms_to_iso, FamilyError};
+
+        const START_MS: i64 = 1_700_000_000_000;
+
+        fn envelope(id: &str, expires_at_ms: i64) -> SealedEnvelope {
+            SealedEnvelope {
+                version: 1,
+                key_gen: 1,
+                envelope_id: id.to_string(),
+                family_id: "family".to_string(),
+                from_device_id: "deviceAAAA".to_string(),
+                to_device_id: "*".to_string(),
+                kind: SealKind::Signal,
+                created_at: ms_to_iso(START_MS),
+                expires_at: ms_to_iso(expires_at_ms),
+                ciphertext_b64: String::new(),
+                iv_b64: String::new(),
+            }
+        }
+
+        /// EN: id index (with optional surrounding spaces), lifetime, time step before the call.
+        fn call_strategy() -> impl Strategy<Value = (u8, bool, i64, i64)> {
+            (0u8..10, any::<bool>(), 1i64..20_000, 0i64..8_000)
+        }
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(256))]
+
+            /// EN: Matches a reference table: an id is refused exactly while an earlier accepted
+            ///     use of it has not expired (ids compared after trimming).
+            /// JA: 参照の表と一致する。先に受理した同じ id（前後の空白を除いて比較）が期限内の間だけ拒否する。
+            #[test]
+            fn replay_guard_matches_a_reference_table(
+                calls in proptest::collection::vec(call_strategy(), 1..80)
+            ) {
+                let mut guard = ReplayGuard::new();
+                let mut model: HashMap<String, i64> = HashMap::new();
+                let mut now = START_MS;
+                for (index, padded, lifetime, advance) in calls {
+                    now += advance;
+                    let bare = format!("env-{index}");
+                    let id = if padded { format!("  {bare} ") } else { bare.clone() };
+                    let expires_at = now + lifetime;
+                    let result = guard.check_and_remember(&envelope(&id, expires_at), now);
+
+                    model.retain(|_, exp| *exp > now);
+                    let expect_replay = model.contains_key(&bare);
+                    if expect_replay {
+                        prop_assert!(matches!(result, Err(FamilyError::Replayed)), "{bare} is a replay");
+                    } else {
+                        prop_assert!(result.is_ok(), "{bare} is fresh: {result:?}");
+                        model.insert(bare, expires_at);
+                    }
+                }
+            }
+
+            #[test]
+            fn blank_ids_are_never_remembered(spaces in 0usize..4, now_offset in 0i64..1_000_000) {
+                let mut guard = ReplayGuard::new();
+                let now = START_MS + now_offset;
+                let blank = " ".repeat(spaces);
+                let first = guard.check_and_remember(&envelope(&blank, now + 1_000), now);
+                prop_assert!(matches!(first, Err(FamilyError::InvalidEnvelope)));
+                let second = guard.check_and_remember(&envelope(&blank, now + 1_000), now);
+                prop_assert!(matches!(second, Err(FamilyError::InvalidEnvelope)));
+            }
+        }
     }
 }

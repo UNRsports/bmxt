@@ -8,6 +8,8 @@ pub const HOLD_DENIED_DETAIL: &str = "hold_denied";
 pub const HOLD_EXPIRED_DETAIL: &str = "hold_expired";
 pub const HOLD_REJECTED_DETAIL: &str = "hold_rejected";
 pub const SECURITY_INVALID_REASON_DETAIL: &str = "security_invalid_reason";
+/// EN: BMXT-WIRE/1 §4.2 — the key table is full of keys inside their TTL; the request did not run.
+pub const IDEMPOTENCY_BUSY_DETAIL: &str = "busy";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoticeState {

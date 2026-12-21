@@ -21,7 +21,8 @@ const SEALED_HANDSHAKE_JSON: &str =
 const SETUP_CLAIM_VECTOR_JSON: &str =
     include_str!("../../../../_context/cli-peer/fixtures/setup-claim-vector.json");
 /// EN: Password vault fixture; its unlocked keys let the vault targets skip Argon2 per input.
-pub const VAULT_FIXTURE_JSON: &str = include_str!("../../../../_context/cli-peer/fixtures/vault.json");
+pub const VAULT_FIXTURE_JSON: &str =
+    include_str!("../../../../_context/cli-peer/fixtures/vault.json");
 
 /**
  * EN: Tokens the mutator splices in (structure characters, boundary numbers, multi-byte and
@@ -30,11 +31,54 @@ pub const VAULT_FIXTURE_JSON: &str = include_str!("../../../../_context/cli-peer
  *     プロトコル接頭辞・コマンドライン演算子）。
  */
 pub const DICTIONARY: &[&str] = &[
-    "\0", "{", "}", "[", "]", "\"", ":", ",", "null", "true", "false", "0", "-1",
-    "4294967296", "9223372036854775807", "-9223372036854775808", "99999999999999999999",
-    "1e309", "é", "あ", "😀", "\u{202E}", "\u{FEFF}", " ", "\t", "\n", "&&", "||", ";", "|",
-    "'", "\\", "--group", "--close", "--parent", "https://", "http://", "bmxt1.", "bmxt-inv2.", "bmxt-rtc1.", "keyGen", "argon2id",
-    "T", "Z", ".", "-", "_", "=",
+    "\0",
+    "{",
+    "}",
+    "[",
+    "]",
+    "\"",
+    ":",
+    ",",
+    "null",
+    "true",
+    "false",
+    "0",
+    "-1",
+    "4294967296",
+    "9223372036854775807",
+    "-9223372036854775808",
+    "99999999999999999999",
+    "1e309",
+    "é",
+    "あ",
+    "😀",
+    "\u{202E}",
+    "\u{FEFF}",
+    " ",
+    "\t",
+    "\n",
+    "&&",
+    "||",
+    ";",
+    "|",
+    "'",
+    "\\",
+    "--group",
+    "--close",
+    "--parent",
+    "https://",
+    "http://",
+    "bmxt1.",
+    "bmxt-inv2.",
+    "bmxt-rtc1.",
+    "keyGen",
+    "argon2id",
+    "T",
+    "Z",
+    ".",
+    "-",
+    "_",
+    "=",
 ];
 
 fn fixture(raw: &str) -> Value {
@@ -58,8 +102,7 @@ fn text_seeds(items: &[&str]) -> Vec<Vec<u8>> {
     items.iter().map(|item| item.as_bytes().to_vec()).collect()
 }
 
-const WIRE_VALID_FIXTURES_JSON: &str =
-    include_str!("../../../manifest/wire-fixtures/valid.json");
+const WIRE_VALID_FIXTURES_JSON: &str = include_str!("../../../manifest/wire-fixtures/valid.json");
 
 /// EN: Every BMXT-WIRE/1 conformance "valid" message as a parse_text seed.
 fn wire_conformance_valid_seeds() -> Vec<Vec<u8>> {
@@ -89,7 +132,10 @@ pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
         }
         "sync_wire_compat" => {
             let all: Vec<&str> = bmxt_sync_wire::BMXT_COMPAT_FEATURES.to_vec();
-            vec![join_fields(&all), join_fields(&["dom_list", "future_token_xyz", "dom_list"])]
+            vec![
+                join_fields(&all),
+                join_fields(&["dom_list", "future_token_xyz", "dom_list"]),
+            ]
         }
         "family_invite" => {
             let invite = fixture(INVITE_JSON);
@@ -213,46 +259,149 @@ pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
         "security_evaluate" => {
             let state = r#"{"remoteNavAccept":true,"peerGrants":[{"deviceId":"dev-a","dom":true}],"windowGrants":[{"deviceId":"dev-a","expiresAtMs":1800000000000}]}"#;
             vec![
-                join_fields(&[r#"{"commandType":"open_tabs","from":"dev-a","senderKind":"browser"}"#, state, "1768478400000"]),
-                join_fields(&[r#"{"commandType":"open_tabs","from":"dev-a","senderKind":"cli"}"#, state, "1768478400000"]),
-                join_fields(&[r#"{"commandType":"nav_control","from":"dev-b","senderKind":"cli","opKind":"move"}"#, state, "1"]),
-                join_fields(&[r#"{"commandType":"dom_list","from":"dev-a","senderKind":"unknown"}"#, "{}", "1"]),
-                join_fields(&[r#"{"commandType":"evil","from":"dev-a","senderKind":"browser"}"#, "{}", "1"]),
+                join_fields(&[
+                    r#"{"commandType":"open_tabs","from":"dev-a","senderKind":"browser"}"#,
+                    state,
+                    "1768478400000",
+                ]),
+                join_fields(&[
+                    r#"{"commandType":"open_tabs","from":"dev-a","senderKind":"cli"}"#,
+                    state,
+                    "1768478400000",
+                ]),
+                join_fields(&[
+                    r#"{"commandType":"nav_control","from":"dev-b","senderKind":"cli","opKind":"move"}"#,
+                    state,
+                    "1",
+                ]),
+                join_fields(&[
+                    r#"{"commandType":"dom_list","from":"dev-a","senderKind":"unknown"}"#,
+                    "{}",
+                    "1",
+                ]),
+                join_fields(&[
+                    r#"{"commandType":"evil","from":"dev-a","senderKind":"browser"}"#,
+                    "{}",
+                    "1",
+                ]),
             ]
         }
         "security_authorize" => vec![
-            join_fields(&[r#"{"action":"approve_hold","keyOpen":true,"approvalExpiresAtMs":1768478460000}"#, "1768478400000"]),
-            join_fields(&[r#"{"action":"peer_allow","keyOpen":false,"approvalExpiresAtMs":1768478460000}"#, "1768478400000"]),
-            join_fields(&[r#"{"action":"grant_window","keyOpen":true,"approvalExpiresAtMs":9000000000000}"#, "1768478400000"]),
-            join_fields(&[r#"{"action":"peer_deny","keyOpen":false,"approvalExpiresAtMs":null}"#, "1"]),
-            join_fields(&[r#"{"action":"sudo","keyOpen":true,"approvalExpiresAtMs":null}"#, "1"]),
+            join_fields(&[
+                r#"{"action":"approve_hold","keyOpen":true,"approvalExpiresAtMs":1768478460000}"#,
+                "1768478400000",
+            ]),
+            join_fields(&[
+                r#"{"action":"peer_allow","keyOpen":false,"approvalExpiresAtMs":1768478460000}"#,
+                "1768478400000",
+            ]),
+            join_fields(&[
+                r#"{"action":"grant_window","keyOpen":true,"approvalExpiresAtMs":9000000000000}"#,
+                "1768478400000",
+            ]),
+            join_fields(&[
+                r#"{"action":"peer_deny","keyOpen":false,"approvalExpiresAtMs":null}"#,
+                "1",
+            ]),
+            join_fields(&[
+                r#"{"action":"sudo","keyOpen":true,"approvalExpiresAtMs":null}"#,
+                "1",
+            ]),
         ],
         "security_audit_append" => vec![
-            join_fields(&["", r#"{"atMs":1768478400000,"from":"dev-a","kind":"open_tabs","verdict":"hold","approval":false,"reason":null}"#, "1768478400000"]),
-            join_fields(&[r#"[{"atMs":1,"from":"dev-a","kind":"dom_list","verdict":"deny","approval":false,"reason":"peer_grant_denied:dom"}]"#, r#"{"atMs":1768478400000,"from":"dev-a","kind":"approve_hold","verdict":"approve","approval":true,"reason":"grant:min15"}"#, "1768478400000"]),
-            join_fields(&["", r#"{"atMs":5,"from":"dev-a","kind":"open_tabs","verdict":"deny","approval":false,"reason":"https://evil.example/"}"#, "5"]),
+            join_fields(&[
+                "",
+                r#"{"atMs":1768478400000,"from":"dev-a","kind":"open_tabs","verdict":"hold","approval":false,"reason":null}"#,
+                "1768478400000",
+            ]),
+            join_fields(&[
+                r#"[{"atMs":1,"from":"dev-a","kind":"dom_list","verdict":"deny","approval":false,"reason":"peer_grant_denied:dom"}]"#,
+                r#"{"atMs":1768478400000,"from":"dev-a","kind":"approve_hold","verdict":"approve","approval":true,"reason":"grant:min15"}"#,
+                "1768478400000",
+            ]),
+            join_fields(&[
+                "",
+                r#"{"atMs":5,"from":"dev-a","kind":"open_tabs","verdict":"deny","approval":false,"reason":"https://evil.example/"}"#,
+                "5",
+            ]),
         ],
         "security_gate_step" => {
-            let open = r#"{"type":"open_tabs","id":"r1","from":"dev-a","urls":["https://a.example/"]}"#;
+            let open =
+                r#"{"type":"open_tabs","id":"r1","from":"dev-a","urls":["https://a.example/"]}"#;
             let ack = r#"{"type":"ack","id":"a1","from":"dev-a","replyTo":"r0"}"#;
-            let snapshot = r#"{"selfId":"self","legacyMembership":false,"remoteNav":{"accept":true}}"#;
+            let snapshot =
+                r#"{"selfId":"self","legacyMembership":false,"remoteNav":{"accept":true}}"#;
             let entropy = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
             let paused_state = r#"{"queue":{"entries":[{"holdId":"h1","requestId":"r1","from":"dev-a","requestType":"open_tabs","createdAtMs":1768478390000,"expiresAtMs":1768478450000}]},"held":[{"holdId":"h1","command":{"type":"open_tabs","id":"r1","from":"dev-a","urls":["https://a.example/"],"waitExtends":true},"senderKind":"cli","offersWindowGrant":false,"reason":null,"displayName":null,"summary":{"requestType":"open_tabs","opKind":null,"fields":[],"hiddenFieldCount":0},"confirmCode":"K7PF","waitExtends":true}]}"#;
             vec![
-                join_fields(&["", &format!(r#"{{"kind":"inbound","command":{ack}}}"#), "", "", "1768478400000"]),
-                join_fields(&["", &format!(r#"{{"kind":"inbound","command":{open}}}"#), "", "", "1768478400000"]),
-                join_fields(&["", &format!(r#"{{"kind":"inbound","command":{open}}}"#), snapshot, entropy, "1768478400000"]),
-                join_fields(&["", r#"{"kind":"approve","holdId":"h1","grant":"min15"}"#, snapshot, entropy, "1768478400000"]),
-                join_fields(&[r#"{"queue":{"entries":[]},"held":[{"holdId":"h1","command":{},"senderKind":"cli","offersWindowGrant":false,"reason":null,"displayName":null,"summary":{"requestType":"open_tabs","opKind":null,"fields":[],"hiddenFieldCount":0},"confirmCode":"K7PF"}]}"#, r#"{"kind":"approve","holdId":"h1","confirm":"K7PF"}"#, snapshot, entropy, "1768478400000"]),
-                join_fields(&["", r#"{"kind":"deny","holdId":"h1"}"#, snapshot, entropy, "1"]),
+                join_fields(&[
+                    "",
+                    &format!(r#"{{"kind":"inbound","command":{ack}}}"#),
+                    "",
+                    "",
+                    "1768478400000",
+                ]),
+                join_fields(&[
+                    "",
+                    &format!(r#"{{"kind":"inbound","command":{open}}}"#),
+                    "",
+                    "",
+                    "1768478400000",
+                ]),
+                join_fields(&[
+                    "",
+                    &format!(r#"{{"kind":"inbound","command":{open}}}"#),
+                    snapshot,
+                    entropy,
+                    "1768478400000",
+                ]),
+                join_fields(&[
+                    "",
+                    r#"{"kind":"approve","holdId":"h1","grant":"min15"}"#,
+                    snapshot,
+                    entropy,
+                    "1768478400000",
+                ]),
+                join_fields(&[
+                    r#"{"queue":{"entries":[]},"held":[{"holdId":"h1","command":{},"senderKind":"cli","offersWindowGrant":false,"reason":null,"displayName":null,"summary":{"requestType":"open_tabs","opKind":null,"fields":[],"hiddenFieldCount":0},"confirmCode":"K7PF"}]}"#,
+                    r#"{"kind":"approve","holdId":"h1","confirm":"K7PF"}"#,
+                    snapshot,
+                    entropy,
+                    "1768478400000",
+                ]),
+                join_fields(&[
+                    "",
+                    r#"{"kind":"deny","holdId":"h1"}"#,
+                    snapshot,
+                    entropy,
+                    "1",
+                ]),
                 join_fields(&["", r#"{"kind":"tick"}"#, snapshot, entropy, "1"]),
-                join_fields(&[paused_state, r#"{"kind":"engage","holdId":"h1"}"#, snapshot, entropy, "1768478400000"]),
-                join_fields(&[paused_state, r#"{"kind":"release","holdId":"h1"}"#, snapshot, entropy, "1768478460000"]),
+                join_fields(&[
+                    paused_state,
+                    r#"{"kind":"engage","holdId":"h1"}"#,
+                    snapshot,
+                    entropy,
+                    "1768478400000",
+                ]),
+                join_fields(&[
+                    paused_state,
+                    r#"{"kind":"release","holdId":"h1"}"#,
+                    snapshot,
+                    entropy,
+                    "1768478460000",
+                ]),
             ]
         }
         "security_gate_view" => vec![
-            join_fields(&[r#"{"selfId":"self","legacyMembership":false}"#, "1768478400000"]),
-            join_fields(&[r#"{"selfId":"self","peerGrants":{"version":2,"peers":{"dev-a":{"dom":true,"capture":false}}},"audit":null,"roster":{"version":1,"familyId":"fam","members":[]}}"#, "1"]),
+            join_fields(&[
+                r#"{"selfId":"self","legacyMembership":false}"#,
+                "1768478400000",
+            ]),
+            join_fields(&[
+                r#"{"selfId":"self","peerGrants":{"version":2,"peers":{"dev-a":{"dom":true,"capture":false}}},"audit":null,"roster":{"version":1,"familyId":"fam","members":[]}}"#,
+                "1",
+            ]),
         ],
         "security_gate_roster_upsert" => {
             let key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -265,9 +414,24 @@ pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
             let self_device = r#"{"deviceId":"self","displayName":"me","browser":"firefox"}"#;
             let announce = r#"{"deviceId":"dev-a","displayName":"desk","browser":"unknown","familyId":"fam","updatedAt":"","endpointHint":null}"#;
             vec![
-                join_fields(&[r#"{"selfId":"self"}"#, self_device, announce, "1768478400000"]),
-                join_fields(&[&format!("{{\"selfId\":\"self\",{vault},{forged}}}"), self_device, announce, "1768478400000"]),
-                join_fields(&[&format!("{{\"selfId\":\"self\",{vault}}}"), self_device, r#"{"deviceId":"self","displayName":"x","browser":"chrome","familyId":"f"}"#, "1"]),
+                join_fields(&[
+                    r#"{"selfId":"self"}"#,
+                    self_device,
+                    announce,
+                    "1768478400000",
+                ]),
+                join_fields(&[
+                    &format!("{{\"selfId\":\"self\",{vault},{forged}}}"),
+                    self_device,
+                    announce,
+                    "1768478400000",
+                ]),
+                join_fields(&[
+                    &format!("{{\"selfId\":\"self\",{vault}}}"),
+                    self_device,
+                    r#"{"deviceId":"self","displayName":"x","browser":"chrome","familyId":"f"}"#,
+                    "1",
+                ]),
             ]
         }
         "security_hold_prompt" => hold_prompt_seeds(),
@@ -322,8 +486,12 @@ pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
             "9999-12-31T23:59:59.999-23:59",
         ]),
         "security_hold_queue" => vec![
-            vec![0, 1, 0, 0, 1, 0, 0, 2, 0, 1, 1, 0, 3, 61, 0, 1, 2, 0, 0, 9, 1, 2, 0, 0],
-            vec![0, 1, 0, 3, 1, 0, 5, 120, 0, 5, 200, 0, 4, 1, 0, 2, 0, 0, 3, 1, 0, 1, 1, 0],
+            vec![
+                0, 1, 0, 0, 1, 0, 0, 2, 0, 1, 1, 0, 3, 61, 0, 1, 2, 0, 0, 9, 1, 2, 0, 0,
+            ],
+            vec![
+                0, 1, 0, 3, 1, 0, 5, 120, 0, 5, 200, 0, 4, 1, 0, 2, 0, 0, 3, 1, 0, 1, 1, 0,
+            ],
         ],
         _ => Vec::new(),
     }
@@ -481,12 +649,40 @@ fn hold_prompt_seeds() -> Vec<Vec<u8>> {
         r#"{"holds":[{"holdId":"h1","confirmCode":"K7PF","offersWindowGrant":false,"createdAtMs":1768478390000}],"selectedHoldId":"h1","approvalExpiresAtMs":null}"#,
     ];
     let scripts: [&[&str]; 6] = [
-        &[r#"{"kind":"line","text":"approve"}"#, r#"{"kind":"line","text":"15"}"#, r#"{"kind":"secret"}"#, r#"{"kind":"result","action":"session","accepted":false,"error":"crypto"}"#, r#"{"kind":"secret"}"#, r#"{"kind":"result","action":"session","accepted":true,"error":null}"#],
-        &[r#"{"kind":"line","text":"approve"}"#, r#"{"kind":"line","text":""}"#, r#"{"kind":"line","text":"hunter2"}"#, r#"{"kind":"secret"}"#],
-        &[r#"{"kind":"line","text":"approve"}"#, r#"{"kind":"line","text":"k7pf"}"#, r#"{"kind":"line","text":"2"}"#, r#"{"kind":"result","action":"approve","accepted":true}"#],
-        &[r#"{"kind":"line","text":"approve"}"#, r#"{"kind":"line","text":"AAAA"}"#, r#"{"kind":"cancel"}"#],
-        &[r#"{"kind":"line","text":"deny"}"#, r#"{"kind":"result","action":"deny","accepted":false}"#],
-        &[r#"{"kind":"line","text":"help"}"#, r#"{"kind":"line","text":"approve"}"#, r#"{"kind":"line","text":"q"}"#],
+        &[
+            r#"{"kind":"line","text":"approve"}"#,
+            r#"{"kind":"line","text":"15"}"#,
+            r#"{"kind":"secret"}"#,
+            r#"{"kind":"result","action":"session","accepted":false,"error":"crypto"}"#,
+            r#"{"kind":"secret"}"#,
+            r#"{"kind":"result","action":"session","accepted":true,"error":null}"#,
+        ],
+        &[
+            r#"{"kind":"line","text":"approve"}"#,
+            r#"{"kind":"line","text":""}"#,
+            r#"{"kind":"line","text":"hunter2"}"#,
+            r#"{"kind":"secret"}"#,
+        ],
+        &[
+            r#"{"kind":"line","text":"approve"}"#,
+            r#"{"kind":"line","text":"k7pf"}"#,
+            r#"{"kind":"line","text":"2"}"#,
+            r#"{"kind":"result","action":"approve","accepted":true}"#,
+        ],
+        &[
+            r#"{"kind":"line","text":"approve"}"#,
+            r#"{"kind":"line","text":"AAAA"}"#,
+            r#"{"kind":"cancel"}"#,
+        ],
+        &[
+            r#"{"kind":"line","text":"deny"}"#,
+            r#"{"kind":"result","action":"deny","accepted":false}"#,
+        ],
+        &[
+            r#"{"kind":"line","text":"help"}"#,
+            r#"{"kind":"line","text":"approve"}"#,
+            r#"{"kind":"line","text":"q"}"#,
+        ],
     ];
     let mut seeds = Vec::new();
     for context in contexts {
@@ -494,7 +690,12 @@ fn hold_prompt_seeds() -> Vec<Vec<u8>> {
             let mut state = String::new();
             for event in *script {
                 seeds.push(join_fields(&[&state, event, context, now]));
-                let raw = bmxt_gate::json_api::hold_prompt_step_json(&state, event, context, 1768478400000.0);
+                let raw = bmxt_gate::json_api::hold_prompt_step_json(
+                    &state,
+                    event,
+                    context,
+                    1768478400000.0,
+                );
                 let out: Value = serde_json::from_str(&raw).expect("seed hold prompt step");
                 state = out["state"].as_str().unwrap_or("").to_string();
             }
@@ -509,8 +710,7 @@ fn sync_dialogue_seeds() -> Vec<Vec<u8>> {
     let invite = "bmxt-inv2.AAAAAAAAAAAAAAAAAAAAAAAA";
     let offer_file =
         format!(r#"{{"v":1,"kind":"bmxt-rtc-handshake","role":"offer","code":"{rtc}"}}"#);
-    let invite_file =
-        format!(r#"{{"v":1,"kind":"bmxt-family-invite","code":"{invite}"}}"#);
+    let invite_file = format!(r#"{{"v":1,"kind":"bmxt-family-invite","code":"{invite}"}}"#);
     let result = |body: Value| serde_json::json!({ "kind": "result", "result": body }).to_string();
     let answer = |value: &str| serde_json::json!({ "kind": "answer", "value": value }).to_string();
     let setup = r#"{"kind":"start","mode":"setup"}"#.to_string();
@@ -642,7 +842,10 @@ fn sync_decide_seeds() -> Vec<Vec<u8>> {
             "mesh_connected",
             serde_json::json!({ "snapshot": snapshot, "lastKey": "bbb-device,eee-device" }),
         ),
-        ("mesh_live", serde_json::json!({ "snapshot": snapshot, "syncEnabled": true })),
+        (
+            "mesh_live",
+            serde_json::json!({ "snapshot": snapshot, "syncEnabled": true }),
+        ),
         (
             "peer_name",
             serde_json::json!({ "deviceId": "bbb-device", "roster": roster, "known": [] }),
@@ -670,8 +873,14 @@ fn sync_decide_seeds() -> Vec<Vec<u8>> {
                 "prior": { "peerDeviceId": "bbb-device", "peerDisplayName": "Desk" }
             }),
         ),
-        ("stage_failure", serde_json::json!({ "error": "newer_vault" })),
-        ("door_start", serde_json::json!({ "syncEnabled": true, "hasFamily": true })),
+        (
+            "stage_failure",
+            serde_json::json!({ "error": "newer_vault" }),
+        ),
+        (
+            "door_start",
+            serde_json::json!({ "syncEnabled": true, "hasFamily": true }),
+        ),
         (
             "door_hello",
             serde_json::json!({ "envelopePresent": true, "envelopeVersion": 2, "opened": { "ok": true, "deviceId": "bbb-device" }, "selfDeviceId": "aaa-device" }),

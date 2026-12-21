@@ -66,7 +66,10 @@ pub fn all_regression_inputs() -> Result<Vec<RegressionInput>, String> {
             continue;
         }
         if !path.is_dir() {
-            return Err(format!("unexpected file (expected <target>/ dirs): {}", path.display()));
+            return Err(format!(
+                "unexpected file (expected <target>/ dirs): {}",
+                path.display()
+            ));
         }
         target_dirs.push(path);
     }

@@ -10,7 +10,9 @@ use crate::config::CliConfig;
 use crate::msgs::t_cli;
 use crate::paste;
 
-pub use bmxt_cli_input::handshake_delivery::{delivery_token, parse_delivery_token, HandshakeDelivery};
+pub use bmxt_cli_input::handshake_delivery::{
+    delivery_token, parse_delivery_token, HandshakeDelivery,
+};
 
 fn read_line_prompt(prompt: &str) -> Result<String> {
     print!("{prompt}");
@@ -118,14 +120,20 @@ fn expand_user_path(raw: &str) -> String {
 pub fn deliver_outbound_code(cfg: &mut CliConfig, role: &str, code: &str) -> Result<()> {
     match resolve_delivery_mode(cfg)? {
         HandshakeDelivery::Code => {
-            println!("{}", t_cli("cmd.cli.handshake.codeHeader", &[("role", role)]));
+            println!(
+                "{}",
+                t_cli("cmd.cli.handshake.codeHeader", &[("role", role)])
+            );
             println!("{code}\n");
             Ok(())
         }
         HandshakeDelivery::File => {
             let dir = resolve_ticket_dir(cfg)?;
             let path = write_ticket_file(&dir, role, code)?;
-            println!("{}", t_cli("cmd.cli.handshake.fileHeader", &[("role", role)]));
+            println!(
+                "{}",
+                t_cli("cmd.cli.handshake.fileHeader", &[("role", role)])
+            );
             paste::print_path_hyperlink(&path);
             println!("{}", t_cli("cmd.cli.handshake.fileHint", &[]));
             Ok(())
@@ -191,9 +199,8 @@ pub fn set_delivery_mode(cfg: &mut CliConfig, raw: &str) -> Result<DeliverySetti
         cfg.save()?;
         return Ok(DeliverySettingResult::AskNextTime);
     }
-    let mode = parse_delivery_token(raw).ok_or_else(|| {
-        anyhow!("invalid handshake-delivery (use code | file | ask)")
-    })?;
+    let mode = parse_delivery_token(raw)
+        .ok_or_else(|| anyhow!("invalid handshake-delivery (use code | file | ask)"))?;
     cfg.handshake_delivery = Some(delivery_token(mode).to_string());
     cfg.touch();
     cfg.save()?;

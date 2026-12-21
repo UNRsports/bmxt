@@ -11,8 +11,8 @@ use base64::Engine;
 use bmxt_peer_rtc::{PeerSession, PeerSessionEvent};
 use bmxt_sync_wire::{
     evaluate_compat, normalize_peer_features, BookmarkImportItem, CompatAdvert, CompatVerdict,
-    MeshPeerEntry, SyncBookmarksOp, SyncBusCommand, SyncNavControlOp, BMXT_COMPAT_FEATURES,
-    BMXT_WIRE_PROTOCOL, SyncRemoteTabRow, SyncTabsOp,
+    MeshPeerEntry, SyncBookmarksOp, SyncBusCommand, SyncNavControlOp, SyncRemoteTabRow, SyncTabsOp,
+    BMXT_COMPAT_FEATURES, BMXT_WIRE_PROTOCOL,
 };
 use rand::RngCore;
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex};
@@ -933,7 +933,8 @@ impl BusClient {
             return Err(anyhow!("settings_apply: empty remote device id"));
         }
         let chunks = split_utf8_chunks(document, bmxt_sync_wire::SETTINGS_APPLY_CHUNK_CHARS);
-        let total = u32::try_from(chunks.len()).map_err(|_| anyhow!("settings document too large"))?;
+        let total =
+            u32::try_from(chunks.len()).map_err(|_| anyhow!("settings document too large"))?;
         if total == 0 || total > bmxt_sync_wire::SETTINGS_APPLY_MAX_CHUNKS {
             return Err(anyhow!("settings document too large"));
         }
@@ -1058,10 +1059,7 @@ impl BusClient {
             .await?;
         match resp {
             SyncBusCommand::ProbeCapabilitiesResult {
-                ok,
-                detail,
-                lines,
-                ..
+                ok, detail, lines, ..
             } => {
                 if !ok {
                     return Err(anyhow!(
@@ -1149,29 +1147,18 @@ impl BusClient {
             return Err(anyhow!(err));
         }
 
-        let deadline =
-            tokio::time::Instant::now() + Duration::from_millis(DOM_STREAM_TIMEOUT_MS);
-        let (ok, detail, lines) = loop {
-            let left = deadline.saturating_duration_since(tokio::time::Instant::now());
-            if left.is_zero() {
+        let wait = Duration::from_millis(DOM_STREAM_TIMEOUT_MS);
+        let (ok, detail, lines) = match tokio::time::timeout(wait, event_rx.recv()).await {
+            Ok(Some(DomStreamEvent::Done { ok, detail, lines })) => (ok, detail, lines),
+            Ok(None) => {
+                let mut guard = self.inner.lock().await;
+                guard.pending_dom.remove(&id);
+                return Err(anyhow!("RPC canceled waiting for {id}"));
+            }
+            Err(_) => {
                 let mut guard = self.inner.lock().await;
                 guard.pending_dom.remove(&id);
                 return Err(anyhow!("RPC timeout waiting for {id}"));
-            }
-            match tokio::time::timeout(left, event_rx.recv()).await {
-                Ok(Some(DomStreamEvent::Done { ok, detail, lines })) => {
-                    break (ok, detail, lines);
-                }
-                Ok(None) => {
-                    let mut guard = self.inner.lock().await;
-                    guard.pending_dom.remove(&id);
-                    return Err(anyhow!("RPC canceled waiting for {id}"));
-                }
-                Err(_) => {
-                    let mut guard = self.inner.lock().await;
-                    guard.pending_dom.remove(&id);
-                    return Err(anyhow!("RPC timeout waiting for {id}"));
-                }
             }
         };
 
@@ -1236,25 +1223,16 @@ impl BusClient {
             return Err(anyhow!(err));
         }
 
-        let deadline =
-            tokio::time::Instant::now() + Duration::from_millis(TAB_CAPTURE_STREAM_TIMEOUT_MS);
-        let (ok, detail, mime, data, inventory) = loop {
-            let left = deadline.saturating_duration_since(tokio::time::Instant::now());
-            if left.is_zero() {
-                let mut guard = self.inner.lock().await;
-                guard.pending_tab_capture.remove(&id);
-                return Err(anyhow!("RPC timeout waiting for {id}"));
-            }
-            match tokio::time::timeout(left, event_rx.recv()).await {
+        let wait = Duration::from_millis(TAB_CAPTURE_STREAM_TIMEOUT_MS);
+        let (ok, detail, mime, data, inventory) =
+            match tokio::time::timeout(wait, event_rx.recv()).await {
                 Ok(Some(TabCaptureStreamEvent::Done {
                     ok,
                     detail,
                     mime,
                     data,
                     inventory,
-                })) => {
-                    break (ok, detail, mime, data, inventory);
-                }
+                })) => (ok, detail, mime, data, inventory),
                 Ok(None) => {
                     let mut guard = self.inner.lock().await;
                     guard.pending_tab_capture.remove(&id);
@@ -1265,8 +1243,7 @@ impl BusClient {
                     guard.pending_tab_capture.remove(&id);
                     return Err(anyhow!("RPC timeout waiting for {id}"));
                 }
-            }
-        };
+            };
 
         if !ok {
             let raw = detail.unwrap_or_else(|| "tab_capture failed".into());
@@ -1337,8 +1314,7 @@ impl BusClient {
     {
         if self.is_daemon_proxy() {
             // EN: Progress bar omitted over hub-rpc — one Done snapshot after completion.
-            let hits =
-                hub_rpc::search_query(from, dispatch_line, remote_filter.clone()).await?;
+            let hits = hub_rpc::search_query(from, dispatch_line, remote_filter.clone()).await?;
             on_progress(SearchProgress {
                 peer_id: String::new(),
                 peer_index: 0,
@@ -1407,8 +1383,8 @@ impl BusClient {
                 return Err(anyhow!(err));
             }
 
-            let deadline = tokio::time::Instant::now()
-                + Duration::from_millis(SEARCH_STREAM_TIMEOUT_MS);
+            let deadline =
+                tokio::time::Instant::now() + Duration::from_millis(SEARCH_STREAM_TIMEOUT_MS);
             let (ok, detail, hits) = loop {
                 let left = deadline.saturating_duration_since(tokio::time::Instant::now());
                 if left.is_zero() {
@@ -1535,10 +1511,7 @@ async fn dispatch_loop(
             PeerSessionEvent::ConnectionState(state) => {
                 // EN: Skip checking/connecting noise; ExternalPrinter keeps BMXt> caret.
                 if state == "connected" || state == "failed" || state == "closed" {
-                    crate::repl_log::line(&format!(
-                        "connection[{}]: {state}",
-                        tagged.via_remote
-                    ));
+                    crate::repl_log::line(&format!("connection[{}]: {state}", tagged.via_remote));
                 }
                 let mut changed = false;
                 let mut drop_session: Option<Arc<PeerSession>> = None;
@@ -1584,10 +1557,7 @@ async fn dispatch_loop(
                 }
             }
             PeerSessionEvent::DataChannelOpen => {
-                crate::repl_log::line(&format!(
-                    "datachannel[{}]: open",
-                    tagged.via_remote
-                ));
+                crate::repl_log::line(&format!("datachannel[{}]: open", tagged.via_remote));
                 let changed = {
                     let mut guard = inner.lock().await;
                     guard.connected.insert(tagged.via_remote.clone())
@@ -1907,8 +1877,15 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
             features,
             ..
         } => {
-            handle_peer_announce(inner, via_remote, from, wire_protocol, product_version, features)
-                .await;
+            handle_peer_announce(
+                inner,
+                via_remote,
+                from,
+                wire_protocol,
+                product_version,
+                features,
+            )
+            .await;
         }
         SyncBusCommand::TabsChanged { from, first, .. } => {
             let notice = TabsChangedNotice {
@@ -2155,7 +2132,11 @@ async fn reply_fail_search(inner: Arc<Mutex<HubInner>>, via_remote: &str, id: St
 fn busy_set(guard: &mut HubInner) -> HashSet<String> {
     let now = Instant::now();
     guard.offer_busy_until.retain(|_, until| *until > now);
-    let mut set = guard.offer_busy_until.keys().cloned().collect::<HashSet<_>>();
+    let mut set = guard
+        .offer_busy_until
+        .keys()
+        .cloned()
+        .collect::<HashSet<_>>();
     // EN: Only live DataChannel peers block remesh — not every by_remote zombie.
     // JA: 生存 DataChannel の peer だけ remesh を止める（by_remote ゾンビは含めない）。
     for id in &guard.connected {
@@ -2278,10 +2259,7 @@ fn log_compat_verdict(device_id: &str, label: &str, verdict: &CompatVerdict) {
         return;
     }
     if verdict.legacy_peer {
-        crate::repl_log::line(&t_cli(
-            "cmd.sync.compat.warn.legacy",
-            &[("peer", peer)],
-        ));
+        crate::repl_log::line(&t_cli("cmd.sync.compat.warn.legacy", &[("peer", peer)]));
     }
     if verdict.wire_mismatch {
         crate::repl_log::line(&t_cli(
@@ -2345,9 +2323,7 @@ async fn remember_peer(inner: &mut HubInner, device_id: &str, display_name: &str
     } else {
         display_name.trim().to_string()
     };
-    inner
-        .display_by_remote
-        .insert(device_id.to_string(), name);
+    inner.display_by_remote.insert(device_id.to_string(), name);
 }
 
 async fn handle_mesh_peers(
@@ -2419,9 +2395,10 @@ async fn start_directed_offer(
         if busy_set(&mut guard).contains(&remote_device_id) {
             return;
         }
-        guard
-            .offer_busy_until
-            .insert(remote_device_id.clone(), Instant::now() + MESH_OFFER_BUSY_TTL);
+        guard.offer_busy_until.insert(
+            remote_device_id.clone(),
+            Instant::now() + MESH_OFFER_BUSY_TTL,
+        );
         guard
             .relay_by_remote
             .insert(remote_device_id.clone(), relay_device_id.clone());

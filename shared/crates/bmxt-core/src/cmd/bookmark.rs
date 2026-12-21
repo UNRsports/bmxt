@@ -1,5 +1,5 @@
 use crate::cmd::helpers::{self, normalize_token};
-use crate::ir::{effects, msg_key, msgs, ui, HostEffect, DispatchBundle, UiAction};
+use crate::ir::{effects, msg_key, msgs, ui, DispatchBundle, HostEffect, UiAction};
 use crate::line_parse::{parse_http_url_candidate, quote_word, unquote_token};
 use crate::send_payload::{sanitize_send_group_title, MAX_SEND_URLS};
 
@@ -351,7 +351,7 @@ fn collect_ids(args: &[String], start: usize, stop_flags: &[&str]) -> Option<(Ve
     let mut i = start;
     while i < args.len() {
         let token = args[i].as_str();
-        if stop_flags.iter().any(|f| *f == token) {
+        if stop_flags.contains(&token) {
             break;
         }
         if token.starts_with('-') {
@@ -559,12 +559,7 @@ mod tests {
         let bundle = run(&["bookmark".into(), "-list".into()]);
         match bundle {
             DispatchBundle::Ui {
-                action:
-                    UiAction::OpenPlainList {
-                        list_id,
-                        line,
-                        ..
-                    },
+                action: UiAction::OpenPlainList { list_id, line, .. },
                 ..
             } => {
                 assert_eq!(list_id, "bookmark");
@@ -665,5 +660,4 @@ mod tests {
         ]);
         assert!(matches!(bundle, DispatchBundle::Msgs { .. }));
     }
-
 }

@@ -22,9 +22,11 @@ import {
 import { normalizePeerCapabilities } from "../../../../shared/lib/features/sync/compat/evaluate-compat.ts"
 import {
   createRemoteNavTabDriver,
+  NAV_COMMIT_OUTCOME_UNKNOWN_REASON,
   NAV_REMOTE_UNSUPPORTED_REASON,
   type RemoteNavTransport
 } from "../../../../shared/lib/features/nav/nav-tab-driver.ts"
+import { IDEMPOTENCY_RETRY_WINDOW_MS } from "../../../../shared/lib/features/sync/wire/wire.gen.ts"
 import type { SyncNavControlOutcome } from "../../../../shared/lib/features/sync/bus/nav-control-detail.ts"
 import type { SyncNavControlSendOptions } from "../../../../shared/lib/features/sync/stabilizers/command-bus.ts"
 import type { SyncNavControlOp } from "../../../../shared/lib/features/sync/types.ts"
@@ -60,8 +62,10 @@ describe("idempotency cache", () => {
     for (let i = 0; i < IDEMPOTENCY_MAX_ENTRIES + 20; i += 1) {
       cache.begin("dev-a", `bulk-${String(i)}`, `bulk-req-${String(i)}`, IDEMPOTENCY_ENTRY_TTL_MS + 2)
     }
-    cache.begin("dev-a", "trigger-prune", "req-x", IDEMPOTENCY_ENTRY_TTL_MS + 3)
-    assert.ok(cache.size() <= IDEMPOTENCY_MAX_ENTRIES + 1)
+    assert.deepEqual(cache.begin("dev-a", "trigger-prune", "req-x", IDEMPOTENCY_ENTRY_TTL_MS + 3), {
+      kind: "busy"
+    })
+    assert.equal(cache.size(), IDEMPOTENCY_MAX_ENTRIES)
   })
 })
 
@@ -192,6 +196,45 @@ describe("remote nav driver", () => {
 
     await driver.applyTyping(5, "Different")
     assert.notEqual(sent[2]!.options?.idempotencyKey, key1)
+  })
+
+  it("does not re-send a key after the retry window; the next commit is a new request", async () => {
+    mock.timers.enable({ apis: ["Date"], now: 1_000_000 })
+    try {
+      const { transport, sent } = fakeTransport([
+        { ok: false, detail: "disconnected", extra: null },
+        { ok: true, detail: null, extra: null }
+      ])
+      const driver = createRemoteNavTabDriver("dev-ff", transport)
+      assert.equal((await driver.applyTyping(5, "Hello")).ok, false)
+      mock.timers.tick(IDEMPOTENCY_RETRY_WINDOW_MS)
+      const late = await driver.applyTyping(5, "Hello")
+      assert.deepEqual(late, { ok: false, reason: NAV_COMMIT_OUTCOME_UNKNOWN_REASON })
+      assert.equal(sent.length, 1)
+
+      const fresh = await driver.applyTyping(5, "Hello")
+      assert.equal(fresh.ok, true)
+      assert.equal(sent.length, 2)
+      assert.notEqual(sent[1]!.options?.idempotencyKey, sent[0]!.options?.idempotencyKey)
+    } finally {
+      mock.timers.reset()
+    }
+  })
+
+  it("re-sends the same key just inside the retry window", async () => {
+    mock.timers.enable({ apis: ["Date"], now: 1_000_000 })
+    try {
+      const { transport, sent } = fakeTransport([{ ok: false, detail: "busy", extra: null }])
+      const driver = createRemoteNavTabDriver("dev-ff", transport)
+      await driver.applyTyping(5, "Hello")
+      mock.timers.tick(IDEMPOTENCY_RETRY_WINDOW_MS - 1)
+      await driver.applyTyping(5, "Hello")
+      assert.equal(sent.length, 2)
+      assert.equal(sent[1]!.options?.idempotencyKey, sent[0]!.options?.idempotencyKey)
+      assert.ok(IDEMPOTENCY_RETRY_WINDOW_MS < IDEMPOTENCY_ENTRY_TTL_MS)
+    } finally {
+      mock.timers.reset()
+    }
   })
 
   it("rejects text over the wire limit without sending", async () => {

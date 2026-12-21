@@ -21,8 +21,12 @@ static HANDSHAKE_REPLAY_GUARD: OnceLock<Mutex<ReplayGuard>> = OnceLock::new();
 fn parse_inbound_handshake(code: &str, seed_b64: &str) -> Result<RtcHandshakePlain> {
     let now = chrono::Utc::now().timestamp_millis();
     let parsed = parse_rtc_handshake_code(code, seed_b64, now).map_err(|e| match e {
-        FamilyError::OlderGeneration { .. } => anyhow!(t_cli("cmd.sync.rtc.olderGenerationCode", &[])),
-        FamilyError::NewerGeneration { .. } => anyhow!(t_cli("cmd.sync.rtc.newerGenerationCode", &[])),
+        FamilyError::OlderGeneration { .. } => {
+            anyhow!(t_cli("cmd.sync.rtc.olderGenerationCode", &[]))
+        }
+        FamilyError::NewerGeneration { .. } => {
+            anyhow!(t_cli("cmd.sync.rtc.newerGenerationCode", &[]))
+        }
         other => anyhow!(other),
     })?;
     let guard = HANDSHAKE_REPLAY_GUARD.get_or_init(|| Mutex::new(ReplayGuard::new()));

@@ -1,5 +1,5 @@
 use crate::cmd::helpers::normalize_token;
-use crate::ir::{effects, msgs, ui, HostEffect, DispatchBundle, Msg, UiAction};
+use crate::ir::{effects, msgs, ui, DispatchBundle, HostEffect, Msg, UiAction};
 
 const MAX_DEVICE_ID_LEN: usize = 64;
 
@@ -337,12 +337,7 @@ mod tests {
 
     #[test]
     fn window_flag_emits_close_window() {
-        let bundle = run(&[
-            "close".into(),
-            "--window".into(),
-            "3".into(),
-            "7".into(),
-        ]);
+        let bundle = run(&["close".into(), "--window".into(), "3".into(), "7".into()]);
         match bundle {
             DispatchBundle::Effects { effects, .. } => match &effects[0] {
                 HostEffect::CloseWindow {

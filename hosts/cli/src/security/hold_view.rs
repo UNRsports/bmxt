@@ -86,7 +86,10 @@ mod tests {
             ok: false,
             detail: Some("hold_expired".into()),
         };
-        assert_eq!(security_failure_detail(&resp).as_deref(), Some("hold_expired"));
+        assert_eq!(
+            security_failure_detail(&resp).as_deref(),
+            Some("hold_expired")
+        );
         let plain = SyncBusCommand::TabsOpsResult {
             id: "r".into(),
             reply_to: "t".into(),

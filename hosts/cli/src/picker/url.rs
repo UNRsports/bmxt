@@ -91,8 +91,7 @@ where
         let mut pending_open: Vec<UrlPickerSelection> = Vec::new();
         let mut peer_state = ListState::default();
         peer_state.select(Some(0));
-        let mut peer_marked: std::collections::HashSet<usize> =
-            std::collections::HashSet::new();
+        let mut peer_marked: std::collections::HashSet<usize> = std::collections::HashSet::new();
         let mut status = t_cli("cmd.cli.urlPicker.help", &[]);
 
         loop {
@@ -133,10 +132,7 @@ where
                                 ListItem::new(format!("{mark}{}", entries[*idx].0))
                             })
                             .collect();
-                        let title = format!(
-                            "BMXt URL picker · marked {}",
-                            marked.len()
-                        );
+                        let title = format!("BMXt URL picker · marked {}", marked.len());
                         let list = List::new(items)
                             .block(Block::default().borders(Borders::ALL).title(title))
                             .highlight_symbol("▶ ");
@@ -267,10 +263,7 @@ where
                                 ListItem::new(format!("{mark}{name}  ({})", p.device_id))
                             })
                             .collect();
-                        let title = format!(
-                            "Open on peer · selected {}",
-                            peer_marked.len()
-                        );
+                        let title = format!("Open on peer · selected {}", peer_marked.len());
                         let list = List::new(items)
                             .block(Block::default().borders(Borders::ALL).title(title))
                             .highlight_symbol("▶ ");
@@ -382,4 +375,3 @@ where
     terminal::leave();
     result
 }
-

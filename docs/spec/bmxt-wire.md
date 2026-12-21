@@ -72,10 +72,13 @@ Receiver (feature `idempotency_key`):
 | Situation (same `from` + key) | Action |
 |-------------------------------|--------|
 | First sight | Execute; remember the key |
+| First sight, table full | Do **not** execute; reply with the request's `*_result`, `ok: false`, `detail: "busy"` |
 | Seen, reply already sent | Do **not** execute; re-send the stored reply re-addressed to the new `id` |
 | Seen, still executing | Do not execute; send the reply to this `id` too once it exists |
 
-Keys are remembered for 120 s, at most 256 per receiver (oldest first evicted). Senders that retry MUST reuse the key of the original attempt.
+Keys are remembered for `IDEMPOTENCY_TTL_MS` (120 000) after first sight, at most `IDEMPOTENCY_MAX_KEYS` (256) per receiver. A key is **never forgotten inside its TTL**: when the table holds `IDEMPOTENCY_MAX_KEYS` keys that are all inside their TTL, a request with a new key gets `busy` (nothing runs, nothing is remembered). Evicting a live key would let a retry run twice (counterexample: `docs/spec/tla/BmxtWireL3_cap.cfg`).
+
+Sender: a retry MUST reuse the key of the original attempt, and only within `IDEMPOTENCY_RETRY_WINDOW_MS` (90 000) of the first attempt. That window is below the TTL, so the receiver still remembers the key. After the window the outcome is reported as **unknown** and nothing is re-sent; the next attempt is a new request with a new key (counterexample for retries past the TTL: `BmxtWireL3_ttl.cfg`).
 
 ### 4.3 Disconnect norms
 
@@ -84,7 +87,8 @@ Keys are remembered for 120 s, at most 256 per receiver (oldest first evicted). 
 | Connection state `failed` / `closed` | Fail every pending request to that peer **immediately** with `detail: "disconnected"` |
 | Transient `disconnected` | Wait `DISCONNECTED_GRACE_MS` (5 000). If not `connected` again by then, fail as above |
 | Reconnected | Nothing is replayed automatically. Streams are **not** resumed; the caller re-issues the query |
-| Non-idempotent retry | Only on explicit user action, with the **same** `idempotencyKey` |
+| Non-idempotent retry | Only on explicit user action, with the **same** `idempotencyKey`, within `IDEMPOTENCY_RETRY_WINDOW_MS` (§4.2) |
+| `busy` reply | Nothing ran; the same key may be re-sent within the retry window |
 
 Receiver behaviour on loss of the controller: see the nav lease (§6.2).
 
@@ -155,7 +159,7 @@ Receiver policy: `sync -remote-nav --on|--off` (default **on**, so existing CLI 
 |-------|---------|
 | Moving / clicking | Pending op fails fast (§4.3); the overlay error says the peer was lost |
 | Typing (buffer in controller) | Nothing was sent yet; the buffer stays in the prompt |
-| Commit in flight | Fails with `disconnected`; the controller **stays in typing mode**. Committing again after reconnect re-sends the same text with the **same** `idempotencyKey`, so it is never applied twice |
+| Commit in flight | Fails with `disconnected`; the controller **stays in typing mode**. Committing again after reconnect re-sends the same text with the **same** `idempotencyKey`, so it is never applied twice. After `IDEMPOTENCY_RETRY_WINDOW_MS` the controller reports the outcome as unknown instead of re-sending; the next commit is a new request |
 | Controller gone | Receiver lease expires → typing cleared, overlay stopped |
 
 ## 7. Conformance

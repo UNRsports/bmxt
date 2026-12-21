@@ -196,10 +196,7 @@ where
  * JA: wizard 用タブ選択。Enter で選択を返して閉じる（activate しない）。
  */
 pub fn pick_tab_once(rows: Vec<PeerTabRow>) -> Result<PickerSelection> {
-    let entries: Vec<PickerEntry> = rows
-        .iter()
-        .filter_map(PickerEntry::from_peer_row)
-        .collect();
+    let entries: Vec<PickerEntry> = rows.iter().filter_map(PickerEntry::from_peer_row).collect();
     let selectable: Vec<&PickerEntry> = entries.iter().filter(|e| e.tab.is_some()).collect();
     if selectable.is_empty() {
         return Err(anyhow!(t_cli("cmd.cli.dom.noTabs", &[])));
@@ -414,10 +411,7 @@ impl PickerEntry {
                 title,
                 focused,
             } => Some(Self {
-                label: format!(
-                    "W {window_id} {} {title}",
-                    if *focused { "*" } else { " " }
-                ),
+                label: format!("W {window_id} {} {title}", if *focused { "*" } else { " " }),
                 tab: None,
             }),
             SyncRemoteTabRow::Group {

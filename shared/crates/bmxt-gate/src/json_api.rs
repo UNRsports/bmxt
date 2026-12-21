@@ -11,9 +11,11 @@ use crate::effect::Effect;
 use crate::gate::{step, GateEvent, GateState};
 use crate::hold_prompt::{prompt_candidates, prompt_step, PromptContext, PromptEvent, PromptState};
 use crate::ids::IdSource;
+use crate::messages::{failure_reply, Envelope, IDEMPOTENCY_BUSY_DETAIL};
 use crate::ops::{peer_grant_command, rekey, roster_seal, view, window_grant_revoke};
 use crate::roster::roster_upsert;
 use crate::snapshot::Snapshot;
+use bmxt_security::is_valid_id;
 
 fn parse_snapshot(snapshot_json: &str) -> Option<Snapshot> {
     serde_json::from_str(snapshot_json).ok()
@@ -239,6 +241,32 @@ pub fn hold_prompt_candidates_json(state_json: &str) -> String {
         .map(|c| json!({ "token": c.token, "help": c.help }))
         .collect();
     json!({ "ok": true, "candidates": candidates }).to_string()
+}
+
+/**
+ * EN: BMXT-WIRE/1 §4.2 `busy` refusal for a request whose new `idempotencyKey` found the key table
+ *     full: the matching `*_result` with `ok: false, detail: "busy"`, re-addressed to the request.
+ *     `"null"` when the request is not a known non-idempotent type or an id is invalid.
+ * JA: BMXT-WIRE/1 §4.2 の `busy` 拒否。新しい `idempotencyKey` の要求が満杯のキー表に当たったとき、
+ *     対応する `*_result`（`ok: false, detail: "busy"`）を返す。既知の型でない · ID が不正なら `"null"`。
+ */
+pub fn idempotency_busy_reply_json(request_json: &str, self_id: &str, reply_id: &str) -> String {
+    let Ok(request) = serde_json::from_str::<Value>(request_json) else {
+        return "null".to_string();
+    };
+    let Some(env) = Envelope::of(&request) else {
+        return "null".to_string();
+    };
+    if !is_valid_id(&env.from) || !is_valid_id(&env.id) {
+        return "null".to_string();
+    }
+    if !is_valid_id(self_id) || !is_valid_id(reply_id) {
+        return "null".to_string();
+    }
+    match failure_reply(&env, self_id, reply_id, IDEMPOTENCY_BUSY_DETAIL) {
+        Some(reply) => reply.to_string(),
+        None => "null".to_string(),
+    }
 }
 
 /// EN: Vault state from the three raw stored values (`""` = absent). See `storage_state`.

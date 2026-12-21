@@ -70,9 +70,8 @@ pub fn classify_segment(segment: &str) -> CompoundSegmentEligibility {
 }
 
 pub fn classify_segment_json(segment: &str) -> String {
-    serde_json::to_string(&classify_segment(segment)).unwrap_or_else(|_| {
-        r#"{"kind":"eligible"}"#.to_string()
-    })
+    serde_json::to_string(&classify_segment(segment))
+        .unwrap_or_else(|_| r#"{"kind":"eligible"}"#.to_string())
 }
 
 #[cfg(test)]

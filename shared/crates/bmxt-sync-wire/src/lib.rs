@@ -4,6 +4,7 @@
 
 mod compat;
 #[path = "generated/wire.rs"]
+#[rustfmt::skip]
 mod wire_gen;
 
 pub use compat::{
@@ -103,14 +104,57 @@ impl SyncBusCommand {
             if setup_session_id.is_empty() || transfer_id.is_empty() {
                 return Err(WireError::Invalid);
             }
-            if *total == 0 || *total > SETTINGS_APPLY_MAX_CHUNKS || *seq >= *total {
-                return Err(WireError::Invalid);
-            }
-            if data.len() > SETTINGS_APPLY_CHUNK_CHARS {
-                return Err(WireError::TooLarge);
-            }
+            settings_apply_chunk_check(*seq, *total, data.len())?;
         }
         Ok(())
+    }
+}
+
+/**
+ * EN: `settings_apply` chunk bounds (spec §8): `0 < total ≤ SETTINGS_APPLY_MAX_CHUNKS`,
+ *     `seq < total`, data at most `SETTINGS_APPLY_CHUNK_CHARS` (counted in UTF-8 bytes, which is
+ *     never less than the UTF-16 length the spec names, so this check is at least as strict).
+ * JA: `settings_apply` の分割の境界（仕様 §8）。data は UTF-8 のバイト数で数える（仕様の UTF-16 長
+ *     以上になるため、この検査は仕様と同じか、より厳しい）。
+ */
+pub fn settings_apply_chunk_check(seq: u32, total: u32, data_len: usize) -> Result<(), WireError> {
+    if total == 0 || total > SETTINGS_APPLY_MAX_CHUNKS || seq >= total {
+        return Err(WireError::Invalid);
+    }
+    if data_len > SETTINGS_APPLY_CHUNK_CHARS {
+        return Err(WireError::TooLarge);
+    }
+    Ok(())
+}
+
+/// EN: Properties shared by the Kani proofs and the unit tests (todo §39.D).
+/// JA: Kani の証明と単体テストが共有する性質（todo §39.D）。
+#[cfg(any(kani, test))]
+fn assert_chunk_check_properties(seq: u32, total: u32, data_len: usize) {
+    let verdict = settings_apply_chunk_check(seq, total, data_len);
+    if verdict.is_ok() {
+        assert!(total >= 1 && total <= SETTINGS_APPLY_MAX_CHUNKS);
+        assert!(seq < total);
+        assert!(data_len <= SETTINGS_APPLY_CHUNK_CHARS);
+        let index = usize::try_from(seq).expect("u32 fits usize");
+        let offset = index.checked_mul(SETTINGS_APPLY_CHUNK_CHARS);
+        assert!(offset.is_some(), "the chunk offset never overflows");
+        let end = offset.and_then(|o| o.checked_add(data_len));
+        assert!(end.is_some(), "the chunk end never overflows");
+    } else {
+        let in_range = total >= 1 && total <= SETTINGS_APPLY_MAX_CHUNKS && seq < total;
+        assert!(!in_range || data_len > SETTINGS_APPLY_CHUNK_CHARS);
+    }
+}
+
+#[cfg(kani)]
+mod proofs {
+    #[kani::proof]
+    fn settings_apply_chunk_check_is_exact_and_overflow_free() {
+        let seq: u32 = kani::any();
+        let total: u32 = kani::any();
+        let data_len: usize = kani::any();
+        super::assert_chunk_check_properties(seq, total, data_len);
     }
 }
 
@@ -145,7 +189,10 @@ mod tests {
     fn settings_apply_round_trip_and_bounds() {
         let raw = r#"{"type":"settings_apply","id":"a","from":"cli","setupSessionId":"s","transferId":"t","seq":0,"total":2,"data":"{}"}"#;
         let cmd = SyncBusCommand::parse_text(raw).expect("settings_apply");
-        assert_eq!(SyncBusCommand::parse_text(&cmd.to_text().unwrap()).unwrap(), cmd);
+        assert_eq!(
+            SyncBusCommand::parse_text(&cmd.to_text().unwrap()).unwrap(),
+            cmd
+        );
 
         let bad_seq = raw.replace("\"seq\":0", "\"seq\":2");
         assert!(SyncBusCommand::parse_text(&bad_seq).is_err());
@@ -172,5 +219,28 @@ mod tests {
     fn empty_from_is_rejected() {
         let raw = r#"{"type":"ping","id":"x","from":"","at":1}"#;
         assert!(SyncBusCommand::parse_text(raw).is_err());
+    }
+
+    #[test]
+    fn chunk_check_properties_hold_on_the_edges() {
+        let seqs = [0, 1, 98, 99, 100, 101, u32::MAX];
+        let totals = [0, 1, 2, 99, 100, 101, u32::MAX];
+        let lens = [
+            0,
+            1,
+            SETTINGS_APPLY_CHUNK_CHARS - 1,
+            SETTINGS_APPLY_CHUNK_CHARS,
+            SETTINGS_APPLY_CHUNK_CHARS + 1,
+            usize::MAX,
+        ];
+        for seq in seqs {
+            for total in totals {
+                for len in lens {
+                    assert_chunk_check_properties(seq, total, len);
+                }
+            }
+        }
+        assert!(settings_apply_chunk_check(99, 100, SETTINGS_APPLY_CHUNK_CHARS).is_ok());
+        assert!(settings_apply_chunk_check(100, 100, 0).is_err());
     }
 }

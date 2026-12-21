@@ -55,9 +55,20 @@ pub fn setting_set_value_candidates(key: &str) -> Option<&'static [&'static str]
         }
         "search-legend" => Some(SETTING_SET_SEARCH_LEGEND_VALUE_TOKENS),
         "sync-hold-ms" | "cli-door-retry-ms" => Some(SETTING_SET_TIMING_VALUE_TOKENS),
-        "fg" | "bg-color" | "size" | "font" | "search-hit-highlight" | "search-jump-highlight"
-        | "sync-link-bg" | "sync-link-fg" | "picker-fg" | "picker-bg-color" | "picker-size"
-        | "picker-font" | "bg-image" | "picker-bg-image" => Some(SETTING_SET_CLEAR_VALUE_TOKENS),
+        "fg"
+        | "bg-color"
+        | "size"
+        | "font"
+        | "search-hit-highlight"
+        | "search-jump-highlight"
+        | "sync-link-bg"
+        | "sync-link-fg"
+        | "picker-fg"
+        | "picker-bg-color"
+        | "picker-size"
+        | "picker-font"
+        | "bg-image"
+        | "picker-bg-image" => Some(SETTING_SET_CLEAR_VALUE_TOKENS),
         _ => None,
     }
 }

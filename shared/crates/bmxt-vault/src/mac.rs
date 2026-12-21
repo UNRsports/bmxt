@@ -67,7 +67,9 @@ fn header(scope: GrantScope) -> String {
  *     in byte order. Device ids with control characters are refused (they could forge a line).
  * JA: 永続許可の正規形。ヘッダの後に端末ごとの `id\tdom\tcapture` 行（バイト順）。
  */
-pub fn canonical_peer_grants(grants: &BTreeMap<String, PeerGrantFlags>) -> Result<String, VaultError> {
+pub fn canonical_peer_grants(
+    grants: &BTreeMap<String, PeerGrantFlags>,
+) -> Result<String, VaultError> {
     if grants.len() > MAX_GRANT_ENTRIES {
         return Err(VaultError::InvalidGrants);
     }
@@ -87,7 +89,9 @@ pub fn canonical_peer_grants(grants: &BTreeMap<String, PeerGrantFlags>) -> Resul
 }
 
 /// EN: Canonical text of the window grant map (`id\t<expiresAtMs>` or `id\tsession`).
-pub fn canonical_window_grants(grants: &BTreeMap<String, Option<i64>>) -> Result<String, VaultError> {
+pub fn canonical_window_grants(
+    grants: &BTreeMap<String, Option<i64>>,
+) -> Result<String, VaultError> {
     if grants.len() > MAX_GRANT_ENTRIES {
         return Err(VaultError::InvalidGrants);
     }
@@ -164,8 +168,20 @@ mod tests {
 
     fn peers() -> BTreeMap<String, PeerGrantFlags> {
         let mut map = BTreeMap::new();
-        map.insert("zeta".to_string(), PeerGrantFlags { dom: true, capture: false });
-        map.insert("alpha".to_string(), PeerGrantFlags { dom: false, capture: true });
+        map.insert(
+            "zeta".to_string(),
+            PeerGrantFlags {
+                dom: true,
+                capture: false,
+            },
+        );
+        map.insert(
+            "alpha".to_string(),
+            PeerGrantFlags {
+                dom: false,
+                capture: true,
+            },
+        );
         map
     }
 
@@ -191,7 +207,13 @@ mod tests {
         assert!(verify_grants_mac(&KEY, &canonical, &mac));
 
         let mut changed = peers();
-        changed.insert("alpha".to_string(), PeerGrantFlags { dom: true, capture: true });
+        changed.insert(
+            "alpha".to_string(),
+            PeerGrantFlags {
+                dom: true,
+                capture: true,
+            },
+        );
         let changed_text = canonical_peer_grants(&changed).expect("canonical");
         assert!(!verify_grants_mac(&KEY, &changed_text, &mac));
         assert!(!verify_grants_mac(&[9u8; KEY_BYTES], &canonical, &mac));
@@ -223,7 +245,16 @@ mod tests {
     #[test]
     fn control_characters_in_ids_are_refused() {
         let mut forged = BTreeMap::new();
-        forged.insert("a\t1\t1\nb".to_string(), PeerGrantFlags { dom: false, capture: false });
-        assert_eq!(canonical_peer_grants(&forged).unwrap_err(), VaultError::InvalidGrants);
+        forged.insert(
+            "a\t1\t1\nb".to_string(),
+            PeerGrantFlags {
+                dom: false,
+                capture: false,
+            },
+        );
+        assert_eq!(
+            canonical_peer_grants(&forged).unwrap_err(),
+            VaultError::InvalidGrants
+        );
     }
 }

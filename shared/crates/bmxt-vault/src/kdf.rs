@@ -79,7 +79,10 @@ impl KdfSpec {
 
     /// EN: `argon2id|m|t|p|salt` — bound into every AAD so parameters cannot be swapped.
     pub fn aad_fields(&self) -> String {
-        format!("{}|{}|{}|{}|{}", self.alg, self.m_kib, self.t, self.p, self.salt)
+        format!(
+            "{}|{}|{}|{}|{}",
+            self.alg, self.m_kib, self.t, self.p, self.salt
+        )
     }
 }
 
@@ -155,7 +158,10 @@ impl VaultKeys {
     }
 }
 
-fn expand_subkey(master: &[u8; KEY_BYTES], label: &str) -> Result<Zeroizing<[u8; KEY_BYTES]>, VaultError> {
+fn expand_subkey(
+    master: &[u8; KEY_BYTES],
+    label: &str,
+) -> Result<Zeroizing<[u8; KEY_BYTES]>, VaultError> {
     let hk = Hkdf::<Sha256>::new(None, &master[..]);
     let mut okm = Zeroizing::new([0u8; KEY_BYTES]);
     let info = hkdf_info(label);
@@ -171,8 +177,8 @@ fn expand_subkey(master: &[u8; KEY_BYTES], label: &str) -> Result<Zeroizing<[u8;
  */
 pub fn derive_keys(password: &str, spec: &KdfSpec) -> Result<VaultKeys, VaultError> {
     let salt = spec.validate()?;
-    let params =
-        Params::new(spec.m_kib, spec.t, spec.p, Some(KEY_BYTES)).map_err(|_| VaultError::InvalidKdf)?;
+    let params = Params::new(spec.m_kib, spec.t, spec.p, Some(KEY_BYTES))
+        .map_err(|_| VaultError::InvalidKdf)?;
     let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
     let mut master = Zeroizing::new([0u8; KEY_BYTES]);
     argon

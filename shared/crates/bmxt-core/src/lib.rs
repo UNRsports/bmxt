@@ -11,14 +11,14 @@ pub mod dispatch;
 mod generated;
 pub mod ir;
 pub mod line_parse;
+pub mod list_line;
 pub mod pipe_consumer;
 pub mod send_payload;
-pub mod list_line;
 pub mod setting_set;
 pub mod settings_import;
+pub mod tabs_picker;
 pub mod time_bound;
 pub mod ui_gate;
-pub mod tabs_picker;
 
 pub use command_output::{CommandOutput, LogChannel};
 pub use complete::{
@@ -173,9 +173,8 @@ mod wasm_api {
 
     #[wasm_bindgen]
     pub fn completion_tokens() -> String {
-        serde_json::to_string(&crate::cmd::all_completion_tokens()).unwrap_or_else(|e| {
-            format!(r#"{{"error":"{}"}}"#, e)
-        })
+        serde_json::to_string(&crate::cmd::all_completion_tokens())
+            .unwrap_or_else(|e| format!(r#"{{"error":"{}"}}"#, e))
     }
 
     /** EN: Fixed-token completion for tiers 1–3; JSON object or `null`. */
@@ -221,7 +220,12 @@ mod wasm_vault_api {
     }
 
     #[wasm_bindgen]
-    pub fn vault_reseal(keys_json: &str, doc_json: &str, family_json: &str, nonce_b64: &str) -> String {
+    pub fn vault_reseal(
+        keys_json: &str,
+        doc_json: &str,
+        family_json: &str,
+        nonce_b64: &str,
+    ) -> String {
         bmxt_vault::json_api::vault_reseal_json(keys_json, doc_json, family_json, nonce_b64)
     }
 
@@ -238,7 +242,12 @@ mod wasm_vault_api {
     }
 
     #[wasm_bindgen]
-    pub fn vault_invite_seal(keys_json: &str, doc_json: &str, plain_json: &str, nonce_b64: &str) -> String {
+    pub fn vault_invite_seal(
+        keys_json: &str,
+        doc_json: &str,
+        plain_json: &str,
+        nonce_b64: &str,
+    ) -> String {
         bmxt_vault::json_api::vault_invite_seal_json(keys_json, doc_json, plain_json, nonce_b64)
     }
 
@@ -258,7 +267,12 @@ mod wasm_vault_api {
     }
 
     #[wasm_bindgen]
-    pub fn vault_grants_verify(grants_key_b64: &str, scope: &str, grants_json: &str, mac_b64: &str) -> bool {
+    pub fn vault_grants_verify(
+        grants_key_b64: &str,
+        scope: &str,
+        grants_json: &str,
+        mac_b64: &str,
+    ) -> bool {
         bmxt_vault::json_api::vault_grants_verify(grants_key_b64, scope, grants_json, mac_b64)
     }
 
@@ -349,12 +363,23 @@ mod wasm_vault_api {
         entropy_b64: &str,
         now_ms: f64,
     ) -> String {
-        bmxt_gate::json_api::gate_step_json(state_json, event_json, snapshot_json, entropy_b64, now_ms)
+        bmxt_gate::json_api::gate_step_json(
+            state_json,
+            event_json,
+            snapshot_json,
+            entropy_b64,
+            now_ms,
+        )
     }
 
     /** EN: Approval picker prompt step (todo §38.L): opaque state + event + held context → turn. */
     #[wasm_bindgen]
-    pub fn security_hold_prompt_step(state_json: &str, event_json: &str, context_json: &str, now_ms: f64) -> String {
+    pub fn security_hold_prompt_step(
+        state_json: &str,
+        event_json: &str,
+        context_json: &str,
+        now_ms: f64,
+    ) -> String {
         bmxt_gate::json_api::hold_prompt_step_json(state_json, event_json, context_json, now_ms)
     }
 
@@ -362,6 +387,16 @@ mod wasm_vault_api {
     #[wasm_bindgen]
     pub fn security_hold_prompt_candidates(state_json: &str) -> String {
         bmxt_gate::json_api::hold_prompt_candidates_json(state_json)
+    }
+
+    /** EN: BMXT-WIRE/1 §4.2 `busy` reply for a request refused by a full idempotency table. */
+    #[wasm_bindgen]
+    pub fn wire_idempotency_busy_reply(
+        request_json: &str,
+        self_id: &str,
+        reply_id: &str,
+    ) -> String {
+        bmxt_gate::json_api::idempotency_busy_reply_json(request_json, self_id, reply_id)
     }
 
     /** EN: Read view of the security state (vault, verified grants, roster kinds, audit). */
@@ -383,7 +418,11 @@ mod wasm_vault_api {
     }
 
     #[wasm_bindgen]
-    pub fn security_gate_window_revoke(snapshot_json: &str, device_id: &str, now_ms: f64) -> String {
+    pub fn security_gate_window_revoke(
+        snapshot_json: &str,
+        device_id: &str,
+        now_ms: f64,
+    ) -> String {
         bmxt_gate::json_api::gate_window_revoke_json(snapshot_json, device_id, now_ms)
     }
 
@@ -395,19 +434,33 @@ mod wasm_vault_api {
 
     /** EN: Merge one member into the roster; carried-over kinds and sealing decided by Rust (todo §38.K). */
     #[wasm_bindgen]
-    pub fn security_gate_roster_upsert(snapshot_json: &str, self_json: &str, member_json: &str, now_ms: f64) -> String {
+    pub fn security_gate_roster_upsert(
+        snapshot_json: &str,
+        self_json: &str,
+        member_json: &str,
+        now_ms: f64,
+    ) -> String {
         bmxt_gate::json_api::gate_roster_upsert_json(snapshot_json, self_json, member_json, now_ms)
     }
 
     /** EN: Re-MAC every protected slot after a password change. */
     #[wasm_bindgen]
-    pub fn security_gate_rekey(snapshot_json: &str, previous_key: &str, next_key: &str, now_ms: f64) -> String {
+    pub fn security_gate_rekey(
+        snapshot_json: &str,
+        previous_key: &str,
+        next_key: &str,
+        now_ms: f64,
+    ) -> String {
         bmxt_gate::json_api::gate_rekey_json(snapshot_json, previous_key, next_key, now_ms)
     }
 
     /** EN: Vault status and trusted keys from the raw stored values (`""` = absent). */
     #[wasm_bindgen]
-    pub fn security_vault_state(legacy_present: bool, record_json: &str, unlocked_json: &str) -> String {
+    pub fn security_vault_state(
+        legacy_present: bool,
+        record_json: &str,
+        unlocked_json: &str,
+    ) -> String {
         bmxt_gate::json_api::vault_state_json(legacy_present, record_json, unlocked_json)
     }
 }

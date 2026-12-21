@@ -1,5 +1,5 @@
 use crate::cmd::helpers;
-use crate::ir::{effects, msg_key, msg_param, msgs, ui, HostEffect, DispatchBundle, UiAction};
+use crate::ir::{effects, msg_key, msg_param, msgs, ui, DispatchBundle, HostEffect, UiAction};
 use crate::line_parse::unquote_token;
 
 const USAGE_KEYS: &[&str] = &[
@@ -272,7 +272,9 @@ mod tests {
 
     #[test]
     fn enter_remote_requires_device_and_tab() {
-        match run(&strs(&["nav", "-enter", "--device", "dev-1", "--tab", "42"])) {
+        match run(&strs(&[
+            "nav", "-enter", "--device", "dev-1", "--tab", "42",
+        ])) {
             DispatchBundle::Ui {
                 action: UiAction::NavArmRemote { device_id, tab_id },
                 ..
@@ -284,7 +286,10 @@ mod tests {
         }
         assert!(matches!(
             run(&strs(&["nav", "-enter"])),
-            DispatchBundle::Ui { action: UiAction::NavArm, .. }
+            DispatchBundle::Ui {
+                action: UiAction::NavArm,
+                ..
+            }
         ));
         for bad in [
             vec!["nav", "-enter", "--device", "dev-1"],
@@ -314,11 +319,7 @@ mod tests {
 
     #[test]
     fn windowclose_confirmed_emits_effect() {
-        let bundle = run(&[
-            "nav".into(),
-            "-windowclose".into(),
-            "--confirmed".into(),
-        ]);
+        let bundle = run(&["nav".into(), "-windowclose".into(), "--confirmed".into()]);
         match bundle {
             DispatchBundle::Effects { effects, .. } => {
                 assert_eq!(effects.len(), 1);

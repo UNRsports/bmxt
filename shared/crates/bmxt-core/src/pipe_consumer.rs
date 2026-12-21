@@ -3,7 +3,9 @@
 
 use crate::cmd::helpers::sanitize_device_id;
 use crate::generated::resolve_canonical;
-use crate::send_payload::{bookmark_send_steps, sanitize_send_group_title, sanitize_send_parent_id};
+use crate::send_payload::{
+    bookmark_send_steps, sanitize_send_group_title, sanitize_send_parent_id,
+};
 use serde::Serialize;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -110,7 +112,6 @@ pub enum PipeConsumerClass {
 
 fn split_tokens(segment: &str) -> Vec<String> {
     segment
-        .trim()
         .split_whitespace()
         .filter(|p| !p.is_empty())
         .map(|p| p.to_string())
@@ -128,7 +129,11 @@ fn resolves_to_canonical(token: &str, expected: &str) -> bool {
     }
 }
 
-fn classify_bare_canonical(parts: &[String], expected: &str, class: PipeConsumerClass) -> Option<PipeConsumerClass> {
+fn classify_bare_canonical(
+    parts: &[String],
+    expected: &str,
+    class: PipeConsumerClass,
+) -> Option<PipeConsumerClass> {
     if parts.len() != 1 {
         return None;
     }
@@ -379,7 +384,10 @@ fn parse_bookmark_add(parts: &[String]) -> Option<PipeConsumerClass> {
             _ => return None,
         }
     }
-    Some(PipeConsumerClass::BookmarkAdd { parent_id, dup_mode })
+    Some(PipeConsumerClass::BookmarkAdd {
+        parent_id,
+        dup_mode,
+    })
 }
 
 fn parse_bookmark_move(parts: &[String]) -> Option<PipeConsumerClass> {
@@ -395,7 +403,9 @@ fn parse_bookmark_move(parts: &[String]) -> Option<PipeConsumerClass> {
             i += 2;
         } else if parts[i] == "--index" {
             let n = parts.get(i + 1)?.parse::<i32>().ok()?;
-            if n < 0 { return None; }
+            if n < 0 {
+                return None;
+            }
             index = Some(n);
             i += 2;
         } else {
@@ -425,9 +435,18 @@ fn parse_bookmark_send(parts: &[String]) -> Option<PipeConsumerClass> {
     let mut i = 3usize;
     while i < parts.len() {
         match parts[i].as_str() {
-            "--open" => { mode = "open".to_string(); i += 1; }
-            "--save" => { mode = "save".to_string(); i += 1; }
-            "--both" => { mode = "both".to_string(); i += 1; }
+            "--open" => {
+                mode = "open".to_string();
+                i += 1;
+            }
+            "--save" => {
+                mode = "save".to_string();
+                i += 1;
+            }
+            "--both" => {
+                mode = "both".to_string();
+                i += 1;
+            }
             "--parent" => {
                 parent_id = Some(sanitize_send_parent_id(parts.get(i + 1)?)?);
                 i += 2;
@@ -445,7 +464,14 @@ fn parse_bookmark_send(parts: &[String]) -> Option<PipeConsumerClass> {
         }
     }
     let (open, save) = bookmark_send_steps(&mode)?;
-    Some(PipeConsumerClass::BookmarkSend { device_id, mode, open, save, parent_id, group_title })
+    Some(PipeConsumerClass::BookmarkSend {
+        device_id,
+        mode,
+        open,
+        save,
+        parent_id,
+        group_title,
+    })
 }
 
 fn parse_history_delete(parts: &[String]) -> Option<PipeConsumerClass> {
@@ -541,10 +567,7 @@ mod tests {
             classify_pipe_consumer("close"),
             Some(PipeConsumerClass::Close)
         );
-        assert_eq!(
-            classify_pipe_consumer("c"),
-            Some(PipeConsumerClass::Close)
-        );
+        assert_eq!(classify_pipe_consumer("c"), Some(PipeConsumerClass::Close));
         assert_eq!(classify_pipe_consumer("picker tab -list"), None);
     }
 
@@ -723,9 +746,7 @@ mod tests {
         );
         // EN: Firefox tabGroups ids can exceed i32::MAX.
         assert_eq!(
-            classify_pipe_consumer(
-                "move --group 1795167899435072 --window 1 --before-tab 1"
-            ),
+            classify_pipe_consumer("move --group 1795167899435072 --window 1 --before-tab 1"),
             Some(PipeConsumerClass::Move {
                 window_id: 1,
                 group_id: 1_795_167_899_435_072,
@@ -734,7 +755,10 @@ mod tests {
                 as_group_ids: vec![],
             })
         );
-        assert_eq!(classify_pipe_consumer("move --ungroup --group 1 --window 2"), None);
+        assert_eq!(
+            classify_pipe_consumer("move --ungroup --group 1 --window 2"),
+            None
+        );
         assert_eq!(
             classify_pipe_consumer("move --group 1 --window 2 --as-group 9"),
             None

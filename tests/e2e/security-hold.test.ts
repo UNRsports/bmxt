@@ -1,0 +1,245 @@
+/**
+ * EN: BMXt-gate hold approval from the receiver's approval column (todo §38 / §39.A4). Browser A
+ *     drives a tab on browser B without a window grant, so B holds the request: denying it never
+ *     runs it; approving walks minutes → masked password (approval session) → confirmation code,
+ *     where a wrong code runs nothing and only the shown code runs the request.
+ *     Skipped unless `BMXT_E2E_SECURITY_HOLD=1`. Requires free :17653 and a `bmxt` binary.
+ * JA: 受信側の承認の列から行う BMXt-gate の保留承認（todo §38 / §39.A4）。ブラウザ A が窓の許可なしに
+ *     ブラウザ B のタブを操作し、B が要求を保留する。拒否すれば実行されない。承認は 分 → 伏せ字の
+ *     パスワード（承認セッション）→ 確認用の符号 と進み、違う符号では何も実行せず、表示した符号でだけ実行する。
+ *     `BMXT_E2E_SECURITY_HOLD=1` のときのみ。:17653 の空きと `bmxt` が必要。
+ */
+
+import assert from "node:assert/strict"
+import { after, before, describe, it } from "node:test"
+import { By, Key, type WebDriver, type WebElement } from "selenium-webdriver"
+import {
+  launchBmxtSession,
+  openBmxtPage,
+  pressPromptKey,
+  resetShellBetweenTests,
+  seedHttpsTab,
+  setPromptLine,
+  waitPromptIdle,
+  type BmxtSession
+} from "./harness.ts"
+import { queryExtensionTabs } from "./helpers/chrome-state.ts"
+import {
+  createMeshHome,
+  disposeMeshHome,
+  generateMeshDeviceIdentity,
+  MESH_VAULT_PASSWORD,
+  prepareMeshShell,
+  startMeshDaemon,
+  stopMeshDaemon,
+  waitSyncPeerConnected,
+  type MeshHome
+} from "./helpers/family-mesh.ts"
+import { countLogLinesWithAny, i18nVariants, waitLogContainsAny } from "./helpers/i18n.ts"
+
+const holdE2eEnabled = process.env.BMXT_E2E_SECURITY_HOLD === "1"
+
+/** EN: Same alphabet as `bmxt_gate::hold_prompt::CONFIRM_ALPHABET`. */
+const CONFIRM_ALPHABET = "ACDEFHJKMNPRTUVWXY3479"
+/** EN: A request cannot be approved sooner than `HOLD_PROMPT_ARM_DELAY_MS` (800) after arrival. */
+const ARM_DELAY_MS = 1_200
+
+const HOLD_COLUMN_CSS = ".bmxt-side-picker"
+const HOLD_INPUT_CSS = ".bmxt-side-picker .bmxt-picker-hidden-ime"
+const HOLD_GLYPH_CSS = ".bmxt-side-picker .bmxt-subprompt-line .bmxt-prompt-glyph"
+const HOLD_CODE_LINE_CSS = ".bmxt-side-picker .bmxt-subprompt-log--code"
+const HOLD_SECRET_CSS = ".bmxt-side-picker .bmxt-prompt-secret-input"
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+}
+
+async function isTabActive(driver: WebDriver, tabId: number): Promise<boolean> {
+  const active = await driver.executeAsyncScript(
+    `
+    const done = arguments[arguments.length - 1];
+    chrome.tabs
+      .get(arguments[0])
+      .then((tab) => done(!!(tab && tab.active === true)))
+      .catch(() => done(false));
+    `,
+    tabId
+  )
+  return active === true
+}
+
+/** EN: Two https tabs on B; returns the first one, which the second leaves inactive. */
+async function seedInactiveTarget(session: BmxtSession, marker: string): Promise<number> {
+  await seedHttpsTab(session, `https://example.com/${marker}-target`)
+  await seedHttpsTab(session, `https://example.com/${marker}-front`)
+  const tabs = await queryExtensionTabs(session.driver)
+  const target = tabs.find((tab) => tab.url.includes(`${marker}-target`))
+  assert.ok(target && typeof target.id === "number", `B should have the ${marker} target tab`)
+  assert.equal(await isTabActive(session.driver, target.id), false, "the target starts inactive")
+  return target.id
+}
+
+/** EN: Send from A without waiting: A's prompt stays busy until B answers the hold. */
+async function sendFromA(driver: WebDriver, line: string): Promise<void> {
+  await setPromptLine(driver, line)
+  await pressPromptKey(driver, Key.ENTER)
+}
+
+async function waitHoldShown(driver: WebDriver): Promise<void> {
+  await driver.wait(async () => (await driver.findElements(By.css(HOLD_CODE_LINE_CSS))).length > 0, 60_000)
+}
+
+async function waitHoldClosed(driver: WebDriver): Promise<void> {
+  await driver.wait(async () => (await driver.findElements(By.css(HOLD_COLUMN_CSS))).length === 0, 30_000)
+}
+
+async function focusHoldColumn(driver: WebDriver): Promise<WebElement> {
+  const head = await driver.findElement(By.css(`${HOLD_COLUMN_CSS} .bmxt-tab-picker-head`))
+  await head.click()
+  return driver.findElement(By.css(HOLD_INPUT_CSS))
+}
+
+async function typeHoldLine(driver: WebDriver, text: string): Promise<void> {
+  const input = await focusHoldColumn(driver)
+  for (const ch of text) {
+    await input.sendKeys(ch)
+  }
+  await input.sendKeys(Key.ENTER)
+}
+
+async function waitHoldAsk(driver: WebDriver, labels: readonly string[]): Promise<void> {
+  let last = ""
+  await driver
+    .wait(async () => {
+      const glyphs = await driver.findElements(By.css(HOLD_GLYPH_CSS))
+      if (glyphs.length === 0) {
+        return false
+      }
+      last = await glyphs[0]!.getText()
+      return labels.some((label) => last.includes(label))
+    }, 30_000)
+    .catch(() => {
+      throw new Error(`approval column never asked ${JSON.stringify(labels)} (last: ${last})`)
+    })
+}
+
+async function shownConfirmCode(driver: WebDriver): Promise<string> {
+  const text = await driver.findElement(By.css(HOLD_CODE_LINE_CSS)).getText()
+  const match = /([A-Z0-9]{4})\s*$/.exec(text.trim())
+  assert.ok(match, `confirmation code line not understood: ${text}`)
+  return match[1]!
+}
+
+function otherCode(code: string): string {
+  let out = ""
+  for (const ch of code) {
+    const index = CONFIRM_ALPHABET.indexOf(ch)
+    assert.ok(index >= 0, `unexpected code character ${ch}`)
+    out += CONFIRM_ALPHABET[(index + 1) % CONFIRM_ALPHABET.length]
+  }
+  return out
+}
+
+describe(
+  "BMXt-gate hold approval (approval column)",
+  { skip: holdE2eEnabled ? false : "set BMXT_E2E_SECURITY_HOLD=1 for the hold approval e2e" },
+  () => {
+    let mesh: MeshHome | undefined
+    let sessionA: BmxtSession | undefined
+    let sessionB: BmxtSession | undefined
+    let deviceA = generateMeshDeviceIdentity({ displayNamePrefix: "hold-a" })
+    let deviceB = generateMeshDeviceIdentity({ displayNamePrefix: "hold-b" })
+
+    before(async () => {
+      mesh = await createMeshHome()
+      deviceA = generateMeshDeviceIdentity({ displayNamePrefix: "hold-a" })
+      deviceB = generateMeshDeviceIdentity({ displayNamePrefix: "hold-b" })
+      await startMeshDaemon(mesh)
+      sessionA = await launchBmxtSession({ profileSegment: "hold-a" })
+      sessionB = await launchBmxtSession({ profileSegment: "hold-b" })
+      await openBmxtPage(sessionA)
+      await openBmxtPage(sessionB)
+      await prepareMeshShell(sessionA, { family: mesh.family, vault: mesh.vault, device: deviceA })
+      await prepareMeshShell(sessionB, { family: mesh.family, vault: mesh.vault, device: deviceB })
+      await waitSyncPeerConnected(sessionA.driver, mesh.cliDevice.deviceId)
+      await waitSyncPeerConnected(sessionB.driver, mesh.cliDevice.deviceId)
+      await waitSyncPeerConnected(sessionA.driver, deviceB.deviceId)
+    })
+
+    after(async () => {
+      if (sessionB) {
+        await sessionB.quit()
+      }
+      if (sessionA) {
+        await sessionA.quit()
+      }
+      if (mesh) {
+        await stopMeshDaemon(mesh)
+        disposeMeshHome(mesh)
+      }
+    })
+
+    it("hold-deny: a denied request never runs on the receiver", async () => {
+      assert.ok(sessionA && sessionB)
+      await resetShellBetweenTests(sessionA.driver)
+      const target = await seedInactiveTarget(sessionB, "hold-deny")
+
+      await sendFromA(sessionA.driver, `tab -activate ${String(target)} --device ${deviceB.deviceId}`)
+      await waitHoldShown(sessionB.driver)
+      await typeHoldLine(sessionB.driver, "deny")
+      await waitLogContainsAny(sessionB.driver, i18nVariants("security", "security.holdPrompt.denied"))
+      await waitHoldClosed(sessionB.driver)
+      await waitPromptIdle(sessionA.driver)
+      assert.equal(await isTabActive(sessionB.driver, target), false, "a denied request must not run")
+    })
+
+    it("hold-approve: minutes → password → wrong code runs nothing → shown code runs it", async () => {
+      assert.ok(sessionA && sessionB)
+      await resetShellBetweenTests(sessionA.driver)
+      const driverB = sessionB.driver
+      const target = await seedInactiveTarget(sessionB, "hold-approve")
+
+      await sendFromA(sessionA.driver, `tab -activate ${String(target)} --device ${deviceB.deviceId}`)
+      await waitHoldShown(driverB)
+      const code = await shownConfirmCode(driverB)
+      await sleep(ARM_DELAY_MS)
+
+      await typeHoldLine(driverB, "approve")
+      await waitHoldAsk(driverB, i18nVariants("security", "security.holdPrompt.ask.minutes"))
+      await typeHoldLine(driverB, "5")
+      await driverB.wait(async () => (await driverB.findElements(By.css(HOLD_SECRET_CSS))).length > 0, 30_000)
+      const secret = await driverB.findElement(By.css(HOLD_SECRET_CSS))
+      await secret.sendKeys(MESH_VAULT_PASSWORD)
+      await secret.sendKeys(Key.ENTER)
+      await waitHoldAsk(driverB, i18nVariants("security", "security.holdPrompt.ask.code"))
+
+      const wrongLines = i18nVariants("security", "security.holdPrompt.codeWrong", { left: "2" })
+      await typeHoldLine(driverB, otherCode(code))
+      await driverB.wait(async () => (await countLogLinesWithAny(driverB, wrongLines)) > 0, 30_000)
+      assert.equal(await isTabActive(driverB, target), false, "a wrong code must not run the request")
+
+      await typeHoldLine(driverB, code)
+      const grantLabels = i18nVariants("security", "security.holdPrompt.ask.grant")
+      const approvedLines = i18nVariants("security", "security.holdPrompt.approved")
+      await driverB.wait(async () => {
+        if ((await countLogLinesWithAny(driverB, approvedLines)) > 0) {
+          return true
+        }
+        const glyphs = await driverB.findElements(By.css(HOLD_GLYPH_CSS))
+        if (glyphs.length === 0) {
+          return false
+        }
+        const label = await glyphs[0]!.getText()
+        if (grantLabels.some((grant) => label.includes(grant))) {
+          await typeHoldLine(driverB, "1")
+        }
+        return false
+      }, 30_000)
+
+      await driverB.wait(async () => isTabActive(driverB, target), 30_000)
+      await waitPromptIdle(sessionA.driver)
+    })
+  }
+)

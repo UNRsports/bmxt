@@ -494,8 +494,13 @@ pub(crate) fn test_cfg(with_family: bool) -> CliConfig {
     let (family_id, seed_b64) = bmxt_family::generate_family_seed();
     let family = FamilySecret::new(&family_id, &seed_b64).expect("family");
     let sealed = with_family.then_some(&family);
-    let (doc, keys) = create_vault("test password 123", sealed, &[7u8; SALT_BYTES], &[8u8; NONCE_BYTES])
-        .expect("test vault");
+    let (doc, keys) = create_vault(
+        "test password 123",
+        sealed,
+        &[7u8; SALT_BYTES],
+        &[8u8; NONCE_BYTES],
+    )
+    .expect("test vault");
     cfg.vault = Some(doc);
     cfg.unlocked = Some(crate::config::UnlockedVault {
         keys,
@@ -535,7 +540,10 @@ mod tests {
         let token = token_from_url(&info.url);
         assert!(page_available());
 
-        assert_eq!(claim(&request("wrong")).unwrap_err(), SetupRefusal::Forbidden);
+        assert_eq!(
+            claim(&request("wrong")).unwrap_err(),
+            SetupRefusal::Forbidden
+        );
         let accepted = claim(&request(&token)).expect("claim");
         assert_eq!(poll_result(&accepted.claim_id).expect("pending"), None);
         let st = status();
@@ -548,7 +556,10 @@ mod tests {
         approve(&cfg, true).expect("approve");
         let sealed = poll_result(&accepted.claim_id).expect("result");
         assert!(sealed.is_some());
-        assert_eq!(poll_result(&accepted.claim_id).unwrap_err(), SetupRefusal::Conflict);
+        assert_eq!(
+            poll_result(&accepted.claim_id).unwrap_err(),
+            SetupRefusal::Conflict
+        );
 
         let session_id = status().setup_session_id.expect("session");
         assert!(session_is_open(&session_id));
@@ -565,7 +576,10 @@ mod tests {
         let token = token_from_url(&info.url);
         let first = claim(&request(&token)).expect("first");
         assert_eq!(claim(&request(&token)).unwrap_err(), SetupRefusal::Conflict);
-        assert_eq!(poll_result(&first.claim_id).unwrap_err(), SetupRefusal::Conflict);
+        assert_eq!(
+            poll_result(&first.claim_id).unwrap_err(),
+            SetupRefusal::Conflict
+        );
         assert_eq!(status().phase, "aborted");
         cancel();
     }
@@ -578,7 +592,10 @@ mod tests {
         let accepted = claim(&request(&token)).expect("claim");
         let cfg = test_cfg(false);
         approve(&cfg, false).expect("reject");
-        assert_eq!(poll_result(&accepted.claim_id).unwrap_err(), SetupRefusal::Rejected);
+        assert_eq!(
+            poll_result(&accepted.claim_id).unwrap_err(),
+            SetupRefusal::Rejected
+        );
         cancel();
     }
 

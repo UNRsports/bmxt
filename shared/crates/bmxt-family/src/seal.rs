@@ -62,6 +62,19 @@ pub enum FamilyError {
     Json(#[from] serde_json::Error),
 }
 
+/**
+ * EN: Expiry instant of an envelope sealed at `now_ms` for `ttl_ms`; `None` when the TTL is out of
+ *     range (1 ms ..= 24 h) or the sum would overflow `i64`.
+ * JA: `now_ms` に `ttl_ms` で封をした envelope の期限。TTL が範囲外（1 ms ..= 24 時間）または
+ *     和が `i64` を超えるときは `None`。
+ */
+pub(crate) fn envelope_expiry_ms(now_ms: i64, ttl_ms: i64) -> Option<i64> {
+    if ttl_ms <= 0 || ttl_ms > MAX_TTL_MS {
+        return None;
+    }
+    now_ms.checked_add(ttl_ms)
+}
+
 pub fn generate_family_seed() -> (String, String) {
     let mut seed = [0u8; SEED_BYTES];
     let mut family_id_bytes = [0u8; 16];
@@ -117,9 +130,10 @@ pub fn seal_json_payload<T: Serialize>(
     now_ms: i64,
 ) -> Result<SealedEnvelope, FamilyError> {
     let seed = parse_seed_b64(seed_b64).ok_or(FamilyError::InvalidSeed)?;
-    if ttl_ms <= 0 || ttl_ms > MAX_TTL_MS {
-        return Err(FamilyError::InvalidTtl);
-    }
+    let expires_at_ms = match envelope_expiry_ms(now_ms, ttl_ms) {
+        Some(ms) => ms,
+        None => return Err(FamilyError::InvalidTtl),
+    };
     let key = derive_aes_key(&seed)?;
     let mut iv = [0u8; IV_BYTES];
     rand::thread_rng().fill_bytes(&mut iv);
@@ -135,16 +149,16 @@ pub fn seal_json_payload<T: Serialize>(
         to_device_id: to_device_id.to_string(),
         kind,
         created_at: ms_to_iso(now_ms),
-        expires_at: ms_to_iso(now_ms + ttl_ms),
+        expires_at: ms_to_iso(expires_at_ms),
         ciphertext_b64: String::new(),
         iv_b64: bytes_to_base64url(&iv),
     };
     let aad = envelope_aad(&envelope);
     let plain = serde_json::to_vec(payload)?;
-    let nonce = Nonce::from_slice(&iv);
+    let nonce = Nonce::from(iv);
     let ciphertext = key
         .encrypt(
-            nonce,
+            &nonce,
             Payload {
                 msg: plain.as_ref(),
                 aad: aad.as_bytes(),
@@ -208,16 +222,18 @@ pub fn unseal_json_payload(
     }
     let seed = parse_seed_b64(seed_b64).ok_or(FamilyError::InvalidSeed)?;
     let iv = base64url_to_bytes(&envelope.iv_b64).ok_or(FamilyError::InvalidEnvelope)?;
-    let cipher = base64url_to_bytes(&envelope.ciphertext_b64).ok_or(FamilyError::InvalidEnvelope)?;
-    if iv.len() != IV_BYTES {
-        return Err(FamilyError::InvalidEnvelope);
-    }
+    let cipher =
+        base64url_to_bytes(&envelope.ciphertext_b64).ok_or(FamilyError::InvalidEnvelope)?;
+    let iv: [u8; IV_BYTES] = match iv.as_slice().try_into() {
+        Ok(bytes) => bytes,
+        Err(_) => return Err(FamilyError::InvalidEnvelope),
+    };
     let key = derive_aes_key(&seed)?;
-    let nonce = Nonce::from_slice(&iv);
+    let nonce = Nonce::from(iv);
     let aad = envelope_aad(envelope);
     let plain = key
         .decrypt(
-            nonce,
+            &nonce,
             Payload {
                 msg: cipher.as_ref(),
                 aad: aad.as_bytes(),
@@ -243,7 +259,7 @@ pub fn is_envelope_expired(envelope: &SealedEnvelope, now_ms: i64) -> bool {
     }
 }
 
-fn ms_to_iso(ms: i64) -> String {
+pub(crate) fn ms_to_iso(ms: i64) -> String {
     // EN: Match JS Date.toISOString() for whole milliseconds.
     let secs = ms.div_euclid(1000);
     let millis = ms.rem_euclid(1000) as u32;
@@ -336,10 +352,100 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
     (y, m as u32, d as u32)
 }
 
+/// EN: Properties shared by the Kani proofs and the unit tests (todo §39.D).
+/// JA: Kani の証明と単体テストが共有する性質（todo §39.D）。
+#[cfg(any(kani, test))]
+fn assert_expiry_properties(now_ms: i64, ttl_ms: i64) {
+    match envelope_expiry_ms(now_ms, ttl_ms) {
+        Some(expires_at) => {
+            assert!(ttl_ms > 0 && ttl_ms <= MAX_TTL_MS);
+            assert!(expires_at > now_ms);
+            assert!(expires_at - now_ms == ttl_ms);
+        }
+        None => {
+            let ttl_in_range = ttl_ms > 0 && ttl_ms <= MAX_TTL_MS;
+            assert!(!ttl_in_range || now_ms.checked_add(ttl_ms).is_none());
+        }
+    }
+}
+
+#[cfg(any(kani, test))]
+fn assert_date_parts_properties(ms: i64) {
+    let (_year, month, day, hour, minute, second) = time_secs_to_parts(ms.div_euclid(1000));
+    assert!((1..=12).contains(&month));
+    assert!((1..=31).contains(&day));
+    assert!(hour < 24 && minute < 60 && second < 60);
+}
+
+#[cfg(kani)]
+mod proofs {
+    #[kani::proof]
+    fn envelope_expiry_never_overflows() {
+        let now_ms: i64 = kani::any();
+        let ttl_ms: i64 = kani::any();
+        super::assert_expiry_properties(now_ms, ttl_ms);
+    }
+
+    #[kani::proof]
+    fn date_parts_never_overflow_for_any_millisecond() {
+        let ms: i64 = kani::any();
+        super::assert_date_parts_properties(ms);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
+
+    #[test]
+    fn expiry_and_date_properties_hold_on_the_edges() {
+        let times = [
+            i64::MIN,
+            i64::MIN + 1,
+            -1,
+            0,
+            1,
+            1_700_000_000_000,
+            i64::MAX - MAX_TTL_MS,
+            i64::MAX,
+        ];
+        let ttls = [
+            i64::MIN,
+            -1,
+            0,
+            1,
+            MAX_TTL_MS - 1,
+            MAX_TTL_MS,
+            MAX_TTL_MS + 1,
+            i64::MAX,
+        ];
+        for now in times {
+            for ttl in ttls {
+                assert_expiry_properties(now, ttl);
+            }
+            assert_date_parts_properties(now);
+        }
+        assert_eq!(envelope_expiry_ms(i64::MAX, 1), None);
+        assert_eq!(envelope_expiry_ms(i64::MAX - 1, 1), Some(i64::MAX));
+    }
+
+    #[test]
+    fn sealing_at_the_end_of_time_is_refused_instead_of_overflowing() {
+        let (family_id, seed) = generate_family_seed();
+        let err = seal_json_payload(
+            &family_id,
+            &seed,
+            "deviceAAAA",
+            "*",
+            SealKind::Signal,
+            &serde_json::json!({}),
+            1_000,
+            i64::MAX,
+        )
+        .unwrap_err();
+        assert!(matches!(err, FamilyError::InvalidTtl));
+    }
 
     #[test]
     fn roundtrip_seal_unseal() {
@@ -455,10 +561,22 @@ mod tests {
 
     #[test]
     fn expiry_parse_accepts_emitted_iso() {
-        assert_eq!(chrono_parse_ms("2026-01-15T12:30:00.000Z"), Some(1_768_480_200_000));
-        assert_eq!(chrono_parse_ms("2026-01-15T12:30:00.5Z"), Some(1_768_480_200_500));
-        assert_eq!(chrono_parse_ms("2026-01-15T12:30:00Z"), Some(1_768_480_200_000));
-        assert_eq!(chrono_parse_ms(&ms_to_iso(1_700_000_000_123)), Some(1_700_000_000_123));
+        assert_eq!(
+            chrono_parse_ms("2026-01-15T12:30:00.000Z"),
+            Some(1_768_480_200_000)
+        );
+        assert_eq!(
+            chrono_parse_ms("2026-01-15T12:30:00.5Z"),
+            Some(1_768_480_200_500)
+        );
+        assert_eq!(
+            chrono_parse_ms("2026-01-15T12:30:00Z"),
+            Some(1_768_480_200_000)
+        );
+        assert_eq!(
+            chrono_parse_ms(&ms_to_iso(1_700_000_000_123)),
+            Some(1_700_000_000_123)
+        );
     }
 
     #[test]
@@ -477,10 +595,22 @@ mod tests {
 
     #[test]
     fn expiry_parse_rejects_overflowing_values_without_panic() {
-        assert_eq!(chrono_parse_ms("9223372036854775807-01-01T00:00:00.000Z"), None);
-        assert_eq!(chrono_parse_ms("-9223372036854775808-01-01T00:00:00.000Z"), None);
-        assert_eq!(chrono_parse_ms("2026-01-15T9223372036854775807:00:00.000Z"), None);
-        assert_eq!(chrono_parse_ms("2026-01-15T00:9223372036854775807:00.000Z"), None);
+        assert_eq!(
+            chrono_parse_ms("9223372036854775807-01-01T00:00:00.000Z"),
+            None
+        );
+        assert_eq!(
+            chrono_parse_ms("-9223372036854775808-01-01T00:00:00.000Z"),
+            None
+        );
+        assert_eq!(
+            chrono_parse_ms("2026-01-15T9223372036854775807:00:00.000Z"),
+            None
+        );
+        assert_eq!(
+            chrono_parse_ms("2026-01-15T00:9223372036854775807:00.000Z"),
+            None
+        );
         assert!(chrono_parse_ms("275760-12-31T00:00:00.000Z").is_some());
         assert_eq!(chrono_parse_ms("275761-01-01T00:00:00.000Z"), None);
     }

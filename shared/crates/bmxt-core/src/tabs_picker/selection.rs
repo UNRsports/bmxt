@@ -169,7 +169,7 @@ pub fn move_insert_slot(rows: &[SelectionRow], req: &SelectionRequest) -> Option
                     && row.group_id == Some(group_id)
             };
             if req.header_dest {
-                let Some(last) = rows.iter().filter(in_group).last().and_then(|r| r.tab_id) else {
+                let Some(last) = rows.iter().rev().find(in_group).and_then(|r| r.tab_id) else {
                     return Some(slot(
                         dest.window_id,
                         None,
@@ -213,8 +213,8 @@ pub fn move_insert_slot(rows: &[SelectionRow], req: &SelectionRequest) -> Option
         "window" => {
             let last = rows
                 .iter()
-                .filter(|row| row.kind == "tab" && row.window_id == dest.window_id)
-                .last()
+                .rev()
+                .find(|row| row.kind == "tab" && row.window_id == dest.window_id)
                 .and_then(|row| row.tab_id);
             let marker = last
                 .and_then(|tab_id| marker_on(rows, &req.visible, tab_id))
@@ -375,10 +375,22 @@ pub fn family_pull_destination(rows: &[SelectionRow], req: &SelectionRequest) ->
         ("deviceId", Value::String(device_id)),
         ("tabIds", ids(&req.tab_ids)),
         ("peerTabIds", ids(&peer_tabs)),
-        ("windowId", slot.get("windowId").cloned().unwrap_or(Value::Null)),
-        ("beforeTabId", slot.get("beforeTabId").cloned().unwrap_or(Value::Null)),
-        ("groupId", slot.get("groupId").cloned().unwrap_or(Value::Null)),
-        ("ungroup", slot.get("ungroup").cloned().unwrap_or(Value::Bool(false))),
+        (
+            "windowId",
+            slot.get("windowId").cloned().unwrap_or(Value::Null),
+        ),
+        (
+            "beforeTabId",
+            slot.get("beforeTabId").cloned().unwrap_or(Value::Null),
+        ),
+        (
+            "groupId",
+            slot.get("groupId").cloned().unwrap_or(Value::Null),
+        ),
+        (
+            "ungroup",
+            slot.get("ungroup").cloned().unwrap_or(Value::Bool(false)),
+        ),
     ]))
 }
 

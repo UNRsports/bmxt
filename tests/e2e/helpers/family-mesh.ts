@@ -72,8 +72,11 @@ export type MeshHome = {
   vault: MeshVault
 }
 
-/** EN: Test-only vault password (never passed to the CLI; only the derived keys are). */
-const MESH_VAULT_PASSWORD = "bmxt e2e mesh vault password"
+/**
+ * EN: Test-only vault password (never passed to the CLI; only the derived keys are). Exported for
+ *     e2e that type it into the extension's masked field (approval session).
+ */
+export const MESH_VAULT_PASSWORD = "bmxt e2e mesh vault password"
 
 /**
  * EN: Create a vault (product WASM) holding `family`, or an empty one when `family` is null.

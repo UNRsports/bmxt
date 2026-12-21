@@ -26,11 +26,6 @@ fn dispatch_effects_match_fixture() {
     let cases: Vec<FixtureCase> = serde_json::from_str(&raw).expect("parse effects.json");
     for case in cases {
         let got = run_line(&case.line);
-        assert_eq!(
-            bundle_to_value(&got),
-            case.expect,
-            "line {:?}",
-            case.line
-        );
+        assert_eq!(bundle_to_value(&got), case.expect, "line {:?}", case.line);
     }
 }

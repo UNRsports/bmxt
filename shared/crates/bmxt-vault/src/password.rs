@@ -53,7 +53,10 @@ mod tests {
 
     #[test]
     fn rejects_short_long_and_control() {
-        assert_eq!(validate_new_password("123456789"), Err(PasswordIssue::TooShort));
+        assert_eq!(
+            validate_new_password("123456789"),
+            Err(PasswordIssue::TooShort)
+        );
         assert_eq!(validate_new_password(""), Err(PasswordIssue::TooShort));
         let long = "a".repeat(PASSWORD_MAX_CHARS + 1);
         assert_eq!(validate_new_password(&long), Err(PasswordIssue::TooLong));

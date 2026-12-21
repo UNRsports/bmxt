@@ -38,7 +38,8 @@ fn require_tty() -> Result<()> {
 pub fn read_password(prompt_key: &str) -> Result<Zeroizing<String>> {
     require_tty()?;
     let prompt = t_cli(prompt_key, &[]);
-    let raw = rpassword::prompt_password(prompt).map_err(|e| anyhow!("password input failed: {e}"))?;
+    let raw =
+        rpassword::prompt_password(prompt).map_err(|e| anyhow!("password input failed: {e}"))?;
     Ok(Zeroizing::new(raw))
 }
 
@@ -53,7 +54,10 @@ pub fn read_new_password() -> Result<Zeroizing<String>> {
     for _ in 0..UNLOCK_ATTEMPTS {
         let first = read_password("security.vault.cli.newPasswordPrompt")?;
         if let Err(issue) = validate_new_password(first.as_str()) {
-            eprintln!("{}", t_cli(&format!("security.vault.password.{}", issue.code()), &[]));
+            eprintln!(
+                "{}",
+                t_cli(&format!("security.vault.password.{}", issue.code()), &[])
+            );
             continue;
         }
         let second = read_password("security.vault.cli.newPasswordRepeat")?;

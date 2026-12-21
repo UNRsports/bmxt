@@ -220,12 +220,9 @@ pub async fn run_nav_enter_session(client: &BusClient, self_device_id: &str) -> 
                     continue;
                 };
                 let handle = tokio::runtime::Handle::current();
-                if let Err(err) = handle.block_on(client.nav_control_on(
-                    self_device_id,
-                    &remote_id,
-                    tab_id,
-                    op,
-                )) {
+                if let Err(err) =
+                    handle.block_on(client.nav_control_on(self_device_id, &remote_id, tab_id, op))
+                {
                     last_err = Some(format!("{err:#}"));
                 }
             }
@@ -271,7 +268,6 @@ fn key_to_nav_op(code: &KeyCode, modifiers: KeyModifiers) -> Option<SyncNavContr
         free_move: true,
     })
 }
-
 
 #[cfg(test)]
 mod tests {

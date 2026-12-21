@@ -137,18 +137,10 @@ fn assemble_close_line(marks: &[MarkKind]) -> String {
     for mark in marks {
         match mark {
             MarkKind::Tab { peer, tab_id } => {
-                by_peer
-                    .entry(peer.clone())
-                    .or_default()
-                    .0
-                    .insert(*tab_id);
+                by_peer.entry(peer.clone()).or_default().0.insert(*tab_id);
             }
             MarkKind::Group { peer, group_id } => {
-                by_peer
-                    .entry(peer.clone())
-                    .or_default()
-                    .1
-                    .insert(*group_id);
+                by_peer.entry(peer.clone()).or_default().1.insert(*group_id);
             }
         }
     }

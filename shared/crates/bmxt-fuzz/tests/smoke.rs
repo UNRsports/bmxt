@@ -39,7 +39,11 @@ fn run_input(target: &FuzzTarget, input: &[u8]) -> Option<String> {
 /// EN: Seeds first, then mutations; stop at the first failing input of this target.
 fn smoke_target(target: &FuzzTarget, rounds: usize, rng: &mut Rng) -> Option<String> {
     let mut corpus = seeds_for(target.name);
-    assert!(!corpus.is_empty(), "fuzz target `{}` has no seeds", target.name);
+    assert!(
+        !corpus.is_empty(),
+        "fuzz target `{}` has no seeds",
+        target.name
+    );
     corpus.extend(regression_inputs_for(target.name));
     for seed in &corpus {
         if let Some(failure) = run_input(target, seed) {

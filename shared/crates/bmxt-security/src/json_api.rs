@@ -6,7 +6,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::audit::{append as audit_append, audit_worthy, AuditRecord};
-use crate::authorize::{authorize, ApprovalState, AuthorizeDenyReason, AuthorizeVerdict, GateAction};
+use crate::authorize::{
+    authorize, ApprovalState, AuthorizeDenyReason, AuthorizeVerdict, GateAction,
+};
 use crate::grant::{offers_window_grant, GrantDuration};
 use crate::hold::{HoldEntry, HoldQueue};
 use crate::policy::{evaluate, DenyReason, InboundMeta, PolicyState, SenderKind, Verdict};
@@ -281,10 +283,7 @@ fn authorize_out(verdict: AuthorizeVerdict) -> String {
             reason: Some(reason.token()),
         },
     };
-    to_json(
-        &out,
-        r#"{"verdict":"deny","reason":"invalid_input"}"#,
-    )
+    to_json(&out, r#"{"verdict":"deny","reason":"invalid_input"}"#)
 }
 
 /// EN: `authorize` over JSON. Input `{"action","keyOpen","approvalExpiresAtMs":number|null}`.
@@ -341,7 +340,13 @@ pub fn audit_append_json(records_json: &str, record_json: &str, now_ms: f64) -> 
         ok: bool,
         records: &'a [AuditRecord],
     }
-    to_json(&Out { ok: true, records: &records }, FAIL)
+    to_json(
+        &Out {
+            ok: true,
+            records: &records,
+        },
+        FAIL,
+    )
 }
 
 /// EN: Unknown sender-kind strings are treated as `Unknown` (no window option).
@@ -442,7 +447,10 @@ mod tests {
     fn authorize_json_fail_closed() {
         let ok = r#"{"action":"approve_hold","keyOpen":true,"approvalExpiresAtMs":60000}"#;
         assert_eq!(parse(&authorize_json(ok, 1.0))["verdict"], "allow");
-        assert_eq!(parse(&authorize_json(ok, 60_000.0))["reason"], "approval_required");
+        assert_eq!(
+            parse(&authorize_json(ok, 60_000.0))["reason"],
+            "approval_required"
+        );
         let locked = r#"{"action":"peer_allow","keyOpen":false,"approvalExpiresAtMs":60000}"#;
         assert_eq!(parse(&authorize_json(locked, 1.0))["reason"], "key_locked");
         let deny = r#"{"action":"deny_hold","keyOpen":false,"approvalExpiresAtMs":null}"#;
@@ -454,9 +462,16 @@ mod tests {
             r#"{"action":"approve_hold","keyOpen":true,"approvalExpiresAtMs":-5}"#,
             r#"{"action":"approve_hold","keyOpen":true,"approvalExpiresAtMs":60000,"x":1}"#,
         ] {
-            assert_eq!(parse(&authorize_json(bad, 1.0))["reason"], "invalid_input", "{bad}");
+            assert_eq!(
+                parse(&authorize_json(bad, 1.0))["reason"],
+                "invalid_input",
+                "{bad}"
+            );
         }
-        assert_eq!(parse(&authorize_json(ok, f64::NAN))["reason"], "invalid_input");
+        assert_eq!(
+            parse(&authorize_json(ok, f64::NAN))["reason"],
+            "invalid_input"
+        );
         let frac = r#"{"action":"approve_hold","keyOpen":true,"approvalExpiresAtMs":60000.5}"#;
         assert_eq!(parse(&authorize_json(frac, 1.0))["reason"], "invalid_input");
     }

@@ -87,10 +87,7 @@ pub fn try_apply_cli_sync_setting(
                 }
                 crate::handshake_delivery::DeliverySettingResult::Mode(mode) => t_cli(
                     "cmd.cli.handshake.deliveryRemembered",
-                    &[(
-                        "mode",
-                        crate::handshake_delivery::delivery_token(mode),
-                    )],
+                    &[("mode", crate::handshake_delivery::delivery_token(mode))],
                 ),
             };
             Ok(Some(vec![line]))

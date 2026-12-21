@@ -82,7 +82,8 @@ impl CliConfig {
         let path = Self::config_path()?;
         if path.is_file() {
             crate::door_auth::tighten_private_file(&path)?;
-            let raw = fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
+            let raw =
+                fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
             let cfg: CliConfig = serde_json::from_str(&raw)?;
             return Ok(cfg);
         }
@@ -175,10 +176,9 @@ impl CliConfig {
 
     pub fn require_family(&self) -> Result<(&str, &str)> {
         let unlocked = self.unlocked_or_err()?;
-        let family = unlocked
-            .family
-            .as_ref()
-            .ok_or_else(|| anyhow!("not in a Family — run: bmxt sync pair <invite> or sync setup"))?;
+        let family = unlocked.family.as_ref().ok_or_else(|| {
+            anyhow!("not in a Family — run: bmxt sync pair <invite> or sync setup")
+        })?;
         Ok((family.family_id.as_str(), family.seed_b64.as_str()))
     }
 

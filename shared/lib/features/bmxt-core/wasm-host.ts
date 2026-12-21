@@ -54,7 +54,8 @@ import init, {
   vault_op,
   vault_open,
   vault_reseal,
-  vault_validate_password
+  vault_validate_password,
+  wire_idempotency_busy_reply
 } from "../../wasm/bmxt-core/bmxt_core.js"
 import {
   utf16OffsetToUtf8ByteOffset,
@@ -266,6 +267,12 @@ export function wasmSecurityHoldPromptStep(
 export function wasmSecurityHoldPromptCandidates(stateJson: string): string {
   assertReady()
   return security_hold_prompt_candidates(stateJson)
+}
+
+/** EN: BMXT-WIRE/1 §4.2 `busy` reply JSON for `requestJson`, or `"null"` (not a known request). */
+export function wasmWireIdempotencyBusyReply(requestJson: string, selfId: string, replyId: string): string {
+  assertReady()
+  return wire_idempotency_busy_reply(requestJson, selfId, replyId)
 }
 
 export function wasmSecurityGateView(snapshotJson: string, nowMs: number): string {

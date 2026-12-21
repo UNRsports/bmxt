@@ -1,6 +1,6 @@
 use crate::cmd::helpers::{self, normalize_token};
 use crate::ir::{
-    effects, msg_key, msg_param, msgs, msgs_with_prompt, ui, HostEffect, DispatchBundle, UiAction,
+    effects, msg_key, msg_param, msgs, msgs_with_prompt, ui, DispatchBundle, HostEffect, UiAction,
 };
 use crate::line_parse::{parse_http_url_candidate, unquote_words};
 
@@ -612,10 +612,7 @@ pub fn run(args: &[String]) -> DispatchBundle {
                 return usage_msgs(msg_key("cmd.tabs.error.sendUsage"));
             }
             // EN: Reuse SyncOpen host action (DataChannel open_tabs + optional --close).
-            ui(UiAction::SyncOpen {
-                device_id,
-                payload,
-            })
+            ui(UiAction::SyncOpen { device_id, payload })
         }
         "-pull" => match parse_tabs_pull_args(args) {
             Ok(plan) => effects(vec![HostEffect::TabsPull {
@@ -981,7 +978,10 @@ mod tests {
         ] {
             assert!(is_usage_msgs(&run(&words(line))), "{line}");
         }
-        let many = (0..=MAX_PULL_TABS).map(|n| n.to_string()).collect::<Vec<_>>().join(" ");
+        let many = (0..=MAX_PULL_TABS)
+            .map(|n| n.to_string())
+            .collect::<Vec<_>>()
+            .join(" ");
         assert!(is_usage_msgs(&run(&words(&format!(
             "tab -pull --device p --tab {many}"
         )))));

@@ -1,0 +1,46 @@
+# BMXT-WIRE/1 TLA+ models (todo §39.C)
+
+EN: Small TLA+ models of the BMXT-WIRE/1 receiver rules in [`../bmxt-wire.md`](../bmxt-wire.md), checked with TLC by `pnpm run tla` (local only, needs Java 11+; the TLA+ tools jar is downloaded once into `.cache/tla/` and verified against a pinned SHA-256).
+JA: [`../bmxt-wire.md`](../bmxt-wire.md) の受信側の規則を表す小さな TLA+ モデル。`pnpm run tla` で TLC により検査する（ローカル専用、Java 11 以上。TLA+ ツールの jar は `.cache/tla/` に一度だけ取得し、固定した SHA-256 で照合する）。
+
+| Model / config | Checks | Expected |
+|----------------|--------|----------|
+| `BmxtWireL3` / `BmxtWireL3_ttl` | former §4.2, key forgotten after the TTL, unbounded retry | `NoDoubleApply` **violated** |
+| `BmxtWireL3` / `BmxtWireL3_cap` | former §4.2, key evicted by the cap | `NoDoubleApply` **violated** |
+| `BmxtWireL3` / `BmxtWireL3_fixed` | current §4.2 (amendment below) | holds |
+| `BmxtNavLease` / `BmxtNavLease` | §6.2, heartbeat ≈ L/3, no loss | `NoOrphanTyping`, `AliveKeepsLease` hold |
+| `BmxtNavLease` / `BmxtNavLease_lossy` | §6.2 with message loss | `NoOrphanTyping` holds |
+| `BmxtNavLease` / `BmxtNavLease_slow` | heartbeat + delay = lease | `AliveKeepsLease` **violated** |
+
+The script fails when any model's result differs from this table, so a model of the current text that suddenly passes (or a fixed model that fails) is noticed.
+
+## Finding: §4.2 limits vs. the §6.5 promise
+
+EN: §6.5 says a commit re-sent after reconnect with the same `idempotencyKey` "is never applied twice". §4.2 only remembers a key for 120 s and at most 256 keys (oldest evicted), while §4.3 lets the user retry at any later time. TLC finds two shortest counterexamples:
+
+1. **TTL** (`BmxtWireL3_ttl`): deliver `k1` → time passes beyond the TTL → the user commits again with `k1` → the receiver no longer knows `k1` and executes it a second time.
+2. **Cap** (`BmxtWireL3_cap`, cap 2): deliver `k1`, `k2`, `k3` → `k1` is evicted although it is still inside its TTL → retry `k1` → executed twice.
+
+JA: §6.5 は「再接続後に同じ `idempotencyKey` で送り直したコミットは二重に適用されない」とするが、§4.2 はキーを 120 秒・最大 256 件しか覚えず（古いものから追い出す）、§4.3 は利用者がいつでも再送できる。TLC は最短の反例を 2 つ示す: (1) TTL を過ぎてから同じキーで再送すると再実行される、(2) TTL 内でも上限で追い出されたキーを再送すると再実行される。
+
+## Amendment (applied to `bmxt-wire.md` §4.2 · §4.3 · §6.5)
+
+The `_ttl` / `_cap` configs keep modelling the former text so the counterexamples stay reproducible.
+
+EN — the `BmxtWireL3_fixed` model checks exactly these two rules:
+
+- **§4.2 receiver:** a key is never evicted while it is younger than the TTL. When the table is full of keys inside their TTL, a request with a **new** key is refused with `detail: "busy"` (not executed; the sender may retry with the same key). Expired keys are pruned first, as today.
+- **§4.3 / §6.5 sender:** a non-idempotent request is re-sent with the same key only while the key is younger than `IDEMPOTENCY_RETRY_WINDOW_MS`, which MUST be less than the receiver TTL (suggest 90 000 against the 120 000 TTL, leaving room for delivery delay). After the window the controller does **not** re-send: it reports the outcome as unknown ("the page may already contain the text") and a new commit is an explicit new request with a new key.
+- §6.5's sentence then reads: "Committing again within `IDEMPOTENCY_RETRY_WINDOW_MS` re-sends the same text with the same `idempotencyKey`, so it is never applied twice; later, the controller reports the outcome as unknown instead of re-sending."
+
+JA — `BmxtWireL3_fixed` はこの 2 規則をそのまま検査する:
+
+- **§4.2 受信側:** TTL 内のキーは追い出さない。TTL 内のキーで表が満杯なら、**新しい**キーの要求は `detail: "busy"` で拒否する（実行しない。送信側は同じキーで再送してよい）。期限切れのキーは従来どおり先に掃除する。
+- **§4.3 / §6.5 送信側:** 非冪等な要求を同じキーで送り直せるのは、キーが `IDEMPOTENCY_RETRY_WINDOW_MS` より若い間だけ。この値は受信側の TTL より小さくなければならない（TTL 120 000 に対し 90 000 を提案。配送遅延の余裕）。期限を過ぎたら送り直さず、結果不明（「ページに既に入っているかもしれない」）と伝え、新しいコミットは新しいキーの新しい要求とする。
+
+Implementation: constants `IDEMPOTENCY_TTL_MS` · `IDEMPOTENCY_MAX_KEYS` · `IDEMPOTENCY_RETRY_WINDOW_MS` in `shared/manifest/bmxt-sync-wire.json` (generated into TS and Rust). Receiver: `shared/lib/features/sync/bus/idempotency-cache.ts` returns `busy`, and the bus sends the matching `*_result` built by Rust (`bmxt_gate::json_api::idempotency_busy_reply_json`). Sender: the remote nav driver (`shared/lib/features/nav/nav-tab-driver.ts`) stops re-sending a commit after the retry window and reports `commit-outcome-unknown`. The CLI does not send `idempotencyKey` yet.
+
+## Lease (§6.2)
+
+EN: With no loss and heartbeat interval H, delivery delay D and lease L, a live controller keeps its lease exactly when H + D < L (`BmxtNavLease_slow` shows the expiry at H + D = L). §6.2's "heartbeat at roughly a third of the lease" satisfies this as long as the delay stays below two thirds of the lease. Whatever the loss, once the controller is gone the page is clean within D + L (`NoOrphanTyping`).
+JA: 損失がなく、heartbeat 間隔 H・配送遅延 D・リース L のとき、生きている制御側がリースを保てるのは H + D < L のときに限る（`BmxtNavLease_slow` は H + D = L で切れる例を示す）。§6.2 の「リースの約 3 分の 1 で heartbeat」は、遅延がリースの 3 分の 2 未満なら満たす。損失の有無にかかわらず、制御側が消えてから D + L 以内にページは元に戻る（`NoOrphanTyping`）。

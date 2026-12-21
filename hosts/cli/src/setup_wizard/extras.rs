@@ -116,7 +116,10 @@ fn run_checked(program: &str, args: &[&str]) -> Result<()> {
 pub fn register_autostart() -> Result<String> {
     let exe = current_exe()?;
     if !is_registrable_exe_path(&exe) {
-        return Err(anyhow!("unsupported executable path for autostart: {}", exe.display()));
+        return Err(anyhow!(
+            "unsupported executable path for autostart: {}",
+            exe.display()
+        ));
     }
     if cfg!(target_os = "linux") {
         let path = systemd_unit_path()?;
@@ -218,7 +221,10 @@ fn read_mcp_config(path: &Path) -> Result<serde_json::Map<String, serde_json::Va
     }
     match serde_json::from_str::<serde_json::Value>(&raw)? {
         serde_json::Value::Object(map) => Ok(map),
-        _ => Err(anyhow!("MCP config is not a JSON object: {}", path.display())),
+        _ => Err(anyhow!(
+            "MCP config is not a JSON object: {}",
+            path.display()
+        )),
     }
 }
 
@@ -239,7 +245,10 @@ pub fn mcp_entry_exists() -> bool {
  *     The previous file is kept as `mcp.json.bmxt-backup`.
  * JA: 他の項目を保ったまま `mcpServers.bmxt` を書き込む。旧ファイルは `mcp.json.bmxt-backup`。
  */
-pub fn merge_mcp_config(map: &mut serde_json::Map<String, serde_json::Value>, exe: &Path) -> Result<()> {
+pub fn merge_mcp_config(
+    map: &mut serde_json::Map<String, serde_json::Value>,
+    exe: &Path,
+) -> Result<()> {
     let servers = map
         .entry("mcpServers")
         .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));

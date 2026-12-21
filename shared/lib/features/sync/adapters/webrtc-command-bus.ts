@@ -34,6 +34,7 @@ import {
 } from "../bus/tabs-changed-announce.ts"
 import { createCommandHandlerFanout } from "../bus/command-handler-fanout.ts"
 import { createIdempotencyCache } from "../bus/idempotency-cache.ts"
+import { ensureBmxtCore, wasmWireIdempotencyBusyReply } from "../../bmxt-core/wasm-host.ts"
 import { DISCONNECTED_GRACE_MS } from "../wire/wire.gen.ts"
 import {
   installSecurityGate,
@@ -265,6 +266,30 @@ export function createWebrtcCommandBusStabilizer(
     return { ...reply, id: bytesToBase64Url(randomBytes(8)), replyTo: requestId }
   }
 
+  /**
+   * EN: §4.2 — the key table is full of keys inside their TTL; refuse without running. Rust builds
+   *     the matching `*_result` (`detail: "busy"`); the sender may retry with the same key.
+   * JA: §4.2 — TTL 内のキーで表が満杯。実行せずに断る。対応する `*_result` は Rust が作る。
+   */
+  async function replyIdempotencyBusy(command: SyncBusCommand): Promise<void> {
+    await ensureBmxtCore()
+    const selfId = (await loadOrCreateDeviceIdentity()).deviceId
+    const replyId = bytesToBase64Url(randomBytes(8))
+    const raw = wasmWireIdempotencyBusyReply(JSON.stringify(command), selfId, replyId)
+    let parsed: unknown = null
+    try {
+      parsed = JSON.parse(raw)
+    } catch {
+      parsed = null
+    }
+    if (parsed === null || typeof parsed !== "object") {
+      console.warn(`[bmxt-wire] busy: no refusal for ${command.type}`)
+      return
+    }
+    // EN: Rust built it from the request's own vocabulary (see `failure_reply`).
+    await sendOrQueueReply(command.from, parsed as SyncBusCommand)
+  }
+
   function notifyStates(): void {
     for (const listener of stateListeners) {
       listener()
@@ -417,6 +442,10 @@ export function createWebrtcCommandBusStabilizer(
         if (copy !== null) {
           await sendOrQueueReply(command.from, copy)
         }
+        return
+      }
+      if (decision.kind === "busy") {
+        await replyIdempotencyBusy(command)
         return
       }
     }

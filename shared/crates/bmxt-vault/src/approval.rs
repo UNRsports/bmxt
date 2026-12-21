@@ -53,9 +53,18 @@ mod tests {
         assert!(approval_session_active(exp, NOW + 5 * MINUTE_MS - 1));
         assert!(!approval_session_active(exp, NOW + 5 * MINUTE_MS));
         assert!(!approval_session_active(None, NOW));
-        assert!(!approval_session_active(Some(NOW + APPROVAL_SESSION_MAX_MS + 1), NOW));
-        assert!(!approval_session_active(Some(i64::MAX), i64::MAX - 1 - APPROVAL_SESSION_MAX_MS + 2));
-        assert_eq!(approval_session_remaining_ms(exp, NOW + 1_000), 5 * MINUTE_MS - 1_000);
+        assert!(!approval_session_active(
+            Some(NOW + APPROVAL_SESSION_MAX_MS + 1),
+            NOW
+        ));
+        assert!(!approval_session_active(
+            Some(i64::MAX),
+            i64::MAX - 1 - APPROVAL_SESSION_MAX_MS + 2
+        ));
+        assert_eq!(
+            approval_session_remaining_ms(exp, NOW + 1_000),
+            5 * MINUTE_MS - 1_000
+        );
         assert_eq!(approval_session_remaining_ms(exp, NOW + 10 * MINUTE_MS), 0);
     }
 }

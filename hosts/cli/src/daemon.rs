@@ -120,12 +120,18 @@ pub(crate) async fn door_reachable() -> bool {
 /** EN: Result of starting the daemon (no terminal output; callers render it). */
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum StartOutcome {
-    Started { pid: u32 },
-    AlreadyRunning { pid: u32 },
+    Started {
+        pid: u32,
+    },
+    AlreadyRunning {
+        pid: u32,
+    },
     NeedFamily,
     /// EN: Another process (a REPL) holds the door.
     DoorBusy,
-    Exited { status: String },
+    Exited {
+        status: String,
+    },
     Timeout,
 }
 
@@ -158,9 +164,7 @@ pub(crate) async fn start_daemon(cfg: &CliConfig) -> Result<StartOutcome> {
         .append(true)
         .open(&log_path)
         .with_context(|| format!("open {}", log_path.display()))?;
-    let log_err = log_file
-        .try_clone()
-        .context("clone daemon.log handle")?;
+    let log_err = log_file.try_clone().context("clone daemon.log handle")?;
 
     let mut cmd = Command::new(&exe);
     // EN: Unlocked keys go over this pipe exactly once — never via arguments or environment.
@@ -189,7 +193,9 @@ pub(crate) async fn start_daemon(cfg: &CliConfig) -> Result<StartOutcome> {
             let _ = child.kill();
             return Err(anyhow!("daemon child has no stdin pipe"));
         };
-        let written = stdin.write_all(keys_line.as_bytes()).and_then(|()| stdin.flush());
+        let written = stdin
+            .write_all(keys_line.as_bytes())
+            .and_then(|()| stdin.flush());
         drop(stdin);
         drop(keys_line);
         if let Err(err) = written {
@@ -224,12 +230,21 @@ async fn cmd_start(cfg: &CliConfig) -> Result<u8> {
     match start_daemon(cfg).await? {
         StartOutcome::Started { pid } => {
             let pid = pid.to_string();
-            println!("{}", t_cli("cmd.cli.daemon.started", &[("pid", &pid), ("port", &port)]));
+            println!(
+                "{}",
+                t_cli("cmd.cli.daemon.started", &[("pid", &pid), ("port", &port)])
+            );
             Ok(EXIT_SUCCESS as u8)
         }
         StartOutcome::AlreadyRunning { pid } => {
             let pid = pid.to_string();
-            println!("{}", t_cli("cmd.cli.daemon.alreadyRunning", &[("pid", &pid), ("port", &port)]));
+            println!(
+                "{}",
+                t_cli(
+                    "cmd.cli.daemon.alreadyRunning",
+                    &[("pid", &pid), ("port", &port)]
+                )
+            );
             Ok(EXIT_SUCCESS as u8)
         }
         StartOutcome::NeedFamily => {
@@ -241,7 +256,10 @@ async fn cmd_start(cfg: &CliConfig) -> Result<u8> {
             Ok(EXIT_FAILURE as u8)
         }
         StartOutcome::Exited { status } => {
-            eprintln!("{}", t_cli("cmd.cli.daemon.startFailed", &[("status", &status)]));
+            eprintln!(
+                "{}",
+                t_cli("cmd.cli.daemon.startFailed", &[("status", &status)])
+            );
             Ok(EXIT_FAILURE as u8)
         }
         StartOutcome::Timeout => {
@@ -471,9 +489,7 @@ fn windows_process_alive(pid: u32) -> bool {
 #[cfg(windows)]
 fn windows_force_kill(pid: u32) -> Result<()> {
     use windows_sys::Win32::Foundation::{CloseHandle, FALSE};
-    use windows_sys::Win32::System::Threading::{
-        OpenProcess, TerminateProcess, PROCESS_TERMINATE,
-    };
+    use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
 
     unsafe {
         let handle = OpenProcess(PROCESS_TERMINATE, FALSE, pid);
@@ -520,7 +536,9 @@ async fn post_daemon_shutdown_impl() -> Result<()> {
         return Ok(());
     }
     if status_line.contains(" 404 ") {
-        return Err(anyhow!("door does not accept daemon shutdown (not a daemon run)"));
+        return Err(anyhow!(
+            "door does not accept daemon shutdown (not a daemon run)"
+        ));
     }
     Err(anyhow!("daemon shutdown HTTP {status_line}"))
 }

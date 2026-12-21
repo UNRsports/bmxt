@@ -1,5 +1,5 @@
 use crate::cmd::helpers::{self, normalize_token};
-use crate::ir::{effects, msg_key, msgs, ui, HostEffect, DispatchBundle, UiAction};
+use crate::ir::{effects, msg_key, msgs, ui, DispatchBundle, HostEffect, UiAction};
 use crate::line_parse::{parse_http_url_candidate, unquote_token};
 use crate::time_bound::parse_time_bound_ms;
 
@@ -212,12 +212,7 @@ mod tests {
         let bundle = run(&["history".into(), "-list".into(), "foo".into()]);
         match bundle {
             DispatchBundle::Ui {
-                action:
-                    UiAction::OpenPlainList {
-                        list_id,
-                        line,
-                        ..
-                    },
+                action: UiAction::OpenPlainList { list_id, line, .. },
                 ..
             } => {
                 assert_eq!(list_id, "history");
@@ -263,7 +258,9 @@ mod tests {
                 } => {
                     assert_eq!(device_scope, "device");
                     assert!(device_id.is_empty());
-                    assert!(dispatch_line.ends_with("--device") || dispatch_line.contains("--device "));
+                    assert!(
+                        dispatch_line.ends_with("--device") || dispatch_line.contains("--device ")
+                    );
                     assert!(!dispatch_line.contains("--device  "));
                 }
                 other => panic!("unexpected: {other:?}"),
@@ -295,7 +292,10 @@ mod tests {
             },
             other => panic!("unexpected: {other:?}"),
         }
-        assert!(matches!(range("2026-11-21", "2026-11-20"), DispatchBundle::Msgs { .. }));
+        assert!(matches!(
+            range("2026-11-21", "2026-11-20"),
+            DispatchBundle::Msgs { .. }
+        ));
         assert!(matches!(
             range("2026-11-20T09:00", "2026-11-20T10:00"),
             DispatchBundle::Msgs { .. }

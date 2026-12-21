@@ -12,8 +12,8 @@ use anyhow::{anyhow, Context, Result};
 use super::model::{AutostartChoice, Choices, HostChoice};
 use crate::config::CliConfig;
 
-pub use bmxt_cli_input::setup_answers::{SetupAnswers, ANSWERS_FILE_NAME, ANSWERS_VERSION};
 use bmxt_cli_input::setup_answers::MAX_ANSWERS_BYTES;
+pub use bmxt_cli_input::setup_answers::{SetupAnswers, ANSWERS_FILE_NAME, ANSWERS_VERSION};
 
 pub fn answers_to_choices(answers: &SetupAnswers) -> Choices {
     Choices {
@@ -62,7 +62,10 @@ pub fn parse_answers(raw: &str) -> Result<SetupAnswers> {
 pub fn load_answers(path: &Path) -> Result<SetupAnswers> {
     let meta = std::fs::metadata(path).with_context(|| format!("stat {}", path.display()))?;
     if !meta.is_file() || meta.len() > MAX_ANSWERS_BYTES {
-        return Err(anyhow!("answer file must be a small regular file: {}", path.display()));
+        return Err(anyhow!(
+            "answer file must be a small regular file: {}",
+            path.display()
+        ));
     }
     let raw = std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
     parse_answers(&raw)
@@ -100,6 +103,9 @@ mod tests {
         let ja = parse_answers(r#"{"version":1,"locale":"ja"}"#).unwrap();
         assert_eq!(answers_to_choices(&ja).locale.as_deref(), Some("ja"));
         let removal = parse_answers(r#"{"version":1,"removeAutostart":true}"#).unwrap();
-        assert_eq!(answers_to_choices(&removal).autostart, AutostartChoice::Remove);
+        assert_eq!(
+            answers_to_choices(&removal).autostart,
+            AutostartChoice::Remove
+        );
     }
 }

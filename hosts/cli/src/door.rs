@@ -27,8 +27,8 @@ use crate::connect::wait_connected_brief;
 use crate::door_auth;
 use crate::handshake;
 use crate::hub_rpc::{self, HubRpcRequest};
-use crate::security;
 use crate::msgs::t_cli;
+use crate::security;
 use crate::setup_session::{self, ClaimRequest, SetupRefusal};
 
 /// EN: Fixed loopback port shared with the extension (CONTRACT / todo §11).
@@ -845,6 +845,9 @@ fn json_err(status: StatusCode, error: String) -> Response {
 }
 
 #[cfg(test)]
+// EN: `setup_session::test_lock` serializes tests over the process-wide setup session; each test
+//     runs on its own current-thread runtime, so holding it across `.await` cannot deadlock.
+#[allow(clippy::await_holding_lock)]
 mod tests {
     use super::*;
     use axum::body::Body;
@@ -904,7 +907,9 @@ mod tests {
         ] {
             assert!(serde_json::from_str::<ExecRequest>(body).is_err(), "{body}");
         }
-        assert!(serde_json::from_str::<OfferRequest>(r#"{"sealedOffer":"x","password":"y"}"#).is_err());
+        assert!(
+            serde_json::from_str::<OfferRequest>(r#"{"sealedOffer":"x","password":"y"}"#).is_err()
+        );
         assert!(serde_json::from_str::<OfferRequest>(r#"{"sealedOffer":"x"}"#).is_ok());
     }
 

@@ -152,13 +152,7 @@ fn third_token_candidates(canonical: &str, second_lower: &str) -> Vec<String> {
 
 /** EN: First commands whose `-list` can feed `| picker`… (aligned with PICKER_LIST_PRODUCER_TOKENS). */
 const PIPE_PRODUCER_FIRST: &[&str] = &[
-    "tab",
-    "dom",
-    "session",
-    "setting",
-    "search",
-    "bookmark",
-    "history",
+    "tab", "dom", "session", "setting", "search", "bookmark", "history",
 ];
 
 /**
@@ -249,7 +243,7 @@ fn complete_pipe_rhs(line: &str, cursor: usize, pipe_at: usize) -> Option<Comple
     let tokens_before: Vec<&str> = if rhs[..l].trim().is_empty() {
         Vec::new()
     } else {
-        rhs[..l].trim().split_whitespace().collect()
+        rhs[..l].split_whitespace().collect()
     };
     // EN: Only the consumer first token is fixed-complete here (flags are free-form).
     if !tokens_before.is_empty() {
@@ -285,9 +279,7 @@ fn complete_pipe_rhs(line: &str, cursor: usize, pipe_at: usize) -> Option<Comple
 fn is_pipe_continuation_candidate(token: &str) -> bool {
     let t = token.trim();
     t.starts_with('|')
-        && t.chars()
-            .nth(1)
-            .is_some_and(|c| c.is_ascii_whitespace())
+        && t.chars().nth(1).is_some_and(|c| c.is_ascii_whitespace())
         && t.split_whitespace().nth(1).is_some()
 }
 
@@ -311,7 +303,7 @@ fn is_cursor_on_complete_list_second(stage_line: &str, cursor: usize) -> bool {
     let tokens_before: Vec<&str> = if left.trim().is_empty() {
         Vec::new()
     } else {
-        left.trim().split_whitespace().collect()
+        left.split_whitespace().collect()
     };
     if tokens_before.len() != 1 {
         return false;
@@ -339,7 +331,7 @@ fn is_pipe_continuation_offer_zone(stage_line: &str, cursor: usize) -> bool {
     let tokens_before: Vec<&str> = if left.trim().is_empty() {
         Vec::new()
     } else {
-        left.trim().split_whitespace().collect()
+        left.split_whitespace().collect()
     };
 
     if tokens_before.len() >= 2 && tokens_before[1].eq_ignore_ascii_case("-list") {
@@ -421,9 +413,7 @@ fn apply_pipe_continuation_candidates(
     }
 
     let in_offer_zone = is_pipe_continuation_offer_zone(stage_line, cursor);
-    let merge_existing_third = effective
-        .as_ref()
-        .is_some_and(|h| h.tier == "third");
+    let merge_existing_third = effective.as_ref().is_some_and(|h| h.tier == "third");
     if !in_offer_zone && !merge_existing_third {
         return effective;
     }
@@ -460,7 +450,7 @@ fn complete_line_fixed(line: &str, cursor: usize) -> Option<CompleteHit> {
     let tokens_before: Vec<&str> = if left.trim().is_empty() {
         Vec::new()
     } else {
-        left.trim().split_whitespace().collect()
+        left.split_whitespace().collect()
     };
     let token_index = tokens_before.len();
     let prefix = line[l..cursor].to_string();
@@ -683,7 +673,11 @@ mod tests {
         let line = "tab url";
         let hit = complete_line(line, line.len()).expect("hit");
         assert_eq!(hit.tier, "second");
-        assert!(hit.candidates.iter().any(|c| c == "-nowurl"), "{:?}", hit.candidates);
+        assert!(
+            hit.candidates.iter().any(|c| c == "-nowurl"),
+            "{:?}",
+            hit.candidates
+        );
     }
 
     #[test]
@@ -702,7 +696,10 @@ mod tests {
         let line = "setup ";
         let hit = complete_line(line, line.len()).expect("hit");
         assert_eq!(hit.tier, "second");
-        assert_eq!(hit.candidates, vec!["--answers".to_string(), "help".to_string()]);
+        assert_eq!(
+            hit.candidates,
+            vec!["--answers".to_string(), "help".to_string()]
+        );
     }
 
     #[test]

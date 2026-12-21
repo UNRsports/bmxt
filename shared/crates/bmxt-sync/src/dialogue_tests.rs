@@ -459,3 +459,151 @@ fn tampered_state_cannot_inject_control_characters() {
     let out = d.result(json!({ "ok": true }));
     assert_eq!(out["turn"]["lines"][0]["params"]["name"], "ab");
 }
+
+/// EN: Property tests (todo §39.B1): any event sequence keeps the dialogue total and well-formed.
+/// JA: プロパティテスト（todo §39.B1）。どんな出来事の列でも対話は panic せず、出力の形が崩れない。
+mod properties {
+    use proptest::prelude::*;
+
+    use bmxt_vault::ops::VaultStorage;
+
+    use crate::dialogue::{
+        sync_dialogue_step, CallResult, PickedFile, PickedKind, Session, SessionRole, StartMode,
+        SyncDialogueEvent, SyncDialogueState,
+    };
+
+    fn answer_strategy() -> impl Strategy<Value = String> {
+        prop_oneof![
+            Just(String::new()),
+            Just("1".to_string()),
+            Just("2".to_string()),
+            Just("3".to_string()),
+            Just("y".to_string()),
+            Just("n".to_string()),
+            Just("q".to_string()),
+            Just("bmxt-rtc1.AAAAAAAAAAAAAAAAAAAAAAAA".to_string()),
+            Just("bmxt-inv2.AAAAAAAAAAAAAAAAAAAAAAAA".to_string()),
+            proptest::collection::vec(any::<char>(), 0..80)
+                .prop_map(|chars| chars.into_iter().collect::<String>()),
+        ]
+    }
+
+    fn picked_strategy() -> impl Strategy<Value = Option<PickedFile>> {
+        let kind = prop_oneof![
+            Just(PickedKind::Text),
+            Just(PickedKind::Cancelled),
+            Just(PickedKind::Unavailable),
+            Just(PickedKind::Failed),
+        ];
+        proptest::option::of(
+            (kind, proptest::option::of(answer_strategy()))
+                .prop_map(|(kind, text)| PickedFile { kind, text }),
+        )
+    }
+
+    fn session_strategy() -> impl Strategy<Value = Option<Session>> {
+        proptest::option::of(
+            (
+                any::<bool>(),
+                proptest::option::of(answer_strategy()),
+                answer_strategy(),
+            )
+                .prop_map(|(offer, peer_device_id, peer_display_name)| Session {
+                    role: if offer {
+                        SessionRole::Offer
+                    } else {
+                        SessionRole::Answer
+                    },
+                    peer_device_id,
+                    peer_display_name,
+                }),
+        )
+    }
+
+    fn result_strategy() -> impl Strategy<Value = CallResult> {
+        (
+            (
+                any::<bool>(),
+                proptest::collection::vec(answer_strategy(), 0..3),
+            ),
+            (any::<bool>(), any::<bool>(), any::<bool>(), any::<bool>()),
+            (
+                proptest::option::of(answer_strategy()),
+                session_strategy(),
+                picked_strategy(),
+            ),
+            (
+                proptest::option::of(answer_strategy()),
+                any::<bool>(),
+                any::<bool>(),
+            ),
+        )
+            .prop_map(
+                |(
+                    (ok, lines),
+                    (has_family, pending_password, spent, already_connected),
+                    (peer_device_id, session, file),
+                    (saved_name, immediate, unavailable),
+                )| CallResult {
+                    ok,
+                    lines,
+                    has_family,
+                    pending_password,
+                    peer_device_id,
+                    spent,
+                    already_connected,
+                    session,
+                    file,
+                    saved_name,
+                    immediate,
+                    unavailable,
+                },
+            )
+    }
+
+    fn event_strategy() -> impl Strategy<Value = SyncDialogueEvent> {
+        prop_oneof![
+            2 => (any::<bool>(), proptest::option::of(answer_strategy())).prop_map(|(setup, device_id)| {
+                SyncDialogueEvent::Start {
+                    mode: if setup { StartMode::Setup } else { StartMode::Connect },
+                    device_id,
+                }
+            }),
+            5 => answer_strategy().prop_map(|value| SyncDialogueEvent::Answer { value }),
+            1 => Just(SyncDialogueEvent::Back),
+            1 => Just(SyncDialogueEvent::Cancel),
+            3 => result_strategy().prop_map(|result| SyncDialogueEvent::Result { result }),
+            1 => (0u32..4).prop_map(|generation| SyncDialogueEvent::Connected { generation }),
+        ]
+    }
+
+    fn storage_strategy() -> impl Strategy<Value = VaultStorage> {
+        (any::<bool>(), any::<bool>()).prop_map(|(legacy_membership, session_available)| {
+            VaultStorage {
+                legacy_membership,
+                session_available,
+                ..VaultStorage::default()
+            }
+        })
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(512))]
+
+        #[test]
+        fn any_event_sequence_is_total_and_never_both_turn_and_call(
+            storage in storage_strategy(),
+            events in proptest::collection::vec(event_strategy(), 1..40)
+        ) {
+            let mut state = SyncDialogueState::default();
+            for event in events {
+                let out = sync_dialogue_step(state, event, &storage);
+                prop_assert!(
+                    !(out.turn.is_some() && out.call.is_some()),
+                    "a step shows a turn or makes a call, never both"
+                );
+                state = out.state;
+            }
+        }
+    }
+}

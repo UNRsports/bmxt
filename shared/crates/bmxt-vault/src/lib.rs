@@ -45,8 +45,8 @@ pub use kdf::{
     KDF_DEFAULT_M_KIB, KDF_DEFAULT_P, KDF_DEFAULT_T, KEY_BYTES, SALT_BYTES,
 };
 pub use mac::{
-    canonical_peer_grants, canonical_roster, canonical_window_grants, grants_mac, verify_grants_mac,
-    GrantScope, PeerGrantFlags,
+    canonical_peer_grants, canonical_roster, canonical_window_grants, grants_mac,
+    verify_grants_mac, GrantScope, PeerGrantFlags,
 };
 pub use password::{validate_new_password, PasswordIssue, PASSWORD_MAX_CHARS, PASSWORD_MIN_CHARS};
 pub use vault_doc::{

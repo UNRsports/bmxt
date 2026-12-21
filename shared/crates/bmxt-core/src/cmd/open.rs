@@ -1,4 +1,4 @@
-use crate::ir::{effects, msg_key, msgs, HostEffect, DispatchBundle};
+use crate::ir::{effects, msg_key, msgs, DispatchBundle, HostEffect};
 use crate::line_parse::{parse_http_url_candidate, unquote_token};
 
 const USAGE_KEYS: &[&str] = &[
@@ -102,14 +102,10 @@ pub fn run(args: &[String]) -> DispatchBundle {
         return usage();
     };
 
-    let mode_count = [
-        new_window,
-        into_window.is_some(),
-        into_group.is_some(),
-    ]
-    .iter()
-    .filter(|v| **v)
-    .count();
+    let mode_count = [new_window, into_window.is_some(), into_group.is_some()]
+        .iter()
+        .filter(|v| **v)
+        .count();
     if mode_count > 1 {
         return usage();
     }

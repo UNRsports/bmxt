@@ -129,7 +129,13 @@ fn write_link_rows<W: Write>(out: &mut W, overlay: &LinkOverlay) -> io::Result<(
     for row in &overlay.rows {
         let open = format!("\x1b]8;id={SETUP_LINK_ID};{}\x1b\\", overlay.uri);
         let close = "\x1b]8;;\x1b\\";
-        queue!(out, MoveTo(row.x, row.y), Print(open), Print(&row.text), Print(close))?;
+        queue!(
+            out,
+            MoveTo(row.x, row.y),
+            Print(open),
+            Print(&row.text),
+            Print(close)
+        )?;
     }
     out.flush()
 }
@@ -151,7 +157,10 @@ fn hub_status(model: &Model, item: HubItem) -> (String, Style) {
         HubItem::Family => {
             if model.env.family_existing {
                 (
-                    t_cli("cmd.cli.setup.tui.familyExisting", &[("id", model.env.family_short.as_str())]),
+                    t_cli(
+                        "cmd.cli.setup.tui.familyExisting",
+                        &[("id", model.env.family_short.as_str())],
+                    ),
                     ok,
                 )
             } else {
@@ -161,7 +170,10 @@ fn hub_status(model: &Model, item: HubItem) -> (String, Style) {
         HubItem::Host if model.host_error.is_some() => {
             let reason = model.host_error.clone().unwrap_or_default();
             (
-                t_cli("cmd.cli.setup.tui.hostFailed", &[("reason", reason.as_str())]),
+                t_cli(
+                    "cmd.cli.setup.tui.hostFailed",
+                    &[("reason", reason.as_str())],
+                ),
                 Style::default().fg(Color::Red),
             )
         }
@@ -178,13 +190,17 @@ fn hub_status(model: &Model, item: HubItem) -> (String, Style) {
             }
             HostMode::ThisProcess => (t_cli("cmd.cli.setup.tui.hostThis", &[]), ok),
             HostMode::Resident { daemon: true } => (t_cli("cmd.cli.setup.tui.hostDaemon", &[]), ok),
-            HostMode::Resident { daemon: false } => (t_cli("cmd.cli.setup.tui.hostResident", &[]), ok),
+            HostMode::Resident { daemon: false } => {
+                (t_cli("cmd.cli.setup.tui.hostResident", &[]), ok)
+            }
         },
         HubItem::Browser if model.joined_via_fallback() => {
             (t_cli("cmd.cli.setup.tui.browserJoinedFallback", &[]), ok)
         }
         HubItem::Browser => match &model.browser {
-            BrowserPhase::Idle | BrowserPhase::Starting => (t_cli("cmd.cli.setup.tui.browserNotYet", &[]), todo),
+            BrowserPhase::Idle | BrowserPhase::Starting => {
+                (t_cli("cmd.cli.setup.tui.browserNotYet", &[]), todo)
+            }
             BrowserPhase::Waiting { .. } => (t_cli("cmd.cli.setup.tui.browserWaiting", &[]), todo),
             BrowserPhase::Pending { .. } => (t_cli("cmd.cli.setup.tui.browserPending", &[]), todo),
             BrowserPhase::Approved => {
@@ -201,7 +217,10 @@ fn hub_status(model: &Model, item: HubItem) -> (String, Style) {
                 )
             }
             BrowserPhase::Failed { reason } => (
-                t_cli("cmd.cli.setup.tui.browserFailed", &[("reason", reason.as_str())]),
+                t_cli(
+                    "cmd.cli.setup.tui.browserFailed",
+                    &[("reason", reason.as_str())],
+                ),
                 Style::default().fg(Color::Red),
             ),
         },
@@ -210,7 +229,13 @@ fn hub_status(model: &Model, item: HubItem) -> (String, Style) {
                 (t_cli("cmd.cli.setup.tui.addBrowserBlocked", &[]), todo)
             } else if !model.linked.is_empty() {
                 let count = model.linked.len().to_string();
-                (t_cli("cmd.cli.setup.tui.addBrowserCount", &[("count", count.as_str())]), ok)
+                (
+                    t_cli(
+                        "cmd.cli.setup.tui.addBrowserCount",
+                        &[("count", count.as_str())],
+                    ),
+                    ok,
+                )
             } else if model.add.phase != BrowserPhase::Idle {
                 (t_cli("cmd.cli.setup.tui.addBrowserInProgress", &[]), todo)
             } else {
@@ -274,7 +299,10 @@ pub fn warnings(model: &Model) -> Vec<String> {
     }
     if model.choices.push_settings && model.env.cli_settings_custom > 0 {
         let count = model.env.cli_settings_custom.to_string();
-        out.push(t_cli("cmd.cli.setup.tui.warnCliCustom", &[("count", count.as_str())]));
+        out.push(t_cli(
+            "cmd.cli.setup.tui.warnCliCustom",
+            &[("count", count.as_str())],
+        ));
     }
     if let Some(ext) = &model.ext {
         if ext.settings_customized && model.choices.push_settings {
@@ -285,7 +313,10 @@ pub fn warnings(model: &Model) -> Vec<String> {
             let joined = missing.join(", ");
             out.push(t_cli(
                 "cmd.cli.setup.tui.warnExtOld",
-                &[("version", ext.version.as_str()), ("missing", joined.as_str())],
+                &[
+                    ("version", ext.version.as_str()),
+                    ("missing", joined.as_str()),
+                ],
             ));
         }
     }
@@ -352,8 +383,14 @@ fn render_host_choice(frame: &mut Frame, area: Rect, model: &Model) {
     let mut lines: Vec<Line> = Vec::new();
     for (index, choice) in HOST_CHOICES.iter().enumerate() {
         let (label_key, desc_key) = match choice {
-            HostChoice::Daemon => ("cmd.cli.setup.tui.hostChoiceDaemon", "cmd.cli.setup.tui.hostChoiceDaemonDesc"),
-            HostChoice::Repl => ("cmd.cli.setup.tui.hostChoiceRepl", "cmd.cli.setup.tui.hostChoiceReplDesc"),
+            HostChoice::Daemon => (
+                "cmd.cli.setup.tui.hostChoiceDaemon",
+                "cmd.cli.setup.tui.hostChoiceDaemonDesc",
+            ),
+            HostChoice::Repl => (
+                "cmd.cli.setup.tui.hostChoiceRepl",
+                "cmd.cli.setup.tui.hostChoiceReplDesc",
+            ),
         };
         let selected = index == model.host_cursor;
         let label_style = if selected {
@@ -406,7 +443,9 @@ fn render_hub(frame: &mut Frame, area: Rect, model: &Model) {
             let (status, style) = hub_status(model, *item);
             // EN: With an existing Family, adding a browser is the main task — emphasize it.
             let label_style = if *item == HubItem::AddBrowser && model.env.family_existing {
-                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD)
             } else {
                 Style::default()
             };
@@ -433,7 +472,12 @@ fn render_hub(frame: &mut Frame, area: Rect, model: &Model) {
  *     確定し、リンクを重ねられる。手動コピー用の URL は単純なテキストのまま（OSC 8 リンク内の
  *     文字を選択できない端末があるため）。
  */
-fn render_browser_waiting(frame: &mut Frame, area: Rect, url: &str, title_key: &str) -> Option<LinkOverlay> {
+fn render_browser_waiting(
+    frame: &mut Frame,
+    area: Rect,
+    url: &str,
+    title_key: &str,
+) -> Option<LinkOverlay> {
     let block = frame_block().title(t_cli(title_key, &[]));
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -456,7 +500,10 @@ fn render_browser_waiting(frame: &mut Frame, area: Rect, url: &str, title_key: &
     }
     lines.push(Line::from(""));
     for row in chunk_by_width(&t_cli("cmd.cli.setup.tui.browserUrlFallback", &[]), width) {
-        lines.push(Line::from(Span::styled(row, Style::default().fg(Color::DarkGray))));
+        lines.push(Line::from(Span::styled(
+            row,
+            Style::default().fg(Color::DarkGray),
+        )));
     }
     for row in chunk_by_width(url, width) {
         lines.push(Line::from(row));
@@ -501,19 +548,27 @@ fn render_browser(frame: &mut Frame, area: Rect, model: &Model) -> Option<LinkOv
             if let Some(ext) = &model.ext {
                 lines.push(Line::from(t_cli(
                     "cmd.cli.setup.tui.browserClaimer",
-                    &[("browser", ext.browser.as_str()), ("version", ext.version.as_str())],
+                    &[
+                        ("browser", ext.browser.as_str()),
+                        ("version", ext.version.as_str()),
+                    ],
                 )));
             }
             lines.push(Line::from(""));
             lines.push(Line::from(Span::styled(
                 t_cli("cmd.cli.setup.tui.browserSas", &[("sas", sas.as_str())]),
-                Style::default().add_modifier(Modifier::BOLD).fg(Color::Cyan),
+                Style::default()
+                    .add_modifier(Modifier::BOLD)
+                    .fg(Color::Cyan),
             )));
             lines.push(Line::from(""));
             lines.push(Line::from(t_cli("cmd.cli.setup.tui.browserSasHint", &[])));
         }
         BrowserPhase::Approved => {
-            lines.push(Line::from(t_cli("cmd.cli.setup.tui.browserApprovedHint", &[])));
+            lines.push(Line::from(t_cli(
+                "cmd.cli.setup.tui.browserApprovedHint",
+                &[],
+            )));
         }
         BrowserPhase::Failed { reason } => {
             lines.push(Line::from(t_cli(
@@ -525,9 +580,7 @@ fn render_browser(frame: &mut Frame, area: Rect, model: &Model) -> Option<LinkOv
     }
     let para = Paragraph::new(lines)
         .wrap(Wrap { trim: false })
-        .block(
-            frame_block().title(t_cli("cmd.cli.setup.tui.browser", &[])),
-        );
+        .block(frame_block().title(t_cli("cmd.cli.setup.tui.browser", &[])));
     frame.render_widget(para, area);
     None
 }
@@ -537,7 +590,10 @@ fn outcome_text(outcome: &PushOutcome) -> String {
         PushOutcome::Sent => t_cli("cmd.cli.setup.tui.addOutcomeSent", &[]),
         PushOutcome::Declined => t_cli("cmd.cli.setup.tui.addOutcomeDeclined", &[]),
         PushOutcome::Unsupported => t_cli("cmd.cli.setup.tui.addOutcomeUnsupported", &[]),
-        PushOutcome::Failed(error) => t_cli("cmd.cli.setup.tui.addOutcomeFailed", &[("error", error.as_str())]),
+        PushOutcome::Failed(error) => t_cli(
+            "cmd.cli.setup.tui.addOutcomeFailed",
+            &[("error", error.as_str())],
+        ),
     }
 }
 
@@ -575,7 +631,9 @@ fn render_add(frame: &mut Frame, area: Rect, model: &Model) -> Option<LinkOverla
             lines.push(Line::from(""));
             lines.push(Line::from(Span::styled(
                 t_cli("cmd.cli.setup.tui.browserSas", &[("sas", sas.as_str())]),
-                Style::default().add_modifier(Modifier::BOLD).fg(Color::Cyan),
+                Style::default()
+                    .add_modifier(Modifier::BOLD)
+                    .fg(Color::Cyan),
             )));
             lines.push(Line::from(""));
             lines.push(Line::from(t_cli("cmd.cli.setup.tui.browserSasHint", &[])));
@@ -592,7 +650,12 @@ fn render_add(frame: &mut Frame, area: Rect, model: &Model) -> Option<LinkOverla
             match &model.add.push {
                 Some(AddPushState::Ask) => {
                     lines.push(Line::from(t_cli("cmd.cli.setup.tui.addPushAsk", &[])));
-                    if model.add.ext.as_ref().is_some_and(|e| e.settings_customized) {
+                    if model
+                        .add
+                        .ext
+                        .as_ref()
+                        .is_some_and(|e| e.settings_customized)
+                    {
                         lines.push(Line::from(Span::styled(
                             format!("! {}", t_cli("cmd.cli.setup.tui.warnExtCustom", &[])),
                             Style::default().fg(Color::Yellow),
@@ -648,7 +711,10 @@ fn render_add(frame: &mut Frame, area: Rect, model: &Model) -> Option<LinkOverla
 }
 
 fn render_fallback(frame: &mut Frame, area: Rect, model: &Model) {
-    let mut lines: Vec<Line> = vec![Line::from(t_cli("cmd.cli.setup.tui.fallbackIntro", &[])), Line::from("")];
+    let mut lines: Vec<Line> = vec![
+        Line::from(t_cli("cmd.cli.setup.tui.fallbackIntro", &[])),
+        Line::from(""),
+    ];
     match &model.fallback {
         Some(info) => {
             lines.push(Line::from(Span::styled(
@@ -656,15 +722,24 @@ fn render_fallback(frame: &mut Frame, area: Rect, model: &Model) {
                 Style::default().add_modifier(Modifier::BOLD),
             )));
             lines.push(Line::from(""));
-            lines.push(Line::from(t_cli("cmd.cli.setup.tui.fallbackPasteHint", &[])));
+            lines.push(Line::from(t_cli(
+                "cmd.cli.setup.tui.fallbackPasteHint",
+                &[],
+            )));
             match &info.ticket_path {
                 Some(path) => lines.push(Line::from(t_cli(
                     "cmd.cli.setup.tui.fallbackTicketWritten",
                     &[("path", path.as_str())],
                 ))),
-                None => lines.push(Line::from(t_cli("cmd.cli.setup.tui.fallbackTicketHint", &[]))),
+                None => lines.push(Line::from(t_cli(
+                    "cmd.cli.setup.tui.fallbackTicketHint",
+                    &[],
+                ))),
             }
-            lines.push(Line::from(t_cli("cmd.cli.setup.tui.fallbackSecretWarn", &[])));
+            lines.push(Line::from(t_cli(
+                "cmd.cli.setup.tui.fallbackSecretWarn",
+                &[],
+            )));
             lines.push(Line::from(""));
             match &model.fallback_peer {
                 Some(id) => lines.push(Line::from(Span::styled(
@@ -675,11 +750,14 @@ fn render_fallback(frame: &mut Frame, area: Rect, model: &Model) {
             }
             lines.push(Line::from(t_cli("cmd.cli.setup.tui.fallbackNoPush", &[])));
         }
-        None => lines.push(Line::from(t_cli("cmd.cli.setup.tui.fallbackUnavailable", &[]))),
+        None => lines.push(Line::from(t_cli(
+            "cmd.cli.setup.tui.fallbackUnavailable",
+            &[],
+        ))),
     }
-    let para = Paragraph::new(lines).wrap(Wrap { trim: false }).block(
-        frame_block().title(t_cli("cmd.cli.setup.tui.fallbackTitle", &[])),
-    );
+    let para = Paragraph::new(lines)
+        .wrap(Wrap { trim: false })
+        .block(frame_block().title(t_cli("cmd.cli.setup.tui.fallbackTitle", &[])));
     frame.render_widget(para, area);
 }
 
@@ -696,19 +774,22 @@ fn render_settings(frame: &mut Frame, area: Rect, model: &Model) {
         Line::from(""),
         Line::from(t_cli("cmd.cli.setup.tui.settingsNote", &[])),
     ];
-    let para = Paragraph::new(lines).wrap(Wrap { trim: false }).block(
-        frame_block().title(t_cli("cmd.cli.setup.tui.settings", &[])),
-    );
+    let para = Paragraph::new(lines)
+        .wrap(Wrap { trim: false })
+        .block(frame_block().title(t_cli("cmd.cli.setup.tui.settings", &[])));
     frame.render_widget(para, area);
 }
 
 fn render_log(frame: &mut Frame, area: Rect, model: &Model, title_key: &str) {
     let visible = area.height.saturating_sub(2) as usize;
     let start = model.log.len().saturating_sub(visible);
-    let lines: Vec<Line> = model.log[start..].iter().map(|l| Line::from(l.clone())).collect();
-    let para = Paragraph::new(lines).wrap(Wrap { trim: false }).block(
-        frame_block().title(t_cli(title_key, &[])),
-    );
+    let lines: Vec<Line> = model.log[start..]
+        .iter()
+        .map(|l| Line::from(l.clone()))
+        .collect();
+    let para = Paragraph::new(lines)
+        .wrap(Wrap { trim: false })
+        .block(frame_block().title(t_cli(title_key, &[])));
     frame.render_widget(para, area);
 }
 
@@ -731,13 +812,18 @@ fn footer_key(model: &Model) -> &'static str {
  * JA: 1 フレームを描画する。描画後に重ねるリンク（セットアップ URL のみ）を返す。
  */
 pub fn render(frame: &mut Frame, model: &Model) -> Option<LinkOverlay> {
-    let warn_lines = if matches!(model.screen, Screen::Language | Screen::HostChoice | Screen::AddBrowser) {
+    let warn_lines = if matches!(
+        model.screen,
+        Screen::Language | Screen::HostChoice | Screen::AddBrowser
+    ) {
         Vec::new()
     } else {
         warnings(model)
     };
     let memo = memo_lines(model);
-    let warn_height = ((warn_lines.len() + memo.len()) as u16).saturating_add(2).min(12);
+    let warn_height = ((warn_lines.len() + memo.len()) as u16)
+        .saturating_add(2)
+        .min(12);
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -768,10 +854,18 @@ pub fn render(frame: &mut Frame, model: &Model) -> Option<LinkOverlay> {
     }
     let mut warn: Vec<Line> = warn_lines
         .into_iter()
-        .map(|w| Line::from(Span::styled(format!("! {w}"), Style::default().fg(Color::Yellow))))
+        .map(|w| {
+            Line::from(Span::styled(
+                format!("! {w}"),
+                Style::default().fg(Color::Yellow),
+            ))
+        })
         .collect();
     for line in memo {
-        warn.push(Line::from(Span::styled(format!("i {line}"), Style::default().fg(Color::Cyan))));
+        warn.push(Line::from(Span::styled(
+            format!("i {line}"),
+            Style::default().fg(Color::Cyan),
+        )));
     }
     frame.render_widget(
         Paragraph::new(warn)
@@ -806,8 +900,16 @@ mod tests {
         let overlay = LinkOverlay {
             uri: "http://127.0.0.1:17653/setup#c=abcDEF".into(),
             rows: vec![
-                LinkRow { x: 0, y: 3, text: "http://127.0.0.1:17653/se".into() },
-                LinkRow { x: 0, y: 4, text: "tup#c=abcDEF".into() },
+                LinkRow {
+                    x: 0,
+                    y: 3,
+                    text: "http://127.0.0.1:17653/se".into(),
+                },
+                LinkRow {
+                    x: 0,
+                    y: 4,
+                    text: "tup#c=abcDEF".into(),
+                },
             ],
         };
         let mut out: Vec<u8> = Vec::new();
@@ -837,7 +939,11 @@ mod tests {
     fn link_overlay_refuses_control_characters() {
         let overlay = LinkOverlay {
             uri: "http://x/\x1b]0;pwned\x07".into(),
-            rows: vec![LinkRow { x: 0, y: 0, text: "http://x/".into() }],
+            rows: vec![LinkRow {
+                x: 0,
+                y: 0,
+                text: "http://x/".into(),
+            }],
         };
         let mut out: Vec<u8> = Vec::new();
         write_link_rows(&mut out, &overlay).expect("write");
@@ -851,7 +957,9 @@ mod tests {
         let url = "http://127.0.0.1:17653/setup#c=qwJ65QT-aFik0cDzoqhBXUl1lu2gTjICr2dWUF2Dg8I";
         let mut overlay = None;
         terminal
-            .draw(|f| overlay = render_browser_waiting(f, f.area(), url, "cmd.cli.setup.tui.browser"))
+            .draw(|f| {
+                overlay = render_browser_waiting(f, f.area(), url, "cmd.cli.setup.tui.browser")
+            })
             .expect("draw");
         let overlay = overlay.expect("overlay");
         assert_eq!(overlay.uri, url);
@@ -869,11 +977,18 @@ mod tests {
                 drawn.push_str(buffer[(x, y)].symbol());
             }
             if url_rows.iter().any(|r| drawn.trim_end() == r.as_str()) {
-                assert!(!overlay.rows.iter().any(|r| r.y == y), "URL rows stay plain text");
+                assert!(
+                    !overlay.rows.iter().any(|r| r.y == y),
+                    "URL rows stay plain text"
+                );
                 found += 1;
             }
         }
-        assert_eq!(found, url_rows.len(), "URL rows start at column 0 (no left border)");
+        assert_eq!(
+            found,
+            url_rows.len(),
+            "URL rows start at column 0 (no left border)"
+        );
         for y in 0..20u16 {
             assert_ne!(buffer[(0, y)].symbol(), "│");
             assert_ne!(buffer[(23, y)].symbol(), "│");
@@ -896,7 +1011,11 @@ mod tests {
         let text_of = |model: &Model| {
             let backend = ratatui::backend::TestBackend::new(100, 24);
             let mut terminal = Terminal::new(backend).expect("terminal");
-            terminal.draw(|f| { render(f, model); }).expect("draw");
+            terminal
+                .draw(|f| {
+                    render(f, model);
+                })
+                .expect("draw");
             let buffer = terminal.backend().buffer().clone();
             let mut text = String::new();
             for y in 0..24u16 {
@@ -907,7 +1026,12 @@ mod tests {
             }
             text.chars().filter(|c| *c != ' ').collect::<String>()
         };
-        let compact = |key: &str| t_cli(key, &[]).chars().filter(|c| *c != ' ').collect::<String>();
+        let compact = |key: &str| {
+            t_cli(key, &[])
+                .chars()
+                .filter(|c| *c != ' ')
+                .collect::<String>()
+        };
         let asking = text_of(&model);
         assert!(asking.contains(&compact("cmd.cli.setup.tui.addPushAskHint")));
         model.linked.push(LinkedBrowser {
@@ -940,6 +1064,9 @@ mod tests {
         }
         let compact: String = text.chars().filter(|c| *c != ' ').collect();
         assert!(compact.contains("日本語"));
-        assert!(compact.contains(">English"), "cursor follows env locale (default en)");
+        assert!(
+            compact.contains(">English"),
+            "cursor follows env locale (default en)"
+        );
     }
 }

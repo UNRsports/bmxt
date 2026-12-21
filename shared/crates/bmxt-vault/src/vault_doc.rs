@@ -44,7 +44,11 @@ pub struct FamilySecret {
 
 impl fmt::Debug for FamilySecret {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "FamilySecret {{ family_id: {:?}, seed: redacted }}", self.family_id)
+        write!(
+            f,
+            "FamilySecret {{ family_id: {:?}, seed: redacted }}",
+            self.family_id
+        )
     }
 }
 
@@ -261,9 +265,15 @@ mod tests {
     #[test]
     fn wrong_password_fails() {
         let (doc, _) = create_vault(PASSWORD, Some(&family()), &SALT, &NONCE).expect("create");
-        assert_eq!(open_vault("correct horse batterz", &doc).unwrap_err(), VaultError::Crypto);
+        assert_eq!(
+            open_vault("correct horse batterz", &doc).unwrap_err(),
+            VaultError::Crypto
+        );
         let (empty, _) = create_vault(PASSWORD, None, &SALT, &NONCE).expect("create");
-        assert_eq!(open_vault("wrong password!", &empty).unwrap_err(), VaultError::Crypto);
+        assert_eq!(
+            open_vault("wrong password!", &empty).unwrap_err(),
+            VaultError::Crypto
+        );
     }
 
     #[test]
@@ -271,21 +281,33 @@ mod tests {
         let (doc, keys) = create_vault(PASSWORD, Some(&family()), &SALT, &NONCE).expect("create");
         let mut other_family = doc.clone();
         other_family.family_id = Some("b3RoZXItZmFtaWx5LWlk".into());
-        assert_eq!(open_vault_with_keys(&keys, &other_family).unwrap_err(), VaultError::Crypto);
+        assert_eq!(
+            open_vault_with_keys(&keys, &other_family).unwrap_err(),
+            VaultError::Crypto
+        );
 
         let mut dropped_family = doc.clone();
         dropped_family.family_id = None;
-        assert_eq!(open_vault_with_keys(&keys, &dropped_family).unwrap_err(), VaultError::Crypto);
+        assert_eq!(
+            open_vault_with_keys(&keys, &dropped_family).unwrap_err(),
+            VaultError::Crypto
+        );
 
         let mut kdf = doc.clone();
         kdf.kdf.t = 3;
-        assert_eq!(open_vault_with_keys(&keys, &kdf).unwrap_err(), VaultError::Crypto);
+        assert_eq!(
+            open_vault_with_keys(&keys, &kdf).unwrap_err(),
+            VaultError::Crypto
+        );
 
         let mut ct = doc.clone();
         let mut bytes = b64::decode(&ct.ct).expect("ct");
         bytes[0] ^= 1;
         ct.ct = b64::encode(&bytes);
-        assert_eq!(open_vault_with_keys(&keys, &ct).unwrap_err(), VaultError::Crypto);
+        assert_eq!(
+            open_vault_with_keys(&keys, &ct).unwrap_err(),
+            VaultError::Crypto
+        );
     }
 
     #[test]
@@ -310,12 +332,14 @@ mod tests {
     #[test]
     fn reseal_requires_matching_keys() {
         let (empty, keys) = create_vault(PASSWORD, None, &SALT, &NONCE).expect("create");
-        let next = reseal_vault(&keys, &empty, Some(&family()), &[1u8; NONCE_BYTES]).expect("reseal");
+        let next =
+            reseal_vault(&keys, &empty, Some(&family()), &[1u8; NONCE_BYTES]).expect("reseal");
         assert_eq!(next.kdf, empty.kdf);
         let (_, opened) = open_vault(PASSWORD, &next).expect("open");
         assert!(opened.is_some());
 
-        let (_, other_keys) = create_vault("another password", None, &SALT, &NONCE).expect("create");
+        let (_, other_keys) =
+            create_vault("another password", None, &SALT, &NONCE).expect("create");
         assert_eq!(
             reseal_vault(&other_keys, &empty, None, &NONCE).unwrap_err(),
             VaultError::Crypto
@@ -328,7 +352,10 @@ mod tests {
             create_vault("short", None, &SALT, &NONCE).unwrap_err(),
             VaultError::Password(_)
         ));
-        assert_eq!(FamilySecret::new("bad id!", "AA").unwrap_err(), VaultError::InvalidFamily);
+        assert_eq!(
+            FamilySecret::new("bad id!", "AA").unwrap_err(),
+            VaultError::InvalidFamily
+        );
         assert_eq!(
             FamilySecret::new("ZmFtaWx5LWlkLTE2Ynl0ZSE", "AAAA").unwrap_err(),
             VaultError::InvalidFamily

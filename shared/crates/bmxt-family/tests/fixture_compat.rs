@@ -96,8 +96,8 @@ fn unseal_committed_handshake_fixture() {
         "{{\n  \"v\": 1,\n  \"kind\": \"bmxt-rtc-handshake\",\n  \"role\": \"offer\",\n  \"code\": \"{}\"\n}}\n",
         doc.handshake_code
     );
-    let from_ticket = parse_rtc_handshake_code(&ticket, &doc.seed_b64, doc.now_ms)
-        .expect("parse ticket wrapper");
+    let from_ticket =
+        parse_rtc_handshake_code(&ticket, &doc.seed_b64, doc.now_ms).expect("parse ticket wrapper");
     assert_eq!(from_ticket.plain.session_id, parsed.plain.session_id);
 }
 
@@ -127,7 +127,10 @@ fn committed_fixture_rejects_after_expiry_on_v1_and_on_other_generations() {
 fn open_committed_invite_fixture_with_password_only() {
     let raw = include_str!("fixtures/invite.json");
     let doc: InviteDoc = serde_json::from_str(raw).expect("parse invite fixture");
-    assert_eq!(inspect_invite(&doc.invite_code).expect("inspect").key_gen, 2);
+    assert_eq!(
+        inspect_invite(&doc.invite_code).expect("inspect").key_gen,
+        2
+    );
     let opened = open_invite(&doc.password, &doc.invite_code).expect("open invite");
     assert_eq!(opened, doc.invite);
     assert_eq!(
@@ -181,7 +184,11 @@ fn committed_grant_macs_verify() {
         .collect();
     let peer_text = canonical_peer_grants(&peers).expect("peer canonical");
     assert_eq!(peer_text, fixture.peer.canonical);
-    assert!(verify_grants_mac(&key.grants, &peer_text, &fixture.peer.mac));
+    assert!(verify_grants_mac(
+        &key.grants,
+        &peer_text,
+        &fixture.peer.mac
+    ));
 
     let window: BTreeMap<String, Option<i64>> = fixture
         .window
@@ -191,5 +198,9 @@ fn committed_grant_macs_verify() {
         .collect();
     let window_text = canonical_window_grants(&window).expect("window canonical");
     assert_eq!(window_text, fixture.window.canonical);
-    assert!(verify_grants_mac(&key.grants, &window_text, &fixture.window.mac));
+    assert!(verify_grants_mac(
+        &key.grants,
+        &window_text,
+        &fixture.window.mac
+    ));
 }

@@ -1,4 +1,4 @@
-use crate::ir::{effects, msg_key, msgs, HostEffect, DispatchBundle};
+use crate::ir::{effects, msg_key, msgs, DispatchBundle, HostEffect};
 
 /** EN: Bare `forward` → active tab. Numeric ids → pipe/programmatic targets only (no picker). */
 pub fn run(args: &[String]) -> DispatchBundle {

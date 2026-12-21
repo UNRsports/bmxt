@@ -27,6 +27,12 @@ pub const SETTINGS_APPLY_CHUNK_CHARS: usize = 120_000;
 pub const SETTINGS_APPLY_MAX_CHUNKS: u32 = 100;
 /// EN: Max length of idempotencyKey.
 pub const IDEMPOTENCY_KEY_MAX_CHARS: usize = 64;
+/// EN: Receiver remembers an idempotencyKey this long after first sight.
+pub const IDEMPOTENCY_TTL_MS: u64 = 120_000;
+/// EN: Receiver key table capacity; a key inside its TTL is never evicted (a new key is refused as busy).
+pub const IDEMPOTENCY_MAX_KEYS: usize = 256;
+/// EN: Sender re-sends a key only while it is younger than this (must stay below IDEMPOTENCY_TTL_MS).
+pub const IDEMPOTENCY_RETRY_WINDOW_MS: u64 = 90_000;
 /// EN: Max text for nav apply_typing / type_path and initialValue.
 pub const NAV_TEXT_MAX_CHARS: usize = 8_000;
 /// EN: Lower bound for nav start leaseMs.

@@ -1,6 +1,6 @@
 use crate::cmd::helpers;
-use crate::line_parse::unquote_words;
 use crate::ir::{msg_key, msg_param, msgs, ui, DispatchBundle, Msg, UiAction};
+use crate::line_parse::unquote_words;
 
 const USAGE_KEYS: &[&str] = &[
     "cmd.sync.usage.line0",
@@ -349,13 +349,22 @@ mod tests {
     #[test]
     fn peer_grant_parsing() {
         let t = |a: &str, b: &str, c: &str| Some((a.to_string(), b.to_string(), c.to_string()));
-        assert_eq!(peer_grant(&["sync", "-allow", "dev-1", "--dom"]), t("dev-1", "allow", "dom"));
+        assert_eq!(
+            peer_grant(&["sync", "-allow", "dev-1", "--dom"]),
+            t("dev-1", "allow", "dom")
+        );
         assert_eq!(
             peer_grant(&["sync", "-allow", "dev-1", "--dom", "--capture"]),
             t("dev-1", "allow", "all")
         );
-        assert_eq!(peer_grant(&["sync", "-allow", "dev-1", "--all"]), t("dev-1", "allow", "all"));
-        assert_eq!(peer_grant(&["sync", "-deny", "dev-1"]), t("dev-1", "deny", "all"));
+        assert_eq!(
+            peer_grant(&["sync", "-allow", "dev-1", "--all"]),
+            t("dev-1", "allow", "all")
+        );
+        assert_eq!(
+            peer_grant(&["sync", "-deny", "dev-1"]),
+            t("dev-1", "deny", "all")
+        );
         assert_eq!(
             peer_grant(&["sync", "-deny", "dev-1", "--capture"]),
             t("dev-1", "deny", "capture")
@@ -368,11 +377,23 @@ mod tests {
 
     #[test]
     fn remote_nav_modes() {
-        assert_eq!(remote_nav_mode(&["sync", "-remote-nav"]).as_deref(), Some("status"));
-        assert_eq!(remote_nav_mode(&["sync", "-remote-nav", "--on"]).as_deref(), Some("on"));
-        assert_eq!(remote_nav_mode(&["sync", "-remote-nav", "--off"]).as_deref(), Some("off"));
+        assert_eq!(
+            remote_nav_mode(&["sync", "-remote-nav"]).as_deref(),
+            Some("status")
+        );
+        assert_eq!(
+            remote_nav_mode(&["sync", "-remote-nav", "--on"]).as_deref(),
+            Some("on")
+        );
+        assert_eq!(
+            remote_nav_mode(&["sync", "-remote-nav", "--off"]).as_deref(),
+            Some("off")
+        );
         assert_eq!(remote_nav_mode(&["sync", "-remote-nav", "--maybe"]), None);
-        assert_eq!(remote_nav_mode(&["sync", "-remote-nav", "--on", "--off"]), None);
+        assert_eq!(
+            remote_nav_mode(&["sync", "-remote-nav", "--on", "--off"]),
+            None
+        );
     }
 
     #[test]

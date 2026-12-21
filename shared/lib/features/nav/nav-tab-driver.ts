@@ -11,7 +11,7 @@ import type { NavControlResult, NavMenuInput, NavPoint } from "./nav-tab-bridge"
 import type { SyncNavControlOutcome } from "../sync/bus/nav-control-detail"
 import type { SyncNavControlSendOptions } from "../sync/stabilizers/command-bus"
 import type { SyncNavControlOp } from "../sync/types"
-import { NAV_TEXT_MAX_CHARS } from "../sync/wire/wire.gen.ts"
+import { IDEMPOTENCY_RETRY_WINDOW_MS, NAV_TEXT_MAX_CHARS } from "../sync/wire/wire.gen.ts"
 
 export type NavRemoteTarget = {
   deviceId: string
@@ -48,6 +48,13 @@ export type NavTabDriver = {
 /** EN: Reason for overlay ops the wire does not carry (menu, text selection, spatial resync). */
 export const NAV_REMOTE_UNSUPPORTED_REASON = "remote-unsupported"
 
+/**
+ * EN: A failed commit is older than `IDEMPOTENCY_RETRY_WINDOW_MS`: re-sending its key could apply
+ *     the text twice, so nothing is sent; the next commit is a new request (§4.3 / §6.5).
+ * JA: 失敗したコミットが再送期限を過ぎた。同じキーの再送は二重適用になり得るため送らない。次のコミットは新しい要求。
+ */
+export const NAV_COMMIT_OUTCOME_UNKNOWN_REASON = "commit-outcome-unknown"
+
 /** EN: Receiver lease while a remote driver is started; heartbeat at a third of it. */
 export const NAV_REMOTE_LEASE_MS = 15_000
 const NAV_REMOTE_HEARTBEAT_MS = 5_000
@@ -83,8 +90,11 @@ export function createRemoteNavTabDriver(
   transport: RemoteNavTransport
 ): NavTabDriver {
   let heartbeat: ReturnType<typeof setInterval> | null = null
-  /** EN: Same text re-committed after a failure reuses its key so the receiver de-duplicates. */
-  let pendingTyping: { tabId: number; text: string; key: string } | null = null
+  /**
+   * EN: Same text re-committed after a failure reuses its key so the receiver de-duplicates, but
+   *     only within `IDEMPOTENCY_RETRY_WINDOW_MS` of the first attempt (below the receiver TTL).
+   */
+  let pendingTyping: { tabId: number; text: string; key: string; firstSentAtMs: number } | null = null
 
   const stopHeartbeat = (): void => {
     if (heartbeat !== null) {
@@ -141,12 +151,22 @@ export function createRemoteNavTabDriver(
       if (text.length > NAV_TEXT_MAX_CHARS) {
         return { ok: false, reason: "text-too-long" }
       }
-      if (pendingTyping === null || pendingTyping.tabId !== tabId || pendingTyping.text !== text) {
+      const now = Date.now()
+      let commit = pendingTyping
+      if (commit !== null && (commit.tabId !== tabId || commit.text !== text)) {
+        commit = null
+      }
+      if (commit !== null && now - commit.firstSentAtMs >= IDEMPOTENCY_RETRY_WINDOW_MS) {
+        pendingTyping = null
+        return { ok: false, reason: NAV_COMMIT_OUTCOME_UNKNOWN_REASON }
+      }
+      if (commit === null) {
         const bytes = crypto.getRandomValues(new Uint8Array(12))
         const key = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")
-        pendingTyping = { tabId, text, key }
+        commit = { tabId, text, key, firstSentAtMs: now }
+        pendingTyping = commit
       }
-      const res = await send(tabId, { kind: "apply_typing", text }, { idempotencyKey: pendingTyping.key })
+      const res = await send(tabId, { kind: "apply_typing", text }, { idempotencyKey: commit.key })
       if (res.ok) {
         pendingTyping = null
       }

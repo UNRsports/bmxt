@@ -24,7 +24,7 @@ pub struct CompatVerdict {
 }
 
 fn feature_allowlisted(token: &str) -> bool {
-    BMXT_COMPAT_FEATURES.iter().any(|f| *f == token)
+    BMXT_COMPAT_FEATURES.contains(&token)
 }
 
 /**
@@ -61,7 +61,7 @@ pub fn normalize_peer_capabilities(raw: &[String]) -> Vec<String> {
         if token.is_empty() || token.len() > 64 {
             continue;
         }
-        if !BMXT_CAPABILITIES.iter().any(|c| *c == token) {
+        if !BMXT_CAPABILITIES.contains(&token) {
             continue;
         }
         if out.iter().any(|c| c == token) {

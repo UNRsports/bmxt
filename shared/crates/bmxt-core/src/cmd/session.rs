@@ -1,5 +1,5 @@
 use crate::cmd::helpers::{self, normalize_token};
-use crate::ir::{effects, msg_key, msg_param, msgs, ui, HostEffect, DispatchBundle, Msg, UiAction};
+use crate::ir::{effects, msg_key, msg_param, msgs, ui, DispatchBundle, HostEffect, Msg, UiAction};
 
 pub const MAX_SESSION_NAME_LEN: usize = 64;
 
@@ -39,12 +39,22 @@ pub fn sanitize_session_name(raw: &str) -> Option<String> {
 }
 
 fn raw_name(args: &[String]) -> String {
-    args.iter().skip(2).cloned().collect::<Vec<_>>().join(" ").trim().to_string()
+    args.iter()
+        .skip(2)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .trim()
+        .to_string()
 }
 
 pub fn run(args: &[String]) -> DispatchBundle {
     if args.len() <= 1 {
-        let mut msgs_vec = vec![msg_param("cmd.common.availableOptions", "command", "session")];
+        let mut msgs_vec = vec![msg_param(
+            "cmd.common.availableOptions",
+            "command",
+            "session",
+        )];
         for key in USAGE_KEYS {
             msgs_vec.push(msg_key(key));
         }
@@ -135,6 +145,9 @@ mod tests {
 
     #[test]
     fn sanitize_accepts_valid_name() {
-        assert_eq!(sanitize_session_name("  my session  "), Some("my session".to_string()));
+        assert_eq!(
+            sanitize_session_name("  my session  "),
+            Some("my session".to_string())
+        );
     }
 }

@@ -107,12 +107,18 @@ mod tests {
     #[test]
     fn reason_param_validation() {
         assert_eq!(reason_param(&serde_json::json!({})), Ok(None));
-        assert_eq!(reason_param(&serde_json::json!({ "reason": null })), Ok(None));
+        assert_eq!(
+            reason_param(&serde_json::json!({ "reason": null })),
+            Ok(None)
+        );
         assert_eq!(
             reason_param(&serde_json::json!({ "reason": " open docs " })),
             Ok(Some("open docs".to_string()))
         );
-        assert_eq!(reason_param(&serde_json::json!({ "reason": 3 })), Err("not_string"));
+        assert_eq!(
+            reason_param(&serde_json::json!({ "reason": 3 })),
+            Err("not_string")
+        );
         assert_eq!(
             reason_param(&serde_json::json!({ "reason": "a\u{202e}b" })),
             Err("control_char")

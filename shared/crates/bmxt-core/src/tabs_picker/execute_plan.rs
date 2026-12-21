@@ -29,7 +29,10 @@ pub enum ConfirmPlan {
     #[serde(rename_all = "camelCase")]
     FocusWindow { window_id: i64 },
     #[serde(rename_all = "camelCase")]
-    ActivateFromGroup { window_id: i64, group_id: Option<i64> },
+    ActivateFromGroup {
+        window_id: i64,
+        group_id: Option<i64>,
+    },
 }
 
 pub fn resolve_confirm_plan(ctx: &ResolveConfirmContext) -> Option<ConfirmPlan> {
@@ -81,19 +84,13 @@ pub struct MovePlan {
 
 pub fn resolve_move_plan(ctx: &ResolveMovePlanContext) -> Option<MovePlan> {
     let is_group_selection = ctx.marked_kind.as_deref() == Some("group");
-    let (should_ungroup_after_move, should_group_to_target_after_move) = match ctx.target_kind.as_str()
-    {
-        "tab" => (
-            ctx.target_group_id.is_none(),
-            ctx.target_group_id.is_some(),
-        ),
-        "window" => (false, false),
-        "group" => (
-            ctx.target_group_id.is_none(),
-            ctx.target_group_id.is_some(),
-        ),
-        _ => return None,
-    };
+    let (should_ungroup_after_move, should_group_to_target_after_move) =
+        match ctx.target_kind.as_str() {
+            "tab" => (ctx.target_group_id.is_none(), ctx.target_group_id.is_some()),
+            "window" => (false, false),
+            "group" => (ctx.target_group_id.is_none(), ctx.target_group_id.is_some()),
+            _ => return None,
+        };
     let tab_group_ids_to_move_as_units = if ctx.target_kind == "window" && is_group_selection {
         ctx.source_tab_group_ids.clone()
     } else {
@@ -112,18 +109,16 @@ pub fn resolve_move_plan(ctx: &ResolveMovePlanContext) -> Option<MovePlan> {
 
 pub fn resolve_confirm_plan_json(context_json: &str) -> String {
     match serde_json::from_str::<ResolveConfirmContext>(context_json) {
-        Ok(ctx) => serde_json::to_string(&resolve_confirm_plan(&ctx)).unwrap_or_else(|e| {
-            format!(r#"{{"error":"{}"}}"#, e)
-        }),
+        Ok(ctx) => serde_json::to_string(&resolve_confirm_plan(&ctx))
+            .unwrap_or_else(|e| format!(r#"{{"error":"{}"}}"#, e)),
         Err(e) => format!(r#"{{"error":"{}"}}"#, e),
     }
 }
 
 pub fn resolve_move_plan_json(context_json: &str) -> String {
     match serde_json::from_str::<ResolveMovePlanContext>(context_json) {
-        Ok(ctx) => serde_json::to_string(&resolve_move_plan(&ctx)).unwrap_or_else(|e| {
-            format!(r#"{{"error":"{}"}}"#, e)
-        }),
+        Ok(ctx) => serde_json::to_string(&resolve_move_plan(&ctx))
+            .unwrap_or_else(|e| format!(r#"{{"error":"{}"}}"#, e)),
         Err(e) => format!(r#"{{"error":"{}"}}"#, e),
     }
 }

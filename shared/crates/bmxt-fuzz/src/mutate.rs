@@ -16,7 +16,11 @@ pub struct Rng {
 
 impl Rng {
     pub fn new(seed: u64) -> Self {
-        let state = if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed };
+        let state = if seed == 0 {
+            0x9E37_79B9_7F4A_7C15
+        } else {
+            seed
+        };
         Self { state }
     }
 
@@ -38,7 +42,7 @@ impl Rng {
 
 const INTERESTING_BYTES: &[u8] = &[0x00, 0x01, 0x7f, 0x80, 0xc3, 0xe3, 0xf0, 0xff, b' ', b'"'];
 
-fn flip_bit(input: &mut Vec<u8>, rng: &mut Rng) {
+fn flip_bit(input: &mut [u8], rng: &mut Rng) {
     if input.is_empty() {
         return;
     }
@@ -47,7 +51,7 @@ fn flip_bit(input: &mut Vec<u8>, rng: &mut Rng) {
     input[index] ^= 1u8 << bit;
 }
 
-fn set_interesting_byte(input: &mut Vec<u8>, rng: &mut Rng) {
+fn set_interesting_byte(input: &mut [u8], rng: &mut Rng) {
     if input.is_empty() {
         return;
     }

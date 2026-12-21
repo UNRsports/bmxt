@@ -75,7 +75,10 @@ mod tests {
     #[test]
     fn compares_against_current_generation() {
         assert_eq!(compare_generation(1), GenerationCmp::Older);
-        assert_eq!(compare_generation(FAMILY_KEY_GENERATION), GenerationCmp::Same);
+        assert_eq!(
+            compare_generation(FAMILY_KEY_GENERATION),
+            GenerationCmp::Same
+        );
         assert_eq!(compare_generation(3), GenerationCmp::Newer);
         assert_eq!(
             require_current_generation(1),
@@ -90,7 +93,10 @@ mod tests {
     #[test]
     fn reads_generation_without_decrypting() {
         assert_eq!(key_generation_of(r#"{"keyGen":2,"ct":"x"}"#), Some(2));
-        assert_eq!(key_generation_of(r#"{"familyId":"a","seedB64":"b"}"#), Some(1));
+        assert_eq!(
+            key_generation_of(r#"{"familyId":"a","seedB64":"b"}"#),
+            Some(1)
+        );
         assert_eq!(key_generation_of(r#"{"keyGen":"2"}"#), None);
         assert_eq!(key_generation_of(r#"{"keyGen":-1}"#), None);
         assert_eq!(key_generation_of(r#"{"keyGen":4294967296}"#), None);

@@ -22,3 +22,6 @@ bmxt-sync-wire = { path = "../bmxt-sync-wire" }
 bmxt-ui-settings = { path = "../bmxt-ui-settings" }
 bmxt-vault = { path = "../bmxt-vault", features = ["insecure-test-kdf"] }
 serde_json = "1.0"
+
+[lints]
+workspace = true

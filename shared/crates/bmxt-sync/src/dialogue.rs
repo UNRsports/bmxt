@@ -408,6 +408,8 @@ struct Machine<'a> {
     effects: Vec<Effect>,
 }
 
+// EN: `to_<step>` names transitions of the dialogue, not conversions.
+#[allow(clippy::wrong_self_convention)]
 impl<'a> Machine<'a> {
     fn is_setup(&self) -> bool {
         self.state.connect_device_id.is_none()

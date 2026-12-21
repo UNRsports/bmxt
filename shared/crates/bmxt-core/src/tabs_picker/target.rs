@@ -40,9 +40,8 @@ pub fn resolve_target(ctx: &ResolveTargetContext) -> Option<ResolvedTarget> {
 
 pub fn resolve_target_json(context_json: &str) -> String {
     match serde_json::from_str::<ResolveTargetContext>(context_json) {
-        Ok(ctx) => serde_json::to_string(&resolve_target(&ctx)).unwrap_or_else(|e| {
-            format!(r#"{{"error":"{}"}}"#, e)
-        }),
+        Ok(ctx) => serde_json::to_string(&resolve_target(&ctx))
+            .unwrap_or_else(|e| format!(r#"{{"error":"{}"}}"#, e)),
         Err(e) => format!(r#"{{"error":"{}"}}"#, e),
     }
 }
