@@ -101,6 +101,9 @@ export function expandSyncLogToken(token: string, locale: UiLocale): string {
   if (token.startsWith("sync.rtc.connected:")) {
     return tCmd("cmd.sync.rtc.connected", locale, { name: token.slice("sync.rtc.connected:".length) })
   }
+  if (token === "sync.door.syncOff") {
+    return tCmd("cmd.sync.door.syncOff", locale)
+  }
   if (token === "sync.door.noFamily") {
     return tCmd("cmd.sync.door.noFamily", locale)
   }
@@ -267,6 +270,24 @@ export function expandSyncLogToken(token: string, locale: UiLocale): string {
   }
   if (token.startsWith("sync.name.ok:")) {
     return tCmd("cmd.sync.name.ok", locale, { name: token.slice("sync.name.ok:".length) })
+  }
+  if (token === "sync.rtc.legacyCode") {
+    return tCmd("cmd.sync.rtc.legacyCode", locale)
+  }
+  if (token === "sync.rtc.olderGenerationCode") {
+    return tCmd("cmd.sync.rtc.olderGenerationCode", locale)
+  }
+  if (token === "sync.rtc.newerGenerationCode") {
+    return tCmd("cmd.sync.rtc.newerGenerationCode", locale)
+  }
+  if (token === "sync.rtc.expiredCode") {
+    return tCmd("cmd.sync.rtc.expiredCode", locale)
+  }
+  if (token === "sync.rtc.replayedCode") {
+    return tCmd("cmd.sync.rtc.replayedCode", locale)
+  }
+  if (token === "sync.door.legacy") {
+    return tCmd("cmd.sync.door.legacy", locale)
   }
   return token
 }

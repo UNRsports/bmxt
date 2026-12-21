@@ -2688,9 +2688,9 @@ Chrome: tab ピッカーで Firefox メンバーのタブを選択 → nav 開�
 1. [x] **名簿の更新（sync の roster merge）:** `upsertLocalRosterMember` の結合（前の名簿を引き継ぐ · 自分を足す · 並べる）を Rust へ。今は検証していない前の名簿を封印し直すため、引き継ぐのは検証済みの名簿だけ、という方針を Rust で決める。BMXt-gate の信頼の根に直結するため最優先。（2026-12-20 実装。下の「38.K-1 結果」）
 2. [x] **金庫の操作（`vault-actions.ts` · `pending-join.ts` · `legacy-purge.ts`）:** パスワード変更 · 参加 · 旧データ削除の手順と可否を Rust の状態機械（保存値 → 指示）に。暗号は既に Rust、残るのは手順の判断。（2026-12-21 実装。下の「38.K-2/3 結果」）
 3. [x] **パスワードの対話（`security/password-dialogue/password-dialogue.ts`）:** `password -set|-unlock|-change|-join|-reset` などの段階の遷移 · 入力の解釈 · 案内の選択を Rust へ。TS はパスワード欄（secret）· 表示だけ。パスワードの値は従来どおり secret 欄か CLI の TTY からだけ受け取り、Rust の状態（不透明な文字列）には入れない。（2026-12-20 追記。2026-12-21 実装）
-4. **sync のセットアップ / 接続の対話（`sync-dialogue.ts`）:** 段階の遷移 · 入力の解釈 · 案内の選択を Rust へ。TS はパスワード欄 · 表示 · ファイルの入出力だけ。
-5. **sync の窓口（`sync-service.ts` · `auto-mesh.ts`）:** 接続の可否 · 再接続 · メッシュの相手選びを Rust へ。WebRTC の呼び出しは TS に残す。
-6. **コマンドの実行の残り:** 既に `DispatchBundle` で Rust が計画を返す。TS に残る分岐（設定の取り込み · ピッカーの絞り込み後の処理など）を洗い出して移す。
+4. [x] **sync のセットアップ / 接続の対話（`sync-dialogue.ts`）:** 段階の遷移 · 入力の解釈 · 案内の選択を Rust へ。TS はパスワード欄 · 表示 · ファイルの入出力だけ。（2026-12-21 実装。下の「38.K-4 結果」）
+5. [x] **sync の窓口（`sync-service.ts` · `auto-mesh.ts`）:** 接続の可否 · 再接続 · メッシュの相手選びを Rust へ。WebRTC の呼び出しは TS に残す。（2026-12-21 実装。下の「38.K-5 結果」）
+6. [x] **コマンドの実行の残り:** 既に `DispatchBundle` で Rust が計画を返す。TS に残る分岐（設定の取り込み · ピッカーの絞り込み後の処理など）を洗い出して移す。（2026-12-21 洗い出し済み。利用者の決定「8 項目すべてを順に · 必要なら WASM の上限を上げてよい」で同日実装。下の「38.K-6 結果」）
 - 各段で `check:*-host-blind` 相当の検査を足し、TS に判断が戻らないことを CI で止める。WASM の大きさは各段で記録する（上限 1024 KiB）。
 
 **38.K-1 結果（2026-12-20）**
@@ -2716,6 +2716,60 @@ Chrome: tab ピッカーで Firefox メンバーのタブを選択 → nav 開�
 - WASM: 785.8 → **880.0 KiB**（上限 1024 KiB）。低水準の金庫の WASM 出力（`vault_open` など）は `vault-wasm.test.ts` の互換フィクスチャ検査のため残した。
 - `pnpm run verify` ok（2026-12-21）: unit 1231/1231 · e2e chrome 37/37 · family-mesh 4/4。
 - 残り: 38.J の利用者側スモーク（pending → approve → 期限付き許可、`password -unlock/-lock`、`sync -allow/-deny`）に今回の対話（`password -set|-change|-join|-reset|-purge-legacy`）も加えて実機で確認する。4 段目（`sync-dialogue.ts`）以降は未着手。
+
+**38.K-4 結果（2026-12-21）**
+
+- 新しい crate **`bmxt-sync`**（sans-IO、`unsafe` 禁止）: `dialogue::sync_dialogue_step(state, event, storage)` → JSON `json_api::sync_dialogue_json` → WASM `sync_dialogue_step` → TS `wasmSyncDialogueStep`。`sync -setup` / `sync -connect` の段階（Family の有無 · 招待の発行 / 受け取り · 役割 · offer / answer の受け渡し · 接続待ち）、回答の解釈（選択肢 · 取消語 · 戻る）、貼り付けたコードとチケットファイルの読み取り（`codes.rs`: `bmxt-rtc1.` の取り出し · 長さ · 種類 · 役割違い · 旧形式）、文言キーの選択はすべて Rust。出力は `{state, turn, call, effects}`: 呼び出し（`has_family` · `create_invite` · `stage_invite` · `create_offer` · `create_answer` · `accept_answer` · `connect` · `copy_outbound` · `save_outbound` · `pick_file` · `password {op, lines}`）は 1 つずつ、効果は `set_active` · `clear_pending` · `watch_connected {peerDeviceId, generation}`。結果は検証してから使う（行 64 件 · 各 64000 文字、端末 ID 128 文字で制御文字なし、ファイル名 256 文字）。順序外の出来事や改ざんされた状態は失敗で閉じる。相手の表示名は描画時にも制御文字を除く。
+- JSON は手書きの読み書き（serde の派生を使うと WASM が約 120 KiB 増えたため）。`[profile.release.package.bmxt-sync] opt-level = "z"`。
+- TS `sync-dialogue.ts` は状態文字列 · 子対話（パスワード）の中継 · 直列化 · 呼び出しの実行 · 描画だけ（未知の呼び出し · 読めない応答は失敗で閉じる）。`sync-dialogue-runtime.ts` から TS のコード読み取りと `loadVaultStatus` を削除。`dialogue-answer.ts` の `sanitizeDialogueName` を削除（使い手なし）。`ns/cmd.ts` に `isCmdMessageKey`。
+- テスト: Rust `bmxt-sync` 11 件（対話 9 · JSON 境界 2）。TS `sync-dialogue.test.ts` 16 件（製品 WASM · メモリ上の chrome.storage · 本物のパスワード対話）。fuzz `sync_dialogue`（状態は読み戻せる · 発言と呼び出しは同時に出ない · 呼び出しは `pending` のときだけ · 質問は continue のときだけ · 行のキーは既知で制御文字なし · 本文の行は入力にあった文字列だけ · 終わりには `clear_pending` と `set_active false`）、回帰入力 `regressions/sync_dialogue/tampered-peer-name`。
+- CI: `check:sync-host-blind`（`sync-dialogue-call` · `-message` · `-decision` · `-reading` · `-status-branch`。旧ファイルでは 154 件検出）。`verify` の `cargo test` に `bmxt-sync`。
+- WASM: 880.0 → **917.4 KiB**（上限 1024 KiB）。
+- `pnpm run verify` ok（2026-12-21）: unit 1232/1232 · e2e chrome 37/37 · family-mesh 4/4。
+- 気づいた点: `shared/crates/bmxt-fuzz/fuzz/Cargo.lock`（cargo-fuzz 用）は今回より前から古い（`bmxt-gate` · `bmxt-vault` の記載なし）。オフラインでは取り下げ済みの `pin-project-lite` のため更新できず、手を付けていない。
+
+**38.K-5 結果（2026-12-21）**
+
+- Rust `bmxt-sync` に `mesh.rs`（自動メッシュ）· `service.rs`（同期の窓口）· `decide.rs`（JSON 境界）を追加 → WASM `sync_decide(kind, inputJson)` → TS `sync/decide/sync-decide.ts`（型付きの薄い包み。読めない応答 · `{"error":"invalid_input"}` は例外で止める）。kind は 18: `mesh_peers` · `mesh_offer_start` · `mesh_offer_failed` · `mesh_signal` · `mesh_announce` · `mesh_connected` · `mesh_live` · `peer_name` · `connect_target` · `peer_gate` · `inbound_handshake` · `stage_failure` · `door_start` · `door_hello` · `door_answer` · `vault_reaction` · `session_targets` · `reachable_candidates`。
+- 規則（Rust）: offer を出すのは端末 ID の小さい側。接続中 = `connected` かつ DataChannel が開いている（同じ端末の行が複数あれば最初の行）。処理中の offer は 60 秒、失敗は 5 秒後に最大 3 回。告知 · offer は 32 台まで。`mesh_signal` は sync OFF · 形の不正（SDP 32000 · ICE 64 件 × 4096 · Family id 8 文字以上）· 別 Family · 送り返し · 宛先が未接続 · 接続中の相手からの offer を破棄し、自分宛てでなければ転送、offer は受理、answer は適用。`sync -connect` は自分 · 空 · 128 文字超 · 制御文字を `badDeviceId`、名簿にも発見一覧にもいなければ `unknownMember`。届いた握手コードは 開けない理由（旧形式 · 旧世代 · 新世代 · 期限切れ）→ 再利用 → 役割 → Family → 宛先 の順で断る。localhost 待ち受けは sync OFF · Family なし · 封筒なし · 旧形式 · 自分を断る。金庫がロックされたら切断、Family のある金庫が開いたら（sync ON のとき）再接続。切断 · 再読み込みの対象（自分 · `pending-offer` を除く）も Rust。
+- TS: `auto-mesh.ts` は peerHost と offer の記録から snapshot を作って Rust に渡し、返った指示（offer · 転送 · 受理 · 適用 · 告知 · 期限切れの記録の削除）を実行するだけ。各処理は `runSafely` で包み、Rust の失敗は警告して何もしない。`sync-service.ts` の接続の可否 · 握手コードの受け入れ · localhost 待ち受け · 金庫の反応 · 切断の対象は Rust の判断を使う。削除: `mesh-plan.ts` · `mesh-live.ts` · `mesh-offer-retry.ts` · `connect-role.ts` の関数（型だけ残す）· CLI の `hosts/cli/src/mesh_plan.rs`。
+- CLI: `bus.rs` は `bmxt_sync::mesh` を使う（offer 先 · 告知 · signal の経路 · 接続の変化）。**振る舞いの変更:** 中継される signal に拡張と同じ上限（Family id 8 文字以上 · SDP 32000 · ICE 1〜4096 文字）。
+- 表示の修正: 旧形式 · 旧世代 · 新世代 · 期限切れ · 再利用のコード、localhost の旧形式が生のキーのまま表示されていたのを `expand-sync-log.ts` で文章に。`cmd.sync.door.syncOff`（EN/JA）を追加。Rust のテストが `service.rs` の全トークンについて EN/JA のキーと展開の分岐があることを確かめる。
+- テスト: Rust `bmxt-sync` 41 件（+30: メッシュ · 窓口 · JSON 境界 · トークンの i18n）。TS `sync-decide.test.ts` 13 件（製品 WASM。auto-mesh を偽の peerHost · bus · 発見一覧で動かし、offer の向き · 転送 · 別 Family の破棄を確認）。古い TS テスト 4 本は Rust へ移した。fuzz `sync_decide`（応答は JSON · エラーは `invalid_input` だけ · 行は既知の `cmd.sync.*` · 転送 / 受理は同じ Family かつ sync ON · 転送先は自分以外の接続中 · 接続中の相手からの offer は受理しない · offer は小さい側から未接続へ · 告知 · 切断の対象に自分が出ない · 接続先は名簿か発見一覧の端末 · 開いた握手は全検査を満たす · 再接続はオープンの Family 金庫と sync ON のときだけ）。30000 回で全ターゲット ok。fuzz の不変条件を書く中で、`live_ids` が同じ端末の 2 行目以降も見ていた点（`is_live` は最初の行）を揃えた。
+- CI: `check:sync-host-blind` に `sync-decide-call`（`wasmSyncDecide` は `sync-decide.ts` だけ）· `sync-mesh-rule`（旧判断関数の復活禁止、`shared/lib` 全体）· `sync-mesh-limit`（メッシュの上限 · 再試行の定数）· `sync-service-refusal`（断りのトークン）· `sync-service-branch`（役割 · Family · 宛先 · 接続状態 · 金庫の状態 · HTTP の状態での分岐）を追加。窓口とメッシュの旧ファイルでは 105 件検出。
+- WASM: 917.4 → **941.9 KiB**（上限 1024 KiB）。出力は `json!` を使わず手で組み立て、集合型（`HashSet` / `BTreeSet`）を避けた（使うと 951〜964 KiB）。
+- `pnpm run verify` ok（2026-12-21）: unit 1235/1235 · e2e chrome 37/37 · family-mesh 4/4。
+
+**38.K-6 洗い出し（2026-12-21、実装済み）**
+
+TS に残る判断（`apply-ui-action.ts` · `dispatch/` · その呼び先）。優先順（判断の重さ × 安全への影響 ÷ 手間）:
+
+1. **`sync -bookmark-send` の内容の解釈**（`apply-ui-action.ts` `parseBookmarkSendPayload` · `runSyncBookmarkSend`、約 80 行）: 他端末への書き込みなのに TS 側で URL を検証していない。Rust には `bmxt-cli-input/src/bookmark_send_payload.rs`（http(s) のみ · 親 / グループ名の無害化）があるが WASM に入っていない。→ `cmd/bookmark.rs` `run_send` が構造化した urls / group / parent を返す。
+2. **sync OFF の門**（`isSyncMasterEnabled` · `refuseSyncOff` · `syncOffSegment` と 13 か所の `sync_*` の分岐）: 新しい `sync_*` の UiAction で付け忘れやすい。→ どの UiAction が sync ON を要るかを Rust が決める（`sync_decide` の kind か dispatch の文脈）。
+3. **ブックマーク ID · URL の一覧 · 履歴の範囲**: TS の 200 件の上限が Rust の `collect_ids` に無い。`history_cmd.rs` `parse_iso_to_ms` は文字種だけ見て `Some(0)` を返す（実際の解釈は TS の `Date.parse`）。→ Rust で上限と ISO-8601 の解釈、ミリ秒で出力。パイプの消費側が TS で効果を組むため、TS の薄い検査は残す。
+4. **設定の取り込み**（`settings-export.ts` `parseSettingsExportJson` · 層の解釈、約 140 行。`zip-store.ts` は項目数 · 合計サイズの上限なし）: 信頼できないファイル入力。Rust の `bmxt-ui-settings`（`settings_from_file` · `normalize_ui_settings`）は CLI だけが使い、拡張の WASM に入っていない。→ WASM に入れる（大きさの見積もりが要る）。
+5. **`setting -set` の値の解釈**（`setting-set-args.ts`、約 120 行。`sync` の主スイッチを含む）: `bmxt-ui-settings::setting_set_patch_from_args` と重複。→ 4 と同じく WASM 経由。
+6. **一覧の照合条件の再解釈**（`buildPlainListMatch` · `buildPickerListMatch` と 5 つの `*-list-parse.ts` · `device-list-scope.ts`、約 470 行）: Rust が既に解釈したコマンド行を TS がもう一度読む。端末の範囲（どの peer へ届くか）も決めている。→ `OpenPlainList` / `OpenPicker` の IR に照合条件をすべて載せ、TS の解釈を削除。
+7. **モードの文字列**（`set_mode` · 保存先 · 履歴の復元モード、約 130 行）: manifest の閉じた列挙に。
+8. **タブ picker の選択後**（`classifyPickerSelection` · `resolve-move-insert-slot.ts` · `resolve-family-send-dest.ts`、約 670 行）: ローカル / peer の対象と挿入位置。→ `bmxt-core/src/tabs_picker/` へ。
+
+TS に残す（ホストの事実による防御）: `close-current-window` の BMXt ウィンドウ拒否、翻訳 · ホストアクセスの能力の確認、背景画像の MIME · サイズ、`parseOpenHttpUrl`（パイプの消費側と `open-entry.ts` は Rust を通らずに効果を組むため）。
+
+**38.K-6 結果（2026-12-21）**
+
+- **1. 送る内容:** `bmxt-core/src/send_payload.rs`（`send_payload_plan(kind, mode, payload)` → `{kind:"send", …}` / `{kind:"refuse", line}`）。`tab -send` は http(s) だけ · 20 件まで · グループ名 64 文字、`bookmark -send` は open / save / both の段取りと親 · グループの無害化も。`bmxt-cli-input` の 2 ファイルは再公開の shim、CLI の `adapter.rs` も `bookmark_send_steps`。TS `sync/decide/send-payload-plan.ts`、`parse-open-payload.ts` と `parseBookmarkSendPayload` を削除。
+- **2. sync OFF の門:** `ui_gate.rs` `ui_action_refusal(kind, sync_enabled)`（13 の `sync_*`、`sync_audit` は除外）。生成された `ui_action.rs` を読むテストで、新しい `sync_*` の分類漏れを落とす。TS の 26 か所の分岐を削除し、`applyUiAction` / `applyUiActionForSegment` の先頭で 1 回だけ。
+- **3. 上限と範囲:** `time_bound.rs`（エポックミリ秒 · UTC の日付 · `Z` / `±HH:MM` 付きの日時、1970〜9999 年）。`history -delete-range` はミリ秒を出し、`--to < --from` を断る。ブックマーク ID · 履歴 URL は 200 件まで。TS の効果は数字だけ受ける（`Date.parse` を削除）。パイプの受け手（`pipe_consumer.rs`）は `--parent` / `--group` を無害化し、bookmark-send の open / save も返す。TS の代替解析 `parseTsFallbackConsumer` を削除（Rust が読めなければ断る）。
+- **4. 設定の取り込み:** `settings_import.rs`（`settings_import(text)` → 検証済みの値と画像の `{file, mime}`、拒否理由は従来の文言）。TS `parseSettingsExportJson`（非同期に）はファイルを読んで data URL にするだけ、外部フォルダの起動時検査も同じ Rust の答えを使う。`sanitize-bundle-bg-image-file-name.ts` を削除。保存値の正規化（`normalizeUiSettings`）は起動時に同期で呼ばれ WASM の準備前のため TS に残した。`zip-store.ts` の項目数 · 合計の上限は未設定（無圧縮のみで入力の大きさに比例。値は未決定）。
+- **5. `setting -set`:** `setting_set.rs`（23 キー、拡張の draft の形の差分）。`bmxt-ui-settings` の検証関数はこれを使う（CLI の書体は `_` を受け付け、文字の大きさは `+12` を断る＝拡張と同じ）。
+- **6. 一覧の照合:** `list_line.rs`（`list_match(listId, line, mode, showUrl)`）。`*-list-parse.ts` 7 本と `buildPlainListMatch` / `buildPickerListMatch` を削除し、`command-line/list-commands/list-line-match.ts` に集約。`search-list-device-scope.ts` と `fetch-cross-device-search.ts` の peer 行の範囲除去は、素の `search -list` の扱いが変わるため TS に残した。
+- **7. モードの文字列:** manifest の項目型 `{ "enum": [...] }` を codegen に追加（TS は文字列リテラルの合併、Rust は生成の `ui_action_enum_violation`）。`ui()` は範囲外の値と `set_mode` の組み合わせ違い（`ui_gate::set_mode_pair_ok`）を内部エラーの行で止める。対象: `nav_confirm_close.target` · `set_mode.feature_id|mode` · `setting_storage.mode` · `setting_snapshot_storage.mode` · `sync_bookmark_send.mode` · `password_op.op` · `sync_peer_grant.action`。TS の正規化と `parseNavConfirmCloseTarget` を削除。効果（effects）の `dup_mode` · `flavor` などは別の codegen 経路のため未対応。
+- **8. タブ picker の選択後:** `tabs_picker/selection.rs`（挿入位置 · 移動中でない次のタブ · ローカル / peer / 混在の分類 · Family の送信先）。`tabs_picker` は `pub mod`（fuzz から使うため `wasm` 機能の条件を外した）。TS は `picker-selection-core.ts` 経由で行を必要な項目だけに絞って渡す。既存の TS の振る舞いテストはそのまま製品 WASM で通る。`buildRemoteMoveOp*` は TS に残る。
+- **表示の修正:** `sync.bookmarkSend.noUrls` が生のキーで出ていたのを文章に。
+- テスト: Rust `bmxt-core` 180 件（新規: send_payload · ui_gate · time_bound · setting_set · settings_import · list_line · selection）。TS の新規 `send-payload-plan.test.ts` · `ui-action-refusal.test.ts` · `settings-import.test.ts`、既存テストに WASM の準備を追加（`tabs-list-parse` / `dom-list-parse` は `*-list-match.test.ts` に改名）。fuzz に `core_time_bound` · `core_setting_set`（拡張と CLI の判定一致も）· `core_settings_import` · `core_list_line` · `core_tabs_selection`、`cli_open_payload` · `cli_bookmark_send_payload` は計画との一致も確認。30000 回で全ターゲット ok。
+- CI: 新しい `check:dispatch-host-blind`（`verify` に含む）。規則と旧ファイルでの検出数: 送る内容 · sync OFF · 範囲 · パイプ 58 件、`setting-set-value` 23 件、`settings-import-value` 29 件、`list-line-parse` 11 件、`ui-action-mode-string` 25 件、`picker-selection-rule` 22 件。各 Rust 呼び出しは 1 つの包みからだけ。
+- WASM: 941.9 → **1007.6 KiB**（上限 1024 KiB、上げずに収まった）。
+- `pnpm run verify` ok（2026-12-21）: unit 1241/1241 · e2e chrome 37/37 · e2e firefox 37/37 · family-mesh 4/4。
 
 **参照:** `shared/crates/bmxt-security/`（`policy.rs` · `hold.rs` · `grant.rs` · `json_api.rs`）· `shared/lib/features/security/`（`gate/gate.ts` · `runtime.ts` · `policy/policy-glue.ts` · `peer-grants/run-peer-grant-command.ts` · `vault/vault-actions.ts`）· `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/security/`
 

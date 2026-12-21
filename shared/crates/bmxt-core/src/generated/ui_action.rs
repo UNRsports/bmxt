@@ -299,3 +299,55 @@ impl UiAction {
         }
     }
 }
+
+/// Closed-value fields (manifest `{ "enum": [...] }`): `Some("<kind>.<field>")` when a value is outside its list.
+pub fn ui_action_enum_violation(action: &UiAction) -> Option<&'static str> {
+    match action {
+        UiAction::NavConfirmClose { target, .. } => {
+            if !["tab", "window"].contains(&target.as_str()) {
+                return Some("nav_confirm_close.target");
+            }
+            None
+        }
+        UiAction::PasswordOp { op, .. } => {
+            if !["change", "join", "lock", "purge_legacy", "reset", "session", "set", "status", "unlock"].contains(&op.as_str()) {
+                return Some("password_op.op");
+            }
+            None
+        }
+        UiAction::SetMode { feature_id, mode, .. } => {
+            if !["dom", "sync_remote_nav", "tabs", "translate", "tutorial"].contains(&feature_id.as_str()) {
+                return Some("set_mode.feature_id");
+            }
+            if !["auto", "en-ja", "ja-en", "manual", "off", "on", "skip", "start", "status"].contains(&mode.as_str()) {
+                return Some("set_mode.mode");
+            }
+            None
+        }
+        UiAction::SettingSnapshotStorage { mode, .. } => {
+            if !["bundled", "vault"].contains(&mode.as_str()) {
+                return Some("setting_snapshot_storage.mode");
+            }
+            None
+        }
+        UiAction::SettingStorage { mode, .. } => {
+            if !["external", "internal"].contains(&mode.as_str()) {
+                return Some("setting_storage.mode");
+            }
+            None
+        }
+        UiAction::SyncBookmarkSend { mode, .. } => {
+            if !["both", "open", "save"].contains(&mode.as_str()) {
+                return Some("sync_bookmark_send.mode");
+            }
+            None
+        }
+        UiAction::SyncPeerGrant { action, .. } => {
+            if !["allow", "deny"].contains(&action.as_str()) {
+                return Some("sync_peer_grant.action");
+            }
+            None
+        }
+        _ => None,
+    }
+}

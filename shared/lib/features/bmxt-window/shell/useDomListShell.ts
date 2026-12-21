@@ -7,7 +7,7 @@ import {
   isRetryableDomListOutput,
   type DomListPickerState
 } from "../../dom/dom-list-picker-input"
-import { parseDomListLine } from "../../dom/dom-list-parse"
+import { parseDomListLine } from "../../command-line/list-commands/list-line-match"
 import { resolveDomListTargetTabId as resolveDomListTargetTabIdFromSources } from "../../dom/resolve-dom-list-target-tab"
 import { useDomListFollowTab } from "../../dom/use-dom-list-follow-tab"
 import { isJobHandleActive, mergeJobIntoDispatchContext, shouldCancelJob, type JobRunner } from "../../job"

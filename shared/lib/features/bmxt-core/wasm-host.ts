@@ -24,10 +24,18 @@ import init, {
   security_gate_view,
   security_gate_window_revoke,
   security_vault_state,
+  send_payload_plan,
+  setting_set_patch,
+  list_match,
+  settings_import,
+  ui_action_refusal,
+  sync_decide,
+  sync_dialogue_step,
   tabs_picker_confirm_plan,
   tabs_picker_create_group_plan,
   tabs_picker_enter_intent,
   tabs_picker_move_plan,
+  tabs_picker_selection,
   tabs_picker_reduce,
   tabs_picker_target,
   tabs_picker_validate_execute,
@@ -193,6 +201,12 @@ export function wasmTabsPickerReduce(stateJson: string, eventJson: string): stri
 export function wasmTabsPickerConfirmPlan(contextJson: string): string {
   assertReady()
   return tabs_picker_confirm_plan(contextJson)
+}
+
+/** EN: Tab picker selection decision JSON (Rust `tabs_picker::selection`). */
+export function wasmTabsPickerSelection(rowsJson: string, requestJson: string): string {
+  assertReady()
+  return tabs_picker_selection(rowsJson, requestJson)
 }
 
 export function wasmTabsPickerMovePlan(contextJson: string): string {
@@ -409,4 +423,53 @@ export function wasmPasswordDialogueStep(
 export function wasmPasswordDialogueAccepts(op: string, minutes: string): boolean {
   assertReady()
   return password_dialogue_accepts(op, minutes)
+}
+
+/**
+ * EN: One `sync -setup` / `sync -connect` dialogue step (todo §38.K-4): state + event + vault storage.
+ * JA: `sync -setup` / `sync -connect` の対話の 1 手（todo §38.K-4）。状態 · 事象 · 金庫の保存値。
+ */
+export function wasmSyncDialogueStep(stateJson: string, eventJson: string, storageJson: string): string {
+  assertReady()
+  return sync_dialogue_step(stateJson, eventJson, storageJson)
+}
+
+export function wasmSyncDecide(kind: string, inputJson: string): string {
+  assertReady()
+  return sync_decide(kind, inputJson)
+}
+
+/** EN: i18n key when the host must refuse a UiAction kind, or `null` to run it (Rust `ui_gate`). */
+export function wasmUiActionRefusal(kind: string, syncEnabled: boolean): string | null {
+  assertReady()
+  const key = ui_action_refusal(kind, syncEnabled)
+  return key === "" ? null : key
+}
+
+/** EN: `setting -set` patch JSON (Rust `setting_set`), `"null"` when refused. */
+export function wasmSettingSetPatch(key: string, value: string): string {
+  assertReady()
+  return setting_set_patch(key, value)
+}
+
+/** EN: `settings.json` import decision JSON (Rust `settings_import`). */
+export function wasmSettingsImport(rawText: string): string {
+  assertReady()
+  return settings_import(rawText)
+}
+
+/** EN: List match fields JSON for a `-list` line (Rust `list_line`), `"null"` when it does not parse. */
+export function wasmListMatch(
+  listId: string,
+  line: string,
+  mode: "plain" | "picker",
+  showUrl: boolean
+): string {
+  assertReady()
+  return list_match(listId, line, mode, showUrl)
+}
+
+export function wasmSendPayloadPlan(kind: string, mode: string, payload: string): string {
+  assertReady()
+  return send_payload_plan(kind, mode, payload)
 }

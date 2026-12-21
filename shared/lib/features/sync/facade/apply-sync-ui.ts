@@ -6,7 +6,7 @@ import {
   resolveLocalTabIdsByUrls,
   tabIdsForOpenedUrls
 } from "../bus/close-local-after-open.ts"
-import { parseOpenPayload } from "../bus/parse-open-payload.ts"
+import { openSendPlan } from "../decide/send-payload-plan.ts"
 import { expandSyncLogLines } from "./expand-sync-log"
 import { formatSyncStatusLines } from "./format-status"
 import { getSyncService } from "./sync-service.ts"
@@ -56,9 +56,12 @@ export async function runSyncOpen(
   deviceId: string,
   payload: string
 ): Promise<{ ok: boolean; lines: string[] }> {
-  const { urls, groupTitle, closeAfter } = parseOpenPayload(payload)
-  const result = await getSyncService().openRemote(deviceId, urls, groupTitle)
-  if (!closeAfter || result.openedUrls.length === 0) {
+  const plan = await openSendPlan(payload)
+  if (plan.kind === "refuse") {
+    return { ok: false, lines: [plan.line] }
+  }
+  const result = await getSyncService().openRemote(deviceId, plan.urls, plan.groupTitle)
+  if (!plan.closeAfter || result.openedUrls.length === 0) {
     return { ok: result.ok, lines: result.lines }
   }
   const sources = await resolveLocalTabIdsByUrls(result.openedUrls)

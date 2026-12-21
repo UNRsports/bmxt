@@ -102,6 +102,13 @@ pub const TARGETS: &[FuzzTarget] = &[
     FuzzTarget { name: "security_gate_roster_upsert", run: security_gate_roster_upsert },
     FuzzTarget { name: "vault_op", run: vault_op },
     FuzzTarget { name: "password_dialogue", run: password_dialogue },
+    FuzzTarget { name: "sync_dialogue", run: sync_dialogue },
+    FuzzTarget { name: "sync_decide", run: sync_decide },
+    FuzzTarget { name: "core_time_bound", run: core_time_bound },
+    FuzzTarget { name: "core_setting_set", run: core_setting_set },
+    FuzzTarget { name: "core_settings_import", run: core_settings_import },
+    FuzzTarget { name: "core_list_line", run: core_list_line },
+    FuzzTarget { name: "core_tabs_selection", run: core_tabs_selection },
 ];
 
 pub fn find_target(name: &str) -> Option<&'static FuzzTarget> {
@@ -719,6 +726,31 @@ pub fn cli_open_payload(data: &[u8]) {
     if parsed.close_after {
         assert!(words.iter().any(|word| word == "--close"), "close without flag");
     }
+    assert_send_plan_matches(
+        &bmxt_core::send_payload::send_payload_plan_json("open", "", text),
+        &parsed.urls,
+        parsed.group_title.as_deref(),
+    );
+}
+
+/// EN: The host plan (`send_payload_plan_json`) lists exactly the parsed URLs / group, and refuses
+///     only when no URL survived.
+fn assert_send_plan_matches(raw: &str, urls: &[String], group: Option<&str>) {
+    let plan: serde_json::Value = serde_json::from_str(raw).expect("send plan JSON");
+    if urls.is_empty() {
+        assert_eq!(plan["kind"], "refuse", "send without URLs");
+        assert_eq!(plan["line"], bmxt_core::send_payload::NO_URLS_LINE);
+        return;
+    }
+    assert_eq!(plan["kind"], "send");
+    let listed: Vec<&str> = plan["urls"]
+        .as_array()
+        .expect("plan urls")
+        .iter()
+        .map(|url| url.as_str().expect("url string"))
+        .collect();
+    assert_eq!(listed, urls.iter().map(String::as_str).collect::<Vec<_>>());
+    assert_eq!(plan["groupTitle"].as_str(), group);
 }
 
 /// EN: `bookmark -send` / SyncBookmarkSend trailing payload (remote peer controlled).
@@ -745,6 +777,20 @@ pub fn cli_bookmark_send_payload(data: &[u8]) {
             "parent id has forbidden chars: {parent_id:?}"
         );
     }
+    for mode in ["open", "save", "both"] {
+        let raw = bmxt_core::send_payload::send_payload_plan_json("bookmark", mode, text);
+        assert_send_plan_matches(&raw, &parsed.urls, parsed.group_title.as_deref());
+        if !parsed.urls.is_empty() {
+            let plan: serde_json::Value = serde_json::from_str(&raw).expect("send plan JSON");
+            assert_eq!(plan["parentId"].as_str(), parsed.parent_id.as_deref());
+            assert_eq!(plan["open"], mode != "save");
+            assert_eq!(plan["save"], mode != "open");
+        }
+    }
+    assert_eq!(
+        bmxt_core::send_payload::send_payload_plan_json("bookmark", "", text),
+        r#"{"error":"invalid_input"}"#
+    );
 }
 
 /// EN: `setting -set handshake-delivery` / interactive delivery prompt.
@@ -1311,5 +1357,539 @@ pub fn password_dialogue(data: &[u8]) {
         let storage: serde_json::Value =
             serde_json::from_str(fields[2]).expect("vault effects need storage");
         assert_vault_effects(&vault_effects, &storage);
+    }
+}
+
+const CMD_I18N_JSON: &str =
+    include_str!("../../../lib/features/setting/i18n/namespaces/cmd.json");
+const SYNC_DIALOGUE_EFFECT_KINDS: &[&str] = &["set_active", "clear_pending", "watch_connected"];
+const SYNC_DIALOGUE_CALLS: &[&str] = &[
+    "has_family",
+    "create_invite",
+    "stage_invite",
+    "create_offer",
+    "create_answer",
+    "accept_answer",
+    "connect",
+    "copy_outbound",
+    "save_outbound",
+    "pick_file",
+    "password",
+];
+
+/// EN: Every string value inside the JSON inputs (text lines must be copied from one of them).
+fn collect_strings(value: &serde_json::Value, out: &mut Vec<String>) {
+    match value {
+        serde_json::Value::String(text) => out.push(text.clone()),
+        serde_json::Value::Array(list) => {
+            for entry in list {
+                collect_strings(entry, out);
+            }
+        }
+        serde_json::Value::Object(map) => {
+            for entry in map.values() {
+                collect_strings(entry, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// EN: A sync dialogue line: a known key of its namespace, or text copied from the inputs.
+fn assert_sync_line(
+    line: &serde_json::Value,
+    cmd: &serde_json::Map<String, serde_json::Value>,
+    security: &serde_json::Map<String, serde_json::Value>,
+    input_strings: &[String],
+) {
+    if let Some(text) = line["text"].as_str() {
+        assert!(
+            input_strings.iter().any(|input| input == text),
+            "text line not taken from the inputs"
+        );
+        return;
+    }
+    let key = line["key"].as_str().expect("line key");
+    let table = match line["ns"].as_str() {
+        Some("cmd") => cmd,
+        Some("security") => security,
+        other => panic!("unknown line namespace {other:?}"),
+    };
+    assert!(table.contains_key(key), "unknown i18n key {key}");
+    if let Some(params) = line["params"].as_object() {
+        for value in params.values() {
+            let value = value.as_str().expect("param string");
+            assert!(!value.chars().any(is_control_char), "control char in a param");
+        }
+    }
+}
+
+/// EN: `sync -setup` / `sync -connect` dialogue over JSON (`state \0 event \0 storage`).
+///     Invariants: the state stays readable; at most one of turn / call; a call iff a pending call
+///     is recorded; a question iff the dialogue continues; a finished dialogue clears the outbound
+///     code and goes inactive; lines use known keys or text copied from the inputs.
+pub fn sync_dialogue(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let fields = split_fields(text, 3);
+    let raw = bmxt_sync::json_api::sync_dialogue_json(fields[0], fields[1], fields[2]);
+    let out: serde_json::Value =
+        serde_json::from_str(&raw).expect("sync_dialogue_json must emit JSON");
+    assert!(
+        bmxt_sync::dialogue::SyncDialogueState::from_value(&out["state"]).is_some(),
+        "the returned state must read back"
+    );
+    let turn = &out["turn"];
+    let call = &out["call"];
+    assert!(turn.is_null() || call.is_null(), "turn and call together");
+    assert_eq!(
+        call.is_null(),
+        out["state"]["pending"].is_null(),
+        "a call iff a pending call is recorded"
+    );
+    let cmd: serde_json::Value = serde_json::from_str(CMD_I18N_JSON).expect("cmd.json");
+    let cmd = cmd.as_object().expect("cmd.json object");
+    let security: serde_json::Value =
+        serde_json::from_str(SECURITY_I18N_JSON).expect("security.json");
+    let security = security.as_object().expect("security.json object");
+    let mut inputs = Vec::new();
+    for field in [fields[0], fields[1]] {
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(field) {
+            collect_strings(&value, &mut inputs);
+        }
+    }
+    let effects = out["effects"].as_array().expect("effects array");
+    for effect in effects {
+        let kind = effect["kind"].as_str().expect("effect kind");
+        assert!(
+            SYNC_DIALOGUE_EFFECT_KINDS.contains(&kind),
+            "unknown sync dialogue effect {kind}"
+        );
+    }
+    if !call.is_null() {
+        let name = call["call"].as_str().expect("call name");
+        assert!(SYNC_DIALOGUE_CALLS.contains(&name), "unknown call {name}");
+        if let Some(lines) = call["lines"].as_array() {
+            for line in lines {
+                assert_sync_line(line, cmd, security, &inputs);
+            }
+        }
+    }
+    if turn.is_null() {
+        return;
+    }
+    let outcome = turn["outcome"].as_str().expect("outcome");
+    assert_eq!(outcome == "continue", !turn["ask"].is_null(), "ask iff continue");
+    for line in turn["lines"].as_array().expect("lines") {
+        assert_sync_line(line, cmd, security, &inputs);
+    }
+    if !turn["ask"].is_null() {
+        assert_sync_line(&turn["ask"]["label"], cmd, security, &inputs);
+        for choice in turn["ask"]["choices"].as_array().expect("choices") {
+            assert_sync_line(&choice["label"], cmd, security, &inputs);
+        }
+    }
+    if outcome != "continue" {
+        assert!(
+            effects.iter().any(|e| e["kind"] == "clear_pending"),
+            "finished without clearing the outbound code"
+        );
+        assert!(
+            effects
+                .iter()
+                .any(|e| e["kind"] == "set_active" && e["active"] == false),
+            "finished while still active"
+        );
+        assert_eq!(out["state"]["step"], "idle", "finished but not idle");
+    }
+}
+
+fn snapshot_live(input: &serde_json::Value, device_id: &str) -> bool {
+    let Some(peers) = input["snapshot"]["peers"].as_array() else {
+        return false;
+    };
+    for peer in peers {
+        if peer["deviceId"].as_str() == Some(device_id) {
+            return peer["state"].as_str() == Some("connected")
+                && peer["channelOpen"].as_bool() == Some(true);
+        }
+    }
+    false
+}
+
+fn json_strings(value: &serde_json::Value) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(list) = value.as_array() {
+        for entry in list {
+            out.push(entry.as_str().expect("list of strings").to_string());
+        }
+    }
+    out
+}
+
+fn peer_ids(value: &serde_json::Value) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(list) = value.as_array() {
+        for entry in list {
+            out.push(entry["deviceId"].as_str().expect("peer deviceId").to_string());
+        }
+    }
+    out
+}
+
+/// EN: Sync service / auto-mesh decisions over JSON (`kind \0 input`).
+///     Invariants: the answer is JSON (an error or a decision for a known kind); refusal lines are
+///     known `cmd.sync.*` keys; a signal is forwarded / accepted only inside our Family with sync
+///     on, forwarded only to a live non-self target, and an offer from a live origin is never
+///     accepted; offers / announces / session targets never name ourselves; a connect target or
+///     opened handshake passes every check in its input; reconnect needs an unlocked Family.
+pub fn sync_decide(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let fields = split_fields(text, 2);
+    let kind = fields[0];
+    let raw = bmxt_sync::decide::sync_decide_json(kind, fields[1]);
+    let out: serde_json::Value = serde_json::from_str(&raw).expect("sync_decide_json must emit JSON");
+    let out_obj = out.as_object().expect("decision object");
+    if out_obj.contains_key("error") {
+        assert_eq!(out_obj.len(), 1, "an error answer carries nothing else");
+        assert_eq!(out["error"], "invalid_input");
+        return;
+    }
+    assert!(
+        bmxt_sync::decide::SYNC_DECIDE_KINDS.contains(&kind),
+        "unknown kind {kind} answered"
+    );
+    let input: serde_json::Value =
+        serde_json::from_str(fields[1]).expect("an answered input is JSON");
+    if let Some(line) = out["line"].as_str() {
+        let cmd: serde_json::Value = serde_json::from_str(CMD_I18N_JSON).expect("cmd.json");
+        let key = format!("cmd.{line}");
+        assert!(line.starts_with("sync."), "line {line} is not a sync token");
+        assert!(cmd.get(&key).is_some(), "unknown i18n key {key}");
+    }
+    let self_id = input["snapshot"]["selfDeviceId"]
+        .as_str()
+        .or_else(|| input["selfDeviceId"].as_str())
+        .unwrap_or("");
+    match kind {
+        "mesh_signal" => {
+            let route = out["route"].as_str().expect("route");
+            if route == "drop" {
+                return;
+            }
+            assert_eq!(input["syncEnabled"], true, "routed with sync off");
+            let signal = &input["signal"];
+            assert!(input["familyId"].is_string(), "routed without a Family");
+            assert_eq!(input["familyId"], signal["familyId"], "routed across Families");
+            let target = signal["targetDeviceId"].as_str().expect("target");
+            let origin = signal["originDeviceId"].as_str().expect("origin");
+            match route {
+                "forward" => {
+                    assert_ne!(target, self_id, "forwarded a signal addressed to us");
+                    assert_ne!(Some(target), input["via"].as_str(), "forwarded back to the sender");
+                    assert!(snapshot_live(&input, target), "forwarded to a target that is not live");
+                }
+                "accept_offer" => {
+                    assert_eq!(target, self_id);
+                    assert_eq!(signal["role"], "offer");
+                    assert!(!snapshot_live(&input, origin), "accepted an offer from a live origin");
+                }
+                "apply_answer" => {
+                    assert_eq!(target, self_id);
+                    assert_eq!(signal["role"], "answer");
+                }
+                other => panic!("unknown route {other}"),
+            }
+        }
+        "mesh_peers" => {
+            let announced = peer_ids(&input["peers"]);
+            let offers = peer_ids(&out["offers"]);
+            assert!(offers.len() <= bmxt_sync::mesh::MAX_MESH_PEERS);
+            if input["syncEnabled"] != true {
+                assert!(offers.is_empty(), "offers with sync off");
+            }
+            for id in &offers {
+                assert!(announced.contains(id), "offer to a peer nobody announced");
+                assert!(self_id < id.as_str(), "offer from the answering side");
+                assert!(!snapshot_live(&input, id), "offer to a live peer");
+            }
+            for id in peer_ids(&out["remember"]) {
+                assert_ne!(id, self_id, "remembered ourselves");
+            }
+        }
+        "mesh_offer_start" => {
+            if out["kind"] == "start" {
+                let remote = input["remoteDeviceId"].as_str().expect("remote");
+                assert_eq!(input["syncEnabled"], true);
+                assert_eq!(input["hasFamily"], true);
+                assert_ne!(remote, self_id, "offer to ourselves");
+                assert!(!snapshot_live(&input, remote), "offer to a live peer");
+                let now = input["snapshot"]["nowMs"].as_u64().expect("nowMs");
+                assert!(out["busyUntilMs"].as_u64().expect("busyUntilMs") >= now);
+            }
+        }
+        "mesh_announce" => {
+            let neighbor = input["neighborDeviceId"].as_str().expect("neighbor");
+            let peers = json_strings(&out["peers"]);
+            assert!(peers.len() <= bmxt_sync::mesh::MAX_MESH_PEERS);
+            for id in &peers {
+                assert!(id != self_id && id != neighbor && id != "pending-offer");
+                assert!(snapshot_live(&input, id), "announced a peer that is not live");
+            }
+        }
+        "mesh_live" | "mesh_connected" => {
+            let key = if kind == "mesh_live" { "connected" } else { "announce" };
+            for id in json_strings(&out[key]) {
+                assert!(snapshot_live(&input, &id), "{kind}: {id} is not live");
+            }
+        }
+        "connect_target" => {
+            if out["kind"] == "ok" {
+                let id = out["deviceId"].as_str().expect("deviceId");
+                assert_ne!(id, self_id, "connect to ourselves");
+                let mut members = peer_ids(&input["roster"]);
+                members.extend(peer_ids(&input["known"]));
+                assert!(members.iter().any(|m| m == id), "connect to a stranger");
+                let role = if self_id < id { "offer" } else { "answer" };
+                assert_eq!(out["role"], role);
+            }
+        }
+        "inbound_handshake" => {
+            if out["ok"] == true {
+                let plain = &input["plain"];
+                assert!(input["openFailure"].is_null(), "opened despite a failure");
+                assert_eq!(input["replayed"], false, "replayed code opened");
+                assert_eq!(plain["role"], input["expectedRole"]);
+                assert_eq!(plain["familyId"], input["familyId"]);
+                let to = &plain["toDeviceId"];
+                assert!(
+                    to.is_null() || to == "*" || to == &input["selfDeviceId"],
+                    "addressed to someone else"
+                );
+            }
+        }
+        "door_hello" => {
+            if out["kind"] == "ok" {
+                assert_eq!(input["envelopePresent"], true);
+                assert_eq!(input["opened"]["ok"], true);
+                assert_ne!(input["opened"]["deviceId"], input["selfDeviceId"]);
+            }
+        }
+        "door_start" => {
+            if out["kind"] == "ok" {
+                assert_eq!(input["syncEnabled"], true);
+                assert_eq!(input["hasFamily"], true);
+            }
+        }
+        "vault_reaction" => {
+            if out["action"] == "reconnect" {
+                assert_eq!(input["status"]["kind"], "unlocked");
+                assert!(input["status"]["familyId"].is_string());
+                assert_eq!(input["syncEnabled"], true);
+            }
+        }
+        "session_targets" => {
+            for key in ["refresh", "connected", "disconnect", "sweep"] {
+                for id in json_strings(&out[key]) {
+                    assert_ne!(id, self_id, "{key} names ourselves");
+                }
+            }
+        }
+        "peer_gate" => {
+            assert_eq!(out["ready"] == true, input["state"] == "connected");
+        }
+        _ => {}
+    }
+}
+
+/// EN: `history -delete-range --from/--to` bound → epoch ms. Invariants: digits read back as the
+///     same number; otherwise the text has a date (`YYYY-MM-DD`) and the result stays within
+///     years 1970..=9999 (plus one day of offset); a date-time must carry `Z` or an offset.
+pub fn core_time_bound(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let Some(ms) = bmxt_core::time_bound::parse_time_bound_ms(text) else {
+        return;
+    };
+    let trimmed = text.trim();
+    if trimmed.chars().all(|c| c.is_ascii_digit()) {
+        assert_eq!(trimmed.parse::<u64>().ok(), Some(ms), "digits changed value");
+        return;
+    }
+    const LAST_MS: u64 = 253_402_300_799_999 + 86_400_000;
+    assert!(ms <= LAST_MS, "bound beyond year 9999: {ms}");
+    match trimmed.split_once('T') {
+        None => assert_eq!(ms % 86_400_000, 0, "a date is UTC midnight"),
+        Some((_, rest)) => assert!(
+            rest.ends_with('Z') || rest.contains('+') || rest.contains('-'),
+            "date-time without an offset accepted: {trimmed}"
+        ),
+    }
+}
+
+fn setting_patch_strings(value: &serde_json::Value, out: &mut Vec<String>) {
+    match value {
+        serde_json::Value::String(text) => out.push(text.clone()),
+        serde_json::Value::Object(map) => {
+            for nested in map.values() {
+                setting_patch_strings(nested, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// `setting -set <key> <value>` patch (todo §38.K-6): JSON object or `null`; the extension and
+/// the CLI accept the same values for the keys both know; patch strings stay CSS-safe.
+pub fn core_setting_set(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let (key, value) = text.split_once(' ').unwrap_or((text, ""));
+    let json = bmxt_core::setting_set::setting_set_patch_json(key, value);
+    let parsed: serde_json::Value = match serde_json::from_str(&json) {
+        Ok(parsed) => parsed,
+        Err(err) => panic!("setting_set_patch_json not JSON ({err}): {json}"),
+    };
+    let core_accepts = !parsed.is_null();
+    if core_accepts {
+        assert!(parsed.is_object(), "patch is not an object: {json}");
+        let mut strings = Vec::new();
+        setting_patch_strings(&parsed, &mut strings);
+        for s in strings {
+            assert!(
+                !s.chars().any(|c| matches!(c, '<' | '>' | ';' | '{' | '}' | '\\' | '(' | ')')),
+                "unsafe patch string: {s:?}"
+            );
+        }
+    }
+    let shared_key = bmxt_ui_settings::SETTING_SET_KEY_TOKENS
+        .iter()
+        .any(|token| token.eq_ignore_ascii_case(key.trim()))
+        && !matches!(
+            key.trim().to_ascii_lowercase().as_str(),
+            "sync-hold-ms" | "cli-door-retry-ms" | "bg-image" | "picker-bg-image"
+        );
+    if shared_key {
+        let cli_accepts = bmxt_ui_settings::setting_set_patch_from_args(key, value).is_some();
+        assert_eq!(core_accepts, cli_accepts, "extension / CLI disagree on {key:?} {value:?}");
+    }
+}
+
+/// Settings bundle import (todo §38.K-6): settings or a known refusal; stored strings stay
+/// CSS-safe; image files stay inside the bundle with an allowed MIME type.
+pub fn core_settings_import(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let json = bmxt_core::settings_import::settings_import_json(text);
+    let reply: serde_json::Value = match serde_json::from_str(&json) {
+        Ok(reply) => reply,
+        Err(err) => panic!("settings_import_json not JSON ({err}): {json}"),
+    };
+    match reply["kind"].as_str() {
+        Some("refuse") => {
+            let reason = reply["reason"].as_str().unwrap_or("");
+            assert!(
+                [
+                    bmxt_core::settings_import::INVALID_JSON,
+                    bmxt_core::settings_import::UNSUPPORTED_VERSION,
+                    bmxt_core::settings_import::INVALID_LOCALE,
+                    bmxt_core::settings_import::INVALID_APPEARANCE,
+                ]
+                .contains(&reason),
+                "unknown refusal: {reason}"
+            );
+        }
+        Some("settings") => {
+            let settings = &reply["settings"];
+            let appearance = &settings["appearance"];
+            for layer in [appearance, &appearance["picker"]] {
+                let image = &layer["bgImage"];
+                if image.is_null() {
+                    continue;
+                }
+                let file = image["file"].as_str().unwrap_or("/");
+                assert!(!file.contains('/') && !file.contains(".."), "image escapes bundle: {file}");
+                assert!(
+                    matches!(image["mime"].as_str(), Some("image/png" | "image/jpeg" | "image/webp")),
+                    "image mime: {image}"
+                );
+            }
+            let mut strings = Vec::new();
+            setting_patch_strings(&settings["appearance"], &mut strings);
+            for s in strings {
+                assert!(
+                    !s.chars().any(|c| matches!(c, '<' | '>' | ';' | '{' | '}' | '\\' | '(' | ')')),
+                    "unsafe stored string: {s:?}"
+                );
+            }
+            for key in ["syncHoldIntervalMs", "cliDoorRetryMs"] {
+                let ms = settings[key].as_u64().unwrap_or(0);
+                assert!((2_000..=300_000).contains(&ms), "{key} out of range: {ms}");
+            }
+        }
+        _ => panic!("unknown kind: {json}"),
+    }
+}
+
+/// `-list` line match (todo §38.K-6): JSON or `null`; device ids are real ids; the picker for
+/// tabs always yields a match; search peer lines never carry the device flags.
+pub fn core_list_line(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    for list_id in ["tabs", "dom", "search", "bookmark", "history", "session", "setting"] {
+        for (mode, show_url) in [("plain", false), ("picker", true)] {
+            let json = bmxt_core::list_line::list_match_json(list_id, text, mode, show_url);
+            let value: serde_json::Value = match serde_json::from_str(&json) {
+                Ok(value) => value,
+                Err(err) => panic!("list_match_json not JSON ({err}): {json}"),
+            };
+            if list_id == "tabs" && mode == "picker" {
+                assert_eq!(value["showUrl"], serde_json::Value::Bool(true), "picker -url lost");
+            }
+            if value.is_null() {
+                continue;
+            }
+            assert!(value.is_object(), "match is not an object: {json}");
+            if let Some(device_id) = value["scope"]["deviceId"].as_str() {
+                assert!(
+                    !device_id.is_empty() && !device_id.starts_with('-'),
+                    "bad device id: {device_id:?}"
+                );
+            }
+            if let Some(peer) = value["peerDispatchLine"].as_str() {
+                let flags = peer
+                    .split_whitespace()
+                    .filter(|t| matches!(t.to_lowercase().as_str(), "--device" | "--peers"))
+                    .count();
+                assert_eq!(flags, 0, "peer line keeps scope flags: {peer}");
+            }
+        }
+    }
+}
+
+/// Tab picker selection (todo §38.K-6): `<rows json>\n<request json>` never panics; replies are
+/// JSON; an insert-slot marker points at a real row.
+pub fn core_tabs_selection(data: &[u8]) {
+    let Some(text) = as_text(data) else {
+        return;
+    };
+    let (rows, request) = text.split_once('\n').unwrap_or((text, "{}"));
+    let json = bmxt_core::tabs_picker::selection::selection_json(rows, request);
+    let reply: serde_json::Value = match serde_json::from_str(&json) {
+        Ok(reply) => reply,
+        Err(err) => panic!("selection_json not JSON ({err}): {json}"),
+    };
+    if let Some(index) = reply["value"]["marker"]["rowIndex"].as_u64() {
+        let row_count = serde_json::from_str::<Vec<serde_json::Value>>(rows)
+            .map(|rows| rows.len())
+            .unwrap_or(0);
+        assert!((index as usize) < row_count, "marker beyond rows: {json}");
     }
 }

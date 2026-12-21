@@ -60,6 +60,8 @@ runPnpm(["check:no-fetch"])
 runPnpm(["check:generated"])
 runPnpm(["check:cli-command-io"])
 runPnpm(["check:security-host-blind"])
+runPnpm(["check:sync-host-blind"])
+runPnpm(["check:dispatch-host-blind"])
 run("cargo", [
   "test",
   "-p",
@@ -73,7 +75,9 @@ run("cargo", [
   "-p",
   "bmxt-vault",
   "-p",
-  "bmxt-gate"
+  "bmxt-gate",
+  "-p",
+  "bmxt-sync"
 ])
 runPnpm(["fuzz:smoke"])
 runPnpm(["build:wasm"])

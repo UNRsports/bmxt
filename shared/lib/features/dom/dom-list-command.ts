@@ -1,5 +1,5 @@
 import type { ListCommandEntry } from "../command-line/list-commands/types.ts"
-import { parseDomListLine } from "./dom-list-parse.ts"
+import { parseDomListLine } from "../command-line/list-commands/list-line-match.ts"
 import { fetchDomListResultUnified, resolveDomListTab, type DomListMatch } from "./dom-list-fetch.ts"
 import { formatDomListPlainLines } from "./dom-list-plain.ts"
 

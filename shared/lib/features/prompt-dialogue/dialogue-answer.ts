@@ -70,22 +70,3 @@ export function summarizeDialogueCode(raw: string): { prefix: string; length: nu
 export function isDialogueTextTooLong(raw: string): boolean {
   return raw.length > DIALOGUE_TEXT_MAX_CHARS
 }
-
-/** EN: Longest peer-supplied display name shown in a dialogue line. */
-export const DIALOGUE_NAME_MAX_CHARS = 64
-
-/**
- * EN: Strip control characters (C0, DEL, C1) and cap the length of a peer-supplied display name.
- * JA: 相手由来の表示名から制御文字（C0 · DEL · C1）を除き、長さを制限する。
- */
-export function sanitizeDialogueName(raw: string): string {
-  let out = ""
-  for (const ch of raw) {
-    const code = ch.codePointAt(0) ?? 0
-    if (code < 0x20 || code === 0x7f || (code >= 0x80 && code < 0xa0)) {
-      continue
-    }
-    out += ch
-  }
-  return out.slice(0, DIALOGUE_NAME_MAX_CHARS)
-}

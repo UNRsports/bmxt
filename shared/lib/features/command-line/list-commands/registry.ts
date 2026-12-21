@@ -1,10 +1,10 @@
-import { parseBookmarkListLine } from "../../bookmark/bookmark-list-parse.ts"
-import { parseDomListLine } from "../../dom/dom-list-parse.ts"
-import { parseHistoryListLine } from "../../history/history-list-parse.ts"
-import { parseSearchListLine } from "../../search/search-list-parse.ts"
-import { parseSessionListLine } from "../../session/session-list-parse.ts"
-import { parseSettingListLine } from "../../setting/setting-list-parse.ts"
-import { parseTabsListLine } from "../../tabs/tabs-list-parse.ts"
+import { parseBookmarkListLine } from "./list-line-match.ts"
+import { parseDomListLine } from "./list-line-match.ts"
+import { parseHistoryListLine } from "./list-line-match.ts"
+import { parseSearchListLine } from "./list-line-match.ts"
+import { parseSessionListLine } from "./list-line-match.ts"
+import { parseSettingListLine } from "./list-line-match.ts"
+import { parseTabsListLine } from "./list-line-match.ts"
 import type { ListResult } from "../list-output/types.ts"
 import type {
   ListCommandEntry,

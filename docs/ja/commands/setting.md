@@ -25,6 +25,8 @@ UI 表示言語と **ターミナル＋ピッカー列の外観**は、専用の
 | **`setting -save`** / **`setting -cancel`** | 互換エイリアス: 設定列を閉じるのみ（破棄する下書きなし）。 |
 | **`setting -exit -list`** + **Enter** | 当該セッションの設定ピッカー列を閉じる。 |
 
+`setting -set` の値と、取り込む `settings.json`（zip · 外部フォルダ · `bmxt setup`）は Rust（`bmxt-core`）が検証する。拡張と CLI は同じ規則。不正な保存値は既定に戻し、バンドルが指せる画像はバンドル内のファイル（`png` / `jpg` / `jpeg` / `webp`）だけ。
+
 **`setting -set` キー（閉集合）**
 
 | キー | 値 |

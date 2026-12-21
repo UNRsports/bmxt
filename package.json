@@ -34,6 +34,8 @@
     "check:no-fetch": "node scripts/check-no-fetch.mjs",
     "check:cli-command-io": "node scripts/check-cli-command-io.mjs",
     "check:security-host-blind": "node scripts/check-security-host-blind.mjs",
+    "check:sync-host-blind": "node scripts/check-sync-host-blind.mjs",
+    "check:dispatch-host-blind": "node scripts/check-dispatch-host-blind.mjs",
     "sync:completion-fallback": "pnpm run codegen",
     "sync:effect-types": "pnpm run codegen",
     "sync:generated-ts": "pnpm run codegen",

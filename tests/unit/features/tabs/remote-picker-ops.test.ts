@@ -1,4 +1,5 @@
-import { describe, it } from "node:test"
+import { before, describe, it } from "node:test"
+import { ensureBmxtCoreForTests } from "../../../../shared/lib/features/bmxt-core/test-ensure-wasm.ts"
 import assert from "node:assert/strict"
 import type { TabPickerRow } from "../../../../shared/lib/features/tabs/picker-rows.ts"
 import {
@@ -6,6 +7,10 @@ import {
   buildRemoteMoveOpFromSlot,
   classifyPickerSelection
 } from "../../../../shared/lib/features/tabs/remote-picker-ops.ts"
+
+before(() => {
+  ensureBmxtCoreForTests()
+})
 
 const rows: TabPickerRow[] = [
   {

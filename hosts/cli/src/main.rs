@@ -14,7 +14,6 @@ mod handshake_delivery;
 mod hub_label;
 mod hub_rpc;
 mod mcp;
-mod mesh_plan;
 mod msgs;
 mod open_payload;
 mod paste;

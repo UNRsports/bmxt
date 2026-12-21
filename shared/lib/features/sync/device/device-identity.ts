@@ -1,6 +1,6 @@
-import { bytesToBase64Url, randomBytes } from "../crypto/bytes"
+import { bytesToBase64Url, randomBytes } from "../crypto/bytes.ts"
 import type { SyncBrowserKind, SyncDeviceIdentity } from "../types"
-import { SYNC_DEVICE_IDENTITY_KEY } from "../workdir/storage-keys"
+import { SYNC_DEVICE_IDENTITY_KEY } from "../workdir/storage-keys.ts"
 
 const MAX_DISPLAY_NAME_LEN = 64
 

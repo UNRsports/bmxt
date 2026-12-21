@@ -213,3 +213,52 @@ path = "fuzz_targets/password_dialogue.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "sync_dialogue"
+path = "fuzz_targets/sync_dialogue.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sync_decide"
+path = "fuzz_targets/sync_decide.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "core_time_bound"
+path = "fuzz_targets/core_time_bound.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "core_setting_set"
+path = "fuzz_targets/core_setting_set.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "core_settings_import"
+path = "fuzz_targets/core_settings_import.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "core_list_line"
+path = "fuzz_targets/core_list_line.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "core_tabs_selection"
+path = "fuzz_targets/core_tabs_selection.rs"
+test = false
+doc = false
+bench = false

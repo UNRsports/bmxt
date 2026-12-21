@@ -4,10 +4,10 @@ import { resolveActiveCommandSegment } from "../command-line/compound/active-seg
 import { listSecondTokenCandidatesByCommand } from "../builtin-commands/command-subcommands.gen"
 import { matchCandidates } from "../command-line/ime-token-match.ts"
 import { optionTokenZoneAfterLead } from "../command-line/option-token-zone"
-import { parseTabsListLine } from "./tabs-list-parse.ts"
+import { parseTabsListLine } from "../command-line/list-commands/list-line-match.ts"
 
-export type { TabsListLineOptions } from "./tabs-list-parse.ts"
-export { parseTabsListLine } from "./tabs-list-parse.ts"
+export type { TabsListLineOptions } from "../command-line/list-commands/list-line-match.ts"
+export { parseTabsListLine } from "../command-line/list-commands/list-line-match.ts"
 
 const TABS_LIST_PREFIX_RE = /^\s*tab\s+-list\b/i
 

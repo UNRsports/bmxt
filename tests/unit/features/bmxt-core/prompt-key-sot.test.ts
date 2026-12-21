@@ -25,7 +25,6 @@ const ALLOWLIST_RELATIVE = new Set([
   "shared/lib/features/sync/facade/expand-sync-log.ts",
   "shared/lib/features/sync/facade/format-status.ts",
   "shared/lib/features/sync/handshake/clipboard/sync-handshake-bar.tsx",
-  "shared/lib/features/sync/dialogue/sync-dialogue-runtime.ts",
   "shared/lib/features/sync/link/sync-link-status-bar.tsx",
   // Cross-device list host errors (UI window only — not WASM prompt grammar SoT)
   "shared/lib/features/dispatch/handlers/effects/search-list.ts",

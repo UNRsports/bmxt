@@ -3,7 +3,7 @@ import {
   type SessionPatch
 } from "../../terminal-sessions/session-patches"
 import { runCommandFromUiAsync } from "../../terminal-sessions/session-runtime-client"
-import { parseSearchListLine } from "../../../search/search-list-parse"
+import { parseSearchListLine } from "../../../command-line/list-commands/list-line-match"
 import { runSearchListPlainOnUi } from "../../../search/run-search-list-plain-ui"
 import type { HostEffect } from "../../../dispatch/effect-types"
 import { effectsRequirePromptWebRtc } from "../../../dispatch/prompt-webrtc-effects"

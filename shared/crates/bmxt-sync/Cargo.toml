@@ -1,0 +1,16 @@
+[package]
+name = "bmxt-sync"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.78"
+description = "BMXt sync decisions: setup / connect dialogue state machine and code / ticket reading (pure, no I/O)"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+bmxt-vault = { path = "../bmxt-vault" }
+serde_json = "1.0"
+
+[dev-dependencies]
+bmxt-vault = { path = "../bmxt-vault", features = ["insecure-test-kdf"] }
+pretty_assertions = "1.4"

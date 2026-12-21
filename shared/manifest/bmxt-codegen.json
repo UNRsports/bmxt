@@ -1453,7 +1453,12 @@
       "scope": "peer",
       "shape": "record",
       "fields": {
-        "target": "string"
+        "target": {
+          "enum": [
+            "tab",
+            "window"
+          ]
+        }
       }
     },
     {
@@ -1522,8 +1527,28 @@
       "scope": "local",
       "shape": "record",
       "fields": {
-        "feature_id": "string",
-        "mode": "string"
+        "feature_id": {
+          "enum": [
+            "tabs",
+            "dom",
+            "translate",
+            "tutorial",
+            "sync_remote_nav"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "auto",
+            "manual",
+            "on",
+            "off",
+            "ja-en",
+            "en-ja",
+            "start",
+            "skip",
+            "status"
+          ]
+        }
       }
     },
     {
@@ -1564,7 +1589,19 @@
       "scope": "local",
       "shape": "record",
       "fields": {
-        "op": "string",
+        "op": {
+          "enum": [
+            "status",
+            "set",
+            "unlock",
+            "lock",
+            "change",
+            "join",
+            "purge_legacy",
+            "reset",
+            "session"
+          ]
+        },
         "minutes": "string"
       }
     },
@@ -1746,7 +1783,12 @@
       "scope": "local",
       "shape": "record",
       "fields": {
-        "mode": "string"
+        "mode": {
+          "enum": [
+            "internal",
+            "external"
+          ]
+        }
       }
     },
     {
@@ -1770,7 +1812,12 @@
       "scope": "local",
       "shape": "record",
       "fields": {
-        "mode": "string"
+        "mode": {
+          "enum": [
+            "bundled",
+            "vault"
+          ]
+        }
       }
     },
     {
@@ -1798,7 +1845,12 @@
       "shape": "record",
       "fields": {
         "device_id": "string",
-        "action": "string",
+        "action": {
+          "enum": [
+            "allow",
+            "deny"
+          ]
+        },
         "kinds": "string"
       }
     },
@@ -1810,7 +1862,13 @@
       "shape": "record",
       "fields": {
         "device_id": "string",
-        "mode": "string",
+        "mode": {
+          "enum": [
+            "open",
+            "save",
+            "both"
+          ]
+        },
         "payload": "string"
       }
     },

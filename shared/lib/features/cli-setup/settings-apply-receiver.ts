@@ -58,7 +58,7 @@ export async function applyRemoteSettingsChunk(
   }
   let next
   try {
-    next = parseSettingsExportJson(document.settingsJson, document.files)
+    next = await parseSettingsExportJson(document.settingsJson, document.files)
   } catch {
     return { ok: false, applied: false, detail: "invalid_settings" }
   }

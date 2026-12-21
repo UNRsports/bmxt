@@ -25,6 +25,8 @@ UI locale and **terminal + picker appearance** are edited in a dedicated **setti
 | **`setting -save`** / **`setting -cancel`** | Compat aliases: close the settings column only (nothing left to discard). |
 | **`setting -exit -list`** + **Enter** | Closes the setting picker column in this session. |
 
+Values for `setting -set` and imported `settings.json` bundles (zip, external folder, `bmxt setup`) are validated in Rust (`bmxt-core`), the same rules for the extension and the CLI; invalid stored values fall back to the default, and a bundle may only name image files inside the bundle (`png` / `jpg` / `jpeg` / `webp`).
+
 **`setting -set` keys (closed)**
 
 | Key | Value |

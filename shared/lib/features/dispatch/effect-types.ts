@@ -63,18 +63,18 @@ export type UiActionIR =
   | { kind: "nav_arm" }
   | { kind: "nav_arm_remote"; device_id: string; tab_id: number }
   | { kind: "nav_disarm" }
-  | { kind: "nav_confirm_close"; target: string }
+  | { kind: "nav_confirm_close"; target: "tab" | "window" }
   | { kind: "open_plain_list"; device_id: string; device_scope: string; line: string; list_id: string; show_url: string }
   | { kind: "close_picker"; slot: string }
   | { kind: "continuation_prompt"; prefix: string }
   | { kind: "session_switch"; name: string }
   | { kind: "session_setting_name"; name: string }
   | { kind: "group_new_from_selection" }
-  | { kind: "set_mode"; feature_id: string; mode: string }
+  | { kind: "set_mode"; feature_id: "dom" | "sync_remote_nav" | "tabs" | "translate" | "tutorial"; mode: "auto" | "en-ja" | "ja-en" | "manual" | "off" | "on" | "skip" | "start" | "status" }
   | { kind: "snapshot_save"; line: string }
   | { kind: "open_picker"; device_id: string; device_scope: string; line: string; list_id: string; show_url: string }
   | { kind: "picker_pass" }
-  | { kind: "password_op"; minutes: string; op: string }
+  | { kind: "password_op"; minutes: string; op: "change" | "join" | "lock" | "purge_legacy" | "reset" | "session" | "set" | "status" | "unlock" }
   | { kind: "sync_setup" }
   | { kind: "sync_status" }
   | { kind: "sync_pair"; invite: string }
@@ -95,14 +95,14 @@ export type UiActionIR =
   | { kind: "setting_bg_import"; layer: string }
   | { kind: "setting_reset_default" }
   | { kind: "setting_restore_setup" }
-  | { kind: "setting_storage"; mode: string }
+  | { kind: "setting_storage"; mode: "external" | "internal" }
   | { kind: "setting_pick_dir" }
   | { kind: "setting_reload" }
-  | { kind: "setting_snapshot_storage"; mode: string }
+  | { kind: "setting_snapshot_storage"; mode: "bundled" | "vault" }
   | { kind: "setting_snapshot_pick_dir" }
   | { kind: "sync_setname"; name: string }
-  | { kind: "sync_peer_grant"; action: string; device_id: string; kinds: string }
-  | { kind: "sync_bookmark_send"; device_id: string; mode: string; payload: string }
+  | { kind: "sync_peer_grant"; action: "allow" | "deny"; device_id: string; kinds: string }
+  | { kind: "sync_bookmark_send"; device_id: string; mode: "both" | "open" | "save"; payload: string }
   | { kind: "bookmark_backup" }
   | { kind: "bookmark_restore"; as_bookmarks: string }
   | { kind: "history_backup" }

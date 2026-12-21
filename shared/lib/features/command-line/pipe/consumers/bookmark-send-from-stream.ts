@@ -31,6 +31,8 @@ export const BOOKMARK_SEND_ACCEPTS_BMXT_RULE_KINDS = [
 export type BookmarkSendPipeMatch = {
   deviceId: string
   mode: BookmarkSendMode
+  open: boolean
+  save: boolean
   parentId: string | null
   groupTitle: string | null
 }
@@ -43,6 +45,8 @@ export function parseBookmarkSendPipeConsumer(segment: string): BookmarkSendPipe
   return {
     deviceId: classified.deviceId,
     mode: classified.mode,
+    open: classified.open,
+    save: classified.save,
     parentId: classified.parentId,
     groupTitle: classified.groupTitle
   }
@@ -67,8 +71,8 @@ export async function runBookmarkSendFromBmxtRuleStream(
   const lines: string[] = []
   let allOk = true
 
-  const shouldOpen = matched.mode === "open" || matched.mode === "both"
-  const shouldSave = matched.mode === "save" || matched.mode === "both"
+  const shouldOpen = matched.open
+  const shouldSave = matched.save
 
   // EN: --open: send URLs to open in remote browser tabs.
   if (shouldOpen) {

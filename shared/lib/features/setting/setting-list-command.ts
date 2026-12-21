@@ -1,5 +1,5 @@
 import type { ListCommandEntry } from "../command-line/list-commands/types.ts"
-import { parseSettingListLine } from "./setting-list-parse.ts"
+import { parseSettingListLine } from "../command-line/list-commands/list-line-match.ts"
 import { buildSettingListResult } from "./setting-list-result.ts"
 import { formatSettingListPlainLines } from "./setting-list-plain.ts"
 

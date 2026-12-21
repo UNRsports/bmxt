@@ -102,7 +102,22 @@ pub fn effects(effects: Vec<HostEffect>) -> DispatchBundle {
     }
 }
 
+/// EN: UiAction bundle. A closed-value field outside its manifest list fails closed (internal line).
 pub fn ui(action: UiAction) -> DispatchBundle {
+    let violation = match &action {
+        UiAction::SetMode { feature_id, mode }
+            if !crate::ui_gate::set_mode_pair_ok(feature_id, mode) =>
+        {
+            Some("set_mode.mode")
+        }
+        _ => crate::generated::ui_action_enum_violation(&action),
+    };
+    if let Some(field) = violation {
+        return DispatchBundle::Lines {
+            lines: vec![format!("internal: ui action {field} out of range")],
+            exit_status: EXIT_FAILURE,
+        };
+    }
     DispatchBundle::Ui {
         action,
         exit_status: EXIT_SUCCESS,

@@ -1,7 +1,7 @@
 import { upsertRosterMemberOp, type RosterUpsertStatus } from "../../security/host/security-ops.ts"
 import { loadOrCreateDeviceIdentity } from "../device/device-identity.ts"
 import type { SyncRosterDocument, SyncRosterMember } from "../types"
-import { SYNC_ROSTER_STORAGE_KEY } from "../workdir/storage-keys"
+import { SYNC_ROSTER_STORAGE_KEY } from "../workdir/storage-keys.ts"
 
 function isRosterDocument(value: unknown): value is SyncRosterDocument {
   if (value === null || typeof value !== "object") {

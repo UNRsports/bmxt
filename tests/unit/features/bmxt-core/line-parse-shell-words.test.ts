@@ -1,11 +1,16 @@
 import assert from "node:assert/strict"
-import { describe, it } from "node:test"
+import { before, describe, it } from "node:test"
+import { ensureBmxtCoreForTests } from "../../../../shared/lib/features/bmxt-core/test-ensure-wasm.ts"
 import {
   parseHttpUrlCandidate,
   splitShellWords,
   stripWrappingQuotes
 } from "../../../../shared/lib/features/bmxt-core/line-parse.ts"
-import { parseOpenPayload } from "../../../../shared/lib/features/sync/bus/parse-open-payload.ts"
+import { openSendPlan } from "../../../../shared/lib/features/sync/decide/send-payload-plan.ts"
+
+before(() => {
+  ensureBmxtCoreForTests()
+})
 
 describe("parseHttpUrlCandidate", () => {
   it("rejects control characters like bmxt-core", () => {
@@ -50,10 +55,11 @@ describe("stripWrappingQuotes", () => {
   })
 })
 
-describe("parseOpenPayload", () => {
-  it("unquotes a --group title with spaces", () => {
-    const parsed = parseOpenPayload("https://a.example/ --group '仕事 メモ' --close")
+describe("openSendPlan", () => {
+  it("unquotes a --group title with spaces", async () => {
+    const parsed = await openSendPlan("https://a.example/ --group '仕事 メモ' --close")
     assert.deepEqual(parsed, {
+      kind: "send",
       urls: ["https://a.example/"],
       groupTitle: "仕事 メモ",
       closeAfter: true

@@ -1,4 +1,10 @@
 import type { TabPickerRow } from "./picker-rows.ts"
+import {
+  asReplyRecord,
+  pickerSelection,
+  PickerSelectionReplyError,
+  replyIntOrNull
+} from "./picker-selection-core.ts"
 
 export type FamilySendDestination = {
   deviceId: string
@@ -15,22 +21,20 @@ export function resolveFamilySendDestination(
   visibleRowIndices: readonly number[],
   moveDestHi: number
 ): FamilySendDestination | null {
-  const rowIndex = visibleRowIndices[moveDestHi]
-  if (rowIndex === undefined) {
+  if (!Number.isSafeInteger(moveDestHi)) {
     return null
   }
-  const row = rows[rowIndex]
-  if (row === undefined || !row.remote || row.deviceId === null) {
+  const value = pickerSelection(rows, {
+    op: "familyDest",
+    visible: visibleRowIndices,
+    destHi: moveDestHi
+  })
+  if (value === null) {
     return null
   }
-  if (row.kind === "window") {
-    return { deviceId: row.deviceId, peerWindowId: row.peerWindowId }
+  const o = asReplyRecord(value, "familyDest")
+  if (typeof o.deviceId !== "string") {
+    throw new PickerSelectionReplyError("deviceId")
   }
-  if (row.kind === "group") {
-    return { deviceId: row.deviceId, peerWindowId: row.peerWindowId }
-  }
-  if (row.kind === "tab") {
-    return { deviceId: row.deviceId, peerWindowId: row.peerWindowId }
-  }
-  return null
+  return { deviceId: o.deviceId, peerWindowId: replyIntOrNull(o.peerWindowId, "peerWindowId") }
 }

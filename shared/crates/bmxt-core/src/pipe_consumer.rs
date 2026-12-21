@@ -3,6 +3,7 @@
 
 use crate::cmd::helpers::sanitize_device_id;
 use crate::generated::resolve_canonical;
+use crate::send_payload::{bookmark_send_steps, sanitize_send_group_title, sanitize_send_parent_id};
 use serde::Serialize;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -95,6 +96,9 @@ pub enum PipeConsumerClass {
         device_id: String,
         /// "open" | "save" | "both"
         mode: String,
+        /// EN: Steps for `mode` (`send_payload::bookmark_send_steps`); the host runs them as given.
+        open: bool,
+        save: bool,
         #[serde(rename = "parentId", skip_serializing_if = "Option::is_none")]
         parent_id: Option<String>,
         #[serde(rename = "groupTitle", skip_serializing_if = "Option::is_none")]
@@ -355,11 +359,7 @@ fn parse_bookmark_add(parts: &[String]) -> Option<PipeConsumerClass> {
     while i < parts.len() {
         match parts[i].as_str() {
             "--parent" => {
-                let id = parts.get(i + 1)?.trim().to_string();
-                if id.is_empty() || id.starts_with('-') {
-                    return None;
-                }
-                parent_id = Some(id);
+                parent_id = Some(sanitize_send_parent_id(parts.get(i + 1)?)?);
                 i += 2;
             }
             "--force" => {
@@ -391,7 +391,7 @@ fn parse_bookmark_move(parts: &[String]) -> Option<PipeConsumerClass> {
     let mut i = 2usize;
     while i < parts.len() {
         if parts[i] == "--parent" {
-            parent_id = Some(parts.get(i + 1)?.to_string());
+            parent_id = Some(sanitize_send_parent_id(parts.get(i + 1)?)?);
             i += 2;
         } else if parts[i] == "--index" {
             let n = parts.get(i + 1)?.parse::<i32>().ok()?;
@@ -429,18 +429,23 @@ fn parse_bookmark_send(parts: &[String]) -> Option<PipeConsumerClass> {
             "--save" => { mode = "save".to_string(); i += 1; }
             "--both" => { mode = "both".to_string(); i += 1; }
             "--parent" => {
-                parent_id = Some(parts.get(i + 1)?.to_string());
+                parent_id = Some(sanitize_send_parent_id(parts.get(i + 1)?)?);
                 i += 2;
             }
             "--group" => {
                 let title = parts.get(i + 1..)?.join(" ");
-                group_title = if title.is_empty() { None } else { Some(title) };
+                group_title = if title.is_empty() {
+                    None
+                } else {
+                    Some(sanitize_send_group_title(&title)?)
+                };
                 break;
             }
             _ => return None,
         }
     }
-    Some(PipeConsumerClass::BookmarkSend { device_id, mode, parent_id, group_title })
+    let (open, save) = bookmark_send_steps(&mode)?;
+    Some(PipeConsumerClass::BookmarkSend { device_id, mode, open, save, parent_id, group_title })
 }
 
 fn parse_history_delete(parts: &[String]) -> Option<PipeConsumerClass> {
@@ -585,9 +590,20 @@ mod tests {
             Some(PipeConsumerClass::BookmarkSend {
                 device_id: "-tDtGd8UJLYBejru2OhRgw".to_string(),
                 mode: "open".to_string(),
+                open: true,
+                save: false,
                 parent_id: None,
                 group_title: None,
             })
+        );
+        assert_eq!(
+            classify_pipe_consumer("bookmark -send dev1 --both --parent ../x"),
+            None
+        );
+        let long = "g".repeat(crate::send_payload::MAX_SEND_GROUP_TITLE_LEN + 1);
+        assert_eq!(
+            classify_pipe_consumer(&format!("bookmark -send dev1 --save --group {long}")),
+            None
         );
     }
 

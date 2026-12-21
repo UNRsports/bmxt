@@ -5,7 +5,7 @@ import type { ListResult } from "../command-line/list-output/types.ts"
 import { formatListPlainLines } from "../command-line/list-output/format-plain-lines.ts"
 import { historyPickerRowsToListResult } from "./history-list-result.ts"
 import { buildHistoryPickerRows } from "./picker-rows.ts"
-import type { HistoryListLineOptions } from "./history-list-parse.ts"
+import type { HistoryListLineOptions } from "../command-line/list-commands/list-line-match.ts"
 
 export async function fetchHistoryListResult(
   match: HistoryListLineOptions,

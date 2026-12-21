@@ -236,20 +236,16 @@ export async function runSettingRestoreSetupCui(
 
 export async function runSettingStorageCui(
   current: SettingListPickerState | null,
-  mode: string,
+  mode: "internal" | "external",
   replaceUiSettingsState: (settings: UiSettings) => void,
   locale: UiLocale
 ): Promise<SettingCuiOpResult> {
-  const normalized = mode.trim().toLowerCase()
-  if (normalized === "internal") {
+  if (mode === "internal") {
     await activateInternalUiSettingsStorage()
     return {
       lines: [tSetting("setting.storage.internalActivated", locale)],
       nextDraft: current !== null ? settingPickerGoToView("main", current) : undefined
     }
-  }
-  if (normalized !== "external") {
-    return { lines: [tSetting("setting.storage.pickFailed", locale, { message: mode })] }
   }
   if (!isFileSystemAccessAvailable()) {
     return { lines: [storageFsaUnavailableLine(locale)] }
@@ -363,22 +359,14 @@ export async function runSettingReloadCui(
 
 export async function runSettingSnapshotStorageCui(
   current: SettingListPickerState | null,
-  mode: string,
+  mode: "bundled" | "vault",
   locale: UiLocale
 ): Promise<SettingCuiOpResult> {
-  const normalized = mode.trim().toLowerCase()
-  if (normalized === "bundled") {
+  if (mode === "bundled") {
     await activateBundledSnapshotStorage()
     return {
       lines: [tSetting("setting.snapshotStorage.bundledActivated", locale)],
       nextDraft: current !== null ? settingPickerGoToView("main", current) : undefined
-    }
-  }
-  if (normalized !== "vault") {
-    return {
-      lines: [
-        tSetting("setting.storage.pickFailed", locale, { message: mode })
-      ]
     }
   }
   if (!isFileSystemAccessAvailable()) {

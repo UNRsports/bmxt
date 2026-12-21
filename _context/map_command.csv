@@ -153,7 +153,7 @@ tab,-send,,rest,,tab -send <deviceId> <url…> [--group <title>] [--close] | …
 （内部）,dom-scroll-scan,,,,lib/features/dom/dom-scroll-scan.ts + apply-remote-dom-list,"dom -list `--scroll-scan`：遅延スキャン／無限スクロール観察。",0.96.3
 （内部）,extension-peer-webrtc-ops,,,,lib/features/bmxt-window/shell/command-dispatch/prompt-webrtc-apply.ts + prompt-webrtc-effects.ts,"WebRTC 上の別ピア操作を拡張機能側からも実行可能に。",0.96.3
 （内部）,ext-cli-version-compat,,,,lib/features/sync/compat/ + crates/bmxt-sync-wire compat,"拡張機能と CLI のバージョン／wireProtocol 整合確認（peer_announce）。",0.96.3
-（内部）,mesh-reconnect-harden,,,,lib/features/sync/mesh/auto-mesh.ts + mesh-offer-retry.ts,"ブラウザ間メッシュ接続の復帰不能修正と復帰堅牢化。",0.96.3
+（内部）,mesh-reconnect-harden,,,,lib/features/sync/mesh/auto-mesh.ts + crates/bmxt-sync/src/mesh.rs,"ブラウザ間メッシュ接続の復帰不能修正と復帰堅牢化。判断（offer 先 · 再試行 · signal 転送）は Rust（§38.K-5）。",0.96.3
 （内部）,sync-link-status-bar,,,,lib/features/sync/link/sync-link-status-bar.tsx + setting appearance,"接続先を帯 UI としてプロンプト上部に固定し、接続中ハブ種類を明記。",0.96.3
 
 （内部）,prompt-semantics-sot,,,,crates/bmxt-core + lib/features/bmxt-core/dispatch.ts,"プロンプト意味の正本=Rust。Msgs.promptPrefix、require_second_token、不完全 -setting。ホスト: expand-msgs / enrich-host-msg-params / setContinuationPrompt。詳細: todo.md §14・README Prompt semantics。",Phase A–D 完了。0.9.4: 役割分担見直しと連動

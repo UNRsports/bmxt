@@ -1,6 +1,11 @@
 import assert from "node:assert/strict"
-import { describe, it } from "node:test"
-import { parseDomListLine } from "../../../../shared/lib/features/dom/dom-list-parse.ts"
+import { before, describe, it } from "node:test"
+import { ensureBmxtCoreForTests } from "../../../../shared/lib/features/bmxt-core/test-ensure-wasm.ts"
+import { parseDomListLine } from "../../../../shared/lib/features/command-line/list-commands/list-line-match.ts"
+
+before(() => {
+  ensureBmxtCoreForTests()
+})
 
 describe("parseDomListLine", () => {
   it("parses plain list", () => {

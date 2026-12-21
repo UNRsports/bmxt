@@ -1367,6 +1367,10 @@
     "ja": "この握手コードは使用済みです（再送は拒否されます）。新しいコードを作成してください。",
     "en": "This handshake code was already used (replays are rejected). Create a new code."
   },
+  "cmd.sync.door.syncOff": {
+    "ja": "localhost 待ち受け: Family sync が OFF のため接続しません（setting -set sync on）。",
+    "en": "localhost listener: Family sync is OFF, so it does not connect (setting -set sync on)."
+  },
   "cmd.sync.door.noFamily": {
     "ja": "localhost 待ち受け: まだ Family に参加していません（sync -setup / -pair）。",
     "en": "localhost listener: not in a Family yet (sync -setup / -pair)."

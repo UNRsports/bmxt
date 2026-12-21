@@ -1,6 +1,6 @@
 /** BMXt prompt parsing for `session` subcommands. */
 
-export { parseSessionListLine } from "./session-list-parse.ts"
+export { parseSessionListLine } from "../command-line/list-commands/list-line-match.ts"
 
 const SESSION_SWITCH_BARE_RE = /^\s*session\s+-switch\s*$/i
 const SESSION_SWITCH_WITH_RE = /^\s*session\s+-switch\s+(.+)$/i

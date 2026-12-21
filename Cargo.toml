@@ -7,6 +7,7 @@ members = [
   "shared/crates/bmxt-security",
   "shared/crates/bmxt-gate",
   "shared/crates/bmxt-vault",
+  "shared/crates/bmxt-sync",
   "shared/crates/bmxt-peer-rtc",
   "shared/crates/bmxt-ui-settings",
   "shared/crates/bmxt-cli-input",
@@ -20,6 +21,10 @@ opt-level = 3
 
 [profile.dev.package.blake2]
 opt-level = 3
+
+# EN: Sync decisions (todo §38.K) are branch-heavy, not hot; size first keeps the single WASM in budget.
+[profile.release.package.bmxt-sync]
+opt-level = "z"
 
 [profile.release]
 lto = true

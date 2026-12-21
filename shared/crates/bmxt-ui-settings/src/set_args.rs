@@ -3,6 +3,9 @@
 
 use crate::normalize::normalize_search_legend_mode;
 use crate::types::{SearchLegendMode, UiLocale, UiSettings};
+use bmxt_core::setting_set::{
+    is_clear_token, parse_bool_token, parse_font_family, parse_font_size_px, parse_hex_color,
+};
 
 /**
  * EN: Closed key tokens for `setting -set` candidates (order = menu order; match extension TS).
@@ -89,52 +92,6 @@ pub enum OptionalString {
     Value(String),
 }
 
-fn parse_bool_token(value: &str) -> Option<bool> {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "on" | "true" | "1" => Some(true),
-        "off" | "false" | "0" => Some(false),
-        _ => None,
-    }
-}
-
-fn is_clear_token(value: &str) -> bool {
-    matches!(
-        value.trim().to_ascii_lowercase().as_str(),
-        "" | "default" | "null" | "reset"
-    )
-}
-
-fn expand_hex_digits(digits: &str) -> Option<String> {
-    match digits.len() {
-        3 => Some(
-            digits
-                .chars()
-                .flat_map(|c| [c, c])
-                .collect::<String>()
-                .to_ascii_lowercase(),
-        ),
-        6 => Some(digits.to_ascii_lowercase()),
-        8 => Some(digits[..6].to_ascii_lowercase()),
-        _ => None,
-    }
-}
-
-fn parse_hex_color(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if !trimmed.starts_with('#') {
-        return None;
-    }
-    let digits = &trimmed[1..];
-    if !digits.chars().all(|c| c.is_ascii_hexdigit()) {
-        return None;
-    }
-    let expanded = expand_hex_digits(digits)?;
-    if expanded.len() != 6 {
-        return None;
-    }
-    Some(format!("#{expanded}"))
-}
-
 fn parse_optional_hex(value: &str) -> Option<OptionalString> {
     if is_clear_token(value) {
         return Some(OptionalString::Clear);
@@ -142,36 +99,11 @@ fn parse_optional_hex(value: &str) -> Option<OptionalString> {
     parse_hex_color(value).map(OptionalString::Value)
 }
 
-fn parse_font_size_px(raw: &str) -> Option<String> {
-    let trimmed = raw.trim().to_ascii_lowercase();
-    let digits = trimmed.strip_suffix("px").unwrap_or(trimmed.as_str());
-    let n: u32 = digits.parse().ok()?;
-    if (8..=32).contains(&n) {
-        Some(format!("{n}px"))
-    } else {
-        None
-    }
-}
-
 fn parse_optional_font_size(value: &str) -> Option<OptionalString> {
     if is_clear_token(value) {
         return Some(OptionalString::Clear);
     }
     parse_font_size_px(value).map(OptionalString::Value)
-}
-
-fn parse_font_family(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > 200 {
-        return None;
-    }
-    if !trimmed
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | ',' | '\'' | '"'))
-    {
-        return None;
-    }
-    Some(trimmed.to_string())
 }
 
 fn parse_optional_font_family(value: &str) -> Option<OptionalString> {

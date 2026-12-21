@@ -1,4 +1,5 @@
-import { describe, it } from "node:test"
+import { before, describe, it } from "node:test"
+import { ensureBmxtCoreForTests } from "../../../../shared/lib/features/bmxt-core/test-ensure-wasm.ts"
 import assert from "node:assert/strict"
 import { parseAppearanceResetConfirmAnswer } from "../../../../shared/lib/features/setting/parse-appearance-reset-confirm.ts"
 import { parseHexColor, previewHexColor } from "../../../../shared/lib/features/setting/validate-color.ts"
@@ -41,6 +42,10 @@ import {
   DEFAULT_SYNC_HOLD_INTERVAL_MS
 } from "../../../../shared/lib/features/setting/sync-timing.ts"
 import type { UiSettings } from "../../../../shared/lib/features/setting/settings.ts"
+
+before(() => {
+  ensureBmxtCoreForTests()
+})
 
 function testAppearance(patch: Partial<UiAppearance> | null = null): UiAppearance {
   return {
@@ -116,7 +121,7 @@ describe("parseHexColor", () => {
 })
 
 describe("parseSettingsExportJson search highlight colors", () => {
-  it("validates highlight colors from zip JSON", () => {
+  it("validates highlight colors from zip JSON", async () => {
     const json = JSON.stringify({
       version: 2,
       locale: "en",
@@ -140,14 +145,14 @@ describe("parseSettingsExportJson search highlight colors", () => {
         }
       }
     })
-    const settings = parseSettingsExportJson(json, new Map())
+    const settings = await parseSettingsExportJson(json, new Map())
     assert.equal(settings.appearance.searchHitHighlightBg, "#ffc9dd")
     assert.equal(settings.appearance.searchJumpHighlightBg, null)
     assert.equal(settings.appearance.syncLinkBg, "#1f6feb")
     assert.equal(settings.appearance.syncLinkFg, null)
   })
 
-  it("rejects invalid highlight colors on storage-shaped normalize path", () => {
+  it("rejects invalid highlight colors on storage-shaped normalize path", async () => {
     const json = JSON.stringify({
       version: 2,
       locale: "ja",
@@ -171,7 +176,7 @@ describe("parseSettingsExportJson search highlight colors", () => {
         }
       }
     })
-    const settings = parseSettingsExportJson(json, new Map())
+    const settings = await parseSettingsExportJson(json, new Map())
     assert.equal(settings.appearance.searchHitHighlightBg, null)
     assert.equal(settings.appearance.searchJumpHighlightBg, "#aabbcc")
     assert.equal(settings.appearance.syncLinkBg, "#aabbcc")
@@ -180,7 +185,7 @@ describe("parseSettingsExportJson search highlight colors", () => {
 })
 
 describe("retired host-ui settings compatibility", () => {
-  it("imports leftover hostUiMode / extraKeysMode without failing", () => {
+  it("imports leftover hostUiMode / extraKeysMode without failing", async () => {
     const json = JSON.stringify({
       version: 2,
       locale: "en",
@@ -206,7 +211,7 @@ describe("retired host-ui settings compatibility", () => {
         }
       }
     })
-    const settings = parseSettingsExportJson(json, new Map())
+    const settings = await parseSettingsExportJson(json, new Map())
     assert.equal(settings.locale, "en")
     assert.equal("hostUiMode" in settings, false)
   })

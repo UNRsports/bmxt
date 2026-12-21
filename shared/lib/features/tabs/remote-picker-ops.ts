@@ -1,5 +1,11 @@
 import type { SyncTabsOp } from "../sync/types.ts"
 import type { TabPickerRow } from "./picker-rows.ts"
+import {
+  asReplyRecord,
+  pickerSelection,
+  PickerSelectionReplyError,
+  replyIntList
+} from "./picker-selection-core.ts"
 
 export type RemotePickerTargetSet =
   | { kind: "local"; tabIds: number[]; windowIds: number[] }
@@ -39,72 +45,41 @@ function windowRowByPickerWindowId(
 }
 
 /**
- * EN: Classify selected picker tab/window ids as local, single remote, or mixed.
- * JA: 選択 id をローカル／単一リモート／混在に分類する。
+ * EN: Selected tabs / marked windows → local, one peer, mixed or empty (decided in Rust
+ *     `tabs_picker::selection`).
+ * JA: 選択タブ / 印付きウィンドウ → ローカル · 単一 peer · 混在 · 空（判断は Rust
+ *     `tabs_picker::selection`）。
  */
 export function classifyPickerSelection(
   rows: readonly TabPickerRow[],
   selectedTabIds: readonly number[],
   markedWindowIds: readonly number[] = []
 ): RemotePickerTargetSet {
-  const deviceKeys = new Set<string>()
-  const peerTabIds: number[] = []
-  const localTabIds: number[] = []
-  let remoteDeviceId: string | null = null
-
-  for (const tabId of selectedTabIds) {
-    const row = tabRowByPickerTabId(rows, tabId)
-    if (row === null) {
-      continue
-    }
-    if (row.remote && row.deviceId !== null && row.peerTabId !== null) {
-      deviceKeys.add(`remote:${row.deviceId}`)
-      remoteDeviceId = row.deviceId
-      peerTabIds.push(row.peerTabId)
-    } else {
-      deviceKeys.add("local")
-      localTabIds.push(row.tabId)
+  const o = asReplyRecord(
+    pickerSelection(rows, { op: "classify", tabIds: selectedTabIds, windowIds: markedWindowIds }),
+    "classify"
+  )
+  if (o.kind === "empty" || o.kind === "mixed") {
+    return { kind: o.kind }
+  }
+  if (o.kind === "local") {
+    return {
+      kind: "local",
+      tabIds: replyIntList(o.tabIds, "tabIds"),
+      windowIds: replyIntList(o.windowIds, "windowIds")
     }
   }
-
-  const peerWindowIds: number[] = []
-  const localWindowIds: number[] = []
-  for (const windowId of markedWindowIds) {
-    const row = windowRowByPickerWindowId(rows, windowId)
-    if (row === null) {
-      continue
-    }
-    if (row.remote && row.deviceId !== null && row.peerWindowId !== null) {
-      deviceKeys.add(`remote:${row.deviceId}`)
-      remoteDeviceId = row.deviceId
-      peerWindowIds.push(row.peerWindowId)
-    } else {
-      deviceKeys.add("local")
-      localWindowIds.push(row.windowId)
-    }
-  }
-
-  if (deviceKeys.size === 0) {
-    return { kind: "empty" }
-  }
-  if (deviceKeys.size > 1) {
-    return { kind: "mixed" }
-  }
-  if (remoteDeviceId !== null) {
+  if (o.kind === "remote" && typeof o.deviceId === "string") {
     return {
       kind: "remote",
-      deviceId: remoteDeviceId,
-      tabIds: [...selectedTabIds],
-      windowIds: [...markedWindowIds],
-      peerTabIds,
-      peerWindowIds
+      deviceId: o.deviceId,
+      tabIds: replyIntList(o.tabIds, "tabIds"),
+      windowIds: replyIntList(o.windowIds, "windowIds"),
+      peerTabIds: replyIntList(o.peerTabIds, "peerTabIds"),
+      peerWindowIds: replyIntList(o.peerWindowIds, "peerWindowIds")
     }
   }
-  return {
-    kind: "local",
-    tabIds: localTabIds,
-    windowIds: localWindowIds
-  }
+  throw new PickerSelectionReplyError("classify.kind")
 }
 
 /**

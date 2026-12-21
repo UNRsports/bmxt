@@ -12,8 +12,13 @@ mod generated;
 pub mod ir;
 pub mod line_parse;
 pub mod pipe_consumer;
-#[cfg(feature = "wasm")]
-mod tabs_picker;
+pub mod send_payload;
+pub mod list_line;
+pub mod setting_set;
+pub mod settings_import;
+pub mod time_bound;
+pub mod ui_gate;
+pub mod tabs_picker;
 
 pub use command_output::{CommandOutput, LogChannel};
 pub use complete::{
@@ -52,6 +57,38 @@ pub fn all_completion_tokens() -> Vec<String> {
 #[cfg(feature = "wasm")]
 mod wasm_api {
     use wasm_bindgen::prelude::*;
+
+    /** EN: Host plan for a SyncOpen / SyncBookmarkSend payload (`crate::send_payload`). */
+    /** EN: Message key when the host must refuse a UiAction `kind` (empty string: run it). */
+    #[wasm_bindgen]
+    pub fn ui_action_refusal(kind: &str, sync_enabled: bool) -> String {
+        crate::ui_gate::ui_action_refusal(kind, sync_enabled)
+            .unwrap_or("")
+            .to_string()
+    }
+
+    /** EN: `setting -set` patch JSON in the extension draft shape, or `null` (`crate::setting_set`). */
+    #[wasm_bindgen]
+    pub fn setting_set_patch(key: &str, value: &str) -> String {
+        crate::setting_set::setting_set_patch_json(key, value)
+    }
+
+    /** EN: Validated `settings.json` import or refusal JSON (`crate::settings_import`). */
+    #[wasm_bindgen]
+    pub fn settings_import(raw_text: &str) -> String {
+        crate::settings_import::settings_import_json(raw_text)
+    }
+
+    /** EN: List match fields JSON for a `-list` line, or `null` (`crate::list_line`). */
+    #[wasm_bindgen]
+    pub fn list_match(list_id: &str, line: &str, mode: &str, show_url: bool) -> String {
+        crate::list_line::list_match_json(list_id, line, mode, show_url)
+    }
+
+    #[wasm_bindgen]
+    pub fn send_payload_plan(kind: &str, mode: &str, payload: &str) -> String {
+        crate::send_payload::send_payload_plan_json(kind, mode, payload)
+    }
 
     #[wasm_bindgen]
     pub fn run(line: &str, _locale: &str) -> String {
@@ -111,6 +148,12 @@ mod wasm_api {
     #[wasm_bindgen]
     pub fn tabs_picker_create_group_plan(context_json: &str) -> String {
         crate::tabs_picker::create_group_plan::resolve_create_group_plan_json(context_json)
+    }
+
+    /** EN: Tab picker selection decisions (`crate::tabs_picker::selection`). */
+    #[wasm_bindgen]
+    pub fn tabs_picker_selection(rows_json: &str, request_json: &str) -> String {
+        crate::tabs_picker::selection::selection_json(rows_json, request_json)
     }
 
     #[wasm_bindgen]
@@ -283,6 +326,18 @@ mod wasm_vault_api {
     #[wasm_bindgen]
     pub fn password_dialogue_accepts(op: &str, minutes: &str) -> bool {
         bmxt_vault::password_dialogue::password_dialogue_accepts(op, minutes)
+    }
+
+    /** EN: Sync setup / connect dialogue step (todo §38.K step 4): state + event + vault storage. */
+    #[wasm_bindgen]
+    pub fn sync_dialogue_step(state_json: &str, event_json: &str, storage_json: &str) -> String {
+        bmxt_sync::json_api::sync_dialogue_json(state_json, event_json, storage_json)
+    }
+
+    /** EN: Sync service / Family mesh decision (todo §38.K step 5): kind + input → decision. */
+    #[wasm_bindgen]
+    pub fn sync_decide(kind: &str, input_json: &str) -> String {
+        bmxt_sync::decide::sync_decide_json(kind, input_json)
     }
 
     /** EN: BMXt-gate step (todo §38.H): opaque state + event (+ snapshot, entropy) → effects. */

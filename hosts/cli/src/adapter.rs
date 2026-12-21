@@ -347,6 +347,7 @@ impl<'a> CliHostAdapter<'a> {
                 mode,
                 parent_id,
                 group_title,
+                ..
             } => {
                 let urls = self.materialize_urls_from_bundle(&producer_bundle).await?;
                 if urls.is_empty() {
@@ -1850,15 +1851,14 @@ impl<'a> CliHostAdapter<'a> {
                 return Ok(RunOutcome::status(EXIT_FAILURE));
             }
         };
-        let should_open = mode == "open" || mode == "both";
-        let should_save = mode == "save" || mode == "both";
-        if !should_open && !should_save {
+        let Some((should_open, should_save)) = bmxt_core::send_payload::bookmark_send_steps(mode)
+        else {
             self.err(t_cli(
                 "cmd.cli.error.uiUnsupported",
                 &[("kind", "sync_bookmark_send")],
             ));
             return Ok(RunOutcome::status(EXIT_MISUSE));
-        }
+        };
         let mut ok = true;
         if should_open {
             let url_count = parsed.urls.len();

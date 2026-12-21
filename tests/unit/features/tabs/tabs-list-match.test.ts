@@ -1,6 +1,11 @@
 import assert from "node:assert/strict"
-import { describe, it } from "node:test"
-import { parseTabsListLine } from "../../../../shared/lib/features/tabs/tabs-list-parse.ts"
+import { before, describe, it } from "node:test"
+import { ensureBmxtCoreForTests } from "../../../../shared/lib/features/bmxt-core/test-ensure-wasm.ts"
+import { parseTabsListLine } from "../../../../shared/lib/features/command-line/list-commands/list-line-match.ts"
+
+before(() => {
+  ensureBmxtCoreForTests()
+})
 
 describe("parseTabsListLine", () => {
   it("parses bare list", () => {

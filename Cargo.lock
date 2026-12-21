@@ -342,6 +342,7 @@ dependencies = [
  "bmxt-family",
  "bmxt-peer-rtc",
  "bmxt-security",
+ "bmxt-sync",
  "bmxt-sync-wire",
  "bmxt-ui-settings",
  "bmxt-vault",
@@ -380,6 +381,7 @@ name = "bmxt-core"
 version = "0.1.0"
 dependencies = [
  "bmxt-gate",
+ "bmxt-sync",
  "bmxt-vault",
  "pretty_assertions",
  "serde",
@@ -415,6 +417,7 @@ dependencies = [
  "bmxt-family",
  "bmxt-gate",
  "bmxt-security",
+ "bmxt-sync",
  "bmxt-sync-wire",
  "bmxt-ui-settings",
  "bmxt-vault",
@@ -461,6 +464,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bmxt-sync"
+version = "0.1.0"
+dependencies = [
+ "bmxt-vault",
+ "pretty_assertions",
+ "serde_json",
+]
+
+[[package]]
 name = "bmxt-sync-wire"
 version = "0.1.0"
 dependencies = [
@@ -474,6 +486,7 @@ dependencies = [
 name = "bmxt-ui-settings"
 version = "0.1.0"
 dependencies = [
+ "bmxt-core",
  "chrono",
  "serde",
  "serde_json",

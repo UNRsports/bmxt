@@ -1,9 +1,9 @@
 import {
   buildUiSettingsStorageEntries,
   parseSettingsExportJson,
-  type SettingsExportJson
+  settingsImportImageFiles,
+  type SettingsImportImageFiles
 } from "./settings-export"
-import { sanitizeBundleBgImageFileName } from "./sanitize-bundle-bg-image-file-name.ts"
 import {
   EXTERNAL_SETTINGS_BUNDLE_DIR,
   formatExternalSettingsBundleDisplayName,
@@ -77,27 +77,6 @@ async function readFileBytes(
   }
 }
 
-function safeBundleImageFileName(raw: string | null | undefined): string | null {
-  return sanitizeBundleBgImageFileName(raw)
-}
-
-function imageFileNamesFromExportJson(json: SettingsExportJson): string[] {
-  const names: string[] = []
-  const globalFile = safeBundleImageFileName(json.appearance.bgImageFile)
-  if (globalFile) {
-    names.push(globalFile)
-  }
-  const pickerFile = safeBundleImageFileName(json.appearance.picker.bgImageFile)
-  if (pickerFile) {
-    names.push(pickerFile)
-  }
-  return names
-}
-
-function isSettingsExportVersion(raw: unknown): raw is SettingsExportJson["version"] {
-  return raw === 1 || raw === 2
-}
-
 export type ExternalBundleMissingKind =
   | "directory_handle"
   | "directory_permission"
@@ -122,21 +101,19 @@ export type ExternalBundleInspection =
 
 async function collectMissingReferencedImages(
   handle: FileSystemDirectoryHandle,
-  parsed: SettingsExportJson,
+  images: SettingsImportImageFiles,
   missing: ExternalBundleMissingItem[]
 ): Promise<void> {
-  const globalFile = safeBundleImageFileName(parsed.appearance.bgImageFile)
-  if (globalFile) {
-    const bytes = await readFileBytes(handle, globalFile)
+  if (images.background !== null) {
+    const bytes = await readFileBytes(handle, images.background)
     if (!bytes) {
-      missing.push({ kind: "background_image", fileName: globalFile })
+      missing.push({ kind: "background_image", fileName: images.background })
     }
   }
-  const pickerFile = safeBundleImageFileName(parsed.appearance.picker.bgImageFile)
-  if (pickerFile) {
-    const bytes = await readFileBytes(handle, pickerFile)
+  if (images.picker !== null) {
+    const bytes = await readFileBytes(handle, images.picker)
     if (!bytes) {
-      missing.push({ kind: "picker_background_image", fileName: pickerFile })
+      missing.push({ kind: "picker_background_image", fileName: images.picker })
     }
   }
 }
@@ -175,35 +152,15 @@ export async function inspectExternalSettingsBundle(): Promise<ExternalBundleIns
     return { status: "incomplete", directoryName, missing }
   }
 
-  let parsed: unknown
+  let images: SettingsImportImageFiles
   try {
-    parsed = JSON.parse(new TextDecoder().decode(jsonBytes))
+    images = await settingsImportImageFiles(new TextDecoder().decode(jsonBytes))
   } catch {
     missing.push({ kind: "settings_json_invalid", fileName: SETTINGS_JSON_NAME })
     return { status: "incomplete", directoryName, missing }
   }
 
-  if (!parsed || typeof parsed !== "object") {
-    missing.push({ kind: "settings_json_invalid", fileName: SETTINGS_JSON_NAME })
-    return { status: "incomplete", directoryName, missing }
-  }
-
-  const record = parsed as Record<string, unknown>
-  if (!isSettingsExportVersion(record.version)) {
-    missing.push({ kind: "settings_json_invalid", fileName: SETTINGS_JSON_NAME })
-    return { status: "incomplete", directoryName, missing }
-  }
-
-  if (!record.appearance || typeof record.appearance !== "object") {
-    missing.push({ kind: "settings_json_invalid", fileName: SETTINGS_JSON_NAME })
-    return { status: "incomplete", directoryName, missing }
-  }
-
-  await collectMissingReferencedImages(
-    handle,
-    record as SettingsExportJson,
-    missing
-  )
+  await collectMissingReferencedImages(handle, images, missing)
   if (missing.length > 0) {
     return { status: "incomplete", directoryName, missing }
   }
@@ -264,13 +221,11 @@ async function readDirectorySettingsFiles(
     throw new Error("settings.json missing")
   }
   files.set(SETTINGS_JSON_NAME, jsonBytes)
-  let parsed: SettingsExportJson
-  try {
-    parsed = JSON.parse(new TextDecoder().decode(jsonBytes)) as SettingsExportJson
-  } catch {
-    throw new Error("invalid settings.json")
-  }
-  for (const name of imageFileNamesFromExportJson(parsed)) {
+  const images = await settingsImportImageFiles(new TextDecoder().decode(jsonBytes))
+  for (const name of [images.background, images.picker]) {
+    if (name === null) {
+      continue
+    }
     const bytes = await readFileBytes(dir, name)
     if (bytes) {
       files.set(name, bytes)

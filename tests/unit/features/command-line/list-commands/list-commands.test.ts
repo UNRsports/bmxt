@@ -1,6 +1,11 @@
-import { describe, it } from "node:test"
+import { before, describe, it } from "node:test"
+import { ensureBmxtCoreForTests } from "../../../../../shared/lib/features/bmxt-core/test-ensure-wasm.ts"
 import assert from "node:assert/strict"
 import { matchPlainListCommand } from "../../../../../shared/lib/features/command-line/list-commands/registry.ts"
+
+before(() => {
+  ensureBmxtCoreForTests()
+})
 
 describe("list-commands registry", () => {
   it("matches plain tab -list", () => {

@@ -18,13 +18,16 @@ use rand::RngCore;
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex};
 
 use crate::hub_rpc;
+use bmxt_sync::mesh::{
+    connected_change, mesh_signal_route, peers_to_announce, peers_to_offer_mesh, MeshDrop,
+    MeshPeerAnnounce, MeshRoute, MeshSignalContext, MeshSignalView, MAX_MESH_PEERS,
+    MESH_OFFER_BUSY_TTL_MS,
+};
 
-use crate::mesh_plan::{peers_to_announce, peers_to_offer_mesh, MeshPeerAnnounce};
 use crate::msgs::t_cli;
 use crate::security::{hold_view, send_policy};
 
-const MAX_MESH_PEERS: usize = 32;
-const MESH_OFFER_BUSY_TTL: Duration = Duration::from_secs(60);
+const MESH_OFFER_BUSY_TTL: Duration = Duration::from_millis(MESH_OFFER_BUSY_TTL_MS);
 const CLI_NO_BROWSER: &str = "cli has no browser host";
 /** EN: Same default as extension `FAMILY_SIGNAL_FIRST_DEFAULT_TAB`. */
 const TABS_CHANGED_FIRST_TAB: &str = "tab";
@@ -2125,18 +2128,17 @@ async fn announce_to_neighbor(inner: Arc<Mutex<HubInner>>, neighbor_id: &str) ->
     let (command, count) = {
         let guard = inner.lock().await;
         let connected: Vec<String> = guard.connected.iter().cloned().collect();
-        let mut peers = peers_to_announce(&guard.self_id, neighbor_id, &connected);
-        peers.truncate(MAX_MESH_PEERS);
+        let peers = peers_to_announce(&guard.self_id, neighbor_id, &connected);
         let named: Vec<MeshPeerEntry> = peers
             .into_iter()
-            .map(|p| {
+            .map(|device_id| {
                 let display_name = guard
                     .display_by_remote
-                    .get(&p.device_id)
+                    .get(&device_id)
                     .cloned()
-                    .unwrap_or(p.display_name);
+                    .unwrap_or_else(|| device_id.clone());
                 MeshPeerEntry {
-                    device_id: p.device_id,
+                    device_id,
                     display_name,
                 }
             })
@@ -2261,38 +2263,13 @@ fn log_compat_verdict(device_id: &str, label: &str, verdict: &CompatVerdict) {
 async fn on_connected_set_changed(inner: Arc<Mutex<HubInner>>) {
     let (newcomers, existing, dropped) = {
         let mut guard = inner.lock().await;
-        let mut connected: Vec<String> = guard.connected.iter().cloned().collect();
-        connected.sort();
-        let key = connected.join(",");
-        if key == guard.last_connected_key {
+        let connected: Vec<String> = guard.connected.iter().cloned().collect();
+        let change = connected_change(&connected, &guard.last_connected_key);
+        if !change.changed {
             return;
         }
-        let prev: HashSet<String> = if guard.last_connected_key.is_empty() {
-            HashSet::new()
-        } else {
-            guard
-                .last_connected_key
-                .split(',')
-                .filter(|s| !s.is_empty())
-                .map(|s| s.to_string())
-                .collect()
-        };
-        guard.last_connected_key = key;
-        let newcomers: Vec<String> = connected
-            .iter()
-            .filter(|id| !prev.contains(*id))
-            .cloned()
-            .collect();
-        let existing: Vec<String> = connected
-            .iter()
-            .filter(|id| !newcomers.contains(id))
-            .cloned()
-            .collect();
-        let dropped: Vec<String> = prev
-            .into_iter()
-            .filter(|id| !connected.contains(id))
-            .collect();
-        (newcomers, existing, dropped)
+        guard.last_connected_key = change.key;
+        (change.newcomers, change.existing, change.dropped)
     };
     if newcomers.is_empty() && dropped.is_empty() {
         return;
@@ -2351,7 +2328,7 @@ async fn handle_mesh_peers(
             remember_peer(&mut guard, &peer.device_id, &peer.display_name).await;
         }
         let busy = busy_set(&mut guard);
-        peers_to_offer_mesh(&guard.self_id, &announced, &busy)
+        peers_to_offer_mesh(&guard.self_id, &announced, &|id| busy.contains(id))
     };
     for target in targets {
         start_directed_offer(
@@ -2485,32 +2462,45 @@ async fn handle_mesh_signal(
         return;
     };
 
-    if target_device_id.trim().len() < 8
-        || origin_device_id.trim().len() < 8
-        || session_id.len() < 8
-        || session_id.len() > 64
-        || sdp.is_empty()
-        || ice.len() > 64
-    {
-        return;
-    }
-    if role != "offer" && role != "answer" {
-        return;
-    }
-
-    let self_id = {
+    // EN: Same routing rules as the extension (`bmxt_sync::mesh`, todo §38.K-5).
+    // JA: 拡張と同じ経路の規則（`bmxt_sync::mesh`、todo §38.K-5）。
+    let (self_id, route) = {
         let guard = inner.lock().await;
-        if family_id != guard.family_id {
-            return;
-        }
-        guard.self_id.clone()
+        let view = MeshSignalView {
+            target_device_id: &target_device_id,
+            origin_device_id: &origin_device_id,
+            session_id: &session_id,
+            family_id: &family_id,
+            role: &role,
+            sdp: &sdp,
+            ice: &ice,
+        };
+        let own_family = if guard.family_id.is_empty() {
+            None
+        } else {
+            Some(guard.family_id.as_str())
+        };
+        let ctx = MeshSignalContext {
+            self_device_id: &guard.self_id,
+            family_id: own_family,
+            via_device_id: via_remote,
+            target_live: guard.connected.contains(&target_device_id),
+            origin_live: guard.connected.contains(&origin_device_id),
+        };
+        (guard.self_id.clone(), mesh_signal_route(&view, &ctx))
     };
 
-    // EN: One-hop forward if we are not the final target.
-    if target_device_id != self_id {
-        if target_device_id == via_remote {
-            return;
+    if let MeshRoute::Drop(reason) = route {
+        if reason == MeshDrop::TargetNotLive {
+            crate::repl_log::line(&format!(
+                "mesh: hop dropped {role} origin={origin_device_id} → {target_device_id} (target not live)"
+            ));
         }
+        return;
+    }
+
+    // EN: One-hop forward if we are not the final target.
+    if route == MeshRoute::Forward {
         let hop = SyncBusCommand::MeshSignal {
             id: new_id("mesh-hop"),
             from: self_id,
@@ -2524,12 +2514,6 @@ async fn handle_mesh_signal(
             ice: ice.clone(),
         };
         let guard = inner.lock().await;
-        if !guard.connected.contains(&target_device_id) {
-            crate::repl_log::line(&format!(
-                "mesh: hop dropped {role} origin={origin_device_id} → {target_device_id} (target not live)"
-            ));
-            return;
-        }
         let hop_ok = send_to(&guard, &target_device_id, &hop).await;
         if hop_ok {
             crate::repl_log::line(&format!(
@@ -2543,14 +2527,9 @@ async fn handle_mesh_signal(
         return;
     }
 
-    if role == "offer" {
+    if route == MeshRoute::AcceptOffer {
         {
             let mut guard = inner.lock().await;
-            // EN: Ignore inbound mesh offer only when we already have a live DC to origin.
-            // JA: origin への生存 DC があるときだけ inbound mesh offer を無視する。
-            if guard.connected.contains(&origin_device_id) {
-                return;
-            }
             remember_peer(&mut guard, &origin_device_id, &origin_display_name).await;
             guard
                 .relay_by_remote

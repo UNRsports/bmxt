@@ -117,8 +117,11 @@ function validateUiActions(uiActions) {
         throw new Error(`uiActions kind=${ua.kind}: record needs fields`)
       }
       for (const [k, t] of Object.entries(ua.fields)) {
+        if (isEnumFieldType(t)) {
+          continue
+        }
         if (t !== "string" && t !== "i32" && t !== "vec_i32") {
-          throw new Error(`uiActions kind=${ua.kind} field ${k}: unsupported type ${t}`)
+          throw new Error(`uiActions kind=${ua.kind} field ${k}: unsupported type ${JSON.stringify(t)}`)
         }
       }
     }
@@ -208,6 +211,63 @@ function buildEffectSampleObject(ef) {
   return o
 }
 
+/** `{ "enum": ["a", "b"] }` — closed string values (TS literal union; Rust checks before send). */
+function isEnumFieldType(t) {
+  return (
+    t !== null &&
+    typeof t === "object" &&
+    Array.isArray(t.enum) &&
+    t.enum.length > 0 &&
+    t.enum.every((v) => typeof v === "string" && v.length > 0)
+  )
+}
+
+function tsFieldType(t) {
+  if (isEnumFieldType(t)) {
+    return [...t.enum].sort().map((v) => JSON.stringify(v)).join(" | ")
+  }
+  if (t === "i32") return "number"
+  if (t === "vec_i32") return "number[]"
+  return "string"
+}
+
+function emitRustEnumCheck(uiActions) {
+  const arms = []
+  for (const ua of [...uiActions].sort((a, b) => a.kind.localeCompare(b.kind))) {
+    const fields = uiActionFields(ua)
+    if (!fields) {
+      continue
+    }
+    const checks = []
+    const idents = []
+    for (const [key, t] of Object.entries(fields).sort()) {
+      if (!isEnumFieldType(t)) {
+        continue
+      }
+      const ident = rustFieldIdent(key)
+      idents.push(ident)
+      const values = [...t.enum].sort().map((v) => JSON.stringify(v)).join(", ")
+      checks.push(
+        `            if ![${values}].contains(&${ident}.as_str()) {\n                return Some(${JSON.stringify(`${ua.kind}.${key}`)});\n            }`
+      )
+    }
+    if (checks.length === 0) {
+      continue
+    }
+    arms.push(
+      `        UiAction::${ua.rustVariant} { ${idents.join(", ")}, .. } => {\n${checks.join("\n")}\n            None\n        }`
+    )
+  }
+  return `/// Closed-value fields (manifest \`{ "enum": [...] }\`): \`Some("<kind>.<field>")\` when a value is outside its list.
+pub fn ui_action_enum_violation(action: &UiAction) -> Option<&'static str> {
+    match action {
+${arms.join("\n")}
+        _ => None,
+    }
+}
+`
+}
+
 function uiActionFields(ua) {
   if (ua.shape === "unit") {
     return null
@@ -236,8 +296,7 @@ function emitTsEffectTypes(effects, uiActions) {
     const fields = uiActionFields(ua)
     if (fields) {
       for (const [k, t] of Object.entries(fields).sort()) {
-        const tsType = t === "i32" ? "number" : t === "vec_i32" ? "number[]" : "string"
-        parts.push(`${k}: ${tsType}`)
+        parts.push(`${k}: ${tsFieldType(t)}`)
       }
     }
     return `  | { ${parts.join("; ")} }`
@@ -277,8 +336,7 @@ function emitTsUiActionTypes(uiActions) {
     const fields = uiActionFields(ua)
     if (fields) {
       for (const [k, t] of Object.entries(fields).sort()) {
-        const tsType = t === "i32" ? "number" : t === "vec_i32" ? "number[]" : "string"
-        parts.push(`${k}: ${tsType}`)
+        parts.push(`${k}: ${tsFieldType(t)}`)
       }
     }
     return `  | { ${parts.join("; ")} }`
@@ -322,7 +380,8 @@ pub enum UiAction {
 ${variants.join("\n")}
 }
 
-${emitRustAccessImpl("UiAction", uiActions)}`
+${emitRustAccessImpl("UiAction", uiActions)}
+${emitRustEnumCheck(uiActions)}`
 }
 
 function emitTsApplyDispatch(effects) {
@@ -520,6 +579,7 @@ export function cmdByName(name: string): CmdMeta | undefined {
 }
 
 function rustFieldType(manifestType) {
+  if (isEnumFieldType(manifestType)) return "String"
   if (manifestType === "i32") return "i64"
   if (manifestType === "string") return "String"
   if (manifestType === "vec_i32") return "Vec<i64>"

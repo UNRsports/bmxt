@@ -1,6 +1,7 @@
 use crate::cmd::helpers::{self, normalize_token};
 use crate::ir::{effects, msg_key, msgs, ui, HostEffect, DispatchBundle, UiAction};
 use crate::line_parse::{parse_http_url_candidate, quote_word, unquote_token};
+use crate::send_payload::{sanitize_send_group_title, MAX_SEND_URLS};
 
 const USAGE_KEYS: &[&str] = &[
     "cmd.bookmark.usage.line1",
@@ -15,6 +16,8 @@ const MAX_ID_LEN: usize = 64;
 const MAX_TITLE_LEN: usize = 512;
 const MAX_URL_LEN: usize = 2048;
 const MAX_PAYLOAD_LEN: usize = 48_000;
+/** EN: Bookmark ids one `-remove` / `-move` touches (the host refuses more). */
+const MAX_IDS: usize = 200;
 
 fn msgs_from_keys(keys: &[&str]) -> DispatchBundle {
     msgs(keys.iter().map(|k| msg_key(k)).collect())
@@ -357,6 +360,9 @@ fn collect_ids(args: &[String], start: usize, stop_flags: &[&str]) -> Option<(Ve
         let Some(id) = sanitize_id(token) else {
             return None;
         };
+        if ids.len() >= MAX_IDS {
+            return None;
+        }
         ids.push(id);
         i += 1;
     }
@@ -463,7 +469,7 @@ fn run_send(args: &[String]) -> DispatchBundle {
             continue;
         }
         if token == "--group" {
-            let Some(title) = args.get(i + 1).and_then(|s| sanitize_title(s)) else {
+            let Some(title) = args.get(i + 1).and_then(|s| sanitize_send_group_title(s)) else {
                 return usage();
             };
             group_title = title;
@@ -476,6 +482,9 @@ fn run_send(args: &[String]) -> DispatchBundle {
         let Some(url) = sanitize_url(token) else {
             return usage();
         };
+        if urls.len() >= MAX_SEND_URLS {
+            return usage();
+        }
         urls.push(url);
         i += 1;
     }
@@ -636,6 +645,25 @@ mod tests {
             } => assert_eq!(mode, "open"),
             other => panic!("unexpected: {other:?}"),
         }
+    }
+
+    #[test]
+    fn send_refuses_what_the_host_would_drop() {
+        let mut too_many: Vec<String> = vec!["bookmark".into(), "-send".into(), "peer1".into()];
+        for i in 0..=MAX_SEND_URLS {
+            too_many.push(format!("https://e{i}.example/"));
+        }
+        assert!(matches!(run(&too_many), DispatchBundle::Msgs { .. }));
+        let long_group = "g".repeat(crate::send_payload::MAX_SEND_GROUP_TITLE_LEN + 1);
+        let bundle = run(&[
+            "bookmark".into(),
+            "-send".into(),
+            "peer1".into(),
+            "--group".into(),
+            long_group,
+            "https://example.com".into(),
+        ]);
+        assert!(matches!(bundle, DispatchBundle::Msgs { .. }));
     }
 
 }

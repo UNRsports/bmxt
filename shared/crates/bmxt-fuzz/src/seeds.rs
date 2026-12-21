@@ -268,6 +268,54 @@ pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
         }
         "vault_op" => vault_op_seeds(),
         "password_dialogue" => password_dialogue_seeds(),
+        "sync_dialogue" => sync_dialogue_seeds(),
+        "sync_decide" => sync_decide_seeds(),
+        "core_setting_set" => text_seeds(&[
+            "sync off",
+            "fg #ABC",
+            "picker-size 14px",
+            "font Noto_Sans, 'Fira Code'",
+            "sync-hold-ms 1",
+            "bg-image reset",
+            "search-legend text_emoji",
+            "locale ja",
+        ]),
+        "core_settings_import" => text_seeds(&[
+            r##"{"version":2,"locale":"ja","appearance":{"fg":"#abc","bgImageFile":"background-image.png","editPicker":true,"picker":{"fontSize":"14px","bgImageFile":"picker-background-image.webp"}},"syncHoldIntervalMs":5000}"##,
+            r##"{"version":1,"locale":"en","appearance":{"fontFamily":"Noto_Sans","syncLinkBg":"#112233"}}"##,
+            r#"{"version":2,"locale":"fr","appearance":{}}"#,
+            "[]",
+        ]),
+        "core_list_line" => text_seeds(&[
+            "tab -list --device d1 -url",
+            "dom -list --with --react --tag \"a b\"",
+            "search -list --peers --page foo",
+            "bookmark -list --folder ab_1",
+            "history -list --device x pattern",
+            "session -list",
+        ]),
+        "core_tabs_selection" => {
+            let rows = r#"[{"kind":"window","windowId":1},{"kind":"group","windowId":1,"groupId":7},{"kind":"tab","windowId":1,"tabId":10,"groupId":7},{"kind":"tab","windowId":1,"tabId":12},{"kind":"window","windowId":2,"remote":true,"deviceId":"p","peerWindowId":20},{"kind":"tab","windowId":2,"tabId":13,"remote":true,"deviceId":"p","peerTabId":30,"peerWindowId":20}]"#;
+            let requests = [
+                r#"{"op":"insertSlot","visible":[0,1,2,3],"destHi":1,"headerDest":true}"#,
+                r#"{"op":"beforeOutsideMovers","beforeTabId":10,"moving":[10]}"#,
+                r#"{"op":"classify","tabIds":[10,13],"windowIds":[2]}"#,
+                r#"{"op":"familyDest","visible":[5],"destHi":0}"#,
+            ];
+            requests
+                .iter()
+                .map(|request| format!("{rows}\n{request}").into_bytes())
+                .collect()
+        }
+        "core_time_bound" => text_seeds(&[
+            "1768478400000",
+            "2026-01-15",
+            "2024-02-29",
+            "2026-01-15T12:00:00Z",
+            "2026-01-15T21:00+09:00",
+            "2026-11-20T23:59:59.999Z",
+            "9999-12-31T23:59:59.999-23:59",
+        ]),
         "security_hold_queue" => vec![vec![
             0, 1, 0, 0, 1, 0, 0, 2, 0, 1, 1, 0, 3, 61, 0, 1, 2, 0, 0, 9, 1, 2, 0, 0,
         ]],
@@ -415,4 +463,201 @@ fn password_dialogue_seeds() -> Vec<Vec<u8>> {
         }
     }
     seeds
+}
+
+/// EN: Walk scripted sync dialogues and keep every `(state, event, storage)` on the way.
+fn sync_dialogue_seeds() -> Vec<Vec<u8>> {
+    let rtc = "bmxt-rtc1.AAAAAAAAAAAAAAAAAAAAAAAA";
+    let invite = "bmxt-inv2.AAAAAAAAAAAAAAAAAAAAAAAA";
+    let offer_file =
+        format!(r#"{{"v":1,"kind":"bmxt-rtc-handshake","role":"offer","code":"{rtc}"}}"#);
+    let invite_file =
+        format!(r#"{{"v":1,"kind":"bmxt-family-invite","code":"{invite}"}}"#);
+    let result = |body: Value| serde_json::json!({ "kind": "result", "result": body }).to_string();
+    let answer = |value: &str| serde_json::json!({ "kind": "answer", "value": value }).to_string();
+    let setup = r#"{"kind":"start","mode":"setup"}"#.to_string();
+    let connect = r#"{"kind":"start","mode":"connect","deviceId":"dev-1"}"#.to_string();
+    let scripts: Vec<Vec<String>> = vec![
+        vec![
+            setup.clone(),
+            result(serde_json::json!({ "hasFamily": true })),
+            answer("1"),
+            result(serde_json::json!({ "ok": true, "lines": ["pw done"] })),
+            result(serde_json::json!({ "ok": true })),
+            answer("c"),
+            result(serde_json::json!({ "ok": true, "lines": ["copied"] })),
+            answer("s"),
+            result(serde_json::json!({ "ok": true, "savedName": "bmxt-invite.json" })),
+            answer("n"),
+            answer("1"),
+            result(serde_json::json!({ "ok": true })),
+            answer(rtc),
+            result(serde_json::json!({ "ok": false, "spent": true, "lines": ["used"] })),
+        ],
+        vec![
+            setup.clone(),
+            result(serde_json::json!({ "hasFamily": false })),
+            answer("2"),
+            answer("bmxt1.old"),
+            answer("o"),
+            result(serde_json::json!({ "file": { "kind": "text", "text": invite_file } })),
+            result(serde_json::json!({ "ok": true, "pendingPassword": true })),
+            result(serde_json::json!({ "ok": true, "immediate": true })),
+            answer("2"),
+            answer("o"),
+            result(serde_json::json!({ "file": { "kind": "text", "text": offer_file } })),
+            result(serde_json::json!({ "ok": true, "peerDeviceId": "peer-1" })),
+            r#"{"kind":"connected","generation":9}"#.to_string(),
+            r#"{"kind":"back"}"#.to_string(),
+            r#"{"kind":"cancel"}"#.to_string(),
+        ],
+        vec![
+            connect,
+            result(serde_json::json!({ "ok": true })),
+            result(serde_json::json!({
+                "ok": true,
+                "session": { "role": "answer", "peerDeviceId": "peer-1", "peerDisplayName": "desk" }
+            })),
+            answer(rtc),
+            result(serde_json::json!({ "ok": true })),
+            answer("n"),
+        ],
+    ];
+    let mut seeds = Vec::new();
+    for storage in vault_seed_storages() {
+        let storage = storage.to_string();
+        for script in &scripts {
+            let mut state = String::new();
+            for event in script {
+                seeds.push(join_fields(&[&state, event, &storage]));
+                let raw = bmxt_sync::json_api::sync_dialogue_json(&state, event, &storage);
+                let out: Value = serde_json::from_str(&raw).expect("seed sync dialogue step");
+                state = out["state"].to_string();
+            }
+        }
+    }
+    seeds
+}
+
+fn sync_decide_seeds() -> Vec<Vec<u8>> {
+    let snapshot = serde_json::json!({
+        "selfDeviceId": "aaa-device",
+        "nowMs": 1000,
+        "peers": [
+            { "deviceId": "bbb-device", "state": "connected", "channelOpen": true },
+            { "deviceId": "ccc-device", "state": "connecting", "channelOpen": false }
+        ],
+        "busyUntil": [{ "deviceId": "old-device", "untilMs": 10 }]
+    });
+    let signal = |target: &str, role: &str| {
+        serde_json::json!({
+            "snapshot": snapshot,
+            "familyId": "family-0001",
+            "syncEnabled": true,
+            "via": "relay-device",
+            "signal": {
+                "targetDeviceId": target,
+                "originDeviceId": "origin-device",
+                "originDisplayName": "Origin",
+                "familyId": "family-0001",
+                "role": role,
+                "sessionId": "session-0001",
+                "sdp": "v=0",
+                "ice": ["candidate:1"]
+            }
+        })
+    };
+    let roster = serde_json::json!([{ "deviceId": "bbb-device", "displayName": "B" }]);
+    let cases: Vec<(&str, Value)> = vec![
+        ("mesh_signal", signal("aaa-device", "offer")),
+        ("mesh_signal", signal("aaa-device", "answer")),
+        ("mesh_signal", signal("bbb-device", "offer")),
+        ("mesh_signal", signal("ccc-device", "answer")),
+        (
+            "mesh_peers",
+            serde_json::json!({
+                "snapshot": snapshot,
+                "syncEnabled": true,
+                "peers": [
+                    { "deviceId": "aaa-device", "displayName": "Me" },
+                    { "deviceId": "ddd-device", "displayName": " D " },
+                    { "deviceId": "000-device", "displayName": "" }
+                ]
+            }),
+        ),
+        (
+            "mesh_offer_start",
+            serde_json::json!({
+                "snapshot": snapshot,
+                "remoteDeviceId": "ccc-device",
+                "attempts": 0,
+                "syncEnabled": true,
+                "hasFamily": true
+            }),
+        ),
+        ("mesh_offer_failed", serde_json::json!({ "attempts": 2 })),
+        (
+            "mesh_announce",
+            serde_json::json!({ "snapshot": snapshot, "neighborDeviceId": "zzz-device" }),
+        ),
+        (
+            "mesh_connected",
+            serde_json::json!({ "snapshot": snapshot, "lastKey": "bbb-device,eee-device" }),
+        ),
+        ("mesh_live", serde_json::json!({ "snapshot": snapshot, "syncEnabled": true })),
+        (
+            "peer_name",
+            serde_json::json!({ "deviceId": "bbb-device", "roster": roster, "known": [] }),
+        ),
+        (
+            "connect_target",
+            serde_json::json!({ "selfDeviceId": "aaa-device", "target": "bbb-device", "roster": roster, "known": [] }),
+        ),
+        ("peer_gate", serde_json::json!({ "state": "connected" })),
+        (
+            "inbound_handshake",
+            serde_json::json!({
+                "expectedRole": "answer",
+                "openFailure": null,
+                "replayed": false,
+                "plain": {
+                    "role": "answer",
+                    "familyId": "fam",
+                    "toDeviceId": "aaa-device",
+                    "fromDeviceId": "bbb-device",
+                    "fromDisplayName": "B"
+                },
+                "familyId": "fam",
+                "selfDeviceId": "aaa-device",
+                "prior": { "peerDeviceId": "bbb-device", "peerDisplayName": "Desk" }
+            }),
+        ),
+        ("stage_failure", serde_json::json!({ "error": "newer_vault" })),
+        ("door_start", serde_json::json!({ "syncEnabled": true, "hasFamily": true })),
+        (
+            "door_hello",
+            serde_json::json!({ "envelopePresent": true, "envelopeVersion": 2, "opened": { "ok": true, "deviceId": "bbb-device" }, "selfDeviceId": "aaa-device" }),
+        ),
+        ("door_answer", serde_json::json!({ "status": 200 })),
+        (
+            "vault_reaction",
+            serde_json::json!({ "last": false, "status": { "kind": "unlocked", "familyId": "fam" }, "syncEnabled": true }),
+        ),
+        (
+            "session_targets",
+            serde_json::json!({
+                "selfDeviceId": "aaa-device",
+                "bound": ["bbb-device", "aaa-device"],
+                "rows": [{ "deviceId": "ccc-device", "state": "connected" }]
+            }),
+        ),
+        (
+            "reachable_candidates",
+            serde_json::json!({ "selfDeviceId": "aaa-device", "roster": roster, "known": [], "bound": ["ccc-device"] }),
+        ),
+    ];
+    cases
+        .into_iter()
+        .map(|(kind, input)| join_fields(&[kind, &input.to_string()]))
+        .collect()
 }

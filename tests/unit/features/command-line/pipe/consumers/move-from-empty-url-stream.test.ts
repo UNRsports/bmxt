@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
-import { describe, it } from "node:test"
+import { before, describe, it } from "node:test"
+import { ensureBmxtCoreForTests } from "../../../../../../shared/lib/features/bmxt-core/test-ensure-wasm.ts"
 import { bmxtRuleStreamFromResolvedTabs } from "../../../../../../shared/lib/features/bmxt-rule/adapters/from-tab-ids.ts"
 import { tabIdsFromBmxtRuleStream } from "../../../../../../shared/lib/features/command-line/pipe/consumers/stream-accepts-kinds.ts"
 import { buildTabMoveCommandLine } from "../../../../../../shared/lib/features/picker/build-picker-command-line.ts"
@@ -8,6 +9,10 @@ import {
   resolveMoveInsertSlot
 } from "../../../../../../shared/lib/features/tabs/resolve-move-insert-slot.ts"
 import type { TabPickerRow } from "../../../../../../shared/lib/features/tabs/picker-rows.ts"
+
+before(() => {
+  ensureBmxtCoreForTests()
+})
 
 describe("picker bulk move command assembly (chip stream)", () => {
   it("keeps every chip id through requireUrl:false stream into move ids", () => {
