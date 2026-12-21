@@ -419,10 +419,16 @@ pub async fn tabs_changed_poll(since_epoch: u64) -> Result<(u64, Vec<TabsChanged
 }
 
 /**
- * EN: Dispatch one hub RPC against a local (non-proxy) `BusClient`.
- * JA: 本地（非 proxy）`BusClient` へ hub RPC をディスパッチする。
+ * EN: Dispatch one hub RPC against a local (non-proxy) `BusClient`. `owner_cfg` is the door
+ *     owner's in-memory config: the vault on disk stays locked, only this copy holds the keys.
+ * JA: 本地（非 proxy）`BusClient` へ hub RPC をディスパッチする。`owner_cfg` は door 所有者の
+ *     メモリ上の設定（ディスク上の金庫はロックされたままで、鍵はこの複製だけが持つ）。
  */
-pub async fn dispatch_local(hub: &crate::bus::BusClient, req: HubRpcRequest) -> HubRpcResponse {
+pub async fn dispatch_local(
+    hub: &crate::bus::BusClient,
+    owner_cfg: &crate::config::CliConfig,
+    req: HubRpcRequest,
+) -> HubRpcResponse {
     if req.method.len() > 64 {
         return HubRpcResponse {
             ok: false,
@@ -454,8 +460,11 @@ pub async fn dispatch_local(hub: &crate::bus::BusClient, req: HubRpcRequest) -> 
     } else {
         None
     };
-    let dispatched =
-        security::with_reason(reason, dispatch_local_inner(hub, &req.method, req.params)).await;
+    let dispatched = security::with_reason(
+        reason,
+        dispatch_local_inner(hub, owner_cfg, &req.method, req.params),
+    )
+    .await;
     match dispatched {
         Ok(result) => HubRpcResponse {
             ok: true,
@@ -472,6 +481,7 @@ pub async fn dispatch_local(hub: &crate::bus::BusClient, req: HubRpcRequest) -> 
 
 async fn dispatch_local_inner(
     hub: &crate::bus::BusClient,
+    owner_cfg: &crate::config::CliConfig,
     method: &str,
     params: serde_json::Value,
 ) -> Result<serde_json::Value> {
@@ -772,7 +782,13 @@ async fn dispatch_local_inner(
             let Some(accept) = params.get("accept").and_then(|v| v.as_bool()) else {
                 return Err(anyhow!("setup_approve requires boolean accept"));
             };
-            let cfg = crate::config::CliConfig::load_or_create()?;
+            // EN: Identity and display name come from disk (the door copy carries a role prefix);
+            //     the unlocked keys only exist in the owner's memory.
+            let mut cfg = crate::config::CliConfig::load_or_create()?;
+            if cfg.device_id != owner_cfg.device_id {
+                return Err(anyhow!("setup_approve: door owner identity mismatch"));
+            }
+            cfg.unlocked = owner_cfg.unlocked.clone();
             crate::setup_session::approve(&cfg, accept)?;
             Ok(serde_json::to_value(crate::setup_session::status())?)
         }

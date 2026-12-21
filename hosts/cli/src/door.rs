@@ -739,7 +739,7 @@ async fn hub_rpc_line(State(state): State<DoorState>, Json(req): Json<HubRpcRequ
     if method.is_empty() || method.len() > 64 {
         return json_err(StatusCode::BAD_REQUEST, "invalid hub rpc method".into());
     }
-    let response = hub_rpc::dispatch_local(state.hub.as_ref(), req).await;
+    let response = hub_rpc::dispatch_local(state.hub.as_ref(), &state.cfg, req).await;
     (StatusCode::OK, Json(response)).into_response()
 }
 

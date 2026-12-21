@@ -49,16 +49,18 @@ pub enum ReplHost {
 
 /** EN: Where setup RPCs go — this process's own door, or the resident door owner. */
 enum Backend {
-    Local(Arc<BusClient>),
+    /// EN: Own hub plus this process's unlocked config (the vault on disk stays locked).
+    Local(Arc<BusClient>, Box<CliConfig>),
     Resident,
 }
 
 impl Backend {
     async fn rpc(&self, method: &str, params: serde_json::Value) -> Result<serde_json::Value> {
         match self {
-            Backend::Local(hub) => {
+            Backend::Local(hub, cfg) => {
                 let resp = hub_rpc::dispatch_local(
                     hub,
+                    cfg,
                     HubRpcRequest {
                         method: method.to_string(),
                         params,
@@ -226,7 +228,7 @@ async fn boot_host(
                 notes.push(t_cli("cmd.cli.setup.tui.hostNoteReplOwnsDoor", &[]));
             }
             return Ok(BootedHost {
-                backend: Backend::Local(Arc::clone(hub)),
+                backend: Backend::Local(Arc::clone(hub), Box::new(cfg.clone())),
                 host: HostMode::ThisProcess,
                 keepalive: Some(Arc::clone(hub)),
                 notes,
@@ -319,7 +321,7 @@ async fn boot_host(
                 notes.push(t_cli("cmd.cli.setup.tui.hostNoteReplAfter", &[]));
             }
             return Ok(BootedHost {
-                backend: Backend::Local(Arc::clone(&hub)),
+                backend: Backend::Local(Arc::clone(&hub), Box::new(cfg.clone())),
                 host: HostMode::ThisProcess,
                 keepalive: Some(hub),
                 notes,
