@@ -22,14 +22,18 @@ picker 列に専用のプロンプト（ログ · キャレット付き入力行
    values the person must read and type (codes, passwords).
    行の意味を決める Rust の段が、その段の候補（`token` と説明の i18n キー）も返す。秘密や、人が読んで
    打つべき値（符号 · パスワード）は候補にしない。
-2. **Write the adapter** (`SubPromptAdapter`): `label`, `sign`, `log`, `candidates` (help text
-   localized), `idle`, `busy`, `secret`, `hint`, `secretHint`, `menuLabel`, `submitLine`,
-   `submitSecret`, `cancel`, `leave`, optional `arrow` / `exitLeft`. Keep `candidates` stable
-   (memoized) — a new array restarts the menu.
-   アダプタを書く。`candidates` は参照を保つ（新しい配列はメニューを初期化する）。
-3. **Render the frame** as the column's `commandFooter` of `PickerListShell`, passing the column's
-   hidden textarea as `inputRef` and the line buffer as `line` / `onLineChange`.
-   `PickerListShell` の `commandFooter` に枠を置き、列の隠し textarea を `inputRef` に渡す。
+2. **Write the adapter** (`SubPromptAdapter`): `label`, `sign`, `log`, `logLabel`, `candidates`
+   (help text localized), `idle`, `busy`, `secret`, `hint`, `secretHint`, `menuLabel`,
+   `submitLine`, `submitSecret`, `cancel`, `leave`, optional `arrow` / `exitLeft`. The column's
+   content (rows, details) goes into `log` as plain lines — no cards or list rows. Keep
+   `candidates` stable (memoized) — a new array restarts the menu.
+   アダプタを書く。列の中身（一覧 · 詳細）も `log` の素の行にする（カード · 一覧の行は使わない）。
+   `candidates` は参照を保つ（新しい配列はメニューを初期化する）。
+3. **Render the frame** as the whole column body under the head line and the column's hidden
+   textarea (passed as `inputRef`, line buffer as `line` / `onLineChange`). The frame is one
+   terminal scroll: log, prompt line, candidate menu, key hint (reference: `hold-picker-wrapper.tsx`).
+   見出しと隠し textarea の下に、枠を列の本体として置く。枠は 1 つの端末のスクロール（ログ → 入力行 →
+   候補 → キー案内）。
 4. **i18n** EN + JA for the label, hints, menu label and every help key (skill `bmxt-i18n`).
 5. **Tests**: Rust — every offered word is accepted by its step; Node — candidates decode
    fail-closed; fuzz — tokens are short ASCII and help keys exist.

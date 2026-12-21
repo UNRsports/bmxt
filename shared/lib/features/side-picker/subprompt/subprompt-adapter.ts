@@ -17,8 +17,10 @@ export type SubPromptAdapter = {
   label: string
   /** EN: Prompt sign after the label (`>` or the approval sign). */
   sign: string
-  /** EN: Log above the line (intro, echoes, answers). Plain text only. */
+  /** EN: Log above the line (the column's content, echoes, answers). Plain text only. */
   log: readonly SubPromptLogLine[]
+  /** EN: Accessible name of the log. */
+  logLabel: string
   /** EN: Words for the candidate menu at this step; empty hides the menu. */
   candidates: readonly SubPromptCandidate[]
   /** EN: No question is open (Esc on an empty line leaves the column). */

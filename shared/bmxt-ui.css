@@ -2749,44 +2749,16 @@ html[data-bmxt-unified-bg] .bmxt-picker-rail {
 
 
 /* EN: §38.L approval picker column + time-limited allow bar (security feature). */
-.bmxt-security-hold-detail {
-  box-sizing: border-box;
-  margin: 4px 0 0;
-  padding: 6px 8px;
-  background: #2d2410;
-  color: #f0e6c8;
-  border-left: 3px solid #d29922;
-  line-height: 1.35;
-  user-select: text;
-}
 
-.bmxt-security-hold-code {
-  margin: 4px 0;
-  font-weight: 600;
-}
-
-.bmxt-security-hold-code-value {
-  font-family: monospace;
-  font-size: 1.2em;
-  letter-spacing: 0.25em;
-  color: #ffd866;
-}
-
-/* EN: Sub-prompt frame of a picker column: log, candidate menu, prompt line, key hint (todo §38.P). */
+/* EN: Sub-prompt frame of a picker column (todo §38.P / §38.Q): one terminal scroll like the main
+   prompt — log lines, then the prompt line, candidate menu and key hint. */
 .bmxt-subprompt {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  margin-top: 8px;
-  padding: 6px 2px 0;
-  border-top: 1px solid #30363d;
-  background: #0d1117;
+  padding: 0 2px 0 0;
 }
 
-.bmxt-subprompt-log {
-  max-height: 30vh;
-  overflow-y: auto;
-  white-space: pre-wrap;
+.bmxt-subprompt .bmxt-out-line {
+  min-height: 1.35em;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
@@ -2794,7 +2766,18 @@ html[data-bmxt-unified-bg] .bmxt-picker-rail {
   color: #d29922;
 }
 
-.bmxt-subprompt-log--echo {
+.bmxt-subprompt-log--head {
+  color: #d29922;
+  font-weight: 600;
+}
+
+.bmxt-subprompt-log--code {
+  color: #ffd866;
+  font-weight: 600;
+}
+
+.bmxt-subprompt-log--echo,
+.bmxt-subprompt-log--muted {
   color: #8b949e;
 }
 
@@ -2803,12 +2786,13 @@ html[data-bmxt-unified-bg] .bmxt-picker-rail {
   flex-direction: row;
   align-items: stretch;
   max-height: 9.5em;
-  margin: 4px 0 2px;
+  margin: 0 0 2px;
   overflow: hidden;
   background: #161b22;
   border: 1px solid #30363d;
   border-radius: 6px;
   font-size: 12px;
+  white-space: normal;
 }
 
 .bmxt-subprompt-menu-list {
@@ -2835,11 +2819,6 @@ html[data-bmxt-unified-bg] .bmxt-picker-rail {
   overflow-wrap: anywhere;
 }
 
-.bmxt-subprompt .bmxt-prompt-line {
-  margin-top: 2px;
-  padding-bottom: 2px;
-}
-
 .bmxt-subprompt .bmxt-prompt-text {
   white-space: pre-wrap;
   word-break: break-word;
@@ -2849,47 +2828,6 @@ html[data-bmxt-unified-bg] .bmxt-picker-rail {
   min-height: 1.2em;
   font-size: 10px;
   color: #6e7681;
-}
-
-.bmxt-security-hold-title {
-  font-weight: 600;
-  margin-bottom: 2px;
-}
-
-.bmxt-security-hold-kind {
-  opacity: 0.8;
-  font-weight: 400;
-}
-
-.bmxt-security-hold-line {
-  margin: 2px 0;
-  overflow-wrap: anywhere;
-}
-
-.bmxt-security-hold-muted {
-  opacity: 0.8;
-}
-
-.bmxt-security-hold-fields {
-  list-style: none;
-  margin: 2px 0;
-  padding: 0;
-  font-family: monospace;
-}
-
-.bmxt-security-hold-field {
-  display: flex;
-  gap: 0.6em;
-  overflow-wrap: anywhere;
-}
-
-.bmxt-security-hold-path {
-  opacity: 0.75;
-  flex-shrink: 0;
-}
-
-.bmxt-security-hold-value {
-  white-space: pre-wrap;
 }
 
 .bmxt-security-window-bar {

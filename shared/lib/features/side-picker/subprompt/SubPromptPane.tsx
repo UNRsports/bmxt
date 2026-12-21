@@ -63,7 +63,7 @@ export function SubPromptPane({
   const [menu, setMenu] = useState<SubPromptMenu>(SUBPROMPT_MENU_START)
   const [caret, setCaret] = useState(line.length)
   const filledLineRef = useRef<string | null>(null)
-  const logRef = useRef<HTMLDivElement | null>(null)
+  const scrollRef = useRef<HTMLDivElement | null>(null)
   const adapterRef = useRef(adapter)
   adapterRef.current = adapter
   const lineRef = useRef(line)
@@ -115,13 +115,16 @@ export function SubPromptPane({
     }
   }, [inputRef, readCaret])
 
+  // EN: Like the main terminal, new output and a new question keep the prompt line in view.
   const logLength = adapter.log.length
+  const secret = adapter.secret
+  const busy = adapter.busy
   useLayoutEffect(() => {
-    const el = logRef.current
+    const el = scrollRef.current
     if (el !== null) {
       el.scrollTop = el.scrollHeight
     }
-  }, [logLength])
+  }, [logLength, secret, busy])
 
   const onWindowKeydownCapture = useCallback(
     (e: KeyboardEvent) => {
@@ -269,8 +272,8 @@ export function SubPromptPane({
   )
 
   return (
-    <div className="bmxt-subprompt">
-      <div ref={logRef} className="bmxt-subprompt-log" aria-live="polite">
+    <div ref={scrollRef} className="bmxt-scroll bmxt-scroll--scrollable bmxt-subprompt">
+      <div className="bmxt-subprompt-log" role="log" aria-label={adapter.logLabel} aria-live="polite">
         {adapter.log.map((entry, index) => (
           <div
             key={`${String(index)}-${entry.tone}`}
@@ -279,8 +282,8 @@ export function SubPromptPane({
           </div>
         ))}
       </div>
-      {menuView}
       {promptLine}
+      {menuView}
       <div className="bmxt-subprompt-hint">{adapter.secret ? null : adapter.hint}</div>
     </div>
   )

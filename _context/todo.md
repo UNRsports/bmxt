@@ -2823,6 +2823,14 @@ TS に残す（ホストの事実による防御）: `close-current-window` の 
 - 検証（2026-12-21）: `pnpm run verify` EXIT 0（cargo test gate 59 · ファズ · unit 1259 · e2e chrome / firefox 各 37。family-mesh は :17653 使用中で省略）。WASM 1019.1 KiB。
 - 未確認: 実機での見た目と操作（キャレット追従、Tab、候補の説明）。
 
+
+**38.Q 承認の列を 1 つの端末にする（2026-12-21、利用者の決定）**
+
+- 理由（利用者のスクリーンショット）: 列の上半分が GUI（一覧の行 · 要求カード）、下半分が小さな端末で中途半端。要求が届いたら picker で左右 2 ペインになるのは変えず、列の中をメインと同じ CUI のプロンプトにする。要求とその内容もログとして出す。
+- 変更: `hold-log-lines.ts`（純粋関数）が保留中の要求をログ行にする（2 件以上は `*` 付きの一覧 → 選択中の要求の詳細 → 空行）。アダプタはそれを対話のログの先頭に置く。`SubPromptPane` は列いっぱいの 1 つのスクロール（ログ → 入力行 → 候補 → キー案内）で、ログが増える · 問いが変わると最下部へ。`HoldPickerWrapper` は `PickerListShell` を使わず、見出し · 隠し textarea · 枠だけ。アダプタ仕様に `logLabel`、行の調子に `head` / `code` / `muted`。カードの CSS（`bmxt-security-hold-*`）を削除。
+- 検証（2026-12-21）: tsc · `check:security-host-blind` · unit 1259 · build（chrome / firefox）ok。
+- 未確認: 実機での見た目。
+
 **参照:** `shared/crates/bmxt-security/`（`policy.rs` · `hold.rs` · `grant.rs` · `json_api.rs`）· `shared/lib/features/security/`（`gate/gate.ts` · `runtime.ts` · `policy/policy-glue.ts` · `peer-grants/run-peer-grant-command.ts` · `vault/vault-actions.ts`）· `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/security/`
 
 ---

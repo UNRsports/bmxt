@@ -40,6 +40,8 @@ export type HoldSubPromptInput = {
   /** EN: The highlighted request, or `null` when none is waiting. */
   selectedHoldId: string | null
   holdCount: number
+  /** EN: The held requests as log lines (`hold-log-lines.ts`), printed above the dialogue. */
+  requestLog: readonly SubPromptLogLine[]
   locale: UiLocale
   approvalActive: boolean
   onReturnToPrompt: () => void
@@ -74,6 +76,7 @@ export function useHoldSubPromptAdapter(input: HoldSubPromptInput): SubPromptAda
     onStateChange,
     selectedHoldId,
     holdCount,
+    requestLog,
     locale,
     approvalActive,
     onReturnToPrompt,
@@ -160,7 +163,7 @@ export function useHoldSubPromptAdapter(input: HoldSubPromptInput): SubPromptAda
   )
 
   const log = useMemo(() => {
-    const out: SubPromptLogLine[] = []
+    const out: SubPromptLogLine[] = [...requestLog]
     if (selectedHoldId !== null) {
       out.push({ text: tSecurity("security.holdPicker.intro", locale), tone: "intro" })
       out.push({
@@ -174,7 +177,7 @@ export function useHoldSubPromptAdapter(input: HoldSubPromptInput): SubPromptAda
       out.push({ text: renderLine(line, locale), tone: line.key === ECHO_KEY ? "echo" : "normal" })
     }
     return out
-  }, [selectedHoldId, approvalActive, state.transcript, locale])
+  }, [requestLog, selectedHoldId, approvalActive, state.transcript, locale])
 
   const idle = holdPromptIdle(state)
   const label = isSecurityMessageKey(state.ask)
@@ -200,6 +203,7 @@ export function useHoldSubPromptAdapter(input: HoldSubPromptInput): SubPromptAda
       label,
       sign: approvalActive ? APPROVAL_PROMPT_SIGN : ">",
       log,
+      logLabel: tSecurity("security.holdPicker.listAria", locale),
       candidates,
       idle,
       busy: state.busy,

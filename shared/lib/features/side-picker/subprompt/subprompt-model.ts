@@ -13,7 +13,7 @@ export type SubPromptCandidate = {
 }
 
 /** EN: Tone of one log line (CSS only; the text is always plain React text). */
-export type SubPromptLogTone = "normal" | "intro" | "echo"
+export type SubPromptLogTone = "normal" | "intro" | "echo" | "head" | "code" | "muted"
 
 export type SubPromptLogLine = {
   text: string
