@@ -80,16 +80,60 @@
     "ja": "> {text}"
   },
   "security.holdPicker.hintIdle": {
-    "en": "Enter run · ↑↓ request · Esc main prompt · ← detail bar",
-    "ja": "Enter 実行 · ↑↓ 要求 · Esc メインのプロンプトへ · ← 詳細バー"
+    "en": "Enter run · Tab complete · ↑↓ request · Esc main prompt · ← detail bar",
+    "ja": "Enter 実行 · Tab 補完 · ↑↓ 要求 · Esc メインのプロンプトへ · ← 詳細バー"
+  },
+  "security.holdPicker.menuAria": {
+    "en": "Words this prompt accepts",
+    "ja": "このプロンプトで使える語"
+  },
+  "security.holdPrompt.cand.approve": {
+    "en": "Approve the highlighted request. If approval is closed, it is opened here first (minutes, then password); then the confirmation code is asked.",
+    "ja": "選択中の要求を承認します。承認が閉じていれば、先にここで開きます（分数 → パスワード）。そのあと確認用の符号を尋ねます。"
+  },
+  "security.holdPrompt.cand.deny": {
+    "en": "Refuse the highlighted request. Nothing runs.",
+    "ja": "選択中の要求を拒否します。何も実行されません。"
+  },
+  "security.holdPrompt.cand.help": {
+    "en": "Show how this prompt works.",
+    "ja": "このプロンプトの使い方を表示します。"
+  },
+  "security.holdPrompt.cand.cancel": {
+    "en": "Stop this question (same as Esc). The request keeps waiting.",
+    "ja": "この問いを中止します（Esc と同じ）。要求は待ったままです。"
+  },
+  "security.holdPrompt.cand.minutesShort": {
+    "en": "Open approval for 5 minutes (Enter on an empty line does the same).",
+    "ja": "承認を 5 分間開きます（空のまま Enter でも同じ）。"
+  },
+  "security.holdPrompt.cand.minutesLong": {
+    "en": "Open approval for 15 minutes.",
+    "ja": "承認を 15 分間開きます。"
+  },
+  "security.holdPrompt.cand.grantOnce": {
+    "en": "Run this request only.",
+    "ja": "この要求だけを実行します。"
+  },
+  "security.holdPrompt.cand.grantShort": {
+    "en": "Run it, and allow changes from this browser without asking for 15 minutes.",
+    "ja": "実行し、このブラウザからの変更を 15 分間は確認なしで許可します。"
+  },
+  "security.holdPrompt.cand.grantLong": {
+    "en": "Run it, and allow changes from this browser without asking for 1 hour.",
+    "ja": "実行し、このブラウザからの変更を 1 時間は確認なしで許可します。"
+  },
+  "security.holdPrompt.cand.grantBrowserSession": {
+    "en": "Run it, and allow changes from this browser without asking until the browser closes.",
+    "ja": "実行し、このブラウザからの変更をブラウザを閉じるまで確認なしで許可します。"
   },
   "security.holdPicker.intro": {
     "en": "Answer the request above here: approve, deny or help.",
     "ja": "上の要求にここで答えてください: approve（承認）/ deny（拒否）/ help（説明）"
   },
   "security.holdPicker.hintAsking": {
-    "en": "Enter answer · Esc cancel",
-    "ja": "Enter 回答 · Esc 中止"
+    "en": "Enter answer · Tab complete · Esc cancel",
+    "ja": "Enter 回答 · Tab 補完 · Esc 中止"
   },
   "security.holdPicker.staysOpen": {
     "en": "The approval column stays open while requests are waiting. Refuse them with deny in its prompt.",

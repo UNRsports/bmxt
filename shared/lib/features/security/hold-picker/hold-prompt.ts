@@ -174,6 +174,45 @@ export function decodeHoldPromptReply(raw: string): HoldPromptReply | null {
   }
 }
 
+/** EN: One candidate-menu word for the current step; `help` is an i18n key. */
+export type HoldPromptCandidate = { token: string; help: string }
+
+/** EN: Longest candidate token accepted from Rust (its words are short and ASCII). */
+const CANDIDATE_TOKEN_MAX = 16
+const CANDIDATE_TOKEN_RE = /^[a-z0-9_]+$/
+/** EN: More candidates than any step offers means the reply is not Rust's. */
+const CANDIDATES_MAX = 8
+
+/** EN: Candidate menu from Rust; any malformed reply gives no candidates (fails closed). */
+export function decodeHoldPromptCandidates(raw: string): HoldPromptCandidate[] {
+  let reply: unknown
+  try {
+    reply = JSON.parse(raw)
+  } catch {
+    return []
+  }
+  if (!isObject(reply) || reply.ok !== true || !Array.isArray(reply.candidates)) {
+    return []
+  }
+  if (reply.candidates.length > CANDIDATES_MAX) {
+    return []
+  }
+  const out: HoldPromptCandidate[] = []
+  for (const item of reply.candidates) {
+    if (!isObject(item) || typeof item.token !== "string" || typeof item.help !== "string") {
+      return []
+    }
+    if (item.token.length === 0 || item.token.length > CANDIDATE_TOKEN_MAX) {
+      return []
+    }
+    if (!CANDIDATE_TOKEN_RE.test(item.token)) {
+      return []
+    }
+    out.push({ token: item.token, help: item.help })
+  }
+  return out
+}
+
 /** EN: Step context: the held requests as published by the gate, the highlight and approval end. */
 export function holdPromptContextJson(
   holds: readonly HeldRequestView[],

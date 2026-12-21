@@ -7,7 +7,11 @@
  *     gate へ渡し、gate の答えを Rust へ返す。呼び出し元は picker のプロンプトだけ。
  */
 
-import { ensureBmxtCore, wasmSecurityHoldPromptStep } from "../../bmxt-core/wasm-host.ts"
+import {
+  ensureBmxtCore,
+  wasmSecurityHoldPromptCandidates,
+  wasmSecurityHoldPromptStep
+} from "../../bmxt-core/wasm-host.ts"
 import {
   approveHeldRequest,
   denyHeldRequest,
@@ -18,10 +22,12 @@ import {
 import { openApprovalSession } from "../vault/vault-actions.ts"
 import { loadVaultStatus } from "../vault/vault-store.ts"
 import {
+  decodeHoldPromptCandidates,
   decodeHoldPromptReply,
   holdPromptContextJson,
   holdPromptEventJson,
   type HoldPromptAction,
+  type HoldPromptCandidate,
   type HoldPromptEvent,
   type HoldPromptLine,
   type HoldPromptReply
@@ -54,6 +60,16 @@ async function stepOnce(state: string, event: HoldPromptEvent, selectedHoldId: s
   return decodeHoldPromptReply(
     wasmSecurityHoldPromptStep(state, holdPromptEventJson(event), context, Date.now())
   )
+}
+
+/** EN: Candidate menu for a prompt state (Rust decides; empty on any failure). */
+export async function loadHoldPromptCandidates(state: string): Promise<HoldPromptCandidate[]> {
+  try {
+    await ensureBmxtCore()
+    return decodeHoldPromptCandidates(wasmSecurityHoldPromptCandidates(state))
+  } catch {
+    return []
+  }
 }
 
 /** EN: Request whose clock this window's picker dialogue stopped (restarted on any way out). */

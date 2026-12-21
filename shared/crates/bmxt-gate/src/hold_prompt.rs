@@ -409,6 +409,70 @@ impl PromptTurn {
     }
 }
 
+/// EN: A word the prompt accepts at the current step, with the i18n key of its help text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PromptCandidate {
+    pub token: &'static str,
+    pub help: &'static str,
+}
+
+const fn candidate(token: &'static str, help: &'static str) -> PromptCandidate {
+    PromptCandidate { token, help }
+}
+
+const CANDIDATE_CANCEL: PromptCandidate = candidate("cancel", "security.holdPrompt.cand.cancel");
+
+const IDLE_CANDIDATES: &[PromptCandidate] = &[
+    candidate("approve", "security.holdPrompt.cand.approve"),
+    candidate("deny", "security.holdPrompt.cand.deny"),
+    candidate("help", "security.holdPrompt.cand.help"),
+];
+
+const MINUTES_CANDIDATES: &[PromptCandidate] = &[
+    candidate("5", "security.holdPrompt.cand.minutesShort"),
+    candidate("15", "security.holdPrompt.cand.minutesLong"),
+    CANDIDATE_CANCEL,
+];
+
+const GRANT_CANDIDATES: &[PromptCandidate] = &[
+    candidate("1", "security.holdPrompt.cand.grantOnce"),
+    candidate("2", "security.holdPrompt.cand.grantShort"),
+    candidate("3", "security.holdPrompt.cand.grantLong"),
+    candidate("4", "security.holdPrompt.cand.grantBrowserSession"),
+    CANDIDATE_CANCEL,
+];
+
+const CODE_CANDIDATES: &[PromptCandidate] = &[CANDIDATE_CANCEL];
+
+/**
+ * EN: Words to offer in the picker's candidate menu for the current step. The confirmation code
+ *     and the password are never offered: the person must read and type them.
+ * JA: 候補メニューに出す語（段ごと）。確認用の符号とパスワードは候補にしない（人が読んで打つ）。
+ */
+pub fn prompt_candidates(state: &PromptState) -> &'static [PromptCandidate] {
+    match state {
+        PromptState::Idle => IDLE_CANDIDATES,
+        PromptState::Minutes { .. } => MINUTES_CANDIDATES,
+        PromptState::Code { .. } => CODE_CANDIDATES,
+        PromptState::Grant { .. } => GRANT_CANDIDATES,
+        PromptState::Password { .. } | PromptState::Opening { .. } => &[],
+    }
+}
+
+/// EN: Help keys of every candidate (both locales must define them).
+pub const CANDIDATE_KEYS: &[&str] = &[
+    "security.holdPrompt.cand.cancel",
+    "security.holdPrompt.cand.approve",
+    "security.holdPrompt.cand.deny",
+    "security.holdPrompt.cand.help",
+    "security.holdPrompt.cand.minutesShort",
+    "security.holdPrompt.cand.minutesLong",
+    "security.holdPrompt.cand.grantOnce",
+    "security.holdPrompt.cand.grantShort",
+    "security.holdPrompt.cand.grantLong",
+    "security.holdPrompt.cand.grantBrowserSession",
+];
+
 /// EN: Every key this module emits (both locales must define them).
 pub const PROMPT_KEYS: &[&str] = &[
     ASK_COMMAND,
@@ -1243,10 +1307,67 @@ mod tests {
     fn every_key_exists_in_both_locales() {
         let text = include_str!("../../../lib/features/setting/i18n/namespaces/security.json");
         let catalog: serde_json::Value = serde_json::from_str(text).expect("security.json");
-        for key in PROMPT_KEYS {
+        for key in PROMPT_KEYS.iter().chain(CANDIDATE_KEYS.iter()) {
             let entry = &catalog[*key];
             assert!(entry["en"].is_string(), "{key} en");
             assert!(entry["ja"].is_string(), "{key} ja");
         }
+    }
+
+    #[test]
+    fn candidates_are_words_the_step_accepts() {
+        let states = [
+            PromptState::Idle,
+            PromptState::Minutes {
+                hold_id: "h1".to_string(),
+            },
+            PromptState::Code {
+                hold_id: "h1".to_string(),
+                attempts: 0,
+            },
+            PromptState::Grant {
+                hold_id: "h1".to_string(),
+                confirm: "K7PF".to_string(),
+            },
+        ];
+        for state in states {
+            for offered in prompt_candidates(&state) {
+                assert!(CANDIDATE_KEYS.contains(&offered.help), "{}", offered.help);
+                let mut probe = state.clone();
+                let out = prompt_step(&mut probe, line(offered.token), &context(true, None));
+                assert!(
+                    !keys(&out).contains(&"security.holdPrompt.unknown"),
+                    "{} at {:?}",
+                    offered.token,
+                    state
+                );
+                assert!(
+                    !keys(&out).contains(&"security.holdPrompt.minutesInvalid"),
+                    "{}",
+                    offered.token
+                );
+                assert!(
+                    !keys(&out).contains(&"security.holdPrompt.grantInvalid"),
+                    "{}",
+                    offered.token
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn secrets_and_codes_are_never_offered() {
+        let password = PromptState::Password {
+            hold_id: "h1".to_string(),
+            minutes: 5,
+            attempts: 0,
+        };
+        assert!(prompt_candidates(&password).is_empty());
+        let code = PromptState::Code {
+            hold_id: "h1".to_string(),
+            attempts: 0,
+        };
+        let tokens: Vec<&str> = prompt_candidates(&code).iter().map(|c| c.token).collect();
+        assert_eq!(tokens, vec!["cancel"]);
     }
 }

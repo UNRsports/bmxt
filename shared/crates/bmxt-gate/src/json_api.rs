@@ -9,7 +9,7 @@ use bmxt_vault::storage_state::vault_storage_state;
 
 use crate::effect::Effect;
 use crate::gate::{step, GateEvent, GateState};
-use crate::hold_prompt::{prompt_step, PromptContext, PromptEvent, PromptState};
+use crate::hold_prompt::{prompt_candidates, prompt_step, PromptContext, PromptEvent, PromptState};
 use crate::ids::IdSource;
 use crate::ops::{peer_grant_command, rekey, roster_seal, view, window_grant_revoke};
 use crate::roster::roster_upsert;
@@ -214,6 +214,31 @@ pub fn hold_prompt_step_json(
     let turn = prompt_step(&mut state, event, &context);
     json!({ "ok": true, "state": state.to_value().to_string(), "turn": turn.to_value() })
         .to_string()
+}
+
+/**
+ * EN: Candidate menu of the approval picker prompt for a state (`""` = fresh). Output:
+ *     `{"ok":true,"candidates":[{"token":string,"help":key}]}`; a malformed state gives
+ *     `{"ok":false}` (the host shows no candidates).
+ * JA: 承認 picker プロンプトの候補メニュー。不正な状態は `{"ok":false}`（候補なし）。
+ */
+pub fn hold_prompt_candidates_json(state_json: &str) -> String {
+    let state = if state_json.is_empty() {
+        PromptState::default()
+    } else {
+        let parsed = serde_json::from_str::<Value>(state_json)
+            .ok()
+            .and_then(|value| PromptState::from_value(&value));
+        match parsed {
+            Some(state) => state,
+            None => return r#"{"ok":false}"#.to_string(),
+        }
+    };
+    let candidates: Vec<Value> = prompt_candidates(&state)
+        .iter()
+        .map(|c| json!({ "token": c.token, "help": c.help }))
+        .collect();
+    json!({ "ok": true, "candidates": candidates }).to_string()
 }
 
 /// EN: Vault state from the three raw stored values (`""` = absent). See `storage_state`.

@@ -2814,6 +2814,15 @@ TS に残す（ホストの事実による防御）: `close-current-window` の 
 - 検証（2026-12-21）: `pnpm run verify` EXIT 0（unit 1253 · e2e chrome / firefox 各 37。family-mesh は :17653 使用中で省略）。WASM 1017.1 KiB。
 - 未確認: 実機での見た目。
 
+**38.P picker のサブプロンプト枠（2026-12-21、利用者の決定）**
+
+- 理由（利用者）: picker の区画をメインと同じ完全なプロンプトとログとして扱い、picker 内コマンドの候補メニューも出して、対話式 UX の自在度を上げる。
+- 構造（利用者の構想）: 1) picker 枠 `side-picker/subprompt/SubPromptPane.tsx`（+ 純粋関数 `subprompt-model.ts`）。2) 枠で使うアダプタ仕様 `subprompt-adapter.ts`（テンプレート `shared/manifest/templates/picker-subprompt-adapter.steps.md`）。3) 承認の列のアダプタ `security/hold-picker/hold-subprompt-adapter.ts`（置き場所は利用者の選択）。疎結合: 枠はコマンドを知らない。
+- 候補: Rust `hold_prompt::prompt_candidates`（段ごと: `approve`/`deny`/`help` · 5/15/`cancel` · 符号の段は `cancel` のみ · 許可 1–4/`cancel` · パスワードの段はなし）。WASM `security_hold_prompt_candidates`、TS は fail-closed で復号。呼び出し元は `hold-prompt-runtime.ts` だけ（host-blind 検査）。
+- 枠の決まり: 履歴なし（利用者の決定）。Enter は人の操作のみで行の内容だけ送る。Tab / Shift+Tab は埋める · 巡回するだけ。編集は列の隠し textarea の標準動作（←→ · Home/End · IME）でキャレットを描く。
+- 検証（2026-12-21）: `pnpm run verify` EXIT 0（cargo test gate 59 · ファズ · unit 1259 · e2e chrome / firefox 各 37。family-mesh は :17653 使用中で省略）。WASM 1019.1 KiB。
+- 未確認: 実機での見た目と操作（キャレット追従、Tab、候補の説明）。
+
 **参照:** `shared/crates/bmxt-security/`（`policy.rs` · `hold.rs` · `grant.rs` · `json_api.rs`）· `shared/lib/features/security/`（`gate/gate.ts` · `runtime.ts` · `policy/policy-glue.ts` · `peer-grants/run-peer-grant-command.ts` · `vault/vault-actions.ts`）· `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/security/`
 
 ---

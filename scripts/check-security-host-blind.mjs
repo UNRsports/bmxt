@@ -152,8 +152,8 @@ const RULES = [
   {
     id: "hold-prompt-step-call",
     applies: (rel) => rel !== WASM_HOST && rel !== HOLD_PROMPT_RUNTIME,
-    re: /\bwasmSecurityHoldPromptStep\s*\(/,
-    message: "the approval prompt step is called only from hold-picker/hold-prompt-runtime.ts"
+    re: /\b(wasmSecurityHoldPromptStep|wasmSecurityHoldPromptCandidates)\s*\(/,
+    message: "the approval prompt step and its candidate menu are called only from hold-picker/hold-prompt-runtime.ts"
   },
   {
     id: "hold-ts-decision",

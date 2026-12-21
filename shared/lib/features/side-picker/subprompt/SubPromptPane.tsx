@@ -1,0 +1,287 @@
+/**
+ * EN: Sub-prompt frame (todo §38.P): a picker column's own prompt — log, candidate menu, input line
+ *     with a caret, masked field and key hint — drawn like the main prompt. It owns only editing
+ *     and keys; every meaning comes from the adapter (`subprompt-adapter.ts`). Text is typed into
+ *     the column's hidden textarea (`inputRef`), so native editing (←→, Home/End, IME) works and
+ *     the caret is read back from it. Only trusted Enter presses submit; Tab only fills the line.
+ *     No history is kept.
+ * JA: サブプロンプト枠（todo §38.P）。列の専用プロンプト（ログ · 候補メニュー · キャレット付きの入力行 ·
+ *     伏せ字欄 · キー案内）をメインのプロンプトと同じ形で描く。枠が持つのは編集とキーだけで、意味は
+ *     すべてアダプタが決める。入力は列の隠し textarea に入るため、標準の編集（←→ · Home/End · IME）が
+ *     使え、キャレット位置もそこから読む。送信は人の Enter のみ。Tab は行を埋めるだけ。履歴は持たない。
+ */
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
+import { SecretPromptInput } from "../../bmxt-window/shell/SecretPromptInput"
+import { useWindowKeydownCapture } from "../hooks/use-window-keydown-capture"
+import { pickerArrowLeft } from "../interaction/picker-key-event"
+import { physicalArrowVerticalNavDirection } from "../interaction/picker-vertical-nav"
+import type { SubPromptAdapter } from "./subprompt-adapter.ts"
+import {
+  caretSegments,
+  clampMenuHi,
+  matchCandidates,
+  SUBPROMPT_MENU_START,
+  tabCandidate,
+  type SubPromptMenu
+} from "./subprompt-model.ts"
+
+const MENU_ITEM_PREFIX = "bmxt-subprompt-item"
+
+export type SubPromptPaneProps = {
+  adapter: SubPromptAdapter
+  line: string
+  onLineChange: (line: string) => void
+  /** EN: The column's (hidden) textarea that receives typed text. */
+  inputRef: RefObject<HTMLTextAreaElement | null>
+  keyboardActive: boolean
+  /** EN: Approval active — the masked field shows the approval sign. */
+  approvalActive: boolean
+}
+
+function stopKey(e: KeyboardEvent): void {
+  e.preventDefault()
+  e.stopPropagation()
+}
+
+function isCtrlC(e: KeyboardEvent): boolean {
+  return e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === "c" || e.key === "C")
+}
+
+function isPlainKey(e: KeyboardEvent): boolean {
+  return !e.ctrlKey && !e.metaKey && !e.altKey
+}
+
+export function SubPromptPane({
+  adapter,
+  line,
+  onLineChange,
+  inputRef,
+  keyboardActive,
+  approvalActive
+}: SubPromptPaneProps) {
+  const [menu, setMenu] = useState<SubPromptMenu>(SUBPROMPT_MENU_START)
+  const [caret, setCaret] = useState(line.length)
+  const filledLineRef = useRef<string | null>(null)
+  const logRef = useRef<HTMLDivElement | null>(null)
+  const adapterRef = useRef(adapter)
+  adapterRef.current = adapter
+  const lineRef = useRef(line)
+  lineRef.current = line
+  const menuRef = useRef(menu)
+  menuRef.current = menu
+
+  // EN: Typing (anything but a Tab fill) restarts the menu from the typed text.
+  useEffect(() => {
+    if (filledLineRef.current !== null && filledLineRef.current === line) {
+      return
+    }
+    filledLineRef.current = null
+    setMenu({ query: line, hi: 0 })
+  }, [line])
+
+  useEffect(() => {
+    filledLineRef.current = null
+    setMenu({ query: lineRef.current, hi: 0 })
+  }, [adapter.candidates])
+
+  const readCaret = useCallback(() => {
+    const el = inputRef.current
+    if (el === null) {
+      setCaret(lineRef.current.length)
+      return
+    }
+    setCaret(el.selectionEnd ?? lineRef.current.length)
+  }, [inputRef])
+
+  useLayoutEffect(() => {
+    readCaret()
+  }, [line, readCaret])
+
+  useEffect(() => {
+    const onSelectionChange = () => {
+      if (document.activeElement === inputRef.current) {
+        readCaret()
+      }
+    }
+    // EN: `keyup` / `mouseup` cover engines that do not fire `selectionchange` for textareas.
+    document.addEventListener("selectionchange", onSelectionChange)
+    document.addEventListener("keyup", onSelectionChange, true)
+    document.addEventListener("mouseup", onSelectionChange, true)
+    return () => {
+      document.removeEventListener("selectionchange", onSelectionChange)
+      document.removeEventListener("keyup", onSelectionChange, true)
+      document.removeEventListener("mouseup", onSelectionChange, true)
+    }
+  }, [inputRef, readCaret])
+
+  const logLength = adapter.log.length
+  useLayoutEffect(() => {
+    const el = logRef.current
+    if (el !== null) {
+      el.scrollTop = el.scrollHeight
+    }
+  }, [logLength])
+
+  const onWindowKeydownCapture = useCallback(
+    (e: KeyboardEvent) => {
+      if (!keyboardActive) {
+        return
+      }
+      const ev = e as KeyboardEvent & { isComposing?: boolean }
+      if (ev.isComposing) {
+        return
+      }
+      const current = adapterRef.current
+      // EN: The masked field handles its own keys (Enter / Esc / Ctrl+C); nothing else may read them.
+      if (current.secret) {
+        return
+      }
+      const text = lineRef.current
+      if (e.key === "Enter" && !e.shiftKey && isPlainKey(e)) {
+        stopKey(e)
+        if (!e.isTrusted || current.busy) {
+          return
+        }
+        current.submitLine(text)
+        onLineChange("")
+        return
+      }
+      if (e.key === "Tab" && isPlainKey(e)) {
+        stopKey(e)
+        if (current.busy) {
+          return
+        }
+        const filled = tabCandidate(
+          current.candidates,
+          text,
+          menuRef.current,
+          e.shiftKey ? "backward" : "forward"
+        )
+        if (filled !== null) {
+          filledLineRef.current = filled.line
+          setMenu(filled.menu)
+          onLineChange(filled.line)
+        }
+        return
+      }
+      if (e.key === "Escape" || isCtrlC(e)) {
+        stopKey(e)
+        if (!current.idle) {
+          current.cancel()
+          onLineChange("")
+          return
+        }
+        if (text.length > 0) {
+          onLineChange("")
+          return
+        }
+        if (e.key === "Escape") {
+          current.leave()
+        }
+        return
+      }
+      if (!isPlainKey(e)) {
+        return
+      }
+      const dir = physicalArrowVerticalNavDirection(e)
+      if (dir !== null) {
+        stopKey(e)
+        if (current.idle && !current.busy && current.arrow !== undefined) {
+          current.arrow(dir)
+        }
+        return
+      }
+      if (pickerArrowLeft(e) && text.length === 0) {
+        stopKey(e)
+        if (current.exitLeft !== undefined) {
+          current.exitLeft()
+        }
+      }
+    },
+    [keyboardActive, onLineChange]
+  )
+
+  useWindowKeydownCapture(onWindowKeydownCapture)
+
+  const onSecretSubmit = useCallback((value: string) => {
+    if (value.length === 0) {
+      adapterRef.current.cancel()
+      return
+    }
+    adapterRef.current.submitSecret(value)
+  }, [])
+
+  const onSecretCancel = useCallback(() => {
+    adapterRef.current.cancel()
+  }, [])
+
+  const matches = adapter.secret || adapter.busy ? [] : matchCandidates(adapter.candidates, menu.query)
+  const hi = clampMenuHi(menu.hi, matches.length)
+  const highlighted = matches[hi]
+
+  const menuView =
+    matches.length === 0 ? null : (
+      <div className="bmxt-subprompt-menu">
+        <div
+          className="bmxt-subprompt-menu-list"
+          role="listbox"
+          aria-label={adapter.menuLabel}
+          aria-activedescendant={`${MENU_ITEM_PREFIX}-${String(hi)}`}>
+          {matches.map((candidate, index) => (
+            <div
+              key={candidate.token}
+              id={`${MENU_ITEM_PREFIX}-${String(index)}`}
+              role="option"
+              aria-selected={index === hi}
+              className={`bmxt-subcmd-picker-item${index === hi ? " bmxt-subcmd-picker-item--hi" : ""}`}>
+              {candidate.token}
+            </div>
+          ))}
+        </div>
+        <div className="bmxt-subprompt-menu-help">{highlighted === undefined ? null : highlighted.help}</div>
+      </div>
+    )
+
+  const segments = caretSegments(line, caret)
+  const promptLine = adapter.secret ? (
+    <SecretPromptInput
+      label={adapter.label}
+      hint={adapter.secretHint}
+      promptPaneFocused={keyboardActive}
+      approvalActive={approvalActive}
+      onSubmit={onSecretSubmit}
+      onCancel={onSecretCancel}
+    />
+  ) : (
+    <div className="bmxt-prompt-line bmxt-subprompt-line" aria-busy={adapter.busy}>
+      <span className="bmxt-prompt-glyph">{`${adapter.label}${adapter.sign}`}</span>
+      <span className="bmxt-prompt-text">
+        {segments.before}
+        <span
+          className={`bmxt-cursor-cell${segments.atEnd ? " bmxt-cursor-cell--eol" : ""}${keyboardActive ? "" : " bmxt-cursor-cell--inactive"}`}
+          aria-hidden>
+          {segments.at}
+        </span>
+        {segments.after}
+      </span>
+    </div>
+  )
+
+  return (
+    <div className="bmxt-subprompt">
+      <div ref={logRef} className="bmxt-subprompt-log" aria-live="polite">
+        {adapter.log.map((entry, index) => (
+          <div
+            key={`${String(index)}-${entry.tone}`}
+            className={`bmxt-out-line bmxt-subprompt-log--${entry.tone}`}>
+            {entry.text}
+          </div>
+        ))}
+      </div>
+      {menuView}
+      {promptLine}
+      <div className="bmxt-subprompt-hint">{adapter.secret ? null : adapter.hint}</div>
+    </div>
+  )
+}

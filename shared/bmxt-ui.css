@@ -2772,8 +2772,8 @@ html[data-bmxt-unified-bg] .bmxt-picker-rail {
   color: #ffd866;
 }
 
-/* EN: The approval column's own terminal: dialogue log, prompt line, key hint (todo §38.O). */
-.bmxt-security-hold-term {
+/* EN: Sub-prompt frame of a picker column: log, candidate menu, prompt line, key hint (todo §38.P). */
+.bmxt-subprompt {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -2783,28 +2783,69 @@ html[data-bmxt-unified-bg] .bmxt-picker-rail {
   background: #0d1117;
 }
 
-.bmxt-security-hold-transcript {
+.bmxt-subprompt-log {
   max-height: 30vh;
   overflow-y: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.bmxt-security-hold-intro {
+.bmxt-subprompt-log--intro {
   color: #d29922;
 }
 
-.bmxt-security-hold-term .bmxt-prompt-line {
+.bmxt-subprompt-log--echo {
+  color: #8b949e;
+}
+
+.bmxt-subprompt-menu {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  max-height: 9.5em;
+  margin: 4px 0 2px;
+  overflow: hidden;
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.bmxt-subprompt-menu-list {
+  flex: 0 0 auto;
+  min-width: 6em;
+  max-width: 40%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-right: 1px solid #21262d;
+}
+
+.bmxt-subprompt-menu-list .bmxt-subcmd-picker-item {
+  padding: 3px 10px;
+}
+
+.bmxt-subprompt-menu-help {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 10px;
+  overflow-y: auto;
+  color: #8b949e;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.bmxt-subprompt .bmxt-prompt-line {
   margin-top: 2px;
   padding-bottom: 2px;
 }
 
-.bmxt-security-hold-term .bmxt-prompt-text {
+.bmxt-subprompt .bmxt-prompt-text {
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-.bmxt-security-hold-term-hint {
+.bmxt-subprompt-hint {
   min-height: 1.2em;
   font-size: 10px;
   color: #6e7681;

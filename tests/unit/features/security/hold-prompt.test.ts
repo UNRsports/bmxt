@@ -11,9 +11,13 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { before, describe, it } from "node:test"
 import { ensureBmxtCoreForTests } from "../../../../shared/lib/features/bmxt-core/test-ensure-wasm.ts"
-import { wasmSecurityHoldPromptStep } from "../../../../shared/lib/features/bmxt-core/wasm-host.ts"
+import {
+  wasmSecurityHoldPromptCandidates,
+  wasmSecurityHoldPromptStep
+} from "../../../../shared/lib/features/bmxt-core/wasm-host.ts"
 import type { HeldRequestView } from "../../../../shared/lib/features/security/hold/held-view.ts"
 import {
+  decodeHoldPromptCandidates,
   decodeHoldPromptReply,
   holdPromptContextJson,
   holdPromptEventJson,
@@ -169,5 +173,37 @@ describe("approval picker prompt (todo §38.L)", () => {
       assert.equal(typeof messages[key]?.en, "string", key)
       assert.equal(typeof messages[key]?.ja, "string", key)
     }
+  })
+
+  it("offers the step's words from Rust, never the code or the password (todo §38.P)", () => {
+    const tokens = (state: string) =>
+      decodeHoldPromptCandidates(wasmSecurityHoldPromptCandidates(state)).map((c) => c.token)
+    assert.deepEqual(tokens(""), ["approve", "deny", "help"])
+    const minutes = step("", { kind: "line", text: "approve" }, false, null)
+    assert.deepEqual(tokens(minutes.state), ["5", "15", "cancel"])
+    const password = step(minutes.state, { kind: "line", text: "5" }, false, null)
+    assert.equal(password.secret, true)
+    assert.deepEqual(tokens(password.state), [])
+    const code = step("", { kind: "line", text: "approve" }, false, NOW + 60_000)
+    assert.deepEqual(tokens(code.state), ["cancel"])
+    assert.deepEqual(tokens("{bad"), [])
+  })
+
+  it("decodes candidate menus fail-closed", () => {
+    assert.deepEqual(decodeHoldPromptCandidates('{"ok":false}'), [])
+    assert.deepEqual(
+      decodeHoldPromptCandidates(JSON.stringify({ ok: true, candidates: [{ token: "<b>", help: "x" }] })),
+      []
+    )
+    assert.deepEqual(
+      decodeHoldPromptCandidates(JSON.stringify({ ok: true, candidates: [{ token: "approve" }] })),
+      []
+    )
+    assert.deepEqual(
+      decodeHoldPromptCandidates(
+        JSON.stringify({ ok: true, candidates: [{ token: "deny", help: "security.holdPrompt.cand.deny" }] })
+      ),
+      [{ token: "deny", help: "security.holdPrompt.cand.deny" }]
+    )
   })
 })

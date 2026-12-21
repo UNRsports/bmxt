@@ -358,6 +358,12 @@ mod wasm_vault_api {
         bmxt_gate::json_api::hold_prompt_step_json(state_json, event_json, context_json, now_ms)
     }
 
+    /** EN: Approval picker prompt candidate menu for an opaque state (todo §38.P). */
+    #[wasm_bindgen]
+    pub fn security_hold_prompt_candidates(state_json: &str) -> String {
+        bmxt_gate::json_api::hold_prompt_candidates_json(state_json)
+    }
+
     /** EN: Read view of the security state (vault, verified grants, roster kinds, audit). */
     #[wasm_bindgen]
     pub fn security_gate_view(snapshot_json: &str, now_ms: f64) -> String {

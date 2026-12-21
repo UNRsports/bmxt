@@ -1172,6 +1172,26 @@ pub fn security_hold_prompt(data: &[u8]) {
     if turn["engage"].is_string() {
         assert_eq!(turn["engage"], state["holdId"], "engage names the dialogue's request");
     }
+    let menu_raw = bmxt_gate::json_api::hold_prompt_candidates_json(state_text);
+    let menu: serde_json::Value =
+        serde_json::from_str(&menu_raw).expect("hold_prompt_candidates_json must emit JSON");
+    assert_eq!(menu["ok"], serde_json::Value::Bool(true), "a returned state has a menu");
+    let offered = menu["candidates"].as_array().expect("candidates");
+    if secret {
+        assert!(offered.is_empty(), "nothing is offered for the password");
+    }
+    for candidate in offered {
+        let token = candidate["token"].as_str().expect("candidate token");
+        assert!(
+            !token.is_empty()
+                && token
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'),
+            "candidate token {token}"
+        );
+        let help = candidate["help"].as_str().expect("candidate help");
+        assert!(security.get(help).is_some(), "unknown candidate help {help}");
+    }
     let action = &turn["action"];
     if action.is_null() {
         return;
