@@ -2772,12 +2772,42 @@ html[data-bmxt-unified-bg] .bmxt-picker-rail {
   color: #ffd866;
 }
 
+/* EN: The approval column's own terminal: dialogue log, prompt line, key hint (todo §38.O). */
+.bmxt-security-hold-term {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  margin-top: 8px;
+  padding: 6px 2px 0;
+  border-top: 1px solid #30363d;
+  background: #0d1117;
+}
+
 .bmxt-security-hold-transcript {
   max-height: 30vh;
   overflow-y: auto;
-  padding: 2px 8px;
-  font-size: 0.9em;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.bmxt-security-hold-intro {
+  color: #d29922;
+}
+
+.bmxt-security-hold-term .bmxt-prompt-line {
+  margin-top: 2px;
+  padding-bottom: 2px;
+}
+
+.bmxt-security-hold-term .bmxt-prompt-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bmxt-security-hold-term-hint {
+  min-height: 1.2em;
+  font-size: 10px;
+  color: #6e7681;
 }
 
 .bmxt-security-hold-title {

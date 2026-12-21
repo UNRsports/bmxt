@@ -34,6 +34,7 @@ import {
   type HoldPickerState
 } from "./hold-picker-state.ts"
 import { SecretPromptInput } from "../../bmxt-window/shell/SecretPromptInput"
+import { APPROVAL_PROMPT_SIGN } from "../../command-line/prompt-echo.ts"
 import { HOLD_PROMPT_MAX_LINE, type HoldPromptEvent, type HoldPromptLine } from "./hold-prompt.ts"
 import { endHoldPromptDialogue, runHoldPromptStep } from "./hold-prompt-runtime.ts"
 
@@ -113,13 +114,11 @@ function rowTimeOf(hold: HeldRequestView, nowMs: number, locale: UiLocale): stri
 function HoldDetail({
   hold,
   locale,
-  nowMs,
-  approvalActive
+  nowMs
 }: {
   hold: HeldRequestView
   locale: UiLocale
   nowMs: number
-  approvalActive: boolean
 }) {
   return (
     <div className="bmxt-security-hold-detail">
@@ -157,11 +156,6 @@ function HoldDetail({
           seconds: String(secondsLeft(hold, nowMs))
         })}
       </div>
-      <div className="bmxt-security-hold-line">
-        {approvalActive
-          ? tSecurity("security.hold.sessionActive", locale)
-          : tSecurity("security.hold.sessionNeeded", locale)}
-      </div>
       <div className="bmxt-security-hold-line bmxt-security-hold-muted">
         {hold.offersWindowGrant
           ? tSecurity("security.hold.windowNote", locale)
@@ -186,6 +180,7 @@ export function HoldPickerWrapper({
   const approvalActive = useApprovalActive()
   const [nowMs, setNowMs] = useState(() => Date.now())
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
+  const transcriptRef = useRef<HTMLDivElement | null>(null)
   const stateRef = useRef(state)
   stateRef.current = state
   const inFlightRef = useRef(false)
@@ -221,6 +216,14 @@ export function HoldPickerWrapper({
       clearInterval(timer)
     }
   }, [holds.length])
+
+  const transcriptLength = state.transcript.length
+  useLayoutEffect(() => {
+    const el = transcriptRef.current
+    if (el !== null) {
+      el.scrollTop = el.scrollHeight
+    }
+  }, [transcriptLength, current?.holdId])
 
   useLayoutEffect(() => {
     if (keyboardActive) {
@@ -390,23 +393,15 @@ export function HoldPickerWrapper({
     <>
       {rows}
       {current === undefined ? null : (
-        <HoldDetail hold={current} locale={locale} nowMs={nowMs} approvalActive={approvalActive} />
+        <HoldDetail hold={current} locale={locale} nowMs={nowMs} />
       )}
     </>
   )
 
-  const transcript =
-    state.transcript.length === 0 ? null : (
-      <div className="bmxt-security-hold-transcript" aria-live="polite">
-        {state.transcript.map((line, index) => (
-          <div key={`${String(index)}-${line.key}`}>{renderLine(line, locale)}</div>
-        ))}
-      </div>
-    )
-
   const promptLabel = isSecurityMessageKey(state.ask)
     ? tSecurity(state.ask, locale)
     : tSecurity("security.holdPrompt.ask.command", locale)
+  const promptSign = approvalActive ? APPROVAL_PROMPT_SIGN : ">"
 
   const onSecretSubmit = useCallback(
     (value: string) => {
@@ -423,27 +418,62 @@ export function HoldPickerWrapper({
     void submit({ kind: "cancel" }, null)
   }, [submit])
 
-  const commandFooter = state.secret ? (
-    <div className="bmxt-tab-picker-filter bmxt-tab-picker-filter--command-col">
-      <SecretPromptInput
-        label={promptLabel}
-        hint={tSecurity("security.holdPicker.hintSecret", locale)}
-        promptPaneFocused={keyboardActive}
-        approvalActive={approvalActive}
-        onSubmit={onSecretSubmit}
-        onCancel={onSecretCancel}
-      />
-    </div>
+  const intro =
+    current === undefined ? null : (
+      <>
+        <div className="bmxt-out-line bmxt-security-hold-intro">
+          {tSecurity("security.holdPicker.intro", locale)}
+        </div>
+        <div className="bmxt-out-line">
+          {approvalActive
+            ? tSecurity("security.hold.sessionActive", locale)
+            : tSecurity("security.hold.sessionNeeded", locale)}
+        </div>
+      </>
+    )
+
+  const promptLine = state.secret ? (
+    <SecretPromptInput
+      label={promptLabel}
+      hint={tSecurity("security.holdPicker.hintSecret", locale)}
+      promptPaneFocused={keyboardActive}
+      approvalActive={approvalActive}
+      onSubmit={onSecretSubmit}
+      onCancel={onSecretCancel}
+    />
   ) : (
-    <div className="bmxt-tab-picker-filter bmxt-tab-picker-filter--command-col">
-      <div className="bmxt-tab-picker-filter-row">
-        <span className="bmxt-tab-picker-filter-label">{`${promptLabel} >`}</span>
-        <span className="bmxt-tab-picker-filter-query">{state.buffer || " "}</span>
-        <span className="bmxt-tab-picker-filter-hint">
-          {idle
+    <div
+      className={`bmxt-prompt-line${approvalActive ? " bmxt-prompt-line--approval" : ""}`}
+      aria-busy={state.busy}>
+      <span className="bmxt-prompt-glyph">{`${promptLabel}${promptSign}`}</span>
+      <span className="bmxt-prompt-text">
+        {state.buffer}
+        <span
+          className={`bmxt-cursor-cell bmxt-cursor-cell--eol${keyboardActive ? "" : " bmxt-cursor-cell--inactive"}`}
+          aria-hidden>
+          {" "}
+        </span>
+      </span>
+    </div>
+  )
+
+  const commandFooter = (
+    <div className="bmxt-security-hold-term">
+      <div ref={transcriptRef} className="bmxt-security-hold-transcript" aria-live="polite">
+        {intro}
+        {state.transcript.map((line, index) => (
+          <div key={`${String(index)}-${line.key}`} className="bmxt-out-line">
+            {renderLine(line, locale)}
+          </div>
+        ))}
+      </div>
+      {promptLine}
+      <div className="bmxt-security-hold-term-hint">
+        {state.secret
+          ? null
+          : idle
             ? tSecurity("security.holdPicker.hintIdle", locale)
             : tSecurity("security.holdPicker.hintAsking", locale)}
-        </span>
       </div>
     </div>
   )
@@ -463,7 +493,6 @@ export function HoldPickerWrapper({
       listAriaLabel={tSecurity("security.holdPicker.listAria", locale)}
       listActivedescendant={holds.length > 0 ? `${ROW_ID_PREFIX}-${String(hi)}` : undefined}
       listBody={listBody}
-      extraFooter={transcript}
       commandFooter={commandFooter}
       inputRef={inputRef}
     />

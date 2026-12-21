@@ -80,8 +80,12 @@
     "ja": "> {text}"
   },
   "security.holdPicker.hintIdle": {
-    "en": "Enter run · ↑↓ request · Esc prompt · ← detail bar",
-    "ja": "Enter 実行 · ↑↓ 要求 · Esc プロンプト · ← 詳細バー"
+    "en": "Enter run · ↑↓ request · Esc main prompt · ← detail bar",
+    "ja": "Enter 実行 · ↑↓ 要求 · Esc メインのプロンプトへ · ← 詳細バー"
+  },
+  "security.holdPicker.intro": {
+    "en": "Answer the request above here: approve, deny or help.",
+    "ja": "上の要求にここで答えてください: approve（承認）/ deny（拒否）/ help（説明）"
   },
   "security.holdPicker.hintAsking": {
     "en": "Enter answer · Esc cancel",
@@ -876,12 +880,12 @@
     "en": "Old data discarded. Now set the password."
   },
   "security.hold.sessionNeeded": {
-    "ja": "承認は閉じています。このプロンプトで approve と打つと、ここで承認を開いてから（分数とパスワード）確認用の符号を尋ねます（拒否はいつでもできます）。",
-    "en": "Approval is closed. Type approve at this prompt: it opens approval here (minutes and password), then asks for the confirmation code (deny always works)."
+    "ja": "承認は閉じています。approve と打つと、ここで分数とパスワードを尋ねて承認を開き、続けて確認用の符号を尋ねます。",
+    "en": "Approval is closed. Type approve: it asks here for minutes and the password to open approval, then for the confirmation code."
   },
   "security.hold.sessionActive": {
-    "ja": "承認中です。このプロンプトで approve と打ち、確認用の符号を入力すると承認できます。",
-    "en": "Approval is active. Type approve at this prompt, then the confirmation code, to approve."
+    "ja": "承認中です。approve と打ち、確認用の符号を入力すると承認できます。",
+    "en": "Approval is active. Type approve, then the confirmation code, to approve."
   },
   "security.audit.title": {
     "ja": "BMXt-gate 監査記録（新しい順 · {shown}/{total} 件）",

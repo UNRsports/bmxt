@@ -12,7 +12,14 @@ use crate::messages::op_kind_of;
 pub const HELD_MAX_FIELDS: usize = 40;
 pub const HELD_MAX_VALUE_CHARS: usize = 240;
 const HELD_MAX_DEPTH: usize = 4;
-const ENVELOPE_KEYS: [&str; 5] = ["type", "id", "from", "idempotencyKey", "reason"];
+const ENVELOPE_KEYS: [&str; 6] = [
+    "type",
+    "id",
+    "from",
+    "idempotencyKey",
+    "reason",
+    "waitExtends",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct HeldField {
@@ -88,6 +95,9 @@ fn flatten(value: &Value, path: &str, depth: usize, out: &mut Vec<HeldField>) {
                 flatten(child, &child_path, depth + 1, out);
             }
         }
+        // EN: An unset value (null or "") changes nothing the user could judge; showing it is noise.
+        Value::Null => {}
+        Value::String(text) if text.is_empty() => {}
         _ => out.push(HeldField {
             path: path.to_string(),
             value: escape_for_display(value),
@@ -131,6 +141,17 @@ mod tests {
         assert_eq!(s.fields[0].path, "urls[0]");
         assert!(s.fields[0].value.contains("\\u202e"));
         assert_eq!(s.fields[1].value, "\"line\\nbreak\"");
+    }
+
+    #[test]
+    fn hides_wait_extends_and_unset_values() {
+        let command = json!({
+            "type": "bookmarks_ops", "id": "r1", "from": "a", "waitExtends": true,
+            "op": { "kind": "folder_add", "title": "x", "dupMode": "", "parentId": null }
+        });
+        let s = summarize(&command, "bookmarks_ops");
+        let paths: Vec<&str> = s.fields.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(paths, vec!["op.kind", "op.title"]);
     }
 
     #[test]

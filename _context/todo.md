@@ -2806,6 +2806,14 @@ TS に残す（ホストの事実による防御）: `close-current-window` の 
 - 未確認: Cursor の MCP クライアント側のツール呼び出しの打ち切り時間（BMXt からは決められない）。
 - 残り（利用者側）: CLI の再ビルドと `bmxt` / `bmxt mcp` の再起動、拡張の再読み込み。実機スモーク（承認が閉じた状態で MCP の変更要求 → 列で `approve` → 5 → パスワード → 符号 → 実行、パスワード誤り、Esc 中止で時計の再開）。
 
+**38.O 承認の列をプロンプトの見た目にする（2026-12-21、利用者の決定）**
+
+- 理由（利用者のスクリーンショット）: 承認の列がプロンプトに見えない。入力欄がタブ picker の検索欄（枠付きの箱）のままで、案内は要求カードの中に埋もれ、やりとりの記録は入力するまで空だった。
+- 変更: 列の下部をメインのプロンプトと同じ形の小さな端末にした（`bmxt-security-hold-term`）。最初の問いかけ（approve / deny / help）と承認の開閉 → やりとりの記録（自動で最下部へ）→ `hold> ` の入力行とキャレット → キーの案内。パスワードの段では同じ位置に伏せ字の欄。要求カードから承認の開閉の文を外した。
+- 表示から外したもの（Rust `summary.rs`）: `waitExtends`（封筒扱い）と、値が未設定（`null` / `""`）の項目。
+- 検証（2026-12-21）: `pnpm run verify` EXIT 0（unit 1253 · e2e chrome / firefox 各 37。family-mesh は :17653 使用中で省略）。WASM 1017.1 KiB。
+- 未確認: 実機での見た目。
+
 **参照:** `shared/crates/bmxt-security/`（`policy.rs` · `hold.rs` · `grant.rs` · `json_api.rs`）· `shared/lib/features/security/`（`gate/gate.ts` · `runtime.ts` · `policy/policy-glue.ts` · `peer-grants/run-peer-grant-command.ts` · `vault/vault-actions.ts`）· `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/security/`
 
 ---
