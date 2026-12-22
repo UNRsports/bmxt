@@ -1,6 +1,6 @@
 {
-  "0.4.1": {
-    "extension": "0.96.7",
+  "0.4.5": {
+    "extension": "0.97.0",
     "ja": [
       "`tab -pin-on` / `tab -pin-off` を追加。接続中ブラウザのタブをピン留め／解除できる（`tab -pin-on <tabId>… --device <id>`、または `tab -list --device <id> | tab -pin-on` のようにパイプで指定）",
       "REPL の候補メニューを前方一致から部分一致に変更（1 文字から絞り込み、前方一致する候補を上位に表示）",
