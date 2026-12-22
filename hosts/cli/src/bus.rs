@@ -932,6 +932,8 @@ impl BusClient {
         if remote.is_empty() {
             return Err(anyhow!("settings_apply: empty remote device id"));
         }
+        // EN: Split by UTF-8 bytes: that keeps each frame under WIRE_SOFT_CAP_BYTES and never
+        //     exceeds the receiver's UTF-16 limit (bytes ≥ UTF-16 code units).
         let chunks = split_utf8_chunks(document, bmxt_sync_wire::SETTINGS_APPLY_CHUNK_CHARS);
         let total =
             u32::try_from(chunks.len()).map_err(|_| anyhow!("settings document too large"))?;

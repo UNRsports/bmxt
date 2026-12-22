@@ -103,6 +103,11 @@ if (await isFamilyMeshDoorFree()) {
   // EN: Door e2e spawns `bmxt daemon`; CI has no PATH install — build debug bin first.
   // JA: door を使う e2e は `bmxt daemon` を spawn する。CI に PATH 導入はないため debug を先にビルド。
   run("cargo", ["build", "-p", "bmxt-cli"])
+  // EN: Password typed in a pseudo-terminal → unlock → keys handed to `daemon run` (todo §39.F).
+  // JA: 疑似端末でパスワード入力 → 解錠 → `daemon run` へ鍵の受け渡し（todo §39.F）。
+  run("cargo", ["test", "-p", "bmxt-cli", "--test", "pty_password"], {
+    env: { ...process.env, BMXT_E2E_CLI_PTY_DOOR: "1" }
+  })
   const cargoTargetDir = process.env.CARGO_TARGET_DIR?.trim() || join(root, "target")
   const bmxtDebugBin = join(cargoTargetDir, "debug", "bmxt")
   for (const suite of DOOR_E2E_SUITES) {
@@ -127,6 +132,7 @@ if (await isFamilyMeshDoorFree()) {
     )
   }
 } else {
+  skipped.push(`cli pty password (door) (:${FAMILY_MESH_DOOR_PORT} in use — stop the local bmxt daemon)`)
   for (const suite of DOOR_E2E_SUITES) {
     skipped.push(`${suite.name} (:${FAMILY_MESH_DOOR_PORT} in use — stop the local bmxt daemon)`)
   }

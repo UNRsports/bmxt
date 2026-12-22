@@ -38,8 +38,10 @@ const MODELS = [
   { module: "BmxtWireL3", name: "BmxtWireL3_ttl", expect: { violated: "NoDoubleApply" } },
   { module: "BmxtWireL3", name: "BmxtWireL3_cap", expect: { violated: "NoDoubleApply" } },
   { module: "BmxtWireL3", name: "BmxtWireL3_fixed", expect: "pass" },
+  { module: "BmxtWireDisconnect", name: "BmxtWireDisconnect", expect: "pass" },
   { module: "BmxtNavLease", name: "BmxtNavLease", expect: "pass" },
-  { module: "BmxtNavLease", name: "BmxtNavLease_lossy", expect: "pass" },
+  { module: "BmxtNavLease", name: "BmxtNavLease_lossy", expect: { violated: "NoOrphanTyping" } },
+  { module: "BmxtNavLease", name: "BmxtNavLease_lossy_fixed", expect: "pass" },
   { module: "BmxtNavLease", name: "BmxtNavLease_slow", expect: { violated: "AliveKeepsLease" } }
 ]
 

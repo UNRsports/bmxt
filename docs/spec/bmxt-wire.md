@@ -173,7 +173,7 @@ Receiver policy: `sync -remote-nav --on|--off` (default **on**, so existing CLI 
 
 | Message | Rule |
 |---------|------|
-| `settings_apply` | `setupSessionId`, `transferId` non-empty; `0 < total ≤ 100`; `seq < total`; `data.length ≤ SETTINGS_APPLY_CHUNK_CHARS` (120 000) |
+| `settings_apply` | `setupSessionId`, `transferId` non-empty; `0 < total ≤ 100`; `seq < total`; `data.length ≤ SETTINGS_APPLY_CHUNK_CHARS` (120 000, UTF-16 code units per §3). Senders also keep each frame within `WIRE_SOFT_CAP_BYTES`, so the CLI splits at ≤ 120 000 UTF-8 bytes |
 
 ## 9. Security grants (§35, feature `security_grants`)
 

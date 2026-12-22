@@ -21,15 +21,16 @@ JA: BMXt の **JS/TS** 自動テストはすべてこのディレクトリ配下
 | **Unit** (`#[cfg(test)]`) | **`<crate>/src/**/*.rs`** | Cargo unit tests live next to the code they exercise (including private items). |
 | **Integration** | **`<crate>/tests/`** (e.g. `bmxt-core/tests/dispatch_effects.rs`) | Cargo discovers integration tests only as `{package}/tests/` beside that crate’s **`Cargo.toml`**. |
 | **Property** (`proptest`, todo §39.B1) | `mod properties` in the same files | gate `step` (random event sequences: only an accepted approval with the shown code runs, unique hold ids, state JSON round-trip, expiry), Family `ReplayGuard` (reference table), sync dialogue (total, never turn + call), compound parser / operators |
-| **Kani proofs** (todo §39.D) | `#[cfg(kani)] mod proofs` | envelope expiry / date parts (`bmxt-family`), `settings_apply` chunk bounds (`bmxt-sync-wire`), compound (`bmxt-core`). Each proof checks an `assert_*_properties` function that `cargo test` also runs on edge values |
+| **Kani proofs** (todo §39.D) | `#[cfg(kani)] mod proofs` | envelope expiry / date parts (`bmxt-family`; date parts is **heavy**, about 35 min, run with `pnpm run kani -- --heavy`), `settings_apply` chunk bounds (`bmxt-sync-wire`), compound operators (`bmxt-core`). Each proof checks an `assert_*_properties` function that `cargo test` also runs on edge values. The compound **parser** is checked by `cargo test` over every line of up to 4 special characters, not by Kani (CBMC runs out of memory) |
+| **CLI terminal password** (todo §39.F) | `hosts/cli/tests/pty_password.rs` (dev-dependency `portable-pty`, Unix) | password typed in a pseudo-terminal: create (too short → mismatch → set), too many wrong passwords, and with `BMXT_E2E_CLI_PTY_DOOR=1` unlock → `daemon -start` hands the keys to the daemon. The password never appears on screen, in `config.json` or `daemon.log` |
 
 - **EN:** Do **not** move Rust tests into this `tests/` tree. `pnpm test` does not run them. **`pnpm run verify`** runs `cargo fmt --check`, `cargo clippy --workspace --all-targets -D warnings` and `cargo test` for every member with tests (`RUST_TEST_PACKAGES` in `scripts/verify.mjs`: core, sync-wire, family, security, vault, gate, sync, ui-settings, peer-rtc, cli). Kani is **local only**: `pnpm run kani` (install once: `cargo install --locked kani-verifier && cargo kani setup`).
-- **JA:** Rust テストをこの `tests/` へ移さない。`pnpm test` の対象外。**`pnpm run verify`** が `cargo fmt --check`・`cargo clippy --workspace --all-targets -D warnings`・テストを持つ全メンバーの `cargo test`（`scripts/verify.mjs` の `RUST_TEST_PACKAGES`）を実行する。Kani は**ローカル専用**: `pnpm run kani`（初回のみ `cargo install --locked kani-verifier && cargo kani setup`）。
+- **JA:** Rust テストをこの `tests/` へ移さない。`pnpm test` の対象外。**`pnpm run verify`** が `cargo fmt --check`・`cargo clippy --workspace --all-targets -D warnings`・テストを持つ全メンバーの `cargo test`（`scripts/verify.mjs` の `RUST_TEST_PACKAGES`）を実行する。Kani は**ローカル専用**: `pnpm run kani`（長い証明は `-- --heavy`。初回のみ `cargo install --locked kani-verifier && cargo kani setup`）。
 
 ## Model checking (TLA+) / モデル検査（TLA+）
 
-- **EN:** BMXT-WIRE/1 receiver rules are modelled in **`docs/spec/tla/`** (`BmxtWireL3` = §4.2 idempotency vs. §6.5, `BmxtNavLease` = §6.2 lease). `pnpm run tla` runs TLC on every config and fails unless each result matches the table in `docs/spec/tla/README.md` (models of the current text **must** show the documented counterexample; fixed models must pass). Local only; needs Java 11+; the TLA+ tools jar is cached in `.cache/tla/` and checked against a pinned SHA-256.
-- **JA:** BMXT-WIRE/1 の受信側の規則を **`docs/spec/tla/`** にモデル化した（`BmxtWireL3` = §4.2 冪等性と §6.5、`BmxtNavLease` = §6.2 リース）。`pnpm run tla` は全設定で TLC を実行し、`docs/spec/tla/README.md` の表と結果が一致しなければ失敗する（現行の文面のモデルは記載どおりの反例を**出すべき**、修正案のモデルは成立すべき）。ローカル専用。Java 11 以上。jar は `.cache/tla/` に置き、固定した SHA-256 で照合する。
+- **EN:** BMXT-WIRE/1 receiver rules are modelled in **`docs/spec/tla/`** (`BmxtWireL3` = §4.2 idempotency vs. §6.5, `BmxtWireDisconnect` = §4.3 disconnect norms, `BmxtNavLease` = §6.2 lease incl. a late `apply_typing`). `pnpm run tla` runs TLC on every config and fails unless each result matches the table in `docs/spec/tla/README.md` (models of the current text **must** show the documented counterexample; fixed models must pass). Local only; needs Java 11+; the TLA+ tools jar is cached in `.cache/tla/` and checked against a pinned SHA-256.
+- **JA:** BMXT-WIRE/1 の受信側の規則を **`docs/spec/tla/`** にモデル化した（`BmxtWireL3` = §4.2 冪等性と §6.5、`BmxtWireDisconnect` = §4.3 切断時の規範、`BmxtNavLease` = §6.2 リース（遅れて届く `apply_typing` を含む））。`pnpm run tla` は全設定で TLC を実行し、`docs/spec/tla/README.md` の表と結果が一致しなければ失敗する（現行の文面のモデルは記載どおりの反例を**出すべき**、修正案のモデルは成立すべき）。ローカル専用。Java 11 以上。jar は `.cache/tla/` に置き、固定した SHA-256 で照合する。
 
 ## Fuzzing / ファジング
 
@@ -63,11 +64,11 @@ cargo test -p bmxt-core   # Rust (one crate; verify runs every member with tests
 pnpm run fuzz:smoke       # stable fuzz smoke (all targets; also in verify)
 pnpm run fuzz -- <target> # nightly cargo-fuzz, local only (see Fuzzing above)
 pnpm run tla              # TLC on docs/spec/tla/ models, local only (Java)
-pnpm run kani             # Kani proofs, local only (cargo-kani)
+pnpm run kani             # Kani proofs, local only (cargo-kani); add `-- --heavy` for the long ones
 pnpm run verify           # full CI gate (fmt, clippy, all Rust tests, Chrome + Firefox e2e, door e2e)
 ```
 
-`pnpm run verify` runs the **door e2e suites** (`family-mesh`, `picker-peer`, `cli-setup`, `security-hold`) only when `127.0.0.1:17653` is free (stop a local `bmxt` resident first). Skipped suites are listed at the end; in CI (`CI=true`) any skip fails verify.
+`pnpm run verify` runs the **door e2e suites** (`family-mesh`, `picker-peer`, `cli-setup`, `security-hold`, and the door case of `hosts/cli/tests/pty_password.rs`) only when `127.0.0.1:17653` is free (stop a local `bmxt` resident first). Skipped suites are listed at the end; in CI (`CI=true`) any skip fails verify.
 / `pnpm run verify` は `127.0.0.1:17653` が空いているときだけ **door を使う e2e**（`family-mesh`・`picker-peer`・`cli-setup`・`security-hold`）を実行する（先にローカルの常駐 `bmxt` を止める）。スキップしたスイートは最後に一覧表示し、CI（`CI=true`）ではスキップがあれば失敗する。
 
 ## E2E (WebDriver) / E2E（WebDriver）

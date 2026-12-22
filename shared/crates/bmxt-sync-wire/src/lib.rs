@@ -104,7 +104,7 @@ impl SyncBusCommand {
             if setup_session_id.is_empty() || transfer_id.is_empty() {
                 return Err(WireError::Invalid);
             }
-            settings_apply_chunk_check(*seq, *total, data.len())?;
+            settings_apply_chunk_check(*seq, *total, data.encode_utf16().count())?;
         }
         Ok(())
     }
@@ -112,10 +112,10 @@ impl SyncBusCommand {
 
 /**
  * EN: `settings_apply` chunk bounds (spec §8): `0 < total ≤ SETTINGS_APPLY_MAX_CHUNKS`,
- *     `seq < total`, data at most `SETTINGS_APPLY_CHUNK_CHARS` (counted in UTF-8 bytes, which is
- *     never less than the UTF-16 length the spec names, so this check is at least as strict).
- * JA: `settings_apply` の分割の境界（仕様 §8）。data は UTF-8 のバイト数で数える（仕様の UTF-16 長
- *     以上になるため、この検査は仕様と同じか、より厳しい）。
+ *     `seq < total`, data at most `SETTINGS_APPLY_CHUNK_CHARS` UTF-16 code units (spec §3,
+ *     same as TS `.length`). `data_len` must already be that UTF-16 count.
+ * JA: `settings_apply` の分割の境界（仕様 §8）。data は UTF-16 の code unit 数で
+ *     `SETTINGS_APPLY_CHUNK_CHARS` 以下（仕様 §3、TS の `.length` と同じ）。`data_len` は UTF-16 の数を渡す。
  */
 pub fn settings_apply_chunk_check(seq: u32, total: u32, data_len: usize) -> Result<(), WireError> {
     if total == 0 || total > SETTINGS_APPLY_MAX_CHUNKS || seq >= total {
@@ -200,6 +200,18 @@ mod tests {
         assert!(SyncBusCommand::parse_text(&zero_total).is_err());
         let no_session = raw.replace("\"setupSessionId\":\"s\"", "\"setupSessionId\":\"\"");
         assert!(SyncBusCommand::parse_text(&no_session).is_err());
+
+        let cap_chars = "日".repeat(SETTINGS_APPLY_CHUNK_CHARS);
+        let at_cap = raw.replace("\"data\":\"{}\"", &format!("\"data\":\"{cap_chars}\""));
+        assert!(
+            SyncBusCommand::parse_text(&at_cap).is_ok(),
+            "the cap counts UTF-16 code units, not UTF-8 bytes"
+        );
+        let over_cap = raw.replace("\"data\":\"{}\"", &format!("\"data\":\"{cap_chars}x\""));
+        assert!(matches!(
+            SyncBusCommand::parse_text(&over_cap),
+            Err(WireError::TooLarge)
+        ));
 
         let result = r#"{"type":"settings_apply_result","id":"r","replyTo":"a","from":"ext","ok":true,"detail":null,"applied":true}"#;
         match SyncBusCommand::parse_text(result).expect("result") {

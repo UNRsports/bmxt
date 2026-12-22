@@ -366,11 +366,13 @@ fn assert_operator_properties(operator: &str, status: i32) {
     assert!(compound_should_stop(status) == (status != EXIT_SUCCESS));
 }
 
-/// EN: Alphabet of the bounded parser proof: every character the compound parser treats specially.
-#[cfg(any(kani, test))]
+/// EN: Every character the compound parser treats specially. The parser is checked over all lines
+///     of up to 4 of these by `cargo test`, not by Kani: its String / Vec growth exhausts CBMC
+///     memory (8 GB) even at 2 characters.
+#[cfg(test)]
 const PARSER_PROOF_ALPHABET: [char; 8] = ['a', ' ', '&', '|', ';', '\'', '"', '\\'];
 
-#[cfg(any(kani, test))]
+#[cfg(test)]
 fn assert_compound_parse_properties(line: &str) {
     if let ParseCompoundSegmentsResult::Ok(parsed) = parse_compound_segments(line) {
         assert!(parsed.segments.len() == parsed.operators.len() + 1);
@@ -384,7 +386,9 @@ fn assert_compound_parse_properties(line: &str) {
 mod proofs {
     use super::*;
 
+    /// EN: The operator strings are at most 2 bytes, so `memcmp` needs at most 3 unwindings.
     #[kani::proof]
+    #[kani::unwind(3)]
     fn operators_follow_the_exit_status() {
         let status: i32 = kani::any();
         let pick: u8 = kani::any();
@@ -395,21 +399,6 @@ mod proofs {
             _ => "?",
         };
         assert_operator_properties(operator, status);
-    }
-
-    /// EN: Every line of up to 4 characters from the special alphabet parses without panicking.
-    #[kani::proof]
-    #[kani::unwind(8)]
-    fn compound_parser_never_panics_on_short_lines() {
-        let len: usize = kani::any();
-        kani::assume(len <= 4);
-        let mut line = String::new();
-        for _ in 0..len {
-            let pick: usize = kani::any();
-            kani::assume(pick < PARSER_PROOF_ALPHABET.len());
-            line.push(PARSER_PROOF_ALPHABET[pick]);
-        }
-        assert_compound_parse_properties(&line);
     }
 }
 

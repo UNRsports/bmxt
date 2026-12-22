@@ -13,12 +13,20 @@
 (*     AliveKeepsLease: without loss, a live controller never loses its    *)
 (*     lease (holds when H + D < L; §6.2 recommends H about L / 3).        *)
 (*                                                                         *)
+(*     Typing is an `apply_typing` message, so it can arrive late, after   *)
+(*     the lease expired. RejectWithoutLease = FALSE is the current        *)
+(*     receiver (the op runs even when there is no lease to renew);        *)
+(*     TRUE is the proposed rule (`no_lease`, nothing runs).               *)
+(*                                                                         *)
 (* JA: BMXT-WIRE/1 §6.2 の nav リース（送信元 · タブ 1 組）。制御側は start  *)
 (*     の後 H 単位ごとに heartbeat を送り、各メッセージは D 単位以内に届く   *)
 (*     （Lossy なら失われうる）。受信側は start で L 単位のリースを張り、以後 *)
 (*     のメッセージで延長し、期限切れで入力を破棄して overlay を止める。      *)
 (*     NoOrphanTyping: 制御側が消えたら D + L 単位以内にページは元に戻る。   *)
 (*     AliveKeepsLease: 損失がなければ、生きている制御側のリースは切れない。 *)
+(*     入力は `apply_typing` メッセージなので、リース切れの後に遅れて届き   *)
+(*     うる。RejectWithoutLease = FALSE は現行の受信側（延長するリースが    *)
+(*     なくても操作を実行）、TRUE は修正案（`no_lease` で何も実行しない）。  *)
 (***************************************************************************)
 EXTENDS Naturals
 
@@ -27,10 +35,11 @@ CONSTANTS
     H,        \* EN: heartbeat interval / JA: heartbeat の間隔
     D,        \* EN: maximum delivery delay / JA: 配送遅延の上限
     MaxTime,  \* EN: bound for model checking / JA: 検査用の時間の上限
-    Lossy     \* EN: messages may be lost / JA: メッセージが失われうる
+    Lossy,    \* EN: messages may be lost / JA: メッセージが失われうる
+    RejectWithoutLease \* EN: TRUE = proposed rule / JA: TRUE = 修正案
 
 ASSUME L \in Nat \ {0} /\ H \in Nat \ {0} /\ D \in Nat /\ MaxTime \in Nat
-ASSUME Lossy \in BOOLEAN
+ASSUME Lossy \in BOOLEAN /\ RejectWithoutLease \in BOOLEAN
 
 NoDeadline == MaxTime + L + 1
 
@@ -46,7 +55,7 @@ VARIABLES
 
 vars == <<now, ctrl, lastSent, goneAt, inflight, deadline, typing, lostWhileAlive>>
 
-Msg == [kind : {"start", "heartbeat"}, by : 0..(MaxTime + D)]
+Msg == [kind : {"start", "heartbeat", "type"}, by : 0..(MaxTime + D)]
 
 Active == deadline # NoDeadline
 
@@ -96,8 +105,13 @@ Deliver(m) ==
     /\ deadline' =
         IF m.kind = "start" THEN now + L
         ELSE IF Active THEN now + L
-        ELSE deadline                    \* EN: heartbeat without a lease → no_lease
-    /\ UNCHANGED <<now, ctrl, lastSent, goneAt, typing, lostWhileAlive>>
+        ELSE deadline                    \* EN: nothing to renew / JA: 延長するリースがない
+    /\ typing' =
+        IF m.kind # "type" THEN typing
+        ELSE IF Active THEN TRUE
+        ELSE IF RejectWithoutLease THEN typing   \* EN: no_lease, not run / JA: no_lease で実行しない
+        ELSE TRUE                                \* EN: runs without a lease / JA: リースなしで実行
+    /\ UNCHANGED <<now, ctrl, lastSent, goneAt, lostWhileAlive>>
 
 Lose(m) ==
     /\ Lossy
@@ -105,13 +119,12 @@ Lose(m) ==
     /\ inflight' = inflight \ {m}
     /\ UNCHANGED <<now, ctrl, lastSent, goneAt, deadline, typing, lostWhileAlive>>
 
-\* EN: The page gets pending typing while the lease is active.
-\* JA: リースが有効な間、ページに未確定の入力が入りうる。
+\* EN: The controller sends `apply_typing` (it also renews the lease when it arrives).
+\* JA: 制御側が `apply_typing` を送る（届けばリースも延長する）。
 Type ==
-    /\ Active
-    /\ ~typing
-    /\ typing' = TRUE
-    /\ UNCHANGED <<now, ctrl, lastSent, goneAt, inflight, deadline, lostWhileAlive>>
+    /\ ctrl = "driving"
+    /\ inflight' = inflight \cup {[kind |-> "type", by |-> now + D]}
+    /\ UNCHANGED <<now, ctrl, lastSent, goneAt, deadline, typing, lostWhileAlive>>
 
 Expire ==
     /\ Active
