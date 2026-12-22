@@ -17,6 +17,8 @@ export function buildHelpLines(locale: UiLocale): string[] {
       { key: "help.spacer" },
       { key: "help.section.dom" },
       { key: "help.spacer" },
+      { key: "help.section.nav" },
+      { key: "help.spacer" },
       { key: "help.section.translate" },
       { key: "help.spacer" },
       { key: "help.section.tutorial" },

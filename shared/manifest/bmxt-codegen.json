@@ -265,7 +265,7 @@
       "module": "nav",
       "canonicalName": "nav",
       "aliases": [],
-      "usagePrimary": "nav -enter [--device <id> --tab <id>] | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>]",
+      "usagePrimary": "nav -enter [--device <id> --tab <id>] | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>] | nav help",
       "subcommands": [
         {
           "head": "-enter",
@@ -291,6 +291,10 @@
         {
           "head": "-type",
           "tail": "rest"
+        },
+        {
+          "head": "help",
+          "tail": "none"
         }
       ]
     },

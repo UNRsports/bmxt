@@ -13,6 +13,7 @@ const FULL_HELP_SECTION_KEYS: &[&str] = &[
     "help.section.tabChip",
     "help.section.session",
     "help.section.dom",
+    "help.section.nav",
     "help.section.translate",
     "help.section.tutorial",
     "help.section.setting",
@@ -37,6 +38,7 @@ fn section_key_for_command(canonical: &str) -> Option<&'static str> {
         "group" => Some("help.section.group"),
         "window" => Some("help.section.window"),
         "dom" => Some("help.section.dom"),
+        "nav" => Some("help.section.nav"),
         "search" => Some("help.section.search"),
         "session" => Some("help.section.session"),
         "setting" => Some("help.section.setting"),
@@ -102,6 +104,18 @@ mod tests {
         match try_section_help("tab", &args) {
             Some(DispatchBundle::Msgs { msgs, .. }) => {
                 assert_eq!(msgs[0].key, "help.section.tabs");
+            }
+            other => panic!("expected section msgs, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn nav_help_emits_section_msg() {
+        let args = vec!["nav".to_string(), "help".to_string()];
+        match try_section_help("nav", &args) {
+            Some(DispatchBundle::Msgs { msgs, .. }) => {
+                assert_eq!(msgs.len(), 1);
+                assert_eq!(msgs[0].key, "help.section.nav");
             }
             other => panic!("expected section msgs, got {other:?}"),
         }

@@ -73,7 +73,7 @@ pub const COMMANDS: &[CmdMeta] = &[
     CmdMeta {
         name: "nav",
         aliases: &[],
-        usage_primary: "nav -enter [--device <id> --tab <id>] | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>]",
+        usage_primary: "nav -enter [--device <id> --tab <id>] | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>] | nav help",
     },
     CmdMeta {
         name: "translate",
@@ -293,6 +293,10 @@ static BRANCHES_NAV: &[SubcommandBranch] = &[
     },
     SubcommandBranch {
         head: "-type",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "help",
         trailing_tokens: &[],
     },
 ];
@@ -678,7 +682,7 @@ pub fn is_second_token(canonical: &str, token: &str) -> bool {
         "forward" => false,
         "reload" => false,
         "tab" => matches!(lower.as_str(), "-list" | "-exit" | "-setting" | "-activate" | "-shot" | "-new" | "-pin-on" | "-pin-off" | "-moveurl" | "-nowurl" | "-send" | "-pull" | "help"),
-        "nav" => matches!(lower.as_str(), "-enter" | "-exit" | "-windowclose" | "-click" | "-move" | "-type"),
+        "nav" => matches!(lower.as_str(), "-enter" | "-exit" | "-windowclose" | "-click" | "-move" | "-type" | "help"),
         "translate" => matches!(lower.as_str(), "-on" | "-off" | "-setting" | "help"),
         "aboutbmxt" => matches!(lower.as_str(), "-system"),
         "session" => matches!(lower.as_str(), "-new" | "-list" | "-switch" | "-next" | "-prev" | "-setting-name" | "help"),
