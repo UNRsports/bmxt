@@ -58,7 +58,7 @@ import {
   packTabCaptureDataIntoChunks,
   tabCaptureFitsSingleResult
 } from "../../tabs/remote-tab-capture-wire.ts"
-import { TAB_SHOT_MAX_BASE64_CHARS } from "../../tabs/dom-view-map.ts"
+import { TAB_SHOT_MAX_BASE64_BYTES } from "../../tabs/dom-view-map.ts"
 import {
   packRemoteSearchHitsIntoChunks,
   shrinkHitsForSearchWire,
@@ -1111,8 +1111,8 @@ export function createWebrtcCommandBusStabilizer(
             waiter.inventory = command.inventory
           }
           const fragment = typeof command.data === "string" ? command.data : ""
-          const soFar = waiter.dataParts.reduce((n, p) => n + p.length, 0)
-          if (soFar + fragment.length <= TAB_SHOT_MAX_BASE64_CHARS) {
+          const soFar = waiter.dataParts.reduce((n, p) => n + utf8ByteLength(p), 0)
+          if (soFar + utf8ByteLength(fragment) <= TAB_SHOT_MAX_BASE64_BYTES) {
             waiter.dataParts.push(fragment)
           }
           waiter.nextSeq += 1
@@ -1202,7 +1202,7 @@ export function createWebrtcCommandBusStabilizer(
 
   /**
    * EN: Resolve a pending request as failed (`timeout` / `disconnected`). Partial stream data
-   *     received so far is kept (BMXT-WIRE/1 L3: streams are not resumed).
+   *     received so far is kept (BMXT-WIRE/2 L3: streams are not resumed).
    * JA: 保留リクエストを失敗で確定する。受信済みのストリーム分は部分結果として残す。
    */
   function failWaiter(id: string, detail: string): void {

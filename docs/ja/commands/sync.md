@@ -83,7 +83,7 @@
 
 **Family 一覧追従（`tabs_changed`）:** Family 経由のタブ変更（`open_tabs` / `tabs_ops`、および `--close` によるローカル閉じ）が成功すると、**いま接続中の全 Family ピア**へ軽量シグナル **`tabs_changed`** を广播する（送信元自身の購読者にも通知）。ペイロードの **`first`** は **第一コマンド選別符号**（現状は常に **`tab`**。旧ピアが欠落させたら **`tab`** 扱い）。受信側は符号が一致する開中 picker だけを再取得する（tab picker は **`first: "tab"`** のみ反応）。未接続ピアには届かない（次の `--peers` / `--device` 一覧で再取得）。
 
-**リモート nav の受け付け（`sync -remote-nav [--on|--off]`）:** Family ピアが **`nav -enter --device <id> --tab <id>`** でこのブラウザのタブを操作することを許可するかを切り替える。フラグなしで現在の状態を表示。既定は **on**。off のときは受信した `nav_control` を `remote_nav_disabled` で拒否し、このブラウザの `peer_announce` から capability **`nav_remote_accept`** を外す（変更時に即再告知）。リース・heartbeat・確定の冪等性・切断時の扱いは **[BMXT-WIRE/1](../spec/bmxt-wire.md)** を参照。
+**リモート nav の受け付け（`sync -remote-nav [--on|--off]`）:** Family ピアが **`nav -enter --device <id> --tab <id>`** でこのブラウザのタブを操作することを許可するかを切り替える。フラグなしで現在の状態を表示。既定は **on**。off のときは受信した `nav_control` を `remote_nav_disabled` で拒否し、このブラウザの `peer_announce` から capability **`nav_remote_accept`** を外す（変更時に即再告知）。リース・heartbeat・確定の冪等性・切断時の扱いは **[BMXT-WIRE/2](../spec/bmxt-wire.md)** を参照。
 
 **既定はローカル。** 任意第三者への `fetch` は禁止（`check:no-fetch`。例外は allowlist された **localhost 待ち受けクライアント**のみ）。CSP **`connect-src`** は **`'self'`** に加え CLI localhost 待ち受けの固定オリジンのみ（`http://127.0.0.1:17653` · `http://localhost:17653`）。Firefox **`data_collection_permissions: none`** は維持。ページ内操作（**nav** / **`dom`** / **`search --page`**）は従来どおり **https のみ**（一般 `http://` DOM は不可。localhost 向け host は接続確立専用）。
 

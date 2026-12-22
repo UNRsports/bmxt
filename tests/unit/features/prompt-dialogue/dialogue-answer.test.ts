@@ -5,7 +5,7 @@ import {
   isDialogueTextTooLong,
   matchDialogueChoice,
   summarizeDialogueCode,
-  DIALOGUE_TEXT_MAX_CHARS
+  DIALOGUE_TEXT_MAX_BYTES
 } from "../../../../shared/lib/features/prompt-dialogue/dialogue-answer.ts"
 
 describe("prompt dialogue answers", () => {
@@ -42,7 +42,9 @@ describe("prompt dialogue answers", () => {
   })
 
   it("rejects over-long text", () => {
-    assert.equal(isDialogueTextTooLong("x".repeat(DIALOGUE_TEXT_MAX_CHARS)), false)
-    assert.equal(isDialogueTextTooLong("x".repeat(DIALOGUE_TEXT_MAX_CHARS + 1)), true)
+    assert.equal(isDialogueTextTooLong("x".repeat(DIALOGUE_TEXT_MAX_BYTES)), false)
+    assert.equal(isDialogueTextTooLong("x".repeat(DIALOGUE_TEXT_MAX_BYTES + 1)), true)
+    assert.equal(isDialogueTextTooLong("あ".repeat(DIALOGUE_TEXT_MAX_BYTES / 3)), false)
+    assert.equal(isDialogueTextTooLong("あ".repeat(DIALOGUE_TEXT_MAX_BYTES / 3 + 1)), true)
   })
 })

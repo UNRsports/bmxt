@@ -5,6 +5,7 @@
  * JA: タブピッカーの「ブックマークに追加」フロー。ローカルタブのみ。
  */
 
+import { clipUtf8, toWellFormedText } from "../format/utf8-text.ts"
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react"
 import { findBookmarksByUrl, listBookmarkFolders, sanitizeBookmarkParentId } from "../bookmark/folders"
 import {
@@ -41,7 +42,7 @@ import type {
 } from "./tab-picker-overlay-types"
 
 const FIELD_SELECTOR = "[data-bmxt-bookmark-field]"
-const URL_PREVIEW_MAX = 80
+const URL_PREVIEW_MAX_BYTES = 240
 
 export type TabPickerBookmarkParams = {
   rows: TabPickerRow[]
@@ -77,7 +78,7 @@ function validationFailureText(failure: BookmarkItemValidationFailure, locale: U
     failure.reason === "invalidUrl"
       ? "tabs.picker.bookmark.error.invalidUrl"
       : "tabs.picker.bookmark.error.urlTooLong"
-  return tTabs(key, locale, { url: failure.url.slice(0, URL_PREVIEW_MAX) })
+  return tTabs(key, locale, { url: clipUtf8(toWellFormedText(failure.url), URL_PREVIEW_MAX_BYTES) })
 }
 
 function errorText(err: unknown): string {

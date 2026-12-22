@@ -1,6 +1,6 @@
-# BMXT-WIRE/1 TLA+ models (todo §39.C)
+# BMXT-WIRE/2 TLA+ models (todo §39.C)
 
-EN: Small TLA+ models of the BMXT-WIRE/1 receiver rules in [`../bmxt-wire.md`](../bmxt-wire.md), checked with TLC by `pnpm run tla` (local only, needs Java 11+; the TLA+ tools jar is downloaded once into `.cache/tla/` and verified against a pinned SHA-256).
+EN: Small TLA+ models of the BMXT-WIRE/2 receiver rules in [`../bmxt-wire.md`](../bmxt-wire.md), checked with TLC by `pnpm run tla` (local only, needs Java 11+; the TLA+ tools jar is downloaded once into `.cache/tla/` and verified against a pinned SHA-256).
 JA: [`../bmxt-wire.md`](../bmxt-wire.md) の受信側の規則を表す小さな TLA+ モデル。`pnpm run tla` で TLC により検査する（ローカル専用、Java 11 以上。TLA+ ツールの jar は `.cache/tla/` に一度だけ取得し、固定した SHA-256 で照合する）。
 
 | Model / config | Checks | Expected |

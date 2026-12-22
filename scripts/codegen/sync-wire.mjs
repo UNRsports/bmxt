@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * EN: BMXT-WIRE/1 codegen — `shared/manifest/bmxt-sync-wire.json` → TS types + validators and
+ * EN: BMXT-WIRE/2 codegen — `shared/manifest/bmxt-sync-wire.json` → TS types + validators and
  *     Rust serde types + validate(). Imported by `run.mjs` (write) and `check-generated.mjs` (diff).
- * JA: BMXT-WIRE/1 codegen — マニフェストから TS（型・検証関数）と Rust（serde・validate）を生成する。
+ * JA: BMXT-WIRE/2 codegen — マニフェストから TS（型・検証関数）と Rust（serde・validate）を生成する。
  */
 
 import { readFileSync } from "node:fs"
@@ -21,7 +21,7 @@ const POLICY_CLASS_SET = new Set(POLICY_CLASSES)
 
 /**
  * @typedef {{ name: string, type: string, array?: boolean, nullable?: boolean, optional?: boolean,
- *   default?: unknown, maxLen?: number, maxItems?: number, enum?: string[], min?: number, max?: number,
+ *   default?: unknown, maxBytes?: number, maxItems?: number, enum?: string[], min?: number, max?: number,
  *   doc?: string, rust?: string }} WireField
  */
 
@@ -37,7 +37,7 @@ function fail(msg) {
 }
 
 export function validateSyncWireManifest(m) {
-  if (m.spec !== "BMXT-WIRE/1") {
+  if (m.spec !== "BMXT-WIRE/2") {
     fail(`unexpected spec ${m.spec}`)
   }
   const typeNames = new Set()
@@ -133,7 +133,7 @@ function messageFields(msg) {
       name: "reason",
       type: "string",
       optional: true,
-      maxLen: 300,
+      maxBytes: 900,
       doc: "Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants)."
     })
     out.push({
@@ -148,7 +148,7 @@ function messageFields(msg) {
       name: "idempotencyKey",
       type: "string",
       optional: true,
-      maxLen: 64,
+      maxBytes: 192,
       doc: "Receiver de-duplicates retries with the same key (feature idempotency_key)."
     })
   }
@@ -197,7 +197,7 @@ function tsReaderExpr(f) {
   let r
   if (f.type === "string") {
     const opts = []
-    if (f.maxLen !== undefined) opts.push(`maxLen: ${f.maxLen}`)
+    if (f.maxBytes !== undefined) opts.push(`maxBytes: ${f.maxBytes}`)
     if (f.nonEmpty) opts.push("nonEmpty: true")
     if (f.enum) {
       r = `wireStrEnum([${f.enum.map((v) => JSON.stringify(v)).join(", ")}] as const)`
@@ -246,8 +246,8 @@ function emitTsWire(m) {
   const out = []
   out.push(header("//"))
   out.push(`/**
- * EN: BMXT-WIRE/1 types, constants, and inbound validators (normalizes legacy omissions).
- * JA: BMXT-WIRE/1 の型・定数・受信検証（旧 peer の欠落を正規化）。
+ * EN: BMXT-WIRE/2 types, constants, and inbound validators (normalizes legacy omissions).
+ * JA: BMXT-WIRE/2 の型・定数・受信検証（旧 peer の欠落を正規化）。
  */
 
 import {
@@ -465,8 +465,8 @@ function rustFieldChecks(f, ident, m) {
     const out = []
     if (f.type === "string") {
       if (f.nonEmpty) out.push(`if ${expr}.is_empty() { return Err(WireError::Invalid); }`)
-      if (f.maxLen !== undefined) {
-        out.push(`if ${expr}.encode_utf16().count() > ${f.maxLen} { return Err(WireError::TooLarge); }`)
+      if (f.maxBytes !== undefined) {
+        out.push(`if ${expr}.len() > ${f.maxBytes} { return Err(WireError::TooLarge); }`)
       }
       if (f.enum) {
         out.push(
@@ -522,8 +522,8 @@ function rustVariantValidateArm(enumName, variantName, fields, m, indent, extra 
 function emitRustWire(m) {
   const out = []
   out.push(header("//"))
-  out.push(`//! EN: BMXT-WIRE/1 serde types, constants, and structural validation.
-//! JA: BMXT-WIRE/1 の serde 型・定数・構造検証。
+  out.push(`//! EN: BMXT-WIRE/2 serde types, constants, and structural validation.
+//! JA: BMXT-WIRE/2 の serde 型・定数・構造検証。
 
 #![allow(clippy::all)]
 
@@ -810,7 +810,7 @@ function emitRustSecurityTable(m) {
     "SECURITY_HOLD_TTL_MS",
     "SECURITY_HOLD_MAX",
     "SECURITY_HOLD_MAX_PER_SENDER",
-    "SECURITY_REASON_MAX_CHARS",
+    "SECURITY_REASON_MAX_BYTES",
     "SECURITY_HOLD_PAUSE_MAX_MS",
     "SECURITY_HOLD_NOTICE_WAIT_MAX_MS"
   ].map((name) => {

@@ -7,12 +7,12 @@
 
 /// EN: Most peers announced / accepted from one `mesh_peers`.
 pub const MAX_MESH_PEERS: usize = 32;
-/// EN: Largest SDP accepted in a `mesh_signal` (chars).
-pub const MAX_MESH_SDP_CHARS: usize = 32_000;
+/// EN: Largest SDP accepted in a `mesh_signal` (UTF-8 bytes).
+pub const MAX_MESH_SDP_BYTES: usize = 32_000;
 /// EN: Most ICE candidates in a `mesh_signal`.
 pub const MAX_MESH_ICE: usize = 64;
-/// EN: Largest single ICE candidate (chars).
-pub const MAX_MESH_ICE_ITEM_CHARS: usize = 4096;
+/// EN: Largest single ICE candidate (UTF-8 bytes).
+pub const MAX_MESH_ICE_ITEM_BYTES: usize = 4096;
 /// EN: Directed offers tried per peer before giving up (until it becomes live).
 pub const MESH_OFFER_MAX_ATTEMPTS: u32 = 3;
 /// EN: Wait before the next directed offer after a failure.
@@ -183,35 +183,31 @@ pub enum MeshRoute {
     ApplyAnswer,
 }
 
-fn char_len(text: &str) -> usize {
-    text.chars().count()
-}
-
 /** EN: Size / role limits every relayed signal must meet before anything else is looked at. */
 pub fn mesh_signal_shape_ok(signal: &MeshSignalView<'_>) -> bool {
-    if char_len(signal.target_device_id.trim()) < 8 {
+    if signal.target_device_id.trim().len() < 8 {
         return false;
     }
-    if char_len(signal.origin_device_id.trim()) < 8 {
+    if signal.origin_device_id.trim().len() < 8 {
         return false;
     }
-    let session_len = char_len(signal.session_id);
+    let session_len = signal.session_id.len();
     if !(8..=64).contains(&session_len) {
         return false;
     }
-    if char_len(signal.family_id.trim()) < 8 {
+    if signal.family_id.trim().len() < 8 {
         return false;
     }
-    let sdp_len = char_len(signal.sdp);
-    if sdp_len == 0 || sdp_len > MAX_MESH_SDP_CHARS {
+    let sdp_len = signal.sdp.len();
+    if sdp_len == 0 || sdp_len > MAX_MESH_SDP_BYTES {
         return false;
     }
     if signal.ice.len() > MAX_MESH_ICE {
         return false;
     }
     for item in signal.ice {
-        let item_len = char_len(item);
-        if item_len == 0 || item_len > MAX_MESH_ICE_ITEM_CHARS {
+        let item_len = item.len();
+        if item_len == 0 || item_len > MAX_MESH_ICE_ITEM_BYTES {
             return false;
         }
     }
@@ -680,7 +676,7 @@ mod tests {
         bad.session_id = "short";
         assert!(!mesh_signal_shape_ok(&bad));
         bad.session_id = "session-0001";
-        let big = "x".repeat(MAX_MESH_SDP_CHARS + 1);
+        let big = "x".repeat(MAX_MESH_SDP_BYTES + 1);
         bad.sdp = &big;
         assert!(!mesh_signal_shape_ok(&bad));
         bad.sdp = "v=0";

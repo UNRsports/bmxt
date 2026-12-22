@@ -120,8 +120,8 @@
     "en": "Choose a destination folder."
   },
   "tabs.picker.bookmark.error.folderName": {
-    "ja": "フォルダ名は 1〜512 文字で入力してください。",
-    "en": "Folder name must be 1–512 characters."
+    "ja": "フォルダ名は UTF-8 で 1〜1536 バイト（日本語ならおよそ 512 文字）で入力してください。",
+    "en": "Folder name must be 1–1536 bytes in UTF-8 (about 512 characters of Japanese)."
   },
   "tabs.picker.bookmark.error.folderLoad": {
     "ja": "フォルダ一覧を読み込めませんでした: {message}",

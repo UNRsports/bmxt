@@ -53,6 +53,9 @@ mod tests {
         assert_eq!(validated_reason(None), Ok(None));
         assert_eq!(validated_reason(Some("  ")), Ok(None));
         assert_eq!(validated_reason(Some("a\nb")), Err("control_char"));
-        assert_eq!(validated_reason(Some(&"x".repeat(301))), Err("too_long"));
+        let over = "x".repeat(bmxt_security::SECURITY_REASON_MAX_BYTES + 1);
+        assert_eq!(validated_reason(Some(&over)), Err("too_long"));
+        let kana_over = "あ".repeat(bmxt_security::SECURITY_REASON_MAX_BYTES / 3 + 1);
+        assert_eq!(validated_reason(Some(&kana_over)), Err("too_long"));
     }
 }

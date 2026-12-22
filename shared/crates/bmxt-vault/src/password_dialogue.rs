@@ -22,8 +22,8 @@ use crate::storage_state::VaultStatus;
 pub const PASSWORD_MAX_ATTEMPTS: u32 = 3;
 pub const PURGE_CONFIRM_WORD: &str = "discard";
 pub const RESET_CONFIRM_WORD: &str = "reset";
-/// EN: Inviter names come from another device: control characters dropped, length capped.
-const DIALOGUE_NAME_MAX_CHARS: usize = 64;
+/// EN: Inviter names come from another device: control characters dropped, length capped (UTF-8 bytes).
+const DIALOGUE_NAME_MAX_BYTES: usize = 192;
 const DEFAULT_SESSION_MINUTES: u32 = 5;
 
 const LEGACY_PURGE_TARGETS: [&str; 6] = [
@@ -330,13 +330,14 @@ pub fn error_line(err: OpError) -> Line {
 
 /// EN: Strip control characters (C0, DEL, C1) and cap the length of a peer-supplied name.
 fn sanitize_name(raw: &str) -> String {
-    raw.chars()
+    let filtered: String = raw
+        .chars()
         .filter(|ch| {
             let code = u32::from(*ch);
             !(code < 0x20 || code == 0x7f || (0x80..0xa0).contains(&code))
         })
-        .take(DIALOGUE_NAME_MAX_CHARS)
-        .collect()
+        .collect();
+    bmxt_text::clip_utf8(&filtered, DIALOGUE_NAME_MAX_BYTES).to_string()
 }
 
 impl<'a> Machine<'a> {

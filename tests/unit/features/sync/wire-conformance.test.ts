@@ -1,7 +1,7 @@
 /**
- * EN: BMXT-WIRE/1 conformance — shared fixtures (`shared/manifest/wire-fixtures/`) must be
+ * EN: BMXT-WIRE/2 conformance — shared fixtures (`shared/manifest/wire-fixtures/`) must be
  *     accepted / rejected identically by the TS reader and the Rust crate (tests/conformance.rs).
- * JA: BMXT-WIRE/1 適合テスト。共有 fixture を TS / Rust が同じ判定にすること。
+ * JA: BMXT-WIRE/2 適合テスト。共有 fixture を TS / Rust が同じ判定にすること。
  */
 
 import assert from "node:assert/strict"
@@ -13,7 +13,7 @@ import {
   parseSyncBusCommandText,
   parseSyncBusCommandValue
 } from "../../../../shared/lib/features/sync/wire/parse-bus-command.ts"
-import { INBOUND_MESSAGE_MAX_CHARS } from "../../../../shared/lib/features/sync/wire/wire.gen.ts"
+import { INBOUND_MESSAGE_MAX_BYTES } from "../../../../shared/lib/features/sync/wire/wire.gen.ts"
 
 type FixtureCase = {
   name: string
@@ -47,7 +47,7 @@ function expandRepeat(c: FixtureCase): FixtureCase {
   return { ...c, message }
 }
 
-describe("BMXT-WIRE/1 conformance fixtures", () => {
+describe("BMXT-WIRE/2 conformance fixtures", () => {
   for (const c of loadCases("valid.json")) {
     it(`accepts: ${c.name}`, () => {
       const parsed = parseSyncBusCommandText(JSON.stringify(c.message))
@@ -66,9 +66,19 @@ describe("BMXT-WIRE/1 conformance fixtures", () => {
   }
 })
 
-describe("BMXT-WIRE/1 L2 frame", () => {
-  it("rejects text over INBOUND_MESSAGE_MAX_CHARS before JSON.parse", () => {
-    const parsed = parseSyncBusCommandText("x".repeat(INBOUND_MESSAGE_MAX_CHARS + 1))
+describe("BMXT-WIRE/2 L2 frame", () => {
+  it("rejects text over INBOUND_MESSAGE_MAX_BYTES before JSON.parse", () => {
+    const parsed = parseSyncBusCommandText("x".repeat(INBOUND_MESSAGE_MAX_BYTES + 1))
+    assert.equal(parsed.ok, false)
+    if (parsed.ok === false) {
+      assert.equal(parsed.code, "too_large")
+    }
+  })
+
+  it("counts the frame cap in UTF-8 bytes, not UTF-16 units", () => {
+    const kana = "あ".repeat(Math.floor(INBOUND_MESSAGE_MAX_BYTES / 3) + 1)
+    assert.ok(kana.length < INBOUND_MESSAGE_MAX_BYTES)
+    const parsed = parseSyncBusCommandText(kana)
     assert.equal(parsed.ok, false)
     if (parsed.ok === false) {
       assert.equal(parsed.code, "too_large")

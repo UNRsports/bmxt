@@ -17,11 +17,11 @@ use bmxt_vault::storage_state::{safe_int, vault_storage_state, VaultStorageState
 
 use crate::mac::{self, Scope};
 
-const DEVICE_ID_MAX_CHARS: usize = 64;
+const DEVICE_ID_MAX_BYTES: usize = 64;
 const MAX_PEER_GRANTS: usize = 256;
 const MAX_WINDOW_GRANTS: usize = 64;
 const MAX_ROSTER_MEMBERS: usize = 256;
-const DISPLAY_NAME_MAX_CHARS: usize = 256;
+const DISPLAY_NAME_MAX_BYTES: usize = 768;
 pub const PEER_GRANTS_DOC_VERSION: i64 = 2;
 pub const WINDOW_GRANTS_DOC_VERSION: i64 = 2;
 const AUDIT_DOC_VERSION: i64 = 1;
@@ -141,10 +141,10 @@ pub fn sender_kind_token(kind: SenderKind) -> &'static str {
     }
 }
 
-/// EN: Device ids usable as grant keys: 1–64 chars, no control characters.
+/// EN: Device ids usable as grant keys: 1–64 UTF-8 bytes, no control characters.
 pub fn is_grantable_device_id(value: &str) -> bool {
-    let len = value.chars().count();
-    len > 0 && len <= DEVICE_ID_MAX_CHARS && !value.chars().any(char::is_control)
+    let len = value.len();
+    len > 0 && len <= DEVICE_ID_MAX_BYTES && !value.chars().any(char::is_control)
 }
 
 fn object_field<'a>(doc: &'a Map<String, Value>, key: &str) -> Option<&'a Map<String, Value>> {
@@ -327,7 +327,9 @@ pub fn roster_members(doc: &Value) -> Option<BTreeMap<String, RosterMember>> {
             return None;
         }
         let display_name = match m.get("displayName") {
-            Some(Value::String(s)) => Some(s.chars().take(DISPLAY_NAME_MAX_CHARS).collect()),
+            Some(Value::String(s)) => {
+                Some(bmxt_text::clip_utf8(s, DISPLAY_NAME_MAX_BYTES).to_string())
+            }
             _ => None,
         };
         out.insert(

@@ -10,7 +10,7 @@
 use crate::mesh::{connect_role_for_peer, ConnectRole, MeshPeerAnnounce, PENDING_OFFER_ID};
 
 /// EN: Longest device id accepted from a user / peer.
-pub const MAX_DEVICE_ID_CHARS: usize = 128;
+pub const MAX_DEVICE_ID_BYTES: usize = 128;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConnectTarget {
@@ -33,7 +33,7 @@ pub fn connect_target(
     let trimmed = target.trim();
     if trimmed.is_empty()
         || trimmed == self_device_id
-        || trimmed.chars().count() > MAX_DEVICE_ID_CHARS
+        || trimmed.len() > MAX_DEVICE_ID_BYTES
         || trimmed.chars().any(char::is_control)
     {
         return ConnectTarget::Refuse("sync.connect.badDeviceId");

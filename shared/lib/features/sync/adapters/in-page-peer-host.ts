@@ -26,8 +26,8 @@ export function createInPagePeerHostStabilizer(): PeerHostStabilizer {
   }
 
   /**
-   * EN: BMXT-WIRE/1 L2 sender binding — drop messages on unbound sessions or with a spoofed `from`.
-   * JA: BMXT-WIRE/1 L2 送信元照合 — 未バインドのセッションや `from` 偽装のメッセージを捨てる。
+   * EN: BMXT-WIRE/2 L2 sender binding — drop messages on unbound sessions or with a spoofed `from`.
+   * JA: BMXT-WIRE/2 L2 送信元照合 — 未バインドのセッションや `from` 偽装のメッセージを捨てる。
    */
   function deliver(sessionId: string, command: SyncBusCommand): void {
     const via = resolveRemoteForSession(sessionId)

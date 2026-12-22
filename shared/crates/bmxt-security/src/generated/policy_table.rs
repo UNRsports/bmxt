@@ -10,8 +10,8 @@ pub const SECURITY_HOLD_TTL_MS: u64 = 60_000;
 pub const SECURITY_HOLD_MAX: usize = 20;
 /// EN: Per-sender share of the hold queue.
 pub const SECURITY_HOLD_MAX_PER_SENDER: usize = 5;
-/// EN: Max chars of the optional human-readable reason on mutate requests.
-pub const SECURITY_REASON_MAX_CHARS: usize = 300;
+/// EN: Max UTF-8 bytes of the optional human-readable reason on mutate requests.
+pub const SECURITY_REASON_MAX_BYTES: usize = 900;
 /// EN: Longest total time a receiver stops the hold clock while the user answers that request in the approval picker. Only for requests sent with `waitExtends`.
 pub const SECURITY_HOLD_PAUSE_MAX_MS: u64 = 300_000;
 /// EN: Upper bound of `hold_notice.waitMs` (hold TTL + pause budget).

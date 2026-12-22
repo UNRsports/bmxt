@@ -1,19 +1,19 @@
 {
-  "spec": "BMXT-WIRE/1",
-  "doc": "Single source of truth for the Family sync DataChannel wire (BMXT-WIRE/1). Run `pnpm run codegen`; see docs/spec/bmxt-wire.md.",
+  "spec": "BMXT-WIRE/2",
+  "doc": "Single source of truth for the Family sync DataChannel wire (BMXT-WIRE/2). Run `pnpm run codegen`; see docs/spec/bmxt-wire.md.",
   "constants": [
-    { "name": "BMXT_WIRE_PROTOCOL", "rust": "u32", "value": 1, "doc": "Integer wire protocol — bump only on breaking SyncBusCommand semantics." },
+    { "name": "BMXT_WIRE_PROTOCOL", "rust": "u32", "value": 2, "doc": "Integer wire protocol — bump only on breaking SyncBusCommand semantics (2: every length is counted in UTF-8 bytes)." },
     { "name": "WIRE_SOFT_CAP_BYTES", "rust": "usize", "value": 180000, "doc": "Outbound soft cap (UTF-8 bytes) per message." },
-    { "name": "INBOUND_MESSAGE_MAX_CHARS", "rust": "usize", "value": 200000, "doc": "Inbound hard cap (UTF-16 code units) per message." },
+    { "name": "INBOUND_MESSAGE_MAX_BYTES", "rust": "usize", "value": 200000, "doc": "Inbound hard cap (UTF-8 bytes) per message, checked before JSON parsing." },
     { "name": "SYNC_REMOTE_QUERY_TIMEOUT_MS", "rust": "u64", "value": 20000, "doc": "Default request timeout." },
     { "name": "DATA_CHANNEL_LABEL", "rust": "&str", "value": "bmxt-sync", "doc": "RTCDataChannel label (ordered)." },
-    { "name": "SETTINGS_APPLY_CHUNK_CHARS", "rust": "usize", "value": 120000, "doc": "settings_apply chunk payload cap (chars, ASCII JSON/base64)." },
+    { "name": "SETTINGS_APPLY_CHUNK_BYTES", "rust": "usize", "value": 120000, "doc": "settings_apply chunk payload cap (UTF-8 bytes; bounded by WIRE_SOFT_CAP_BYTES, so not scaled)." },
     { "name": "SETTINGS_APPLY_MAX_CHUNKS", "rust": "u32", "value": 100, "doc": "Max chunks per settings transfer." },
-    { "name": "IDEMPOTENCY_KEY_MAX_CHARS", "rust": "usize", "value": 64, "doc": "Max length of idempotencyKey." },
+    { "name": "IDEMPOTENCY_KEY_MAX_BYTES", "rust": "usize", "value": 192, "doc": "Max length of idempotencyKey (UTF-8 bytes)." },
     { "name": "IDEMPOTENCY_TTL_MS", "rust": "u64", "value": 120000, "doc": "Receiver remembers an idempotencyKey this long after first sight." },
     { "name": "IDEMPOTENCY_MAX_KEYS", "rust": "usize", "value": 256, "doc": "Receiver key table capacity; a key inside its TTL is never evicted (a new key is refused as busy)." },
     { "name": "IDEMPOTENCY_RETRY_WINDOW_MS", "rust": "u64", "value": 90000, "doc": "Sender re-sends a key only while it is younger than this (must stay below IDEMPOTENCY_TTL_MS)." },
-    { "name": "NAV_TEXT_MAX_CHARS", "rust": "usize", "value": 8000, "doc": "Max text for nav apply_typing / type_path and initialValue." },
+    { "name": "NAV_TEXT_MAX_BYTES", "rust": "usize", "value": 24000, "doc": "Max text (UTF-8 bytes) for nav apply_typing / type_path and initialValue." },
     { "name": "NAV_LEASE_MIN_MS", "rust": "u32", "value": 2000, "doc": "Lower bound for nav start leaseMs." },
     { "name": "NAV_LEASE_MAX_MS", "rust": "u32", "value": 60000, "doc": "Upper bound for nav start leaseMs." },
     { "name": "NAV_LEASE_DEFAULT_MS", "rust": "u32", "value": 15000, "doc": "Lease a controller asks for in nav start leaseMs." },
@@ -23,7 +23,7 @@
     { "name": "SECURITY_HOLD_TTL_MS", "rust": "u64", "value": 60000, "doc": "Receiver holds a mutate request at most this long waiting for a human decision." },
     { "name": "SECURITY_HOLD_MAX", "rust": "usize", "value": 20, "doc": "Receiver hold queue capacity (new holds beyond it are rejected; older holds are never evicted)." },
     { "name": "SECURITY_HOLD_MAX_PER_SENDER", "rust": "usize", "value": 5, "doc": "Per-sender share of the hold queue." },
-    { "name": "SECURITY_REASON_MAX_CHARS", "rust": "usize", "value": 300, "doc": "Max chars of the optional human-readable reason on mutate requests." },
+    { "name": "SECURITY_REASON_MAX_BYTES", "rust": "usize", "value": 900, "doc": "Max UTF-8 bytes of the optional human-readable reason on mutate requests." },
     { "name": "SECURITY_MUTATE_REPLY_TIMEOUT_MS", "rust": "u64", "value": 90000, "doc": "Sender wait for a mutate reply from security_grants peers (exceeds the hold TTL)." },
     { "name": "SECURITY_HOLD_PAUSE_MAX_MS", "rust": "u64", "value": 300000, "doc": "Longest total time a receiver stops the hold clock while the user answers that request in the approval picker. Only for requests sent with `waitExtends`." },
     { "name": "SECURITY_HOLD_NOTICE_WAIT_MAX_MS", "rust": "u32", "value": 360000, "doc": "Upper bound of `hold_notice.waitMs` (hold TTL + pause budget)." }
@@ -287,8 +287,8 @@
           "tag": "key",
           "rust": "Key",
           "fields": [
-            { "name": "key", "type": "string", "maxLen": 64 },
-            { "name": "code", "type": "string", "maxLen": 64 },
+            { "name": "key", "type": "string", "maxBytes": 192 },
+            { "name": "code", "type": "string", "maxBytes": 192 },
             { "name": "ctrlKey", "type": "bool", "default": false },
             { "name": "shiftKey", "type": "bool", "default": false },
             { "name": "altKey", "type": "bool", "default": false },
@@ -300,11 +300,11 @@
           "rust": "JumpQuery",
           "policyPassive": true,
           "fields": [
-            { "name": "query", "type": "string", "maxLen": 512 },
+            { "name": "query", "type": "string", "maxBytes": 1536 },
             { "name": "preview", "type": "bool", "default": false }
           ]
         },
-        { "tag": "apply_typing", "rust": "ApplyTyping", "fields": [{ "name": "text", "type": "string", "maxLen": 8000 }] },
+        { "tag": "apply_typing", "rust": "ApplyTyping", "fields": [{ "name": "text", "type": "string", "maxBytes": 24000 }] },
         { "tag": "clear_typing", "rust": "ClearTyping", "fields": [] },
         { "tag": "click_path", "rust": "ClickPath", "fields": [{ "name": "path", "type": "i64", "array": true, "maxItems": 128 }] },
         { "tag": "move_path", "rust": "MovePath", "policyPassive": true, "fields": [{ "name": "path", "type": "i64", "array": true, "maxItems": 128 }] },
@@ -313,7 +313,7 @@
           "rust": "TypePath",
           "fields": [
             { "name": "path", "type": "i64", "array": true, "maxItems": 128 },
-            { "name": "text", "type": "string", "maxLen": 8000 }
+            { "name": "text", "type": "string", "maxBytes": 24000 }
           ]
         },
         { "tag": "heartbeat", "rust": "Heartbeat", "policyPassive": true, "fields": [], "feature": "nav_lease", "doc": "Renew the nav lease without other effects (feature nav_lease)." }
@@ -381,7 +381,7 @@
       "stream": "search_query_chunk",
       "idempotent": true,
       "policyClass": "read",
-      "fields": [{ "name": "dispatchLine", "type": "string", "maxLen": 2000 }]
+      "fields": [{ "name": "dispatchLine", "type": "string", "maxBytes": 6000 }]
     },
     {
       "type": "search_query_result",
@@ -593,11 +593,11 @@
       "fields": [
         { "name": "editableFocused", "type": "bool", "optional": true },
         { "name": "typingMultiline", "type": "bool", "optional": true },
-        { "name": "initialValue", "type": "string", "optional": true, "maxLen": 8000 },
-        { "name": "targetLabel", "type": "string", "optional": true, "maxLen": 512 },
-        { "name": "pageOrigin", "type": "string", "optional": true, "maxLen": 512 },
-        { "name": "activatedKind", "type": "string", "optional": true, "maxLen": 64 },
-        { "name": "activateError", "type": "string", "optional": true, "maxLen": 512 },
+        { "name": "initialValue", "type": "string", "optional": true, "maxBytes": 24000 },
+        { "name": "targetLabel", "type": "string", "optional": true, "maxBytes": 1536 },
+        { "name": "pageOrigin", "type": "string", "optional": true, "maxBytes": 1536 },
+        { "name": "activatedKind", "type": "string", "optional": true, "maxBytes": 192 },
+        { "name": "activateError", "type": "string", "optional": true, "maxBytes": 1536 },
         { "name": "jumpMatchCount", "type": "u32", "optional": true },
         { "name": "jumpMatchIndex", "type": "u32", "optional": true },
         { "name": "selectedPath", "type": "i64", "array": true, "optional": true, "maxItems": 128 }
@@ -636,8 +636,8 @@
         { "name": "productVersion", "type": "string", "doc": "Product semver for diagnostics only." },
         { "name": "features", "type": "string", "array": true },
         { "name": "capabilities", "type": "string", "array": true, "optional": true, "maxItems": 64, "doc": "Closed capability tokens (unknown tokens are dropped by receivers)." },
-        { "name": "browser", "type": "string", "optional": true, "maxLen": 16, "doc": "Sender's own browser kind (`chrome` | `brave` | `firefox`; anything else counts as unknown). Recorded in the receiver's roster by BMXt-gate; omitted by the CLI." },
-        { "name": "displayName", "type": "string", "optional": true, "maxLen": 64, "doc": "Sender's own display name (`sync -setname`). Recorded in the receiver's roster." }
+        { "name": "browser", "type": "string", "optional": true, "maxBytes": 48, "doc": "Sender's own browser kind (`chrome` | `brave` | `firefox`; anything else counts as unknown). Recorded in the receiver's roster by BMXt-gate; omitted by the CLI." },
+        { "name": "displayName", "type": "string", "optional": true, "maxBytes": 192, "doc": "Sender's own display name (`sync -setname`). Recorded in the receiver's roster." }
       ]
     },
     {
@@ -646,8 +646,8 @@
       "role": "broadcast",
       "doc": "Receiver to sender: state of a held mutate request (feature security_grants). The final outcome still arrives as the normal *_result.",
       "fields": [
-        { "name": "holdFor", "type": "string", "maxLen": 64, "doc": "`id` of the held request." },
-        { "name": "requestType", "type": "string", "maxLen": 64 },
+        { "name": "holdFor", "type": "string", "maxBytes": 192, "doc": "`id` of the held request." },
+        { "name": "requestType", "type": "string", "maxBytes": 192 },
         { "name": "state", "type": "string", "enum": ["held", "approved", "denied", "expired", "rejected", "paused"], "doc": "`paused`: the user is answering this request in the approval picker; sent only for requests with `waitExtends`." },
         { "name": "waitMs", "type": "u32", "optional": true, "max": 360000, "doc": "With `paused`: the receiver keeps the request at most this much longer. The sender extends its reply wait to at least this (plus its usual margin)." }
       ]

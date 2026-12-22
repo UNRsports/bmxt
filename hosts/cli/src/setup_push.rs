@@ -18,7 +18,7 @@ use crate::config::CliConfig;
 /** EN: Transfer document schema version (extension `settings-apply-receiver.ts`). */
 pub const SETTINGS_TRANSFER_VERSION: u32 = 1;
 const MAX_IMAGE_BYTES: u64 = 4 * 1024 * 1024;
-const MAX_IMAGE_NAME_LEN: usize = 64;
+const MAX_IMAGE_NAME_BYTES: usize = 64;
 const IMAGE_EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -48,7 +48,7 @@ pub struct SettingsPushReport {
 
 /** EN: Bundle image names are plain file names with an image extension (no paths). */
 pub fn is_safe_bundle_image_name(name: &str) -> bool {
-    if name.is_empty() || name.len() > MAX_IMAGE_NAME_LEN || name.starts_with('.') {
+    if name.is_empty() || name.len() > MAX_IMAGE_NAME_BYTES || name.starts_with('.') {
         return false;
     }
     if !name

@@ -57,8 +57,13 @@ const KNOWN_ERRORS: ReadonlySet<string> = new Set<VaultErrorCode>([
   "invalid_clock"
 ])
 
-/** EN: Accepted password length cap before handing anything to WASM. */
-export const VAULT_PASSWORD_MAX_CHARS = 256
+/**
+ * EN: Password length cap in UTF-8 bytes; same as Rust `INPUT_PASSWORD_MAX_BYTES`. Also the field's
+ *     HTML `maxLength` (UTF-16 units), which never blocks a password within the byte cap.
+ * JA: パスワードの上限（UTF-8 バイト）。Rust の `INPUT_PASSWORD_MAX_BYTES` と同じ。入力欄の HTML
+ *     `maxLength`（UTF-16 単位）にも使い、バイト上限内のパスワードを妨げない。
+ */
+export const VAULT_PASSWORD_MAX_BYTES = 768
 
 function randomB64(byteLength: number): string {
   const bytes = crypto.getRandomValues(new Uint8Array(byteLength))

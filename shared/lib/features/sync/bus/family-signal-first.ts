@@ -6,6 +6,7 @@
  * by pickers that do not handle them.
  */
 
+import { exceedsUtf8Bytes } from "../../format/utf8-text.ts"
 /** EN: Canonical first-command id carried on Family inventory signals. */
 export type FamilySignalFirstCommand = string
 
@@ -28,7 +29,7 @@ export function normalizeFamilySignalFirstCommand(
     return null
   }
   const trimmed = value.trim()
-  if (trimmed.length === 0 || trimmed.length > 32) {
+  if (trimmed.length === 0 || exceedsUtf8Bytes(trimmed, 32)) {
     return null
   }
   if (!FIRST_COMMAND_RE.test(trimmed)) {

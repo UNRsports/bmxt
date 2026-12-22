@@ -13,9 +13,10 @@ use crate::vault_doc::FamilySecret;
 pub const INVITE_V2_PREFIX: &str = "bmxt-inv2.";
 pub const LEGACY_INVITE_PREFIX: &str = "bmxt1.";
 const INVITE_ENVELOPE_VERSION: u32 = 2;
-const MAX_INVITE_CHARS: usize = 4096;
-const DEVICE_ID_MAX_CHARS: usize = 128;
-const DISPLAY_NAME_MAX_CHARS: usize = 128;
+const MAX_INVITE_BYTES: usize = 4096;
+const DEVICE_ID_MAX_BYTES: usize = 128;
+/// EN: UTF-8 bytes; every name allowed by the earlier 128-character cap fits.
+const DISPLAY_NAME_MAX_BYTES: usize = 384;
 
 /// EN: Plain header of a `bmxt-inv2.` code (`keyGen` · `kdf` readable before decryption).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,19 +56,19 @@ impl Drop for InvitePlain {
     }
 }
 
-fn is_bounded_label(value: &str, max_chars: usize) -> bool {
-    let len = value.chars().count();
-    len > 0 && len <= max_chars && !value.chars().any(char::is_control)
+fn is_bounded_label(value: &str, max_bytes: usize) -> bool {
+    let len = value.len();
+    len > 0 && len <= max_bytes && !value.chars().any(char::is_control)
 }
 
 impl InvitePlain {
     pub fn validate(&self) -> Result<(), VaultError> {
         FamilySecret::new(&self.family_id, &self.seed_b64)
             .map_err(|_| VaultError::InvalidInvite)?;
-        if !is_bounded_label(&self.from_device_id, DEVICE_ID_MAX_CHARS) {
+        if !is_bounded_label(&self.from_device_id, DEVICE_ID_MAX_BYTES) {
             return Err(VaultError::InvalidInvite);
         }
-        if !is_bounded_label(&self.from_display_name, DISPLAY_NAME_MAX_CHARS) {
+        if !is_bounded_label(&self.from_display_name, DISPLAY_NAME_MAX_BYTES) {
             return Err(VaultError::InvalidInvite);
         }
         Ok(())
@@ -100,7 +101,7 @@ pub fn inspect_invite(raw: &str) -> Result<InviteEnvelope, VaultError> {
     let Some(body) = compact.strip_prefix(INVITE_V2_PREFIX) else {
         return Err(VaultError::InvalidInvite);
     };
-    if compact.len() > MAX_INVITE_CHARS {
+    if compact.len() > MAX_INVITE_BYTES {
         return Err(VaultError::InvalidInvite);
     }
     let bytes = b64::decode(body).ok_or(VaultError::InvalidInvite)?;
@@ -156,7 +157,7 @@ pub fn seal_invite(
     };
     let json = serde_json::to_vec(&envelope).map_err(|_| VaultError::InvalidInvite)?;
     let code = format!("{INVITE_V2_PREFIX}{}", b64::encode(&json));
-    if code.len() > MAX_INVITE_CHARS {
+    if code.len() > MAX_INVITE_BYTES {
         return Err(VaultError::InvalidInvite);
     }
     Ok(code)
@@ -259,7 +260,7 @@ mod tests {
             inspect_invite("bmxt-inv2.!!!").unwrap_err(),
             VaultError::InvalidInvite
         );
-        let long = format!("{INVITE_V2_PREFIX}{}", "A".repeat(MAX_INVITE_CHARS));
+        let long = format!("{INVITE_V2_PREFIX}{}", "A".repeat(MAX_INVITE_BYTES));
         assert_eq!(
             inspect_invite(&long).unwrap_err(),
             VaultError::InvalidInvite

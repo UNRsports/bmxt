@@ -3,6 +3,7 @@
  * JA: ターミナルログが残る間、ピッカー列・ペインフォーカスを storage に保持する。
  */
 
+import { clipUtf8, exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import { PROCESS_UI_STATE_KEY } from "../extension-storage/keys"
 import type { DomListPickerState } from "../dom/dom-list-picker-input"
 import type { SearchListPickerState } from "../search/search-list-picker-input"
@@ -134,7 +135,7 @@ function parseInteractiveSnapshot(raw: unknown): TabPickerInteractiveSnapshot | 
     if (!Array.isArray(v)) {
       return []
     }
-    return v.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 128)
+    return v.filter((x): x is string => typeof x === "string" && x.length > 0 && !exceedsUtf8Bytes(x, 128))
   }
   return {
     anchorTabId: o.anchorTabId ?? null,
@@ -142,7 +143,7 @@ function parseInteractiveSnapshot(raw: unknown): TabPickerInteractiveSnapshot | 
     markedTabIds: numArr(o.markedTabIds),
     markedWindowIds: numArr(o.markedWindowIds),
     markedGroupKeys: strArr(o.markedGroupKeys),
-    hlSearchPattern: typeof o.hlSearchPattern === "string" ? o.hlSearchPattern.slice(0, 512) : ""
+    hlSearchPattern: typeof o.hlSearchPattern === "string" ? clipUtf8(o.hlSearchPattern, 1536) : ""
   }
 }
 
@@ -208,7 +209,7 @@ function parseStoredProcessUiState(raw: unknown): StoredProcessUiStateV1 | null 
   }
   const byLeaf: Record<string, StoredLeafProcessUiV1> = {}
   for (const [leafId, leafRaw] of Object.entries(o.byLeaf)) {
-    if (typeof leafId !== "string" || leafId.length === 0 || leafId.length > 128) {
+    if (typeof leafId !== "string" || leafId.length === 0 || exceedsUtf8Bytes(leafId, 128)) {
       continue
     }
     const leaf = parseStoredLeaf(leafRaw)

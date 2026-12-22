@@ -1,4 +1,4 @@
-# BMXT-WIRE/1 — BMXt cross-browser peer wire
+# BMXT-WIRE/2 — BMXt cross-browser peer wire
 
 Status: **normative** for every BMXt host that speaks on the Family DataChannel (Chrome extension, Firefox extension, terminal `bmxt` CLI / daemon).
 
@@ -6,7 +6,7 @@ Status: **normative** for every BMXt host that speaks on the Family DataChannel 
 
 ## 0. Purpose and design stance
 
-BMXt runs in several hosts that have different strengths. Chrome has a built-in Translator, Firefox does not, and the CLI has no page at all. BMXT-WIRE/1 is the component-level contract that lets one host **drive** another without erasing those differences:
+BMXt runs in several hosts that have different strengths. Chrome has a built-in Translator, Firefox does not, and the CLI has no page at all. BMXT-WIRE/2 is the component-level contract that lets one host **drive** another without erasing those differences:
 
 - The **controller** keeps its own capabilities (typing buffer, Translator, pickers) and sends only results over the wire.
 - The **receiver** keeps its page, its overlay, and its policy (it may refuse remote nav).
@@ -38,11 +38,12 @@ Do not hand-edit generated files; `pnpm run check:generated` fails on drift.
 ## 3. L2 Frame
 
 1. A frame is one JSON object with a string `type`. Anything else is dropped.
-2. Size: a receiver MUST drop text longer than `INBOUND_MESSAGE_MAX_CHARS` (200 000) **before** `JSON.parse`. Senders SHOULD stay under `WIRE_SOFT_CAP_BYTES` (180 000) and use the chunked stream messages above that.
-3. Lengths are counted in **UTF-16 code units** in both languages (TS `.length`, Rust `encode_utf16().count()`).
-4. **Unknown `type`**: log at debug level and ignore. It is not an error, and it MUST NOT be answered.
-5. **Known `type`, invalid body**: drop and log a warning (`code` + JSON path). Do not reply.
-6. Field rules (mirror serde):
+2. Size: a receiver MUST drop text longer than `INBOUND_MESSAGE_MAX_BYTES` (200 000) **before** `JSON.parse`. Senders SHOULD stay under `WIRE_SOFT_CAP_BYTES` (180 000) and use the chunked stream messages above that.
+3. Every length — frame, field, chunk — is counted in **UTF-8 bytes** in both languages (TS `utf8ByteLength` / `exceedsUtf8Bytes` in `shared/lib/features/format/utf8-text.ts`, Rust `str::len`). Clipping cuts only between code points (TS `clipUtf8`, Rust crate `bmxt-text`), so a character is never split.
+4. Strings MUST be well-formed Unicode. A sender replaces lone surrogates with U+FFFD before serializing (`stringifyBusCommand`); otherwise `JSON.stringify` writes `\udXXX`, which the Rust reader rejects together with the whole frame.
+5. **Unknown `type`**: log at debug level and ignore. It is not an error, and it MUST NOT be answered.
+6. **Known `type`, invalid body**: drop and log a warning (`code` + JSON path). Do not reply.
+7. Field rules (mirror serde):
 
    | Schema | Absent | Explicit `null` |
    |--------|--------|-----------------|
@@ -51,21 +52,21 @@ Do not hand-edit generated files; `pnpm run check:generated` fails on drift.
    | optional | → absent | → absent |
    | defaulted | → default | **reject** |
 
-   Unknown keys are ignored. `id` and `from` MUST be non-empty. String `maxLen`, array `maxItems`, and integer `min`/`max` are enforced as declared in the manifest.
-7. Cross-field rules that the per-field schema cannot express are listed in §8 and MUST be applied by both readers (e.g. `settings_apply`: `0 ≤ seq < total ≤ SETTINGS_APPLY_MAX_CHUNKS`).
-8. **Sender binding**: the receiver knows which peer a DataChannel belongs to (`via`). A frame with `from !== via` MUST be dropped. Frames on a DataChannel whose peer is not yet bound are dropped as well (the first message does **not** bind a session).
+   Unknown keys are ignored. `id` and `from` MUST be non-empty. String `maxBytes` (UTF-8 bytes), array `maxItems`, and integer `min`/`max` are enforced as declared in the manifest.
+8. Cross-field rules that the per-field schema cannot express are listed in §8 and MUST be applied by both readers (e.g. `settings_apply`: `0 ≤ seq < total ≤ SETTINGS_APPLY_MAX_CHUNKS`).
+9. **Sender binding**: the receiver knows which peer a DataChannel belongs to (`via`). A frame with `from !== via` MUST be dropped. Frames on a DataChannel whose peer is not yet bound are dropped as well (the first message does **not** bind a session).
 
 ## 4. L3 RPC
 
 ### 4.1 Correlation
 
-- Requests carry a fresh `id` (opaque, ≤ 64 chars recommended). Responses and stream frames carry `replyTo` = the request `id`.
+- Requests carry a fresh `id` (opaque, ≤ 64 bytes recommended). Responses and stream frames carry `replyTo` = the request `id`.
 - A response is accepted only from the peer the request was sent to. Otherwise it is dropped.
 - Timeouts: `SYNC_REMOTE_QUERY_TIMEOUT_MS` (20 000) for queries; stream messages use their own longer timeouts. Stream frames carry `seq` (0-based, contiguous) and a final `eof`. A frame whose `seq` is not the next expected one is ignored (the channel is ordered, so this only happens with a faulty sender); the request completes on `eof` or ends by timeout.
 
 ### 4.2 Idempotency
 
-Requests marked `idempotent: false` in the manifest (`open_tabs`, `tabs_ops`, `bookmarks_import`, `bookmarks_ops`, `settings_apply`, `nav_control`) MAY carry `idempotencyKey` (≤ `IDEMPOTENCY_KEY_MAX_CHARS` = 64).
+Requests marked `idempotent: false` in the manifest (`open_tabs`, `tabs_ops`, `bookmarks_import`, `bookmarks_ops`, `settings_apply`, `nav_control`) MAY carry `idempotencyKey` (≤ `IDEMPOTENCY_KEY_MAX_BYTES` = 192).
 
 Receiver (feature `idempotency_key`):
 
@@ -98,12 +99,12 @@ Receiver behaviour on loss of the controller: see the nav lease (§6.2).
 
 | Field | Meaning |
 |-------|---------|
-| `wireProtocol` | Integer, currently `BMXT_WIRE_PROTOCOL = 1`. Mismatch → **warn**, keep the connection |
+| `wireProtocol` | Integer, currently `BMXT_WIRE_PROTOCOL = 2`. Mismatch → **warn**, keep the connection |
 | `productVersion` | Diagnostics only |
 | `features` | Closed vocabulary of **protocol** abilities of this build (static) |
 | `capabilities` | Closed vocabulary of **runtime** abilities (may change during a session) |
-| `browser` | Optional, ≤ 16 chars. The sender's own browser kind (`chrome`, `brave`, `firefox`). The CLI omits it |
-| `displayName` | Optional, ≤ 64 chars. The sender's own display name (`sync -setname`) |
+| `browser` | Optional, ≤ 48 bytes. The sender's own browser kind (`chrome`, `brave`, `firefox`). The CLI omits it |
+| `displayName` | Optional, ≤ 192 bytes. The sender's own display name (`sync -setname`) |
 
 Unknown tokens are dropped on receipt. A peer that omits `capabilities` is "unknown", not "none".
 
@@ -113,9 +114,18 @@ The receiving browser passes `from`, `browser` and `displayName` to BMXt-gate, w
 
 - Adding an **optional** field, a new message `type`, or a new feature / capability token does **not** bump `wireProtocol`.
 - A new message type or union variant is sent only to peers that advertise the corresponding feature (`SYNC_WIRE_VARIANT_FEATURE`), because older receivers drop unknown variants.
-- Renaming, removing, re-typing a field, or changing semantics **bumps** `wireProtocol` to 2.
+- Renaming, removing, re-typing a field, or changing semantics **bumps** `wireProtocol`.
 
-### 5.2 BMXT-WIRE/1 additions (§34)
+The spec name follows the protocol number: BMXT-WIRE/*N* describes `wireProtocol` *N*. Records written before 2026-12 (changelog, change reports, release notes) say BMXT-WIRE/1.
+
+History:
+
+| `wireProtocol` | Change |
+|----------------|--------|
+| 1 | Initial. Lengths in UTF-16 code units |
+| 2 (2026-12) | Every length is counted in UTF-8 bytes (§3). Each field limit was multiplied by 3, because one UTF-16 code unit is at most 3 UTF-8 bytes: every value valid under protocol 1 is still valid. Frame and chunk caps (`INBOUND_MESSAGE_MAX_BYTES`, `WIRE_SOFT_CAP_BYTES`, `SETTINGS_APPLY_CHUNK_BYTES`) are physical sizes and keep their numbers. Strings must be well-formed (§3). There is no compatibility handling: a protocol-1 peer may reject a value that is longer than its old limit (for example 9 000 kana in `apply_typing.text`), and the mismatch is only warned |
+
+### 5.2 BMXT-WIRE/2 additions (§34)
 
 | Feature | Adds |
 |---------|------|
@@ -150,12 +160,12 @@ Receiver policy: `sync -remote-nav --on|--off` (default **on**, so existing CLI 
 
 ### 6.3 Result detail
 
-`nav_control_result` MAY include `editableFocused`, `typingMultiline`, `initialValue` (≤ 8 000), `targetLabel` (≤ 512), `pageOrigin` (≤ 512), `activatedKind` (≤ 64), `activateError` (≤ 512), `jumpMatchCount`, `jumpMatchIndex`, `selectedPath` (≤ 128 items). When `editableFocused` is true the controller enters typing mode with `initialValue`.
+`nav_control_result` MAY include `editableFocused`, `typingMultiline`, `initialValue` (≤ 24 000 bytes), `targetLabel` (≤ 1 536 bytes), `pageOrigin` (≤ 1 536 bytes), `activatedKind` (≤ 192 bytes), `activateError` (≤ 1 536 bytes), `jumpMatchCount`, `jumpMatchIndex`, `selectedPath` (≤ 128 items). When `editableFocused` is true the controller enters typing mode with `initialValue`.
 
 ### 6.4 Limits
 
-- `apply_typing.text` and `type_path.text` ≤ `NAV_TEXT_MAX_CHARS` (8 000); `jump_query.query` ≤ 512; `key` / `code` ≤ 64; paths ≤ 128 segments.
-- Overlay menu, text selection, and spatial resync are not carried by BMXT-WIRE/1; controllers report them as unavailable (`remote-unsupported`).
+- `apply_typing.text` and `type_path.text` ≤ `NAV_TEXT_MAX_BYTES` (24 000); `jump_query.query` ≤ 1 536 bytes; `key` / `code` ≤ 192 bytes; paths ≤ 128 segments.
+- Overlay menu, text selection, and spatial resync are not carried by BMXT-WIRE/2; controllers report them as unavailable (`remote-unsupported`).
 
 ### 6.5 Disconnect during remote nav
 
@@ -177,7 +187,7 @@ Receiver policy: `sync -remote-nav --on|--off` (default **on**, so existing CLI 
 
 | Message | Rule |
 |---------|------|
-| `settings_apply` | `setupSessionId`, `transferId` non-empty; `0 < total ≤ 100`; `seq < total`; `data.length ≤ SETTINGS_APPLY_CHUNK_CHARS` (120 000, UTF-16 code units per §3). Senders also keep each frame within `WIRE_SOFT_CAP_BYTES`, so the CLI splits at ≤ 120 000 UTF-8 bytes |
+| `settings_apply` | `setupSessionId`, `transferId` non-empty; `0 < total ≤ 100`; `seq < total`; `data` ≤ `SETTINGS_APPLY_CHUNK_BYTES` (120 000 UTF-8 bytes, §3). Senders split between code points, so each frame also stays within `WIRE_SOFT_CAP_BYTES` |
 
 ## 9. Security grants (§35, feature `security_grants`)
 
@@ -186,7 +196,7 @@ Policy lives in `shared/crates/bmxt-security`, and the receiver state machine th
 | Item | Rule |
 |------|------|
 | `policyClass` (schema) | Every request message is classified `read` / `mutate` / `dom` / `capture` / `setup` in `bmxt-sync-wire.json`; codegen emits the table to both languages (`policy_table.rs`). An unclassified message fails codegen |
-| `reason` | Optional on every `mutate` request, ≤ `SECURITY_REASON_MAX_CHARS` (300), control / bidi characters rejected. Display only — never part of the decision |
+| `reason` | Optional on every `mutate` request, ≤ `SECURITY_REASON_MAX_BYTES` (900 UTF-8 bytes), control / bidi characters rejected. Display only — never part of the decision |
 | Mutate | Receiver evaluates the sender: an active window grant (browser senders only) → run; otherwise **hold** (≤ `SECURITY_HOLD_TTL_MS` 60 000, queue `SECURITY_HOLD_MAX` 20, `SECURITY_HOLD_MAX_PER_SENDER` 5; a full queue rejects new holds, never evicts) |
 | `hold_notice` | Receiver → sender: `{ holdFor, requestType, state: held \| approved \| denied \| expired \| rejected \| paused, waitMs? }`. The final outcome still arrives as the normal `*_result`. Senders accept it only from the peer the request went to |
 | `waitExtends` / `paused` | Optional `waitExtends: true` on a `mutate` request means the sender extends its reply wait on `paused`. While the user answers that request in the receiver's approval picker (opening approval, password, confirmation code, grant choice), the receiver stops its hold clock and sends `paused` with `waitMs` (≤ `SECURITY_HOLD_NOTICE_WAIT_MAX_MS` 360 000); the sender then waits `waitMs` + 30 000. Stopped time is capped at `SECURITY_HOLD_PAUSE_MAX_MS` (300 000) per request; the clock restarts with the time that was left when the dialogue ends. Requests without `waitExtends` keep the plain TTL |
@@ -200,7 +210,7 @@ Result `detail` tokens: `hold_denied`, `hold_expired`, `hold_rejected`, `securit
 
 ### 9.1 Destructive operations are explicit opt-in
 
-An op is **destructive** when it closes or removes browser state: in BMXT-WIRE/1 the union variants marked `destructive: true` in `bmxt-sync-wire.json` — `tabs_ops` `close_tabs` / `close_windows` / `close_group` and `bookmarks_ops` `remove`. The same rules govern the host-local close that may follow a wire operation (for example closing the local tabs after `open_tabs`). These rules are normative for every host; "MUST" / "MUST NOT" are as in RFC 2119.
+An op is **destructive** when it closes or removes browser state: in BMXT-WIRE/2 the union variants marked `destructive: true` in `bmxt-sync-wire.json` — `tabs_ops` `close_tabs` / `close_windows` / `close_group` and `bookmarks_ops` `remove`. The same rules govern the host-local close that may follow a wire operation (for example closing the local tabs after `open_tabs`). These rules are normative for every host; "MUST" / "MUST NOT" are as in RFC 2119.
 
 | # | Rule |
 |---|------|
@@ -221,7 +231,7 @@ The Family key and every artifact derived from it carry a **key generation** `ke
 |------|------|
 | Sealed envelope (handshake, door hello, CLI setup) | Plain header field `keyGen`. A missing field means `1`. The AES-GCM AAD includes `g<keyGen>` and the HKDF info is `bmxt-family/g<keyGen>/sync`, so keys of different generations never decrypt each other's envelopes |
 | Judgement before decryption | Receivers read `keyGen` **before** any decryption. Older than own → refuse with "discard old data and re-join" guidance. Newer than own → refuse with "update BMXt" guidance. Equal → decrypt. Never fall back to another generation |
-| Invite | `bmxt-inv2.` + base64url(JSON `{ v: 2, keyGen, kdf, nonce, ct }`), ≤ 4096 characters, whitespace ignored. `kdf` = `{ alg: "argon2id", mKib, t, p, salt }` (ranges: `mKib` 19 456–131 072, `t` 2–10, `p` 1–4, salt 16 bytes). `ct` = AES-256-GCM over `{ familyId, seedB64, fromDeviceId, fromDisplayName }` with the issuer's `invite` sub-key; AAD `bmxt-inv2\|g<keyGen>\|argon2id\|mKib\|t\|p\|salt`. The joiner derives the key from the password typed by a person |
+| Invite | `bmxt-inv2.` + base64url(JSON `{ v: 2, keyGen, kdf, nonce, ct }`), ≤ 4096 bytes (ASCII), whitespace ignored. `kdf` = `{ alg: "argon2id", mKib, t, p, salt }` (ranges: `mKib` 19 456–131 072, `t` 2–10, `p` 1–4, salt 16 bytes). `ct` = AES-256-GCM over `{ familyId, seedB64, fromDeviceId, fromDisplayName }` with the issuer's `invite` sub-key; AAD `bmxt-inv2\|g<keyGen>\|argon2id\|mKib\|t\|p\|salt`. The joiner derives the key from the password typed by a person |
 | Legacy invite | `bmxt1.…` is refused with guidance (never decoded) |
 | Grants MAC (local only) | Not on the wire. Persistent / time-limited grants are HMAC'd with the vault `grants` sub-key over a canonical text (`bmxt-grants\|g2\|{peer\|window}` + sorted lines); mismatch or a locked vault = no grants |
 | Passwords | Never on the wire, the door, MCP, CLI arguments, or the environment. The daemon receives already derived keys once over its stdin pipe from `bmxt daemon -start` |

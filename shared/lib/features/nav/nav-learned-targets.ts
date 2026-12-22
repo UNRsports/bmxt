@@ -3,6 +3,7 @@
  * JA: origin 単位の学習済み識別キー（メモリ + chrome.storage.local）。
  */
 
+import { exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import { NAV_LEARNED_TARGETS_KEY } from "../extension-storage/keys"
 
 export type NavLearnedEntry = {
@@ -34,10 +35,10 @@ function isValidEntry(raw: unknown): raw is NavLearnedEntry {
   return (
     typeof o.kind === "string" &&
     o.kind.length > 0 &&
-    o.kind.length <= 40 &&
+    !exceedsUtf8Bytes(o.kind, 40) &&
     typeof o.key === "string" &&
     o.key.length > 0 &&
-    o.key.length <= 512 &&
+    !exceedsUtf8Bytes(o.key, 1536) &&
     typeof o.lastUsedAt === "number" &&
     Number.isFinite(o.lastUsedAt)
   )
@@ -54,7 +55,7 @@ export function sanitizeNavLearnedStore(raw: unknown): NavLearnedStore {
   const byOrigin: Record<string, NavLearnedEntry[]> = {}
   const origins = Object.keys(o.byOrigin as Record<string, unknown>).slice(0, MAX_ORIGINS)
   for (const origin of origins) {
-    if (origin.length === 0 || origin.length > 512) {
+    if (origin.length === 0 || exceedsUtf8Bytes(origin, 512)) {
       continue
     }
     const list = (o.byOrigin as Record<string, unknown>)[origin]
@@ -110,7 +111,7 @@ export async function recordNavLearnedTarget(
   const o = origin.trim()
   const k = key.trim()
   const kindTrim = kind.trim()
-  if (o.length === 0 || o.length > 512 || k.length === 0 || k.length > 512 || kindTrim.length === 0) {
+  if (o.length === 0 || exceedsUtf8Bytes(o, 512) || k.length === 0 || exceedsUtf8Bytes(k, 1536) || kindTrim.length === 0) {
     return
   }
   if (kindTrim === "inert") {

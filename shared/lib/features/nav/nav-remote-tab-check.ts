@@ -66,7 +66,7 @@ export async function checkRemoteNavTab(
   if (check.kind === "lookup_failed") {
     return [
       tNav("nav.remote.tabLookupFailed", locale, {
-        detail: sanitizeRemoteLogText(check.detail, 200)
+        detail: sanitizeRemoteLogText(check.detail, 600)
       })
     ]
   }

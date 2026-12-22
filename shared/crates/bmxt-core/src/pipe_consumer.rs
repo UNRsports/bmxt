@@ -623,7 +623,7 @@ mod tests {
             classify_pipe_consumer("bookmark -send dev1 --both --parent ../x"),
             None
         );
-        let long = "g".repeat(crate::send_payload::MAX_SEND_GROUP_TITLE_LEN + 1);
+        let long = "g".repeat(crate::send_payload::MAX_SEND_GROUP_TITLE_BYTES + 1);
         assert_eq!(
             classify_pipe_consumer(&format!("bookmark -send dev1 --save --group {long}")),
             None

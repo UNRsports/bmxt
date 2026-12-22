@@ -3,7 +3,7 @@
 //! JA: コマンド行で入力する時刻（`history -delete-range --from/--to`）を Rust で読み、ホストには
 //!     エポックミリ秒だけを渡す（todo §38.K-6）。
 
-const MAX_BOUND_CHARS: usize = 64;
+const MAX_BOUND_BYTES: usize = 192;
 const MS_PER_MINUTE: i64 = 60_000;
 const MS_PER_DAY: i64 = 86_400_000;
 
@@ -115,7 +115,7 @@ fn parse_offset(raw: &str) -> Option<i64> {
 /** EN: Epoch ms from digits, `YYYY-MM-DD` (UTC) or `YYYY-MM-DDTHH:MM[:SS[.fff]]` + `Z` / `±HH:MM` (no offset: refused; the core has no time zone). */
 pub fn parse_time_bound_ms(raw: &str) -> Option<u64> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_BOUND_CHARS {
+    if trimmed.is_empty() || trimmed.len() > MAX_BOUND_BYTES {
         return None;
     }
     if let Some(ms) = digits(trimmed) {

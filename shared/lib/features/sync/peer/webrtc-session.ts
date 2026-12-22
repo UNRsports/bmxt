@@ -1,6 +1,7 @@
 import { bytesToBase64Url, randomBytes } from "../crypto/bytes"
 import { SEARCH_WIRE_BUFFERED_AMOUNT_HIGH } from "../../search/peer/remote-search-wire-limits.ts"
 import { outboundWireCommand } from "../../security/sender/reply-timeout.ts"
+import { stringifyBusCommand } from "../wire/stringify-bus-command.ts"
 import type { SyncBusCommand, SyncDeviceId } from "../types"
 import { parseSyncBusCommandText } from "../wire/parse-bus-command.ts"
 import { DATA_CHANNEL_LABEL } from "../wire/wire.gen.ts"
@@ -12,7 +13,7 @@ const RTC_CONFIG: RTCConfiguration = {
 }
 
 export type WebrtcSessionCallbacks = {
-  /** EN: Called only for messages that pass BMXT-WIRE/1 structural validation. */
+  /** EN: Called only for messages that pass BMXT-WIRE/2 structural validation. */
   onCommand: (command: SyncBusCommand) => void
   onConnectionState: (state: string) => void
 }
@@ -148,7 +149,7 @@ export class WebrtcPeerSession {
       return false
     }
     try {
-      this.channel.send(JSON.stringify(outboundWireCommand(command)))
+      this.channel.send(stringifyBusCommand(outboundWireCommand(command)))
       return true
     } catch {
       return false

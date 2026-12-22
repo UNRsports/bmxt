@@ -1,5 +1,5 @@
 {
-  "spec": "BMXT-WIRE/1",
+  "spec": "BMXT-WIRE/2",
   "doc": "Messages every conforming receiver MUST reject. `unknownType: true` cases MUST be reported as unknown type (log + ignore), not as invalid.",
   "cases": [
     {
@@ -36,13 +36,18 @@
       "message": { "type": "nav_control", "id": "x6", "from": "dev-a", "tabId": 1, "op": { "kind": "teleport" } }
     },
     {
-      "name": "typing text over NAV_TEXT_MAX_CHARS",
-      "repeat": { "path": ["op", "text"], "char": "a", "count": 8001 },
+      "name": "typing text over NAV_TEXT_MAX_BYTES (ASCII)",
+      "repeat": { "path": ["op", "text"], "char": "a", "count": 24001 },
       "message": { "type": "nav_control", "id": "x7", "from": "dev-a", "tabId": 1, "op": { "kind": "apply_typing", "text": "" } }
     },
     {
-      "name": "idempotencyKey over 64 chars",
-      "repeat": { "path": ["idempotencyKey"], "char": "k", "count": 65 },
+      "name": "typing text over NAV_TEXT_MAX_BYTES (3-byte kana)",
+      "repeat": { "path": ["op", "text"], "char": "あ", "count": 8001 },
+      "message": { "type": "nav_control", "id": "x7b", "from": "dev-a", "tabId": 1, "op": { "kind": "apply_typing", "text": "" } }
+    },
+    {
+      "name": "idempotencyKey over 192 bytes",
+      "repeat": { "path": ["idempotencyKey"], "char": "k", "count": 193 },
       "message": {
         "type": "open_tabs",
         "id": "x8",
@@ -54,8 +59,8 @@
       }
     },
     {
-      "name": "peer_announce displayName over 64 chars",
-      "repeat": { "path": ["displayName"], "char": "n", "count": 65 },
+      "name": "peer_announce displayName over 192 bytes",
+      "repeat": { "path": ["displayName"], "char": "n", "count": 193 },
       "message": {
         "type": "peer_announce",
         "id": "x8b",

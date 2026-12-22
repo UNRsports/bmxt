@@ -1,5 +1,5 @@
 {
-  "spec": "BMXT-WIRE/1",
+  "spec": "BMXT-WIRE/2",
   "doc": "Messages every conforming receiver MUST accept (TS: parseSyncBusCommandValue, Rust: bmxt_sync_wire::parse_text).",
   "cases": [
     {
@@ -75,6 +75,16 @@
         "tabId": 12,
         "op": { "kind": "apply_typing", "text": "Hello from Chrome" }
       }
+    },
+    {
+      "name": "nav_control apply_typing at NAV_TEXT_MAX_BYTES (3-byte kana)",
+      "repeat": { "path": ["op", "text"], "char": "あ", "count": 8000 },
+      "message": { "type": "nav_control", "id": "n3b", "from": "dev-a", "tabId": 12, "op": { "kind": "apply_typing", "text": "" } }
+    },
+    {
+      "name": "nav_control apply_typing at NAV_TEXT_MAX_BYTES (4-byte emoji)",
+      "repeat": { "path": ["op", "text"], "char": "🍣", "count": 6000 },
+      "message": { "type": "nav_control", "id": "n3c", "from": "dev-a", "tabId": 12, "op": { "kind": "apply_typing", "text": "" } }
     },
     {
       "name": "nav_control_result minimal (legacy receiver)",

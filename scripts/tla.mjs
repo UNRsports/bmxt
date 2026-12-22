@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * EN: Model-check the BMXT-WIRE/1 TLA+ models in docs/spec/tla/ with TLC (todo §39.C).
+ * EN: Model-check the BMXT-WIRE/2 TLA+ models in docs/spec/tla/ with TLC (todo §39.C).
  *     Local only (not part of `pnpm run verify`); needs Java 11+. The TLA+ tools jar is
  *     downloaded once into .cache/tla/ and must match the pinned SHA-256 before it is run.
  *     Every model has an expected outcome: "pass", or a named invariant that must be violated
  *     (models of the current spec text that document a known gap).
- * JA: docs/spec/tla/ の BMXT-WIRE/1 の TLA+ モデルを TLC で検査する（todo §39.C）。
+ * JA: docs/spec/tla/ の BMXT-WIRE/2 の TLA+ モデルを TLC で検査する（todo §39.C）。
  *     ローカル専用（`pnpm run verify` には含めない）。Java 11 以上が必要。TLA+ ツールの jar は
  *     .cache/tla/ に一度だけ取得し、固定した SHA-256 と一致したときだけ実行する。
  *     各モデルには期待する結果がある: 「成立」か、違反すべき不変条件名（現行の文面の既知の穴を示すモデル）。

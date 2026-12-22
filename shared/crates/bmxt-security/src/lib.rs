@@ -24,7 +24,7 @@ pub use authorize::{authorize, ApprovalState, AuthorizeDenyReason, AuthorizeVerd
 pub use generated::policy_table::{
     DESTRUCTIVE_OPS, PASSIVE_OPS, PASS_THROUGH_TYPES, REQUEST_POLICY_TABLE, SECURITY_HOLD_MAX,
     SECURITY_HOLD_MAX_PER_SENDER, SECURITY_HOLD_NOTICE_WAIT_MAX_MS, SECURITY_HOLD_PAUSE_MAX_MS,
-    SECURITY_HOLD_TTL_MS, SECURITY_REASON_MAX_CHARS,
+    SECURITY_HOLD_TTL_MS, SECURITY_REASON_MAX_BYTES,
 };
 pub use grant::{offers_window_grant, GrantDuration, WindowGrant};
 pub use hold::{AdmitOutcome, HoldEntry, HoldQueue};
@@ -52,15 +52,15 @@ pub enum PolicyClass {
     Setup,
 }
 
-/// EN: Maximum length for ids (device ids, command ids, hold ids) accepted by this crate.
-pub const SECURITY_ID_MAX_CHARS: usize = 64;
+/// EN: Maximum length in UTF-8 bytes for ids (device ids, command ids, hold ids) accepted by this crate.
+pub const SECURITY_ID_MAX_BYTES: usize = 64;
 
-/// EN: True when `id` is non-empty, within [`SECURITY_ID_MAX_CHARS`], and free of control chars.
+/// EN: True when `id` is non-empty, within [`SECURITY_ID_MAX_BYTES`], and free of control chars.
 pub fn is_valid_id(id: &str) -> bool {
     if id.is_empty() {
         return false;
     }
-    if id.chars().count() > SECURITY_ID_MAX_CHARS {
+    if id.len() > SECURITY_ID_MAX_BYTES {
         return false;
     }
     for c in id.chars() {
@@ -80,8 +80,8 @@ mod tests {
         assert!(is_valid_id("dev-1"));
         assert!(!is_valid_id(""));
         assert!(!is_valid_id("a\u{0}b"));
-        assert!(!is_valid_id(&"x".repeat(SECURITY_ID_MAX_CHARS + 1)));
-        assert!(is_valid_id(&"x".repeat(SECURITY_ID_MAX_CHARS)));
+        assert!(!is_valid_id(&"x".repeat(SECURITY_ID_MAX_BYTES + 1)));
+        assert!(is_valid_id(&"x".repeat(SECURITY_ID_MAX_BYTES)));
     }
 
     #[test]

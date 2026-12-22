@@ -3,6 +3,7 @@
  * JA: ブックマークフォルダ一覧と URL 重複検索（chrome.bookmarks）。
  */
 
+import { exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import { resolveBookmarkEntriesForSearch } from "../search/cache/search-cache-store.ts"
 import type { BookmarkCacheEntry } from "../search/cache/types.ts"
 
@@ -22,12 +23,12 @@ export type BookmarkUrlMatch = {
   parentId: string
 }
 
-const MAX_PARENT_ID_LEN = 64
+const MAX_PARENT_ID_BYTES = 64
 
 /** EN: True when `raw` looks like a chrome.bookmarks id (not a free-form title). */
 export function looksLikeBookmarkId(raw: string): boolean {
   const trimmed = raw.trim()
-  if (trimmed.length === 0 || trimmed.length > MAX_PARENT_ID_LEN) {
+  if (trimmed.length === 0 || exceedsUtf8Bytes(trimmed, MAX_PARENT_ID_BYTES)) {
     return false
   }
   return [...trimmed].every((c) => /[A-Za-z0-9_-]/.test(c))

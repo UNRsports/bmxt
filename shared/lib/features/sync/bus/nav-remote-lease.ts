@@ -1,5 +1,5 @@
 /**
- * EN: Receiver-side nav lease (BMXT-WIRE/1 feature `nav_lease`).
+ * EN: Receiver-side nav lease (BMXT-WIRE/2 feature `nav_lease`).
  *     A `start` with `leaseMs` arms a timer keyed by (sender, tab); any later nav_control
  *     from the same sender for that tab renews it. On expiry the overlay is stopped and
  *     pending typing is cleared so a vanished driver never leaves the page half-edited.

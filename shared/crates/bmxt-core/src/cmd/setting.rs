@@ -2,6 +2,9 @@ use crate::cmd::helpers;
 use crate::ir::{msg_key, msg_param, msgs, ui, DispatchBundle, UiAction};
 use crate::line_parse::unquote_words;
 
+/// EN: Longest `setting -set` value, in UTF-8 bytes.
+const SETTING_VALUE_MAX_BYTES: usize = 1536;
+
 const USAGE_KEYS: &[&str] = &[
     "cmd.setting.usage.line1",
     "cmd.setting.usage.line2",
@@ -157,7 +160,7 @@ pub fn run(args: &[String]) -> DispatchBundle {
             }
             let joined = args.iter().skip(3).cloned().collect::<Vec<_>>().join(" ");
             let value = unquote_words(&joined);
-            if value.len() > 512 {
+            if value.len() > SETTING_VALUE_MAX_BYTES {
                 return msgs(vec![msg_key("cmd.setting.error.setUsage")]);
             }
             ui(UiAction::SettingSet {

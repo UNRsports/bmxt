@@ -8,8 +8,8 @@ pub const RTC_HANDSHAKE_PREFIX: &str = "bmxt-rtc1.";
 pub const RTC_HANDSHAKE_TTL_MS_DEFAULT: i64 = 30 * 60 * 1000;
 pub const RTC_HANDSHAKE_TTL_MS_CONNECT: i64 = 5 * 60 * 1000;
 
-const MAX_CODE_CHARS: usize = 48_000;
-const MAX_SDP_CHARS: usize = 32_000;
+const MAX_CODE_BYTES: usize = 48_000;
+const MAX_SDP_BYTES: usize = 32_000;
 const MAX_ICE: usize = 64;
 const MAX_ICE_ITEM: usize = 4096;
 
@@ -54,7 +54,7 @@ impl RtcHandshakePlain {
                 return Err(FamilyError::InvalidEnvelope);
             }
         }
-        if self.sdp.is_empty() || self.sdp.len() > MAX_SDP_CHARS {
+        if self.sdp.is_empty() || self.sdp.len() > MAX_SDP_BYTES {
             return Err(FamilyError::InvalidEnvelope);
         }
         if self.ice.len() > MAX_ICE {
@@ -106,12 +106,12 @@ fn normalize_bare_handshake_code(raw: &str) -> Option<String> {
             .position(|c| !c.is_ascii_alphanumeric() && c != '-' && c != '_')
             .unwrap_or(body.len());
         let code = format!("{RTC_HANDSHAKE_PREFIX}{}", &body[..end]);
-        if code.len() < 16 || code.len() > MAX_CODE_CHARS {
+        if code.len() < 16 || code.len() > MAX_CODE_BYTES {
             return None;
         }
         return Some(code);
     }
-    if compact.len() < 16 || compact.len() > MAX_CODE_CHARS {
+    if compact.len() < 16 || compact.len() > MAX_CODE_BYTES {
         return None;
     }
     Some(compact)
@@ -143,7 +143,7 @@ pub fn format_rtc_handshake_code(
     )?;
     let packed = bytes_to_base64url(serde_json::to_string(&envelope)?.as_bytes());
     let code = format!("{RTC_HANDSHAKE_PREFIX}{packed}");
-    if code.len() > MAX_CODE_CHARS {
+    if code.len() > MAX_CODE_BYTES {
         return Err(FamilyError::InvalidEnvelope);
     }
     Ok(code)
@@ -165,7 +165,7 @@ pub fn parse_rtc_handshake_code(
     if !trimmed.starts_with(RTC_HANDSHAKE_PREFIX) {
         return Err(FamilyError::InvalidEnvelope);
     }
-    if trimmed.len() > MAX_CODE_CHARS {
+    if trimmed.len() > MAX_CODE_BYTES {
         return Err(FamilyError::InvalidEnvelope);
     }
     let body = &trimmed[RTC_HANDSHAKE_PREFIX.len()..];

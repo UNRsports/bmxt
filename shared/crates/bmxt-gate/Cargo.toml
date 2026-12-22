@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 bmxt-security = { path = "../bmxt-security" }
+bmxt-text = { path = "../bmxt-text" }
 bmxt-vault = { path = "../bmxt-vault" }
 hmac = "0.12"
 serde = { version = "1.0", features = ["derive"] }

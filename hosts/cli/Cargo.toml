@@ -19,6 +19,7 @@ bmxt-peer-rtc = { path = "../../shared/crates/bmxt-peer-rtc" }
 bmxt-security = { path = "../../shared/crates/bmxt-security" }
 bmxt-sync = { path = "../../shared/crates/bmxt-sync" }
 bmxt-sync-wire = { path = "../../shared/crates/bmxt-sync-wire" }
+bmxt-text = { path = "../../shared/crates/bmxt-text" }
 bmxt-ui-settings = { path = "../../shared/crates/bmxt-ui-settings" }
 bmxt-vault = { path = "../../shared/crates/bmxt-vault" }
 clap = { version = "4", features = ["derive"] }

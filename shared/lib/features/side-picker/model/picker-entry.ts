@@ -1,3 +1,4 @@
+import { clipUtf8WithEllipsis } from "../../format/utf8-text.ts"
 import {
   DEFAULT_SEARCH_LEGEND_MODE,
   formatSearchLegendLabel,
@@ -100,7 +101,7 @@ export function searchPickerSummaryLine(
     const m = entry.pageMatches![0]!
     const lineTag = m.lineNo > 0 ? `L${m.lineNo}: ` : ""
     const preview =
-      m.snippet.length > 56 ? `${m.snippet.slice(0, 55)}…` : m.snippet
+      clipUtf8WithEllipsis(m.snippet, 168)
     return `${base} · ${lineTag}${preview}`
   }
   return base
@@ -138,6 +139,6 @@ export function searchPickerDisplayLine(
   const hitLabel = n > 1 ? ` · hit ${matchHi + 1}/${n}` : ""
   const lineTag = m.lineNo > 0 ? `L${m.lineNo}: ` : ""
   const preview =
-    m.snippet.length > 72 ? `${m.snippet.slice(0, 71)}…` : m.snippet
+    clipUtf8WithEllipsis(m.snippet, 216)
   return `${base}${hitLabel} · ${lineTag}${preview}`
 }

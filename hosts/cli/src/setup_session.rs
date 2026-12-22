@@ -18,11 +18,11 @@ use serde::{Deserialize, Serialize};
 use crate::config::CliConfig;
 use crate::door::DOOR_PORT;
 
-const MAX_EXT_VERSION_LEN: usize = 32;
-const MAX_BROWSER_LEN: usize = 32;
+const MAX_EXT_VERSION_BYTES: usize = 32;
+const MAX_BROWSER_BYTES: usize = 32;
 const MAX_FEATURES: usize = 64;
-const MAX_FEATURE_LEN: usize = 48;
-const MAX_DEVICE_ID_LEN: usize = 64;
+const MAX_FEATURE_BYTES: usize = 48;
+const MAX_DEVICE_ID_BYTES: usize = 64;
 
 /// EN: Why a claim / poll was refused (mapped to HTTP status by the door).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -158,7 +158,7 @@ fn sanitize_short(raw: &str, max: usize) -> String {
 fn well_formed_device_id(raw: &str) -> String {
     let trimmed = raw.trim();
     let ok = !trimmed.is_empty()
-        && trimmed.len() <= MAX_DEVICE_ID_LEN
+        && trimmed.len() <= MAX_DEVICE_ID_BYTES
         && trimmed
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'));
@@ -173,7 +173,7 @@ fn sanitize_features(raw: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for item in raw.iter().take(MAX_FEATURES) {
         let well_formed = !item.is_empty()
-            && item.len() <= MAX_FEATURE_LEN
+            && item.len() <= MAX_FEATURE_BYTES
             && item
                 .chars()
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
@@ -268,9 +268,9 @@ pub fn claim(request: &ClaimRequest) -> std::result::Result<ClaimAccepted, Setup
         .map_err(|_| SetupRefusal::Forbidden)?;
     let claimer = ClaimerInfo {
         claim_id: generate_setup_opaque_id(),
-        ext_version: sanitize_short(&request.ext_version, MAX_EXT_VERSION_LEN),
+        ext_version: sanitize_short(&request.ext_version, MAX_EXT_VERSION_BYTES),
         features: sanitize_features(&request.features),
-        browser: sanitize_short(&request.browser, MAX_BROWSER_LEN),
+        browser: sanitize_short(&request.browser, MAX_BROWSER_BYTES),
         device_id: well_formed_device_id(&request.device_id),
         settings_customized: request.settings_customized,
     };

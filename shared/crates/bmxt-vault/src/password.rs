@@ -1,7 +1,11 @@
-/// EN: Minimum length of a new password, in Unicode scalar values.
+/// EN: Minimum length of a new password, in Unicode scalar values. A strength rule, not a size
+///     limit, so it stays in characters: four kanji must not pass as "12 bytes".
+/// JA: 新しいパスワードの最小長（Unicode スカラー値の数）。サイズの上限ではなく強度の規則なので
+///     文字数のまま。漢字 4 文字を「12 バイト」として通さない。
 pub const PASSWORD_MIN_CHARS: usize = 10;
-/// EN: Upper bound so a pasted blob cannot make the KDF input unbounded.
-pub const PASSWORD_MAX_CHARS: usize = 256;
+/// EN: Upper bound in UTF-8 bytes so a pasted blob cannot make the KDF input unbounded.
+/// JA: 貼り付けで KDF の入力が際限なく大きくならないための上限（UTF-8 バイト）。
+pub const PASSWORD_MAX_BYTES: usize = 768;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PasswordIssue {
@@ -35,7 +39,7 @@ pub fn validate_new_password(password: &str) -> Result<(), PasswordIssue> {
     if count < PASSWORD_MIN_CHARS {
         return Err(PasswordIssue::TooShort);
     }
-    if count > PASSWORD_MAX_CHARS {
+    if password.len() > PASSWORD_MAX_BYTES {
         return Err(PasswordIssue::TooLong);
     }
     Ok(())
@@ -58,7 +62,7 @@ mod tests {
             Err(PasswordIssue::TooShort)
         );
         assert_eq!(validate_new_password(""), Err(PasswordIssue::TooShort));
-        let long = "a".repeat(PASSWORD_MAX_CHARS + 1);
+        let long = "a".repeat(PASSWORD_MAX_BYTES + 1);
         assert_eq!(validate_new_password(&long), Err(PasswordIssue::TooLong));
         assert_eq!(
             validate_new_password("0123456789\n"),
@@ -68,5 +72,13 @@ mod tests {
             validate_new_password("01234\u{7f}56789"),
             Err(PasswordIssue::ControlChar)
         );
+    }
+
+    #[test]
+    fn max_is_counted_in_utf8_bytes() {
+        let at_limit = "あ".repeat(PASSWORD_MAX_BYTES / 3);
+        assert_eq!(validate_new_password(&at_limit), Ok(()));
+        let over = "あ".repeat(PASSWORD_MAX_BYTES / 3 + 1);
+        assert_eq!(validate_new_password(&over), Err(PasswordIssue::TooLong));
     }
 }

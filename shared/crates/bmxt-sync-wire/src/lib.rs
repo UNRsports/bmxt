@@ -1,6 +1,6 @@
-//! EN: BMXT-WIRE/1 SyncBusCommand wire types. Source of truth: `shared/manifest/bmxt-sync-wire.json`
+//! EN: BMXT-WIRE/2 SyncBusCommand wire types. Source of truth: `shared/manifest/bmxt-sync-wire.json`
 //!     (generated into `src/generated/wire.rs`); spec: `docs/spec/bmxt-wire.md`.
-//! JA: BMXT-WIRE/1 のワイヤ型。正本は `shared/manifest/bmxt-sync-wire.json`（`src/generated/wire.rs` を生成）。
+//! JA: BMXT-WIRE/2 のワイヤ型。正本は `shared/manifest/bmxt-sync-wire.json`（`src/generated/wire.rs` を生成）。
 
 mod compat;
 #[path = "generated/wire.rs"]
@@ -37,7 +37,7 @@ impl WireError {
 
 impl SyncBusCommand {
     pub fn parse_text(text: &str) -> Result<Self, WireError> {
-        if text.is_empty() || text.encode_utf16().count() > INBOUND_MESSAGE_MAX_CHARS {
+        if text.is_empty() || text.len() > INBOUND_MESSAGE_MAX_BYTES {
             return Err(WireError::TooLarge);
         }
         let value: serde_json::Value = serde_json::from_str(text)?;
@@ -104,7 +104,7 @@ impl SyncBusCommand {
             if setup_session_id.is_empty() || transfer_id.is_empty() {
                 return Err(WireError::Invalid);
             }
-            settings_apply_chunk_check(*seq, *total, data.encode_utf16().count())?;
+            settings_apply_chunk_check(*seq, *total, data.len())?;
         }
         Ok(())
     }
@@ -112,16 +112,16 @@ impl SyncBusCommand {
 
 /**
  * EN: `settings_apply` chunk bounds (spec §8): `0 < total ≤ SETTINGS_APPLY_MAX_CHUNKS`,
- *     `seq < total`, data at most `SETTINGS_APPLY_CHUNK_CHARS` UTF-16 code units (spec §3,
- *     same as TS `.length`). `data_len` must already be that UTF-16 count.
- * JA: `settings_apply` の分割の境界（仕様 §8）。data は UTF-16 の code unit 数で
- *     `SETTINGS_APPLY_CHUNK_CHARS` 以下（仕様 §3、TS の `.length` と同じ）。`data_len` は UTF-16 の数を渡す。
+ *     `seq < total`, data at most `SETTINGS_APPLY_CHUNK_BYTES` UTF-8 bytes (spec §3).
+ *     `data_len` is the UTF-8 byte length (`str::len`).
+ * JA: `settings_apply` の分割の境界（仕様 §8）。data は UTF-8 で `SETTINGS_APPLY_CHUNK_BYTES`
+ *     バイト以下（仕様 §3）。`data_len` は UTF-8 のバイト数（`str::len`）。
  */
 pub fn settings_apply_chunk_check(seq: u32, total: u32, data_len: usize) -> Result<(), WireError> {
     if total == 0 || total > SETTINGS_APPLY_MAX_CHUNKS || seq >= total {
         return Err(WireError::Invalid);
     }
-    if data_len > SETTINGS_APPLY_CHUNK_CHARS {
+    if data_len > SETTINGS_APPLY_CHUNK_BYTES {
         return Err(WireError::TooLarge);
     }
     Ok(())
@@ -135,15 +135,15 @@ fn assert_chunk_check_properties(seq: u32, total: u32, data_len: usize) {
     if verdict.is_ok() {
         assert!(total >= 1 && total <= SETTINGS_APPLY_MAX_CHUNKS);
         assert!(seq < total);
-        assert!(data_len <= SETTINGS_APPLY_CHUNK_CHARS);
+        assert!(data_len <= SETTINGS_APPLY_CHUNK_BYTES);
         let index = usize::try_from(seq).expect("u32 fits usize");
-        let offset = index.checked_mul(SETTINGS_APPLY_CHUNK_CHARS);
+        let offset = index.checked_mul(SETTINGS_APPLY_CHUNK_BYTES);
         assert!(offset.is_some(), "the chunk offset never overflows");
         let end = offset.and_then(|o| o.checked_add(data_len));
         assert!(end.is_some(), "the chunk end never overflows");
     } else {
         let in_range = total >= 1 && total <= SETTINGS_APPLY_MAX_CHUNKS && seq < total;
-        assert!(!in_range || data_len > SETTINGS_APPLY_CHUNK_CHARS);
+        assert!(!in_range || data_len > SETTINGS_APPLY_CHUNK_BYTES);
     }
 }
 
@@ -201,13 +201,14 @@ mod tests {
         let no_session = raw.replace("\"setupSessionId\":\"s\"", "\"setupSessionId\":\"\"");
         assert!(SyncBusCommand::parse_text(&no_session).is_err());
 
-        let cap_chars = "日".repeat(SETTINGS_APPLY_CHUNK_CHARS);
-        let at_cap = raw.replace("\"data\":\"{}\"", &format!("\"data\":\"{cap_chars}\""));
+        let cap_text = "日".repeat(SETTINGS_APPLY_CHUNK_BYTES / 3);
+        assert_eq!(cap_text.len(), SETTINGS_APPLY_CHUNK_BYTES);
+        let at_cap = raw.replace("\"data\":\"{}\"", &format!("\"data\":\"{cap_text}\""));
         assert!(
             SyncBusCommand::parse_text(&at_cap).is_ok(),
-            "the cap counts UTF-16 code units, not UTF-8 bytes"
+            "the cap counts UTF-8 bytes"
         );
-        let over_cap = raw.replace("\"data\":\"{}\"", &format!("\"data\":\"{cap_chars}x\""));
+        let over_cap = raw.replace("\"data\":\"{}\"", &format!("\"data\":\"{cap_text}x\""));
         assert!(matches!(
             SyncBusCommand::parse_text(&over_cap),
             Err(WireError::TooLarge)
@@ -240,9 +241,9 @@ mod tests {
         let lens = [
             0,
             1,
-            SETTINGS_APPLY_CHUNK_CHARS - 1,
-            SETTINGS_APPLY_CHUNK_CHARS,
-            SETTINGS_APPLY_CHUNK_CHARS + 1,
+            SETTINGS_APPLY_CHUNK_BYTES - 1,
+            SETTINGS_APPLY_CHUNK_BYTES,
+            SETTINGS_APPLY_CHUNK_BYTES + 1,
             usize::MAX,
         ];
         for seq in seqs {
@@ -252,7 +253,7 @@ mod tests {
                 }
             }
         }
-        assert!(settings_apply_chunk_check(99, 100, SETTINGS_APPLY_CHUNK_CHARS).is_ok());
+        assert!(settings_apply_chunk_check(99, 100, SETTINGS_APPLY_CHUNK_BYTES).is_ok());
         assert!(settings_apply_chunk_check(100, 100, 0).is_err());
     }
 }

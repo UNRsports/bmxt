@@ -10,7 +10,8 @@ use serde_json::Value;
 use crate::messages::op_kind_of;
 
 pub const HELD_MAX_FIELDS: usize = 40;
-pub const HELD_MAX_VALUE_CHARS: usize = 240;
+/// EN: Longest shown value, in UTF-8 bytes (an ellipsis follows a cut value).
+pub const HELD_MAX_VALUE_BYTES: usize = 720;
 const HELD_MAX_DEPTH: usize = 4;
 const ENVELOPE_KEYS: [&str; 6] = [
     "type",
@@ -56,8 +57,8 @@ fn escape_for_display(value: &Value) -> String {
             out.push(c);
         }
     }
-    if out.chars().count() > HELD_MAX_VALUE_CHARS {
-        let mut cut: String = out.chars().take(HELD_MAX_VALUE_CHARS).collect();
+    if out.len() > HELD_MAX_VALUE_BYTES {
+        let mut cut = bmxt_text::clip_utf8(&out, HELD_MAX_VALUE_BYTES).to_string();
         cut.push('…');
         return cut;
     }
@@ -158,15 +159,26 @@ mod tests {
     fn caps_fields_and_value_length() {
         let many: Vec<Value> = (0..50).map(|i| json!(i)).collect();
         let s = summarize(
-            &json!({ "items": many, "long": "x".repeat(400) }),
+            &json!({ "items": many, "long": "x".repeat(HELD_MAX_VALUE_BYTES + 100) }),
             "tabs_ops",
         );
         assert_eq!(s.fields.len(), HELD_MAX_FIELDS);
         assert_eq!(s.hidden_field_count, 11);
-        let long = summarize(&json!({ "long": "x".repeat(400) }), "tabs_ops");
+        let long = summarize(
+            &json!({ "long": "x".repeat(HELD_MAX_VALUE_BYTES + 100) }),
+            "tabs_ops",
+        );
         assert_eq!(
-            long.fields[0].value.chars().count(),
-            HELD_MAX_VALUE_CHARS + 1
+            long.fields[0].value.len(),
+            HELD_MAX_VALUE_BYTES + '…'.len_utf8()
+        );
+        let kana = summarize(
+            &json!({ "long": "あ".repeat(HELD_MAX_VALUE_BYTES) }),
+            "tabs_ops",
+        );
+        assert_eq!(
+            kana.fields[0].value.len(),
+            HELD_MAX_VALUE_BYTES + '…'.len_utf8()
         );
     }
 }

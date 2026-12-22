@@ -1,12 +1,13 @@
 /**
- * EN: BMXT-WIRE/1 L2 inbound parse — size cap, JSON, generated structural validation.
- * JA: BMXT-WIRE/1 L2 受信解析 — サイズ上限・JSON・生成検証。
+ * EN: BMXT-WIRE/2 L2 inbound parse — size cap, JSON, generated structural validation.
+ * JA: BMXT-WIRE/2 L2 受信解析 — サイズ上限・JSON・生成検証。
  */
 
+import { exceedsUtf8Bytes } from "../../format/utf8-text.ts"
 import {
-  INBOUND_MESSAGE_MAX_CHARS,
+  INBOUND_MESSAGE_MAX_BYTES,
   readSyncBusCommand,
-  SETTINGS_APPLY_CHUNK_CHARS,
+  SETTINGS_APPLY_CHUNK_BYTES,
   SETTINGS_APPLY_MAX_CHUNKS,
   type SyncBusCommand
 } from "./wire.gen.ts"
@@ -41,7 +42,7 @@ function crossFieldError(command: SyncBusCommand): SyncWireParseResult | null {
   ) {
     return { ok: false, code: "out_of_range", path: "$.seq", unknownType: null }
   }
-  if (command.data.length > SETTINGS_APPLY_CHUNK_CHARS) {
+  if (exceedsUtf8Bytes(command.data, SETTINGS_APPLY_CHUNK_BYTES)) {
     return { ok: false, code: "too_large", path: "$.data", unknownType: null }
   }
   return null
@@ -64,7 +65,7 @@ export function parseSyncBusCommandValue(value: unknown): SyncWireParseResult {
 }
 
 export function parseSyncBusCommandText(text: string): SyncWireParseResult {
-  if (text.length === 0 || text.length > INBOUND_MESSAGE_MAX_CHARS) {
+  if (text.length === 0 || exceedsUtf8Bytes(text, INBOUND_MESSAGE_MAX_BYTES)) {
     return { ok: false, code: "too_large", path: "$", unknownType: null }
   }
   let value: unknown

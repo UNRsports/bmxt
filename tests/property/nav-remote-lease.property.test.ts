@@ -1,9 +1,9 @@
 /**
- * EN: Model-based state-machine test of the receiver nav lease (BMXT-WIRE/1 §6.2 `nav_lease`,
+ * EN: Model-based state-machine test of the receiver nav lease (BMXT-WIRE/2 §6.2 `nav_lease`,
  *     todo §39.B2) under `node:test` mock timers. A reference model keeps one deadline per
  *     (sender, tab); after every step the live leases, the size and the expiry callbacks must
  *     match the model: a lease fires exactly once at its deadline unless renewed or released.
- * JA: 受信側 nav リース（BMXT-WIRE/1 §6.2 `nav_lease`、todo §39.B2）のモデルベース状態機械テスト。
+ * JA: 受信側 nav リース（BMXT-WIRE/2 §6.2 `nav_lease`、todo §39.B2）のモデルベース状態機械テスト。
  *     `node:test` の擬似タイマーを使う。参照モデルは (送信元, タブ) ごとの期限を 1 つ持ち、各操作の後で
  *     有効なリース · 件数 · 期限切れの呼び出しが一致することを確かめる。延長も解放もなければ期限に 1 回だけ発火する。
  */

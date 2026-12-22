@@ -77,7 +77,7 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `history -backup` / `-restore [--as-bookmarks]` | ZIP エクスポート。復元は Chrome 履歴 DB を書き換えられない — 一覧読込またはブックマーク作成 |
 | `nav` | 利用案内を表示し、続けて `nav `（末尾スペース付き）へ入力復元（`-enter` / `-exit` / `-windowclose` / path ops 用） |
 | `nav -enter` | **Interactive** nav モード / HUD を武装（**[Nav モード](commands/nav.md#nav-mode-ja)**）。ページ上のオーバーレイは **Alt** を押すまで表示しない |
-| `nav -enter --device <id> --tab <tabId>` | Family ピアのタブに対する **リモート nav**（[BMXT-WIRE/1](spec/bmxt-wire.md)）。入力はこのプロンプトに留まり、確定したテキストだけを送る（**0.96.7 以降**。**[Nav モード](commands/nav.md#nav-mode-ja)** 参照） |
+| `nav -enter --device <id> --tab <tabId>` | Family ピアのタブに対する **リモート nav**（[BMXT-WIRE/2](spec/bmxt-wire.md)）。入力はこのプロンプトに留まり、確定したテキストだけを送る（**0.96.7 以降**。**[Nav モード](commands/nav.md#nav-mode-ja)** 参照） |
 | `nav -click\|-move\|-type --tab <id> --path <dotted> [--device <id>]` | **離散** path 操作（HUD なし）。`-type` は `--text` 必須。MCP / NonInteractive はこちら — `nav -enter` ではない |
 | `nav -exit` | nav モードを終了（先に Alt でオーバーレイ **OFF**） |
 | `back` | 操作先アクティブタブの履歴バック（即時）。一括: `tab -list \| back` |

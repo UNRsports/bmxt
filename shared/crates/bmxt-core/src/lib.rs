@@ -389,7 +389,7 @@ mod wasm_vault_api {
         bmxt_gate::json_api::hold_prompt_candidates_json(state_json)
     }
 
-    /** EN: BMXT-WIRE/1 §4.2 `busy` reply for a request refused by a full idempotency table. */
+    /** EN: BMXT-WIRE/2 §4.2 `busy` reply for a request refused by a full idempotency table. */
     #[wasm_bindgen]
     pub fn wire_idempotency_busy_reply(
         request_json: &str,

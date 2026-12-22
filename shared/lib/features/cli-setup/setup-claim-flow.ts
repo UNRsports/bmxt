@@ -7,6 +7,7 @@
  *     状態機械をテストできるようにする。
  */
 
+import { exceedsUtf8Bytes, utf8ByteLength } from "../format/utf8-text.ts"
 import type {
   DoorSetupClaimOutcome,
   DoorSetupClaimRequest,
@@ -70,8 +71,8 @@ export type SetupClaimFlowDeps = {
   settingsCustomized: boolean
 }
 
-function isBoundedString(value: unknown, minLen: number, maxLen: number): value is string {
-  return typeof value === "string" && value.length >= minLen && value.length <= maxLen
+function isBoundedString(value: unknown, minBytes: number, maxBytes: number): value is string {
+  return typeof value === "string" && utf8ByteLength(value) >= minBytes && !exceedsUtf8Bytes(value, maxBytes)
 }
 
 /**

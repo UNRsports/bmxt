@@ -22,7 +22,7 @@ use serde_json::json;
 const USAGE: &str = "usage: bmxt-fuzz-seed --list | --corpus <dir> [target...] | --dict <file> \
                      | --triage <target> <file...>";
 const MAX_TRIAGE_FILES: usize = 1000;
-const MAX_PANIC_MESSAGE_CHARS: usize = 200;
+const MAX_PANIC_MESSAGE_BYTES: usize = 600;
 const NO_PANIC_SITE: &str = "(no panic on stable replay)";
 
 /// EN: Last panic (site, message) captured by the triage hook.
@@ -111,7 +111,7 @@ fn install_capturing_panic_hook() {
         } else {
             "(non-string panic payload)".to_string()
         };
-        let short: String = message.chars().take(MAX_PANIC_MESSAGE_CHARS).collect();
+        let short = bmxt_text::clip_utf8(&message, MAX_PANIC_MESSAGE_BYTES).to_string();
         if let Ok(mut slot) = LAST_PANIC.lock() {
             *slot = Some((site, short));
         }

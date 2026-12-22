@@ -63,9 +63,11 @@ describe("nav-reload-tab-token", () => {
   })
 
   it("truncates long chip titles with an ellipsis", () => {
-    assert.equal(truncateNavReloadChipTitle("short", 24), "short")
-    assert.equal(truncateNavReloadChipTitle("abcdefghij", 5), "abcd…")
-    assert.equal(truncateNavReloadChipTitle("あいうえおかきくけこ", 5), "あいうえ…")
+    assert.equal(truncateNavReloadChipTitle("short", 72), "short")
+    assert.equal(truncateNavReloadChipTitle("abcdefghij", 7), "abcd…")
+    assert.equal(truncateNavReloadChipTitle("あいうえおかきくけこ", 15), "あいうえ…")
+    assert.equal(truncateNavReloadChipTitle("あいうえおかきくけこ", 16), "あいうえ…")
+    assert.equal(truncateNavReloadChipTitle("abcdef", 3), "…")
   })
 
   it("moves caret one #t: block at a time", () => {

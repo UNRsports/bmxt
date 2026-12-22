@@ -1,6 +1,6 @@
 import type { PickerEntry, PickerSource, SearchPageMatch } from "../side-picker/model/picker-entry"
 import { collectPageMatchesFromOpenTab } from "../page-extract/collect-tab-page-matches"
-import { MAX_ENRICH_OPEN_TAB_ENTRIES, MAX_MATCHES_PER_TAB, PAGE_SCAN_PREFIX_CHARS } from "./limits.ts"
+import { MAX_ENRICH_OPEN_TAB_ENTRIES, MAX_MATCHES_PER_TAB, PAGE_SCAN_PREFIX_BYTES } from "./limits.ts"
 import { isScriptablePageUrl } from "../url/is-scriptable-page-url"
 import { normalizeUrlForSearchDedup } from "./search-url-dedup"
 
@@ -46,7 +46,7 @@ function preferRicherMatches(
 export async function enrichSearchPickerEntriesFromOpenTabs(
   entries: PickerEntry[],
   pattern: string,
-  maxPageTextChars?: number
+  maxPageTextBytes?: number
 ): Promise<PickerEntry[]> {
   const needle = pattern.trim()
   if (!needle || entries.length === 0) {
@@ -69,12 +69,12 @@ export async function enrichSearchPickerEntriesFromOpenTabs(
     return entries
   }
 
-  const readMaxChars =
-    maxPageTextChars === 0
+  const readMaxBytes =
+    maxPageTextBytes === 0
       ? 0
-      : maxPageTextChars !== undefined
-        ? maxPageTextChars
-        : PAGE_SCAN_PREFIX_CHARS
+      : maxPageTextBytes !== undefined
+        ? maxPageTextBytes
+        : PAGE_SCAN_PREFIX_BYTES
 
   const out: PickerEntry[] = []
   let enrichedCount = 0
@@ -93,7 +93,7 @@ export async function enrichSearchPickerEntriesFromOpenTabs(
 
     const collected = await collectPageMatchesFromOpenTab(tab, needle, {
       maxMatches: MAX_MATCHES_PER_TAB,
-      maxTextChars: readMaxChars
+      maxTextBytes: readMaxBytes
     })
     if (collected === null || collected.matches.length === 0) {
       out.push(entry)

@@ -24,15 +24,18 @@ export const HISTORY_PATTERN_START_TIME_MS = 0
 /** EN: Max flattened bookmark rows. JA: ブックマーク走査の最大行数。 */
 export const MAX_BOOKMARK_ROWS = 5000
 
-/** EN: Max characters of innerText read per tab; 0 = no truncation. JA: タブ innerText 上限（0 は切り詰めなし）。 */
-export const MAX_PAGE_TEXT_CHARS = 500_000
+/**
+ * EN: Max innerText read per tab in UTF-8 bytes; 0 = no truncation.
+ * JA: タブ innerText の上限（UTF-8 バイト。0 は切り詰めなし）。
+ */
+export const MAX_PAGE_TEXT_BYTES = 1_500_000
 
 /**
- * EN: Prefix length when a page exceeds `MAX_PAGE_TEXT_CHARS` (or enrich timed reads).
+ * EN: Prefix in UTF-8 bytes scanned when a page exceeds `MAX_PAGE_TEXT_BYTES` (or enrich timed reads).
  *     Keeps tab budgets / executeScript timeouts from dropping all body hits.
- * JA: `MAX_PAGE_TEXT_CHARS` 超（または enrich の時間制約）時に走査する先頭長。
+ * JA: `MAX_PAGE_TEXT_BYTES` 超（または enrich の時間制約）時に走査する先頭（UTF-8 バイト）。
  */
-export const PAGE_SCAN_PREFIX_CHARS = 120_000
+export const PAGE_SCAN_PREFIX_BYTES = 360_000
 
 /** EN: Max page-body match objects kept per tab. JA: タブあたり本文マッチ上限。 */
 export const MAX_MATCHES_PER_TAB = 500

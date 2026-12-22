@@ -6,7 +6,8 @@ import {
   buildBookmarkFolderOptions,
   defaultBookmarkFolderIndex,
   isNewBookmarkFolderSelected,
-  MAX_BOOKMARK_TITLE_LENGTH,
+  MAX_BOOKMARK_TITLE_BYTES,
+  MAX_BOOKMARK_URL_BYTES,
   normalizeBookmarkTitle,
   selectedBookmarkFolder,
   validateBookmarkItems,
@@ -88,7 +89,7 @@ describe("validateBookmarkItems", () => {
 
   it("rejects over-long URLs", () => {
     const result = validateBookmarkItems([
-      { tabId: 1, title: "x", url: `https://a.example/${"a".repeat(9000)}` }
+      { tabId: 1, title: "x", url: `https://a.example/${"a".repeat(MAX_BOOKMARK_URL_BYTES)}` }
     ])
     assert.equal(result.ok, false)
     if (result.ok === false) {
@@ -100,8 +101,10 @@ describe("validateBookmarkItems", () => {
 describe("normalizeBookmarkTitle", () => {
   it("falls back to URL when empty and caps at 512", () => {
     assert.equal(normalizeBookmarkTitle("   ", "https://a.example/"), "https://a.example/")
-    const long = "x".repeat(MAX_BOOKMARK_TITLE_LENGTH + 10)
-    assert.equal(normalizeBookmarkTitle(long, "https://a.example/").length, MAX_BOOKMARK_TITLE_LENGTH)
+    const long = "x".repeat(MAX_BOOKMARK_TITLE_BYTES + 10)
+    assert.equal(normalizeBookmarkTitle(long, "https://a.example/").length, MAX_BOOKMARK_TITLE_BYTES)
+    const kana = "あ".repeat(MAX_BOOKMARK_TITLE_BYTES)
+    assert.equal(normalizeBookmarkTitle(kana, "https://a.example/"), "あ".repeat(MAX_BOOKMARK_TITLE_BYTES / 3))
   })
 })
 
@@ -109,7 +112,7 @@ describe("validateNewBookmarkFolderName", () => {
   it("trims and rejects empty / too long names", () => {
     assert.equal(validateNewBookmarkFolderName("  Work  "), "Work")
     assert.equal(validateNewBookmarkFolderName("   "), null)
-    assert.equal(validateNewBookmarkFolderName("x".repeat(MAX_BOOKMARK_TITLE_LENGTH + 1)), null)
+    assert.equal(validateNewBookmarkFolderName("x".repeat(MAX_BOOKMARK_TITLE_BYTES + 1)), null)
   })
 })
 

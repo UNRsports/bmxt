@@ -3,6 +3,7 @@
  * JA: nav 対象の分類と識別キー（純関数。Element → facts はページ側）。
  */
 
+import { clipUtf8, clipUtf8WithEllipsis } from "../format/utf8-text.ts"
 export type NavTargetKind =
   | "link"
   | "button-like"
@@ -297,7 +298,7 @@ export function formatNavTargetLabel(identity: NavTargetIdentity): string {
     return identity.kind
   }
   const short =
-    identity.key.length > 48 ? `${identity.key.slice(0, 45)}…` : identity.key
+    clipUtf8WithEllipsis(identity.key, 144)
   return `${identity.kind}:${short}`
 }
 
@@ -325,10 +326,7 @@ function visibleTextOf(el: Element): string {
     return normalizeKeyPart(labelled || el.value || "")
   }
   const raw = (el.textContent ?? "").replace(/\s+/g, " ").trim()
-  if (raw.length > 120) {
-    return raw.slice(0, 120)
-  }
-  return raw
+  return clipUtf8(raw, 360)
 }
 
 /** EN: Build facts from a DOM element (page / content-script context). */

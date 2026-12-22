@@ -11,7 +11,7 @@
 
 import React, { useCallback, useEffect, useId, useRef } from "react"
 import { beginSecretInput } from "../../prompt-dialogue/secret-guard.ts"
-import { VAULT_PASSWORD_MAX_CHARS } from "../../security/vault/vault-wasm.ts"
+import { VAULT_PASSWORD_MAX_BYTES } from "../../security/vault/vault-wasm.ts"
 import { APPROVAL_PROMPT_SIGN } from "../../command-line/prompt-echo.ts"
 
 export type SecretPromptInputProps = {
@@ -145,7 +145,7 @@ export function SecretPromptInput(props: SecretPromptInputProps) {
         autoCapitalize="off"
         autoCorrect="off"
         spellCheck={false}
-        maxLength={VAULT_PASSWORD_MAX_CHARS}
+        maxLength={VAULT_PASSWORD_MAX_BYTES}
         placeholder={hint}
         tabIndex={promptPaneFocused ? 0 : -1}
         onKeyDown={onKeyDown}

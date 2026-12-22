@@ -932,9 +932,8 @@ impl BusClient {
         if remote.is_empty() {
             return Err(anyhow!("settings_apply: empty remote device id"));
         }
-        // EN: Split by UTF-8 bytes: that keeps each frame under WIRE_SOFT_CAP_BYTES and never
-        //     exceeds the receiver's UTF-16 limit (bytes ≥ UTF-16 code units).
-        let chunks = split_utf8_chunks(document, bmxt_sync_wire::SETTINGS_APPLY_CHUNK_CHARS);
+        let chunks = bmxt_text::split_utf8(document, bmxt_sync_wire::SETTINGS_APPLY_CHUNK_BYTES)
+            .map_err(|err| anyhow!("settings_apply: {err}"))?;
         let total =
             u32::try_from(chunks.len()).map_err(|_| anyhow!("settings document too large"))?;
         if total == 0 || total > bmxt_sync_wire::SETTINGS_APPLY_MAX_CHUNKS {
@@ -1576,8 +1575,8 @@ async fn dispatch_loop(
 }
 
 async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: SyncBusCommand) {
-    // EN: BMXT-WIRE/1 L2 sender binding — `from` must name the DataChannel peer it arrived on.
-    // JA: BMXT-WIRE/1 L2 送信元照合 — `from` は到着した DataChannel の相手と一致しなければならない。
+    // EN: BMXT-WIRE/2 L2 sender binding — `from` must name the DataChannel peer it arrived on.
+    // JA: BMXT-WIRE/2 L2 送信元照合 — `from` は到着した DataChannel の相手と一致しなければならない。
     if cmd.from() != via_remote {
         crate::repl_log::line(&format!(
             "bmxt-wire: drop {} (from {} != via {via_remote})",
@@ -2020,28 +2019,6 @@ async fn reply_fail_settings_apply(inner: Arc<Mutex<HubInner>>, via_remote: &str
         applied: false,
     };
     let _ = session.send_command(&reply).await;
-}
-
-/**
- * EN: Split on char boundaries so each piece is at most `max_bytes` UTF-8 bytes.
- * JA: 文字境界で分割し、各片を UTF-8 で `max_bytes` 以下にする。
- */
-fn split_utf8_chunks(text: &str, max_bytes: usize) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut start = 0usize;
-    let mut last_boundary = 0usize;
-    for (index, ch) in text.char_indices() {
-        let end = index + ch.len_utf8();
-        if end - start > max_bytes {
-            out.push(&text[start..last_boundary]);
-            start = last_boundary;
-        }
-        last_boundary = end;
-    }
-    if start < text.len() {
-        out.push(&text[start..]);
-    }
-    out
 }
 
 async fn reply_fail_probe(inner: Arc<Mutex<HubInner>>, via_remote: &str, id: String) {
@@ -2706,15 +2683,19 @@ async fn daemon_proxy_tabs_changed_loop(
 
 #[cfg(test)]
 mod settings_apply_tests {
-    use super::split_utf8_chunks;
-
     #[test]
-    fn split_respects_byte_cap_and_char_boundaries() {
-        let text = "ab日本語cd";
-        let parts = split_utf8_chunks(text, 4);
-        assert!(parts.iter().all(|p| p.len() <= 4));
-        assert_eq!(parts.concat(), text);
-        assert_eq!(split_utf8_chunks("", 4), Vec::<&str>::new());
-        assert_eq!(split_utf8_chunks("abc", 10), vec!["abc"]);
+    fn chunks_fit_the_wire_cap_and_keep_characters_whole() {
+        let document = "設定{\"a\":\"🍣\"}".repeat(20_000);
+        let chunks = bmxt_text::split_utf8(&document, bmxt_sync_wire::SETTINGS_APPLY_CHUNK_BYTES)
+            .expect("chunk size is above one character");
+        assert!(chunks
+            .iter()
+            .all(|c| c.len() <= bmxt_sync_wire::SETTINGS_APPLY_CHUNK_BYTES));
+        assert_eq!(chunks.concat(), document);
+        const {
+            assert!(
+                bmxt_sync_wire::SETTINGS_APPLY_CHUNK_BYTES < bmxt_sync_wire::WIRE_SOFT_CAP_BYTES
+            )
+        };
     }
 }

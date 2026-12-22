@@ -1,6 +1,6 @@
 ---------------------------- MODULE BmxtNavLease ----------------------------
 (***************************************************************************)
-(* EN: BMXT-WIRE/1 §6.2 nav lease for one (sender, tab). The controller    *)
+(* EN: BMXT-WIRE/2 §6.2 nav lease for one (sender, tab). The controller    *)
 (*     sends `start` then a `heartbeat` every H units; each message        *)
 (*     reaches the receiver within D units (or is lost when Lossy). The    *)
 (*     receiver arms the lease for L units on `start`, renews it on every  *)
@@ -18,7 +18,7 @@
 (*     receiver (the op runs even when there is no lease to renew);        *)
 (*     TRUE is the proposed rule (`no_lease`, nothing runs).               *)
 (*                                                                         *)
-(* JA: BMXT-WIRE/1 §6.2 の nav リース（送信元 · タブ 1 組）。制御側は start  *)
+(* JA: BMXT-WIRE/2 §6.2 の nav リース（送信元 · タブ 1 組）。制御側は start  *)
 (*     の後 H 単位ごとに heartbeat を送り、各メッセージは D 単位以内に届く   *)
 (*     （Lossy なら失われうる）。受信側は start で L 単位のリースを張り、以後 *)
 (*     のメッセージで延長し、期限切れで入力を破棄して overlay を止める。      *)

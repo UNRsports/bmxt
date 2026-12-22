@@ -1,6 +1,6 @@
 ---------------------------- MODULE BmxtWireL3 ----------------------------
 (***************************************************************************)
-(* EN: BMXT-WIRE/1 §4.2 idempotency (receiver de-duplication by           *)
+(* EN: BMXT-WIRE/2 §4.2 idempotency (receiver de-duplication by           *)
 (*     `idempotencyKey`) checked against the §6.5 promise that a commit    *)
 (*     re-sent with the same key "is never applied twice".                 *)
 (*                                                                         *)
@@ -14,7 +14,7 @@
 (*       - a full receiver refuses a new key (`busy`) instead of evicting  *)
 (*         a key that is still inside its TTL.                             *)
 (*                                                                         *)
-(* JA: BMXT-WIRE/1 §4.2 の冪等性（`idempotencyKey` による受信側の重複排除） *)
+(* JA: BMXT-WIRE/2 §4.2 の冪等性（`idempotencyKey` による受信側の重複排除） *)
 (*     が、§6.5 の「同じキーで再送したコミットは二重に適用されない」を守るか *)
 (*     を確かめる。時間は離散（Tick 1 回 = 1 単位）。受信側はキーを TTL 単位 *)
 (*     の間、最大 CAP 件まで覚える（古いものから追い出す）。現行の文面では  *)

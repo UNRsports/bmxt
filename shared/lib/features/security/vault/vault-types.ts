@@ -12,10 +12,11 @@ export const VAULT_RECORD_VERSION = 1
 export const UNLOCKED_STATE_VERSION = 1
 
 const B64URL_RE = /^[A-Za-z0-9_-]+$/
-const KEY_B64_CHARS = 43
-const SEED_B64_CHARS = 43
-const FAMILY_ID_MIN = 8
-const FAMILY_ID_MAX = 64
+/** EN: Lengths in UTF-8 bytes; base64url is ASCII, so `.length` equals the byte count once the pattern passes. */
+const KEY_B64_BYTES = 43
+const SEED_B64_BYTES = 43
+const FAMILY_ID_MIN_BYTES = 8
+const FAMILY_ID_MAX_BYTES = 64
 
 export type VaultKdf = {
   alg: "argon2id"
@@ -74,25 +75,25 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
 }
 
-function isB64(value: unknown, minLen: number, maxLen: number): value is string {
+function isB64(value: unknown, minBytes: number, maxBytes: number): value is string {
   return (
     typeof value === "string" &&
-    value.length >= minLen &&
-    value.length <= maxLen &&
-    B64URL_RE.test(value)
+    B64URL_RE.test(value) &&
+    value.length >= minBytes &&
+    value.length <= maxBytes
   )
 }
 
 export function isFamilyId(value: unknown): value is string {
-  return isB64(value, FAMILY_ID_MIN, FAMILY_ID_MAX)
+  return isB64(value, FAMILY_ID_MIN_BYTES, FAMILY_ID_MAX_BYTES)
 }
 
 export function isSeedB64(value: unknown): value is string {
-  return isB64(value, SEED_B64_CHARS, SEED_B64_CHARS)
+  return isB64(value, SEED_B64_BYTES, SEED_B64_BYTES)
 }
 
 function isKeyB64(value: unknown): value is string {
-  return isB64(value, KEY_B64_CHARS, KEY_B64_CHARS)
+  return isB64(value, KEY_B64_BYTES, KEY_B64_BYTES)
 }
 
 function isSafeInt(value: unknown, min: number, max: number): value is number {

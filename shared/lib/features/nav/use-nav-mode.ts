@@ -1,3 +1,4 @@
+import { clipUtf8 } from "../format/utf8-text.ts"
 import {
   useCallback,
   useEffect,
@@ -68,8 +69,8 @@ export type UseNavModeOptions = {
    */
   submitConstructedLine?: (line: string) => void
   /**
-   * EN: When set, drive a Family peer's tab over BMXT-WIRE/1 instead of a local tab.
-   * JA: 設定時、ローカルタブではなく Family ピアのタブを BMXT-WIRE/1 で操作する。
+   * EN: When set, drive a Family peer's tab over BMXT-WIRE/2 instead of a local tab.
+   * JA: 設定時、ローカルタブではなく Family ピアのタブを BMXT-WIRE/2 で操作する。
    */
   remoteTarget?: NavRemoteTarget | null
 }
@@ -758,7 +759,7 @@ export function useNavMode({
 
   const onJumpQueryChange = useCallback(
     (value: string) => {
-      const next = value.length > 200 ? value.slice(0, 200) : value
+      const next = clipUtf8(value, 600)
       jumpQueryRef.current = next
       setJumpQuery(next)
       void runJumpQuery(next, 0, true)

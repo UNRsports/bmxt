@@ -6,10 +6,11 @@
  *     応答の検証はここで行う。
  */
 
+import { exceedsUtf8Bytes } from "../../../format/utf8-text.ts"
 import { doorFetch } from "./door-fetch.ts"
 
 const CLAIM_TIMEOUT_MS = 5000
-const MAX_RESPONSE_CHARS = 8192
+const MAX_RESPONSE_BYTES = 8192
 
 export type DoorSetupFailure =
   | "unavailable"
@@ -48,8 +49,8 @@ export type DoorSetupPollOutcome =
   | { ok: true; pending: false; sealed: DoorSetupSealedResult }
   | { ok: false; failure: DoorSetupFailure }
 
-function isBoundedString(value: unknown, maxLen: number): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= maxLen
+function isBoundedString(value: unknown, maxBytes: number): value is string {
+  return typeof value === "string" && value.length > 0 && !exceedsUtf8Bytes(value, maxBytes)
 }
 
 async function readJsonObject(res: Response): Promise<Record<string, unknown> | null> {
@@ -59,7 +60,7 @@ async function readJsonObject(res: Response): Promise<Record<string, unknown> | 
   } catch {
     return null
   }
-  if (text.length === 0 || text.length > MAX_RESPONSE_CHARS) {
+  if (text.length === 0 || exceedsUtf8Bytes(text, MAX_RESPONSE_BYTES)) {
     return null
   }
   try {

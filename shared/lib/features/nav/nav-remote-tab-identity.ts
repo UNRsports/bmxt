@@ -7,11 +7,12 @@
  *     (device, tab) ごとに前回の URL を覚え、変わっていれば警告する。タイトルは目印の表示のみで判定には使わない。
  */
 
+import { clipUtf8, exceedsUtf8Bytes } from "../format/utf8-text.ts"
 export const NAV_REMOTE_TAB_URL_MEMORY_MAX = 64
-const URL_MAX_CHARS = 2048
-const DEVICE_ID_MAX_CHARS = 128
-const LOG_TITLE_MAX_CHARS = 200
-const LOG_URL_MAX_CHARS = 512
+const URL_MAX_BYTES = 6144
+const DEVICE_ID_MAX_BYTES = 128
+const LOG_TITLE_MAX_BYTES = 600
+const LOG_URL_MAX_BYTES = 1536
 
 export type RemoteTabUrlEntry = {
   url: string
@@ -23,7 +24,7 @@ export type RemoteTabUrlMemory = Record<string, RemoteTabUrlEntry>
 
 export function remoteTabMemoryKey(deviceId: string, tabId: number): string | null {
   const id = deviceId.trim()
-  if (id.length === 0 || id.length > DEVICE_ID_MAX_CHARS || id.includes("\n")) {
+  if (id.length === 0 || exceedsUtf8Bytes(id, DEVICE_ID_MAX_BYTES) || id.includes("\n")) {
     return null
   }
   if (!Number.isSafeInteger(tabId) || tabId < 0) {
@@ -33,7 +34,7 @@ export function remoteTabMemoryKey(deviceId: string, tabId: number): string | nu
 }
 
 function isValidUrlText(url: unknown): url is string {
-  return typeof url === "string" && url.length > 0 && url.length <= URL_MAX_CHARS
+  return typeof url === "string" && url.length > 0 && !exceedsUtf8Bytes(url, URL_MAX_BYTES)
 }
 
 /** EN: Validate stored memory; drop malformed entries instead of failing. */
@@ -44,7 +45,7 @@ export function normalizeRemoteTabUrlMemory(raw: unknown): RemoteTabUrlMemory {
   }
   const entries = Object.entries(raw as Record<string, unknown>)
   for (const [key, value] of entries) {
-    if (!key.includes("\n") || key.length > DEVICE_ID_MAX_CHARS + 24) {
+    if (!key.includes("\n") || exceedsUtf8Bytes(key, DEVICE_ID_MAX_BYTES + 24)) {
       continue
     }
     if (value === null || typeof value !== "object" || Array.isArray(value)) {
@@ -111,7 +112,7 @@ export function isRemoteTabUrlDrift(previousUrl: string, currentUrl: string): bo
  * EN: Peer-supplied text for a single log line: strip control / bidi-override characters
  *     (log spoofing) and clip length.
  */
-export function sanitizeRemoteLogText(text: string, maxChars: number): string {
+export function sanitizeRemoteLogText(text: string, maxBytes: number): string {
   let out = ""
   for (const ch of text) {
     const code = ch.codePointAt(0) ?? 0
@@ -125,18 +126,18 @@ export function sanitizeRemoteLogText(text: string, maxChars: number): string {
     out += ch
   }
   const trimmed = out.trim()
-  if (trimmed.length <= maxChars) {
+  if (!exceedsUtf8Bytes(trimmed, maxBytes)) {
     return trimmed
   }
-  return `${trimmed.slice(0, maxChars)}…`
+  return `${clipUtf8(trimmed, maxBytes)}…`
 }
 
 export function remoteTabLogTitle(title: string): string {
-  return sanitizeRemoteLogText(title, LOG_TITLE_MAX_CHARS)
+  return sanitizeRemoteLogText(title, LOG_TITLE_MAX_BYTES)
 }
 
 export function remoteTabLogUrl(url: string): string {
-  return sanitizeRemoteLogText(url, LOG_URL_MAX_CHARS)
+  return sanitizeRemoteLogText(url, LOG_URL_MAX_BYTES)
 }
 
 export type RemoteTabCheck =

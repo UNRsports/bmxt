@@ -15,30 +15,118 @@ export type InPageNeedleMatch = {
 
 export type InPageNeedleMatchCollectResult = {
   title: string
-  bodyLength: number
+  /** EN: Full innerText size in UTF-8 bytes. JA: innerText 全体の UTF-8 バイト数。 */
+  bodyBytes: number
   truncated: boolean
   matches: InPageNeedleMatch[]
 }
 
 /**
  * EN: In-page collector. Callers pass positive finite caps from clamp helpers.
+ *     `maxTextBytes` and all snippet limits count UTF-8 bytes; cuts fall between whole code points.
  * JA: ページ内コレクタ。呼び出し側で有限の正の上限を渡すこと。
+ *     `maxTextBytes` と抜粋の上限は UTF-8 バイトで数え、文字の境目でだけ切る。
  */
 export function bmxtCollectPageNeedleMatchesInPage(
   needleRaw: string,
   maxMatches: number,
-  maxTextChars: number
+  maxTextBytes: number
 ): InPageNeedleMatchCollectResult {
   // EN: All locals must live inside this function — executeScript cannot close over module scope.
   // JA: すべて関数内ローカル。executeScript はモジュールスコープを閉じ込めない。
-  const snippetContext = 48
-  const snippetMax = 500
+  const snippetContextBytes = 144
+  const snippetMaxBytes = 1500
+  const fallbackContextBytes = 288
   const empty: InPageNeedleMatchCollectResult = {
     title: "",
-    bodyLength: 0,
+    bodyBytes: 0,
     truncated: false,
     matches: []
   }
+
+  // EN: UTF-8 size of the code point starting at `index` and its UTF-16 unit count.
+  //     A lone surrogate counts as U+FFFD (3 bytes).
+  // JA: `index` から始まる文字の UTF-8 バイト数と UTF-16 単位数。対のないサロゲートは U+FFFD（3 バイト）。
+  const codePointAt = (text: string, index: number): { bytes: number; units: number } => {
+    const code = text.charCodeAt(index)
+    if (code < 0x80) {
+      return { bytes: 1, units: 1 }
+    }
+    if (code < 0x800) {
+      return { bytes: 2, units: 1 }
+    }
+    if (code >= 0xd800 && code <= 0xdbff && index + 1 < text.length) {
+      const next = text.charCodeAt(index + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        return { bytes: 4, units: 2 }
+      }
+    }
+    return { bytes: 3, units: 1 }
+  }
+
+  const byteLength = (text: string): number => {
+    let bytes = 0
+    let index = 0
+    while (index < text.length) {
+      const cp = codePointAt(text, index)
+      bytes += cp.bytes
+      index += cp.units
+    }
+    return bytes
+  }
+
+  // EN: Largest end index so that text[from, end) fits in `maxBytes`.
+  // JA: text[from, end) が `maxBytes` に収まる最大の end。
+  const forwardEnd = (text: string, from: number, maxBytes: number): number => {
+    let bytes = 0
+    let index = from
+    while (index < text.length) {
+      const cp = codePointAt(text, index)
+      if (bytes + cp.bytes > maxBytes) {
+        break
+      }
+      bytes += cp.bytes
+      index += cp.units
+    }
+    return index
+  }
+
+  // EN: Smallest start index so that text[start, to) fits in `maxBytes`.
+  // JA: text[start, to) が `maxBytes` に収まる最小の start。
+  const backwardStart = (text: string, to: number, maxBytes: number): number => {
+    let bytes = 0
+    let index = to
+    while (index > 0) {
+      let units = 1
+      let unitBytes = 3
+      const code = text.charCodeAt(index - 1)
+      if (code < 0x80) {
+        unitBytes = 1
+      } else if (code < 0x800) {
+        unitBytes = 2
+      } else if (code >= 0xdc00 && code <= 0xdfff && index - 2 >= 0) {
+        const prev = text.charCodeAt(index - 2)
+        if (prev >= 0xd800 && prev <= 0xdbff) {
+          unitBytes = 4
+          units = 2
+        }
+      }
+      if (bytes + unitBytes > maxBytes) {
+        break
+      }
+      bytes += unitBytes
+      index -= units
+    }
+    return index
+  }
+
+  const clipBytes = (text: string, maxBytes: number): string => {
+    if (text.length * 3 <= maxBytes) {
+      return text
+    }
+    return text.slice(0, forwardEnd(text, 0, maxBytes))
+  }
+
   try {
     const needle = typeof needleRaw === "string" ? needleRaw.trim() : ""
     if (!needle || !Number.isFinite(maxMatches) || maxMatches <= 0) {
@@ -47,13 +135,11 @@ export function bmxtCollectPageNeedleMatchesInPage(
     const matchCap = Math.min(Math.floor(maxMatches), 500)
     const title = document.title ?? ""
     const fullText = document.body?.innerText ?? ""
-    const bodyLength = fullText.length
+    const bodyBytes = byteLength(fullText)
     const textCap =
-      Number.isFinite(maxTextChars) && maxTextChars > 0
-        ? Math.floor(maxTextChars)
-        : bodyLength
-    const truncated = bodyLength > textCap
-    const text = truncated ? fullText.slice(0, textCap) : fullText
+      Number.isFinite(maxTextBytes) && maxTextBytes > 0 ? Math.floor(maxTextBytes) : bodyBytes
+    const truncated = bodyBytes > textCap
+    const text = truncated ? clipBytes(fullText, textCap) : fullText
     const lowerNeedle = needle.toLowerCase()
 
     const matches: InPageNeedleMatch[] = []
@@ -64,7 +150,7 @@ export function bmxtCollectPageNeedleMatchesInPage(
       if (matches.length >= matchCap) {
         return
       }
-      const snippet = snippetRaw.trim().slice(0, snippetMax)
+      const snippet = clipBytes(snippetRaw.trim(), snippetMaxBytes)
       if (!snippet) {
         return
       }
@@ -86,7 +172,7 @@ export function bmxtCollectPageNeedleMatchesInPage(
     }
 
     if (text.length === 0 || !text.toLowerCase().includes(lowerNeedle)) {
-      return { title, bodyLength, truncated, matches }
+      return { title, bodyBytes, truncated, matches }
     }
 
     const lines = text.split(/\r?\n/)
@@ -97,6 +183,7 @@ export function bmxtCollectPageNeedleMatchesInPage(
       const line = lines[lineIdx] ?? ""
       const lineNo = lineIdx + 1
       const lowerLine = line.toLowerCase()
+      const lineFits = byteLength(line) <= snippetMaxBytes
       let from = 0
       let hitOnLine = 0
       while (from < line.length) {
@@ -108,11 +195,11 @@ export function bmxtCollectPageNeedleMatchesInPage(
           break
         }
         let snippet: string
-        if (hitOnLine === 0 && line.length <= snippetMax) {
+        if (hitOnLine === 0 && lineFits) {
           snippet = line.trim()
         } else {
-          const start = Math.max(0, at - snippetContext)
-          const end = Math.min(line.length, at + needle.length + snippetContext)
+          const start = backwardStart(line, at, snippetContextBytes)
+          const end = forwardEnd(line, at + needle.length, snippetContextBytes)
           snippet = line.slice(start, end).trim()
           if (start > 0) {
             snippet = `…${snippet}`
@@ -132,8 +219,8 @@ export function bmxtCollectPageNeedleMatchesInPage(
     if (bodyHitCount === 0 && text.toLowerCase().includes(lowerNeedle) && matches.length < matchCap) {
       const at = text.toLowerCase().indexOf(lowerNeedle)
       if (at >= 0) {
-        const start = Math.max(0, at - 96)
-        const end = Math.min(text.length, at + needle.length + 96)
+        const start = backwardStart(text, at, fallbackContextBytes)
+        const end = forwardEnd(text, Math.min(text.length, at + needle.length), fallbackContextBytes)
         let snippet = text.slice(start, end).trim()
         if (start > 0) {
           snippet = `…${snippet}`
@@ -145,7 +232,7 @@ export function bmxtCollectPageNeedleMatchesInPage(
       }
     }
 
-    return { title, bodyLength, truncated, matches }
+    return { title, bodyBytes, truncated, matches }
   } catch {
     return empty
   }

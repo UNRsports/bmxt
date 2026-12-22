@@ -12,10 +12,10 @@ use crate::ops::roster_seal;
 use crate::snapshot::{is_grantable_device_id, roster_members, Context, Snapshot};
 
 const MAX_ROSTER_MEMBERS: usize = 256;
-const DISPLAY_NAME_MAX_CHARS: usize = 256;
-const FAMILY_ID_MAX_CHARS: usize = 128;
-const ENDPOINT_HINT_MAX_CHARS: usize = 256;
-const UPDATED_AT_MAX_CHARS: usize = 64;
+const DISPLAY_NAME_MAX_BYTES: usize = 768;
+const FAMILY_ID_MAX_BYTES: usize = 128;
+const ENDPOINT_HINT_MAX_BYTES: usize = 768;
+const UPDATED_AT_MAX_BYTES: usize = 64;
 /// EN: Browser kinds a roster member may carry (`unknown` = not known to this browser).
 const MEMBER_BROWSERS: [&str; 4] = ["chrome", "brave", "firefox", "unknown"];
 const UNKNOWN_BROWSER: &str = "unknown";
@@ -76,13 +76,7 @@ fn declared_browser(value: Option<&Value>) -> &'static str {
 fn clean_display_name(value: Option<&Value>) -> Option<String> {
     let text = value?.as_str()?;
     let cleaned: String = text.chars().filter(|c| !c.is_control()).collect();
-    Some(
-        cleaned
-            .trim()
-            .chars()
-            .take(DISPLAY_NAME_MAX_CHARS)
-            .collect(),
-    )
+    Some(bmxt_text::clip_utf8(cleaned.trim(), DISPLAY_NAME_MAX_BYTES).to_string())
 }
 
 /// EN: A non-empty cleaned display name, if the value carries one.
@@ -90,17 +84,17 @@ fn announced_name(value: Option<&Value>) -> Option<String> {
     clean_display_name(value).filter(|name| !name.is_empty())
 }
 
-fn bounded_text(value: Option<&Value>, max_chars: usize) -> Option<String> {
+fn bounded_text(value: Option<&Value>, max_bytes: usize) -> Option<String> {
     let text = value?.as_str()?;
-    let len = text.chars().count();
-    if len == 0 || len > max_chars || text.chars().any(char::is_control) {
+    let len = text.len();
+    if len == 0 || len > max_bytes || text.chars().any(char::is_control) {
         return None;
     }
     Some(text.to_string())
 }
 
 fn endpoint_hint(value: Option<&Value>) -> Option<String> {
-    bounded_text(value, ENDPOINT_HINT_MAX_CHARS)
+    bounded_text(value, ENDPOINT_HINT_MAX_BYTES)
 }
 
 fn device_id(value: Option<&Value>) -> Option<String> {
@@ -155,7 +149,7 @@ fn carried_members(raw: Option<&Value>, family_id: &str, verified: bool) -> Vec<
             display_name: clean_display_name(m.get("displayName")).unwrap_or_default(),
             browser,
             family_id: family_id.to_string(),
-            updated_at: bounded_text(m.get("updatedAt"), UPDATED_AT_MAX_CHARS).unwrap_or_default(),
+            updated_at: bounded_text(m.get("updatedAt"), UPDATED_AT_MAX_BYTES).unwrap_or_default(),
             endpoint_hint: endpoint_hint(m.get("endpointHint")),
         });
     }
@@ -172,7 +166,7 @@ fn resolve_family_id(ctx: &Context, claimed: Option<&Value>) -> Option<String> {
         .and_then(|u| u.family_id.clone());
     match from_vault {
         Some(id) => Some(id),
-        None => bounded_text(claimed, FAMILY_ID_MAX_CHARS),
+        None => bounded_text(claimed, FAMILY_ID_MAX_BYTES),
     }
 }
 

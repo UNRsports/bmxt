@@ -83,7 +83,7 @@ export const SNAPSHOTS_STORAGE_KEY = "bmxt_snapshots_v1"
 export const SNAPSHOT_STORAGE_CONFIG_KEY = "bmxt_snapshot_storage_v1"
 
 /** Max Markdown body characters per snapshot (internal storage). */
-export const MAX_SNAPSHOT_BODY_CHARS = 200_000
+export const MAX_SNAPSHOT_BODY_BYTES = 600_000
 
 /** Max snapshot files kept in internal storage. */
 export const MAX_INTERNAL_SNAPSHOT_FILES = 500

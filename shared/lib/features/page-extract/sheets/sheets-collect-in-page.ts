@@ -19,7 +19,8 @@ export type SheetsInPageMatch = {
 export type SheetsInPageCollectOk = {
   ok: true
   title: string
-  bodyLength: number
+  /** EN: Scanned cell text in UTF-8 bytes. JA: 走査したセル文字列の UTF-8 バイト数。 */
+  bodyBytes: number
   truncated: boolean
   matches: SheetsInPageMatch[]
   source: "gviz" | "export" | "htmlembed"
@@ -44,21 +45,22 @@ export type SheetsInPagePreviewResult = SheetsInPagePreviewOk | SheetsInPageColl
 
 /**
  * EN: Self-contained for `executeScript({ func, world: "MAIN" })` — no imports / free vars.
- * JA: executeScript MAIN 用。import・外スコープ禁止。
+ *     `maxTextBytes` and snippet limits count UTF-8 bytes.
+ * JA: executeScript MAIN 用。import・外スコープ禁止。`maxTextBytes` と抜粋の上限は UTF-8 バイト。
  */
 export async function bmxtCollectSheetsMatchesInPage(
   spreadsheetId: string,
   gid: string,
   needleRaw: string,
   maxMatches: number,
-  maxTextChars: number
+  maxTextBytes: number
 ): Promise<SheetsInPageCollectResult> {
   const idOk = typeof spreadsheetId === "string" && /^[a-zA-Z0-9_-]{10,128}$/.test(spreadsheetId)
   const needle = typeof needleRaw === "string" ? needleRaw.trim() : ""
   if (!idOk || !needle || !Number.isFinite(maxMatches) || maxMatches <= 0) {
     return { ok: false, reason: "bad_args" }
   }
-  if (!Number.isFinite(maxTextChars) || maxTextChars <= 0) {
+  if (!Number.isFinite(maxTextBytes) || maxTextBytes <= 0) {
     return { ok: false, reason: "bad_args" }
   }
   // EN: Prefer gid from location — `tabs.Tab.url` may omit the hash fragment.
@@ -80,9 +82,88 @@ export async function bmxtCollectSheetsMatchesInPage(
     // keep effectiveGid
   }
   const matchCap = Math.min(Math.floor(maxMatches), 500)
-  const textCap = Math.floor(maxTextChars)
-  const snippetMax = 500
-  const snippetContext = 48
+  const textCap = Math.floor(maxTextBytes)
+  const snippetMaxBytes = 1500
+  const snippetContextBytes = 144
+
+  // EN: UTF-8 helpers (local — executeScript cannot close over module scope). A lone surrogate
+  //     counts as U+FFFD (3 bytes); cuts fall between whole code points.
+  // JA: UTF-8 の補助（executeScript は外スコープを持ち込めないため関数内に置く）。
+  //     対のないサロゲートは U+FFFD（3 バイト）。文字の境目でだけ切る。
+  const codePointAt = (text: string, index: number): { bytes: number; units: number } => {
+    const code = text.charCodeAt(index)
+    if (code < 0x80) {
+      return { bytes: 1, units: 1 }
+    }
+    if (code < 0x800) {
+      return { bytes: 2, units: 1 }
+    }
+    if (code >= 0xd800 && code <= 0xdbff && index + 1 < text.length) {
+      const next = text.charCodeAt(index + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        return { bytes: 4, units: 2 }
+      }
+    }
+    return { bytes: 3, units: 1 }
+  }
+  const byteLength = (text: string): number => {
+    let bytes = 0
+    let index = 0
+    while (index < text.length) {
+      const cp = codePointAt(text, index)
+      bytes += cp.bytes
+      index += cp.units
+    }
+    return bytes
+  }
+  const forwardEnd = (text: string, from: number, maxBytes: number): number => {
+    let bytes = 0
+    let index = from
+    while (index < text.length) {
+      const cp = codePointAt(text, index)
+      if (bytes + cp.bytes > maxBytes) {
+        break
+      }
+      bytes += cp.bytes
+      index += cp.units
+    }
+    return index
+  }
+  const clipBytes = (text: string, maxBytes: number): string => {
+    if (maxBytes <= 0) {
+      return ""
+    }
+    if (text.length * 3 <= maxBytes) {
+      return text
+    }
+    return text.slice(0, forwardEnd(text, 0, maxBytes))
+  }
+  const backwardStart = (text: string, to: number, maxBytes: number): number => {
+    let bytes = 0
+    let index = to
+    while (index > 0) {
+      let units = 1
+      let unitBytes = 3
+      const code = text.charCodeAt(index - 1)
+      if (code < 0x80) {
+        unitBytes = 1
+      } else if (code < 0x800) {
+        unitBytes = 2
+      } else if (code >= 0xdc00 && code <= 0xdfff && index - 2 >= 0) {
+        const prev = text.charCodeAt(index - 2)
+        if (prev >= 0xd800 && prev <= 0xdbff) {
+          unitBytes = 4
+          units = 2
+        }
+      }
+      if (bytes + unitBytes > maxBytes) {
+        break
+      }
+      bytes += unitBytes
+      index -= units
+    }
+    return index
+  }
 
   const xhrGet = (url: string): Promise<{ status: number; text: string; contentType: string }> => {
     return new Promise((resolve, reject) => {
@@ -237,12 +318,12 @@ export async function bmxtCollectSheetsMatchesInPage(
     const hay = normalize(trimmed)
     const idx = hay.indexOf(needleNorm)
     if (idx < 0) {
-      return trimmed.length <= snippetContext * 2 + 8
+      return byteLength(trimmed) <= snippetContextBytes * 2 + 8
         ? trimmed
-        : `${trimmed.slice(0, snippetContext * 2)}…`
+        : `${clipBytes(trimmed, snippetContextBytes * 2)}…`
     }
-    const start = Math.max(0, idx - snippetContext)
-    const end = Math.min(trimmed.length, idx + needleLen + snippetContext)
+    const start = backwardStart(trimmed, idx, snippetContextBytes)
+    const end = forwardEnd(trimmed, Math.min(trimmed.length, idx + needleLen), snippetContextBytes)
     const prefix = start > 0 ? "…" : ""
     const suffix = end < trimmed.length ? "…" : ""
     return `${prefix}${trimmed.slice(start, end)}${suffix}`
@@ -315,7 +396,7 @@ export async function bmxtCollectSheetsMatchesInPage(
   const needleNorm = normalize(needle)
   const matches: SheetsInPageMatch[] = []
   const occurrence = new Map<string, number>()
-  let bodyLength = 0
+  let bodyBytes = 0
   let truncated = false
   let globalOccurrence = 0
 
@@ -326,20 +407,20 @@ export async function bmxtCollectSheetsMatchesInPage(
       if (!value) {
         continue
       }
-      if (bodyLength >= textCap) {
+      if (bodyBytes >= textCap) {
         truncated = true
         return {
           ok: true,
           title: typeof document.title === "string" ? document.title : "",
-          bodyLength,
+          bodyBytes,
           truncated,
           matches,
           source: loaded.source
         }
       }
-      const remaining = textCap - bodyLength
-      const scanned = value.length > remaining ? value.slice(0, Math.max(0, remaining)) : value
-      bodyLength += scanned.length
+      const remaining = textCap - bodyBytes
+      const scanned = clipBytes(value, remaining)
+      bodyBytes += byteLength(scanned)
       if (scanned.length < value.length) {
         truncated = true
       }
@@ -348,7 +429,7 @@ export async function bmxtCollectSheetsMatchesInPage(
           return {
             ok: true,
             title: typeof document.title === "string" ? document.title : "",
-            bodyLength,
+            bodyBytes,
             truncated,
             matches,
             source: loaded.source
@@ -361,17 +442,18 @@ export async function bmxtCollectSheetsMatchesInPage(
         return {
           ok: true,
           title: typeof document.title === "string" ? document.title : "",
-          bodyLength,
+          bodyBytes,
           truncated,
           matches,
           source: loaded.source
         }
       }
       const cellRef = `${colLetters(c)}${r + 1}`
-      const valuePart = excerpt(scanned, needleNorm, needle.length)
-        .trim()
-        .slice(0, snippetMax - cellRef.length - 2)
-      const snippet = `${cellRef}: ${valuePart}`.slice(0, snippetMax)
+      const valuePart = clipBytes(
+        excerpt(scanned, needleNorm, needle.length).trim(),
+        snippetMaxBytes - cellRef.length - 2
+      )
+      const snippet = clipBytes(`${cellRef}: ${valuePart}`, snippetMaxBytes)
       const key = snippet.toLowerCase()
       const occ = occurrence.get(key) ?? 0
       occurrence.set(key, occ + 1)
@@ -389,7 +471,7 @@ export async function bmxtCollectSheetsMatchesInPage(
         return {
           ok: true,
           title: typeof document.title === "string" ? document.title : "",
-          bodyLength,
+          bodyBytes,
           truncated,
           matches,
           source: loaded.source
@@ -401,7 +483,7 @@ export async function bmxtCollectSheetsMatchesInPage(
   return {
     ok: true,
     title: typeof document.title === "string" ? document.title : "",
-    bodyLength,
+    bodyBytes,
     truncated,
     matches,
     source: loaded.source
@@ -416,13 +498,13 @@ export async function bmxtPreviewSheetsInPage(
   spreadsheetId: string,
   gid: string,
   maxLines: number,
-  maxTextChars: number
+  maxTextBytes: number
 ): Promise<SheetsInPagePreviewResult> {
   const idOk = typeof spreadsheetId === "string" && /^[a-zA-Z0-9_-]{10,128}$/.test(spreadsheetId)
   if (!idOk || !Number.isFinite(maxLines) || maxLines <= 0) {
     return { ok: false, reason: "bad_args" }
   }
-  if (!Number.isFinite(maxTextChars) || maxTextChars <= 0) {
+  if (!Number.isFinite(maxTextBytes) || maxTextBytes <= 0) {
     return { ok: false, reason: "bad_args" }
   }
   let effectiveGid = typeof gid === "string" && /^\d{1,20}$/.test(gid) ? gid : "0"
@@ -442,7 +524,61 @@ export async function bmxtPreviewSheetsInPage(
     // keep effectiveGid
   }
   const lineCap = Math.floor(maxLines)
-  const textCap = Math.floor(maxTextChars)
+  const textCap = Math.floor(maxTextBytes)
+  const lineMaxBytes = 1500
+
+  // EN: UTF-8 helpers (local — executeScript cannot close over module scope). A lone surrogate
+  //     counts as U+FFFD (3 bytes); cuts fall between whole code points.
+  // JA: UTF-8 の補助（executeScript は外スコープを持ち込めないため関数内に置く）。
+  //     対のないサロゲートは U+FFFD（3 バイト）。文字の境目でだけ切る。
+  const codePointAt = (text: string, index: number): { bytes: number; units: number } => {
+    const code = text.charCodeAt(index)
+    if (code < 0x80) {
+      return { bytes: 1, units: 1 }
+    }
+    if (code < 0x800) {
+      return { bytes: 2, units: 1 }
+    }
+    if (code >= 0xd800 && code <= 0xdbff && index + 1 < text.length) {
+      const next = text.charCodeAt(index + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        return { bytes: 4, units: 2 }
+      }
+    }
+    return { bytes: 3, units: 1 }
+  }
+  const byteLength = (text: string): number => {
+    let bytes = 0
+    let index = 0
+    while (index < text.length) {
+      const cp = codePointAt(text, index)
+      bytes += cp.bytes
+      index += cp.units
+    }
+    return bytes
+  }
+  const forwardEnd = (text: string, from: number, maxBytes: number): number => {
+    let bytes = 0
+    let index = from
+    while (index < text.length) {
+      const cp = codePointAt(text, index)
+      if (bytes + cp.bytes > maxBytes) {
+        break
+      }
+      bytes += cp.bytes
+      index += cp.units
+    }
+    return index
+  }
+  const clipBytes = (text: string, maxBytes: number): string => {
+    if (maxBytes <= 0) {
+      return ""
+    }
+    if (text.length * 3 <= maxBytes) {
+      return text
+    }
+    return text.slice(0, forwardEnd(text, 0, maxBytes))
+  }
 
   const xhrGet = (url: string): Promise<{ status: number; text: string; contentType: string }> => {
     return new Promise((resolve, reject) => {
@@ -628,7 +764,7 @@ export async function bmxtPreviewSheetsInPage(
   }
 
   const lines: string[] = []
-  let bodyLength = 0
+  let bodyBytes = 0
   let truncated = false
   for (let r = 0; r < rows.length; r += 1) {
     const cols = rows[r]!
@@ -637,7 +773,7 @@ export async function bmxtPreviewSheetsInPage(
       if (!value) {
         continue
       }
-      if (bodyLength >= textCap || lines.length >= lineCap) {
+      if (bodyBytes >= textCap || lines.length >= lineCap) {
         truncated = true
         return {
           ok: true,
@@ -648,8 +784,8 @@ export async function bmxtPreviewSheetsInPage(
         }
       }
       const cellRef = `${colLetters(c)}${r + 1}`
-      lines.push(`${cellRef}: ${value}`.slice(0, 500))
-      bodyLength += value.length
+      lines.push(clipBytes(`${cellRef}: ${value}`, lineMaxBytes))
+      bodyBytes += byteLength(value)
     }
   }
   return {

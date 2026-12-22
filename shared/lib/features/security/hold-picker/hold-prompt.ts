@@ -8,12 +8,13 @@
  *     Rust が決める。ここは入力を組み立て、返答の形を確かめ（不正なら操作なし）、不透明な状態文字列を保つだけ。
  */
 
+import { clipUtf8, exceedsUtf8Bytes, MAX_UTF8_CHAR_BYTES, toWellFormedText } from "../../format/utf8-text.ts"
 import type { HeldRequestView } from "../hold/held-view.ts"
 import { SECURITY_GRANT_DURATIONS, type SecurityGrantDuration } from "../policy/policy-glue.ts"
 import { APPROVAL_SESSION_MINUTES, type ApprovalSessionMinutes } from "../vault/vault-session-minutes.ts"
 
-/** EN: Longest prompt line sent to Rust (Rust refuses longer lines too). */
-export const HOLD_PROMPT_MAX_LINE = 64
+/** EN: Longest prompt line in UTF-8 bytes; same as Rust `MAX_LINE_BYTES` (Rust refuses longer lines). */
+export const HOLD_PROMPT_MAX_LINE_BYTES = 192
 
 export type HoldPromptLine = { key: string; params: Readonly<Record<string, string>> }
 
@@ -178,7 +179,7 @@ export function decodeHoldPromptReply(raw: string): HoldPromptReply | null {
 export type HoldPromptCandidate = { token: string; help: string }
 
 /** EN: Longest candidate token accepted from Rust (its words are short and ASCII). */
-const CANDIDATE_TOKEN_MAX = 16
+const CANDIDATE_TOKEN_MAX_BYTES = 16
 const CANDIDATE_TOKEN_RE = /^[a-z0-9_]+$/
 /** EN: More candidates than any step offers means the reply is not Rust's. */
 const CANDIDATES_MAX = 8
@@ -202,7 +203,7 @@ export function decodeHoldPromptCandidates(raw: string): HoldPromptCandidate[] {
     if (!isObject(item) || typeof item.token !== "string" || typeof item.help !== "string") {
       return []
     }
-    if (item.token.length === 0 || item.token.length > CANDIDATE_TOKEN_MAX) {
+    if (item.token.length === 0 || exceedsUtf8Bytes(item.token, CANDIDATE_TOKEN_MAX_BYTES)) {
       return []
     }
     if (!CANDIDATE_TOKEN_RE.test(item.token)) {
@@ -233,7 +234,13 @@ export function holdPromptContextJson(
 
 export function holdPromptEventJson(event: HoldPromptEvent): string {
   if (event.kind === "line") {
-    return JSON.stringify({ kind: "line", text: event.text.slice(0, HOLD_PROMPT_MAX_LINE + 1) })
+    // EN: Clipping drops at most MAX_UTF8_CHAR_BYTES - 1 bytes, so an over-long line stays over
+    //     the limit after the cut and Rust still refuses it instead of reading a shortened line.
+    // JA: 切り詰めで落ちるのは最大 MAX_UTF8_CHAR_BYTES - 1 バイトなので、長すぎる行は切った後も
+    //     上限を超えたままで、Rust は短くなった行を読まずに拒否する。
+    const wellFormed = toWellFormedText(event.text)
+    const text = clipUtf8(wellFormed, HOLD_PROMPT_MAX_LINE_BYTES + MAX_UTF8_CHAR_BYTES)
+    return JSON.stringify({ kind: "line", text })
   }
   return JSON.stringify(event)
 }

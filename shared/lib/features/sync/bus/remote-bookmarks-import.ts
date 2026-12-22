@@ -3,9 +3,10 @@
  * JA: 受信した bookmarks_import コマンドをローカルデバイスに適用する。
  */
 
+import { clipUtf8, exceedsUtf8Bytes, toWellFormedText } from "../../format/utf8-text.ts"
 const MAX_ITEMS = 500
-const MAX_TITLE = 512
-const MAX_PARENT = 64
+const MAX_TITLE_BYTES = 1536
+const MAX_PARENT_BYTES = 64
 
 function isHttpsUrl(raw: string): boolean {
   try {
@@ -21,7 +22,7 @@ function sanitizeParentId(raw: string | null): string | null {
     return null
   }
   const trimmed = raw.trim()
-  if (trimmed.length > MAX_PARENT) {
+  if (exceedsUtf8Bytes(trimmed, MAX_PARENT_BYTES)) {
     return null
   }
   if (![...trimmed].every((c) => /[A-Za-z0-9_-]/.test(c))) {
@@ -51,7 +52,7 @@ export async function applyRemoteBookmarksImport(
     if (typeof item.url !== "string" || !isHttpsUrl(item.url)) {
       continue
     }
-    const title = typeof item.title === "string" ? item.title.trim().slice(0, MAX_TITLE) : item.url
+    const title = typeof item.title === "string" ? clipUtf8(toWellFormedText(item.title.trim()), MAX_TITLE_BYTES) : item.url
     try {
       await chrome.bookmarks.create({
         url: item.url,

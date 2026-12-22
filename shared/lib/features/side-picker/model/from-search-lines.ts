@@ -1,3 +1,4 @@
+import { clipUtf8 } from "../../format/utf8-text.ts"
 import type { PickerEntry, PickerSource, SearchPageMatch } from "./picker-entry"
 
 const SEARCH_MERGE_SOURCES: PickerSource[] = ["history", "bookmark", "page", "snapshot"]
@@ -56,7 +57,7 @@ function parseMatchField(value: string): SearchPageMatch | null {
     match.cellRef = cellRef
     const after = snippet.slice(cellRef.length).replace(/^:\s*/, "").trim()
     if (after) {
-      match.cellValue = after.slice(0, 500)
+      match.cellValue = clipUtf8(after, 1500)
     }
     // EN: Line-parsed A1 is untrusted (may come from filter-skewed gviz).
     // JA: 行テキスト由来の A1 はフィルタずれの可能性があるため未信頼。

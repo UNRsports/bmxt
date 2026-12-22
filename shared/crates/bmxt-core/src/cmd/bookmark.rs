@@ -12,10 +12,10 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.bookmark.usage.line6",
 ];
 
-const MAX_ID_LEN: usize = 64;
-const MAX_TITLE_LEN: usize = 512;
-const MAX_URL_LEN: usize = 2048;
-const MAX_PAYLOAD_LEN: usize = 48_000;
+const MAX_ID_BYTES: usize = 64;
+const MAX_TITLE_BYTES: usize = 1536;
+const MAX_URL_BYTES: usize = 6144;
+const MAX_PAYLOAD_BYTES: usize = 144_000;
 /** EN: Bookmark ids one `-remove` / `-move` touches (the host refuses more). */
 const MAX_IDS: usize = 200;
 
@@ -29,7 +29,7 @@ fn usage() -> DispatchBundle {
 
 fn sanitize_id(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_ID_LEN {
+    if trimmed.is_empty() || trimmed.len() > MAX_ID_BYTES {
         return None;
     }
     if !trimmed
@@ -44,7 +44,7 @@ fn sanitize_id(raw: &str) -> Option<String> {
 fn sanitize_title(raw: &str) -> Option<String> {
     let value = unquote_token(raw);
     let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_TITLE_LEN {
+    if trimmed.is_empty() || trimmed.len() > MAX_TITLE_BYTES {
         return None;
     }
     Some(trimmed.to_string())
@@ -53,7 +53,7 @@ fn sanitize_title(raw: &str) -> Option<String> {
 fn sanitize_url(raw: &str) -> Option<String> {
     let value = unquote_token(raw);
     let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_URL_LEN {
+    if trimmed.is_empty() || trimmed.len() > MAX_URL_BYTES {
         return None;
     }
     parse_http_url_candidate(trimmed)
@@ -504,7 +504,7 @@ fn run_send(args: &[String]) -> DispatchBundle {
         payload_parts.push(quote_word(url));
     }
     let payload = payload_parts.join(" ");
-    if payload.len() > MAX_PAYLOAD_LEN {
+    if payload.len() > MAX_PAYLOAD_BYTES {
         return usage();
     }
     ui(UiAction::SyncBookmarkSend {
@@ -649,7 +649,7 @@ mod tests {
             too_many.push(format!("https://e{i}.example/"));
         }
         assert!(matches!(run(&too_many), DispatchBundle::Msgs { .. }));
-        let long_group = "g".repeat(crate::send_payload::MAX_SEND_GROUP_TITLE_LEN + 1);
+        let long_group = "g".repeat(crate::send_payload::MAX_SEND_GROUP_TITLE_BYTES + 1);
         let bundle = run(&[
             "bookmark".into(),
             "-send".into(),

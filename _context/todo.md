@@ -2947,9 +2947,37 @@ TS に残す（ホストの事実による防御）: `close-current-window` の 
 
 **気づいた点:** `settings_apply.data` の長さの数え方 → 2026-12-22 に対応済み（上表）。遅れて届く nav 操作 → 2026-12-22 に対応済み（上表）。
 
-**要決定 · 設計中（2026-12-22）: 文字数 · 大きさの単位を UTF-8 バイトに統一。** 利用者の決定: 中身の長さ（各フィールドの上限）も送信の上限も UTF-8 バイトで数える（近年の主流 · Rust は `.len()`）。設計案で決めること: 各上限の新しい値（日本語の入力量を減らさないため約 3 倍）· 数え方の変更は §5.1 では `wireProtocol` を上げる意味の変更にあたるため、古い版との相互運用（受信は旧上限の UTF-16 と新上限のバイトのどちらで検査するか · 送信側は相手の版で送る量を変えるか）· サロゲートペア / 文字境界を裂かない切り詰め · 分割の共通部品 · `INBOUND_MESSAGE_MAX_CHARS`（受信の `JSON.parse` 前の上限）の扱い。**設計案を利用者が確認するまで実装しない。**
+**文字数 · 大きさの単位を UTF-8 バイトに統一** → §40 で実装（2026-12-22）。
 
 **参照:** `scripts/verify.mjs` · `.github/workflows/ci.yml` · `scripts/fuzz.mjs` · `tests/README.md` · `tests/property/` · `tests/e2e/`（`harness.ts` · `helpers/family-mesh.ts`）· `docs/spec/bmxt-wire.md`（§4.2 · §4.3 · §6.2 · §6.5）· `shared/crates/bmxt-gate/src/gate.rs` · `shared/crates/bmxt-family/src/`（`seal.rs` · `replay.rs`）· `shared/crates/bmxt-sync-wire/src/lib.rs` · `shared/crates/bmxt-core/src/compound.rs` · `shared/lib/features/sync/bus/`（`idempotency-cache.ts` · `nav-remote-lease.ts`）
+
+### 40. 長さの単位を UTF-8 バイトに統一（2026-12-22）
+
+**目標:** wire · ローカルのすべての長さの上限を UTF-8 バイトで数える（TS と Rust で数え方を揃え、Rust は `str::len` のまま使える）。日本語の入力量を減らさないため、自由な文章の上限は 3 倍にする（UTF-16 の 1 単位は UTF-8 で最大 3 バイト）。
+
+| 決定（利用者） | 内容 |
+|----------------|------|
+| 単位 | すべて UTF-8 バイト |
+| 範囲 | wire の仕様とローカルの上限の両方 |
+| 互換 | `wireProtocol` を 2 に上げる。不一致は従来どおり警告のみで互換処理は持たない |
+| wire の値 | 全フィールドの上限を 3 倍 |
+| ローカルの値 | A 自由な文章の入力 · 保存の検査 → 3 倍 / B 固定形式の ASCII（base64 43 · MAC · コード · SDP · ID 類）→ 数値は据え置き、単位だけバイト / C 表示の切り詰め · D 処理の予算 → 3 倍 |
+
+- [x] **40.1 共通部品:** TS `shared/lib/features/format/utf8-text.ts`（`utf8ByteLength` · `exceedsUtf8Bytes` · `clipUtf8` · `clipUtf8End` · `clipUtf8WithEllipsis` · `splitUtf8` · `toWellFormedText`、コピーせずに数え、コードポイントの境目でだけ切る）と Rust crate `shared/crates/bmxt-text`（`clip_utf8` · `clip_utf8_with_ellipsis` · `split_utf8`）。fast-check / 単体テスト付き
+- [x] **40.2 wire:** manifest の `maxLen` → `maxBytes`（3 倍）· 定数の改名（`INBOUND_MESSAGE_MAX_BYTES` · `SETTINGS_APPLY_CHUNK_BYTES` · `IDEMPOTENCY_KEY_MAX_BYTES` 192 · `NAV_TEXT_MAX_BYTES` 24 000 · `SECURITY_REASON_MAX_BYTES` 900）· codegen（TS `wireStr({ maxBytes })` / Rust `.len()`）· `BMXT_WIRE_PROTOCOL` = 2。送信は `stringifyBusCommand` で対になっていないサロゲートを U+FFFD にしてから直列化（Rust 側がフレームごと拒否するのを防ぐ）。CLI の設定の分割は `bmxt_text::split_utf8`。fixture に境界のかな · 絵文字の例を追加
+- [x] **40.3 ローカル A · B · C:** Rust（`bmxt-vault` · `bmxt-gate` · `bmxt-sync` · `bmxt-security` · `bmxt-core` · `bmxt-family` · CLI）と TS の上限をバイトで数えるよう変更。利用者に見える文言（セッション名 · フォルダ名 · 理由 · パスワード · ページ走査）を EN / JA とも「UTF-8 で N バイト（日本語ならおよそ M 文字）」に
+- [x] **40.4 ローカル D（ページ抽出の予算）:** `ABSOLUTE_MAX_PAGE_EXTRACT_BYTES` 15 000 000 · `MAX_PAGE_TEXT_BYTES` 1 500 000 · `PAGE_SCAN_PREFIX_BYTES` 360 000 · 再試行の先頭 240 000 · Sheets 4 500 000（`clampPageExtractMaxBytes`）。content script の要求は `maxChars` → `maxBytes`（拡張と同梱なので互換不要）、長さの問い合わせは UTF-8 バイト数を返し、マッチ結果は `bodyLength` → `bodyBytes`。注入関数（`page-extract-message` · `collect-page-needle-matches-in-page` · `sheets-collect-in-page` · `injected-dom-show` 540 · `injected-dom-view-map` ラベル 144 / 描画 120）はモジュールを読み込めないため、UTF-8 の数え方を各関数内に複製（外スコープを持ち込めないという executeScript の制約）。抜粋の前後は 144 バイト、抜粋の上限は 1 500 バイト
+- [x] **40.5 仕様:** `docs/spec/bmxt-wire.md`（EN / JA）§3（UTF-8 バイト · 正しい形の文字列）· §4.2 · §5（版 2 と履歴）· §6.3 · §6.4 · §8 · `reason`
+- [x] **40.6 規格名:** 現行の仕様 · コード · コメント · fixture の「BMXT-WIRE/1」を「BMXT-WIRE/2」に改名（規格名は `wireProtocol` の番号に合わせる、§5.1 に明記）。変更履歴 · 変更報告 · リリースノート · この todo の過去の記録は当時の名前のまま
+
+**計画からのずれ（報告済み）:**
+
+- フレームと分割の上限（`INBOUND_MESSAGE_MAX_BYTES` 200 000 · `WIRE_SOFT_CAP_BYTES` 180 000 · `SETTINGS_APPLY_CHUNK_BYTES` 120 000）は物理的な大きさなので 3 倍にしない
+- パスワードの**最小長**（10）は強度の規則なので文字数（Unicode スカラー値）のまま。上限は 768 バイト
+- tab-shot の base64（`TAB_SHOT_MAX_BASE64_BYTES` 1 500 000）は ASCII なので B として据え置き
+- HTML の `maxLength`（UTF-16 単位）にはバイト上限の値をそのまま使う（バイト上限内の値は単位数がバイト数を超えないので、正しい値を妨げない。正確な検査はバイトで別に行う）
+
+**参照:** `shared/lib/features/format/utf8-text.ts` · `shared/crates/bmxt-text/` · `shared/manifest/bmxt-sync-wire.json` · `scripts/codegen/sync-wire.mjs` · `shared/lib/features/sync/wire/stringify-bus-command.ts` · `docs/spec/bmxt-wire.md` §3 · §5.1
 
 ---
 

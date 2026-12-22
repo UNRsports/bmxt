@@ -1,3 +1,4 @@
+import { clipUtf8WithEllipsis } from "../format/utf8-text.ts"
 import {
   useCallback,
   useEffect,
@@ -285,12 +286,12 @@ export function SearchListPickerOverlay({
     }
     if (pickerView === "destination" && destinationEntry) {
       const title = destinationEntry.title.trim() || destinationEntry.url
-      const clipped = title.length > 72 ? `${title.slice(0, 71)}…` : title
+      const clipped = clipUtf8WithEllipsis(title, 216)
       return `${searchListPickerDestinationHeadline(locale)} · ${clipped}`
     }
     if (pickerView === "detail" && detailEntry) {
       const title = detailEntry.title.trim() || detailEntry.url
-      const clipped = title.length > 72 ? `${title.slice(0, 71)}…` : title
+      const clipped = clipUtf8WithEllipsis(title, 216)
       return `${searchListPickerDetailHeadline(locale)} · ${clipped}`
     }
     const entry = entries[resultsHi]
@@ -301,7 +302,7 @@ export function SearchListPickerOverlay({
     if (!detail) {
       return searchListPickerHeadline(locale)
     }
-    const clipped = detail.length > 88 ? `${detail.slice(0, 87)}…` : detail
+    const clipped = clipUtf8WithEllipsis(detail, 264)
     return `${searchListPickerHeadline(locale)} · ${clipped}`
   }, [
     loading,

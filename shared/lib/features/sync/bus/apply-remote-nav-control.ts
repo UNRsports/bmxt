@@ -8,7 +8,8 @@
  */
 
 import type { SyncNavControlOp } from "../types.ts"
-import { NAV_TEXT_MAX_CHARS } from "../wire/wire.gen.ts"
+import { exceedsUtf8Bytes } from "../../format/utf8-text.ts"
+import { NAV_TEXT_MAX_BYTES } from "../wire/wire.gen.ts"
 import {
   applyNavTypingOnTab,
   clearNavTypingOnTab,
@@ -103,7 +104,7 @@ async function runOp(tabId: number, op: SyncNavControlOp): Promise<SyncNavContro
         await jumpQueryNavOverlayOnTab(tabId, op.query, [], 0, op.preview === true)
       )
     case "apply_typing":
-      if (op.text.length > NAV_TEXT_MAX_CHARS) {
+      if (exceedsUtf8Bytes(op.text, NAV_TEXT_MAX_BYTES)) {
         return { ok: false, detail: "text_too_long", extra: null }
       }
       return outcomeFromResult(await applyNavTypingOnTab(tabId, op.text))
@@ -117,7 +118,7 @@ async function runOp(tabId: number, op: SyncNavControlOp): Promise<SyncNavContro
         return { ok: false, detail: "bad_path", extra: null }
       }
       const text = op.kind === "type_path" ? op.text : ""
-      if (text.length > NAV_TEXT_MAX_CHARS) {
+      if (exceedsUtf8Bytes(text, NAV_TEXT_MAX_BYTES)) {
         return { ok: false, detail: "text_too_long", extra: null }
       }
       const action =

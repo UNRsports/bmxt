@@ -13,8 +13,8 @@ use crate::msgs::t_cli;
 
 /// EN: Wrong-password retries for one unlock.
 pub const UNLOCK_ATTEMPTS: usize = 3;
-/// EN: Longest confirmation line read from the terminal.
-const CONFIRM_MAX_CHARS: usize = 64;
+/// EN: Longest confirmation line read from the terminal (UTF-8 bytes).
+const CONFIRM_MAX_BYTES: usize = 192;
 
 /**
  * EN: True when a human can type here (stdin and stderr are terminals).
@@ -80,6 +80,6 @@ pub fn confirm_yes(prompt_key: &str) -> Result<bool> {
     io::stderr().flush()?;
     let mut line = String::new();
     io::stdin().lock().read_line(&mut line)?;
-    let answer: String = line.trim().chars().take(CONFIRM_MAX_CHARS).collect();
+    let answer = bmxt_text::clip_utf8(line.trim(), CONFIRM_MAX_BYTES);
     Ok(answer == "yes")
 }

@@ -13,13 +13,14 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.nav.usage.controls",
 ];
 
-const MAX_DEVICE_ID_LEN: usize = 64;
-const MAX_PATH_LEN: usize = 512;
-const MAX_TEXT_LEN: usize = 8_000;
+const MAX_DEVICE_ID_BYTES: usize = 64;
+const MAX_PATH_BYTES: usize = 512;
+/// EN: Same as the wire limit `NAV_TEXT_MAX_BYTES`.
+const MAX_TEXT_BYTES: usize = 24_000;
 
 fn sanitize_device_id(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_LEN {
+    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_BYTES {
         return None;
     }
     if !trimmed
@@ -34,7 +35,7 @@ fn sanitize_device_id(raw: &str) -> Option<String> {
 /// EN: Dotted child-index path (`0.1.2`; segments may be negative for shadow/iframe markers).
 fn sanitize_path(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_PATH_LEN {
+    if trimmed.is_empty() || trimmed.len() > MAX_PATH_BYTES {
         return None;
     }
     let mut parts: Vec<&str> = Vec::new();
@@ -56,7 +57,7 @@ fn sanitize_path(raw: &str) -> Option<String> {
 fn sanitize_text(raw: &str) -> Option<String> {
     let value = unquote_token(raw);
     let t = value.trim();
-    if t.is_empty() || t.len() > MAX_TEXT_LEN {
+    if t.is_empty() || t.len() > MAX_TEXT_BYTES {
         return None;
     }
     Some(t.to_string())

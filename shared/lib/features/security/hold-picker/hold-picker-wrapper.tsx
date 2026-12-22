@@ -28,7 +28,8 @@ import { getHoldStore } from "../runtime.ts"
 import { useApprovalActive } from "../ui/use-approval-active.ts"
 import { holdRequestLogLines } from "./hold-log-lines.ts"
 import type { HoldPickerState } from "./hold-picker-state.ts"
-import { HOLD_PROMPT_MAX_LINE } from "./hold-prompt.ts"
+import { clipUtf8 } from "../../format/utf8-text.ts"
+import { HOLD_PROMPT_MAX_LINE_BYTES } from "./hold-prompt.ts"
 import { useHoldSubPromptAdapter } from "./hold-subprompt-adapter.ts"
 
 export type HoldPickerWrapperProps = {
@@ -118,7 +119,7 @@ export function HoldPickerWrapper({
 
   const onLineChange = useCallback(
     (value: string) => {
-      const clipped = value.replace(/[\r\n]/g, "").slice(0, HOLD_PROMPT_MAX_LINE)
+      const clipped = clipUtf8(value.replace(/[\r\n]/g, ""), HOLD_PROMPT_MAX_LINE_BYTES)
       onStateChange((prev) => ({ ...prev, buffer: clipped }))
     },
     [onStateChange]

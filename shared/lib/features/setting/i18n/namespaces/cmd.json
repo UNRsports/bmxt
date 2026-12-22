@@ -328,8 +328,8 @@
     "en": "error: invalid session name (no control characters or newlines)"
   },
   "cmd.session.error.nameTooLong": {
-    "ja": "error: セッション名が長すぎます（最大 {max} 文字）",
-    "en": "error: session name too long (max {max} characters)"
+    "ja": "error: セッション名が長すぎます（UTF-8 で最大 {max} バイト）",
+    "en": "error: session name too long (max {max} bytes in UTF-8)"
   },
   "cmd.session.error.tooManyArgs": {
     "ja": "error: session はオプションを 1 つだけ指定できます（-new | -list | -switch | -next | -prev | -setting-name）",

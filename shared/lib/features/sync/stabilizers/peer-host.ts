@@ -4,7 +4,7 @@ import type { SyncBusCommand, SyncDeviceId } from "../types"
 export type PeerHostSessionHandlers = {
   /**
    * EN: `via` is the remote device bound to the DataChannel the message arrived on.
-   *     The host only delivers messages whose `from === via` (BMXT-WIRE/1 L2 sender binding).
+   *     The host only delivers messages whose `from === via` (BMXT-WIRE/2 L2 sender binding).
    * JA: `via` は到着した DataChannel に結び付いた相手。宿主は `from === via` のものだけ渡す。
    */
   onCommand: (command: SyncBusCommand, via: SyncDeviceId) => void | Promise<void>

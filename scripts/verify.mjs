@@ -66,6 +66,7 @@ const RUST_TEST_PACKAGES = [
   "bmxt-sync",
   "bmxt-ui-settings",
   "bmxt-peer-rtc",
+  "bmxt-text",
   "bmxt-cli"
 ]
 

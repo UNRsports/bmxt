@@ -5,6 +5,7 @@
  *     本文読取は上限付き並行。結果は優先順（アクティブ→最近）で組み立てる。
  */
 
+import { clipUtf8 } from "../../format/utf8-text"
 import type { SearchPageMatch } from "../../side-picker/model/picker-entry"
 import { collectPageMatchesFromOpenTab } from "../../page-extract/collect-tab-page-matches"
 import { readOpenTabInnerText } from "../../page-extract/read-tab-inner-text"
@@ -14,7 +15,7 @@ import {
 } from "../../page-extract/sheets/collect-sheets-page-matches"
 import { isGoogleSheetsUrl } from "../../url/parse-google-sheets-url"
 import { isScriptablePageUrl } from "../../url/is-scriptable-page-url"
-import { MAX_MATCHES_PER_TAB, MAX_PAGE_TEXT_CHARS, PAGE_SCAN_PREFIX_CHARS } from "../limits"
+import { MAX_MATCHES_PER_TAB, MAX_PAGE_TEXT_BYTES, PAGE_SCAN_PREFIX_BYTES } from "../limits"
 import { linesForSearchPageTab } from "./page-find-blocks"
 import { runPageScanPool } from "./page-scan-pool"
 import {
@@ -122,7 +123,7 @@ function appendLongPageNotices(
   out.push(
     tSearch("search.pageLongSkipped.summary", uiLocale, {
       count: String(longPages.length),
-      limit: String(MAX_PAGE_TEXT_CHARS)
+      limit: String(MAX_PAGE_TEXT_BYTES)
     })
   )
   for (const page of longPages) {
@@ -153,7 +154,7 @@ function linesFromSlot(slot: TabScanSlot, matchAll: boolean): string[] {
       previewLines.length > 0
         ? previewLines.map((pl, i) => ({
             lineNo: i + 1,
-            snippet: pl.slice(0, 500),
+            snippet: clipUtf8(pl, 1500),
             occurrence: 0
           }))
         : [{ lineNo: 0, snippet: "(no visible text in body.innerText)", occurrence: 0 }]
@@ -188,7 +189,7 @@ export async function searchPageLines(
   const unlimit = options.unlimit === true
   // EN: Default to a timed-safe prefix; `--unlimit` lifts the scan cap.
   // JA: 既定は時間内に収まる先頭長。`--unlimit` で上限を外す。
-  const maxPageTextChars = unlimit ? 0 : PAGE_SCAN_PREFIX_CHARS
+  const maxPageTextBytes = unlimit ? 0 : PAGE_SCAN_PREFIX_BYTES
   const onProgressInfo = options.onProgressInfo
   const emit = async (p: SearchPageProgress) => {
     if (shouldCancel?.()) {
@@ -280,19 +281,19 @@ export async function searchPageLines(
             if (sheetsTab) {
               const sheetsPreview = await readSheetsPreviewFromOpenTab(
                 tab,
-                unlimit ? 0 : 1_500_000
+                unlimit ? 0 : 4_500_000
               )
               if (sheetsPreview.kind === "ok") {
                 return { kind: "preview", text: sheetsPreview.text, ok: true }
               }
               return { kind: "preview", text: null, ok: false }
             }
-            const body = await readOpenTabInnerText(tab, maxPageTextChars || PAGE_SCAN_PREFIX_CHARS)
+            const body = await readOpenTabInnerText(tab, maxPageTextBytes || PAGE_SCAN_PREFIX_BYTES)
             return { kind: "preview", text: body, ok: body !== null }
           }
           const collected = await collectPageMatchesFromOpenTab(tab, pattern, {
             maxMatches: MAX_MATCHES_PER_TAB,
-            maxTextChars: sheetsTab ? (unlimit ? 0 : undefined) : maxPageTextChars
+            maxTextBytes: sheetsTab ? (unlimit ? 0 : undefined) : maxPageTextBytes
           })
           if (collected === null) {
             return { kind: "matches", matches: [], truncatedLong: false, ok: false }
@@ -300,12 +301,12 @@ export async function searchPageLines(
           const truncatedLong = sheetsTab
             ? collected.truncated === true
             : collected.truncated ||
-              (!unlimit && collected.bodyLength > MAX_PAGE_TEXT_CHARS)
+              (!unlimit && collected.bodyBytes > MAX_PAGE_TEXT_BYTES)
           return {
             kind: "matches",
             matches: collected.matches,
             truncatedLong,
-            length: collected.bodyLength,
+            length: collected.bodyBytes,
             ok: true
           }
         })(),

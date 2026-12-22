@@ -3,13 +3,14 @@
  * Tab-verb targeting is bare command (active) or pipe (`tab -list | back`); no live tab picker.
  */
 
+import { clipUtf8WithEllipsis, ELLIPSIS_BYTES, exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import { BMXT_WINDOW_ID_KEY } from "../extension-storage/keys.ts"
 import { resolveTabFaviconSrc } from "../tabs/tab-favicon-url.ts"
 
 export const NAV_RELOAD_TAB_TOKEN_RE = /^#t:(\d+)$/
 
-/** EN: Default visible title length inside a prompt chip (code points). */
-export const NAV_RELOAD_CHIP_TITLE_MAX_CHARS = 24
+/** EN: Default visible title length inside a prompt chip (UTF-8 bytes, ellipsis included). */
+export const NAV_RELOAD_CHIP_TITLE_MAX_BYTES = 72
 
 export type NavReloadTabTokenSpan = {
   start: number
@@ -48,20 +49,16 @@ export function parseNavReloadTabToken(token: string): number | null {
 /** EN: Truncate a tab title for the default chip face (ellipsis when longer). */
 export function truncateNavReloadChipTitle(
   title: string,
-  maxChars: number = NAV_RELOAD_CHIP_TITLE_MAX_CHARS
+  maxBytes: number = NAV_RELOAD_CHIP_TITLE_MAX_BYTES
 ): string {
   const trimmed = title.trim() || "(no title)"
-  if (maxChars <= 0) {
+  if (!exceedsUtf8Bytes(trimmed, maxBytes)) {
+    return trimmed
+  }
+  if (maxBytes <= ELLIPSIS_BYTES) {
     return "…"
   }
-  const chars = [...trimmed]
-  if (chars.length <= maxChars) {
-    return chars.join("")
-  }
-  if (maxChars === 1) {
-    return "…"
-  }
-  return `${chars.slice(0, maxChars - 1).join("")}…`
+  return clipUtf8WithEllipsis(trimmed, maxBytes)
 }
 
 /** EN: Find `#t:<id>` spans in a full prompt line. */

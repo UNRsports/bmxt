@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::line_parse::strip_invisible_format_chars;
 
-const MAX_FOLDER_ID_LEN: usize = 64;
+const MAX_FOLDER_ID_BYTES: usize = 64;
 
 /** EN: `--device <id>` / `--peers` scope of a list line. */
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,7 +103,7 @@ fn tabs_match(parts: &[&str]) -> Option<(bool, DeviceListScope)> {
 fn sanitize_folder_id(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     let allowed = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
-    if trimmed.is_empty() || trimmed.chars().count() > MAX_FOLDER_ID_LEN {
+    if trimmed.is_empty() || trimmed.chars().count() > MAX_FOLDER_ID_BYTES {
         return None;
     }
     if !trimmed.chars().all(allowed) {

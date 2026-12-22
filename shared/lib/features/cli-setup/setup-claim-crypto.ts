@@ -5,6 +5,7 @@
  *     Rust `bmxt_family::setup_claim` と一致させる。
  */
 
+import { exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import { base64UrlToBytes, bytesToBase64Url, utf8Decode, utf8Encode } from "../sync/crypto/bytes.ts"
 
 const CLAIM_TOKEN_BYTES = 32
@@ -48,7 +49,7 @@ export function isWellFormedClaimToken(raw: unknown): raw is string {
 }
 
 export function isWellFormedOpaqueId(raw: unknown): raw is string {
-  if (typeof raw !== "string" || raw.length === 0 || raw.length > 32) {
+  if (typeof raw !== "string" || raw.length === 0 || exceedsUtf8Bytes(raw, 32)) {
     return false
   }
   const bytes = base64UrlToBytes(raw)
@@ -56,7 +57,7 @@ export function isWellFormedOpaqueId(raw: unknown): raw is string {
 }
 
 export function isWellFormedP256Public(raw: unknown): raw is string {
-  if (typeof raw !== "string" || raw.length > 128) {
+  if (typeof raw !== "string" || exceedsUtf8Bytes(raw, 128)) {
     return false
   }
   const bytes = base64UrlToBytes(raw)

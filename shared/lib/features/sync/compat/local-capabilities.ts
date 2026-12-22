@@ -1,5 +1,5 @@
 /**
- * EN: Runtime capabilities this host advertises in peer_announce (BMXT-WIRE/1 L4).
+ * EN: Runtime capabilities this host advertises in peer_announce (BMXT-WIRE/2 L4).
  *     Each browser keeps its own strengths: Chrome advertises built-in Translator pairs,
  *     a receiver advertises `nav_remote_accept` only while `sync -remote-nav` is on.
  * JA: peer_announce で広告する実行時 capability。ブラウザごとの持ち味をそのまま申告する。

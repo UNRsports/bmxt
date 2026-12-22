@@ -3,12 +3,13 @@
  * JA: ドット区切り DOM path（shadow／iframe マーカーは負の整数）。
  */
 
+import { exceedsUtf8Bytes } from "../format/utf8-text.ts"
 const MAX_SEGMENTS = 128
-const MAX_PATH_LEN = 512
+const MAX_PATH_BYTES = 512
 
 export function parseDomPathToken(raw: string): number[] | null {
   const trimmed = raw.trim()
-  if (trimmed.length === 0 || trimmed.length > MAX_PATH_LEN) {
+  if (trimmed.length === 0 || exceedsUtf8Bytes(trimmed, MAX_PATH_BYTES)) {
     return null
   }
   const parts = trimmed.split(".")

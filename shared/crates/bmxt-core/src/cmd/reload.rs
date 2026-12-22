@@ -1,10 +1,10 @@
 use crate::ir::{effects, msg_key, msgs, DispatchBundle, HostEffect};
 
-const MAX_DEVICE_ID_LEN: usize = 64;
+const MAX_DEVICE_ID_BYTES: usize = 64;
 
 fn sanitize_device_id(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_LEN {
+    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_BYTES {
         return None;
     }
     if !trimmed

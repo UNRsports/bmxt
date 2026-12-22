@@ -5,7 +5,7 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.newWindow.usage.line2",
     "cmd.newWindow.usage.line3",
 ];
-const MAX_DEVICE_ID_LEN: usize = 64;
+const MAX_DEVICE_ID_BYTES: usize = 64;
 
 fn usage() -> DispatchBundle {
     msgs(USAGE_KEYS.iter().map(|k| msg_key(k)).collect())
@@ -13,7 +13,7 @@ fn usage() -> DispatchBundle {
 
 fn sanitize_device_id(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_LEN {
+    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_BYTES {
         return None;
     }
     if !trimmed

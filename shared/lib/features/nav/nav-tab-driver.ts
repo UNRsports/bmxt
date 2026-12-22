@@ -1,6 +1,6 @@
 /**
  * EN: Nav target driver — the same overlay operations against either a local tab
- *     (nav-tab-bridge) or a Family peer's tab (BMXT-WIRE/1 `nav_control`).
+ *     (nav-tab-bridge) or a Family peer's tab (BMXT-WIRE/2 `nav_control`).
  *     The controller keeps its own strengths (typing buffer, Translator) and only sends
  *     results; the receiver keeps its page and overlay.
  * JA: nav 対象ドライバ — ローカルタブ（nav-tab-bridge）と Family ピアのタブ（nav_control）を
@@ -16,8 +16,12 @@ import {
   NAV_HEARTBEAT_MS,
   NAV_LEASE_DEFAULT_MS,
   NAV_NO_LEASE_DETAIL,
-  NAV_TEXT_MAX_CHARS
+  NAV_TEXT_MAX_BYTES
 } from "../sync/wire/wire.gen.ts"
+import { clipUtf8, exceedsUtf8Bytes, toWellFormedText } from "../format/utf8-text.ts"
+
+/** EN: Manifest limit of `jump_query.query` (UTF-8 bytes, §6.4). */
+const NAV_JUMP_QUERY_MAX_BYTES = 1536
 
 export type NavRemoteTarget = {
   deviceId: string
@@ -205,10 +209,14 @@ export function createRemoteNavTabDriver(
     click: (tabId) => sendOverlay(tabId, { kind: "click" }),
     peekSelection: unsupported,
     jumpQuery: (tabId, query, _learned, _cycleDelta, preview) =>
-      sendOverlay(tabId, { kind: "jump_query", query: query.slice(0, 512), preview }),
+      sendOverlay(tabId, {
+        kind: "jump_query",
+        query: clipUtf8(toWellFormedText(query), NAV_JUMP_QUERY_MAX_BYTES),
+        preview
+      }),
     clearTyping: (tabId) => send(tabId, { kind: "clear_typing" }),
     async applyTyping(tabId, text) {
-      if (text.length > NAV_TEXT_MAX_CHARS) {
+      if (exceedsUtf8Bytes(text, NAV_TEXT_MAX_BYTES)) {
         return { ok: false, reason: "text-too-long" }
       }
       const now = Date.now()

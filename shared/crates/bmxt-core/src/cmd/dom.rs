@@ -14,7 +14,7 @@ const USAGE_KEYS: &[&str] = &[
 
 const HOST_PAGE_ACTIVE_TOKEN: &str = "__HOST_DOM_PAGE_ACTIVE__";
 
-const MAX_DEVICE_ID_LEN: usize = 64;
+const MAX_DEVICE_ID_BYTES: usize = 64;
 
 /** EN: Defaults match `dom-scroll-scan.ts` / CLI peer oneshot. */
 const DEFAULT_SCROLL_STEP_VH: i64 = 100;
@@ -69,7 +69,7 @@ fn parse_dom_flavor(token: &str) -> Option<&'static str> {
 
 fn sanitize_device_id(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_LEN {
+    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_BYTES {
         return None;
     }
     if !trimmed

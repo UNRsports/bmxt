@@ -1,6 +1,9 @@
 //! EN: Assemble NonInteractive BMXt grammar lines for typed MCP tools.
 //! JA: 型付き MCP ツール向け NonInteractive 文法行の組み立て。
 
+/// EN: Longest single argument token, in UTF-8 bytes.
+const TOKEN_MAX_BYTES: usize = 24_000;
+
 /**
  * EN: Reject empty / whitespace / `|` / control chars so assembled lines stay one token per arg.
  * JA: 空・空白・`|`・制御文字を拒否し、組み立て行を引数1トークンずつに保つ。
@@ -18,7 +21,7 @@ pub fn require_token(label: &str, value: &str) -> Result<String, String> {
             "{label} must not contain whitespace or '|'; use bmxt_run for complex grammar lines"
         ));
     }
-    if trimmed.len() > 8_000 {
+    if trimmed.len() > TOKEN_MAX_BYTES {
         return Err(format!("{label} is too long"));
     }
     Ok(trimmed.to_string())

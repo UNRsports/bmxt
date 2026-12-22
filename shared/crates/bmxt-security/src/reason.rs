@@ -1,7 +1,7 @@
 //! EN: Validation of the optional sender-supplied `reason` shown on the hold prompt.
 //! JA: 保留プロンプトに表示する任意の `reason` の検証。
 
-use crate::generated::policy_table::SECURITY_REASON_MAX_CHARS;
+use crate::generated::policy_table::SECURITY_REASON_MAX_BYTES;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReasonError {
@@ -25,7 +25,7 @@ pub fn normalize_reason(raw: &str) -> Result<Option<String>, ReasonError> {
     if trimmed.is_empty() {
         return Ok(None);
     }
-    if trimmed.chars().count() > SECURITY_REASON_MAX_CHARS {
+    if trimmed.len() > SECURITY_REASON_MAX_BYTES {
         return Err(ReasonError::TooLong);
     }
     for c in trimmed.chars() {
@@ -57,9 +57,12 @@ mod tests {
             normalize_reason("a\u{202E}b"),
             Err(ReasonError::ControlChar)
         );
-        let long = "あ".repeat(SECURITY_REASON_MAX_CHARS + 1);
-        assert_eq!(normalize_reason(&long), Err(ReasonError::TooLong));
-        let max = "あ".repeat(SECURITY_REASON_MAX_CHARS);
+        let max = "あ".repeat(SECURITY_REASON_MAX_BYTES / 3);
+        assert_eq!(max.len(), SECURITY_REASON_MAX_BYTES);
         assert!(normalize_reason(&max).is_ok());
+        let long = format!("{max}a");
+        assert_eq!(normalize_reason(&long), Err(ReasonError::TooLong));
+        let ascii_max = "a".repeat(SECURITY_REASON_MAX_BYTES);
+        assert!(normalize_reason(&ascii_max).is_ok());
     }
 }

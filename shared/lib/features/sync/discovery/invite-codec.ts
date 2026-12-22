@@ -6,10 +6,11 @@
  *     のみ。旧 `bmxt1.`（鍵が平文）は拒否の案内のためだけに判別する。封印と開封は WASM の金庫で行う。
  */
 
+import { exceedsUtf8Bytes, utf8ByteLength } from "../../format/utf8-text.ts"
 export const INVITE_V2_PREFIX = "bmxt-inv2."
 export const LEGACY_INVITE_PREFIX = "bmxt1."
-export const MIN_INVITE_CHARS = 16
-export const MAX_INVITE_CHARS = 8_192
+export const MIN_INVITE_BYTES = 16
+export const MAX_INVITE_BYTES = 8_192
 
 const INVITE_BODY_RE = /^[A-Za-z0-9_-]+$/
 
@@ -36,7 +37,7 @@ export function scanInviteToken(raw: string): InviteTokenScan {
   if (at >= 0) {
     const code = compact.slice(at)
     const body = code.slice(INVITE_V2_PREFIX.length)
-    if (code.length < MIN_INVITE_CHARS || code.length > MAX_INVITE_CHARS || !INVITE_BODY_RE.test(body)) {
+    if (utf8ByteLength(code) < MIN_INVITE_BYTES || exceedsUtf8Bytes(code, MAX_INVITE_BYTES) || !INVITE_BODY_RE.test(body)) {
       return { kind: "invalid" }
     }
     return { kind: "v2", code }

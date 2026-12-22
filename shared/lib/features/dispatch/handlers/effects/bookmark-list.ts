@@ -1,3 +1,4 @@
+import { exceedsUtf8Bytes } from "../../../format/utf8-text.ts"
 import type { HostEffect } from "../../effect-types"
 import type { DispatchHostContext } from "../../dispatch-context"
 import { effectT } from "../effect-i18n"
@@ -8,14 +9,14 @@ import { formatListPlainLines } from "../../../command-line/list-output/format-p
 
 type E = Extract<HostEffect, { kind: "bookmark_list" }>
 
-const MAX_FOLDER = 64
+const MAX_FOLDER_BYTES = 64
 
 function sanitizeFolderId(raw: string): string | null {
   const trimmed = raw.trim()
   if (trimmed.length === 0) {
     return null
   }
-  if (trimmed.length > MAX_FOLDER) {
+  if (exceedsUtf8Bytes(trimmed, MAX_FOLDER_BYTES)) {
     return null
   }
   if (![...trimmed].every((c) => /[A-Za-z0-9_-]/.test(c))) {

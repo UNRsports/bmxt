@@ -17,7 +17,7 @@ pub const MIN_SYNC_TIMING_MS: u64 = 2_000;
 pub const MAX_SYNC_TIMING_MS: u64 = 300_000;
 const MIN_FONT_SIZE_PX: u32 = 8;
 const MAX_FONT_SIZE_PX: u32 = 32;
-const FONT_FAMILY_MAX_LEN: usize = 200;
+const FONT_FAMILY_MAX_BYTES: usize = 600;
 
 fn all_ascii_digits(raw: &str) -> bool {
     !raw.is_empty() && raw.chars().all(|c| c.is_ascii_digit())
@@ -72,7 +72,7 @@ pub fn parse_font_size_px(raw: &str) -> Option<String> {
 /** EN: CSS font-family stack of ASCII letters, digits, `_`, space, `-`, `,` and quotes (≤ 200). */
 pub fn parse_font_family(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > FONT_FAMILY_MAX_LEN {
+    if trimmed.is_empty() || trimmed.len() > FONT_FAMILY_MAX_BYTES {
         return None;
     }
     let allowed =

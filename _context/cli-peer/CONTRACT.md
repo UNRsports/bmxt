@@ -54,16 +54,16 @@ Process separation: **one connection host** keeps Family WebRTC + the door; **fr
 | Cipher | AES-256-GCM, IV 12 bytes, ciphertext\|\|tag in `ciphertextB64` |
 | Envelope | `SyncSealedEnvelope` version **`2`** (todo §33.1). Version `1` is **rejected** (no backward compatibility; EN+JA upgrade guidance) |
 | Envelope id | `envelopeId` — 16 random bytes, base64url. Receivers keep a replay guard (seen ids until `expiresAt`); a second use is rejected |
-| Key generation | Plain header `keyGen` (missing = `1`). Read **before** decryption: older → refuse with discard / re-join guidance; newer → refuse with update guidance (todo §36, [BMXT-WIRE/1 §10](../../docs/spec/bmxt-wire.md)) |
+| Key generation | Plain header `keyGen` (missing = `1`). Read **before** decryption: older → refuse with discard / re-join guidance; newer → refuse with update guidance (todo §36, [BMXT-WIRE/2 §10](../../docs/spec/bmxt-wire.md)) |
 | AAD | UTF-8 `bmxt-env-v2\ng{keyGen}\n{envelopeId}\n{familyId}\n{fromDeviceId}\n{toDeviceId}\n{kind}\n{createdAt}\n{expiresAt}` — every header field is authenticated |
 | Expiry | `expiresAt` enforced on unseal; TTL must be `0 < ttl ≤ 24h` |
 | Handshake prefix | `bmxt-rtc1.` + base64url(UTF-8 JSON envelope) |
-| Invite prefix | `bmxt-inv2.` + base64url(JSON `{ v: 2, keyGen, kdf, nonce, ct }`), encrypted with the issuer's password-derived `invite` key (Argon2id → AES-256-GCM; layout in BMXT-WIRE/1 §10). Legacy `bmxt1.` is refused with guidance |
+| Invite prefix | `bmxt-inv2.` + base64url(JSON `{ v: 2, keyGen, kdf, nonce, ct }`), encrypted with the issuer's password-derived `invite` key (Argon2id → AES-256-GCM; layout in BMXT-WIRE/2 §10). Legacy `bmxt1.` is refused with guidance |
 | At rest (todo §36) | The seed is never stored in plain text. CLI: `config.json` `vault` `{ v, keyGen, familyId, kdf, nonce, ct }`; extension: `bmxt_security_vault_v1` (local) + unlocked keys in `bmxt_security_unlocked_v1` (`chrome.storage.session`). Password entry: extension prompt secret field (`password -…` / `sync -setup` dialogues, todo §37) / CLI `/dev/tty` only |
 
 ## Bus
 
-- **Normative wire spec: [BMXT-WIRE/1](../../docs/spec/bmxt-wire.md)** (JA: [docs/ja/spec/bmxt-wire.md](../../docs/ja/spec/bmxt-wire.md)). Frame rules, RPC / idempotency / disconnect norms, negotiation, and remote nav live there; this section only lists CLI-specific usage.
+- **Normative wire spec: [BMXT-WIRE/2](../../docs/spec/bmxt-wire.md)** (JA: [docs/ja/spec/bmxt-wire.md](../../docs/ja/spec/bmxt-wire.md)). Frame rules, RPC / idempotency / disconnect norms, negotiation, and remote nav live there; this section only lists CLI-specific usage.
 - Message body: UTF-8 JSON `SyncBusCommand` — schema SoT `shared/manifest/bmxt-sync-wire.json` (generated TS `shared/lib/features/sync/wire/wire.gen.ts`, Rust `shared/crates/bmxt-sync-wire/src/generated/wire.rs`).
 - Soft size / timeouts: align with `remote-query-limits` / search wire soft cap.
 - Inbound max (all hosts): 200_000 UTF-16 code units per DataChannel text message (`INBOUND_MESSAGE_MAX_CHARS`). Unknown `type` → log + ignore; `from` must equal the DataChannel peer.
@@ -255,7 +255,7 @@ Product semver tracks diverge by design (CLI `cli-v*` vs extension store). Compa
 |------|------|
 | **A. `wireProtocol`** | Integer; must match. Bump only on breaking `SyncBusCommand` semantics |
 | **C. `features`** | Closed string vocabulary generated for both TS and Rust from `shared/manifest/bmxt-sync-wire.json`. Missing expected tokens → warn |
-| **D. `capabilities`** | Runtime vocabulary (e.g. `translator:ja-en`, `nav_remote_accept`) on `peer_announce`; may change mid-session (BMXT-WIRE/1 §5) |
+| **D. `capabilities`** | Runtime vocabulary (e.g. `translator:ja-en`, `nav_remote_accept`) on `peer_announce`; may change mid-session (BMXT-WIRE/2 §5) |
 | Product version | Advertised for diagnostics only (`cliVersion` / `productVersion`) |
 
 **Exchange**

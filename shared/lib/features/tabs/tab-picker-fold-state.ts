@@ -1,6 +1,7 @@
 /** EN: Tab picker fold state per session; persisted until BMXt `exit` full close. */
 /** JA: タブピッカーの開閉状態（セッション単位）。BMXt 全終了で消去。 */
 
+import { exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import { TAB_PICKER_FOLD_STATE_KEY } from "../extension-storage/keys"
 import type { TabPickerRow } from "./picker-rows"
 import {
@@ -55,7 +56,7 @@ function parseFoldSnapshot(raw: unknown): FoldSnapshot | null {
   }
   const collapsedGroupKeysOut: string[] = []
   for (const key of o.collapsedGroupKeys) {
-    if (typeof key === "string" && key.length > 0 && key.length <= 128) {
+    if (typeof key === "string" && key.length > 0 && !exceedsUtf8Bytes(key, 128)) {
       collapsedGroupKeysOut.push(key)
     }
   }
@@ -80,7 +81,7 @@ function parseStoredTabPickerFoldState(raw: unknown): StoredTabPickerFoldStateV2
             (id) => typeof id === "number" && Number.isInteger(id)
           ),
           collapsedGroupKeys: v1.collapsedGroupKeys.filter(
-            (key) => typeof key === "string" && key.length > 0 && key.length <= 128
+            (key) => typeof key === "string" && key.length > 0 && !exceedsUtf8Bytes(key, 128)
           )
         }
       }
@@ -91,7 +92,7 @@ function parseStoredTabPickerFoldState(raw: unknown): StoredTabPickerFoldStateV2
   }
   const bySession: Record<string, FoldSnapshot> = {}
   for (const [sessionId, snapRaw] of Object.entries(o.bySession as Record<string, unknown>)) {
-    if (typeof sessionId !== "string" || sessionId.length === 0 || sessionId.length > 128) {
+    if (typeof sessionId !== "string" || sessionId.length === 0 || exceedsUtf8Bytes(sessionId, 128)) {
       continue
     }
     const snap = parseFoldSnapshot(snapRaw)

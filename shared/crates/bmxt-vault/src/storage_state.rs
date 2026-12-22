@@ -12,11 +12,11 @@ use crate::generation::FAMILY_KEY_GENERATION;
 pub const VAULT_RECORD_VERSION: i64 = 1;
 pub const UNLOCKED_STATE_VERSION: i64 = 1;
 
-const KEY_B64_CHARS: usize = 43;
-const SEED_B64_CHARS: usize = 43;
+const KEY_B64_BYTES: usize = 43;
+const SEED_B64_BYTES: usize = 43;
 const FAMILY_ID_MIN: usize = 8;
 const FAMILY_ID_MAX: usize = 64;
-const ISO_MAX: usize = 40;
+const ISO_MAX_BYTES: usize = 40;
 const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -203,7 +203,7 @@ pub fn parse_vault_record(value: &Value) -> Option<StoredVaultRecord> {
     }
     let doc = parse_doc(obj.get("doc"))?;
     let joined_at = match obj.get("joinedAt") {
-        Some(Value::String(s)) if s.chars().count() <= ISO_MAX => s.clone(),
+        Some(Value::String(s)) if s.len() <= ISO_MAX_BYTES => s.clone(),
         _ => String::new(),
     };
     Some(StoredVaultRecord {
@@ -216,9 +216,9 @@ pub fn parse_vault_record(value: &Value) -> Option<StoredVaultRecord> {
 fn parse_keys(value: Option<&Value>) -> Option<StoredKeys> {
     let obj = value?.as_object()?;
     Some(StoredKeys {
-        vault: b64_field(obj, "vault", KEY_B64_CHARS, KEY_B64_CHARS)?,
-        grants: b64_field(obj, "grants", KEY_B64_CHARS, KEY_B64_CHARS)?,
-        invite: b64_field(obj, "invite", KEY_B64_CHARS, KEY_B64_CHARS)?,
+        vault: b64_field(obj, "vault", KEY_B64_BYTES, KEY_B64_BYTES)?,
+        grants: b64_field(obj, "grants", KEY_B64_BYTES, KEY_B64_BYTES)?,
+        invite: b64_field(obj, "invite", KEY_B64_BYTES, KEY_B64_BYTES)?,
     })
 }
 
@@ -236,7 +236,7 @@ pub fn parse_unlocked_state(value: &Value) -> Option<StoredUnlocked> {
     let (family_id, seed_b64) = match (family_raw, seed_raw) {
         (None, None) => (None, None),
         (Some(Value::String(f)), Some(Value::String(s)))
-            if is_family_id(f) && is_b64url(s, SEED_B64_CHARS, SEED_B64_CHARS) =>
+            if is_family_id(f) && is_b64url(s, SEED_B64_BYTES, SEED_B64_BYTES) =>
         {
             (Some(f.clone()), Some(s.clone()))
         }

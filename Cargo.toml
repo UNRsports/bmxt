@@ -12,6 +12,7 @@ members = [
   "shared/crates/bmxt-ui-settings",
   "shared/crates/bmxt-cli-input",
   "shared/crates/bmxt-fuzz",
+  "shared/crates/bmxt-text",
   "hosts/cli",
 ]
 

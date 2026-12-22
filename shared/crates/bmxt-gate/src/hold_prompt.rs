@@ -24,9 +24,9 @@ pub const MAX_PASSWORD_ATTEMPTS: u8 = 3;
 const SESSION_MINUTES_DEFAULT: u8 = 5;
 const SESSION_MINUTES_LONG: u8 = 15;
 /// EN: Longest error token from the host shown in `sessionFailed`.
-const MAX_ERROR_TOKEN_CHARS: usize = 32;
-/// EN: Longest prompt line read (longer lines are refused as unknown).
-const MAX_LINE_CHARS: usize = 64;
+const MAX_ERROR_TOKEN_BYTES: usize = 32;
+/// EN: Longest prompt line read, in UTF-8 bytes (longer lines are refused as unknown).
+pub const MAX_LINE_BYTES: usize = 192;
 
 /// EN: `None` unless `bytes` has at least `CONFIRM_CODE_LEN` bytes.
 pub fn confirm_code_from(bytes: &[u8]) -> Option<String> {
@@ -44,7 +44,7 @@ pub fn confirm_code_from(bytes: &[u8]) -> Option<String> {
 /// EN: Typed code in canonical form (trimmed, upper case), or `None` when it cannot be a code.
 pub fn normalize_confirm(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.chars().count() != CONFIRM_CODE_LEN {
+    if trimmed.len() != CONFIRM_CODE_LEN {
         return None;
     }
     let upper = trimmed.to_ascii_uppercase();
@@ -219,7 +219,7 @@ pub enum PromptEvent {
 
 /// EN: Host error tokens are shown as-is, so only short `[a-z_]` tokens pass.
 fn error_token(raw: &str) -> Option<String> {
-    if raw.is_empty() || raw.chars().count() > MAX_ERROR_TOKEN_CHARS {
+    if raw.is_empty() || raw.len() > MAX_ERROR_TOKEN_BYTES {
         return None;
     }
     if raw.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
@@ -916,7 +916,7 @@ fn step_inner(state: &mut PromptState, event: PromptEvent, context: &PromptConte
             error,
         } => on_result(state, action, accepted, error, context),
         PromptEvent::Line { text } => {
-            if text.chars().count() > MAX_LINE_CHARS {
+            if text.len() > MAX_LINE_BYTES {
                 return idle(state, vec![PromptLine::key("security.holdPrompt.unknown")]);
             }
             let text = text.trim();

@@ -5,13 +5,16 @@
  *     Rust `setup_push.rs`（`SettingsTransferDocument` v1）と対応。
  */
 
+import { exceedsUtf8Bytes, utf8ByteLength } from "../format/utf8-text.ts"
 import { base64UrlToBytes } from "../sync/crypto/bytes.ts"
+import { SETTINGS_APPLY_CHUNK_BYTES, SETTINGS_APPLY_MAX_CHUNKS } from "../sync/wire/wire.gen.ts"
 
+export { SETTINGS_APPLY_CHUNK_BYTES, SETTINGS_APPLY_MAX_CHUNKS }
 export const SETTINGS_TRANSFER_VERSION = 1
-export const SETTINGS_APPLY_CHUNK_CHARS = 120_000
-export const SETTINGS_APPLY_MAX_CHUNKS = 100
-const MAX_DOCUMENT_CHARS = SETTINGS_APPLY_CHUNK_CHARS * SETTINGS_APPLY_MAX_CHUNKS
-const MAX_SETTINGS_JSON_CHARS = 200_000
+/** EN: Lengths below are UTF-8 bytes (todo §40). */
+const MAX_DOCUMENT_BYTES = SETTINGS_APPLY_CHUNK_BYTES * SETTINGS_APPLY_MAX_CHUNKS
+const MAX_SETTINGS_JSON_BYTES = 600_000
+const TRANSFER_ID_MAX_BYTES = 192
 const MAX_FILES = 2
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024
 const IMAGE_NAME_PATTERN = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}\.(png|jpe?g|webp)$/i
@@ -42,14 +45,14 @@ export class SettingsTransferAssembler {
   private total = 0
   private nextSeq = 0
   private parts: string[] = []
-  private chars = 0
+  private bytes = 0
 
   reset(): void {
     this.transferId = null
     this.total = 0
     this.nextSeq = 0
     this.parts = []
-    this.chars = 0
+    this.bytes = 0
   }
 
   push(chunk: SettingsTransferChunk): AssembleOutcome {
@@ -61,10 +64,10 @@ export class SettingsTransferAssembler {
       chunk.seq < 0 ||
       chunk.seq >= chunk.total ||
       typeof chunk.data !== "string" ||
-      chunk.data.length > SETTINGS_APPLY_CHUNK_CHARS ||
+      exceedsUtf8Bytes(chunk.data, SETTINGS_APPLY_CHUNK_BYTES) ||
       typeof chunk.transferId !== "string" ||
       chunk.transferId.length === 0 ||
-      chunk.transferId.length > 64
+      exceedsUtf8Bytes(chunk.transferId, TRANSFER_ID_MAX_BYTES)
     ) {
       this.reset()
       return { kind: "error", detail: "invalid_chunk" }
@@ -81,8 +84,8 @@ export class SettingsTransferAssembler {
       this.reset()
       return { kind: "error", detail: "out_of_order" }
     }
-    this.chars += chunk.data.length
-    if (this.chars > MAX_DOCUMENT_CHARS) {
+    this.bytes += utf8ByteLength(chunk.data)
+    if (this.bytes > MAX_DOCUMENT_BYTES) {
       this.reset()
       return { kind: "error", detail: "too_large" }
     }
@@ -115,7 +118,10 @@ export function parseSettingsTransferDocument(text: string): SettingsTransferDoc
   if (record.v !== SETTINGS_TRANSFER_VERSION) {
     return null
   }
-  if (typeof record.settingsJson !== "string" || record.settingsJson.length > MAX_SETTINGS_JSON_CHARS) {
+  if (
+    typeof record.settingsJson !== "string" ||
+    exceedsUtf8Bytes(record.settingsJson, MAX_SETTINGS_JSON_BYTES)
+  ) {
     return null
   }
   if (!Array.isArray(record.files) || record.files.length > MAX_FILES) {

@@ -29,8 +29,8 @@ JA: BMXt の **JS/TS** 自動テストはすべてこのディレクトリ配下
 
 ## Model checking (TLA+) / モデル検査（TLA+）
 
-- **EN:** BMXT-WIRE/1 receiver rules are modelled in **`docs/spec/tla/`** (`BmxtWireL3` = §4.2 idempotency vs. §6.5, `BmxtWireDisconnect` = §4.3 disconnect norms, `BmxtNavLease` = §6.2 lease incl. a late `apply_typing`). `pnpm run tla` runs TLC on every config and fails unless each result matches the table in `docs/spec/tla/README.md` (models of the current text **must** show the documented counterexample; fixed models must pass). Local only; needs Java 11+; the TLA+ tools jar is cached in `.cache/tla/` and checked against a pinned SHA-256.
-- **JA:** BMXT-WIRE/1 の受信側の規則を **`docs/spec/tla/`** にモデル化した（`BmxtWireL3` = §4.2 冪等性と §6.5、`BmxtWireDisconnect` = §4.3 切断時の規範、`BmxtNavLease` = §6.2 リース（遅れて届く `apply_typing` を含む））。`pnpm run tla` は全設定で TLC を実行し、`docs/spec/tla/README.md` の表と結果が一致しなければ失敗する（現行の文面のモデルは記載どおりの反例を**出すべき**、修正案のモデルは成立すべき）。ローカル専用。Java 11 以上。jar は `.cache/tla/` に置き、固定した SHA-256 で照合する。
+- **EN:** BMXT-WIRE/2 receiver rules are modelled in **`docs/spec/tla/`** (`BmxtWireL3` = §4.2 idempotency vs. §6.5, `BmxtWireDisconnect` = §4.3 disconnect norms, `BmxtNavLease` = §6.2 lease incl. a late `apply_typing`). `pnpm run tla` runs TLC on every config and fails unless each result matches the table in `docs/spec/tla/README.md` (models of the current text **must** show the documented counterexample; fixed models must pass). Local only; needs Java 11+; the TLA+ tools jar is cached in `.cache/tla/` and checked against a pinned SHA-256.
+- **JA:** BMXT-WIRE/2 の受信側の規則を **`docs/spec/tla/`** にモデル化した（`BmxtWireL3` = §4.2 冪等性と §6.5、`BmxtWireDisconnect` = §4.3 切断時の規範、`BmxtNavLease` = §6.2 リース（遅れて届く `apply_typing` を含む））。`pnpm run tla` は全設定で TLC を実行し、`docs/spec/tla/README.md` の表と結果が一致しなければ失敗する（現行の文面のモデルは記載どおりの反例を**出すべき**、修正案のモデルは成立すべき）。ローカル専用。Java 11 以上。jar は `.cache/tla/` に置き、固定した SHA-256 で照合する。
 
 ## Fuzzing / ファジング
 

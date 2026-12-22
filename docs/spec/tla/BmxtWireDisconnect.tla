@@ -1,6 +1,6 @@
 ------------------------- MODULE BmxtWireDisconnect -------------------------
 (***************************************************************************)
-(* EN: BMXT-WIRE/1 §4.3 disconnect norms on the controller side, for one   *)
+(* EN: BMXT-WIRE/2 §4.3 disconnect norms on the controller side, for one   *)
 (*     peer. Requests wait for a reply. `failed` / `closed` fails every    *)
 (*     pending request at once; a transient `disconnected` starts a grace  *)
 (*     timer of GRACE units that `connected` cancels, and when it fires    *)
@@ -15,7 +15,7 @@
 (*     OneOutcome: a request ends once — a failed request never later      *)
 (*     resolves as ok (late reply after reconnect).                        *)
 (*                                                                         *)
-(* JA: BMXT-WIRE/1 §4.3 の切断時の規範（制御側、相手 1 台）。要求は応答を  *)
+(* JA: BMXT-WIRE/2 §4.3 の切断時の規範（制御側、相手 1 台）。要求は応答を  *)
 (*     待つ。`failed` / `closed` で保留中の要求をすべて即座に失敗させる。    *)
 (*     一時的な `disconnected` は GRACE 単位の猶予タイマーを張り、          *)
 (*     `connected` で取り消す。まだ接続していない状態でタイマーが切れたら    *)

@@ -6,10 +6,22 @@ describe("excerptAroundNeedle", () => {
   it("centers on a case-insensitive needle with ellipsis", () => {
     const text =
       "prefix-" + "x".repeat(60) + "ベンチマーク" + "y".repeat(60) + "-suffix"
-    const out = excerptAroundNeedle(text, "ベンチ", 10)
+    const out = excerptAroundNeedle(text, "ベンチ", 30)
     assert.ok(out.includes("ベンチ"))
     assert.ok(out.startsWith("…"))
     assert.ok(out.endsWith("…"))
+  })
+
+  it("counts the context in UTF-8 bytes and keeps characters whole", () => {
+    const text = "あ".repeat(40) + "ベンチ" + "い".repeat(40)
+    const out = excerptAroundNeedle(text, "ベンチ", 30)
+    assert.equal(out, `…${"あ".repeat(10)}ベンチ${"い".repeat(10)}…`)
+  })
+
+  it("does not split an emoji at the window edge", () => {
+    const text = "😀".repeat(20) + "hit" + "😀".repeat(20)
+    const out = excerptAroundNeedle(text, "hit", 10)
+    assert.equal(out, `…${"😀".repeat(2)}hit${"😀".repeat(2)}…`)
   })
 
   it("returns full short text when needle is empty", () => {

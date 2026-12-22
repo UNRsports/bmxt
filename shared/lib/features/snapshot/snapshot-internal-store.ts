@@ -1,6 +1,7 @@
+import { clipUtf8, exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import {
   MAX_INTERNAL_SNAPSHOT_FILES,
-  MAX_SNAPSHOT_BODY_CHARS,
+  MAX_SNAPSHOT_BODY_BYTES,
   SNAPSHOTS_STORAGE_KEY
 } from "../extension-storage/keys"
 import type { SnapshotsInternalStore, SnapshotEntryMeta } from "./snapshot-types"
@@ -66,10 +67,10 @@ export async function clearSnapshotsInternalStore(): Promise<void> {
 }
 
 export function truncateSnapshotBody(body: string): string {
-  if (body.length <= MAX_SNAPSHOT_BODY_CHARS) {
+  if (!exceedsUtf8Bytes(body, MAX_SNAPSHOT_BODY_BYTES)) {
     return body
   }
-  return `${body.slice(0, MAX_SNAPSHOT_BODY_CHARS)}\n\n…(truncated)`
+  return `${clipUtf8(body, MAX_SNAPSHOT_BODY_BYTES)}\n\n…(truncated)`
 }
 
 export function trimInternalStoreToCap(store: SnapshotsInternalStore): SnapshotsInternalStore {

@@ -5,6 +5,7 @@
  *     `setting -restore-setup` で復元する。
  */
 
+import { exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import type { UiSettings } from "../setting/settings"
 
 export type PreSetupBackup = {
@@ -14,7 +15,7 @@ export type PreSetupBackup = {
   settings: UiSettings
 }
 
-const MAX_SHORT_FIELD = 128
+const MAX_SHORT_FIELD_BYTES = 128
 
 /**
  * EN: Validate a stored backup record. `settings` is only shape-checked here; callers normalize it.
@@ -28,14 +29,14 @@ export function parsePreSetupBackup(raw: unknown): PreSetupBackup | null {
   }
   const record = raw as Record<string, unknown>
   const savedAt = record.savedAt
-  if (typeof savedAt !== "string" || savedAt.length === 0 || savedAt.length > MAX_SHORT_FIELD) {
+  if (typeof savedAt !== "string" || savedAt.length === 0 || exceedsUtf8Bytes(savedAt, MAX_SHORT_FIELD_BYTES)) {
     return null
   }
   if (Number.isNaN(Date.parse(savedAt))) {
     return null
   }
   const fromDeviceId = record.fromDeviceId
-  if (typeof fromDeviceId !== "string" || fromDeviceId.length > MAX_SHORT_FIELD) {
+  if (typeof fromDeviceId !== "string" || exceedsUtf8Bytes(fromDeviceId, MAX_SHORT_FIELD_BYTES)) {
     return null
   }
   const settings = record.settings

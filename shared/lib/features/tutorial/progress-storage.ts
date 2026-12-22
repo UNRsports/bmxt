@@ -1,3 +1,4 @@
+import { exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import { TUTORIAL_PROGRESS_KEY } from "../extension-storage/keys.ts"
 import { DEFAULT_TUTORIAL_ID, LEGACY_TUTORIAL_IDS } from "./catalog.ts"
 import {
@@ -48,7 +49,7 @@ export function parseTutorialProgressStore(raw: unknown): TutorialProgressStore 
   const tutorials: Record<string, TutorialProgressEntry> = {}
   if (obj.tutorials !== null && typeof obj.tutorials === "object") {
     for (const [id, entry] of Object.entries(obj.tutorials as Record<string, unknown>)) {
-      if (typeof id !== "string" || id.length === 0 || id.length > 128) {
+      if (typeof id !== "string" || id.length === 0 || exceedsUtf8Bytes(id, 128)) {
         continue
       }
       if (!isProgressEntry(entry)) {

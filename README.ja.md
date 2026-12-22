@@ -186,7 +186,7 @@ pnpm run dev
 | [コマンド](docs/ja/commands.md)           | トークン仕様、コマンド一覧、[`docs/ja/commands/`](docs/ja/commands/) 配下の個別仕様 |
 | [アーキテクチャ](docs/ja/architecture.md)    | プロンプト意味論、閉じた IR、bmxtRule / bmxtCandidate、ジョブ、コマンド追加            |
 | [キーバインド](docs/ja/keybindings.md)      | プロンプトのキーバインド                                                   |
-| [BMXT-WIRE/1](docs/ja/spec/bmxt-wire.md) | Family ピア間通信の規範仕様（Chrome / Firefox / CLI）                          |
+| [BMXT-WIRE/2](docs/ja/spec/bmxt-wire.md) | Family ピア間通信の規範仕様（Chrome / Firefox / CLI）                          |
 | [開発](docs/ja/development.md)          | 開発手順、テスト、レイアウト、ソース、リリースノート手順                                   |
 | [変更履歴](docs/ja/changelog.md)           | 拡張機能と CLI のバージョン履歴（対応リリース）                                      |
 | [changeReport](docs/ja/change-report.md) | 実装俯瞰（バージョン / 時代 / 機能テーマ）と平易な技術解説                          |

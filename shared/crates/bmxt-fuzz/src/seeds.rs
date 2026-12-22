@@ -104,7 +104,7 @@ fn text_seeds(items: &[&str]) -> Vec<Vec<u8>> {
 
 const WIRE_VALID_FIXTURES_JSON: &str = include_str!("../../../manifest/wire-fixtures/valid.json");
 
-/// EN: Every BMXT-WIRE/1 conformance "valid" message as a parse_text seed.
+/// EN: Every BMXT-WIRE/2 conformance "valid" message as a parse_text seed.
 fn wire_conformance_valid_seeds() -> Vec<Vec<u8>> {
     let root = fixture(WIRE_VALID_FIXTURES_JSON);
     let Some(cases) = root.get("cases").and_then(Value::as_array) else {

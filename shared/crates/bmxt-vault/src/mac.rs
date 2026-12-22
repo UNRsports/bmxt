@@ -10,7 +10,7 @@ use crate::kdf::KEY_BYTES;
 
 type HmacSha256 = Hmac<Sha256>;
 
-const DEVICE_ID_MAX_CHARS: usize = 64;
+const DEVICE_ID_MAX_BYTES: usize = 64;
 const MAX_GRANT_ENTRIES: usize = 256;
 const MAC_BYTES: usize = 32;
 
@@ -54,8 +54,8 @@ pub struct PeerGrantFlags {
 }
 
 fn is_canonical_device_id(value: &str) -> bool {
-    let len = value.chars().count();
-    len > 0 && len <= DEVICE_ID_MAX_CHARS && !value.chars().any(char::is_control)
+    let len = value.len();
+    len > 0 && len <= DEVICE_ID_MAX_BYTES && !value.chars().any(char::is_control)
 }
 
 fn header(scope: GrantScope) -> String {

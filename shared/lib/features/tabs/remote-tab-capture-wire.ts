@@ -8,9 +8,9 @@ import {
   SEARCH_WIRE_SOFT_CAP_BYTES
 } from "../search/peer/remote-search-wire-limits.ts"
 
-export function utf8ByteLength(text: string): number {
-  return new TextEncoder().encode(text).length
-}
+import { utf8ByteLength } from "../format/utf8-text.ts"
+
+export { utf8ByteLength }
 
 type TabCaptureResultEnvelope = {
   type: "tab_capture_result"

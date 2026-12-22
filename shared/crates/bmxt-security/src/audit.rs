@@ -17,9 +17,9 @@ pub const AUDIT_MAX_RECORDS: usize = 500;
 /// EN: Records older than this are dropped (30 days).
 pub const AUDIT_MAX_AGE_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 
-const DEVICE_ID_MAX_CHARS: usize = 64;
-const KIND_MAX_CHARS: usize = 32;
-const REASON_MAX_CHARS: usize = 64;
+const DEVICE_ID_MAX_BYTES: usize = 64;
+const KIND_MAX_BYTES: usize = 32;
+const REASON_MAX_BYTES: usize = 64;
 const CANONICAL_HEADER: &str = "bmxt-audit|v1\n";
 
 /// EN: Closed set of outcomes recorded by BMXt-gate.
@@ -86,9 +86,9 @@ pub enum AuditError {
 }
 
 fn is_device_id(value: &str) -> bool {
-    let len = value.chars().count();
+    let len = value.len();
     len > 0
-        && len <= DEVICE_ID_MAX_CHARS
+        && len <= DEVICE_ID_MAX_BYTES
         && !value.chars().any(char::is_control)
         && !value.contains('\t')
 }
@@ -96,7 +96,7 @@ fn is_device_id(value: &str) -> bool {
 /// EN: Request type / action token: `[a-z0-9_]{1,32}`.
 fn is_kind(value: &str) -> bool {
     !value.is_empty()
-        && value.len() <= KIND_MAX_CHARS
+        && value.len() <= KIND_MAX_BYTES
         && value
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
@@ -106,7 +106,7 @@ fn is_kind(value: &str) -> bool {
 ///     text cannot be stored as a reason.
 fn is_reason(value: &str) -> bool {
     !value.is_empty()
-        && value.len() <= REASON_MAX_CHARS
+        && value.len() <= REASON_MAX_BYTES
         && value.bytes().all(|b| {
             b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b':' || b == b','
         })

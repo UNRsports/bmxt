@@ -3,6 +3,7 @@
  * JA: 既定のリモート nav 輸送 — sync service の nav_control と peer 互換広告。
  */
 
+import { clipUtf8 } from "../format/utf8-text.ts"
 import { getPeerCompat } from "../sync/compat/peer-compat-store"
 import { peerHasCapability } from "../sync/compat/local-capabilities"
 import { runRemoteNavControl } from "../tabs/run-remote-nav-control"
@@ -26,7 +27,7 @@ export function createDefaultRemoteNavTransport(getLocale: () => UiLocale): Remo
     },
     tabTitle(deviceId, tabId) {
       return tNav("nav.remote.tabTitle", getLocale(), {
-        device: deviceId.slice(0, 12),
+        device: clipUtf8(deviceId, 12),
         tabId: String(tabId)
       })
     }

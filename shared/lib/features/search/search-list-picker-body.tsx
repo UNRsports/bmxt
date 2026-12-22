@@ -31,7 +31,7 @@ import type { SearchLegendMode } from "../setting/search-legend-mode"
 import { searchPickerSourceLabel, type PickerEntry } from "../side-picker/model/picker-entry"
 import { useSearchPickerAltPreviewKit } from "./use-search-picker-alt-preview-kit"
 import { useSearchPickerResultsOpenTabNav } from "./use-search-picker-results-open-tab-nav"
-import { excerptAroundNeedleWithHighlight, SEARCH_PICKER_TEXT_CONTEXT_CHARS } from "./search-picker-excerpt"
+import { excerptAroundNeedleWithHighlight, SEARCH_PICKER_TEXT_CONTEXT_BYTES } from "./search-picker-excerpt"
 import type { SearchEntryDetailHit } from "./search-entry-detail-hits"
 import { SearchPickerHighlight } from "./search-picker-highlight"
 import { SearchPickerTabFavicon } from "./search-picker-tab-favicon"
@@ -188,7 +188,7 @@ function SearchListPickerRow({
     ? excerptAroundNeedleWithHighlight(
         pageMatch.snippet,
         pattern,
-        SEARCH_PICKER_TEXT_CONTEXT_CHARS,
+        SEARCH_PICKER_TEXT_CONTEXT_BYTES,
         pageMatch.occurrence ?? 0
       )
     : { text: "", highlightOccurrence: 0 }

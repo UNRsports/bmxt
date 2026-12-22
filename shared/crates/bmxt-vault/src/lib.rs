@@ -48,7 +48,7 @@ pub use mac::{
     canonical_peer_grants, canonical_roster, canonical_window_grants, grants_mac,
     verify_grants_mac, GrantScope, PeerGrantFlags,
 };
-pub use password::{validate_new_password, PasswordIssue, PASSWORD_MAX_CHARS, PASSWORD_MIN_CHARS};
+pub use password::{validate_new_password, PasswordIssue, PASSWORD_MAX_BYTES, PASSWORD_MIN_CHARS};
 pub use vault_doc::{
     check_doc_header, create_vault, is_well_formed_family_id, open_vault, open_vault_with_keys,
     reseal_vault, FamilySecret, VaultDoc, SEED_BYTES, VAULT_DOC_VERSION,

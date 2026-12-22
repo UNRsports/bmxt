@@ -1,3 +1,4 @@
+import { clipUtf8, toWellFormedText } from "../../format/utf8-text.ts"
 import { buildTabPickerRowsBundle } from "../../tabs/picker-rows.ts"
 import { portableRemoteFavIconUrl } from "../../tabs/tab-favicon-url.ts"
 import type { UiLocale } from "../../setting/locale.ts"
@@ -81,6 +82,6 @@ export async function applyRemoteTabsList(options: {
     return { ok: true, detail: `rows=${rows.length}`, rows }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    return { ok: false, detail: message.slice(0, 200), rows: [] }
+    return { ok: false, detail: clipUtf8(toWellFormedText(message), 600), rows: [] }
   }
 }

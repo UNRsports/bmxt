@@ -5,7 +5,7 @@ import {
   isTabFaviconPageUrl,
   manifestHasFaviconPermission,
   normalizeTabFavIconUrl,
-  PORTABLE_REMOTE_FAVICON_MAX_CHARS,
+  PORTABLE_REMOTE_FAVICON_MAX_BYTES,
   portableRemoteFavIconUrl,
   resolveTabFaviconSrc
 } from "../../../../shared/lib/features/tabs/tab-favicon-url.ts"
@@ -69,7 +69,7 @@ describe("tab-favicon-url", () => {
   })
 
   it("portableRemoteFavIconUrl rejects overlong https URLs", () => {
-    const overlong = `https://example.com/${"a".repeat(PORTABLE_REMOTE_FAVICON_MAX_CHARS)}`
+    const overlong = `https://example.com/${"a".repeat(PORTABLE_REMOTE_FAVICON_MAX_BYTES)}`
     assert.equal(portableRemoteFavIconUrl(overlong), null)
     const ok = `https://example.com/${"a".repeat(64)}`
     assert.equal(portableRemoteFavIconUrl(ok), ok)

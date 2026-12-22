@@ -6,6 +6,7 @@
  *     ブラウザ再起動で消える）に置く。有効期間中は `fromDeviceId` からの設定を確認なしで適用する（33.5）。
  */
 
+import { exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import { isWellFormedOpaqueId } from "./setup-claim-crypto.ts"
 
 export const CLI_SETUP_SESSION_KEY = "bmxt_cli_setup_session_v1"
@@ -27,14 +28,14 @@ export function isCliSetupSession(raw: unknown): raw is CliSetupSession {
     isWellFormedOpaqueId(record.setupSessionId) &&
     typeof record.fromDeviceId === "string" &&
     record.fromDeviceId.length > 0 &&
-    record.fromDeviceId.length <= 128 &&
+    !exceedsUtf8Bytes(record.fromDeviceId, 128) &&
     typeof record.familyId === "string" &&
     record.familyId.length > 0 &&
-    record.familyId.length <= 128 &&
+    !exceedsUtf8Bytes(record.familyId, 128) &&
     typeof record.expiresAtMs === "number" &&
     Number.isFinite(record.expiresAtMs) &&
     typeof record.cliVersion === "string" &&
-    record.cliVersion.length <= 32
+    !exceedsUtf8Bytes(record.cliVersion, 32)
   )
 }
 

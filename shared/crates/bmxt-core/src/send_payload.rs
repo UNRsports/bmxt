@@ -11,8 +11,8 @@ use crate::line_parse::{parse_http_url_candidate, split_shell_words, strip_wrapp
 /** EN: URLs one send carries (extra URLs are refused by the command, dropped by the parser). */
 pub const MAX_SEND_URLS: usize = 20;
 /** EN: Tab group title length for a send. */
-pub const MAX_SEND_GROUP_TITLE_LEN: usize = 64;
-const MAX_SEND_PARENT_ID_LEN: usize = 64;
+pub const MAX_SEND_GROUP_TITLE_BYTES: usize = 192;
+const MAX_SEND_PARENT_ID_BYTES: usize = 64;
 /** EN: Line when a payload has no usable URL. */
 pub const NO_URLS_LINE: &str = "sync.open.noUrls";
 
@@ -50,7 +50,7 @@ fn push_url(urls: &mut Vec<String>, token: &str) {
 pub fn sanitize_send_group_title(raw: &str) -> Option<String> {
     let stripped = strip_wrapping_quotes(raw);
     let trimmed = stripped.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_SEND_GROUP_TITLE_LEN {
+    if trimmed.is_empty() || trimmed.len() > MAX_SEND_GROUP_TITLE_BYTES {
         return None;
     }
     if trimmed.chars().any(|ch| ch.is_control()) {
@@ -62,7 +62,7 @@ pub fn sanitize_send_group_title(raw: &str) -> Option<String> {
 /** EN: Bookmark folder id: 1..=64 ASCII letters, digits, `_` or `-`. */
 pub fn sanitize_send_parent_id(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_SEND_PARENT_ID_LEN {
+    if trimmed.is_empty() || trimmed.len() > MAX_SEND_PARENT_ID_BYTES {
         return None;
     }
     if !trimmed
@@ -260,7 +260,7 @@ mod tests {
         assert_eq!(parsed.group_title.as_deref(), Some("仕事"));
         let parsed = parse_bookmark_send_payload("--group 'it'\\''s work' https://a.example/");
         assert_eq!(parsed.group_title.as_deref(), Some("it's work"));
-        let long = "x".repeat(MAX_SEND_GROUP_TITLE_LEN + 1);
+        let long = "x".repeat(MAX_SEND_GROUP_TITLE_BYTES + 1);
         let parsed = parse_open_payload(&format!("https://ok.example/ --group {long}"));
         assert!(parsed.group_title.is_none());
         assert_eq!(parsed.urls, vec!["https://ok.example/".to_string()]);

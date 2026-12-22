@@ -1,9 +1,13 @@
 import type { DispatchHostContext } from "../../dispatch/dispatch-context.ts"
+import { clipUtf8, exceedsUtf8Bytes, toWellFormedText } from "../../format/utf8-text.ts"
 import { SEARCH_REMOTE_MAX_HITS_PER_PEER } from "../../search/peer/remote-search-wire-limits.ts"
 import { clipRemoteSearchHitFields } from "../../search/peer/remote-search-hit-pack.ts"
 import { fetchSearchListResult } from "../../search/search-list-plain.ts"
 import type { UiLocale } from "../../setting/locale.ts"
 import type { SyncRemoteSearchHit } from "../types.ts"
+
+/** EN: Manifest limit of `search_query.dispatchLine` (UTF-8 bytes). */
+const SEARCH_DISPATCH_LINE_MAX_BYTES = 6000
 
 function stubPeerSearchDispatchCtx(locale: UiLocale): DispatchHostContext {
   return {
@@ -27,7 +31,7 @@ export async function applyRemoteSearchQuery(options: {
   locale: UiLocale
 }): Promise<{ ok: boolean; detail: string; hits: SyncRemoteSearchHit[] }> {
   const line = options.dispatchLine.trim()
-  if (line.length === 0 || line.length > 2000) {
+  if (line.length === 0 || exceedsUtf8Bytes(line, SEARCH_DISPATCH_LINE_MAX_BYTES)) {
     return { ok: false, detail: "bad_dispatch_line", hits: [] }
   }
   if (!/^search\s+-list\b/i.test(line)) {
@@ -103,6 +107,6 @@ export async function applyRemoteSearchQuery(options: {
     return { ok: true, detail: detailParts.join(";"), hits }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    return { ok: false, detail: message.slice(0, 200), hits: [] }
+    return { ok: false, detail: clipUtf8(toWellFormedText(message), 600), hits: [] }
   }
 }

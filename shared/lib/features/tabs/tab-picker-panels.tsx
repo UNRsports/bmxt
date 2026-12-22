@@ -7,8 +7,8 @@ import { NEW_GROUP_COLORS } from "./tab-picker-overlay-constants"
 import { groupEditMenuItems, actionMenuItemsForKind } from "./tab-picker-overlay-constants"
 import {
   bookmarkFolderRowCount,
-  MAX_BOOKMARK_TITLE_LENGTH,
-  MAX_BOOKMARK_URL_LENGTH
+  MAX_BOOKMARK_TITLE_BYTES,
+  MAX_BOOKMARK_URL_BYTES
 } from "./tab-picker-bookmark-model"
 import type { ActionMenuPanel, BookmarkPanel, GroupChoice } from "./tab-picker-overlay-types"
 import { resolveLiveTabFaviconSrc } from "./tab-picker-live-display"
@@ -446,7 +446,7 @@ export function TabPickerBookmarkPanel({
             className="bmxt-tab-picker-new-group-input"
             type="text"
             value={panel.newFolderName}
-            maxLength={MAX_BOOKMARK_TITLE_LENGTH}
+            maxLength={MAX_BOOKMARK_TITLE_BYTES}
             onChange={(e) => onNewFolderNameChange(e.target.value)}
             spellCheck={false}
             autoCapitalize="off"
@@ -471,7 +471,7 @@ export function TabPickerBookmarkPanel({
                   className="bmxt-tab-picker-new-group-input"
                   type="text"
                   value={item.title}
-                  maxLength={MAX_BOOKMARK_TITLE_LENGTH}
+                  maxLength={MAX_BOOKMARK_TITLE_BYTES}
                   onChange={(e) => onItemTitleChange(index, e.target.value)}
                   spellCheck={false}
                   autoCapitalize="off"
@@ -490,7 +490,7 @@ export function TabPickerBookmarkPanel({
                   className="bmxt-tab-picker-new-group-input"
                   type="text"
                   value={item.url}
-                  maxLength={MAX_BOOKMARK_URL_LENGTH}
+                  maxLength={MAX_BOOKMARK_URL_BYTES}
                   onChange={(e) => onItemUrlChange(index, e.target.value)}
                   spellCheck={false}
                   autoCapitalize="off"
@@ -535,7 +535,7 @@ export function TabPickerBookmarkPanel({
                 className="bmxt-tab-picker-new-group-input"
                 type="text"
                 value={item.title}
-                maxLength={MAX_BOOKMARK_TITLE_LENGTH}
+                maxLength={MAX_BOOKMARK_TITLE_BYTES}
                 onChange={(e) => onItemTitleChange(index, e.target.value)}
                 spellCheck={false}
                 autoCapitalize="off"

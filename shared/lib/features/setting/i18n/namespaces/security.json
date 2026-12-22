@@ -292,8 +292,8 @@
     "ja": "{device}: 承認待ちの要求が多すぎます。ユーザーが応答するまで待ってください。"
   },
   "security.sender.invalidReason": {
-    "en": "{device}: the reason text was refused (max 300 characters, one line, no control characters).",
-    "ja": "{device}: 理由の文が受け付けられませんでした（最大 300 文字 · 1 行 · 制御文字なし）。"
+    "en": "{device}: the reason text was refused (max 900 bytes in UTF-8, about 300 characters of Japanese; one line, no control characters).",
+    "ja": "{device}: 理由の文が受け付けられませんでした（UTF-8 で最大 900 バイト（日本語ならおよそ 300 文字） · 1 行 · 制御文字なし）。"
   },
   "security.sender.peerGrantDenied.dom": {
     "en": "{device} has not allowed page DOM access for this device. The user can allow it on {device} with `sync -allow <this device id> --dom`.",
@@ -316,8 +316,8 @@
     "ja": "`{kind}` はこの CLI 自身の状態を変えるため、exec / MCP からは常に拒否されます。ユーザーが REPL で実行できます。"
   },
   "security.exec.invalidReason": {
-    "en": "The reason was refused ({error}): use one line of at most 300 characters without control characters.",
-    "ja": "理由が受け付けられませんでした（{error}）。制御文字を含まない 300 文字以内の 1 行にしてください。"
+    "en": "The reason was refused ({error}): use one line of at most 900 bytes in UTF-8 (about 300 characters of Japanese) without control characters.",
+    "ja": "理由が受け付けられませんでした（{error}）。制御文字を含まない、UTF-8 で 900 バイト以内（日本語ならおよそ 300 文字）の 1 行にしてください。"
   },
   "security.mcp.allowMutationsIgnored": {
     "en": "bmxt mcp: --allow-mutations is no longer used and is ignored. Every change is held on the receiving browser until the user approves it there.",
@@ -628,8 +628,8 @@
     "en": "Use at least 10 characters for the password."
   },
   "security.vault.password.password_too_long": {
-    "ja": "パスワードは 256 文字以下にしてください。",
-    "en": "Use at most 256 characters for the password."
+    "ja": "パスワードは UTF-8 で 768 バイト以下（日本語ならおよそ 256 文字）にしてください。",
+    "en": "Use at most 768 bytes in UTF-8 for the password (about 256 characters of Japanese)."
   },
   "security.vault.password.password_control_char": {
     "ja": "パスワードに制御文字は使えません。",

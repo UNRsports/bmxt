@@ -2,7 +2,7 @@ import type { PickerEntry } from "../side-picker/model/picker-entry.ts"
 import { matchesNeedle } from "./matcher.ts"
 import {
   excerptAroundNeedleWithHighlight,
-  SEARCH_PICKER_TEXT_CONTEXT_CHARS
+  SEARCH_PICKER_TEXT_CONTEXT_BYTES
 } from "./search-picker-excerpt.ts"
 
 /** EN: One searchable hit row inside the search picker detail view. */
@@ -113,7 +113,7 @@ export function listSearchEntryDetailHits(
         const excerpt = excerptAroundNeedleWithHighlight(
           m.snippet,
           needle,
-          SEARCH_PICKER_TEXT_CONTEXT_CHARS,
+          SEARCH_PICKER_TEXT_CONTEXT_BYTES,
           occurrenceInSnippet
         )
         const prefix = `L${m.lineNo}: `

@@ -11,6 +11,7 @@ publish = false
 aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
 argon2 = { version = "0.5", default-features = false, features = ["alloc", "zeroize"] }
 bmxt-security = { path = "../bmxt-security" }
+bmxt-text = { path = "../bmxt-text" }
 base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 hkdf = "0.12"
 hmac = "0.12"

@@ -22,9 +22,11 @@ const USAGE_KEYS: &[&str] = &[
 /** EN: `SetMode` feature id handled by the TS host (`sync -remote-nav`). */
 const REMOTE_NAV_FEATURE_ID: &str = "sync_remote_nav";
 
-const MAX_INVITE_LEN: usize = 8192;
-const MAX_RTC_CODE_LEN: usize = 48_000;
-const MAX_DEVICE_ID_LEN: usize = 64;
+const MAX_INVITE_BYTES: usize = 8192;
+const MAX_RTC_CODE_BYTES: usize = 48_000;
+const MAX_DEVICE_ID_BYTES: usize = 64;
+/// EN: Same as the wire limit of `peer_announce.displayName`.
+const MAX_DISPLAY_NAME_BYTES: usize = 192;
 
 fn compact_token(raw: &str) -> String {
     raw.chars().filter(|c| !c.is_whitespace()).collect()
@@ -85,7 +87,7 @@ fn rest_join(args: &[String], from: usize) -> String {
 
 fn sanitize_device_id(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_LEN {
+    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_BYTES {
         return None;
     }
     if !trimmed
@@ -99,7 +101,7 @@ fn sanitize_device_id(raw: &str) -> Option<String> {
 
 fn sanitize_rtc_code(raw: &str) -> Option<String> {
     let compact = compact_token(raw);
-    if compact.len() < 16 || compact.len() > MAX_RTC_CODE_LEN {
+    if compact.len() < 16 || compact.len() > MAX_RTC_CODE_BYTES {
         return None;
     }
     if !compact.starts_with("bmxt-rtc1.") {
@@ -113,7 +115,7 @@ fn sanitize_invite(raw: &str) -> Option<String> {
     if compact.is_empty() {
         return Some(String::new());
     }
-    if compact.len() > MAX_INVITE_LEN {
+    if compact.len() > MAX_INVITE_BYTES {
         return None;
     }
     Some(compact)
@@ -238,7 +240,7 @@ pub fn run(args: &[String]) -> DispatchBundle {
         }
         "-setname" => {
             let name = unquote_words(&rest_join(args, 2));
-            if name.is_empty() || name.len() > 64 {
+            if name.is_empty() || name.len() > MAX_DISPLAY_NAME_BYTES {
                 return usage_bundle(vec![msg_key("cmd.sync.error.setnameUsage")]);
             }
             ui(UiAction::SyncSetname { name })

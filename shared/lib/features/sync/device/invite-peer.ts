@@ -3,14 +3,16 @@
  * JA: 金庫パネルで `bmxt-inv2.` の参加が完了したあと、招待元の端末を記録する（todo §36）。
  */
 
+import { clipUtf8, toWellFormedText } from "../../format/utf8-text.ts"
 import type { JoinedPeer } from "../../security/index.ts"
 import { createManualDiscoveryStabilizer } from "../adapters/manual-discovery.ts"
 import { upsertLocalRosterMember } from "../adapters/local-roster-store.ts"
 
-const MAX_NAME_CHARS = 128
+/** EN: Same as Rust `DISPLAY_NAME_MAX_BYTES` in `bmxt-vault/src/invite.rs`. */
+const MAX_NAME_BYTES = 384
 
 export async function rememberInvitePeer(plain: JoinedPeer): Promise<void> {
-  const name = plain.fromDisplayName.trim().slice(0, MAX_NAME_CHARS)
+  const name = clipUtf8(toWellFormedText(plain.fromDisplayName.trim()), MAX_NAME_BYTES)
   const displayName = name.length > 0 ? name : plain.fromDeviceId
   const now = new Date().toISOString()
   await createManualDiscoveryStabilizer().rememberManual({

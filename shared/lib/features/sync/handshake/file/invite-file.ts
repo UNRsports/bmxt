@@ -3,13 +3,14 @@
  * JA: Family 招待トークン（`bmxt-inv2.…` · パスワードで封印 · todo §36）のファイル輸送。
  */
 
+import { exceedsUtf8Bytes } from "../../../format/utf8-text.ts"
 import { scanInviteToken } from "../../discovery/invite-codec.ts"
 import { formatBmxtTicketStamp } from "./ticket-stamp.ts"
 
 export const FAMILY_INVITE_FILE_KIND = "bmxt-family-invite" as const
 export const FAMILY_INVITE_FILE_VERSION = 1 as const
 
-const MAX_FILE_CHARS = 16_384
+const MAX_FILE_BYTES = 16_384
 
 export type FamilyInviteFileDocument = {
   v: typeof FAMILY_INVITE_FILE_VERSION
@@ -74,7 +75,7 @@ export function parseFamilyInviteFileText(raw: string): FamilyInviteFileParseRes
   if (trimmed.length === 0) {
     return { ok: false, reason: "empty" }
   }
-  if (trimmed.length > MAX_FILE_CHARS) {
+  if (exceedsUtf8Bytes(trimmed, MAX_FILE_BYTES)) {
     return { ok: false, reason: "tooLarge" }
   }
 

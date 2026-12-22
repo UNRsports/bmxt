@@ -28,6 +28,7 @@ describe("SettingsTransferAssembler", () => {
     assert.deepEqual(asm.push(chunk(0, 0, "x")), { kind: "error", detail: "invalid_chunk" })
     assert.deepEqual(asm.push(chunk(0, 101, "x")), { kind: "error", detail: "invalid_chunk" })
     assert.deepEqual(asm.push(chunk(0, 1, "x".repeat(120_001))), { kind: "error", detail: "invalid_chunk" })
+    assert.deepEqual(asm.push(chunk(0, 1, "日".repeat(40_001))), { kind: "error", detail: "invalid_chunk" })
   })
 
   it("restarts cleanly on a new seq 0", () => {

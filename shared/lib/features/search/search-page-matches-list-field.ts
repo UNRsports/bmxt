@@ -1,3 +1,4 @@
+import { clipUtf8 } from "../format/utf8-text.ts"
 import type { SearchPageMatch } from "../side-picker/model/picker-entry.ts"
 import { MAX_SERIALIZED_PAGE_MATCHES } from "./limits.ts"
 
@@ -36,7 +37,7 @@ function parseOnePageMatch(raw: unknown): SearchPageMatch | null {
     }
   }
   if (typeof o.cellValue === "string" && o.cellValue.trim()) {
-    match.cellValue = o.cellValue.trim().slice(0, 500)
+    match.cellValue = clipUtf8(o.cellValue.trim(), 1500)
   }
   if (o.sheetsRowTrusted === true || o.sheetsRowTrusted === 1) {
     match.sheetsRowTrusted = true
@@ -77,7 +78,7 @@ export function serializeSearchPageMatchesField(
       }
     }
     if (typeof m.cellValue === "string" && m.cellValue.trim()) {
-      row.cellValue = m.cellValue.trim().slice(0, 500)
+      row.cellValue = clipUtf8(m.cellValue.trim(), 1500)
     }
     if (m.sheetsRowTrusted === true) {
       row.sheetsRowTrusted = 1

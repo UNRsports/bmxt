@@ -5,7 +5,8 @@
  */
 
 import type { SyncBusCommand } from "../types"
-import { NAV_TEXT_MAX_CHARS } from "../wire/wire.gen.ts"
+import { clipUtf8, toWellFormedText } from "../../format/utf8-text.ts"
+import { NAV_TEXT_MAX_BYTES } from "../wire/wire.gen.ts"
 
 type NavControlResultMessage = Extract<SyncBusCommand, { type: "nav_control_result" }>
 
@@ -44,11 +45,15 @@ export type LocalNavDetailSource = {
   selectedPath?: number[]
 }
 
-function clip(value: string | undefined, max: number): string | undefined {
+/** EN: Manifest limits of `nav_control_result` (UTF-8 bytes, §6.3). */
+const NAV_LABEL_MAX_BYTES = 1536
+const NAV_KIND_MAX_BYTES = 192
+
+function clip(value: string | undefined, maxBytes: number): string | undefined {
   if (value === undefined) {
     return undefined
   }
-  return value.length > max ? value.slice(0, max) : value
+  return clipUtf8(toWellFormedText(value), maxBytes)
 }
 
 function u32OrUndefined(value: number | undefined): number | undefined {
@@ -66,11 +71,11 @@ export function navDetailFromLocal(source: LocalNavDetailSource): SyncNavControl
   return {
     editableFocused: source.editableFocused,
     typingMultiline: source.typingMultiline,
-    initialValue: clip(source.initialValue, NAV_TEXT_MAX_CHARS),
-    targetLabel: clip(source.targetLabel, 512),
-    pageOrigin: clip(source.pageOrigin, 512),
-    activatedKind: clip(source.activatedKind, 64),
-    activateError: clip(source.activateError, 512),
+    initialValue: clip(source.initialValue, NAV_TEXT_MAX_BYTES),
+    targetLabel: clip(source.targetLabel, NAV_LABEL_MAX_BYTES),
+    pageOrigin: clip(source.pageOrigin, NAV_LABEL_MAX_BYTES),
+    activatedKind: clip(source.activatedKind, NAV_KIND_MAX_BYTES),
+    activateError: clip(source.activateError, NAV_LABEL_MAX_BYTES),
     jumpMatchCount: u32OrUndefined(source.jumpMatchCount),
     jumpMatchIndex: u32OrUndefined(source.jumpMatchIndex),
     selectedPath: path

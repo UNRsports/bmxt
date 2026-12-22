@@ -11,8 +11,8 @@ use crate::kdf::{derive_keys, DeriveKeys, KdfSpec, VaultKeys, SALT_BYTES};
 
 pub const VAULT_DOC_VERSION: u32 = 1;
 pub const SEED_BYTES: usize = 32;
-const FAMILY_ID_MIN_CHARS: usize = 8;
-const FAMILY_ID_MAX_CHARS: usize = 128;
+const FAMILY_ID_MIN_BYTES: usize = 8;
+const FAMILY_ID_MAX_BYTES: usize = 128;
 
 /**
  * EN: Stored vault: plain header (`keyGen` · `familyId` · `kdf`) + AES-256-GCM sealed Family seed.
@@ -70,8 +70,8 @@ impl FamilySecret {
 
 /// EN: Family ids are base64url (16 random bytes today); bounded so AAD stays unambiguous.
 pub fn is_well_formed_family_id(value: &str) -> bool {
-    let len = value.chars().count();
-    if len < FAMILY_ID_MIN_CHARS || len > FAMILY_ID_MAX_CHARS {
+    let len = value.len();
+    if len < FAMILY_ID_MIN_BYTES || len > FAMILY_ID_MAX_BYTES {
         return false;
     }
     value

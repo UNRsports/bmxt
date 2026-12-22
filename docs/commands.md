@@ -77,7 +77,7 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `history -backup` / `-restore [--as-bookmarks]` | ZIP export; restore cannot rewrite Chrome history DB — loads list or creates bookmarks |
 | `nav` | Print usage and restore the prompt to `nav ` (trailing space) for `-enter`, `-exit`, `-windowclose`, or path ops |
 | `nav -enter` | Arm **Interactive** nav mode / HUD (see **[Nav mode](commands/nav.md#nav-mode)**); does not show the page overlay until you press **Alt** |
-| `nav -enter --device <id> --tab <tabId>` | **Remote nav** on a Family peer's tab over [BMXT-WIRE/1](spec/bmxt-wire.md); typing stays in this prompt and only committed text is sent (**since 0.96.7**; see **[Nav mode](commands/nav.md#nav-mode)**) |
+| `nav -enter --device <id> --tab <tabId>` | **Remote nav** on a Family peer's tab over [BMXT-WIRE/2](spec/bmxt-wire.md); typing stays in this prompt and only committed text is sent (**since 0.96.7**; see **[Nav mode](commands/nav.md#nav-mode)**) |
 | `nav -click\|-move\|-type --tab <id> --path <dotted> [--device <id>]` | **Discrete** path ops (no HUD). `-type` needs `--text`. MCP / NonInteractive use these — not `nav -enter` |
 | `nav -exit` | Disarm nav mode (turn Alt overlay **off** first) |
 | `back` | History back on the **target** active tab (immediate). Batch: `tab -list \| back` |

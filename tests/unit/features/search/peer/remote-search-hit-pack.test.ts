@@ -6,6 +6,8 @@ import {
   utf8ByteLength
 } from "../../../../../shared/lib/features/search/peer/remote-search-hit-pack.ts"
 import {
+  SEARCH_REMOTE_TITLE_MAX_BYTES,
+  SEARCH_REMOTE_URL_MAX_BYTES,
   SEARCH_WIRE_CHUNK_TARGET_BYTES,
   SEARCH_WIRE_SOFT_CAP_BYTES
 } from "../../../../../shared/lib/features/search/peer/remote-search-wire-limits.ts"
@@ -27,12 +29,21 @@ function makeHit(index: number, urlExtra = ""): SyncRemoteSearchHit {
 describe("remote-search-hit-pack", () => {
   it("clips oversized title and url fields", () => {
     const hit = makeHit(1, `?q=${"a".repeat(2000)}`)
-    hit.title = "T".repeat(500)
+    hit.title = "T".repeat(1000)
     const packed = packRemoteSearchHitsIntoChunks([hit])
     assert.ok(packed.length >= 1)
     const first = packed[0]!.hits[0]!
-    assert.ok(first.title.length <= 200)
-    assert.ok(first.url.length <= 500)
+    assert.ok(utf8ByteLength(first.title) <= SEARCH_REMOTE_TITLE_MAX_BYTES)
+    assert.ok(utf8ByteLength(first.url) <= SEARCH_REMOTE_URL_MAX_BYTES)
+  })
+
+  it("clips titles by UTF-8 bytes without splitting a character", () => {
+    const hit = makeHit(1)
+    hit.title = "日本".repeat(400)
+    const first = packRemoteSearchHitsIntoChunks([hit])[0]!.hits[0]!
+    assert.ok(utf8ByteLength(first.title) <= SEARCH_REMOTE_TITLE_MAX_BYTES)
+    assert.ok(first.title.endsWith("…"))
+    assert.equal(first.title.includes("\uFFFD"), false)
   })
 
   it("splits many hits into chunks under the soft cap", () => {

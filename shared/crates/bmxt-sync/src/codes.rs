@@ -6,12 +6,12 @@ use serde_json::Value;
 
 /// EN: Prefix of a Family-authenticated RTC handshake code.
 pub const RTC_HANDSHAKE_PREFIX: &str = "bmxt-rtc1.";
-/// EN: Accepted handshake code length (chars).
-pub const RTC_CODE_MIN_CHARS: usize = 16;
-pub const RTC_CODE_MAX_CHARS: usize = 48_000;
-/// EN: Largest invite / handshake ticket file body (chars, after trimming).
-pub const INVITE_FILE_MAX_CHARS: usize = 16_384;
-pub const RTC_FILE_MAX_CHARS: usize = 64_000;
+/// EN: Accepted handshake code length (UTF-8 bytes; codes are ASCII).
+pub const RTC_CODE_MIN_BYTES: usize = 16;
+pub const RTC_CODE_MAX_BYTES: usize = 48_000;
+/// EN: Largest invite / handshake ticket file body (UTF-8 bytes, after trimming).
+pub const INVITE_FILE_MAX_BYTES: usize = 16_384;
+pub const RTC_FILE_MAX_BYTES: usize = 64_000;
 
 pub const FAMILY_INVITE_FILE_KIND: &str = "bmxt-family-invite";
 pub const RTC_HANDSHAKE_FILE_KIND: &str = "bmxt-rtc-handshake";
@@ -77,8 +77,8 @@ pub fn extract_rtc_code(raw: &str) -> Option<String> {
     let compacted = compact(raw);
     let at = compacted.find(RTC_HANDSHAKE_PREFIX)?;
     let code = &compacted[at..];
-    let len = code.chars().count();
-    if !(RTC_CODE_MIN_CHARS..=RTC_CODE_MAX_CHARS).contains(&len) {
+    let len = code.len();
+    if !(RTC_CODE_MIN_BYTES..=RTC_CODE_MAX_BYTES).contains(&len) {
         return None;
     }
     Some(code.to_string())
@@ -126,7 +126,7 @@ fn ticket_object<'a>(parsed: &'a Value, kind: &str) -> Option<&'a serde_json::Ma
 /// EN: An invite ticket file (`bmxt-…-invite.json`) or a file holding a bare invite.
 pub fn read_invite_file(text: &str) -> CodeRead {
     let trimmed = text.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > INVITE_FILE_MAX_CHARS {
+    if trimmed.is_empty() || trimmed.len() > INVITE_FILE_MAX_BYTES {
         return CodeRead::Invalid;
     }
     if !trimmed.starts_with('{') {
@@ -148,7 +148,7 @@ pub fn read_invite_file(text: &str) -> CodeRead {
 /// EN: A handshake ticket file; a structured file must name the `expected` role.
 pub fn read_rtc_file(text: &str, expected: RtcRole) -> CodeRead {
     let trimmed = text.trim();
-    if trimmed.is_empty() || trimmed.chars().count() > RTC_FILE_MAX_CHARS {
+    if trimmed.is_empty() || trimmed.len() > RTC_FILE_MAX_BYTES {
         return CodeRead::Invalid;
     }
     if !trimmed.starts_with('{') {

@@ -3,6 +3,7 @@
  * JA: 純関数の互換評価。意図的 NG fixture はこのモジュールを対象にする。
  */
 
+import { exceedsUtf8Bytes } from "../../format/utf8-text.ts"
 import {
   BMXT_CAPABILITY_ALLOWLIST,
   BMXT_COMPAT_FEATURE_ALLOWLIST,
@@ -10,6 +11,9 @@ import {
   BMXT_WIRE_PROTOCOL
 } from "./constants.ts"
 import type { CompatAdvert, CompatVerdict } from "./types.ts"
+
+/** EN: Longest feature / capability token, in UTF-8 bytes. */
+const COMPAT_TOKEN_MAX_BYTES = 64
 
 /**
  * EN: Normalize peer feature list — drop unknown tokens; sort uniquely.
@@ -29,7 +33,7 @@ export function normalizePeerFeatures(raw: unknown): string[] | null {
       continue
     }
     const token = item.trim()
-    if (token.length === 0 || token.length > 64) {
+    if (token.length === 0 || exceedsUtf8Bytes(token, COMPAT_TOKEN_MAX_BYTES)) {
       continue
     }
     if (!BMXT_COMPAT_FEATURE_ALLOWLIST.has(token)) {
@@ -59,7 +63,7 @@ export function normalizePeerCapabilities(raw: unknown): string[] | null {
       continue
     }
     const token = item.trim()
-    if (token.length === 0 || token.length > 64) {
+    if (token.length === 0 || exceedsUtf8Bytes(token, COMPAT_TOKEN_MAX_BYTES)) {
       continue
     }
     if (!BMXT_CAPABILITY_ALLOWLIST.has(token)) {
@@ -87,7 +91,7 @@ export function advertFromOptionalFields(input: {
   let productVersion: string | null = null
   if (typeof input.productVersion === "string") {
     const trimmed = input.productVersion.trim()
-    if (trimmed.length > 0 && trimmed.length <= 64) {
+    if (trimmed.length > 0 && !exceedsUtf8Bytes(trimmed, COMPAT_TOKEN_MAX_BYTES)) {
       productVersion = trimmed
     }
   }

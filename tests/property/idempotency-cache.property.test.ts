@@ -1,9 +1,9 @@
 /**
- * EN: Model-based state-machine test of the BMXT-WIRE/1 §4.2 idempotency cache (fast-check
+ * EN: Model-based state-machine test of the BMXT-WIRE/2 §4.2 idempotency cache (fast-check
  *     `fc.commands`, todo §39.B2). A plain reference model — an insertion-ordered list of
  *     remembered keys — is driven side by side with the real cache; every decision, every list of
  *     waiting retries and the size must agree, and the size never exceeds the cap.
- * JA: BMXT-WIRE/1 §4.2 冪等性キャッシュのモデルベース状態機械テスト（fast-check `fc.commands`、
+ * JA: BMXT-WIRE/2 §4.2 冪等性キャッシュのモデルベース状態機械テスト（fast-check `fc.commands`、
  *     todo §39.B2）。記憶したキーを挿入順に並べただけの参照モデルと実物を並べて動かし、判定 ·
  *     待機中の再送 · 件数が一致し、件数が上限を超えないことを確かめる。
  */

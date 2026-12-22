@@ -174,7 +174,7 @@ fn create_refuses_legacy_existing_and_missing_session() {
         error(&op(&mut short, VaultOp::Create, Secrets::one("short"))),
         "password_too_short"
     );
-    let long = "a".repeat(257);
+    let long = "a".repeat(crate::ops::INPUT_PASSWORD_MAX_BYTES + 1);
     assert_eq!(
         error(&op(&mut short, VaultOp::Create, Secrets::one(&long))),
         "password_too_long_input"

@@ -1,7 +1,7 @@
-//! EN: BMXT-WIRE/1 conformance — the same fixtures as
+//! EN: BMXT-WIRE/2 conformance — the same fixtures as
 //!     `tests/unit/features/sync/wire-conformance.test.ts` must be accepted / rejected
 //!     identically by this crate.
-//! JA: BMXT-WIRE/1 適合テスト。TS と同じ fixture を同じ判定にする。
+//! JA: BMXT-WIRE/2 適合テスト。TS と同じ fixture を同じ判定にする。
 
 use std::fs;
 use std::path::PathBuf;

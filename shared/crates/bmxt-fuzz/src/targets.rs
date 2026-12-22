@@ -58,13 +58,13 @@ use crate::seeds::{FIXTURE_NOW_MS, FIXTURE_SEED_B64, VAULT_FIXTURE_JSON};
 /// EN: Field separator for multi-argument targets.
 pub const FIELD_SEPARATOR: char = '\0';
 
-/// EN: Mirrors `MAX_CODE_CHARS` in `bmxt-family/src/handshake.rs` (private there).
-const HANDSHAKE_CODE_MIN_LEN: usize = 16;
-const HANDSHAKE_CODE_MAX_LEN: usize = 48_000;
+/// EN: Mirrors `MAX_CODE_BYTES` in `bmxt-family/src/handshake.rs` (private there).
+const HANDSHAKE_CODE_MIN_BYTES: usize = 16;
+const HANDSHAKE_CODE_MAX_BYTES: usize = 48_000;
 /// EN: Mirror the payload caps in `bmxt-cli-input` (private there).
 const PAYLOAD_MAX_URLS: usize = 20;
-const PAYLOAD_MAX_GROUP_TITLE_LEN: usize = 64;
-const PAYLOAD_MAX_PARENT_ID_LEN: usize = 64;
+const PAYLOAD_MAX_GROUP_TITLE_BYTES: usize = 192;
+const PAYLOAD_MAX_PARENT_ID_BYTES: usize = 64;
 const CLAIM_TOKEN_LEN: usize = 43;
 
 pub struct FuzzTarget {
@@ -276,7 +276,7 @@ fn assert_http_url_token(url: &str, words: &[String]) {
 fn assert_group_title(title: &str) {
     assert!(!title.is_empty(), "empty group title accepted");
     assert!(
-        title.len() <= PAYLOAD_MAX_GROUP_TITLE_LEN,
+        title.len() <= PAYLOAD_MAX_GROUP_TITLE_BYTES,
         "group title too long"
     );
     assert_eq!(title, title.trim(), "group title not trimmed");
@@ -495,7 +495,7 @@ pub fn family_handshake_code(data: &[u8]) {
             "extracted code lacks prefix"
         );
         assert!(
-            code.len() >= HANDSHAKE_CODE_MIN_LEN && code.len() <= HANDSHAKE_CODE_MAX_LEN,
+            code.len() >= HANDSHAKE_CODE_MIN_BYTES && code.len() <= HANDSHAKE_CODE_MAX_BYTES,
             "extracted code length out of bounds: {}",
             code.len()
         );
@@ -1014,7 +1014,7 @@ pub fn cli_bookmark_send_payload(data: &[u8]) {
     if let Some(parent_id) = &parsed.parent_id {
         assert!(!parent_id.is_empty(), "empty parent id accepted");
         assert!(
-            parent_id.len() <= PAYLOAD_MAX_PARENT_ID_LEN,
+            parent_id.len() <= PAYLOAD_MAX_PARENT_ID_BYTES,
             "parent id too long"
         );
         assert!(

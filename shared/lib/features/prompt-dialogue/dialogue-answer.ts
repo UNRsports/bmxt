@@ -3,10 +3,11 @@
  * JA: プロンプト対話の回答の解析（todo §37）。純粋関数。
  */
 
+import { exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import type { DialogueChoice, DialogueInput } from "./dialogue-types.ts"
 
-/** EN: Longest text answer accepted (handshake codes are the longest, see `MAX_RTC_CODE_LEN`). */
-export const DIALOGUE_TEXT_MAX_CHARS = 48_000
+/** EN: Longest text answer accepted, in UTF-8 bytes; same as Rust `DIALOGUE_TEXT_MAX_BYTES`. */
+export const DIALOGUE_TEXT_MAX_BYTES = 144_000
 
 const BACK_WORDS: ReadonlySet<string> = new Set(["b", "back", "戻る", "もどる"])
 const CANCEL_WORDS: ReadonlySet<string> = new Set([
@@ -68,5 +69,5 @@ export function summarizeDialogueCode(raw: string): { prefix: string; length: nu
 
 /** EN: True when the text exceeds the accepted length. */
 export function isDialogueTextTooLong(raw: string): boolean {
-  return raw.length > DIALOGUE_TEXT_MAX_CHARS
+  return exceedsUtf8Bytes(raw, DIALOGUE_TEXT_MAX_BYTES)
 }

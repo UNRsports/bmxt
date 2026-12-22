@@ -138,8 +138,8 @@ export type SyncSignalPayload =
     }
 
 /**
- * EN: BMXT-WIRE/1 bus types are generated from `shared/manifest/bmxt-sync-wire.json`.
- * JA: BMXT-WIRE/1 のバス型は `shared/manifest/bmxt-sync-wire.json` から生成する。
+ * EN: BMXT-WIRE/2 bus types are generated from `shared/manifest/bmxt-sync-wire.json`.
+ * JA: BMXT-WIRE/2 のバス型は `shared/manifest/bmxt-sync-wire.json` から生成する。
  */
 export type {
   BookmarkImportItem,

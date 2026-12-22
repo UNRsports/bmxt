@@ -244,10 +244,10 @@ pub fn hold_prompt_candidates_json(state_json: &str) -> String {
 }
 
 /**
- * EN: BMXT-WIRE/1 §4.2 `busy` refusal for a request whose new `idempotencyKey` found the key table
+ * EN: BMXT-WIRE/2 §4.2 `busy` refusal for a request whose new `idempotencyKey` found the key table
  *     full: the matching `*_result` with `ok: false, detail: "busy"`, re-addressed to the request.
  *     `"null"` when the request is not a known non-idempotent type or an id is invalid.
- * JA: BMXT-WIRE/1 §4.2 の `busy` 拒否。新しい `idempotencyKey` の要求が満杯のキー表に当たったとき、
+ * JA: BMXT-WIRE/2 §4.2 の `busy` 拒否。新しい `idempotencyKey` の要求が満杯のキー表に当たったとき、
  *     対応する `*_result`（`ok: false, detail: "busy"`）を返す。既知の型でない · ID が不正なら `"null"`。
  */
 pub fn idempotency_busy_reply_json(request_json: &str, self_id: &str, reply_id: &str) -> String {

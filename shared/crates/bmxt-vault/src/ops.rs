@@ -38,16 +38,19 @@ use crate::vault_doc::{
 pub const VAULT_ENTROPY_BYTES: usize = 96;
 /// EN: A staged invite waits this long for the password.
 pub const PENDING_JOIN_TTL_MS: i64 = 10 * 60 * 1000;
-/// EN: Longest password accepted from the host, in UTF-16 code units (the secret field's cap).
-pub const INPUT_PASSWORD_MAX_UNITS: usize = 256;
+/// EN: Longest password accepted from the host, in UTF-8 bytes. Every password allowed by the
+///     earlier 256 UTF-16 unit cap fits (one unit is at most 3 bytes).
+/// JA: ホストから受け取るパスワードの最大長（UTF-8 バイト）。以前の UTF-16 256 単位の上限で
+///     許されていたパスワードはすべて収まる（1 単位は最大 3 バイト）。
+pub const INPUT_PASSWORD_MAX_BYTES: usize = 768;
 
 const FAMILY_ID_BYTES: usize = 16;
-const INVITE_SCAN_MIN_CHARS: usize = 16;
-const INVITE_SCAN_MAX_CHARS: usize = 8_192;
+const INVITE_SCAN_MIN_BYTES: usize = 16;
+const INVITE_SCAN_MAX_BYTES: usize = 8_192;
 const PENDING_RECORD_VERSION: i64 = 1;
-const PENDING_FAMILY_ID_MAX_CHARS: usize = 64;
+const PENDING_FAMILY_ID_MAX_BYTES: usize = 64;
 const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
-const DEVICE_LABEL_MAX_CHARS: usize = 256;
+const DEVICE_LABEL_MAX_BYTES: usize = 768;
 
 /**
  * EN: Fresh randomness split into the parts an operation may need. Unused parts are dropped.
@@ -353,8 +356,8 @@ impl VaultOp {
                 }
                 let device_id = str_field(obj, "deviceId")?;
                 let display_name = str_field(obj, "displayName")?;
-                if device_id.chars().count() > DEVICE_LABEL_MAX_CHARS
-                    || display_name.chars().count() > DEVICE_LABEL_MAX_CHARS
+                if device_id.len() > DEVICE_LABEL_MAX_BYTES
+                    || display_name.len() > DEVICE_LABEL_MAX_BYTES
                 {
                     return None;
                 }
@@ -378,7 +381,7 @@ impl VaultOp {
                     return None;
                 }
                 let raw = str_field(obj, "raw")?;
-                if raw.chars().count() > INVITE_SCAN_MAX_CHARS * 2 {
+                if raw.len() > INVITE_SCAN_MAX_BYTES * 2 {
                     return None;
                 }
                 return Some(VaultOp::StageJoin {
@@ -468,8 +471,8 @@ pub fn scan_invite_token(raw: &str) -> InviteScan {
     if let Some(at) = compact.find(INVITE_V2_PREFIX) {
         let code = &compact[at..];
         let body = &code[INVITE_V2_PREFIX.len()..];
-        let len = code.chars().count();
-        if !(INVITE_SCAN_MIN_CHARS..=INVITE_SCAN_MAX_CHARS).contains(&len) || !is_b64url_body(body)
+        let len = code.len();
+        if !(INVITE_SCAN_MIN_BYTES..=INVITE_SCAN_MAX_BYTES).contains(&len) || !is_b64url_body(body)
         {
             return InviteScan::Invalid;
         }
@@ -510,7 +513,7 @@ pub fn parse_pending_join(raw: Option<&Value>, now_ms: i64) -> PendingJoin {
             PendingJoin::Waiting { code, saved_at_ms }
         }
         Some("joined") => match obj.get("familyId").and_then(Value::as_str) {
-            Some(id) if id.chars().count() <= PENDING_FAMILY_ID_MAX_CHARS => PendingJoin::Joined,
+            Some(id) if id.len() <= PENDING_FAMILY_ID_MAX_BYTES => PendingJoin::Joined,
             _ => PendingJoin::None,
         },
         _ => PendingJoin::None,
@@ -537,7 +540,7 @@ pub fn storage_view(storage: &VaultStorage, now_ms: i64) -> StorageView {
 }
 
 fn too_long(password: &str) -> bool {
-    password.encode_utf16().count() > INPUT_PASSWORD_MAX_UNITS
+    password.len() > INPUT_PASSWORD_MAX_BYTES
 }
 
 /// EN: Operations that need an existing, current-generation vault.

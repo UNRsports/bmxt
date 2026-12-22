@@ -1,3 +1,4 @@
+import { clipUtf8, toWellFormedText } from "../../../format/utf8-text.ts"
 import type { HostEffect } from "../../effect-types"
 import type { DispatchHostContext } from "../../dispatch-context"
 import { findBookmarksByUrl, sanitizeBookmarkParentId } from "../../../bookmark/folders"
@@ -6,7 +7,7 @@ import { parseHttpUrlForEffect } from "../shared"
 
 type E = Extract<HostEffect, { kind: "bookmark_create" }>
 
-const MAX_TITLE = 512
+const MAX_TITLE_BYTES = 1536
 
 export async function applyBookmarkCreateEffect(
   ctx: DispatchHostContext,
@@ -16,7 +17,7 @@ export async function applyBookmarkCreateEffect(
   if (!url) {
     return [effectT(ctx, "effect.bookmarkCreate.rejectedUrl", { url: e.url })]
   }
-  const title = e.title.trim().slice(0, MAX_TITLE)
+  const title = clipUtf8(toWellFormedText(e.title.trim()), MAX_TITLE_BYTES)
   const parentRaw = e.parent_id.trim()
   const parentId = parentRaw.length === 0 ? undefined : sanitizeBookmarkParentId(parentRaw)
   if (parentRaw.length > 0 && parentId === null) {

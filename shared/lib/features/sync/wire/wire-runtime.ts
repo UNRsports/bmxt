@@ -1,10 +1,12 @@
 /**
- * EN: Runtime readers for generated BMXT-WIRE/1 validators (`wire.gen.ts`).
+ * EN: Runtime readers for generated BMXT-WIRE/2 validators (`wire.gen.ts`).
  *     Semantics mirror the Rust serde types: absent nullable → null; absent optional → undefined
  *     (explicit null also → undefined); absent defaulted → default (explicit null rejected).
  *     Unknown object keys are ignored (additive forward compatibility).
  * JA: 生成検証関数（`wire.gen.ts`）用の読み取り関数。Rust serde と同じ寛容さで正規化する。
  */
+
+import { exceedsUtf8Bytes } from "../../format/utf8-text.ts"
 
 export type WireReader<T> = (value: unknown, path: string) => T
 
@@ -103,8 +105,8 @@ export function wireDef<T>(
 }
 
 export type WireStrOptions = {
-  /** EN: Max length in UTF-16 code units (same unit as Rust `encode_utf16().count()`). */
-  maxLen?: number
+  /** EN: Max length in UTF-8 bytes (same unit as Rust `str::len`, §3). */
+  maxBytes?: number
   nonEmpty?: boolean
 }
 
@@ -116,7 +118,7 @@ export function wireStr(options: WireStrOptions = {}): WireReader<string> {
     if (options.nonEmpty === true && value.length === 0) {
       throw new WireValidationError(path, "empty_string")
     }
-    if (options.maxLen !== undefined && value.length > options.maxLen) {
+    if (options.maxBytes !== undefined && exceedsUtf8Bytes(value, options.maxBytes)) {
       throw new WireValidationError(path, "too_long")
     }
     return value

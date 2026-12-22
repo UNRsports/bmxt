@@ -1,7 +1,7 @@
 /**
- * EN: BMXT-WIRE/1 L3 disconnect norms — idempotency de-duplication, nav lease, remote nav
+ * EN: BMXT-WIRE/2 L3 disconnect norms — idempotency de-duplication, nav lease, remote nav
  *     driver retry key, capability normalization.
- * JA: BMXT-WIRE/1 L3 切断時の規範 — 重複排除・nav リース・リモート nav 再送キー・capability 正規化。
+ * JA: BMXT-WIRE/2 L3 切断時の規範 — 重複排除・nav リース・リモート nav 再送キー・capability 正規化。
  */
 
 import assert from "node:assert/strict"
@@ -159,13 +159,13 @@ describe("nav remote lease", () => {
 describe("nav_control_result detail", () => {
   it("clips local detail to wire limits", () => {
     const detail = navDetailFromLocal({
-      initialValue: "x".repeat(9000),
-      targetLabel: "y".repeat(600),
+      initialValue: "x".repeat(25000),
+      targetLabel: "y".repeat(2000),
       jumpMatchCount: -1,
       selectedPath: [0, 1.5, 2]
     })
-    assert.equal(detail.initialValue?.length, 8000)
-    assert.equal(detail.targetLabel?.length, 512)
+    assert.equal(detail.initialValue?.length, 24000)
+    assert.equal(detail.targetLabel?.length, 1536)
     assert.equal(detail.jumpMatchCount, undefined)
     assert.deepEqual(detail.selectedPath, [0, 2])
   })
@@ -229,7 +229,7 @@ describe("remote nav driver", () => {
     assert.equal(second.ok, true)
     assert.equal(sent.length, 2)
     const key1 = sent[0]!.options?.idempotencyKey
-    assert.ok(typeof key1 === "string" && key1.length > 0 && key1.length <= 64)
+    assert.ok(typeof key1 === "string" && key1.length > 0 && key1.length <= 192)
     assert.equal(sent[1]!.options?.idempotencyKey, key1)
 
     await driver.applyTyping(5, "Different")
@@ -278,7 +278,15 @@ describe("remote nav driver", () => {
   it("rejects text over the wire limit without sending", async () => {
     const { transport, sent } = fakeTransport([])
     const driver = createRemoteNavTabDriver("dev-ff", transport)
-    const res = await driver.applyTyping(5, "a".repeat(8001))
+    const res = await driver.applyTyping(5, "a".repeat(24001))
+    assert.equal(res.ok, false)
+    assert.equal(sent.length, 0)
+  })
+
+  it("counts the typing limit in UTF-8 bytes (8001 kana = 24003 bytes)", async () => {
+    const { transport, sent } = fakeTransport([])
+    const driver = createRemoteNavTabDriver("dev-ff", transport)
+    const res = await driver.applyTyping(5, "あ".repeat(8001))
     assert.equal(res.ok, false)
     assert.equal(sent.length, 0)
   })

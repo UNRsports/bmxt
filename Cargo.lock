@@ -344,6 +344,7 @@ dependencies = [
  "bmxt-security",
  "bmxt-sync",
  "bmxt-sync-wire",
+ "bmxt-text",
  "bmxt-ui-settings",
  "bmxt-vault",
  "chrono",
@@ -422,6 +423,7 @@ dependencies = [
  "bmxt-security",
  "bmxt-sync",
  "bmxt-sync-wire",
+ "bmxt-text",
  "bmxt-ui-settings",
  "bmxt-vault",
  "serde_json",
@@ -433,6 +435,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "bmxt-security",
+ "bmxt-text",
  "bmxt-vault",
  "hmac",
  "pretty_assertions",
@@ -471,6 +474,7 @@ dependencies = [
 name = "bmxt-sync"
 version = "0.1.0"
 dependencies = [
+ "bmxt-text",
  "bmxt-vault",
  "pretty_assertions",
  "proptest",
@@ -486,6 +490,10 @@ dependencies = [
  "serde_json",
  "thiserror 1.0.69",
 ]
+
+[[package]]
+name = "bmxt-text"
+version = "0.1.0"
 
 [[package]]
 name = "bmxt-ui-settings"
@@ -507,6 +515,7 @@ dependencies = [
  "argon2",
  "base64 0.22.1",
  "bmxt-security",
+ "bmxt-text",
  "hkdf",
  "hmac",
  "pretty_assertions",

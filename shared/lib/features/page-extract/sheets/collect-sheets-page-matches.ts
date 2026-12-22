@@ -3,9 +3,10 @@
  * JA: `search --page` 向け Sheets 取得＋マッチをタブ内で完結させる。
  */
 
+import { clipUtf8 } from "../../format/utf8-text.ts"
 import type { SearchPageMatch } from "../../side-picker/model/picker-entry.ts"
 import { parseGoogleSheetsUrl } from "../../url/parse-google-sheets-url.ts"
-import { clampPageExtractMaxChars } from "../page-extract-limits.ts"
+import { clampPageExtractMaxBytes } from "../page-extract-limits.ts"
 import {
   bmxtCollectSheetsMatchesInPage,
   bmxtPreviewSheetsInPage,
@@ -16,15 +17,15 @@ import {
 /** EN: Sheets XHR + parse needs more headroom than plain innerText tabs. */
 const SHEETS_LOAD_MS = 14000
 const DEFAULT_MAX_MATCHES = 500
-/** EN: Default cell-character budget for Sheets (larger than HTML page prefix). */
-const DEFAULT_SHEETS_TEXT_CHARS = 1_500_000
+/** EN: Default cell-text budget for Sheets in UTF-8 bytes (larger than HTML page prefix). */
+const DEFAULT_SHEETS_TEXT_BYTES = 4_500_000
 const MAX_PREVIEW_LINES = 24
 
 type Timed<T> = { status: "ok"; value: T } | { status: "timeout" } | { status: "fail" }
 
 export type CollectSheetsPageMatchesResult = {
   matches: SearchPageMatch[]
-  bodyLength: number
+  bodyBytes: number
   truncated: boolean
   title: string
 }
@@ -98,14 +99,14 @@ function normalizeMatches(raw: SheetsInPageCollectResult): CollectSheetsPageMatc
       match.cellRef = cellRef
     }
     if (typeof m.cellValue === "string" && m.cellValue.trim()) {
-      match.cellValue = m.cellValue.trim().slice(0, 500)
+      match.cellValue = clipUtf8(m.cellValue.trim(), 1500)
     }
     match.sheetsRowTrusted = m.rowTrusted === true
     matches.push(match)
   }
   return {
     matches,
-    bodyLength: raw.bodyLength,
+    bodyBytes: raw.bodyBytes,
     truncated: raw.truncated,
     title: raw.title
   }
@@ -117,14 +118,14 @@ async function collectViaExecuteScript(
   gid: string,
   needle: string,
   maxMatches: number,
-  maxTextChars: number
+  maxTextBytes: number
 ): Promise<Timed<CollectSheetsPageMatchesResult | null>> {
   const timed = await withTimeout(
     chrome.scripting.executeScript({
       target: { tabId },
       world: "MAIN",
       func: bmxtCollectSheetsMatchesInPage,
-      args: [spreadsheetId, gid, needle, maxMatches, maxTextChars]
+      args: [spreadsheetId, gid, needle, maxMatches, maxTextBytes]
     }),
     SHEETS_LOAD_MS
   )
@@ -142,14 +143,14 @@ async function previewViaExecuteScript(
   tabId: number,
   spreadsheetId: string,
   gid: string,
-  maxTextChars: number
+  maxTextBytes: number
 ): Promise<Timed<SheetsInPagePreviewResult | null>> {
   const timed = await withTimeout(
     chrome.scripting.executeScript({
       target: { tabId },
       world: "MAIN",
       func: bmxtPreviewSheetsInPage,
-      args: [spreadsheetId, gid, MAX_PREVIEW_LINES, maxTextChars]
+      args: [spreadsheetId, gid, MAX_PREVIEW_LINES, maxTextBytes]
     }),
     SHEETS_LOAD_MS
   )
@@ -163,14 +164,14 @@ async function previewViaExecuteScript(
   return { status: "ok", value: result }
 }
 
-function resolveSheetsTextCap(maxTextChars: number | undefined): number {
-  if (maxTextChars === 0) {
-    return clampPageExtractMaxChars(0)
+function resolveSheetsTextCap(maxTextBytes: number | undefined): number {
+  if (maxTextBytes === 0) {
+    return clampPageExtractMaxBytes(0)
   }
-  if (maxTextChars !== undefined && maxTextChars > 0) {
-    return clampPageExtractMaxChars(maxTextChars)
+  if (maxTextBytes !== undefined && maxTextBytes > 0) {
+    return clampPageExtractMaxBytes(maxTextBytes)
   }
-  return clampPageExtractMaxChars(DEFAULT_SHEETS_TEXT_CHARS)
+  return clampPageExtractMaxBytes(DEFAULT_SHEETS_TEXT_BYTES)
 }
 
 /**
@@ -182,7 +183,7 @@ export async function collectSheetsPageMatchesFromOpenTab(
   needle: string,
   options?: {
     maxMatches?: number
-    maxTextChars?: number
+    maxTextBytes?: number
   }
 ): Promise<CollectSheetsPageMatchesOutcome> {
   const tabId = tab.id
@@ -202,7 +203,7 @@ export async function collectSheetsPageMatchesFromOpenTab(
     1,
     Math.min(options?.maxMatches ?? DEFAULT_MAX_MATCHES, DEFAULT_MAX_MATCHES)
   )
-  const maxTextChars = resolveSheetsTextCap(options?.maxTextChars)
+  const maxTextBytes = resolveSheetsTextCap(options?.maxTextBytes)
 
   const loaded = await collectViaExecuteScript(
     tabId,
@@ -210,7 +211,7 @@ export async function collectSheetsPageMatchesFromOpenTab(
     parts.gid,
     trimmed,
     maxMatches,
-    maxTextChars
+    maxTextBytes
   )
   if (loaded.status === "timeout") {
     return { kind: "unavailable", reason: "timeout" }
@@ -223,7 +224,7 @@ export async function collectSheetsPageMatchesFromOpenTab(
     kind: "ok",
     result: {
       matches: loaded.value.matches,
-      bodyLength: loaded.value.bodyLength,
+      bodyBytes: loaded.value.bodyBytes,
       truncated: loaded.value.truncated,
       title: loaded.value.title || tab.title || ""
     }
@@ -236,14 +237,14 @@ export async function collectSheetsPageMatchesFromOpenTab(
  */
 export async function readSheetsPreviewFromOpenTab(
   tab: chrome.tabs.Tab,
-  maxTextChars: number
+  maxTextBytes: number
 ): Promise<{ kind: "ok"; text: string; truncated: boolean } | { kind: "unavailable" }> {
   const tabId = tab.id
   const parts = parseGoogleSheetsUrl(tab.url)
   if (tabId === undefined || !parts) {
     return { kind: "unavailable" }
   }
-  const capped = resolveSheetsTextCap(maxTextChars === 0 ? 0 : maxTextChars)
+  const capped = resolveSheetsTextCap(maxTextBytes === 0 ? 0 : maxTextBytes)
   const loaded = await previewViaExecuteScript(
     tabId,
     parts.spreadsheetId,

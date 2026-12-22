@@ -5,7 +5,8 @@
  *     純粋関数で表示専用。
  */
 
-const LABEL_MAX_CHARS = 64
+import { clipUtf8, toWellFormedText } from "../../format/utf8-text.ts"
+const LABEL_MAX_BYTES = 192
 
 function stripControls(text: string): string {
   let out = ""
@@ -21,8 +22,8 @@ function stripControls(text: string): string {
 }
 
 export function senderLabelOf(displayName: string | null, deviceId: string): string {
-  const name = displayName === null ? "" : stripControls(displayName).trim().slice(0, LABEL_MAX_CHARS)
-  const shortId = stripControls(deviceId).slice(0, 12)
+  const name = displayName === null ? "" : clipUtf8(toWellFormedText(stripControls(displayName).trim()), LABEL_MAX_BYTES)
+  const shortId = clipUtf8(toWellFormedText(stripControls(deviceId)), 12)
   if (name.length === 0) {
     return shortId
   }

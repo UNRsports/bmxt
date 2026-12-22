@@ -269,7 +269,7 @@ export function wasmSecurityHoldPromptCandidates(stateJson: string): string {
   return security_hold_prompt_candidates(stateJson)
 }
 
-/** EN: BMXT-WIRE/1 §4.2 `busy` reply JSON for `requestJson`, or `"null"` (not a known request). */
+/** EN: BMXT-WIRE/2 §4.2 `busy` reply JSON for `requestJson`, or `"null"` (not a known request). */
 export function wasmWireIdempotencyBusyReply(requestJson: string, selfId: string, replyId: string): string {
   assertReady()
   return wire_idempotency_busy_reply(requestJson, selfId, replyId)

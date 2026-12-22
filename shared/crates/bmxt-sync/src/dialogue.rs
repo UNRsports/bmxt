@@ -16,15 +16,15 @@ use crate::codes::{
     read_invite_file, read_invite_paste, read_rtc_file, read_rtc_paste, CodeRead, RtcRole,
 };
 
-/// EN: Longest answer text accepted (handshake codes are the longest).
-pub const DIALOGUE_TEXT_MAX_CHARS: usize = 48_000;
-/// EN: Longest peer display name shown in a line.
-pub const DIALOGUE_NAME_MAX_CHARS: usize = 64;
-/// EN: Limits on host-supplied result lines and identifiers.
+/// EN: Longest answer text accepted, in UTF-8 bytes (handshake codes are the longest).
+pub const DIALOGUE_TEXT_MAX_BYTES: usize = 144_000;
+/// EN: Longest peer display name shown in a line (UTF-8 bytes).
+pub const DIALOGUE_NAME_MAX_BYTES: usize = 192;
+/// EN: Limits on host-supplied result lines and identifiers (lengths in UTF-8 bytes).
 pub const RESULT_LINES_MAX: usize = 64;
-pub const RESULT_LINE_MAX_CHARS: usize = 64_000;
-pub const DEVICE_ID_MAX_CHARS: usize = 128;
-pub const FILE_NAME_MAX_CHARS: usize = 256;
+pub const RESULT_LINE_MAX_BYTES: usize = 192_000;
+pub const DEVICE_ID_MAX_BYTES: usize = 128;
+pub const FILE_NAME_MAX_BYTES: usize = 768;
 
 const KEY_COPY: &str = "c";
 const KEY_SAVE: &str = "s";
@@ -322,16 +322,14 @@ fn is_control(ch: char) -> bool {
     code < 0x20 || code == 0x7f || (0x80..0xa0).contains(&code)
 }
 
-fn is_safe_text(raw: &str, max_chars: usize) -> bool {
-    !raw.is_empty() && raw.chars().count() <= max_chars && !raw.chars().any(is_control)
+fn is_safe_text(raw: &str, max_bytes: usize) -> bool {
+    !raw.is_empty() && raw.len() <= max_bytes && !raw.chars().any(is_control)
 }
 
 /// EN: Strip control characters (C0, DEL, C1) and cap the length of a peer-supplied name.
 pub fn sanitize_name(raw: &str) -> String {
-    raw.chars()
-        .filter(|ch| !is_control(*ch))
-        .take(DIALOGUE_NAME_MAX_CHARS)
-        .collect()
+    let filtered: String = raw.chars().filter(|ch| !is_control(*ch)).collect();
+    bmxt_text::clip_utf8(&filtered, DIALOGUE_NAME_MAX_BYTES).to_string()
 }
 
 fn match_key(value: &str, ask: &Ask) -> Option<&'static str> {
@@ -376,19 +374,19 @@ fn result_is_valid(result: &CallResult) -> bool {
     if result
         .lines
         .iter()
-        .any(|line| line.chars().count() > RESULT_LINE_MAX_CHARS)
+        .any(|line| line.len() > RESULT_LINE_MAX_BYTES)
     {
         return false;
     }
     if let Some(file) = &result.file {
         if let Some(text) = &file.text {
-            if text.chars().count() > crate::codes::RTC_FILE_MAX_CHARS * 4 {
+            if text.len() > crate::codes::RTC_FILE_MAX_BYTES * 4 {
                 return false;
             }
         }
     }
     if let Some(session) = &result.session {
-        if session.peer_display_name.chars().count() > RESULT_LINE_MAX_CHARS {
+        if session.peer_display_name.len() > RESULT_LINE_MAX_BYTES {
             return false;
         }
     }
@@ -397,7 +395,7 @@ fn result_is_valid(result: &CallResult) -> bool {
 
 fn valid_peer(raw: &Option<String>) -> Option<String> {
     match raw {
-        Some(id) if is_safe_text(id, DEVICE_ID_MAX_CHARS) => Some(id.clone()),
+        Some(id) if is_safe_text(id, DEVICE_ID_MAX_BYTES) => Some(id.clone()),
         _ => None,
     }
 }
@@ -676,7 +674,7 @@ impl<'a> Machine<'a> {
         let device = match mode {
             StartMode::Setup => None,
             StartMode::Connect => match device_id {
-                Some(id) if is_safe_text(&id, DEVICE_ID_MAX_CHARS) => Some(id),
+                Some(id) if is_safe_text(&id, DEVICE_ID_MAX_BYTES) => Some(id),
                 _ => return self.finish_failed(Vec::new()),
             },
         };
@@ -759,7 +757,7 @@ impl<'a> Machine<'a> {
     // --- answers -------------------------------------------------------------------------
 
     fn answer(&mut self, value: &str) -> Next {
-        if value.chars().count() > DIALOGUE_TEXT_MAX_CHARS {
+        if value.len() > DIALOGUE_TEXT_MAX_BYTES {
             return self.invalid_choice();
         }
         let Some(ask) = self.ask_of(self.state.step) else {
@@ -934,7 +932,7 @@ impl<'a> Machine<'a> {
             Pending::Save { .. } => {
                 self.take_carry();
                 let line = match &result.saved_name {
-                    Some(name) if result.ok && is_safe_text(name, FILE_NAME_MAX_CHARS) => {
+                    Some(name) if result.ok && is_safe_text(name, FILE_NAME_MAX_BYTES) => {
                         cmd_with("cmd.sync.wizard.savedFile", &[("name", name)])
                     }
                     _ => cmd("cmd.sync.wizard.saveFileFailed"),

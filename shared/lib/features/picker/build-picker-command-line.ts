@@ -3,9 +3,11 @@
  * JA: ピッカー Enter が `submitConstructedLine` に渡す型付きコマンド行を組み立てる。
  */
 
+import { exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import { normalizePickerOpenUrl } from "../side-picker/model/normalize-picker-open-url.ts"
 import type { PickerEntry } from "../side-picker/model/picker-entry.ts"
 import type { SearchOpenDestinationRow } from "../search/search-open-destination.ts"
+import { NAV_TEXT_MAX_BYTES } from "../sync/wire/wire.gen.ts"
 import {
   buildSessionSwitchCommandLine,
   type SessionListRow
@@ -25,7 +27,7 @@ function shellQuote(value: string): string {
 
 /** EN: Device id token safe for typed command lines (matches bmxt-core sanitize_device_id). */
 function isSafeDeviceIdToken(deviceId: string): boolean {
-  return /^[A-Za-z0-9_-]+$/.test(deviceId) && deviceId.length <= 64
+  return /^[A-Za-z0-9_-]+$/.test(deviceId) && !exceedsUtf8Bytes(deviceId, 64)
 }
 
 /** EN: `session -switch <name>` for list / switch picker Enter. */
@@ -623,7 +625,7 @@ export function buildNavTypeCommandLine(
   }
   const dotted = formatDomPath(path)
   const trimmed = text.trim()
-  if (dotted === null || trimmed.length === 0 || trimmed.length > 8000) {
+  if (dotted === null || trimmed.length === 0 || exceedsUtf8Bytes(trimmed, NAV_TEXT_MAX_BYTES)) {
     return null
   }
   const parts = [

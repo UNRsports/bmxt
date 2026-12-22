@@ -1,3 +1,4 @@
+import { clipUtf8, toWellFormedText } from "../../format/utf8-text.ts"
 import type { SyncTabsOp } from "../types.ts"
 import {
   callChromeTabGroupsUpdate,
@@ -230,6 +231,6 @@ export async function applyRemoteTabsOps(op: SyncTabsOp): Promise<{ ok: boolean;
     return { ok: false, detail: `unknown_op:${JSON.stringify(_exhaustive)}` }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    return { ok: false, detail: message.slice(0, 200) }
+    return { ok: false, detail: clipUtf8(toWellFormedText(message), 600) }
   }
 }

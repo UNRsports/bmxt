@@ -10,8 +10,8 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.history.usage.line4",
 ];
 
-const MAX_URL_LEN: usize = 2048;
-const MAX_URLS_CSV: usize = 32_000;
+const MAX_URL_BYTES: usize = 6144;
+const MAX_URLS_CSV_BYTES: usize = 96_000;
 /** EN: URLs one `history -delete` removes (the host refuses more). */
 const MAX_DELETE_URLS: usize = 200;
 
@@ -26,7 +26,7 @@ fn usage() -> DispatchBundle {
 fn sanitize_url(raw: &str) -> Option<String> {
     let value = unquote_token(raw);
     let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_URL_LEN {
+    if trimmed.is_empty() || trimmed.len() > MAX_URL_BYTES {
         return None;
     }
     parse_http_url_candidate(trimmed)
@@ -134,7 +134,7 @@ fn run_delete(args: &[String]) -> DispatchBundle {
         urls.push(url);
     }
     let csv = urls.join("\n");
-    if csv.len() > MAX_URLS_CSV {
+    if csv.len() > MAX_URLS_CSV_BYTES {
         return usage();
     }
     effects(vec![HostEffect::HistoryDeleteUrl { urls: csv }])

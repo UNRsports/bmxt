@@ -1,24 +1,17 @@
 import type { SyncRemoteSearchHit } from "../../sync/types.ts"
+import { clipUtf8, clipUtf8WithEllipsis, utf8ByteLength } from "../../format/utf8-text.ts"
 import {
-  SEARCH_REMOTE_TITLE_MAX_CHARS,
-  SEARCH_REMOTE_URL_MAX_CHARS,
+  SEARCH_REMOTE_TITLE_MAX_BYTES,
+  SEARCH_REMOTE_URL_MAX_BYTES,
   SEARCH_WIRE_CHUNK_TARGET_BYTES,
   SEARCH_WIRE_SOFT_CAP_BYTES
 } from "./remote-search-wire-limits.ts"
 
-export function utf8ByteLength(text: string): number {
-  return new TextEncoder().encode(text).length
-}
+export { utf8ByteLength }
 
 export function clipRemoteSearchHitFields(hit: SyncRemoteSearchHit): SyncRemoteSearchHit {
-  const title =
-    hit.title.length > SEARCH_REMOTE_TITLE_MAX_CHARS
-      ? `${hit.title.slice(0, SEARCH_REMOTE_TITLE_MAX_CHARS - 1)}…`
-      : hit.title
-  const url =
-    hit.url.length > SEARCH_REMOTE_URL_MAX_CHARS
-      ? hit.url.slice(0, SEARCH_REMOTE_URL_MAX_CHARS)
-      : hit.url
+  const title = clipUtf8WithEllipsis(hit.title, SEARCH_REMOTE_TITLE_MAX_BYTES)
+  const url = clipUtf8(hit.url, SEARCH_REMOTE_URL_MAX_BYTES)
   return {
     ...hit,
     title,
@@ -164,8 +157,8 @@ export function packRemoteSearchHitsIntoChunks(
     if (chunkProbeBytes(finalSlice, seq, eof) > SEARCH_WIRE_SOFT_CAP_BYTES) {
       finalSlice = finalSlice.map((h) => ({
         ...h,
-        title: h.title.slice(0, 80),
-        url: h.url.slice(0, 200)
+        title: clipUtf8(h.title, 240),
+        url: clipUtf8(h.url, 600)
       }))
       if (chunkProbeBytes(finalSlice, seq, eof) > SEARCH_WIRE_SOFT_CAP_BYTES) {
         finalSlice = []

@@ -1,3 +1,4 @@
+import { clipUtf8, toWellFormedText } from "../../../format/utf8-text.ts"
 import type { HostEffect } from "../../effect-types"
 import type { DispatchHostContext } from "../../dispatch-context"
 import { findBookmarksByUrl, sanitizeBookmarkParentId } from "../../../bookmark/folders"
@@ -6,7 +7,7 @@ import { parseHttpUrlForEffect } from "../shared"
 
 type E = Extract<HostEffect, { kind: "bookmark_folder_add" }>
 
-const MAX_TITLE = 512
+const MAX_TITLE_BYTES = 1536
 const MAX_ENTRIES = 200
 
 type Entry = { url: string; title: string }
@@ -29,7 +30,7 @@ function parseEntries(raw: string): Entry[] | null {
     if (!url) {
       return null
     }
-    out.push({ url, title: titlePart.trim().slice(0, MAX_TITLE) })
+    out.push({ url, title: clipUtf8(toWellFormedText(titlePart.trim()), MAX_TITLE_BYTES) })
     if (out.length > MAX_ENTRIES) {
       return null
     }
@@ -41,7 +42,7 @@ export async function applyBookmarkFolderAddEffect(
   ctx: DispatchHostContext,
   e: E
 ): Promise<string[]> {
-  const folderTitle = e.folder_title.trim().slice(0, MAX_TITLE)
+  const folderTitle = clipUtf8(toWellFormedText(e.folder_title.trim()), MAX_TITLE_BYTES)
   if (folderTitle.length === 0) {
     return [effectT(ctx, "effect.bookmarkFolderAdd.rejectedTitle")]
   }
