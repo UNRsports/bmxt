@@ -13,7 +13,10 @@ import {
 } from "../../../../shared/lib/features/sync/bus/idempotency-cache.ts"
 import {
   createNavRemoteLeaseTracker,
-  isValidLeaseMs
+  isValidLeaseMs,
+  NAV_LEASE_CONTROLLER_FEATURE,
+  navOpNeedsLease,
+  senderRequiresLease
 } from "../../../../shared/lib/features/sync/bus/nav-remote-lease.ts"
 import {
   navDetailFromLocal,
@@ -26,7 +29,10 @@ import {
   NAV_REMOTE_UNSUPPORTED_REASON,
   type RemoteNavTransport
 } from "../../../../shared/lib/features/nav/nav-tab-driver.ts"
-import { IDEMPOTENCY_RETRY_WINDOW_MS } from "../../../../shared/lib/features/sync/wire/wire.gen.ts"
+import {
+  IDEMPOTENCY_RETRY_WINDOW_MS,
+  NAV_NO_LEASE_DETAIL
+} from "../../../../shared/lib/features/sync/wire/wire.gen.ts"
 import type { SyncNavControlOutcome } from "../../../../shared/lib/features/sync/bus/nav-control-detail.ts"
 import type { SyncNavControlSendOptions } from "../../../../shared/lib/features/sync/stabilizers/command-bus.ts"
 import type { SyncNavControlOp } from "../../../../shared/lib/features/sync/types.ts"
@@ -44,6 +50,16 @@ describe("idempotency cache", () => {
     cache.begin("dev-a", "k1", "req-1", 0)
     assert.deepEqual(cache.begin("dev-a", "k1", "req-2", 1), { kind: "wait" })
     assert.deepEqual(cache.complete("req-1", "reply-1"), ["req-2"])
+  })
+
+  it("abandon forgets a refused key so a later retry executes", () => {
+    const cache = createIdempotencyCache<string>()
+    cache.begin("dev-a", "k1", "req-1", 0)
+    assert.deepEqual(cache.begin("dev-a", "k1", "req-2", 1), { kind: "wait" })
+    assert.deepEqual(cache.abandon("req-1"), ["req-2"])
+    assert.equal(cache.size(), 0)
+    assert.deepEqual(cache.begin("dev-a", "k1", "req-3", 2), { kind: "execute" })
+    assert.deepEqual(cache.abandon("unknown-req"), [])
   })
 
   it("scopes keys per sender", () => {
@@ -70,6 +86,28 @@ describe("idempotency cache", () => {
 })
 
 describe("nav remote lease", () => {
+  it("requires a lease only for overlay ops from nav_lease_ctl senders", () => {
+    for (const kind of ["move", "click", "key", "jump_query", "apply_typing"] as const) {
+      assert.equal(navOpNeedsLease(kind), true, kind)
+    }
+    for (const kind of [
+      "start",
+      "stop",
+      "heartbeat",
+      "clear_typing",
+      "click_path",
+      "move_path",
+      "type_path"
+    ] as const) {
+      assert.equal(navOpNeedsLease(kind), false, kind)
+    }
+    assert.equal(senderRequiresLease(null), false)
+    assert.equal(senderRequiresLease(undefined), false)
+    assert.equal(senderRequiresLease(["nav_control", "nav_lease"]), false)
+    assert.equal(senderRequiresLease(["nav_lease", NAV_LEASE_CONTROLLER_FEATURE]), true)
+    assert.equal(NAV_LEASE_CONTROLLER_FEATURE, "nav_lease_ctl")
+  })
+
   it("validates lease range", () => {
     assert.equal(isValidLeaseMs(1999), false)
     assert.equal(isValidLeaseMs(2000), true)
@@ -271,6 +309,68 @@ describe("remote nav driver", () => {
     } finally {
       mock.timers.reset()
     }
+  })
+
+  it("on no_lease re-arms with a lease once and re-sends the commit with the same key", async () => {
+    mock.timers.enable({ apis: ["setInterval"] })
+    try {
+      const { transport, sent } = fakeTransport([
+        { ok: true, detail: null, extra: null },
+        { ok: false, detail: NAV_NO_LEASE_DETAIL, extra: null }
+      ])
+      const driver = createRemoteNavTabDriver("dev-ff", transport)
+      await driver.start(5, null, false)
+      assert.equal(sent[0]!.op.kind === "start" ? sent[0]!.op.leaseMs : -1, undefined)
+      const res = await driver.applyTyping(5, "Hello")
+      assert.equal(res.ok, true)
+      assert.deepEqual(
+        sent.map((c) => c.op.kind),
+        ["start", "apply_typing", "start", "apply_typing"]
+      )
+      const rearm = sent[2]!.op
+      assert.equal(rearm.kind === "start" ? rearm.leaseMs : -1, 15000)
+      assert.equal(rearm.kind === "start" ? rearm.useCenter : null, false)
+      assert.equal(sent[3]!.options?.idempotencyKey, sent[1]!.options?.idempotencyKey)
+      mock.timers.tick(5000)
+      assert.equal(sent[4]!.op.kind, "heartbeat")
+      await driver.stop(5)
+    } finally {
+      mock.timers.reset()
+    }
+  })
+
+  it("re-arms at most once and reports a second no_lease", async () => {
+    const noLease: SyncNavControlOutcome = { ok: false, detail: NAV_NO_LEASE_DETAIL, extra: null }
+    const { transport, sent } = fakeTransport([
+      { ok: true, detail: null, extra: null },
+      noLease,
+      { ok: true, detail: null, extra: null },
+      noLease
+    ])
+    const driver = createRemoteNavTabDriver("dev-ff", transport)
+    await driver.start(5, null, true)
+    const res = await driver.click(5)
+    assert.deepEqual(res, { ok: false, reason: NAV_NO_LEASE_DETAIL })
+    assert.equal(sent.length, 4)
+    driver.dispose()
+  })
+
+  it("does not re-arm when nothing was started or the refusal is not no_lease", async () => {
+    const { transport, sent } = fakeTransport([
+      { ok: false, detail: NAV_NO_LEASE_DETAIL, extra: null },
+      { ok: true, detail: null, extra: null },
+      { ok: false, detail: "remote_nav_disabled", extra: null }
+    ])
+    const driver = createRemoteNavTabDriver("dev-ff", transport)
+    assert.equal((await driver.move(5, 1, 0, true)).ok, false)
+    assert.equal(sent.length, 1)
+    await driver.start(5, null, true)
+    assert.equal((await driver.click(5)).ok, false)
+    assert.deepEqual(
+      sent.map((c) => c.op.kind),
+      ["move", "start", "click"]
+    )
+    driver.dispose()
   })
 
   it("maps wire-less overlay features to remote-unsupported", async () => {

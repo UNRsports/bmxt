@@ -10,8 +10,8 @@ JA: [`../bmxt-wire.md`](../bmxt-wire.md) の受信側の規則を表す小さな
 | `BmxtWireL3` / `BmxtWireL3_fixed` | current §4.2 (amendment below) | holds |
 | `BmxtWireDisconnect` / `BmxtWireDisconnect` | §4.3: fail fast on failed / closed, bounded grace, no replay, late replies dropped | `PendingFailsOnDisconnect`, `GraceIsBounded`, `OneOutcome` hold |
 | `BmxtNavLease` / `BmxtNavLease` | §6.2, heartbeat ≈ L/3, no loss | `NoOrphanTyping`, `AliveKeepsLease` hold |
-| `BmxtNavLease` / `BmxtNavLease_lossy` | §6.2 with message loss, current receiver (a nav op runs without a lease) | `NoOrphanTyping` **violated** |
-| `BmxtNavLease` / `BmxtNavLease_lossy_fixed` | same, proposed rule (`no_lease`, nothing runs) | `NoOrphanTyping` holds |
+| `BmxtNavLease` / `BmxtNavLease_lossy` | §6.2 with message loss, former receiver / senders without `nav_lease_ctl` (a nav op runs without a lease) | `NoOrphanTyping` **violated** |
+| `BmxtNavLease` / `BmxtNavLease_lossy_fixed` | same, current rule for `nav_lease_ctl` senders (`no_lease`, nothing runs) | `NoOrphanTyping` holds |
 | `BmxtNavLease` / `BmxtNavLease_slow` | heartbeat + delay = lease | `AliveKeepsLease` **violated** |
 
 The script fails when any model's result differs from this table, so a model of the current text that suddenly passes (or a fixed model that fails) is noticed.
@@ -51,11 +51,11 @@ JA: 損失がなく、heartbeat 間隔 H・配送遅延 D・リース L のと�
 
 EN: Typing is modelled as an `apply_typing` message, so it can arrive after the lease expired. The receiver (`shared/lib/features/sync/bus/apply-remote-nav-control.ts`) renews the lease for every nav op but runs the op even when there is no lease to renew. With loss, TLC's shortest counterexample (`BmxtNavLease_lossy`): `start` is lost → `apply_typing` arrives → typing is applied with no lease → the controller vanishes → nothing ever clears the page. The realistic path on a reliable DataChannel: a disconnect longer than the lease (15 s) expires it, and after reconnect the controller re-sends the commit (§6.5) — which runs without a lease. With the proposed rule (a nav op other than `start` for a (sender, tab) without an active lease gets `detail: "no_lease"` and does not run, as `heartbeat` already does) `NoOrphanTyping` holds (`BmxtNavLease_lossy_fixed`).
 
-Not applied yet: peers without `nav_lease` start without `leaseMs` and never hold a lease, so the rule must only apply to (sender, tab) pairs that armed a lease — a spec decision (todo §39.C).
+Applied (§6.2, 2026-12-22): the receiver refuses overlay ops (`move`, `click`, `key`, `jump_query`, `apply_typing`) with `no_lease` when the sender advertised the new feature `nav_lease_ctl` and holds no lease. Senders without that feature (older CLI / extension builds, which never arm a lease) keep the former behaviour, so `BmxtNavLease_lossy` stays as the model of the former receiver, like `_ttl` / `_cap`. A `no_lease` refusal is not remembered by the idempotency table, so the controller can re-arm and re-send the same key.
 
 JA: 入力を `apply_typing` メッセージとして表すと、リース切れの後に届きうる。受信側（`apply-remote-nav-control.ts`）は nav 操作ごとにリースを延長するが、延長するリースがなくても操作を実行する。損失ありの最短反例（`BmxtNavLease_lossy`）: `start` が失われる → `apply_typing` が届く → リースなしで入力が入る → 制御側が消える → ページを戻すものがない。確実な DataChannel での現実の経路: リース（15 秒）より長い切断でリースが切れ、再接続後に制御側が確定を再送（§6.5）すると、リースなしで実行される。修正案（リースが有効でない (送信元, タブ) への `start` 以外の nav 操作は、`heartbeat` と同じく `detail: "no_lease"` で実行しない）では `NoOrphanTyping` が成り立つ（`BmxtNavLease_lossy_fixed`）。
 
-未反映: `nav_lease` 非対応の相手は `leaseMs` なしで start しリースを持たないため、この規則はリースを張った (送信元, タブ) に限る必要がある（仕様の判断、todo §39.C）。
+反映済み（§6.2、2026-12-22）: 送信元が新しい申告項目 `nav_lease_ctl` を申告していてリースを持たないとき、受信側は overlay 操作（`move`・`click`・`key`・`jump_query`・`apply_typing`）を `no_lease` で断る。この項目を申告しない送信元（リースを張らない古い CLI・拡張機能）は従来どおりなので、`BmxtNavLease_lossy` は `_ttl` / `_cap` と同じく従来の受信側のモデルとして残す。`no_lease` の断りは冪等性の表に記録しないので、操作側はリースを張り直して同じキーで再送できる。
 
 ## Disconnect norms (§4.3)
 

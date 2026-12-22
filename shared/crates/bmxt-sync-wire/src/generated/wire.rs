@@ -39,6 +39,12 @@ pub const NAV_TEXT_MAX_CHARS: usize = 8_000;
 pub const NAV_LEASE_MIN_MS: u32 = 2_000;
 /// EN: Upper bound for nav start leaseMs.
 pub const NAV_LEASE_MAX_MS: u32 = 60_000;
+/// EN: Lease a controller asks for in nav start leaseMs.
+pub const NAV_LEASE_DEFAULT_MS: u32 = 15_000;
+/// EN: Controller heartbeat period while a lease is held (a third of NAV_LEASE_DEFAULT_MS).
+pub const NAV_HEARTBEAT_MS: u64 = 5_000;
+/// EN: nav_control_result detail when an op needs a lease and none is active (feature nav_lease_ctl, §6.2).
+pub const NAV_NO_LEASE_DETAIL: &str = "no_lease";
 /// EN: Max wait while a peer is transiently disconnected before pending requests fail.
 pub const DISCONNECTED_GRACE_MS: u64 = 5_000;
 /// EN: Receiver holds a mutate request at most this long waiting for a human decision.
@@ -75,6 +81,7 @@ pub const BMXT_COMPAT_FEATURES: &[&str] = &[
     "settings_apply",
     "idempotency_key",
     "nav_lease",
+    "nav_lease_ctl",
     "nav_result_typing",
     "capabilities",
     "security_grants",

@@ -11,7 +11,13 @@ import type { NavControlResult, NavMenuInput, NavPoint } from "./nav-tab-bridge"
 import type { SyncNavControlOutcome } from "../sync/bus/nav-control-detail"
 import type { SyncNavControlSendOptions } from "../sync/stabilizers/command-bus"
 import type { SyncNavControlOp } from "../sync/types"
-import { IDEMPOTENCY_RETRY_WINDOW_MS, NAV_TEXT_MAX_CHARS } from "../sync/wire/wire.gen.ts"
+import {
+  IDEMPOTENCY_RETRY_WINDOW_MS,
+  NAV_HEARTBEAT_MS,
+  NAV_LEASE_DEFAULT_MS,
+  NAV_NO_LEASE_DETAIL,
+  NAV_TEXT_MAX_CHARS
+} from "../sync/wire/wire.gen.ts"
 
 export type NavRemoteTarget = {
   deviceId: string
@@ -56,8 +62,8 @@ export const NAV_REMOTE_UNSUPPORTED_REASON = "remote-unsupported"
 export const NAV_COMMIT_OUTCOME_UNKNOWN_REASON = "commit-outcome-unknown"
 
 /** EN: Receiver lease while a remote driver is started; heartbeat at a third of it. */
-export const NAV_REMOTE_LEASE_MS = 15_000
-const NAV_REMOTE_HEARTBEAT_MS = 5_000
+export const NAV_REMOTE_LEASE_MS = NAV_LEASE_DEFAULT_MS
+const NAV_REMOTE_HEARTBEAT_MS = NAV_HEARTBEAT_MS
 
 export type RemoteNavTransport = {
   send: (
@@ -95,6 +101,8 @@ export function createRemoteNavTabDriver(
    *     only within `IDEMPOTENCY_RETRY_WINDOW_MS` of the first attempt (below the receiver TTL).
    */
   let pendingTyping: { tabId: number; text: string; key: string; firstSentAtMs: number } | null = null
+  /** EN: Last successful start, so a `no_lease` refusal can re-arm with the same options. */
+  let started: { tabId: number; useCenter: boolean } | null = null
 
   const stopHeartbeat = (): void => {
     if (heartbeat !== null) {
@@ -111,41 +119,93 @@ export function createRemoteNavTabDriver(
     return resultFromOutcome(await transport.send(deviceId, tabId, op, options))
   }
 
+  /**
+   * EN: Send `start`, with a lease when the peer advertised `nav_lease` or `forceLease` is set
+   *     (a `no_lease` reply already proved the peer understands leases).
+   * JA: start を送る。相手が nav_lease を申告しているか forceLease のときはリース付き
+   *     （no_lease の応答が来た時点で相手はリースを理解している）。
+   */
+  const armStart = async (
+    tabId: number,
+    useCenter: boolean,
+    forceLease: boolean
+  ): Promise<NavControlResult> => {
+    stopHeartbeat()
+    const lease = forceLease || transport.peerSupportsLease(deviceId)
+    const res = await send(tabId, {
+      kind: "start",
+      useCenter,
+      ...(lease ? { leaseMs: NAV_REMOTE_LEASE_MS } : {})
+    })
+    if (!res.ok) {
+      started = null
+      return res
+    }
+    started = { tabId, useCenter }
+    if (lease) {
+      heartbeat = setInterval(() => {
+        void transport.send(deviceId, tabId, { kind: "heartbeat" }).then((hb) => {
+          if (hb.ok) {
+            return
+          }
+          console.warn(`[BMXt nav] remote heartbeat failed: ${hb.detail ?? "?"}`)
+          if (hb.detail === NAV_NO_LEASE_DETAIL) {
+            // EN: The receiver already expired the lease; the next overlay op re-arms it.
+            stopHeartbeat()
+          }
+        })
+      }, NAV_REMOTE_HEARTBEAT_MS)
+    }
+    return res
+  }
+
+  /**
+   * EN: Overlay ops (§6.2): on `no_lease` the receiver ran nothing, so re-arm once and re-send the
+   *     same op with the same options (an idempotency key stays valid; the refusal was not
+   *     remembered). The re-started overlay begins from its start position.
+   * JA: overlay 操作。no_lease なら受信側は何も実行していないので、一度だけリースを張り直し、同じ
+   *     操作を同じ options で再送する（冪等キーはそのまま有効。断りは記録されていない）。張り直した
+   *     overlay は開始位置から始まる。
+   */
+  const sendOverlay = async (
+    tabId: number,
+    op: SyncNavControlOp,
+    options?: SyncNavControlSendOptions
+  ): Promise<NavControlResult> => {
+    const first = await transport.send(deviceId, tabId, op, options)
+    if (first.ok || first.detail !== NAV_NO_LEASE_DETAIL) {
+      return resultFromOutcome(first)
+    }
+    if (started === null || started.tabId !== tabId) {
+      return resultFromOutcome(first)
+    }
+    const rearmed = await armStart(tabId, started.useCenter, true)
+    if (!rearmed.ok) {
+      return rearmed
+    }
+    return send(tabId, op, options)
+  }
+
   return {
     kind: "remote",
     async start(tabId, _position, useCenter) {
       if (!transport.peerAcceptsRemoteNav(deviceId)) {
         return { ok: false, reason: "remote_nav_disabled" }
       }
-      stopHeartbeat()
-      const lease = transport.peerSupportsLease(deviceId)
-      const res = await send(tabId, {
-        kind: "start",
-        useCenter,
-        ...(lease ? { leaseMs: NAV_REMOTE_LEASE_MS } : {})
-      })
-      if (res.ok && lease) {
-        heartbeat = setInterval(() => {
-          void transport.send(deviceId, tabId, { kind: "heartbeat" }).then((hb) => {
-            if (!hb.ok) {
-              console.warn(`[BMXt nav] remote heartbeat failed: ${hb.detail ?? "?"}`)
-            }
-          })
-        }, NAV_REMOTE_HEARTBEAT_MS)
-      }
-      return res
+      return armStart(tabId, useCenter, false)
     },
     async stop(tabId) {
       stopHeartbeat()
       pendingTyping = null
+      started = null
       await transport.send(deviceId, tabId, { kind: "stop" })
     },
-    move: (tabId, dx, dy, freeMove) => send(tabId, { kind: "move", dx, dy, freeMove }),
+    move: (tabId, dx, dy, freeMove) => sendOverlay(tabId, { kind: "move", dx, dy, freeMove }),
     resyncSpatial: unsupported,
-    click: (tabId) => send(tabId, { kind: "click" }),
+    click: (tabId) => sendOverlay(tabId, { kind: "click" }),
     peekSelection: unsupported,
     jumpQuery: (tabId, query, _learned, _cycleDelta, preview) =>
-      send(tabId, { kind: "jump_query", query: query.slice(0, 512), preview }),
+      sendOverlay(tabId, { kind: "jump_query", query: query.slice(0, 512), preview }),
     clearTyping: (tabId) => send(tabId, { kind: "clear_typing" }),
     async applyTyping(tabId, text) {
       if (text.length > NAV_TEXT_MAX_CHARS) {
@@ -166,7 +226,11 @@ export function createRemoteNavTabDriver(
         commit = { tabId, text, key, firstSentAtMs: now }
         pendingTyping = commit
       }
-      const res = await send(tabId, { kind: "apply_typing", text }, { idempotencyKey: commit.key })
+      const res = await sendOverlay(
+        tabId,
+        { kind: "apply_typing", text },
+        { idempotencyKey: commit.key }
+      )
       if (res.ok) {
         pendingTyping = null
       }

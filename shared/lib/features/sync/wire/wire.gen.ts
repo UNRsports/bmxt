@@ -66,6 +66,15 @@ export const NAV_LEASE_MIN_MS = 2000 as const
 /** EN: Upper bound for nav start leaseMs. */
 export const NAV_LEASE_MAX_MS = 60000 as const
 
+/** EN: Lease a controller asks for in nav start leaseMs. */
+export const NAV_LEASE_DEFAULT_MS = 15000 as const
+
+/** EN: Controller heartbeat period while a lease is held (a third of NAV_LEASE_DEFAULT_MS). */
+export const NAV_HEARTBEAT_MS = 5000 as const
+
+/** EN: nav_control_result detail when an op needs a lease and none is active (feature nav_lease_ctl, §6.2). */
+export const NAV_NO_LEASE_DETAIL = "no_lease" as const
+
 /** EN: Max wait while a peer is transiently disconnected before pending requests fail. */
 export const DISCONNECTED_GRACE_MS = 5000 as const
 
@@ -109,6 +118,7 @@ export const BMXT_COMPAT_FEATURES = [
   "settings_apply",
   "idempotency_key",
   "nav_lease",
+  "nav_lease_ctl",
   "nav_result_typing",
   "capabilities",
   "security_grants"

@@ -16,6 +16,9 @@
     { "name": "NAV_TEXT_MAX_CHARS", "rust": "usize", "value": 8000, "doc": "Max text for nav apply_typing / type_path and initialValue." },
     { "name": "NAV_LEASE_MIN_MS", "rust": "u32", "value": 2000, "doc": "Lower bound for nav start leaseMs." },
     { "name": "NAV_LEASE_MAX_MS", "rust": "u32", "value": 60000, "doc": "Upper bound for nav start leaseMs." },
+    { "name": "NAV_LEASE_DEFAULT_MS", "rust": "u32", "value": 15000, "doc": "Lease a controller asks for in nav start leaseMs." },
+    { "name": "NAV_HEARTBEAT_MS", "rust": "u64", "value": 5000, "doc": "Controller heartbeat period while a lease is held (a third of NAV_LEASE_DEFAULT_MS)." },
+    { "name": "NAV_NO_LEASE_DETAIL", "rust": "&str", "value": "no_lease", "doc": "nav_control_result detail when an op needs a lease and none is active (feature nav_lease_ctl, §6.2)." },
     { "name": "DISCONNECTED_GRACE_MS", "rust": "u64", "value": 5000, "doc": "Max wait while a peer is transiently disconnected before pending requests fail." },
     { "name": "SECURITY_HOLD_TTL_MS", "rust": "u64", "value": 60000, "doc": "Receiver holds a mutate request at most this long waiting for a human decision." },
     { "name": "SECURITY_HOLD_MAX", "rust": "usize", "value": 20, "doc": "Receiver hold queue capacity (new holds beyond it are rejected; older holds are never evicted)." },
@@ -43,6 +46,7 @@
     "settings_apply",
     "idempotency_key",
     "nav_lease",
+    "nav_lease_ctl",
     "nav_result_typing",
     "capabilities",
     "security_grants"

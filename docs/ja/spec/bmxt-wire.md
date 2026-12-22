@@ -117,6 +117,7 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 |---------|----------|
 | `idempotency_key` | 受信側が `idempotencyKey` で重複排除（§4.2） |
 | `nav_lease` | `nav_control` の `start.leaseMs` と `heartbeat` 操作（§6.2） |
+| `nav_lease_ctl` | 操作側として、overlay 操作の前に必ずリースを張る。受信側はリースのない overlay 操作を断る（§6.2） |
 | `nav_result_typing` | `nav_control_result` の任意詳細フィールド（§6.3） |
 | `capabilities` | `peer_announce.capabilities` |
 
@@ -138,7 +139,10 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 - `start.leaseMs` ∈ [`NAV_LEASE_MIN_MS` 2 000, `NAV_LEASE_MAX_MS` 60 000]。範囲外は `detail: "bad_lease"`。
 - リースは（送信元, タブ）単位です。同じ送信元からそのタブへの後続 `nav_control` で延長されます。`heartbeat` は他の作用なしに延長します（有効なリースがなければ `detail: "no_lease"`）。`stop` で解放します。
 - 期限切れ時、受信側は入力中の内容を破棄して overlay を止めます。操作側が消えてもページが書きかけのまま残りません。
-- 操作側はリースの約 1/3 間隔で `heartbeat` を送ります（リース 15 秒・heartbeat 5 秒）。
+- 操作側はリースの約 1/3 間隔で `heartbeat` を送ります（`NAV_LEASE_DEFAULT_MS` リース 15 秒・`NAV_HEARTBEAT_MS` heartbeat 5 秒）。
+- **遅れて届いた操作。** overlay 操作は `move`・`click`・`key`・`jump_query`・`apply_typing` です。送信元が `nav_lease_ctl` を申告していて、（送信元, タブ）に有効なリースがない場合、受信側はこれらに `ok: false, detail: "no_lease"`（`NAV_NO_LEASE_DETAIL`）で応答しなければならず、実行してはなりません。実行すると、片付ける操作側のいない入力や overlay が残り得るためです（`docs/spec/tla/BmxtNavLease`）。`start`・`stop`・`heartbeat`・`clear_typing` と path 系操作（`click_path`・`move_path`・`type_path`。overlay を使わない）は対象外です。`nav_lease_ctl` を申告しない送信元（古い CLI・拡張機能）は従来どおりです。
+- `no_lease` の断りは何も実行していないので、受信側は冪等性の表（§4.2）に記録しません。リースを張り直した後に同じ `idempotencyKey` で再送すると実行されます。
+- `no_lease` を受け取った操作側は、`leaseMs` 付きの `start` を送り直し（相手の `nav_lease` 申告をまだ受け取っていなくても、断りが来た時点で対応は確かなため）、元の操作を同じ options で一度だけ再送します。張り直した overlay は開始位置から始まります。再び `no_lease` になった場合は利用者に報告します。
 
 ### 6.3 応答の詳細
 

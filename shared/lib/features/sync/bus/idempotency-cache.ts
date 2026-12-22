@@ -41,6 +41,14 @@ export type IdempotencyCache<R> = {
    *     (empty when `replyTo` is not tracked).
    */
   complete(replyToRequestId: string, reply: R): string[]
+  /**
+   * EN: Call instead of `complete` when the request was refused before anything ran (e.g. nav
+   *     `no_lease`): the key is forgotten so a later retry with it executes. Returns retry request
+   *     ids that should also receive the refusal.
+   * JA: 何も実行せずに断った場合（nav の no_lease など）に `complete` の代わりに呼ぶ。キーを忘れるので
+   *     同じキーの後の再送は実行される。断りを同じく受け取るべき再送の request id を返す。
+   */
+  abandon(replyToRequestId: string): string[]
   size(): number
 }
 
@@ -99,6 +107,20 @@ export function createIdempotencyCache<R>(): IdempotencyCache<R> {
       const waiting = entry.waitingRequestIds
       entry.waitingRequestIds = []
       return waiting
+    },
+
+    abandon(replyToRequestId) {
+      const k = keyByRequestId.get(replyToRequestId)
+      if (k === undefined) {
+        return []
+      }
+      keyByRequestId.delete(replyToRequestId)
+      const entry = entries.get(k)
+      if (entry === undefined) {
+        return []
+      }
+      entries.delete(k)
+      return entry.waitingRequestIds
     },
 
     size() {

@@ -121,6 +121,7 @@ The receiving browser passes `from`, `browser` and `displayName` to BMXt-gate, w
 |---------|------|
 | `idempotency_key` | Receiver de-duplicates by `idempotencyKey` (§4.2) |
 | `nav_lease` | `nav_control` `start.leaseMs` and the `heartbeat` op (§6.2) |
+| `nav_lease_ctl` | As a controller, this host always arms a lease before overlay ops; receivers refuse its overlay ops without one (§6.2) |
 | `nav_result_typing` | Optional detail fields on `nav_control_result` (§6.3) |
 | `capabilities` | `peer_announce.capabilities` |
 
@@ -142,7 +143,10 @@ Receiver policy: `sync -remote-nav --on|--off` (default **on**, so existing CLI 
 - `start.leaseMs` ∈ [`NAV_LEASE_MIN_MS` 2 000, `NAV_LEASE_MAX_MS` 60 000]; outside → `detail: "bad_lease"`.
 - The lease is keyed by (sender, tab). Any later `nav_control` from the same sender for that tab renews it; `heartbeat` renews it without other effects (`detail: "no_lease"` when none is active); `stop` releases it.
 - On expiry the receiver clears pending typing and stops the overlay, so a vanished controller never leaves a page half-edited.
-- Controllers send `heartbeat` at roughly a third of the lease (15 s lease, 5 s heartbeat).
+- Controllers send `heartbeat` at roughly a third of the lease (`NAV_LEASE_DEFAULT_MS` 15 s lease, `NAV_HEARTBEAT_MS` 5 s heartbeat).
+- **Late ops.** Overlay ops are `move`, `click`, `key`, `jump_query`, `apply_typing`. When the sender advertised `nav_lease_ctl` and no lease is active for (sender, tab), the receiver MUST answer them `ok: false, detail: "no_lease"` (`NAV_NO_LEASE_DETAIL`) and MUST NOT run them; otherwise a late op could re-create typing or an overlay that no controller will clean up (`docs/spec/tla/BmxtNavLease`). `start`, `stop`, `heartbeat`, `clear_typing` and the path ops (`click_path`, `move_path`, `type_path`, which use no overlay) are not affected. Senders that do not advertise `nav_lease_ctl` (older CLI and extension builds) keep the former behaviour.
+- A `no_lease` refusal ran nothing, so the receiver does not remember it in the idempotency table (§4.2): the same `idempotencyKey` re-sent after a new lease executes.
+- A controller that receives `no_lease` re-sends `start` with `leaseMs` (even if it has not seen the peer's `nav_lease` advert yet, since the refusal proves support), then re-sends the op once with the same options. The re-started overlay begins from its start position; a second `no_lease` is reported to the user.
 
 ### 6.3 Result detail
 

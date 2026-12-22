@@ -21,12 +21,19 @@ import {
   type NavControlResult
 } from "../../nav/nav-tab-bridge.ts"
 import { runDomNavPathOnTab } from "../../page-dom/run-dom-in-page.ts"
+import { getPeerCompat } from "../compat/peer-compat-store.ts"
+import { NAV_NO_LEASE_DETAIL } from "../wire/wire.gen.ts"
 import { navDetailFromLocal, type SyncNavControlOutcome } from "./nav-control-detail.ts"
-import { createNavRemoteLeaseTracker, type NavRemoteLeaseTracker } from "./nav-remote-lease.ts"
+import {
+  createNavRemoteLeaseTracker,
+  navOpNeedsLease,
+  senderRequiresLease,
+  type NavRemoteLeaseTracker
+} from "./nav-remote-lease.ts"
 import { loadRemoteNavSettings } from "./remote-nav-settings.ts"
 
 export const REMOTE_NAV_REJECTED_DETAIL = "remote_nav_disabled"
-export const REMOTE_NAV_NO_LEASE_DETAIL = "no_lease"
+export const REMOTE_NAV_NO_LEASE_DETAIL = NAV_NO_LEASE_DETAIL
 export const REMOTE_NAV_BAD_LEASE_DETAIL = "bad_lease"
 
 async function expireLease(tabId: number): Promise<void> {
@@ -162,7 +169,17 @@ export async function applyRemoteNavControl(
       return { ok: false, detail: REMOTE_NAV_NO_LEASE_DETAIL, extra: null }
     }
   } else {
-    tracker.renew(from, tabId)
+    const renewed = tracker.renew(from, tabId)
+    // EN: A controller that advertised nav_lease_ctl always arms a lease first, so an overlay op
+    //     without one arrived after expiry (or before a lease-less start). Running it would leave
+    //     typing or the overlay with no controller to clean up (§6.2). Older senders keep the old
+    //     behaviour.
+    // JA: nav_lease_ctl を申告した操作側は必ず先にリースを張る。リースなしで届いた overlay 操作は
+    //     期限切れ後（またはリースなし start の後）のもので、実行すると片付ける操作側のいない入力や
+    //     overlay が残る（§6.2）。古い送信側は従来どおり。
+    if (!renewed && navOpNeedsLease(op.kind) && senderRequiresLease(getPeerCompat(from)?.features)) {
+      return { ok: false, detail: REMOTE_NAV_NO_LEASE_DETAIL, extra: null }
+    }
   }
 
   try {

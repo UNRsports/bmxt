@@ -23,7 +23,7 @@ import { applyRemoteBookmarksOps } from "../bus/apply-remote-bookmarks-ops.ts"
 import { applyRemoteProbeCapabilities } from "../bus/apply-remote-probe-capabilities.ts"
 import { applyRemoteDomList } from "../bus/apply-remote-dom-list.ts"
 import { applyRemoteTabCapture } from "../bus/apply-remote-tab-capture.ts"
-import { applyRemoteNavControl } from "../bus/apply-remote-nav-control.ts"
+import { applyRemoteNavControl, REMOTE_NAV_NO_LEASE_DETAIL } from "../bus/apply-remote-nav-control.ts"
 import { navDetailFromResult, type SyncNavControlOutcome } from "../bus/nav-control-detail.ts"
 import { applyRemoteBookmarksImport } from "../bus/remote-bookmarks-import.ts"
 import { applyRemoteSettingsChunk } from "../../cli-setup/settings-apply-receiver.ts"
@@ -338,17 +338,28 @@ export function createWebrtcCommandBusStabilizer(
     }
   }
 
+  /**
+   * EN: `nothingRan` marks a refusal made before any effect (nav `no_lease`); its key is not
+   *     remembered, so the same key re-sent after a new lease executes (§4.2 / §6.2).
+   * JA: `nothingRan` は効果の前に断った応答（nav の no_lease）。キーを記録しないので、リースを
+   *     張り直した後の同じキーの再送は実行される。
+   */
   async function replyTo(
     remoteDeviceId: SyncDeviceId,
-    command: SyncBusCommand
+    command: SyncBusCommand,
+    options?: { nothingRan?: boolean }
   ): Promise<void> {
     await sendOrQueueReply(remoteDeviceId, command)
     if (!("replyTo" in command)) {
       return
     }
+    const retryIds =
+      options?.nothingRan === true
+        ? idempotency.abandon(command.replyTo)
+        : idempotency.complete(command.replyTo, command)
     // EN: Retries that arrived while the first execution was in flight get the same reply.
     // JA: 初回実行中に届いた再送にも同じ応答を返す。
-    for (const retryId of idempotency.complete(command.replyTo, command)) {
+    for (const retryId of retryIds) {
       const copy = readdressReply(command, retryId)
       if (copy !== null) {
         await sendOrQueueReply(remoteDeviceId, copy)
@@ -1149,7 +1160,9 @@ export function createWebrtcCommandBusStabilizer(
         detail: result.detail,
         ...(result.extra ?? {})
       }
-      await replyTo(command.from, reply)
+      await replyTo(command.from, reply, {
+        nothingRan: !result.ok && result.detail === REMOTE_NAV_NO_LEASE_DETAIL
+      })
     } else if (command.type === "nav_control_result") {
       const waiter = pending.get(command.replyTo)
       if (waiter && waiter.kind === "nav_control") {
