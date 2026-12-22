@@ -115,16 +115,14 @@
       }
     },
     {
-      "name": "open_tabs reason over 300 chars",
-      "message": {
-        "type": "open_tabs",
-        "id": "x13",
-        "from": "dev-a",
-        "urls": [],
-        "groupTitle": null,
-        "windowId": null,
-        "reason": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
-      }
+      "name": "open_tabs reason over SECURITY_REASON_MAX_BYTES (ASCII)",
+      "repeat": { "path": ["reason"], "char": "r", "count": 901 },
+      "message": { "type": "open_tabs", "id": "x13", "from": "dev-a", "urls": [], "groupTitle": null, "windowId": null, "reason": "" }
+    },
+    {
+      "name": "open_tabs reason over SECURITY_REASON_MAX_BYTES (3-byte kana)",
+      "repeat": { "path": ["reason"], "char": "あ", "count": 301 },
+      "message": { "type": "open_tabs", "id": "x13b", "from": "dev-a", "urls": [], "groupTitle": null, "windowId": null, "reason": "" }
     },
     {
       "name": "hold_notice unknown state",

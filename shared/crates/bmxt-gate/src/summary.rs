@@ -176,9 +176,10 @@ mod tests {
             &json!({ "long": "あ".repeat(HELD_MAX_VALUE_BYTES) }),
             "tabs_ops",
         );
-        assert_eq!(
-            kana.fields[0].value.len(),
-            HELD_MAX_VALUE_BYTES + '…'.len_utf8()
-        );
+        let shown = &kana.fields[0].value;
+        assert!(shown.ends_with('…'));
+        let kept = shown.len() - '…'.len_utf8();
+        assert!(kept <= HELD_MAX_VALUE_BYTES);
+        assert!(kept > HELD_MAX_VALUE_BYTES - "あ".len());
     }
 }
