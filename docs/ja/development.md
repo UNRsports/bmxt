@@ -51,27 +51,136 @@ pnpm run dev
 
 #### 実行方法
 
-| 対象 | コマンド | 補足 |
-|------|----------|------|
-| **ユニット + プロパティ（JS/TS）** | **`pnpm test`** | ブラウザ不要。高速。 |
-| **Rust / WASM** | **`cargo test -p bmxt-core`** | `pnpm test` には含まれない。 |
-| **E2E（Chrome）** | **`pnpm run build:chrome`** → **`pnpm run test:e2e:chrome`** | Headless WebDriver + Chrome for Testing（**webxdriver**）。**`.output/chrome-mv3`** をロード。 |
-| **E2E（Firefox）** | **`pnpm run build:firefox`** → **`pnpm run test:e2e:firefox`** | Headless WebDriver + geckodriver（**webxdriver**）。**`.output/firefox-mv3`** をロード。 |
-| **E2E（両方）** | **`pnpm run test:e2e:all`** | Chrome → Firefox（ビルドは別途、または **`verify`**）。 |
-| **E2E（Family メッシュ）** | **`pnpm run test:e2e:family-mesh`** | Chrome プロファイル 2 つと起動した `bmxt daemon` で A↔B メッシュを確認。**:17653** が空いている必要がある（自分の daemon は先に停止）。`verify` はポートが空いていれば実行する。バイナリは **`BMXT_E2E_BMXT_BIN`**（verify は `$CARGO_TARGET_DIR/debug/bmxt` または `target/debug/bmxt`）。 |
-| **E2E（セットアップウィザード）** | **`pnpm run test:e2e:cli-setup`** | 明示実行のみ（`verify` に含まない）。daemon の `/setup` ページ → 引き換え → 6 桁コード → Family 参加 → WebRTC → 設定送信を、`bmxt setup` と同じ hub rpc で確認。**:17653** の空き、**`build:chrome`**、最新の `bmxt`（`BMXT_E2E_BMXT_BIN`）が必要。 |
-| **CI と同一の全体ゲート** | **`pnpm run verify`** | manifest / codegen / Rust / WASM / `tsc` / unit / **build** / E2E。 |
+テストの実行方法は 2 通りです。
 
-ビルド済みなら次の順で十分です:
+1. **[各テストを独立して実行する](#testing-individual-ja)** — 作業中に、検査やスイートを 1 つずつ実行する。
+2. **[全テストを実行する](#testing-full-ja)** — コミット・公開の前に全体ゲートを通し、ローカル専用の詳しい検査も行う。
 
-**全体ゲート（CI と同一）:** **`pnpm run verify`** — manifest / no-fetch / generated → **`cargo test -p bmxt-core`** → **`build:wasm`** → **`tsc --noEmit`** → **`pnpm test`** → **`build:chrome`** + WebDriver E2E → **`build:firefox`** + WebDriver E2E。
+**前提（初回のみ）:** `pnpm install --frozen-lockfile`、`rustup target add wasm32-unknown-unknown`、`bash scripts/install-wasm-pack.sh`（[開発時の起動](#development-startup-ja)を参照）。シェルが `CARGO_TARGET_DIR` を設定している場合、Cargo と door e2e はその場所の `bmxt` バイナリを使います。`target/` を使うときは解除してください。
 
-| 層 | コマンド | 場所 |
-|----|----------|------|
-| **TS ユニット** | **`pnpm test`** | **`tests/unit/`** — Node.js `node:test` / `node:assert`。グロブ: `tests/unit/**/*.test.ts`、`tests/unit/**/*.test.mjs`。 |
-| **プロパティ** |（**`pnpm test`** に含む） | **`tests/property/`** — **fast-check** + `node:test`（UTF-16/UTF-8 キャレット変換と **TS↔WASM** ホスト入口を含む）。 |
-| **E2E** | **`pnpm run test:e2e:chrome`** / **`test:e2e:firefox`** / **`test:e2e:all`** | Headless **WebDriver**（**`tests/e2e/`**、**webxdriver** ライフサイクル + BMXt `harness.ts`）。詳細は **[`tests/README.md`](../../tests/README.md)**。 |
-| **Rust / WASM** | **`cargo test -p bmxt-core`** | **`shared/crates/bmxt-core/`** のみ（Cargo 慣例。**`tests/` には置かない**）。 |
+<a id="testing-individual-ja"></a>
+
+##### 1) 各テストを独立して実行する
+
+下のコマンドはどれも単独で実行できます。変更した内容に合う群を実行してください。特に断りがない限り、どれも[全テストの実行](#testing-full-ja)に含まれます。
+
+**A. 静的検査**（数秒。ビルド不要）
+
+| コマンド | 確かめること |
+|----------|--------------|
+| `pnpm run verify:manifest` | `bmxt-codegen.json` の `commands` が Rust の `cmd/*.rs` と `registry_table.rs` に一致する |
+| `pnpm run check:no-fetch` | 拡張のページと Service Worker が任意の URL へ `fetch()` しない |
+| `pnpm run check:generated` | 生成ファイルが `pnpm run codegen` の結果と一致する（manifest を編集したら先に `codegen`） |
+| `pnpm run check:cli-command-io` | CLI のコマンド結果の経路で `println!` / `eprintln!` を直接使わない |
+| `pnpm run check:security-host-blind` · `check:sync-host-blind` · `check:dispatch-host-blind` | TS ホストがセキュリティ・同期・コマンド実行の意味を自分で決めない |
+| `pnpm run check:wire-destructive` | 破壊的な wire 操作は、利用者が明示したときだけ送る（BMXT-WIRE §9.1） |
+| `pnpm run verify:host-blind` | TS ホストがコマンド名で分岐しない（`verify` には**含まない**） |
+| `pnpm exec tsc --noEmit` | TypeScript の型（WASM の glue のため、一度 `pnpm run build:wasm` が必要） |
+
+**B. Rust**
+
+| コマンド | 実行するもの |
+|----------|--------------|
+| `cargo fmt --all --check` | 整形（`cargo fmt --all` で直る） |
+| `cargo clippy --workspace --all-targets -- -D warnings` | 静的解析。警告が 1 つでもあれば失敗 |
+| `cargo test -p <crate>` | 1 つの crate。例: `cargo test -p bmxt-gate` |
+| `cargo test -p <crate> <filter>` | 名前に `<filter>` を含むテストだけ。例: `cargo test -p bmxt-gate --lib summary` |
+| `cargo test -p bmxt-sync-wire --test conformance` | 統合テストのファイル 1 つ |
+| `pnpm run fuzz:smoke` | fuzz の検査関数を、種と決まった変異で実行（stable） |
+
+テストを持つ crate は `scripts/verify.mjs` の `RUST_TEST_PACKAGES` に並んでいます。
+
+**C. JS/TS の単体テストとプロパティテスト**（ブラウザ不要）
+
+| コマンド | 実行するもの |
+|----------|--------------|
+| `pnpm test` | `tests/unit/` と `tests/property/` の全ファイル |
+| `node --experimental-strip-types --test <file>` | ファイル 1 つ。例: `tests/property/injected-utf8-parity.property.test.ts` |
+| `node --experimental-strip-types --test --test-name-pattern "<text>" <file>` | 名前が `<text>` に合うテストだけ |
+| `pnpm run build:wasm` | WASM コアをビルドし、TS↔WASM 境界テスト 12 件も実行 |
+
+**D. ブラウザ e2e**（ヘッドレス。先にビルド）
+
+| コマンド | 実行するもの |
+|----------|--------------|
+| `pnpm run build:chrome` → `pnpm run test:e2e:chrome` | 共通の e2e スイート全部を Chrome で |
+| `pnpm run build:firefox` → `pnpm run test:e2e:firefox` | 共通の e2e スイート全部を Firefox で |
+| `BMXT_E2E_BROWSER=chrome node --experimental-strip-types --test-timeout=180000 --test-concurrency=1 --test tests/e2e/<name>.test.ts` | e2e のファイル 1 つ（Firefox は `firefox`） |
+
+**E. door e2e**（`127.0.0.1:17653` で本物の `bmxt daemon` を動かす）
+
+準備（一度だけ）: 自分の常駐を止めます（`bmxt daemon -close`、または door を持っている REPL で `quit`）。続いて `pnpm run build:chrome` と `cargo build -p bmxt-cli` を実行します。スイートには、作ったばかりのバイナリを `BMXT_E2E_BMXT_BIN=target/debug/bmxt`（または `$CARGO_TARGET_DIR/debug/bmxt`）で渡します。
+
+| コマンド | 実行するもの |
+|----------|--------------|
+| `pnpm run test:e2e:family-mesh` | Chrome プロファイル 2 つ + daemon で Family の網（A↔B） |
+| `pnpm run test:e2e:picker-peer` | Family の網 + picker のピア行 |
+| `pnpm run test:e2e:cli-setup` | `bmxt setup`: 引き換え → 6 桁コード → 参加 → 設定送信 |
+| `pnpm run test:e2e:security-hold` | BMXt-gate の保留: 拒否 / 確認コード付きの承認 |
+| `BMXT_E2E_CLI_PTY_DOOR=1 cargo test -p bmxt-cli --test pty_password` | 端末でのパスワード入力（daemon への鍵の受け渡しを含む。変数なしでは door 不要の場合だけ） |
+
+**F. 詳しい検査**（ローカル専用。`verify` と CI には**含まない**）
+
+| コマンド | 実行するもの | 必要なもの |
+|----------|--------------|------------|
+| `pnpm run tla` | `docs/spec/tla/` の全モデルを TLC で検査 | Java 11 以上 |
+| `pnpm run kani` | Kani の証明（重い証明は省く） | `cargo install --locked kani-verifier && cargo kani setup` |
+| `pnpm run kani -- --heavy` | 重い証明 `date_parts_never_overflow_for_any_millisecond`（約 35 分）を含む全証明 | 同上 |
+| `pnpm run fuzz -- --list` · `pnpm run fuzz -- <target> --time 300` | 1 ターゲットのカバレッジ誘導 fuzz | nightly・cargo-fuzz・C++ コンパイラ（`pnpm run fuzz -- --check`） |
+
+**変更内容ごとに実行するもの**
+
+| 変更した内容 | 最低限実行するもの |
+|--------------|--------------------|
+| TS だけ | `pnpm exec tsc --noEmit` · `pnpm test` |
+| Rust の crate | `cargo fmt --all --check` · `cargo clippy …` · `cargo test -p <crate>` |
+| manifest（`shared/manifest/*.json`） | `pnpm run codegen` · `pnpm run check:generated` · `pnpm run verify:manifest` · 触った部分の Rust と TS のテスト |
+| wire（`bmxt-sync-wire.json`・fixture） | 上記 + `cargo test -p bmxt-sync-wire` · `node --experimental-strip-types --test tests/unit/features/sync/wire-conformance.test.ts` · 受信側の規則を変えたら `pnpm run tla` |
+| UI・picker・content script | `pnpm run build:chrome` → `pnpm run test:e2e:chrome`（Firefox も） |
+| Family・door・CLI の hub | door e2e（E） |
+
+<a id="testing-full-ja"></a>
+
+##### 2) 全テストを実行する
+
+**手順 1 — 全体ゲート（CI と同じ）:**
+
+```bash
+pnpm run verify
+```
+
+最初の失敗で止まります。実行する順番は次のとおりです。
+
+1. 静的検査: `verify:manifest` → `check:no-fetch` → `check:generated` → `check:cli-command-io` → `check:security-host-blind` → `check:sync-host-blind` → `check:dispatch-host-blind` → `check:wire-destructive`
+2. Rust: `cargo fmt --all --check` → `cargo clippy --workspace --all-targets -- -D warnings` → `RUST_TEST_PACKAGES` の全 crate の `cargo test` → `fuzz:smoke`
+3. TS: `build:wasm`（WASM 境界テストを含む）→ `tsc --noEmit` → `pnpm test`
+4. Chrome: `build:chrome` → `test:e2e:chrome`
+5. door e2e（**`127.0.0.1:17653` が空いているときだけ**）: `cargo build -p bmxt-cli` → `pty_password`（door の場合）→ `family-mesh` → `picker-peer` → `cli-setup` → `security-hold`
+6. Firefox: `build:firefox` → `test:e2e:firefox`
+
+door e2e を実行できるよう、始める前に自分の常駐 `bmxt` を止めてください。スキップしたスイートは最後に `skipped:` の下へ並びます。ローカルでは警告ですが、CI（`CI=true`）では失敗になります。成功すると **`verify: ok`** で終わります。
+
+**手順 2 — 詳しい検査（ローカル専用）:**
+
+```bash
+pnpm run tla
+pnpm run kani
+pnpm run kani -- --heavy   # 任意。約 35 分
+pnpm run fuzz -- all --time 300   # 任意。ターゲットごとに 5 分
+```
+
+**結果の読み方**
+
+| 実行 | 成功の見え方 | 失敗ではないもの |
+|------|--------------|------------------|
+| `verify` | 最後の行が `verify: ok` で、`skipped:` の欄がない | — |
+| `tla` | `all N model(s) matched the expected outcome` | `… violated as documented`: `docs/spec/tla/README.md` に書いた反例を、わざと出すモデル |
+| `kani` | 各検査関数で `VERIFICATION:- SUCCESSFUL`、最後に `all N proof(s) passed` | `aborting path on assume(false)` や `Check N: …` の行は、Kani がたどった経路と検査項目の記録 |
+| `fuzz` | `fuzz/logs/latest/summary.txt` が `overall: OK` | — |
+
+**失敗したとき:** 直したら、その段階だけを[独立した実行](#testing-individual-ja)で流し直し、そのあと `pnpm run verify` をもう一度実行します。Rust の失敗を最初の crate で止めずに全部見たいときは、`RUST_TEST_PACKAGES` の crate を指定して `cargo test -p … --no-fail-fast` を使います。
+
+テストの構成と追加の方法: **[`tests/README.md`](../../tests/README.md)**。
 
 **TS ユニットの追加:** **`tests/unit/features/<lib と同じパス>/<name>.test.ts`** に置き、本番コードは **`lib/features/...`** から **`.ts` 付き**で import する。`lib/` 隣へのコロケートはしない。
 

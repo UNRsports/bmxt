@@ -52,27 +52,136 @@ If you change **`shared/manifest/bmxt-codegen.json`**, run **`pnpm run codegen`*
 
 #### How to run
 
-| What | Command | Notes |
-|------|---------|--------|
-| **Unit + property (JS/TS)** | **`pnpm test`** | No browser. Fast. |
-| **Rust / WASM** | **`cargo test -p bmxt-core`** | Not included in `pnpm test`. |
-| **E2E (Chrome)** | **`pnpm run build:chrome`** → **`pnpm run test:e2e:chrome`** | Headless WebDriver + Chrome for Testing via **webxdriver**. Loads **`.output/chrome-mv3`**. |
-| **E2E (Firefox)** | **`pnpm run build:firefox`** → **`pnpm run test:e2e:firefox`** | Headless WebDriver + geckodriver via **webxdriver**. Loads **`.output/firefox-mv3`**. |
-| **E2E (both)** | **`pnpm run test:e2e:all`** | Chrome then Firefox (builds required separately or via **`verify`**). |
-| **E2E (Family mesh)** | **`pnpm run test:e2e:family-mesh`** | Two Chrome profiles + a spawned `bmxt daemon` (A↔B mesh). Needs a free **:17653** (stop your own daemon first); `verify` runs it when the port is free. Binary: **`BMXT_E2E_BMXT_BIN`** (verify uses `$CARGO_TARGET_DIR/debug/bmxt` or `target/debug/bmxt`). |
-| **E2E (setup wizard)** | **`pnpm run test:e2e:cli-setup`** | Opt-in (not in `verify`). Daemon `/setup` page → claim → 6-digit code → Family join → WebRTC → settings push, driven through the same hub rpc as `bmxt setup`. Needs a free **:17653**, **`build:chrome`**, and a current `bmxt` (`BMXT_E2E_BMXT_BIN`). |
-| **Full CI gate** | **`pnpm run verify`** | Manifest / codegen / Rust / WASM / `tsc` / unit / **build** / E2E. |
+There are two ways to run the tests:
 
-One-liner after a production build already exists:
+1. **[Run tests individually](#testing-individual)** — one check or one suite at a time, while you work.
+2. **[Run all tests](#testing-full)** — the full gate before you commit or ship, plus the local-only deep checks.
 
-**Full gate (match CI):** **`pnpm run verify`** — manifest / no-fetch / generated → **`cargo test -p bmxt-core`** → **`build:wasm`** → **`tsc --noEmit`** → **`pnpm test`** → **`build:chrome`** + WebDriver E2E → **`build:firefox`** + WebDriver E2E.
+**Prerequisites (once):** `pnpm install --frozen-lockfile`, `rustup target add wasm32-unknown-unknown`, `bash scripts/install-wasm-pack.sh` (see [Development startup](#development-startup)). If your shell exports `CARGO_TARGET_DIR`, Cargo and the door e2e use that directory for the `bmxt` binary; unset it to use `target/`.
 
-| Layer | Command | Location |
-|-------|---------|----------|
-| **TS unit** | **`pnpm test`** | **`tests/unit/`** — Node.js `node:test` / `node:assert`. Globs: `tests/unit/**/*.test.ts`, `tests/unit/**/*.test.mjs`. |
-| **Property** | (included in **`pnpm test`**) | **`tests/property/`** — **fast-check** + `node:test` (incl. UTF-16/UTF-8 caret conversion and **TS↔WASM** host entrypoints). |
-| **E2E** | **`pnpm run test:e2e:chrome`** / **`test:e2e:firefox`** / **`test:e2e:all`** | Headless **WebDriver** under **`tests/e2e/`** (**webxdriver** lifecycle + BMXt `harness.ts`). See **[`tests/README.md`](../tests/README.md)**. |
-| **Rust / WASM** | **`cargo test -p bmxt-core`** | **`shared/crates/bmxt-core/`** only (Cargo convention; **not** under **`tests/`**). |
+<a id="testing-individual"></a>
+
+##### 1) Run tests individually
+
+Each command below runs on its own. Run the group that matches what you changed; every command here is also part of [Run all tests](#testing-full) unless it says otherwise.
+
+**A. Static checks** (seconds, no build)
+
+| Command | Checks |
+|---------|--------|
+| `pnpm run verify:manifest` | `commands` in `bmxt-codegen.json` match Rust `cmd/*.rs` and `registry_table.rs` |
+| `pnpm run check:no-fetch` | Extension pages and the service worker do not `fetch()` arbitrary URLs |
+| `pnpm run check:generated` | Generated files match `pnpm run codegen` (run `codegen` first after editing a manifest) |
+| `pnpm run check:cli-command-io` | The CLI command-result path does not use raw `println!` / `eprintln!` |
+| `pnpm run check:security-host-blind` · `check:sync-host-blind` · `check:dispatch-host-blind` | The TS host does not decide security / sync / dispatch meaning itself |
+| `pnpm run check:wire-destructive` | Destructive wire operations are sent only on an explicit user declaration (BMXT-WIRE §9.1) |
+| `pnpm run verify:host-blind` | The TS host does not branch on command names (**not** part of `verify`) |
+| `pnpm exec tsc --noEmit` | TypeScript types (needs `pnpm run build:wasm` once for the WASM glue) |
+
+**B. Rust**
+
+| Command | Runs |
+|---------|------|
+| `cargo fmt --all --check` | Formatting (`cargo fmt --all` fixes it) |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Lints; any warning fails |
+| `cargo test -p <crate>` | One crate, e.g. `cargo test -p bmxt-gate` |
+| `cargo test -p <crate> <filter>` | Tests whose name contains `<filter>`, e.g. `cargo test -p bmxt-gate --lib summary` |
+| `cargo test -p bmxt-sync-wire --test conformance` | One integration test file |
+| `pnpm run fuzz:smoke` | Fuzz harnesses on seeds and deterministic mutations (stable toolchain) |
+
+The crates with tests are listed in `RUST_TEST_PACKAGES` in `scripts/verify.mjs`.
+
+**C. JS/TS unit and property tests** (no browser)
+
+| Command | Runs |
+|---------|------|
+| `pnpm test` | Every file under `tests/unit/` and `tests/property/` |
+| `node --experimental-strip-types --test <file>` | One file, e.g. `tests/property/injected-utf8-parity.property.test.ts` |
+| `node --experimental-strip-types --test --test-name-pattern "<text>" <file>` | Only tests whose name matches `<text>` |
+| `pnpm run build:wasm` | Builds the WASM core and runs the 12 TS↔WASM boundary tests |
+
+**D. Browser e2e** (headless; build first)
+
+| Command | Runs |
+|---------|------|
+| `pnpm run build:chrome` → `pnpm run test:e2e:chrome` | All shared e2e suites on Chrome |
+| `pnpm run build:firefox` → `pnpm run test:e2e:firefox` | All shared e2e suites on Firefox |
+| `BMXT_E2E_BROWSER=chrome node --experimental-strip-types --test-timeout=180000 --test-concurrency=1 --test tests/e2e/<name>.test.ts` | One e2e file (use `firefox` for Firefox) |
+
+**E. Door e2e** (a real `bmxt daemon` on `127.0.0.1:17653`)
+
+Prepare once: stop your own resident (`bmxt daemon -close`, or `quit` in a REPL that owns the door), then run `pnpm run build:chrome` and `cargo build -p bmxt-cli`. Point the suites at the fresh binary with `BMXT_E2E_BMXT_BIN=target/debug/bmxt` (or `$CARGO_TARGET_DIR/debug/bmxt`).
+
+| Command | Runs |
+|---------|------|
+| `pnpm run test:e2e:family-mesh` | Two Chrome profiles + daemon: Family mesh A↔B |
+| `pnpm run test:e2e:picker-peer` | Family mesh + peer rows in the pickers |
+| `pnpm run test:e2e:cli-setup` | `bmxt setup`: claim → 6-digit code → join → settings push |
+| `pnpm run test:e2e:security-hold` | BMXt-gate hold: deny / approve with the confirmation code |
+| `BMXT_E2E_CLI_PTY_DOOR=1 cargo test -p bmxt-cli --test pty_password` | Terminal password, including the unlock hand-off to the daemon (without the variable, only the cases that need no door run) |
+
+**F. Deep checks** (local only; **not** part of `verify` or CI)
+
+| Command | Runs | Needs |
+|---------|------|-------|
+| `pnpm run tla` | TLC on every model in `docs/spec/tla/` | Java 11+ |
+| `pnpm run kani` | Kani proofs (the heavy proof is skipped) | `cargo install --locked kani-verifier && cargo kani setup` |
+| `pnpm run kani -- --heavy` | All proofs, including `date_parts_never_overflow_for_any_millisecond` (about 35 minutes) | same |
+| `pnpm run fuzz -- --list` · `pnpm run fuzz -- <target> --time 300` | Coverage-guided fuzzing of one target | nightly, cargo-fuzz, a C++ compiler (`pnpm run fuzz -- --check`) |
+
+**What to run after a change**
+
+| Changed | Run at least |
+|---------|--------------|
+| TS only | `pnpm exec tsc --noEmit` · `pnpm test` |
+| Rust crate | `cargo fmt --all --check` · `cargo clippy …` · `cargo test -p <crate>` |
+| Manifest (`shared/manifest/*.json`) | `pnpm run codegen` · `pnpm run check:generated` · `pnpm run verify:manifest` · the Rust and TS tests of the touched area |
+| Wire (`bmxt-sync-wire.json`, fixtures) | the above + `cargo test -p bmxt-sync-wire` · `node --experimental-strip-types --test tests/unit/features/sync/wire-conformance.test.ts` · `pnpm run tla` when receiver rules change |
+| UI / picker / content script | `pnpm run build:chrome` → `pnpm run test:e2e:chrome` (and Firefox) |
+| Family / door / CLI hub | the door e2e (E) |
+
+<a id="testing-full"></a>
+
+##### 2) Run all tests
+
+**Step 1 — full gate (same as CI):**
+
+```bash
+pnpm run verify
+```
+
+It stops at the first failure. In order it runs:
+
+1. Static checks: `verify:manifest` → `check:no-fetch` → `check:generated` → `check:cli-command-io` → `check:security-host-blind` → `check:sync-host-blind` → `check:dispatch-host-blind` → `check:wire-destructive`
+2. Rust: `cargo fmt --all --check` → `cargo clippy --workspace --all-targets -- -D warnings` → `cargo test` for every crate in `RUST_TEST_PACKAGES` → `fuzz:smoke`
+3. TS: `build:wasm` (with the WASM boundary tests) → `tsc --noEmit` → `pnpm test`
+4. Chrome: `build:chrome` → `test:e2e:chrome`
+5. Door e2e, **only when `127.0.0.1:17653` is free**: `cargo build -p bmxt-cli` → `pty_password` (door case) → `family-mesh` → `picker-peer` → `cli-setup` → `security-hold`
+6. Firefox: `build:firefox` → `test:e2e:firefox`
+
+Before you start, stop your own resident `bmxt` so the door e2e can run. Skipped suites are listed at the end under `skipped:`; locally that is a warning, in CI (`CI=true`) it fails. Success ends with **`verify: ok`**.
+
+**Step 2 — deep checks (local only):**
+
+```bash
+pnpm run tla
+pnpm run kani
+pnpm run kani -- --heavy   # optional, about 35 minutes
+pnpm run fuzz -- all --time 300   # optional, 5 minutes per target
+```
+
+**Reading the results**
+
+| Run | Success looks like | Not a failure |
+|-----|--------------------|---------------|
+| `verify` | last line `verify: ok`, no `skipped:` block | — |
+| `tla` | `all N model(s) matched the expected outcome` | `… violated as documented`: those models show the counterexample listed in `docs/spec/tla/README.md` on purpose |
+| `kani` | `VERIFICATION:- SUCCESSFUL` for each harness, then `all N proof(s) passed` | `aborting path on assume(false)` and `Check N: …` lines are Kani's trace of the paths and checks it explored |
+| `fuzz` | `fuzz/logs/latest/summary.txt` says `overall: OK` | — |
+
+**When a step fails:** fix it, rerun that step on its own from [Run tests individually](#testing-individual), then run `pnpm run verify` again. To see every Rust failure at once instead of stopping at the first crate, use `cargo test -p … --no-fail-fast` with the crates from `RUST_TEST_PACKAGES`.
+
+Test layout and how to add tests: **[`tests/README.md`](../tests/README.md)**.
 
 **Adding a TS unit test:** **`tests/unit/features/<same-path-as-lib>/<name>.test.ts`**, import from **`lib/features/...`** with a **`.ts`** extension. Do **not** colocate `*.test.ts` under `lib/`.
 

@@ -53,6 +53,8 @@ Harness bodies live in **`shared/crates/bmxt-fuzz/src/targets.rs`** (one target 
 
 ## Commands / コマンド
 
+Step-by-step manual (run tests individually / run all tests): **[docs/development.md → How to run](../docs/development.md#testing-how-to-run)** · **[docs/ja/development.md → 実行方法](../docs/ja/development.md#testing-how-to-run-ja)**.
+
 ```bash
 pnpm test                 # JS/TS unit + property (glob under tests/)
 pnpm run test:e2e:chrome  # WebDriver Chrome headless (requires pnpm run build:chrome)
