@@ -34,6 +34,7 @@ import {
   buildBmxtCsPingResponse,
   isBmxtCsPingRequest
 } from "../../lib/features/page-scripting/cs-ping-message"
+import { installShortcutAccessKeyFallback } from "../../lib/features/launch/install-shortcut-accesskey-fallback"
 
 const CS_GUARD_KEY = "__BMXT_NAV_OVERLAY_CS__"
 
@@ -45,6 +46,7 @@ type CsGuard = {
     sender: chrome.runtime.MessageSender,
     sendResponse: (response?: unknown) => void
   ) => boolean
+  disposeShortcutFallback?: () => void
 }
 
 type GlobalWithCsGuard = typeof globalThis & {
@@ -64,6 +66,9 @@ export default defineContentScript({
       } catch {
         /* orphaned extension context — ignore */
       }
+    }
+    if (previous?.disposeShortcutFallback) {
+      previous.disposeShortcutFallback()
     }
 
     const generation = (previous?.generation ?? 0) + 1
@@ -186,10 +191,16 @@ export default defineContentScript({
       return true
     }
 
+    // EN: Firefox page accesskeys (Alt+Shift) can swallow the launch / reset shortcuts.
+    const disposeShortcutFallback = import.meta.env.FIREFOX
+      ? installShortcutAccessKeyFallback()
+      : undefined
+
     root[CS_GUARD_KEY] = {
       generation,
       extensionId,
-      onMessage
+      onMessage,
+      disposeShortcutFallback
     }
     chrome.runtime.onMessage.addListener(onMessage)
   }
