@@ -5,7 +5,7 @@
     "additionalImages": [],
     "version": "0.97.0",
     "en": [
-      "[Important / breaking] The key shared between connected devices (Family) is now protected by a password that only you know. Earlier Family data is not carried over: after you confirm, it is discarded and every device must join the Family again. Update the extension and the CLI (0.4.5 or later) at the same time",
+      "[Important / breaking] The key shared between connected devices (Family) is now protected by a password that only you know. Earlier Family data is not carried over: after you confirm, it is discarded and every device must join the Family again. Update the extension and the CLI (0.4.6 or later) at the same time",
       "Added the `password` command to manage your password (`password -set`, `-unlock`, `-lock`, `-change`, and more). The password is typed only in a dedicated password field, never on the prompt line, and is never stored or shown",
       "Changes requested by other devices, the CLI, or MCP (opening, closing, or moving tabs, and so on) now run only after a person approves them in this browser. Approval happens in an approval view that opens next to the prompt when a request arrives",
       "Other devices can no longer read page content in this browser by default. Allow it per device with `sync -allow`, and revoke it with `sync -deny`",
@@ -25,7 +25,7 @@
       "Firefox: fixed the launch shortcut not working on some sites, such as Wikipedia"
     ],
     "ja": [
-      "【重要・互換性のない変更】接続した端末間（Family）の鍵を、自分だけが知るパスワードで暗号化して保護するように変更。以前の Family 情報は引き継がれないため、確認のうえ破棄し、すべての端末で Family に参加し直す必要があります。拡張機能と CLI（0.4.5 以降）は同時に更新してください",
+      "【重要・互換性のない変更】接続した端末間（Family）の鍵を、自分だけが知るパスワードで暗号化して保護するように変更。以前の Family 情報は引き継がれないため、確認のうえ破棄し、すべての端末で Family に参加し直す必要があります。拡張機能と CLI（0.4.6 以降）は同時に更新してください",
       "パスワードを管理する `password` コマンドを追加（`password -set`・`-unlock`・`-lock`・`-change` など）。パスワードはプロンプト行ではなく専用の入力欄でだけ受け付け、保存も表示もしません",
       "他の端末・CLI・MCP からの変更操作（タブを開く・閉じる・移動するなど）は、このブラウザで人が承認するまで実行されないように。承認は、要求が届くとプロンプトの横に開く承認用の画面で行います",
       "他の端末からこのブラウザのページ内容を読み取る操作は、既定で拒否するように。`sync -allow` で端末ごとに許可し、`sync -deny` で取り消せます",

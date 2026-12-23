@@ -66,9 +66,9 @@ tab,-setting,-page-active,--auto,none,,（同上）,第四 `--auto`（既定）�
 tab,-setting,-page-active,--manual,none,,（同上）,第四 `--manual`。mode=manual。,
 tab,-list,-url,none,,（同上）,`-url` 表示。,
 tab,-exit,-list,none,,tab -exit -list,UiAction `tabs_exit_list`。,
-tab,-pin-on,,rest,,tab -pin-on [<tabId>…] [--device <id>],Effect `tab_pin` { pinned: "true" }。ID 省略=操作先タブ（reload と同じ）。`--device` は peer `tabs_ops` `pin`（Chrome/Firefox 共通 `tabs.update({pinned})`）。CLI は tabId 必須。パイプ `… | tab -pin-on [--device <id>]`（拡張: page.open → タブごとに `tab -pin-on <id>`。CLI: tab 行をピア別に `tabs_ops` `pin`）。,0.97.0 / CLI 0.4.5
+tab,-pin-on,,rest,,tab -pin-on [<tabId>…] [--device <id>],Effect `tab_pin` { pinned: "true" }。ID 省略=操作先タブ（reload と同じ）。`--device` は peer `tabs_ops` `pin`（Chrome/Firefox 共通 `tabs.update({pinned})`）。CLI は tabId 必須。パイプ `… | tab -pin-on [--device <id>]`（拡張: page.open → タブごとに `tab -pin-on <id>`。CLI: tab 行をピア別に `tabs_ops` `pin`）。,0.97.0 / CLI 0.4.6
 tab,-pull,,rest,,tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>|--ungroup] [--close],Effect `tabs_pull`。peer の `tabs_list`（read）で URL を引き、このブラウザの指定位置に背面タブで開く（http(s) のみ）。`--close` のときだけ開けた分を `tabs_ops` `close_tabs`（別要求 · peer で保留）。タブピッカーの peer → ローカル `move` はこの行を組み立てるだけ（`move --close` → `--close`）。CLI は拒否（開く先が無い）。,§38.V。BMXT-WIRE §9.1。0.97.0
-tab,-pin-off,,rest,,tab -pin-off [<tabId>…] [--device <id>],Effect `tab_pin` { pinned: "false" }。それ以外は -pin-on と同じ。,0.97.0 / CLI 0.4.5
+tab,-pin-off,,rest,,tab -pin-off [<tabId>…] [--device <id>],Effect `tab_pin` { pinned: "false" }。それ以外は -pin-on と同じ。,0.97.0 / CLI 0.4.6
 tab,-moveurl,,rest_http_url,,tab -moveurl <url>,Effect: tabs_move_url。,
 tab,-nowurl,,none,,tab -nowurl,Effect: tabs_nu。,
 tab,help,,none,,tab help,msgs `help.section.tabs`（コマンド別マニュアル）。,
@@ -79,7 +79,7 @@ nav,-windowclose,,none,,nav -windowclose,UiAction confirm（操作先タブを�
 nav,-click,,rest,,nav -click --tab <id> --path <dotted> [--device <id>],Effect `nav_click`（path 解決→click）。peer は `--device`。,0.96.3: コマンド正本・拡張からも peer 操作可
 nav,-move,,rest,,nav -move --tab <id> --path <dotted> [--device <id>],Effect `nav_move`（path 解決→フォーカス／スクロール）。peer は `--device`。,0.96.3
 nav,-type,,rest,,nav -type --tab <id> --path <dotted> --text <…> [--device <id>],Effect `nav_type`（path 解決→編集可能要素へ入力）。peer は `--device`。,0.96.3
-nav,-enter,--device,rest,,nav -enter --device <id> --tab <tabId>,**リモート nav**（拡張）: Family ピアのタブへ同じ HUD を向ける。入力（`translate -on` の翻訳含む）は手元のプロンプトに留め、確定テキストだけを `nav_control` で送る。overlay 操作の前にリース（`leaseMs` + heartbeat）を張り、リースなしで遅れて届いた操作は受信側が `no_lease` で拒否（`nav_lease_ctl` 申告時）。受信側の許可は `sync -remote-nav`。,0.97.0 / CLI 0.4.5。BMXT-WIRE/2 §6
+nav,-enter,--device,rest,,nav -enter --device <id> --tab <tabId>,**リモート nav**（拡張）: Family ピアのタブへ同じ HUD を向ける。入力（`translate -on` の翻訳含む）は手元のプロンプトに留め、確定テキストだけを `nav_control` で送る。overlay 操作の前にリース（`leaseMs` + heartbeat）を張り、リースなしで遅れて届いた操作は受信側が `no_lease` で拒否（`nav_lease_ctl` 申告時）。受信側の許可は `sync -remote-nav`。,0.97.0 / CLI 0.4.6。BMXT-WIRE/2 §6
 nav,help,,none,,nav help,msgs `help.section.nav`。拡張と CLI 共通。,0.97.0
 
 translate,,,,,translate …,単独 `translate` + Enter: msgs + promptPrefix `translate `。第二候補に `help`。,

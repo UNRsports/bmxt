@@ -4,7 +4,7 @@
 
 **Language:** English (canonical for agents). Japanese human mirrors: `README.ja.md`, `docs/ja/*`.
 
-**License:** Apache-2.0 · **Current pairing:** CLI **0.4.5** ↔ extension **0.97.0** (semvers independent; runtime compat = `wireProtocol` + `features` via `sync -status`).
+**License:** Apache-2.0 · **Current pairing:** CLI **0.4.6** ↔ extension **0.97.0** (semvers independent; runtime compat = `wireProtocol` + `features` via `sync -status`).
 
 ---
 
@@ -348,7 +348,7 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 | B6 | 2026-11 early | WebRTC Family / sync (0.9.0+); tutorial / candidate help |
 | B7 | 2026-11 late | BMXtCLI, daemon, MCP (`cli-v0.1`–`0.3.3`); pickers/system check on extension |
 | B8 | 2026-12 | Command normalization, multi-peer, mesh harden, `tab -shot` / MCP visual loop, `bmxt setup` wizard (0.96.3–0.96.6 / CLI 0.3.4–0.4.0) |
-| B9 | 2026-12 mid–late | BMXT-WIRE/2 (manifest → generated TS/Rust, conformance fixtures, UTF-8 byte lengths), remote nav, password vault, human approval for every peer change, BMXt-gate + audit log, fuzzing / Kani / TLA+, desktop-only, tab pin / pull, quoted args, `| picker` (**0.97.0** / CLI **0.4.5**) |
+| B9 | 2026-12 mid–late | BMXT-WIRE/2 (manifest → generated TS/Rust, conformance fixtures, UTF-8 byte lengths), remote nav, password vault, human approval for every peer change, BMXt-gate + audit log, fuzzing / Kani / TLA+, desktop-only, tab pin / pull, quoted args, `| picker` (**0.97.0** / CLI **0.4.6**) |
 
 ### C — Themes
 
@@ -384,7 +384,7 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 
 **CLI**
 
-- **0.4.5** — **breaking:** password vault (asked on the terminal; login autostart stays locked); MCP / `bmxt exec` changes held for approval in the browser (`--allow-mutations` removed; CLI-changing lines refused from the door); `tab -pin-on` / `-pin-off` (`--device`, pipes); substring REPL candidates; quoted arguments; `host-ui` removed; `| picker`; BMXT-WIRE/2; nav lease; control-character URLs refused; fuzz-found crash fix on malformed Family expiry (pairs with extension 0.97.0; 0.4.1 was not released).
+- **0.4.6** — **breaking:** password vault (asked on the terminal; login autostart stays locked); MCP / `bmxt exec` changes held for approval in the browser (`--allow-mutations` removed; CLI-changing lines refused from the door); `tab -pin-on` / `-pin-off` (`--device`, pipes); substring REPL candidates; quoted arguments; `host-ui` removed; `| picker`; BMXT-WIRE/2; nav lease; control-character URLs refused; fuzz-found crash fix on malformed Family expiry (pairs with extension 0.97.0; 0.4.1 was not released and the 0.4.5 release build failed).
 - **0.4.0** — `bmxt setup` wizard (also `setup` in the REPL); envelope v2 only (pairs with extension 0.96.6).
 - **0.3.6** — security fix: door token for CLI routes, CORS limited to extension origins, loopback `Host` only (extension 0.96.4 unchanged).
 - **0.3.5** — MCP `tab_shot` (+ extension 0.96.4).

@@ -1,7 +1,7 @@
 {
   "0.97.0": {
     "ja": [
-      "【重要・互換性のない変更】接続した端末間（Family）の鍵を、自分だけが知るパスワードで暗号化して保護するように変更。以前の Family 情報は引き継がれないため、確認のうえ破棄し、すべての端末で Family に参加し直す必要があります。拡張機能と CLI（0.4.5 以降）は同時に更新してください",
+      "【重要・互換性のない変更】接続した端末間（Family）の鍵を、自分だけが知るパスワードで暗号化して保護するように変更。以前の Family 情報は引き継がれないため、確認のうえ破棄し、すべての端末で Family に参加し直す必要があります。拡張機能と CLI（0.4.6 以降）は同時に更新してください",
       "スマホ版サポートを廃止",
       "候補メニューの動作を改善",
       "タブのピン留めオプションを実装",
@@ -20,7 +20,7 @@
       "nav help で nav コマンドの使い方を表示できるように"
     ],
     "en": [
-      "[Important / breaking] The key shared between connected devices (Family) is now protected by a password that only you know. Earlier Family data is not carried over: after you confirm, it is discarded and every device must join the Family again. Update the extension and the CLI (0.4.5 or later) at the same time",
+      "[Important / breaking] The key shared between connected devices (Family) is now protected by a password that only you know. Earlier Family data is not carried over: after you confirm, it is discarded and every device must join the Family again. Update the extension and the CLI (0.4.6 or later) at the same time",
       "Stopped support for the smartphone version",
       "Improved the operation of the candidate menu",
       "Implemented the pin option for tabs",

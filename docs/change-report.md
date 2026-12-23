@@ -12,7 +12,7 @@
 | **B** Eras | [B. Era milestones](#b-era-milestones) | Multi-month arcs |
 | **C** Themes | [C. Cross-cutting themes](#c-cross-cutting-themes) | How one capability evolved across versions |
 
-**Product versions:** Extension (`package.json`) and CLI (`hosts/cli`, tags `cli-v*`) semvers are **independent**. Runtime compatibility is `wireProtocol` + `features` (`sync -status`), not matching product numbers. Current pairing: CLI **0.4.5** ↔ extension **0.97.0**.
+**Product versions:** Extension (`package.json`) and CLI (`hosts/cli`, tags `cli-v*`) semvers are **independent**. Runtime compatibility is `wireProtocol` + `features` (`sync -status`), not matching product numbers. Current pairing: CLI **0.4.6** ↔ extension **0.97.0**.
 
 ---
 
@@ -70,9 +70,9 @@ Aligned command semantics on the **core source of truth**, multi-peer close, del
 
 ### B9. Mid–late Dec 2026 — Wire spec, password and approval, desktop focus (0.97.0)
 
-Messages on the Family DataChannel were standardized as **BMXT-WIRE** (first version 1, then version 2 with every length counted in UTF-8 bytes), with TS and Rust types / validators generated from one manifest (`bmxt-sync-wire.json`). Its first consumer is **remote nav**: drive a peer's tab (for example Firefox) from Chrome, translating on the Chrome side and sending only the committed text. On top of that, the Family key moved into a **password vault**, every change requested by another device, the CLI, or MCP is **held until a person approves it**, and the gatekeeper for those requests, **BMXt-gate**, decides and records each one in Rust. Fuzz testing, Kani proofs and TLA+ models landed, and phone / mobile support was dropped to focus on desktop. Tab pinning, `tab -pull`, quoted arguments and the `| browse` → `| picker` rename shipped in the same release. The work was first planned as 0.96.7 / CLI 0.4.1 and shipped together as 0.97.0 / CLI 0.4.5.
+Messages on the Family DataChannel were standardized as **BMXT-WIRE** (first version 1, then version 2 with every length counted in UTF-8 bytes), with TS and Rust types / validators generated from one manifest (`bmxt-sync-wire.json`). Its first consumer is **remote nav**: drive a peer's tab (for example Firefox) from Chrome, translating on the Chrome side and sending only the committed text. On top of that, the Family key moved into a **password vault**, every change requested by another device, the CLI, or MCP is **held until a person approves it**, and the gatekeeper for those requests, **BMXt-gate**, decides and records each one in Rust. Fuzz testing, Kani proofs and TLA+ models landed, and phone / mobile support was dropped to focus on desktop. Tab pinning, `tab -pull`, quoted arguments and the `| browse` → `| picker` rename shipped in the same release. The work was first planned as 0.96.7 / CLI 0.4.1 and shipped together as 0.97.0 / CLI 0.4.6 (the CLI 0.4.5 release build failed).
 
-- Versions: extension **0.97.0**, CLI **0.4.5**
+- Versions: extension **0.97.0**, CLI **0.4.6**
 
 ---
 
@@ -218,9 +218,9 @@ Headings match the changelog. Each entry pairs a short summary with a plain tech
 
 Tags `cli-v*`. See GitHub Releases.
 
-#### 0.4.5 (paired extension 0.97.0)
+#### 0.4.6 (paired extension 0.97.0)
 
-- **Note:** CLI counterpart to extension 0.97.0 (0.4.1 was not released; its changes are included). The Family key lives in a password vault and the password is asked on the terminal (login autostart stays locked); changes sent through MCP or `bmxt exec` wait for a person's approval in the browser, `--allow-mutations` is gone, and lines that change the CLI itself are refused from the door. Also `tab -pin-on` / `-pin-off` for tabs in a connected browser, substring REPL candidates, quoted arguments, `host-ui` removed, `| picker`, BMXT-WIRE/2, a nav lease for `nav -enter`, and a fuzz-found crash fix on a malformed Family expiry. Update the extension together.
+- **Note:** CLI counterpart to extension 0.97.0 (0.4.1 was not released and the 0.4.5 release build failed; their changes are included). The Family key lives in a password vault and the password is asked on the terminal (login autostart stays locked); changes sent through MCP or `bmxt exec` wait for a person's approval in the browser, `--allow-mutations` is gone, and lines that change the CLI itself are refused from the door. Also `tab -pin-on` / `-pin-off` for tabs in a connected browser, substring REPL candidates, quoted arguments, `host-ui` removed, `| picker`, BMXT-WIRE/2, a nav lease for `nav -enter`, and a fuzz-found crash fix on a malformed Family expiry. Update the extension together.
 
 #### 0.4.0 (paired extension 0.96.6)
 
