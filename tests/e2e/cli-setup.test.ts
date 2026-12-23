@@ -13,6 +13,7 @@ import assert from "node:assert/strict"
 import { after, before, describe, it } from "node:test"
 import { By } from "selenium-webdriver"
 import { launchBmxtSession, openBmxtPage, type BmxtSession } from "./harness.ts"
+import { snapshotFirst } from "./helpers/dom-read.ts"
 import {
   connectedDeviceIds,
   hubRpc,
@@ -119,7 +120,9 @@ describe(
       const currentUrl = await session.driver.getCurrentUrl()
       assert.ok(!currentUrl.includes("#c="), "content script removes the token from the URL")
 
-      const pageSas = await session.driver.findElement(By.id("bmxt-setup-sas-code")).getText()
+      const sasLine = await snapshotFirst(session.driver, "#bmxt-setup-sas-code")
+      assert.ok(sasLine, "setup page shows no SAS code")
+      const pageSas = sasLine.text
       const pending = await setupStatus(home)
       assert.equal(pending.phase, "pending_approval")
       assert.equal(pending.sas, pageSas.trim())

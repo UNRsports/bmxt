@@ -32,6 +32,7 @@
     "verify:wasm-boundary": "node scripts/verify-wasm-boundary.mjs",
     "check:generated": "node scripts/check-generated.mjs",
     "check:no-fetch": "node scripts/check-no-fetch.mjs",
+    "check:e2e-dom-reads": "node scripts/check-e2e-dom-reads.mjs",
     "check:cli-command-io": "node scripts/check-cli-command-io.mjs",
     "check:security-host-blind": "node scripts/check-security-host-blind.mjs",
     "check:sync-host-blind": "node scripts/check-sync-host-blind.mjs",

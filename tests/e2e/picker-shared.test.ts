@@ -15,6 +15,7 @@ import {
   seedHttpsTab,
   type BmxtSession
 } from "./harness.ts"
+import { snapshotFirst } from "./helpers/dom-read.ts"
 import {
   closePickerViaExitCommand,
   countHighlighted,
@@ -56,17 +57,16 @@ describe("picker shared shell", () => {
     await resetShellBetweenTests(driver)
     await openTabsPickerFromPrompt(driver, runPromptLine)
     await waitRowHi(driver)
-    const before = await driver.findElements(By.css(".bmxt-tab-picker-row--hi"))
-    assert.ok(before.length >= 1, "expected a highlighted row before nav")
-    const beforeId = await before[0]!.getAttribute("id")
+    const before = await snapshotFirst(driver, ".bmxt-tab-picker-row--hi")
+    assert.ok(before, "expected a highlighted row before nav")
+    const beforeId = before.id
     await sendPickerKey(driver, Key.ARROW_DOWN)
     await driver.wait(async () => {
-      const after = await driver.findElements(By.css(".bmxt-tab-picker-row--hi"))
-      if (after.length === 0) {
+      const after = await snapshotFirst(driver, ".bmxt-tab-picker-row--hi")
+      if (after === null) {
         return false
       }
-      const afterId = await after[0]!.getAttribute("id")
-      return afterId !== beforeId
+      return after.id !== beforeId
     }, 10_000)
     assert.ok((await countHighlighted(driver)) >= 1)
   })

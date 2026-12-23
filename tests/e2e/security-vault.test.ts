@@ -20,6 +20,7 @@ import {
   type BmxtSession
 } from "./harness.ts"
 import { countLogLinesWithAny, i18nVariants, waitLogContainsAny } from "./helpers/i18n.ts"
+import { readTexts, snapshotFirst } from "./helpers/dom-read.ts"
 import { readOutLineTexts } from "./helpers/log.ts"
 import {
   CMD_HISTORY_KEY,
@@ -77,11 +78,11 @@ async function waitSecretAsk(driver: WebDriver, labels: readonly string[]): Prom
   let lastLabel = ""
   await driver
     .wait(async () => {
-      const labelEls = await driver.findElements(By.css(SECRET_LABEL_CSS))
-      if (labelEls.length === 0) {
+      const label = await snapshotFirst(driver, SECRET_LABEL_CSS)
+      if (label === null) {
         return false
       }
-      lastLabel = await labelEls[0]!.getText()
+      lastLabel = label.text
       return labels.some((label) => lastLabel.includes(label))
     }, 30_000)
     .catch(() => {
@@ -110,9 +111,8 @@ async function expectPasswordNowhere(driver: WebDriver, password: string): Promi
     false,
     "the password reached the terminal log"
   )
-  const mirrors = await driver.findElements(By.css(".bmxt-prompt-mirror"))
-  for (const mirror of mirrors) {
-    assert.equal((await mirror.getText()).includes(password), false, "the password reached the prompt mirror")
+  for (const mirror of await readTexts(driver, ".bmxt-prompt-mirror")) {
+    assert.equal(mirror.includes(password), false, "the password reached the prompt mirror")
   }
 }
 

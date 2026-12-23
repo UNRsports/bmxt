@@ -24,6 +24,7 @@ import {
   type BmxtSession
 } from "./harness.ts"
 import { queryExtensionTabs } from "./helpers/chrome-state.ts"
+import { snapshotFirst } from "./helpers/dom-read.ts"
 import {
   createMeshHome,
   disposeMeshHome,
@@ -113,11 +114,11 @@ async function waitHoldAsk(driver: WebDriver, labels: readonly string[]): Promis
   let last = ""
   await driver
     .wait(async () => {
-      const glyphs = await driver.findElements(By.css(HOLD_GLYPH_CSS))
-      if (glyphs.length === 0) {
+      const glyph = await snapshotFirst(driver, HOLD_GLYPH_CSS)
+      if (glyph === null) {
         return false
       }
-      last = await glyphs[0]!.getText()
+      last = glyph.text
       return labels.some((label) => last.includes(label))
     }, 30_000)
     .catch(() => {
@@ -126,7 +127,9 @@ async function waitHoldAsk(driver: WebDriver, labels: readonly string[]): Promis
 }
 
 async function shownConfirmCode(driver: WebDriver): Promise<string> {
-  const text = await driver.findElement(By.css(HOLD_CODE_LINE_CSS)).getText()
+  const line = await snapshotFirst(driver, HOLD_CODE_LINE_CSS)
+  assert.ok(line, "confirmation code line is not shown")
+  const text = line.text
   const match = /([A-Z0-9]{4})\s*$/.exec(text.trim())
   assert.ok(match, `confirmation code line not understood: ${text}`)
   return match[1]!
@@ -227,12 +230,11 @@ describe(
         if ((await countLogLinesWithAny(driverB, approvedLines)) > 0) {
           return true
         }
-        const glyphs = await driverB.findElements(By.css(HOLD_GLYPH_CSS))
-        if (glyphs.length === 0) {
+        const glyph = await snapshotFirst(driverB, HOLD_GLYPH_CSS)
+        if (glyph === null) {
           return false
         }
-        const label = await glyphs[0]!.getText()
-        if (grantLabels.some((grant) => label.includes(grant))) {
+        if (grantLabels.some((grant) => glyph.text.includes(grant))) {
           await typeHoldLine(driverB, "1")
         }
         return false
