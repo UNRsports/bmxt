@@ -154,8 +154,10 @@ dependencies = [
  "bmxt-security",
  "bmxt-sync",
  "bmxt-sync-wire",
+ "bmxt-text",
  "bmxt-ui-settings",
  "bmxt-vault",
+ "serde",
  "serde_json",
 ]
 
@@ -173,6 +175,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "bmxt-security",
+ "bmxt-text",
  "bmxt-vault",
  "hmac",
  "serde",
@@ -192,6 +195,7 @@ dependencies = [
 name = "bmxt-sync"
 version = "0.1.0"
 dependencies = [
+ "bmxt-text",
  "bmxt-vault",
  "serde_json",
 ]
@@ -204,6 +208,10 @@ dependencies = [
  "serde_json",
  "thiserror",
 ]
+
+[[package]]
+name = "bmxt-text"
+version = "0.1.0"
 
 [[package]]
 name = "bmxt-ui-settings"
@@ -224,6 +232,7 @@ dependencies = [
  "argon2",
  "base64",
  "bmxt-security",
+ "bmxt-text",
  "hkdf",
  "hmac",
  "serde",

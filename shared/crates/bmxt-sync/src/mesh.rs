@@ -340,12 +340,13 @@ pub fn plan_mesh_peers(snapshot: &MeshSnapshot, announced: &[MeshPeerAnnounce]) 
     let capped: Vec<MeshPeerAnnounce> = announced.iter().take(MAX_MESH_PEERS).cloned().collect();
     let mut remember = Vec::new();
     for peer in &capped {
-        if peer.device_id == snapshot.self_device_id {
+        let id = peer.device_id.trim();
+        if id.is_empty() || id == snapshot.self_device_id {
             continue;
         }
         remember.push(MeshPeerAnnounce {
-            device_id: peer.device_id.clone(),
-            display_name: display_name_or_id(&peer.display_name, &peer.device_id),
+            device_id: id.to_string(),
+            display_name: display_name_or_id(&peer.display_name, id),
         });
     }
     let offers = peers_to_offer_mesh(&snapshot.self_device_id, &capped, &|id| {
@@ -732,6 +733,18 @@ mod tests {
         );
         assert_eq!(ids(&plan.remember), vec!["bbb", "ddd", "eee", "000"]);
         assert_eq!(plan.remember[1].display_name, "D");
+        assert_eq!(ids(&plan.offers), vec!["ddd"]);
+    }
+
+    #[test]
+    fn mesh_peers_plan_uses_trimmed_ids() {
+        let snap = snapshot();
+        let plan = plan_mesh_peers(
+            &snap,
+            &[peer(" aaa ", "Me"), peer("ddd ", ""), peer("  ", "Blank")],
+        );
+        assert_eq!(ids(&plan.remember), vec!["ddd"]);
+        assert_eq!(plan.remember[0].display_name, "ddd");
         assert_eq!(ids(&plan.offers), vec!["ddd"]);
     }
 

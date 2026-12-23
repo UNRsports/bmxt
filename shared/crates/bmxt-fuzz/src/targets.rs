@@ -1737,8 +1737,17 @@ pub fn apply_vault_effects(storage: &mut serde_json::Value, effects: &serde_json
     }
 }
 
+/// EN: Stand-ins for the secrets in the baseline run of the leak checks.
+const LEAK_BASELINE_SECRETS: [&str; 3] = [
+    "bmxt-fuzz-baseline-secret-a",
+    "bmxt-fuzz-baseline-secret-b",
+    "bmxt-fuzz-baseline-secret-c",
+];
+
 /// EN: A secret is checked for leaks only when it is long and not already part of the inputs
-///     (the fuzzer may copy stored text into the password field).
+///     (the fuzzer may copy stored text into the password field). Pass the baseline output (the
+///     same call with the secrets replaced) as an input too: text the call emits without the
+///     secret, such as JSON framing or an i18n key, is not a leak.
 fn secret_to_check<'a>(secret: &'a str, inputs: &[&str]) -> Option<&'a str> {
     if secret.chars().count() < 8 || inputs.iter().any(|input| input.contains(secret)) {
         return None;
@@ -1783,19 +1792,23 @@ pub fn vault_op(data: &[u8]) {
     };
     let fields = split_fields(text, 5);
     let now: f64 = fields[4].trim().parse().unwrap_or(0.0);
-    let raw = bmxt_vault::json_api::vault_op_json_with(
-        fields[0],
-        fields[1],
-        fields[2],
-        fields[3],
-        VAULT_OP_ENTROPY_B64,
-        now,
-        bmxt_vault::insecure_test_derive_keys,
-    );
+    let run = |secret_a: &str, secret_b: &str| {
+        bmxt_vault::json_api::vault_op_json_with(
+            fields[0],
+            fields[1],
+            secret_a,
+            secret_b,
+            VAULT_OP_ENTROPY_B64,
+            now,
+            bmxt_vault::insecure_test_derive_keys,
+        )
+    };
+    let raw = run(fields[2], fields[3]);
     let out: serde_json::Value = serde_json::from_str(&raw).expect("vault_op_json must emit JSON");
     let effects = out["effects"].as_array().expect("effects array");
+    let baseline = run(LEAK_BASELINE_SECRETS[0], LEAK_BASELINE_SECRETS[1]);
     for secret in [fields[2], fields[3]] {
-        if let Some(secret) = secret_to_check(secret, &[fields[0], fields[1]]) {
+        if let Some(secret) = secret_to_check(secret, &[fields[0], fields[1], &baseline]) {
             assert!(!raw.contains(secret), "a password left the vault");
         }
     }
@@ -1866,23 +1879,32 @@ pub fn password_dialogue(data: &[u8]) {
     };
     let fields = split_fields(text, 7);
     let now: f64 = fields[6].trim().parse().unwrap_or(0.0);
-    let raw = bmxt_vault::json_api::password_dialogue_json_with(
-        fields[0],
-        fields[1],
-        fields[2],
-        bmxt_vault::password_dialogue::DialogueInput {
-            answer: fields[3],
-            held_current: fields[4],
-            held_first: fields[5],
-        },
-        VAULT_OP_ENTROPY_B64,
-        now,
-        bmxt_vault::insecure_test_derive_keys,
-    );
+    let run = |answer: &str, held_current: &str, held_first: &str| {
+        bmxt_vault::json_api::password_dialogue_json_with(
+            fields[0],
+            fields[1],
+            fields[2],
+            bmxt_vault::password_dialogue::DialogueInput {
+                answer,
+                held_current,
+                held_first,
+            },
+            VAULT_OP_ENTROPY_B64,
+            now,
+            bmxt_vault::insecure_test_derive_keys,
+        )
+    };
+    let raw = run(fields[3], fields[4], fields[5]);
     let out: serde_json::Value =
         serde_json::from_str(&raw).expect("password_dialogue_json must emit JSON");
+    let baseline = run(
+        LEAK_BASELINE_SECRETS[0],
+        LEAK_BASELINE_SECRETS[1],
+        LEAK_BASELINE_SECRETS[2],
+    );
     for secret in [fields[3], fields[4], fields[5]] {
-        if let Some(secret) = secret_to_check(secret, &[fields[0], fields[1], fields[2]]) {
+        if let Some(secret) = secret_to_check(secret, &[fields[0], fields[1], fields[2], &baseline])
+        {
             assert!(!raw.contains(secret), "a secret left the dialogue");
         }
     }
@@ -2199,7 +2221,10 @@ pub fn sync_decide(data: &[u8]) {
             }
         }
         "mesh_peers" => {
-            let announced = peer_ids(&input["peers"]);
+            let announced: Vec<String> = peer_ids(&input["peers"])
+                .iter()
+                .map(|id| id.trim().to_string())
+                .collect();
             let offers = peer_ids(&out["offers"]);
             assert!(offers.len() <= bmxt_sync::mesh::MAX_MESH_PEERS);
             if input["syncEnabled"] != true {
@@ -2212,6 +2237,10 @@ pub fn sync_decide(data: &[u8]) {
             }
             for id in peer_ids(&out["remember"]) {
                 assert_ne!(id, self_id, "remembered ourselves");
+                assert!(
+                    announced.contains(&id),
+                    "remembered a peer nobody announced"
+                );
             }
         }
         "mesh_offer_start" => {
@@ -2509,7 +2538,9 @@ pub fn core_tabs_selection(data: &[u8]) {
         Err(err) => panic!("selection_json not JSON ({err}): {json}"),
     };
     if let Some(index) = reply["value"]["marker"]["rowIndex"].as_u64() {
-        let row_count = serde_json::from_str::<Vec<serde_json::Value>>(rows)
+        // `Value` refuses numbers such as `1e309` and lone `\uDC00` escapes inside fields the
+        // typed rows ignore, so count rows as leniently as the core reads them.
+        let row_count = serde_json::from_str::<Vec<serde::de::IgnoredAny>>(rows)
             .map(|rows| rows.len())
             .unwrap_or(0);
         assert!((index as usize) < row_count, "marker beyond rows: {json}");

@@ -133,7 +133,7 @@ pub fn safe_int(value: &Value, min: i64, max: i64) -> Option<i64> {
         }
         f as i64
     };
-    if int.abs() > MAX_SAFE_INTEGER || int < min || int > max {
+    if !(-MAX_SAFE_INTEGER..=MAX_SAFE_INTEGER).contains(&int) || int < min || int > max {
         return None;
     }
     Some(int)
@@ -419,5 +419,18 @@ mod tests {
             parse_vault_record(&absent_gen).map(|r| r.doc.key_gen),
             Some(1)
         );
+    }
+
+    #[test]
+    fn safe_int_rejects_the_extreme_i64_values() {
+        assert_eq!(safe_int(&json!(i64::MIN), i64::MIN, i64::MAX), None);
+        assert_eq!(safe_int(&json!(i64::MAX), i64::MIN, i64::MAX), None);
+        assert_eq!(
+            safe_int(&json!(-MAX_SAFE_INTEGER), i64::MIN, i64::MAX),
+            Some(-MAX_SAFE_INTEGER)
+        );
+        let mut huge = record(2, Some(FAMILY));
+        huge["doc"]["kdf"]["mKib"] = json!(i64::MIN);
+        assert!(parse_vault_record(&huge).is_none());
     }
 }

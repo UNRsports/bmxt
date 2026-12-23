@@ -426,6 +426,7 @@ dependencies = [
  "bmxt-text",
  "bmxt-ui-settings",
  "bmxt-vault",
+ "serde",
  "serde_json",
 ]
 
