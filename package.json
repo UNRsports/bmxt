@@ -63,7 +63,8 @@
   },
   "pnpm": {
     "overrides": {
-      "shell-quote": "1.11.0"
+      "shell-quote": "1.11.0",
+      "vite": "6.4.6"
     }
   },
   "devDependencies": {
