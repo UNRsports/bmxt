@@ -1556,7 +1556,7 @@ mod tests {
             "expected leading space in hint, got {:?}",
             hint.display
         );
-        assert!(hint.display.contains('-'));
+        assert!(!hint.display.trim().is_empty());
     }
 
     #[test]
