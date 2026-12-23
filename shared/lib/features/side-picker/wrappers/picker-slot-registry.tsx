@@ -21,6 +21,8 @@ import type { BookmarkPickerState } from "../../bookmark/bookmark-picker-state"
 import { BookmarkPickerWrapper } from "../../bookmark/bookmark-picker-wrapper"
 import type { HistoryPickerState } from "../../history/history-picker-state"
 import { HistoryPickerWrapper } from "../../history/history-picker-wrapper"
+import type { HoldPickerState } from "../../security/hold-picker/hold-picker-state"
+import { HoldPickerWrapper } from "../../security/hold-picker/hold-picker-wrapper"
 
 export type SessionPickerColumnsProps = PickerColumnHostContext
 
@@ -36,22 +38,26 @@ export type PickerColumnHostContext = {
   settingListPicker: SettingListPickerState | null
   bookmarkPicker: BookmarkPickerState | null
   historyPicker: HistoryPickerState | null
+  holdPicker: HoldPickerState | null
   tabsPickerKeyboardActive: boolean
   searchPickerKeyboardActive: boolean
   domPickerKeyboardActive: boolean
   settingPickerKeyboardActive: boolean
   bookmarkPickerKeyboardActive: boolean
   historyPickerKeyboardActive: boolean
+  holdPickerKeyboardActive: boolean
   tabPickerInputRef: MutableRefObject<HTMLTextAreaElement | null>
   searchPickerInputRef: MutableRefObject<HTMLTextAreaElement | null>
   domPickerInputRef: MutableRefObject<HTMLTextAreaElement | null>
   settingPickerInputRef: MutableRefObject<HTMLTextAreaElement | null>
   bookmarkPickerInputRef: MutableRefObject<HTMLTextAreaElement | null>
   historyPickerInputRef: MutableRefObject<HTMLTextAreaElement | null>
+  holdPickerInputRef: MutableRefObject<HTMLTextAreaElement | null>
   onBookmarkPickerStateChange: (
     update: (prev: BookmarkPickerState) => BookmarkPickerState
   ) => void
   onHistoryPickerStateChange: (update: (prev: HistoryPickerState) => HistoryPickerState) => void
+  onHoldPickerStateChange: (update: (prev: HoldPickerState) => HoldPickerState) => void
   onSettingPickerStateChange: (next: SettingListPickerState) => void
   onSettingPickerRowAction: (row: SettingPickerRow, index: number) => void | Promise<void>
   onSettingPickerApplyEdit: (
@@ -191,6 +197,20 @@ const PICKER_SLOT_RENDERERS: Record<PickerSlotId, SlotRenderer> = {
           onAppendLog={ctx.onAppendLog}
         />
       </PickerPanelHost>
+    ) : null,
+  hold: (ctx) =>
+    ctx.holdPicker ? (
+      <PickerPanelHost>
+        <HoldPickerWrapper
+          state={ctx.holdPicker}
+          onStateChange={ctx.onHoldPickerStateChange}
+          onReturnToPrompt={() => ctx.activatePaneFocus("terminal")}
+          onExitToDetailBar={() => ctx.onExitToDetailBar("hold")}
+          keyboardActive={ctx.holdPickerKeyboardActive}
+          pickerInputRef={ctx.holdPickerInputRef}
+          onAppendLog={ctx.onAppendLog}
+        />
+      </PickerPanelHost>
     ) : null
 }
 
@@ -205,5 +225,6 @@ export const PICKER_SLOT_ORDER: readonly PickerSlotId[] = [
   "dom",
   "setting",
   "bookmark",
-  "history"
+  "history",
+  "hold"
 ]

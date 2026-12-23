@@ -1,3 +1,4 @@
+import { clipUtf8, exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import { searchStatusHint } from "../setting/i18n/resolvers"
 import { tModeStatus } from "../setting/i18n/ns/mode-status"
 import { useUiSettings } from "../setting/use-ui-settings"
@@ -19,8 +20,8 @@ export function SearchStatusBar({ pattern, phase, pageActiveMode }: SearchStatus
   const stateLabel = pageActiveMode === "auto" ? "auto" : "manual"
   const patternMeta =
     pattern && pattern.length > 0
-      ? pattern.length > 48
-        ? `${pattern.slice(0, 48)}…`
+      ? exceedsUtf8Bytes(pattern, 144)
+        ? `${clipUtf8(pattern, 144)}…`
         : pattern
       : tModeStatus("modeStatus.search.noPattern", uiSettings.locale)
   const phasePrefix =

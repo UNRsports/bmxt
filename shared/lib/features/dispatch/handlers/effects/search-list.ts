@@ -19,7 +19,7 @@ type E = Extract<HostEffect, { kind: "search_list" }>
 export async function applySearchListEffect(ctx: DispatchHostContext, e: E): Promise<string[]> {
   const locale: UiLocale = ctx.uiLocale ?? getRunLocale()
   if (isBareDeviceScope(e.device_scope, e.device_id)) {
-    return [tCmd("cmd.cli.device.needIdOrBrowse", locale)]
+    return [tCmd("cmd.cli.device.needIdOrPicker", locale)]
   }
   try {
     const listPlan = listPlanFromSearchListEffect(e)

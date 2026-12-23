@@ -1,26 +1,13 @@
 import {
   BG_IMAGE_ALLOWED_MIME_TYPES,
   BG_IMAGE_MAX_BYTES,
-  DEFAULT_UI_APPEARANCE_LAYER,
-  normalizeUiAppearance,
   type UiAppearance,
   type UiAppearanceLayer
 } from "./appearance.ts"
-import { normalizeHostUiMode, type HostUiMode } from "./host-ui-mode.ts"
+import { ensureBmxtCore, wasmSettingsImport } from "../bmxt-core/wasm-host.ts"
 import type { UiLocale } from "./locale.ts"
-import {
-  normalizeSearchLegendMode,
-  type SearchLegendMode
-} from "./search-legend-mode.ts"
+import { isSearchLegendMode, type SearchLegendMode } from "./search-legend-mode.ts"
 import type { UiSettings } from "./settings.ts"
-import {
-  DEFAULT_CLI_DOOR_RETRY_MS,
-  DEFAULT_SYNC_HOLD_INTERVAL_MS,
-  normalizeSyncTimingMs
-} from "./sync-timing.ts"
-import { parseHexColor } from "./validate-color.ts"
-import { parseFontFamily } from "./validate-font.ts"
-import { parseFontSizePx } from "./validate-size.ts"
 import { buildZipArchive, parseZipArchive } from "./zip-store.ts"
 import {
   BG_IMAGE_BUNDLE_NAME,
@@ -30,7 +17,6 @@ import {
   PICKER_BG_IMAGE_BUNDLE_NAME,
   SETTINGS_JSON_NAME
 } from "./settings-bundle-layout.ts"
-import { sanitizeBundleBgImageFileName } from "./sanitize-bundle-bg-image-file-name.ts"
 
 export {
   BG_IMAGE_BUNDLE_NAME as BG_IMAGE_ZIP_NAME,
@@ -65,9 +51,6 @@ export type SettingsExportJson = {
   version: 2
   exportedAt: string
   locale: UiLocale
-  /** EN: Optional; missing → auto. Legacy `extraKeysMode` accepted on import. */
-  hostUiMode?: HostUiMode
-  extraKeysMode?: unknown
   /** EN: Optional; missing → true (show IME candidate help). */
   imeCandidateHelp?: boolean
   /** EN: Optional; missing → false (prompt typing fire off). */
@@ -153,7 +136,6 @@ export function buildSettingsExportJson(settings: UiSettings): SettingsExportJso
   const {
     locale,
     appearance,
-    hostUiMode,
     imeCandidateHelp,
     promptFire,
     sync,
@@ -166,7 +148,6 @@ export function buildSettingsExportJson(settings: UiSettings): SettingsExportJso
     version: 2,
     exportedAt: new Date().toISOString(),
     locale,
-    hostUiMode,
     imeCandidateHelp,
     promptFire,
     sync,
@@ -227,31 +208,93 @@ function bytesToDataUrl(mime: string, bytes: Uint8Array): string {
   return `data:${mime};base64,${b64}`
 }
 
-function loadBgImageFromZip(
-  bgImageFile: string | null | undefined,
-  files: Map<string, Uint8Array>
-): string | null {
-  const safeName = sanitizeBundleBgImageFileName(bgImageFile)
-  if (!safeName) {
+type ImportedImageRef = {
+  file: string
+  mime: (typeof BG_IMAGE_ALLOWED_MIME_TYPES)[number]
+}
+
+type ImportedLayer = {
+  fg: string | null
+  bgColor: string | null
+  fontSize: string | null
+  fontFamily: string | null
+  bgImage: ImportedImageRef | null
+}
+
+class SettingsImportReplyError extends Error {
+  constructor(detail: string) {
+    super(`settings_import: unexpected reply (${detail})`)
+    this.name = "SettingsImportReplyError"
+  }
+}
+
+function asRecord(raw: unknown, field: string): Record<string, unknown> {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new SettingsImportReplyError(field)
+  }
+  return raw as Record<string, unknown>
+}
+
+function optionalText(raw: unknown, field: string): string | null {
+  if (raw === null) {
     return null
   }
-  const imgBytes = files.get(safeName)
+  if (typeof raw !== "string") {
+    throw new SettingsImportReplyError(field)
+  }
+  return raw
+}
+
+function requiredBool(raw: unknown, field: string): boolean {
+  if (typeof raw !== "boolean") {
+    throw new SettingsImportReplyError(field)
+  }
+  return raw
+}
+
+function requiredNumber(raw: unknown, field: string): number {
+  if (typeof raw !== "number" || !Number.isSafeInteger(raw)) {
+    throw new SettingsImportReplyError(field)
+  }
+  return raw
+}
+
+function readImageRef(raw: unknown): ImportedImageRef | null {
+  if (raw === null) {
+    return null
+  }
+  const o = asRecord(raw, "bgImage")
+  const file = optionalText(o.file, "bgImage.file")
+  const mime = optionalText(o.mime, "bgImage.mime")
+  if (file === null || mime === null || !isAllowedMimeType(mime)) {
+    throw new SettingsImportReplyError("bgImage")
+  }
+  return { file, mime }
+}
+
+function readImportedLayer(raw: unknown, field: string): ImportedLayer {
+  const o = asRecord(raw, field)
+  return {
+    fg: optionalText(o.fg, `${field}.fg`),
+    bgColor: optionalText(o.bgColor, `${field}.bgColor`),
+    fontSize: optionalText(o.fontSize, `${field}.fontSize`),
+    fontFamily: optionalText(o.fontFamily, `${field}.fontFamily`),
+    bgImage: readImageRef(o.bgImage)
+  }
+}
+
+function loadBgImageFromZip(
+  ref: ImportedImageRef | null,
+  files: Map<string, Uint8Array>
+): string | null {
+  if (ref === null) {
+    return null
+  }
+  const imgBytes = files.get(ref.file)
   if (!imgBytes) {
     return null
   }
-  const ext = safeName.split(".").pop()?.toLowerCase() ?? ""
-  const mime =
-    ext === "png"
-      ? "image/png"
-      : ext === "jpg" || ext === "jpeg"
-        ? "image/jpeg"
-        : ext === "webp"
-          ? "image/webp"
-          : ""
-  if (!isAllowedMimeType(mime)) {
-    return null
-  }
-  const dataUrl = bytesToDataUrl(mime, imgBytes)
+  const dataUrl = bytesToDataUrl(ref.mime, imgBytes)
   const encodedLength = new TextEncoder().encode(dataUrl).length
   if (encodedLength > BG_IMAGE_MAX_BYTES * 2) {
     throw new Error("background image exceeds storage limit")
@@ -259,117 +302,95 @@ function loadBgImageFromZip(
   return dataUrl
 }
 
-function parseLayerFromExport(
-  raw: Record<string, unknown>,
-  files: Map<string, Uint8Array>,
-  bgImageFileKey: string
+function toAppearanceLayer(
+  layer: ImportedLayer,
+  files: Map<string, Uint8Array>
 ): UiAppearanceLayer {
-  const bgImageFile =
-    typeof raw.bgImageFile === "string"
-      ? raw.bgImageFile
-      : typeof raw[bgImageFileKey] === "string"
-        ? (raw[bgImageFileKey] as string)
-        : null
-  const bgImageDataUrl = loadBgImageFromZip(bgImageFile, files)
-  const fg = typeof raw.fg === "string" ? parseHexColor(raw.fg) : null
-  const bgColor = typeof raw.bgColor === "string" ? parseHexColor(raw.bgColor) : null
-  const fontSize = typeof raw.fontSize === "string" ? parseFontSizePx(raw.fontSize) : null
-  const fontFamily = typeof raw.fontFamily === "string" ? parseFontFamily(raw.fontFamily) : null
-  return { fg, bgColor, fontSize, fontFamily, bgImageDataUrl }
-}
-
-function parseOptionalAppearanceColorsFromExport(
-  raw: Record<string, unknown>
-): Pick<
-  UiAppearance,
-  "searchHitHighlightBg" | "searchJumpHighlightBg" | "syncLinkBg" | "syncLinkFg"
-> {
   return {
-    searchHitHighlightBg:
-      typeof raw.searchHitHighlightBg === "string" ? raw.searchHitHighlightBg : null,
-    searchJumpHighlightBg:
-      typeof raw.searchJumpHighlightBg === "string" ? raw.searchJumpHighlightBg : null,
-    syncLinkBg: typeof raw.syncLinkBg === "string" ? raw.syncLinkBg : null,
-    syncLinkFg: typeof raw.syncLinkFg === "string" ? raw.syncLinkFg : null
+    fg: layer.fg,
+    bgColor: layer.bgColor,
+    fontSize: layer.fontSize,
+    fontFamily: layer.fontFamily,
+    bgImageDataUrl: loadBgImageFromZip(layer.bgImage, files)
   }
 }
 
-function parseAppearanceFromExportV1(
-  raw: Record<string, unknown>,
-  files: Map<string, Uint8Array>
-): UiAppearance {
-  const layer = parseLayerFromExport(raw, files, "bgImageFile")
-  return normalizeUiAppearance({
-    ...layer,
-    ...parseOptionalAppearanceColorsFromExport(raw)
-  })
+async function importedSettingsRecord(rawText: string): Promise<Record<string, unknown>> {
+  await ensureBmxtCore()
+  const reply = asRecord(JSON.parse(wasmSettingsImport(rawText)) as unknown, "reply")
+  if (reply.kind === "refuse") {
+    const reason = optionalText(reply.reason, "reason")
+    throw new Error(reason ?? "invalid settings.json")
+  }
+  if (reply.kind !== "settings") {
+    throw new SettingsImportReplyError("kind")
+  }
+  return asRecord(reply.settings, "settings")
 }
 
-function parseAppearanceFromExportV2(
-  raw: SettingsExportAppearanceV2,
-  files: Map<string, Uint8Array>
-): UiAppearance {
-  const global = parseLayerFromExport(raw, files, "bgImageFile")
-  const pickerRaw = raw.picker
-  const picker = pickerRaw
-    ? parseLayerFromExport(pickerRaw as unknown as Record<string, unknown>, files, "bgImageFile")
-    : { ...DEFAULT_UI_APPEARANCE_LAYER }
-  return normalizeUiAppearance({
-    ...global,
-    ...parseOptionalAppearanceColorsFromExport(raw as unknown as Record<string, unknown>),
-    editPicker: raw.editPicker === true,
-    picker
-  })
-}
-
-function isUiLocale(raw: unknown): raw is UiLocale {
-  return raw === "ja" || raw === "en"
-}
-
-/** EN: Parse and validate exported settings JSON from a zip import. */
-export function parseSettingsExportJson(
+/**
+ * EN: Parse and validate exported settings JSON from a zip import. Rust (`bmxt_core::settings_import`,
+ *     todo §38.K-6) validates every value and names the image files; this only reads those files.
+ * JA: zip などから取り込む settings.json を検証する。値の検証と画像ファイル名の決定は Rust
+ *     （`bmxt_core::settings_import`、todo §38.K-6）。ここはそのファイルを読むだけ。
+ */
+export async function parseSettingsExportJson(
   rawText: string,
   files: Map<string, Uint8Array>
-): UiSettings {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(rawText)
-  } catch {
-    throw new Error("invalid settings.json")
+): Promise<UiSettings> {
+  const o = await importedSettingsRecord(rawText)
+  const appearanceRaw = asRecord(o.appearance, "appearance")
+  const global = readImportedLayer(appearanceRaw, "appearance")
+  const picker = readImportedLayer(appearanceRaw.picker, "appearance.picker")
+  if (o.locale !== "ja" && o.locale !== "en") {
+    throw new SettingsImportReplyError("locale")
   }
-  if (!parsed || typeof parsed !== "object") {
-    throw new Error("invalid settings.json")
+  const searchLegendMode = o.searchLegendMode
+  if (!isSearchLegendMode(searchLegendMode)) {
+    throw new SettingsImportReplyError("searchLegendMode")
   }
-  const o = parsed as Record<string, unknown>
-  if (o.version !== 1 && o.version !== 2) {
-    throw new Error("unsupported settings version")
+  const appearance: UiAppearance = {
+    ...toAppearanceLayer(global, files),
+    editPicker: requiredBool(appearanceRaw.editPicker, "editPicker"),
+    picker: toAppearanceLayer(picker, files),
+    searchHitHighlightBg: optionalText(appearanceRaw.searchHitHighlightBg, "searchHitHighlightBg"),
+    searchJumpHighlightBg: optionalText(
+      appearanceRaw.searchJumpHighlightBg,
+      "searchJumpHighlightBg"
+    ),
+    syncLinkBg: optionalText(appearanceRaw.syncLinkBg, "syncLinkBg"),
+    syncLinkFg: optionalText(appearanceRaw.syncLinkFg, "syncLinkFg")
   }
-  if (!isUiLocale(o.locale)) {
-    throw new Error("invalid locale in settings.json")
-  }
-  if (!o.appearance || typeof o.appearance !== "object") {
-    throw new Error("invalid appearance in settings.json")
-  }
-  const appearance =
-    o.version === 2
-      ? parseAppearanceFromExportV2(o.appearance as SettingsExportAppearanceV2, files)
-      : parseAppearanceFromExportV1(o.appearance as Record<string, unknown>, files)
   return {
     locale: o.locale,
     appearance,
-    hostUiMode: normalizeHostUiMode(
-      o.hostUiMode !== undefined ? o.hostUiMode : o.extraKeysMode
-    ),
-    imeCandidateHelp: o.imeCandidateHelp !== false,
-    promptFire: o.promptFire === true,
-    sync: o.sync !== false,
-    syncAutoReconnect: o.syncAutoReconnect !== false,
-    searchLegendMode: normalizeSearchLegendMode(o.searchLegendMode),
-    syncHoldIntervalMs: normalizeSyncTimingMs(
-      o.syncHoldIntervalMs,
-      DEFAULT_SYNC_HOLD_INTERVAL_MS
-    ),
-    cliDoorRetryMs: normalizeSyncTimingMs(o.cliDoorRetryMs, DEFAULT_CLI_DOOR_RETRY_MS)
+    imeCandidateHelp: requiredBool(o.imeCandidateHelp, "imeCandidateHelp"),
+    promptFire: requiredBool(o.promptFire, "promptFire"),
+    sync: requiredBool(o.sync, "sync"),
+    syncAutoReconnect: requiredBool(o.syncAutoReconnect, "syncAutoReconnect"),
+    searchLegendMode,
+    syncHoldIntervalMs: requiredNumber(o.syncHoldIntervalMs, "syncHoldIntervalMs"),
+    cliDoorRetryMs: requiredNumber(o.cliDoorRetryMs, "cliDoorRetryMs")
+  }
+}
+
+export type SettingsImportImageFiles = {
+  background: string | null
+  picker: string | null
+}
+
+/**
+ * EN: Bundle image files `settings.json` names (Rust-sanitized). Refuses like `parseSettingsExportJson`.
+ * JA: `settings.json` が指す画像ファイル名（Rust で無害化済み）。拒否理由は `parseSettingsExportJson` と同じ。
+ */
+export async function settingsImportImageFiles(rawText: string): Promise<SettingsImportImageFiles> {
+  const settings = await importedSettingsRecord(rawText)
+  const appearance = asRecord(settings.appearance, "appearance")
+  const global = readImportedLayer(appearance, "appearance")
+  const picker = readImportedLayer(appearance.picker, "appearance.picker")
+  return {
+    background: global.bgImage === null ? null : global.bgImage.file,
+    picker: picker.bgImage === null ? null : picker.bgImage.file
   }
 }
 

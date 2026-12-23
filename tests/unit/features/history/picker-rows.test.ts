@@ -231,7 +231,7 @@ describe("history picker state and actions", () => {
 })
 
 describe("history ListResult handoff", () => {
-  it("round-trips rows and reuses the same-object cache for browse", () => {
+  it("round-trips rows and reuses the same-object cache for picker", () => {
     const rows = buildRows(ENTRIES)
     const listResult = historyPickerRowsToListResult(rows)
     const fromSame = historyPickerRowsFromListResult(listResult)

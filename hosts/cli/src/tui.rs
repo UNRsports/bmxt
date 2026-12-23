@@ -4,6 +4,6 @@
 use anyhow::Result;
 
 pub fn run_demo_tui() -> Result<()> {
-    println!("Open a live session with `bmxt sync-connect`, then `tab -list --peers | browse`.");
+    println!("Open a live session with `bmxt sync-connect`, then `tab -list --peers | picker`.");
     Ok(())
 }

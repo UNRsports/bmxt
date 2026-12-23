@@ -21,7 +21,7 @@ import {
 } from "../../session"
 import type { PaneFocusTarget } from "../../side-picker/panel/pane-focus-nav"
 import { useUiSettings } from "../../setting/use-ui-settings"
-import type { TokenPickerModel } from "../token-picker-panel"
+import type { TokenPickerCandidateRow, TokenPickerModel } from "../token-picker-panel"
 import { useCspDynamicStyle } from "../csp-dynamic-stylesheet"
 import { shouldKeepSessionSwitchPickerOpen, measureFloatingPickerHostPosition } from "./bmxt-shell-prompt-helpers"
 import { isHollowTokenPickerModel } from "./token-picker-hollow"
@@ -40,6 +40,13 @@ import {
   scanReachableSyncPeers
 } from "../../sync/connect/scan-reachable-peers.ts"
 import { syncPeerDeviceCompletionZone } from "../../sync/connect/sync-peer-completion-zone.ts"
+import { getPeerCompat } from "../../sync/compat/peer-compat-store.ts"
+import {
+  buildNavEnterRemoteTabCandidates,
+  navEnterRemoteCompletionZone,
+  peerOffersRemoteNav
+} from "../../nav/nav-enter-remote-completion.ts"
+import { listNavEnterRemoteTabRows } from "../../nav/nav-enter-remote-tabs.ts"
 
 export type UsePromptPickersOptions = {
   sessionId: string
@@ -52,11 +59,43 @@ export type UsePromptPickersOptions = {
   navPageTyping: boolean
   paneFocusRef: React.MutableRefObject<PaneFocusTarget>
   sessionNameTypingRef: React.MutableRefObject<boolean>
+  /** EN: Prompt dialogue text question open (todo §37) — answers never open candidate menus. */
+  dialogueActiveRef: React.MutableRefObject<boolean>
   scrollRef: React.RefObject<HTMLDivElement | null>
   cursorMirrorCellRef: React.RefObject<HTMLSpanElement | null>
   subCmdPickerHostRef: React.RefObject<HTMLDivElement | null>
   navReloadTabMetaRef: React.MutableRefObject<Map<number, NavReloadTabChipMeta>>
   onNavReloadTabMetaUpdated: () => void
+}
+
+function sameOptionalStrings(
+  a: readonly string[] | undefined,
+  b: readonly string[] | undefined
+): boolean {
+  if (a === undefined || b === undefined) {
+    return a === b
+  }
+  return a.length === b.length && a.every((v, i) => v === b[i])
+}
+
+function sameCandidateRows(
+  a: readonly TokenPickerCandidateRow[] | undefined,
+  b: readonly TokenPickerCandidateRow[] | undefined
+): boolean {
+  if (a === undefined || b === undefined) {
+    return a === b
+  }
+  if (a.length !== b.length) {
+    return false
+  }
+  for (let i = 0; i < a.length; i += 1) {
+    const x = a[i]!
+    const y = b[i]!
+    if (x.title !== y.title || x.detail !== y.detail || x.faviconSrc !== y.faviconSrc) {
+      return false
+    }
+  }
+  return true
 }
 
 /** EN: IME / subcmd / session-list floating pickers on the prompt. */
@@ -103,7 +142,7 @@ export function usePromptPickers(options: UsePromptPickersOptions) {
     return filterSessionSwitchPickerRows(
       options.sessionListRows,
       namePrefix,
-      incrementalPickerMatchMode(true)
+      incrementalPickerMatchMode()
     )
   }, [
     options.sessionListRows,
@@ -215,7 +254,7 @@ export function usePromptPickers(options: UsePromptPickersOptions) {
       if (options.paneFocusRef.current !== "terminal") {
         return
       }
-      if (options.sessionNameTypingRef.current) {
+      if (options.sessionNameTypingRef.current || options.dialogueActiveRef.current) {
         setSubCmdPicker(null)
         allowEmptyFirstPickerSyncRef.current = false
         setSessionListPickerHi(null)
@@ -264,9 +303,7 @@ export function usePromptPickers(options: UsePromptPickersOptions) {
         }
         setSubCmdPicker(null)
         const namePrefix = switchState.namePrefix
-        const matchMode = incrementalPickerMatchMode(
-          sessionListPickerHiRef.current !== null || tabOpenRequested
-        )
+        const matchMode = incrementalPickerMatchMode()
         const filtered = filterSessionSwitchPickerRows(allRows, namePrefix, matchMode)
         setSessionPickerVariant("switch")
         setSessionListPickerHi((prev) => {
@@ -374,10 +411,7 @@ export function usePromptPickers(options: UsePromptPickersOptions) {
           setSubCmdPicker(null)
           return
         }
-        const pickerAlreadyOpenForPeers = subCmdPickerRef.current !== null
-        const matchMode = incrementalPickerMatchMode(
-          pickerAlreadyOpenForPeers || tabPickerOpenRequestRef.current
-        )
+        const matchMode = incrementalPickerMatchMode()
         const gen = ++syncPeerPickGenRef.current
         void scanReachableSyncPeers().then((peers) => {
           if (gen !== syncPeerPickGenRef.current) {
@@ -425,6 +459,84 @@ export function usePromptPickers(options: UsePromptPickersOptions) {
         return
       }
 
+      const navRemoteZone = navEnterRemoteCompletionZone(ln, pos)
+      if (navRemoteZone !== null) {
+        if (imeTokenPickerDismissedRef.current && !tabOpenRequested) {
+          setSubCmdPicker(null)
+          return
+        }
+        tabPickerOpenRequestRef.current = false
+        const gen = ++syncPeerPickGenRef.current
+        const showLive = (
+          candidates: string[],
+          candidateLabels: string[] | undefined,
+          candidateRows: TokenPickerCandidateRow[] | undefined
+        ) => {
+          if (gen !== syncPeerPickGenRef.current) {
+            return
+          }
+          if (candidates.length === 0) {
+            setSubCmdPicker(null)
+            return
+          }
+          setSubCmdPicker((prev) => {
+            const sameSlot =
+              prev !== null &&
+              prev.tokenStart === navRemoteZone.tokenStart &&
+              prev.tokenEnd === navRemoteZone.tokenEnd &&
+              prev.tier === "third" &&
+              prev.candidates.length === candidates.length &&
+              prev.candidates.every((c, i) => c === candidates[i])
+            if (
+              sameSlot &&
+              prev !== null &&
+              sameOptionalStrings(prev.candidateLabels, candidateLabels) &&
+              sameCandidateRows(prev.candidateRows, candidateRows)
+            ) {
+              // EN: Keep identity — a fresh object re-renders and re-enters this sync.
+              return prev
+            }
+            const hi = sameSlot && prev ? Math.min(prev.hi, candidates.length - 1) : 0
+            return {
+              tokenStart: navRemoteZone.tokenStart,
+              tokenEnd: navRemoteZone.tokenEnd,
+              candidates,
+              candidateLabels,
+              candidateRows,
+              hi,
+              tier: "third"
+            }
+          })
+        }
+        if (navRemoteZone.kind === "flag") {
+          showLive([...navRemoteZone.flags], undefined, undefined)
+          return
+        }
+        if (navRemoteZone.kind === "device") {
+          const matchMode = incrementalPickerMatchMode()
+          void scanReachableSyncPeers().then((peers) => {
+            const filtered = filterReachableSyncPeers(peers, navRemoteZone.prefix, matchMode).filter(
+              (p) => peerOffersRemoteNav(getPeerCompat(p.deviceId))
+            )
+            showLive(
+              filtered.map((p) => p.deviceId),
+              filtered.map((p) => labelReachableSyncPeer(p)),
+              undefined
+            )
+          })
+          return
+        }
+        void listNavEnterRemoteTabRows(navRemoteZone.deviceId).then((rows) => {
+          const cands = buildNavEnterRemoteTabCandidates(rows, navRemoteZone.prefix)
+          showLive(
+            cands.map((c) => c.insertToken),
+            undefined,
+            cands.map((c) => ({ title: c.title, detail: c.detail, faviconSrc: null }))
+          )
+        })
+        return
+      }
+
       if (imeTokenPickerDismissedRef.current && !tabOpenRequested) {
         setSubCmdPicker(null)
         allowEmptyFirstPickerSyncRef.current = false
@@ -435,9 +547,9 @@ export function usePromptPickers(options: UsePromptPickersOptions) {
       const emptyFirstTab = allowEmptyFirstPickerSyncRef.current
       const resolved = resolveImeTokenPicker(ln, pos, completionCandidatesRef.current, {
         emptyFirstPrefixShowsAll: pickerAlreadyOpen || tabOpenRequested || emptyFirstTab,
-        candidateMatch: incrementalPickerMatchMode(pickerAlreadyOpen)
+        candidateMatch: incrementalPickerMatchMode()
       })
-      // EN: Auto-open when `-list` is complete and `| browse`… are available (no Tab required).
+      // EN: Auto-open when `-list` is complete and `| picker`… are available (no Tab required).
       //     Still blocked after Esc until Tab via `isCandidateMenuSuppressedUntilTab` above.
       const autoOpenPipeContinuation =
         resolved !== null &&
@@ -456,7 +568,7 @@ export function usePromptPickers(options: UsePromptPickersOptions) {
           tabPickerOpenRequestRef.current = false
           return
         }
-        // EN: Complete pipe consumer (`… | browse`) — close; do not keep-alive hollow 第一コマンド.
+        // EN: Complete pipe consumer (`… | picker`) — close; do not keep-alive hollow 第一コマンド.
         if (isCompletePipeConsumerWithoutFurtherTokens(ln, pos)) {
           setSubCmdPicker(null)
           allowEmptyFirstPickerSyncRef.current = false
@@ -533,6 +645,7 @@ export function usePromptPickers(options: UsePromptPickersOptions) {
       options.onNavReloadTabMetaUpdated,
       options.paneFocusRef,
       options.sessionNameTypingRef,
+      options.dialogueActiveRef,
       showCandidateHelp
     ]
   )

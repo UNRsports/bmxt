@@ -49,16 +49,18 @@ pub enum ReplHost {
 
 /** EN: Where setup RPCs go — this process's own door, or the resident door owner. */
 enum Backend {
-    Local(Arc<BusClient>),
+    /// EN: Own hub plus this process's unlocked config (the vault on disk stays locked).
+    Local(Arc<BusClient>, Box<CliConfig>),
     Resident,
 }
 
 impl Backend {
     async fn rpc(&self, method: &str, params: serde_json::Value) -> Result<serde_json::Value> {
         match self {
-            Backend::Local(hub) => {
+            Backend::Local(hub, cfg) => {
                 let resp = hub_rpc::dispatch_local(
                     hub,
+                    cfg,
                     HubRpcRequest {
                         method: method.to_string(),
                         params,
@@ -105,9 +107,6 @@ fn count_custom_cli_settings() -> usize {
         count += 1;
     }
     if current.appearance != defaults.appearance {
-        count += 1;
-    }
-    if current.host_ui_mode != defaults.host_ui_mode {
         count += 1;
     }
     if current.ime_candidate_help != defaults.ime_candidate_help {
@@ -195,7 +194,10 @@ async fn hand_off_to_daemon(cfg: &CliConfig, hub: &Arc<BusClient>) -> Result<Opt
                 backend: Backend::Resident,
                 host: HostMode::Resident { daemon: true },
                 keepalive: None,
-                notes: vec![t_cli("cmd.cli.setup.tui.hostNoteReplHandedOff", &[("pid", pid.as_str())])],
+                notes: vec![t_cli(
+                    "cmd.cli.setup.tui.hostNoteReplHandedOff",
+                    &[("pid", pid.as_str())],
+                )],
             }));
         }
         Ok(StartOutcome::NeedFamily) => t_cli("cmd.cli.daemon.needFamily", &[]),
@@ -226,7 +228,7 @@ async fn boot_host(
                 notes.push(t_cli("cmd.cli.setup.tui.hostNoteReplOwnsDoor", &[]));
             }
             return Ok(BootedHost {
-                backend: Backend::Local(Arc::clone(hub)),
+                backend: Backend::Local(Arc::clone(hub), Box::new(cfg.clone())),
                 host: HostMode::ThisProcess,
                 keepalive: Some(Arc::clone(hub)),
                 notes,
@@ -248,7 +250,7 @@ async fn boot_host(
         }
         None => {}
     }
-    if cfg.family_id.is_none() || cfg.seed_b64.is_none() {
+    if !cfg.family_ready() {
         if crate::daemon::is_daemon_process_alive() {
             return Err(anyhow!(t_cli("cmd.cli.setup.tui.errDaemonNoFamily", &[])));
         }
@@ -261,7 +263,10 @@ async fn boot_host(
         match outcome {
             StartOutcome::Started { pid } => {
                 let pid = pid.to_string();
-                notes.push(t_cli("cmd.cli.setup.tui.hostNoteDaemonStarted", &[("pid", pid.as_str())]));
+                notes.push(t_cli(
+                    "cmd.cli.setup.tui.hostNoteDaemonStarted",
+                    &[("pid", pid.as_str())],
+                ));
             }
             StartOutcome::AlreadyRunning { .. } => {
                 notes.push(t_cli("cmd.cli.setup.tui.hostNoteDaemonAlready", &[]));
@@ -279,7 +284,10 @@ async fn boot_host(
                 return Err(anyhow!(t_cli("cmd.cli.daemon.needFamily", &[])));
             }
             StartOutcome::Exited { status } => {
-                return Err(anyhow!(t_cli("cmd.cli.daemon.startFailed", &[("status", status.as_str())])));
+                return Err(anyhow!(t_cli(
+                    "cmd.cli.daemon.startFailed",
+                    &[("status", status.as_str())]
+                )));
             }
             StartOutcome::Timeout => {
                 return Err(anyhow!(t_cli("cmd.cli.daemon.startTimeout", &[])));
@@ -313,7 +321,7 @@ async fn boot_host(
                 notes.push(t_cli("cmd.cli.setup.tui.hostNoteReplAfter", &[]));
             }
             return Ok(BootedHost {
-                backend: Backend::Local(Arc::clone(&hub)),
+                backend: Backend::Local(Arc::clone(&hub), Box::new(cfg.clone())),
                 host: HostMode::ThisProcess,
                 keepalive: Some(hub),
                 notes,
@@ -415,7 +423,10 @@ impl Runtime {
             Ok(path) => model.on_ticket_written(path.display().to_string()),
             Err(err) => {
                 let text = format!("{err:#}");
-                model.push_log(t_cli("cmd.cli.setup.tui.fallbackTicketFailed", &[("error", text.as_str())]));
+                model.push_log(t_cli(
+                    "cmd.cli.setup.tui.fallbackTicketFailed",
+                    &[("error", text.as_str())],
+                ));
             }
         }
     }
@@ -479,8 +490,16 @@ impl Runtime {
         });
         match backend.rpc("setup_push_settings", params).await {
             Ok(report) => {
-                let bytes = report.get("bytes").and_then(|v| v.as_u64()).unwrap_or(0).to_string();
-                let images = report.get("images").and_then(|v| v.as_u64()).unwrap_or(0).to_string();
+                let bytes = report
+                    .get("bytes")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0)
+                    .to_string();
+                let images = report
+                    .get("images")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0)
+                    .to_string();
                 model.push_log(t_cli(
                     "cmd.cli.setup.tui.runPushed",
                     &[("bytes", bytes.as_str()), ("images", images.as_str())],
@@ -489,15 +508,25 @@ impl Runtime {
                     if detail == "external_write_failed_switched_internal" {
                         model.push_log(t_cli("cmd.cli.setup.tui.runPushSwitchedInternal", &[]));
                     } else {
-                        let safe: String = detail.chars().filter(|c| !c.is_control()).take(200).collect();
-                        model.push_log(t_cli("cmd.cli.setup.tui.runPushDetail", &[("detail", safe.as_str())]));
+                        let safe: String = detail
+                            .chars()
+                            .filter(|c| !c.is_control())
+                            .take(200)
+                            .collect();
+                        model.push_log(t_cli(
+                            "cmd.cli.setup.tui.runPushDetail",
+                            &[("detail", safe.as_str())],
+                        ));
                     }
                 }
                 Ok(())
             }
             Err(err) => {
                 let text = format!("{err:#}");
-                model.push_log(t_cli("cmd.cli.setup.tui.runPushFailed", &[("error", text.as_str())]));
+                model.push_log(t_cli(
+                    "cmd.cli.setup.tui.runPushFailed",
+                    &[("error", text.as_str())],
+                ));
                 Err(text)
             }
         }
@@ -536,7 +565,10 @@ impl Runtime {
             }
             Err(err) => {
                 let text = format!("{err:#}");
-                model.push_log(t_cli("cmd.cli.setup.tui.hostFailed", &[("reason", text.as_str())]));
+                model.push_log(t_cli(
+                    "cmd.cli.setup.tui.hostFailed",
+                    &[("reason", text.as_str())],
+                ));
                 model.on_host_failed(text);
             }
         }
@@ -546,11 +578,7 @@ impl Runtime {
      * EN: Execute the install plan: wait for the prompt window, push settings, optional spokes.
      * JA: 実行計画: プロンプト窓の接続待ち、設定 push、任意スポーク。
      */
-    async fn run_install(
-        &self,
-        model: &mut Model,
-        term: &mut terminal::PickerTerminal,
-    ) -> bool {
+    async fn run_install(&self, model: &mut Model, term: &mut terminal::PickerTerminal) -> bool {
         let mut all_ok = true;
         if model.choices.push_settings {
             if model.joined_via_fallback() {
@@ -566,7 +594,11 @@ impl Runtime {
                     .and_then(|e| e.device_id.clone())
                     .unwrap_or_default();
                 let include_images = model.choices.include_images;
-                if self.push_settings_to(model, term, &remote, include_images).await.is_err() {
+                if self
+                    .push_settings_to(model, term, &remote, include_images)
+                    .await
+                    .is_err()
+                {
                     all_ok = false;
                 }
             }
@@ -574,46 +606,70 @@ impl Runtime {
         match model.choices.autostart {
             AutostartChoice::Unchanged => {}
             AutostartChoice::Register => match extras::register_autostart() {
-                Ok(path) => model.push_log(t_cli("cmd.cli.setup.tui.runAutostartOk", &[("path", path.as_str())])),
+                Ok(path) => model.push_log(t_cli(
+                    "cmd.cli.setup.tui.runAutostartOk",
+                    &[("path", path.as_str())],
+                )),
                 Err(err) => {
                     let text = format!("{err:#}");
-                    model.push_log(t_cli("cmd.cli.setup.tui.runAutostartFailed", &[("error", text.as_str())]));
+                    model.push_log(t_cli(
+                        "cmd.cli.setup.tui.runAutostartFailed",
+                        &[("error", text.as_str())],
+                    ));
                     all_ok = false;
                 }
             },
             AutostartChoice::Remove => match extras::unregister_autostart() {
-                Ok(path) => model.push_log(t_cli("cmd.cli.setup.tui.runAutostartRemoved", &[("path", path.as_str())])),
+                Ok(path) => model.push_log(t_cli(
+                    "cmd.cli.setup.tui.runAutostartRemoved",
+                    &[("path", path.as_str())],
+                )),
                 Err(err) => {
                     let text = format!("{err:#}");
-                    model.push_log(t_cli("cmd.cli.setup.tui.runAutostartRemoveFailed", &[("error", text.as_str())]));
+                    model.push_log(t_cli(
+                        "cmd.cli.setup.tui.runAutostartRemoveFailed",
+                        &[("error", text.as_str())],
+                    ));
                     all_ok = false;
                 }
             },
         }
         if model.choices.mcp_cursor {
             match extras::write_cursor_mcp_config() {
-                Ok(path) => model.push_log(t_cli("cmd.cli.setup.tui.runMcpOk", &[("path", path.as_str())])),
+                Ok(path) => model.push_log(t_cli(
+                    "cmd.cli.setup.tui.runMcpOk",
+                    &[("path", path.as_str())],
+                )),
                 Err(err) => {
                     let text = format!("{err:#}");
-                    model.push_log(t_cli("cmd.cli.setup.tui.runMcpFailed", &[("error", text.as_str())]));
+                    model.push_log(t_cli(
+                        "cmd.cli.setup.tui.runMcpFailed",
+                        &[("error", text.as_str())],
+                    ));
                     all_ok = false;
                 }
             }
         }
         if model.choices.save_answers {
             let saved = answers::default_answers_path().and_then(|path| {
-                let doc = answers::SetupAnswers::from_choices(&model.choices, self.open_browser_auto);
+                let doc = answers::answers_from_choices(&model.choices, self.open_browser_auto);
                 answers::save_answers(&path, &doc)?;
                 Ok(path)
             });
             match saved {
                 Ok(path) => {
                     let text = path.display().to_string();
-                    model.push_log(t_cli("cmd.cli.setup.tui.runAnswersOk", &[("path", text.as_str())]));
+                    model.push_log(t_cli(
+                        "cmd.cli.setup.tui.runAnswersOk",
+                        &[("path", text.as_str())],
+                    ));
                 }
                 Err(err) => {
                     let text = format!("{err:#}");
-                    model.push_log(t_cli("cmd.cli.setup.tui.runAnswersFailed", &[("error", text.as_str())]));
+                    model.push_log(t_cli(
+                        "cmd.cli.setup.tui.runAnswersFailed",
+                        &[("error", text.as_str())],
+                    ));
                     all_ok = false;
                 }
             }
@@ -652,15 +708,14 @@ async fn run_with_host(
         Some(path) => Some(answers::load_answers(path)?),
         None => None,
     };
-    let family_existing = cfg.family_id.is_some() && cfg.seed_b64.is_some();
+    let family_existing = cfg.family_ready();
     let daemon_running = crate::daemon::is_daemon_process_alive();
 
     let env = Environment {
         locale: crate::msgs::cli_locale(),
         family_existing,
         family_short: cfg
-            .family_id
-            .as_deref()
+            .family_id()
             .map(|id| id.chars().take(8).collect())
             .unwrap_or_default(),
         daemon_running,
@@ -670,7 +725,7 @@ async fn run_with_host(
     };
     let choices = loaded_answers
         .as_ref()
-        .map(|a| a.to_choices())
+        .map(answers::answers_to_choices)
         .unwrap_or_default();
     let mut model = Model::new(env, choices);
     if let Some(loaded) = loaded_answers.as_ref() {
@@ -695,7 +750,10 @@ async fn run_with_host(
         backend: None,
         hub_keepalive: None,
         repl_host,
-        open_browser_auto: loaded_answers.as_ref().map(|a| a.open_browser).unwrap_or(false),
+        open_browser_auto: loaded_answers
+            .as_ref()
+            .map(|a| a.open_browser)
+            .unwrap_or(false),
         captured,
         invite: None,
         ticket_dir,
@@ -706,7 +764,14 @@ async fn run_with_host(
     }
 
     let mut term = terminal::enter()?;
-    let result = event_loop(&mut runtime, cfg, &mut model, &mut term, loaded_answers.is_some()).await;
+    let result = event_loop(
+        &mut runtime,
+        cfg,
+        &mut model,
+        &mut term,
+        loaded_answers.is_some(),
+    )
+    .await;
     terminal::leave();
     crate::repl_log::uninstall();
 
@@ -744,7 +809,10 @@ fn apply_locale(model: &mut Model, code: &str) {
     });
     if let Err(err) = saved {
         let text = format!("{err:#}");
-        model.push_log(t_cli("cmd.cli.setup.tui.languageSaveFailed", &[("error", text.as_str())]));
+        model.push_log(t_cli(
+            "cmd.cli.setup.tui.languageSaveFailed",
+            &[("error", text.as_str())],
+        ));
     }
     model.env.cli_settings_custom = count_custom_cli_settings();
 }
@@ -796,7 +864,11 @@ async fn event_loop(
             last_poll = Instant::now();
             runtime.poll(model).await;
         }
-        if unattended_choices && !auto_installed && model.ready_to_begin() && model.screen != Screen::Running {
+        if unattended_choices
+            && !auto_installed
+            && model.ready_to_begin()
+            && model.screen != Screen::Running
+        {
             auto_installed = true;
             model.screen = Screen::Running;
             effects.push(Effect::RunInstall);
@@ -817,8 +889,13 @@ async fn event_loop(
                 }
                 Effect::Approve(accept) => runtime.approve(model, accept).await,
                 Effect::SetLocale(code) => apply_locale(model, &code),
-                Effect::PushAdded { remote, include_images } => {
-                    let result = runtime.push_settings_to(model, term, &remote, include_images).await;
+                Effect::PushAdded {
+                    remote,
+                    include_images,
+                } => {
+                    let result = runtime
+                        .push_settings_to(model, term, &remote, include_images)
+                        .await;
                     model.on_add_push_result(result);
                 }
                 Effect::ShowFallback => runtime.show_fallback(model),

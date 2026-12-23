@@ -3,25 +3,18 @@
 
 #[cfg(test)]
 mod tests {
-    use bmxt_core::ir::{EXIT_MISUSE, EXIT_NOT_FOUND, EXIT_SUCCESS};
+    use bmxt_core::ir::{EXIT_FAILURE, EXIT_MISUSE, EXIT_NOT_FOUND, EXIT_SUCCESS};
     use bmxt_core::pipe_consumer::classify_pipe_consumer;
     use bmxt_core::run_line;
 
     use crate::adapter::CliHostAdapter;
     use crate::command_io::{CommandIo, InteractionMode};
     use crate::config::CliConfig;
+    use crate::msgs::t_cli;
+    use crate::security::exec_policy::ExecOrigin;
 
     fn test_cfg() -> CliConfig {
-        CliConfig {
-            device_id: "test-device".into(),
-            display_name: "terminal@test".into(),
-            family_id: None,
-            seed_b64: None,
-            created_at: "2026-01-01T00:00:00.000Z".into(),
-            updated_at: "2026-01-01T00:00:00.000Z".into(),
-            handshake_delivery: None,
-            handshake_ticket_dir: None,
-        }
+        CliConfig::new_identity("test-device".into(), "terminal@test".into())
     }
 
     fn noninteractive_adapter<'a>(
@@ -34,7 +27,18 @@ mod tests {
             setting_draft: draft,
             mode: InteractionMode::NonInteractive,
             io: CommandIo::new(),
+            read_only: false,
+            origin: ExecOrigin::Door,
         }
+    }
+
+    fn read_only_adapter<'a>(
+        cfg: &'a mut CliConfig,
+        draft: &'a mut Option<bmxt_ui_settings::UiSettings>,
+    ) -> CliHostAdapter<'a> {
+        let mut adapter = noninteractive_adapter(cfg, draft);
+        adapter.read_only = true;
+        adapter
     }
 
     #[test]
@@ -86,22 +90,22 @@ mod tests {
     #[test]
     fn unknown_pipe_consumer_is_none() {
         assert!(classify_pipe_consumer("not-a-real-consumer").is_none());
-        assert!(classify_pipe_consumer("browse").is_some());
+        assert!(classify_pipe_consumer("picker").is_some());
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn noninteractive_refuses_browse_pipe() {
+    async fn noninteractive_refuses_picker_pipe() {
         let mut cfg = test_cfg();
         let mut draft = None;
         let mut adapter = noninteractive_adapter(&mut cfg, &mut draft);
         let outcome = adapter
-            .run_line("setting -list | browse")
+            .run_line("setting -list | picker")
             .await
             .expect("run_line");
         assert_eq!(outcome.exit_status, EXIT_MISUSE);
         assert!(
             outcome.output.stdout.is_empty(),
-            "browse refusal must not pollute stdout: {:?}",
+            "picker refusal must not pollute stdout: {:?}",
             outcome.output.stdout
         );
         assert!(
@@ -115,6 +119,8 @@ mod tests {
         let mut cfg = test_cfg();
         let mut draft = None;
         let mut adapter = noninteractive_adapter(&mut cfg, &mut draft);
+        // EN: From the door the local-scope refusal fires first; check the mode gate on its own.
+        adapter.origin = ExecOrigin::Repl;
         let outcome = adapter.run_line("sync -setup").await.expect("run_line");
         assert_eq!(outcome.exit_status, EXIT_MISUSE);
         assert!(!outcome.output.stderr.is_empty());
@@ -142,6 +148,72 @@ mod tests {
         );
     }
 
+    /// EN: Message text before the `{kind}` placeholder (locale-independent assertion).
+    fn refusal_prefix(key: &str) -> String {
+        let marker = "\u{1}";
+        let full = t_cli(key, &[("kind", marker)]);
+        full.split(marker).next().unwrap_or("").to_string()
+    }
+
+    fn assert_read_only_refusal(outcome: &crate::adapter::RunOutcome) {
+        assert_eq!(outcome.exit_status, EXIT_FAILURE);
+        assert!(
+            outcome
+                .output
+                .stderr
+                .iter()
+                .any(|l| l.starts_with(&refusal_prefix("cmd.cli.exec.readOnlyRefused"))),
+            "stderr={:?}",
+            outcome.output.stderr
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn read_only_refuses_write_effect() {
+        let mut cfg = test_cfg();
+        let mut draft = None;
+        let mut adapter = read_only_adapter(&mut cfg, &mut draft);
+        let outcome = adapter
+            .run_line("https://example.com/")
+            .await
+            .expect("run_line");
+        assert_read_only_refusal(&outcome);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn read_only_refuses_pipe_consumer() {
+        let mut cfg = test_cfg();
+        let mut draft = None;
+        let mut adapter = read_only_adapter(&mut cfg, &mut draft);
+        let outcome = adapter
+            .run_line("tab -list | close")
+            .await
+            .expect("run_line");
+        assert_read_only_refusal(&outcome);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn read_only_allows_read_and_refuses_later_write_in_compound() {
+        let mut cfg = test_cfg();
+        let mut draft = None;
+        let mut adapter = read_only_adapter(&mut cfg, &mut draft);
+        let outcome = adapter
+            .run_line("help ; https://example.com/")
+            .await
+            .expect("run_line");
+        assert!(!outcome.output.stdout.is_empty(), "help still runs");
+        assert_read_only_refusal(&outcome);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn read_only_allows_help() {
+        let mut cfg = test_cfg();
+        let mut draft = None;
+        let mut adapter = read_only_adapter(&mut cfg, &mut draft);
+        let outcome = adapter.run_line("help").await.expect("run_line");
+        assert_eq!(outcome.exit_status, EXIT_SUCCESS);
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn help_success_stays_on_stdout() {
         let mut cfg = test_cfg();
@@ -158,5 +230,54 @@ mod tests {
             "help success must not use stderr: {:?}",
             outcome.output.stderr
         );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn door_refuses_local_scope_write() {
+        let mut cfg = test_cfg();
+        let mut draft = None;
+        let mut adapter = noninteractive_adapter(&mut cfg, &mut draft);
+        let outcome = adapter
+            .run_line("setting -set theme dark")
+            .await
+            .expect("run_line");
+        assert_eq!(outcome.exit_status, EXIT_FAILURE);
+        assert!(
+            outcome
+                .output
+                .stderr
+                .iter()
+                .any(|l| l.starts_with(&refusal_prefix("security.exec.localRefused"))),
+            "stderr={:?}",
+            outcome.output.stderr
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn door_refuses_sync_setname() {
+        let mut cfg = test_cfg();
+        let mut draft = None;
+        let mut adapter = noninteractive_adapter(&mut cfg, &mut draft);
+        let outcome = adapter
+            .run_line("sync -setname agent")
+            .await
+            .expect("run_line");
+        assert_eq!(outcome.exit_status, EXIT_FAILURE);
+        assert_eq!(cfg.display_name, "terminal@test");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn repl_sync_allow_points_to_the_receiving_browser() {
+        let mut cfg = test_cfg();
+        let mut draft = None;
+        let mut adapter = noninteractive_adapter(&mut cfg, &mut draft);
+        adapter.origin = ExecOrigin::Repl;
+        let outcome = adapter
+            .run_line("sync -allow dev-1 --dom")
+            .await
+            .expect("run_line");
+        assert_eq!(outcome.exit_status, EXIT_MISUSE);
+        let hint = t_cli("security.grant.cliHint", &[]);
+        assert!(outcome.output.stderr.iter().any(|l| l == &hint));
     }
 }

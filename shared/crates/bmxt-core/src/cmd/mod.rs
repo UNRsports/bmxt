@@ -2,7 +2,6 @@ use crate::ir::DispatchBundle;
 
 pub mod aboutbmxt;
 pub mod back;
-pub mod browse;
 pub mod clear;
 pub mod close;
 pub mod dom;
@@ -11,6 +10,7 @@ pub mod forward;
 pub mod group;
 pub mod help_cmd;
 pub mod nav;
+pub mod picker;
 pub mod reload;
 pub mod search;
 pub mod session;
@@ -22,6 +22,8 @@ pub mod translate;
 pub mod tutorial;
 
 pub mod sync;
+
+pub mod password;
 
 pub mod bookmark;
 
@@ -62,10 +64,11 @@ pub fn run_command(canonical: &str, args: &[String]) -> DispatchBundle {
         "aboutbmxt" => aboutbmxt::run(args),
         "session" => session::run(args),
         "snapshot" => snapshot::run(args),
-        "browse" => browse::run(args),
+        "picker" => picker::run(args),
         "setting" => setting::run(args),
         "tutorial" => tutorial::run(args),
         "sync" => sync::run(args),
+        "password" => password::run(args),
         "bookmark" => bookmark::run(args),
         "history" => history_cmd::run(args),
         "open" => open::run(args),

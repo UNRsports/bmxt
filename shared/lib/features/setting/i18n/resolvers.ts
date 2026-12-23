@@ -192,7 +192,6 @@ export function formatUiSettingsSummaryLines(locale: UiLocale, settings: UiSetti
   const {
     locale: uiLoc,
     appearance,
-    hostUiMode,
     imeCandidateHelp,
     promptFire,
     sync,
@@ -203,12 +202,6 @@ export function formatUiSettingsSummaryLines(locale: UiLocale, settings: UiSetti
   } = settings
   const defaultLabel = tSetting("setting.summary.default", locale)
   const token = settingTokenForUiLocale(uiLoc)
-  const hostUiLabel =
-    hostUiMode === "mobile"
-      ? tSetting("setting.picker.hostUiStateMobile", locale)
-      : hostUiMode === "desktop"
-        ? tSetting("setting.picker.hostUiStateDesktop", locale)
-        : tSetting("setting.picker.hostUiStateAuto", locale)
   const imeHelpLabel = imeCandidateHelp
     ? tSetting("setting.picker.imeCandidateHelpStateOn", locale)
     : tSetting("setting.picker.imeCandidateHelpStateOff", locale)
@@ -229,7 +222,6 @@ export function formatUiSettingsSummaryLines(locale: UiLocale, settings: UiSetti
         : tSetting("setting.picker.searchLegendStateText", locale)
   return [
     tSetting("setting.summary.locale", locale, { token }),
-    tSetting("setting.summary.hostUi", locale, { value: hostUiLabel }),
     tSetting("setting.summary.imeCandidateHelp", locale, { value: imeHelpLabel }),
     tSetting("setting.summary.promptFire", locale, { value: promptFireLabel }),
     tSetting("setting.summary.sync", locale, { value: syncLabel }),

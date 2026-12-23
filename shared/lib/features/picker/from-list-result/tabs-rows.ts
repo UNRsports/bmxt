@@ -1,4 +1,4 @@
-/** EN: Hydrate TabPickerRow[] from a tabs ListResult (cross-device browse). */
+/** EN: Hydrate TabPickerRow[] from a tabs ListResult (cross-device picker). */
 
 import type { ListResult } from "../../command-line/list-output/types.ts"
 import type { TabPickerRow } from "../../tabs/picker-rows.ts"
@@ -181,6 +181,7 @@ export function tabPickerRowsFromListResult(listResult: ListResult): TabPickerRo
         url: stringField(record.fields.url),
         faviconSrc: remoteFavIconSrc,
         active: remote ? false : boolField(record.fields.active),
+        pinned: boolField(record.fields.pinned),
         deviceId,
         remote,
         peerTabId: remote ? peerTabIdRaw : null,

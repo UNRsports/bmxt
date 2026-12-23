@@ -3,26 +3,22 @@
  * JA: DOM 取得行を DataChannel サイズのチャンクへ分割（search wire と揃える）。
  */
 
+import { clipUtf8WithEllipsis, utf8ByteLength } from "../format/utf8-text.ts"
 import {
   SEARCH_WIRE_CHUNK_TARGET_BYTES,
   SEARCH_WIRE_SOFT_CAP_BYTES
 } from "../search/peer/remote-search-wire-limits.ts"
 
-/** EN: Soft cap for one line on the wire (open-tag rows are short; defense for leftovers). */
-export const DOM_REMOTE_LINE_MAX_CHARS = 500
+export { utf8ByteLength }
+
+/** EN: Soft cap for one line on the wire, UTF-8 bytes (open-tag rows are short; defense for leftovers). */
+export const DOM_REMOTE_LINE_MAX_BYTES = 1500
 
 /** EN: Prefer single `dom_list_result` when at most this many lines and one chunk. */
 export const DOM_REMOTE_SINGLE_RESULT_MAX_LINES = 80
 
-export function utf8ByteLength(text: string): number {
-  return new TextEncoder().encode(text).length
-}
-
 export function clipDomWireLine(line: string): string {
-  if (line.length <= DOM_REMOTE_LINE_MAX_CHARS) {
-    return line
-  }
-  return `${line.slice(0, DOM_REMOTE_LINE_MAX_CHARS - 1)}…`
+  return clipUtf8WithEllipsis(line, DOM_REMOTE_LINE_MAX_BYTES)
 }
 
 export function clipDomWireLines(lines: readonly string[]): string[] {
@@ -157,7 +153,7 @@ export function packRemoteDomLinesIntoChunks(
     const eof = offset >= clipped.length
     if (chunkProbeBytes(slice, seq, eof) > SEARCH_WIRE_SOFT_CAP_BYTES) {
       slice = slice.map((line) =>
-        line.length > 120 ? `${line.slice(0, 119)}…` : line
+        clipUtf8WithEllipsis(line, 360)
       )
       if (chunkProbeBytes(slice, seq, eof) > SEARCH_WIRE_SOFT_CAP_BYTES) {
         slice = []

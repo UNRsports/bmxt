@@ -7,6 +7,8 @@
 
 **Authoritative lists** live in **`manifest/bmxt-codegen.json`** (`commands[]`, `effects[]`, **`uiActions[]`**). **`pnpm run codegen`** regenerates TS metadata (`registry/table.gen.ts`, `effect-types.ts`, `ui-action-types.ts`, `apply-dispatch.gen.ts`, completion helpers) **and** Rust tables (`crates/bmxt-core/src/generated/` including **`ui_action.rs`**). Built-in command **`run`** logic is in **`crates/bmxt-core/src/cmd/*.rs`**. Chrome effects are applied in **`lib/features/dispatch/handlers/effects/`**. Host IR contract: **`bmxt-host/2`** (generic UiAction primitives; see `lib/features/command-line/inter-command/`). Command-name semantic branches in the TS host are gated by **`pnpm run verify:host-blind`**.
 
+**Rust core first; pickers only build command lines.** New command behavior goes into the Rust core first (`crates/bmxt-core`: parsing, validation, the `HostEffect` / `UiAction` plan, and selection decisions), as far as the spec allows. The typed command is the source of truth and behaves the same from the prompt, pipes and `bmxt exec` / MCP. A picker only builds that command line (`lib/features/picker/build-picker-command-line.ts`) from Rust's answers and submits it; it adds no decisions or browser / sync calls of its own unless a GUI constraint (keys, focus, IME, scroll, layout, live rows) makes that unavoidable, in which case the reason is stated in a code comment and in `_context/todo.md`. Example: the Family pull is `tab -pull`, which the tab picker only assembles. Rule file: `.cursor/rules/rust-core-first-picker-builds-lines.mdc`.
+
 **Host / extension URL boundary**
 
 | Layer | Owns |
@@ -20,7 +22,7 @@
 
 ```
 prompt / RUN_CMD
-  → ensureBmxtCore()  (lazy WASM init; budget: bmxt_core_bg.wasm ≤ 400 KiB)
+  → ensureBmxtCore()  (lazy WASM init; budget: bmxt_core_bg.wasm ≤ 2048 KiB)
   → run(line, locale) / classify  (Rust WASM)
   → { ty: lines | effects | ui | msgs }
        msgs → TS expand-msgs (+ optional promptPrefix → setContinuationPrompt)
@@ -95,7 +97,7 @@ token line → matcher (registry) → ListResult (bmxt-list/1) → plain lines (
 
 **Who runs plain `-list`:**
 
-| Command | Plain path | `<list> | browse` path |
+| Command | Plain path | `<list> | picker` path |
 |---------|------------|-----------------|
 | `tab -list` | `RUN_CMD` → `tabs_list` | UI (`handle-tabs-list.ts`) |
 | `dom -list` | `RUN_CMD` → `dom_list` | UI (`handle-dom.ts` → picker column + `dom-list` job) |
@@ -103,7 +105,7 @@ token line → matcher (registry) → ListResult (bmxt-list/1) → plain lines (
 | `session -list` | UI → `tryRunPlainListCommand` | UI inline picker |
 | `setting -list` | UI → `tryRunPlainListCommand` | UI settings picker column |
 
-**Pipes:** `lib/features/command-line/pipe/run-pipe-chain.ts` fetches **`ListResult`**, converts it to **`bmxtRule`** (`bmxtRuleStreamFromListResult`), and passes **`BmxtRuleStream`** between segments. Consumers are registered in **`pipe/consumers/registry.ts`** (**`browse`**, **`open`**, **`jump`**, **`move`**, **`new-window`**, **`back`**, **`forward`**, **`reload`**, **`close`**, **`tab -send`**, **`bookmark -remove`**, **`bookmark -move`**, **`bookmark -send`**, **`history -delete`**; kind-compatibility checks — navigation/close/`move`/`new-window` act on **`page.open`**; **`browse`** also needs the producer **`ListResult`**; **`open`**/`**jump`**/tab bulk cover CUI parity).
+**Pipes:** `lib/features/command-line/pipe/run-pipe-chain.ts` fetches **`ListResult`**, converts it to **`bmxtRule`** (`bmxtRuleStreamFromListResult`), and passes **`BmxtRuleStream`** between segments. Consumers are registered in **`pipe/consumers/registry.ts`** (**`picker`**, **`open`**, **`jump`**, **`move`**, **`new-window`**, **`back`**, **`forward`**, **`reload`**, **`close`**, **`tab -send`**, **`bookmark -remove`**, **`bookmark -move`**, **`bookmark -send`**, **`history -delete`**; kind-compatibility checks — navigation/close/`move`/`new-window` act on **`page.open`**; **`picker`** also needs the producer **`ListResult`**; **`open`**/`**jump`**/tab bulk cover CUI parity).
 
 <a id="bmxt-rule"></a>
 
@@ -164,7 +166,7 @@ Canonical catalog: **`manifest/bmxt-rule.json`** (and **`LIST_KIND_TO_BMXT_RULE_
 | **Command zones** | Per-command tier bindings (manifest static tokens + runtime providers) |
 | **Data sources** | Browser/UI facts commands may read for dynamic candidates |
 
-**Compound & pipe:** After a **list operator** (`&&`, `||`, `;`), the **active compound segment** resets to **first-tier** commands (same as a new line). After **`|`** inside a segment, **pipe stage 0** follows normal command zones (e.g. `tab -list`); **pipe stage 1+** shows **`registry.pipeConsumers`** (`browse` / `back` / `forward` / `reload` / `close` / `c` / `tab`). Tab on an empty tail after an operator opens the menu (`scanCompoundSegmentSpans` + `resolveActiveCommandSegment`).
+**Compound & pipe:** After a **list operator** (`&&`, `||`, `;`), the **active compound segment** resets to **first-tier** commands (same as a new line). After **`|`** inside a segment, **pipe stage 0** follows normal command zones (e.g. `tab -list`); **pipe stage 1+** shows **`registry.pipeConsumers`** (`picker` / `back` / `forward` / `reload` / `close` / `c` / `tab`). Tab on an empty tail after an operator opens the menu (`scanCompoundSegmentSpans` + `resolveActiveCommandSegment`).
 
 **Runtime data sources** (commands declare which they use in `commands[].zones`):
 
@@ -230,8 +232,8 @@ Long-running or cancelable work runs through **`lib/features/job/`** — a **`Jo
 
 | Job kind | Typical scope | Supersede policy | Where started |
 |----------|---------------|------------------|---------------|
-| `search-list` | session id | cancel-previous | `bmxt-shell.tsx` (`search -list … | browse`) |
-| `dom-list` | session id | cancel-previous | `bmxt-shell.tsx` (`dom -list … | browse`) |
+| `search-list` | session id | cancel-previous | `bmxt-shell.tsx` (`search -list … | picker`) |
+| `dom-list` | session id | cancel-previous | `bmxt-shell.tsx` (`dom -list … | picker`) |
 | `run-cmd` | `__background__` | parallel | `entrypoints/background/index.ts` (most `RUN_CMD` lines) |
 | `tab-picker-refresh` | `__terminal__` | coalesce-latest | tab-picker follow-tab refresh |
 
@@ -271,8 +273,8 @@ Start with **[`shared/manifest/templates/new-command.checklist.md`](../shared/ma
   - **Effect:** `effects[]` → codegen → **`handlers/effects/<tsHandlerFile>.ts`**
   - **UiAction:** `uiActions[]` → codegen → **`crates/bmxt-core/src/generated/ui_action.rs`** / **`ui-action-types.ts`** + hand-written **`apply-ui-action.ts`** (`ir.rs` only re-exports generated `UiAction`; do **not** edit the enum there)
   - **List / pipe kinds:** `list-output/types.ts` + **`inter-command/vocabulary.ts`** + **`manifest/bmxt-rule.json`** + adapter / consumer registry
-- **Checks:** **`verify:manifest`**, **`verify:host-blind`**, **`check:generated`**, **`check:cli-command-io`** (todo §15.4), **`cargo test -p bmxt-core`**, **`build:wasm`**, **`tsc`**, **`pnpm test`**, **`pnpm run build`**.
-- **BMXt POSIX Profile (todo §15):** Use **`EXIT_*`** only; route success → stdout / diagnostics → stderr; keep browse / ask Interactive-only; CLI results via **`CommandIo`**; pipes = closed consumers + **`bmxtRule`**. See the **BMXt POSIX Profile** paragraph under Built-in Commands and [`new-command.checklist.md`](../shared/manifest/templates/new-command.checklist.md).
+- **Checks:** **`verify:manifest`**, **`verify:host-blind`**, **`check:generated`**, **`check:cli-command-io`** (todo §15.4), **`check:security-host-blind`** (todo §38.I), **`cargo test -p bmxt-core`**, **`build:wasm`**, **`tsc`**, **`pnpm test`**, **`pnpm run build`**.
+- **BMXt POSIX Profile (todo §15):** Use **`EXIT_*`** only; route success → stdout / diagnostics → stderr; keep picker / ask Interactive-only; CLI results via **`CommandIo`**; pipes = closed consumers + **`bmxtRule`**. See the **BMXt POSIX Profile** paragraph under Built-in Commands and [`new-command.checklist.md`](../shared/manifest/templates/new-command.checklist.md).
 - **Compound / pipe:** Planning is WASM; the host loop is **`command-line/`** (`runDispatch` per segment → UiAction apply or background `RUN_CMD`). Pipe handoff is **bmxtRule** only (not command-name coupling).
 
 #### Manifest `commands[].subcommands` (second / third tokens)
@@ -299,7 +301,7 @@ Follow **`manifest/templates/command-list-producer.steps.md`**. Summary:
 2. In **`lib/features/command-line/list-commands/registry.ts`**, append a **matcher** row to **`LIST_COMMAND_MATCHERS`** and a **`loadListCommandEntry`** case.
 3. If the command needs Chrome APIs from the Service Worker, add manifest **`effects[]`** entry → **codegen** → **`handlers/effects/*.ts`** calling **`runPlainListForCommandId`**. If data lives only in the UI (like **`session`** / **`setting`**), use **`runtime: "ui"`** and **`tryRunPlainListCommand`**.
 4. New kinds: extend **`ListRecordKind`**, **`inter-command/vocabulary.ts`**, **`manifest/bmxt-rule.json`**, and **`from-list-result.ts`**.
-5. Update **`manifest/bmxt-codegen.json`**, **`crates/bmxt-core/src/cmd/<module>.rs`**, **`<list> | browse`** routing if needed, i18n, this README, and **`_context/map_command.csv`**.
+5. Update **`manifest/bmxt-codegen.json`**, **`crates/bmxt-core/src/cmd/<module>.rs`**, **`<list> | picker`** routing if needed, i18n, this README, and **`_context/map_command.csv`**.
 
 **Architecture reminder:** Prompt-facing meaning (usage keys, `promptPrefix`, incomplete `-setting` plans) is **Rust/WASM**; TypeScript is the paint host + host Effect executor (Chrome / Firefox adapters). See **[Prompt semantics (Rust SoT)](#prompt-semantics-sot)**.
 

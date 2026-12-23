@@ -146,7 +146,7 @@ describe("BMXt POSIX Profile — pipe consumers (P4)", () => {
   })
 
   it("rejects unknown pipe consumers (closed vocabulary · todo §15.5)", () => {
-    assert.equal(classifyPipeConsumer("browse")?.id, "browse")
+    assert.equal(classifyPipeConsumer("picker")?.id, "picker")
     assert.equal(classifyPipeConsumer("close")?.id, "close")
     assert.equal(classifyPipeConsumer("not-a-real-consumer"), null)
     assert.equal(classifyPipeConsumer("cat"), null)

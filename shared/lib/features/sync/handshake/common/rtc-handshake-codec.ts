@@ -1,3 +1,4 @@
+import { exceedsUtf8Bytes, utf8ByteLength } from "../../../format/utf8-text.ts"
 import { base64UrlToBytes, bytesToBase64Url, utf8Decode, utf8Encode } from "../../crypto/bytes.ts"
 import {
   sealJsonPayload,
@@ -28,10 +29,10 @@ export const RTC_HANDSHAKE_TTL_MS_DEFAULT = 30 * 60 * 1000
 /** EN: Shorter TTL for sync -connect reconnect codes (5 minutes). */
 export const RTC_HANDSHAKE_TTL_MS_CONNECT = 5 * 60 * 1000
 
-const MAX_CODE_CHARS = 48_000
-const MAX_SDP_CHARS = 32_000
+const MAX_CODE_BYTES = 48_000
+const MAX_SDP_BYTES = 32_000
 const MAX_ICE = 64
-const MAX_ICE_ITEM = 4096
+const MAX_ICE_ITEM_BYTES = 4096
 
 function isHandshakePlain(value: unknown): value is RtcHandshakePlain {
   if (value === null || typeof value !== "object") {
@@ -44,7 +45,7 @@ function isHandshakePlain(value: unknown): value is RtcHandshakePlain {
   if (o.role !== "offer" && o.role !== "answer") {
     return false
   }
-  if (typeof o.sessionId !== "string" || o.sessionId.length < 8 || o.sessionId.length > 64) {
+  if (typeof o.sessionId !== "string" || utf8ByteLength(o.sessionId) < 8 || exceedsUtf8Bytes(o.sessionId, 64)) {
     return false
   }
   if (typeof o.fromDeviceId !== "string" || o.fromDeviceId.length < 8) {
@@ -61,14 +62,14 @@ function isHandshakePlain(value: unknown): value is RtcHandshakePlain {
       return false
     }
   }
-  if (typeof o.sdp !== "string" || o.sdp.length === 0 || o.sdp.length > MAX_SDP_CHARS) {
+  if (typeof o.sdp !== "string" || o.sdp.length === 0 || exceedsUtf8Bytes(o.sdp, MAX_SDP_BYTES)) {
     return false
   }
   if (!Array.isArray(o.ice) || o.ice.length > MAX_ICE) {
     return false
   }
   for (const item of o.ice) {
-    if (typeof item !== "string" || item.length === 0 || item.length > MAX_ICE_ITEM) {
+    if (typeof item !== "string" || item.length === 0 || exceedsUtf8Bytes(item, MAX_ICE_ITEM_BYTES)) {
       return false
     }
   }
@@ -106,7 +107,7 @@ export async function formatRtcHandshakeCode(args: {
   }
   const packed = bytesToBase64Url(utf8Encode(JSON.stringify(envelope)))
   const code = `${RTC_HANDSHAKE_PREFIX}${packed}`
-  if (code.length > MAX_CODE_CHARS) {
+  if (exceedsUtf8Bytes(code, MAX_CODE_BYTES)) {
     return null
   }
   return code
@@ -139,7 +140,7 @@ export async function parseRtcHandshakeCodeDetailed(
   if (!trimmed.startsWith(RTC_HANDSHAKE_PREFIX)) {
     return { ok: false, reason: "invalid" }
   }
-  if (trimmed.length > MAX_CODE_CHARS) {
+  if (exceedsUtf8Bytes(trimmed, MAX_CODE_BYTES)) {
     return { ok: false, reason: "invalid" }
   }
   const body = trimmed.slice(RTC_HANDSHAKE_PREFIX.length)

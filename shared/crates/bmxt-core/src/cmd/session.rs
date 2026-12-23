@@ -1,7 +1,7 @@
 use crate::cmd::helpers::{self, normalize_token};
-use crate::ir::{effects, msg_key, msg_param, msgs, ui, HostEffect, DispatchBundle, Msg, UiAction};
+use crate::ir::{effects, msg_key, msg_param, msgs, ui, DispatchBundle, HostEffect, Msg, UiAction};
 
-pub const MAX_SESSION_NAME_LEN: usize = 64;
+pub const MAX_SESSION_NAME_BYTES: usize = 192;
 
 const USAGE_KEYS: &[&str] = &[
     "cmd.session.usage.line1",
@@ -26,7 +26,7 @@ fn usage_bundle(extra: Vec<Msg>) -> DispatchBundle {
 
 pub fn sanitize_session_name(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_SESSION_NAME_LEN {
+    if trimmed.is_empty() || trimmed.len() > MAX_SESSION_NAME_BYTES {
         return None;
     }
     if trimmed
@@ -39,12 +39,22 @@ pub fn sanitize_session_name(raw: &str) -> Option<String> {
 }
 
 fn raw_name(args: &[String]) -> String {
-    args.iter().skip(2).cloned().collect::<Vec<_>>().join(" ").trim().to_string()
+    args.iter()
+        .skip(2)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .trim()
+        .to_string()
 }
 
 pub fn run(args: &[String]) -> DispatchBundle {
     if args.len() <= 1 {
-        let mut msgs_vec = vec![msg_param("cmd.common.availableOptions", "command", "session")];
+        let mut msgs_vec = vec![msg_param(
+            "cmd.common.availableOptions",
+            "command",
+            "session",
+        )];
         for key in USAGE_KEYS {
             msgs_vec.push(msg_key(key));
         }
@@ -66,11 +76,11 @@ pub fn run(args: &[String]) -> DispatchBundle {
     match sub.as_str() {
         "-new" => {
             let raw = raw_name(args);
-            if raw.len() > MAX_SESSION_NAME_LEN {
+            if raw.len() > MAX_SESSION_NAME_BYTES {
                 return usage_bundle(vec![msg_param(
                     "cmd.session.error.nameTooLong",
                     "max",
-                    &MAX_SESSION_NAME_LEN.to_string(),
+                    &MAX_SESSION_NAME_BYTES.to_string(),
                 )]);
             }
             if !raw.is_empty() && sanitize_session_name(&raw).is_none() {
@@ -80,11 +90,11 @@ pub fn run(args: &[String]) -> DispatchBundle {
         }
         "-setting-name" | "-switch" => {
             let raw = raw_name(args);
-            if raw.len() > MAX_SESSION_NAME_LEN {
+            if raw.len() > MAX_SESSION_NAME_BYTES {
                 return usage_bundle(vec![msg_param(
                     "cmd.session.error.nameTooLong",
                     "max",
-                    &MAX_SESSION_NAME_LEN.to_string(),
+                    &MAX_SESSION_NAME_BYTES.to_string(),
                 )]);
             }
             if !raw.is_empty() && sanitize_session_name(&raw).is_none() {
@@ -135,6 +145,9 @@ mod tests {
 
     #[test]
     fn sanitize_accepts_valid_name() {
-        assert_eq!(sanitize_session_name("  my session  "), Some("my session".to_string()));
+        assert_eq!(
+            sanitize_session_name("  my session  "),
+            Some("my session".to_string())
+        );
     }
 }

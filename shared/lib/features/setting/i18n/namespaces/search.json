@@ -97,12 +97,12 @@
     "en": "To scan beyond the truncated prefix, rerun search -list --page --unlimit [<pattern>]."
   },
   "search.pageLongSkipped.row": {
-    "ja": "  tab {tabId} · {title} · {url} · ~{length} chars（先頭のみ走査）",
-    "en": "  tab {tabId} · {title} · {url} · ~{length} chars (prefix scanned)"
+    "ja": "  tab {tabId} · {title} · {url} · 約 {length} バイト（先頭のみ走査）",
+    "en": "  tab {tabId} · {title} · {url} · ~{length} bytes (prefix scanned)"
   },
   "search.pageLongSkipped.summary": {
-    "ja": "（{count} 件のタブが {limit} 文字超のため、先頭のみ走査しました）",
-    "en": "({count} tab(s) exceeded {limit} chars — scanned a prefix only; see rows below)"
+    "ja": "（{count} 件のタブが UTF-8 で {limit} バイトを超えたため、先頭のみ走査しました）",
+    "en": "({count} tab(s) exceeded {limit} bytes in UTF-8 — scanned a prefix only; see rows below)"
   },
   "search.pageNoTextHint": {
     "ja": "本文を読めませんでした。休止中のタブ、平文 http、chrome:// など非対応ページの可能性があります。対象タブを開き直すか、search -list --page を再実行してください。",

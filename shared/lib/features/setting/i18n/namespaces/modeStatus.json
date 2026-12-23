@@ -50,5 +50,17 @@
   "modeStatus.tabs.hint": {
     "ja": "末尾→で選択 · ← でプロンプト · Alt で page-active · → でピッカー · 詳細バー Ctrl+C で終了 · Tab←/→で詳細バー",
     "en": "EOL → focus · ← prompt · Alt page-active · → picker · detail bar Ctrl+C exit · Tab ←/→ detail bar"
+  },
+  "modeStatus.hold.state": {
+    "ja": "{count} 件",
+    "en": "{count} waiting"
+  },
+  "modeStatus.hold.meta": {
+    "ja": "承認待ちの要求",
+    "en": "requests waiting for approval"
+  },
+  "modeStatus.hold.hint": {
+    "ja": "→ で承認 picker · 列のプロンプトで approve / deny · Ctrl+C では閉じない",
+    "en": "→ approval picker · approve / deny at its prompt · Ctrl+C does not close it"
   }
 }

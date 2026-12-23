@@ -4,7 +4,7 @@
 
 - Teach keyboard-first flows by walking the user through real prompt input.
 - Soft guidance only: hints and progress; never block or rewrite free typing.
-- First tutorial: reach `tab -list | browse` and open the tab picker column.
+- First tutorial: reach `tab -list | picker` and open the tab picker column.
 - Start via **`tutorial` / `tutorial -start`** and **auto-start on first launch** (skippable with **`tutorial -skip`** or the coach Skip control).
 
 ## Layout
@@ -17,7 +17,7 @@ lib/features/tutorial/
   assert.ts               # pure assert evaluator
   catalog.ts              # registry of TutorialDefinition
   tutorials/
-    tab-list-browse.ts    # default lesson
+    tab-list-picker.ts    # default lesson
   progress-storage.ts     # chrome.storage.local progress
   observation.ts          # shell → Observation adapter helpers
   use-tutorial-runtime.ts # React runtime (advance / start / skip)

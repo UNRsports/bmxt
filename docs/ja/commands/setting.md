@@ -12,7 +12,7 @@ UI 表示言語と **ターミナル＋ピッカー列の外観**は、専用の
 |------|------|
 | 単独 **`setting`** + **Enter** | 利用案内を表示し、**`setting `** に復帰（continuation）。Tab 補完は **`-list`** / **`-set`** / **`-export`** / **`-import`** / **`-exit`**（および関連ワンショット）。 |
 | **`setting -list`** + **Enter** | 現在 UI 設定の **プレーン一覧**（**`-list` レジストリ**の `setting.field` 行）。 |
-| **`setting -list | browse`** + **Enter** | **setting** ピッカー列を開く（committed 設定のミラー）。適用はワンショット行を submit。 |
+| **`setting -list | picker`** + **Enter** | **setting** ピッカー列を開く（committed 設定のミラー）。適用はワンショット行を submit。 |
 | **`setting -set <key> <value>`** + **Enter** | 検証のうえ **即保存**（下記の閉集合キー）。 |
 | **`setting -export`** / **`-import`** | zip バックアップ書き出し／zip ファイルピッカー→即保存。 |
 | **`setting -bg-import [--picker]`** | 背景画像ファイルピッカー（任意 **`--picker`** レイヤ）。 |
@@ -25,6 +25,8 @@ UI 表示言語と **ターミナル＋ピッカー列の外観**は、専用の
 | **`setting -save`** / **`setting -cancel`** | 互換エイリアス: 設定列を閉じるのみ（破棄する下書きなし）。 |
 | **`setting -exit -list`** + **Enter** | 当該セッションの設定ピッカー列を閉じる。 |
 
+`setting -set` の値と、取り込む `settings.json`（zip · 外部フォルダ · `bmxt setup`）は Rust（`bmxt-core`）が検証する。拡張と CLI は同じ規則。不正な保存値は既定に戻し、バンドルが指せる画像はバンドル内のファイル（`png` / `jpg` / `jpeg` / `webp`）だけ。
+
 **`setting -set` キー（閉集合）**
 
 | キー | 値 |
@@ -32,7 +34,6 @@ UI 表示言語と **ターミナル＋ピッカー列の外観**は、専用の
 | **`locale`** | **`ja`** / **`en`**（**0.96.1** 以降の既定は **`en`**） |
 | **`edit-picker`**, **`ime-candidate-help`**, **`prompt-fire`** | **`on`** / **`off`** |
 | **`search-legend`** | **`text`** / **`emoji`** / **`text_emoji`** |
-| **`host-ui`** | **`auto`** / **`desktop`** / **`mobile`** / **`default`** |
 | **`fg`**, **`bg-color`**, **`picker-fg`**, **`picker-bg-color`**, **`search-hit-highlight`**, **`search-jump-highlight`**, **`sync-link-bg`**, **`sync-link-fg`** | hex 色、または **`default`** / **`reset`** でクリア |
 | **`size`**, **`picker-size`** | 例 **`14px`**、またはクリア用トークン |
 | **`font`**, **`picker-font`** | フォント名、またはクリア用トークン |
@@ -88,7 +89,6 @@ bmxt-ui-settings/          ← 選んだ親フォルダの下（既に settings.
 | **ime-candidate-help** | **`on`**（既定、**0.8.7 以降**）— 候補メニュー右にコマンド説明（usage）を表示；**`off`** — トークン列のみ |
 | **prompt-fire** | **`off`**（既定）— 入力／削除エフェクトなし；**`on`** — 入力は炎、削除はキラキラ砕け散り（Firefox: 候補メニュー開中は **menu-lite**） |
 | **search-legend** | **`text`**（既定）— スコープ凡例をテキストのみ（`[history]`）；**`emoji`** — 絵文字のみ（`[⏱️]`）；**`text_emoji`** — 併用（`[⏱️ history]`）。アイコン: 履歴 ⏱️、ブックマーク 🔖、ページ 📄、スナップショット 📷️。検索ピッカーおよび `search -list` プレーン出力に適用 |
-| **host-ui** | **`auto`**（既定）— インストール／実行時判定（**Android → mobile**、それ以外は desktop）；**`desktop`** / **`mobile`** — 強制切替。**mobile**（**0.8.2** 以降）: 補助キーバー、プロンプト候補のタップ確定／外タップで閉じる。**desktop**: **0.8.0** 相当のキーボード中心（**Esc** / 先頭で **↑**） |
 | **fg**, **bg-color**, **size**, **font**, **bg-image** | 全体外観（`edit-picker` **off** 時はターミナル＋ピッカー共通） |
 | **fg (picker)** など | **`edit-picker: on`** のみ表示；ピッカー列の上書き（未設定は全体を継承） |
 | **reset-default** | 確認後、外観を既定に戻して保存 |

@@ -12,15 +12,21 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 # EN: Default on so wasm-pack / extension builds stay unchanged. CLI uses default-features = false.
-default = ["wasm"]
+default = ["wasm", "vault"]
 wasm = ["dep:wasm-bindgen"]
+# EN: Password vault exports (todo §36: Argon2id / AES-GCM / grant MAC) for the extension.
+vault = ["wasm", "dep:bmxt-vault", "dep:bmxt-gate", "dep:bmxt-sync"]
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 wasm-bindgen = { version = "0.2", optional = true }
+bmxt-vault = { path = "../bmxt-vault", optional = true }
+bmxt-gate = { path = "../bmxt-gate", optional = true }
+bmxt-sync = { path = "../bmxt-sync", optional = true }
 
 [dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
 pretty_assertions = "1.4"
 
 [package.metadata.wasm-pack.profile.release]
@@ -28,3 +34,6 @@ wasm-opt = false
 
 [package.metadata.wasm-pack.profile.dev]
 wasm-opt = false
+
+[lints]
+workspace = true

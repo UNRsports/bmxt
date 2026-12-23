@@ -4,29 +4,22 @@ import { effectT } from "../effect-i18n"
 
 type E = Extract<HostEffect, { kind: "history_delete_range" }>
 
-function parseBound(raw: string): number | null {
-  const trimmed = raw.trim()
-  if (trimmed.length === 0 || trimmed.length > 64) {
+/** EN: Rust (`time_bound`) already read `--from` / `--to` and checked their order; only epoch-ms digits are accepted here. */
+function parseEpochMs(raw: string): number | null {
+  if (!/^\d{1,16}$/.test(raw)) {
     return null
   }
-  if (/^\d+$/.test(trimmed)) {
-    const n = Number.parseInt(trimmed, 10)
-    return Number.isFinite(n) && n >= 0 ? n : null
-  }
-  const ms = Date.parse(trimmed)
-  if (!Number.isFinite(ms) || ms < 0) {
-    return null
-  }
-  return ms
+  const n = Number.parseInt(raw, 10)
+  return Number.isSafeInteger(n) ? n : null
 }
 
 export async function applyHistoryDeleteRangeEffect(
   ctx: DispatchHostContext,
   e: E
 ): Promise<string[]> {
-  const startTime = parseBound(e.start_ms)
-  const endTime = parseBound(e.end_ms)
-  if (startTime === null || endTime === null || endTime < startTime) {
+  const startTime = parseEpochMs(e.start_ms)
+  const endTime = parseEpochMs(e.end_ms)
+  if (startTime === null || endTime === null) {
     return [effectT(ctx, "effect.historyDeleteRange.rejected")]
   }
   try {

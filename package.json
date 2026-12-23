@@ -1,7 +1,7 @@
 {
   "name": "bmxt_demo",
   "displayName": "__MSG_extensionName__",
-  "version": "0.96.6",
+  "version": "0.97.0",
   "license": "Apache-2.0",
   "description": "__MSG_extensionDescription__",
   "author": "UNRsports",
@@ -32,7 +32,12 @@
     "verify:wasm-boundary": "node scripts/verify-wasm-boundary.mjs",
     "check:generated": "node scripts/check-generated.mjs",
     "check:no-fetch": "node scripts/check-no-fetch.mjs",
+    "check:e2e-dom-reads": "node scripts/check-e2e-dom-reads.mjs",
     "check:cli-command-io": "node scripts/check-cli-command-io.mjs",
+    "check:security-host-blind": "node scripts/check-security-host-blind.mjs",
+    "check:sync-host-blind": "node scripts/check-sync-host-blind.mjs",
+    "check:dispatch-host-blind": "node scripts/check-dispatch-host-blind.mjs",
+    "check:wire-destructive": "node scripts/check-wire-destructive.mjs",
     "sync:completion-fallback": "pnpm run codegen",
     "sync:effect-types": "pnpm run codegen",
     "sync:generated-ts": "pnpm run codegen",
@@ -43,9 +48,14 @@
     "test:e2e:all": "pnpm run test:e2e:chrome && pnpm run test:e2e:firefox",
     "test:e2e:family-mesh": "BMXT_E2E_BROWSER=chrome BMXT_E2E_FAMILY_MESH=1 node --experimental-strip-types --test-timeout=300000 --test-concurrency=1 --test \"tests/e2e/family-mesh.test.ts\"",
     "test:e2e:cli-setup": "BMXT_E2E_BROWSER=chrome BMXT_E2E_CLI_SETUP=1 node --experimental-strip-types --test-timeout=300000 --test-concurrency=1 --test tests/e2e/cli-setup.test.ts",
+    "test:e2e:security-hold": "BMXT_E2E_BROWSER=chrome BMXT_E2E_SECURITY_HOLD=1 node --experimental-strip-types --test-timeout=300000 --test-concurrency=1 --test tests/e2e/security-hold.test.ts",
     "test:e2e:picker-peer": "BMXT_E2E_BROWSER=chrome BMXT_E2E_PICKER_PEER=1 node --experimental-strip-types --test-timeout=300000 --test-concurrency=1 --test \"tests/e2e/family-mesh.test.ts\" \"tests/e2e/picker-peer.test.ts\"",
     "test": "node --experimental-strip-types --test \"tests/unit/**/*.test.ts\" \"tests/unit/**/*.test.mjs\" \"tests/property/**/*.test.ts\"",
-    "benchmark:launch": "node scripts/benchmark-launch-perf.mjs"
+    "benchmark:launch": "node scripts/benchmark-launch-perf.mjs",
+    "fuzz": "node scripts/fuzz.mjs",
+    "fuzz:smoke": "cargo test -p bmxt-cli-input -p bmxt-fuzz",
+    "tla": "node scripts/tla.mjs",
+    "kani": "node scripts/kani.mjs"
   },
   "dependencies": {
     "react": "18.2.0",
@@ -53,7 +63,8 @@
   },
   "pnpm": {
     "overrides": {
-      "shell-quote": "1.11.0"
+      "shell-quote": "1.11.0",
+      "vite": "6.4.6"
     }
   },
   "devDependencies": {

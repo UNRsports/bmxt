@@ -1,7 +1,4 @@
-import { compactInviteToken } from "../discovery/invite-codec.ts"
-
-const INVITE_PREFIX = "bmxt1."
-const MAX_INVITE_CHARS = 8_192
+import { scanInviteToken } from "../discovery/invite-codec.ts"
 
 export type SyncSetupStep =
   | "family"
@@ -22,6 +19,9 @@ export type SyncSetupPasteResult =
   | { kind: "cancel" }
   | { kind: "invalid" }
   | { kind: "value"; value: string }
+
+/** EN: Invite paste adds `legacy` (`bmxt1.`, refused with guidance; todo §36). */
+export type SyncSetupInvitePasteResult = SyncSetupPasteResult | { kind: "legacy" }
 
 function normalizeChoice(raw: string): string {
   return raw.trim().toLowerCase()
@@ -89,18 +89,16 @@ export function parseSyncSetupRoleChoice(raw: string): SyncSetupRoleChoice {
  * EN: Accept bare tokens or a full CLI line (`sync -pair …` / log echo).
  * JA: 素のトークンでも、CLI 行（`sync -pair …` やログエコー）でも受理する。
  */
-export function parseSyncSetupInvitePaste(raw: string): SyncSetupPasteResult {
+export function parseSyncSetupInvitePaste(raw: string): SyncSetupInvitePasteResult {
   if (isSyncSetupCancel(raw)) {
     return { kind: "cancel" }
   }
-  const compact = compactInviteToken(raw)
-  const prefixAt = compact.indexOf(INVITE_PREFIX)
-  if (prefixAt < 0) {
+  const scan = scanInviteToken(raw)
+  if (scan.kind === "legacy") {
+    return { kind: "legacy" }
+  }
+  if (scan.kind === "invalid") {
     return { kind: "invalid" }
   }
-  const token = compact.slice(prefixAt)
-  if (token.length < 16 || token.length > MAX_INVITE_CHARS) {
-    return { kind: "invalid" }
-  }
-  return { kind: "value", value: token }
+  return { kind: "value", value: scan.code }
 }

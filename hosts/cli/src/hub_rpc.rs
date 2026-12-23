@@ -12,8 +12,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::bus::{PeerTaggedSearchHit, TabsChangedNotice};
 use crate::door::DOOR_PORT;
+use crate::msgs::t_cli;
+use crate::security::{self, hub_rpc_policy};
 
-const HUB_RPC_TIMEOUT: Duration = Duration::from_secs(120);
+/// EN: Longer than a held change can take: hold TTL (60 s) + picker pause (300 s) + reply margin.
+const HUB_RPC_TIMEOUT: Duration = Duration::from_secs(420);
 const MAX_RPC_BYTES: usize = 2_000_000;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -91,9 +94,9 @@ pub async fn call(method: &str, params: serde_json::Value) -> Result<serde_json:
     };
     let raw = post_hub_rpc(&body).await?;
     if !raw.ok {
-        return Err(anyhow!(
-            raw.error.unwrap_or_else(|| format!("hub rpc {method} failed"))
-        ));
+        return Err(anyhow!(raw
+            .error
+            .unwrap_or_else(|| format!("hub rpc {method} failed"))));
     }
     Ok(raw.result.unwrap_or(serde_json::Value::Null))
 }
@@ -116,7 +119,9 @@ struct CompatAdvertRow {
 }
 
 /** EN: §29 peer compat advert remembered on the daemon hub. */
-pub async fn peer_compat_for(remote_device_id: &str) -> Result<Option<bmxt_sync_wire::CompatAdvert>> {
+pub async fn peer_compat_for(
+    remote_device_id: &str,
+) -> Result<Option<bmxt_sync_wire::CompatAdvert>> {
     let result = call(
         "peer_compat_for",
         serde_json::json!({ "remoteDeviceId": remote_device_id }),
@@ -125,8 +130,7 @@ pub async fn peer_compat_for(remote_device_id: &str) -> Result<Option<bmxt_sync_
     if result.is_null() {
         return Ok(None);
     }
-    let row: CompatAdvertRow =
-        serde_json::from_value(result).context("peer_compat_for decode")?;
+    let row: CompatAdvertRow = serde_json::from_value(result).context("peer_compat_for decode")?;
     Ok(Some(bmxt_sync_wire::CompatAdvert {
         wire_protocol: row.wire_protocol,
         product_version: row.product_version,
@@ -160,11 +164,7 @@ pub async fn drop_peer(remote_device_id: &str) -> Result<()> {
 }
 
 pub async fn resolve_remote_id(needle: &str) -> Result<String> {
-    let result = call(
-        "resolve_remote_id",
-        serde_json::json!({ "needle": needle }),
-    )
-    .await?;
+    let result = call("resolve_remote_id", serde_json::json!({ "needle": needle })).await?;
     result
         .as_str()
         .map(str::to_string)
@@ -197,11 +197,7 @@ pub async fn tabs_ops_on(from: &str, remote: &str, op: SyncTabsOp) -> Result<()>
 }
 
 pub async fn tabs_ops(from: &str, op: SyncTabsOp) -> Result<()> {
-    let _ = call(
-        "tabs_ops",
-        serde_json::json!({ "from": from, "op": op }),
-    )
-    .await?;
+    let _ = call("tabs_ops", serde_json::json!({ "from": from, "op": op })).await?;
     Ok(())
 }
 
@@ -283,11 +279,7 @@ pub async fn bookmarks_ops(from: &str, op: SyncBookmarksOp) -> Result<()> {
     Ok(())
 }
 
-pub async fn probe_capabilities_on(
-    from: &str,
-    remote: &str,
-    locale: &str,
-) -> Result<Vec<String>> {
+pub async fn probe_capabilities_on(from: &str, remote: &str, locale: &str) -> Result<Vec<String>> {
     let result = call(
         "probe_capabilities_on",
         serde_json::json!({ "from": from, "remote": remote, "locale": locale }),
@@ -427,11 +419,14 @@ pub async fn tabs_changed_poll(since_epoch: u64) -> Result<(u64, Vec<TabsChanged
 }
 
 /**
- * EN: Dispatch one hub RPC against a local (non-proxy) `BusClient`.
- * JA: 本地（非 proxy）`BusClient` へ hub RPC をディスパッチする。
+ * EN: Dispatch one hub RPC against a local (non-proxy) `BusClient`. `owner_cfg` is the door
+ *     owner's in-memory config: the vault on disk stays locked, only this copy holds the keys.
+ * JA: 本地（非 proxy）`BusClient` へ hub RPC をディスパッチする。`owner_cfg` は door 所有者の
+ *     メモリ上の設定（ディスク上の金庫はロックされたままで、鍵はこの複製だけが持つ）。
  */
 pub async fn dispatch_local(
     hub: &crate::bus::BusClient,
+    owner_cfg: &crate::config::CliConfig,
     req: HubRpcRequest,
 ) -> HubRpcResponse {
     if req.method.len() > 64 {
@@ -441,7 +436,36 @@ pub async fn dispatch_local(
             error: Some("method too long".into()),
         };
     }
-    match dispatch_local_inner(hub, &req.method, req.params).await {
+    let Some(class) = hub_rpc_policy::classify(&req.method) else {
+        return HubRpcResponse {
+            ok: false,
+            result: None,
+            error: Some(t_cli(
+                "security.hubRpc.unknownMethod",
+                &[("method", req.method.as_str())],
+            )),
+        };
+    };
+    let reason = if class == hub_rpc_policy::HubRpcClass::PeerMutate {
+        match hub_rpc_policy::reason_param(&req.params) {
+            Ok(r) => r,
+            Err(token) => {
+                return HubRpcResponse {
+                    ok: false,
+                    result: None,
+                    error: Some(t_cli("security.exec.invalidReason", &[("error", token)])),
+                };
+            }
+        }
+    } else {
+        None
+    };
+    let dispatched = security::with_reason(
+        reason,
+        dispatch_local_inner(hub, owner_cfg, &req.method, req.params),
+    )
+    .await;
+    match dispatched {
         Ok(result) => HubRpcResponse {
             ok: true,
             result: Some(result),
@@ -457,6 +481,7 @@ pub async fn dispatch_local(
 
 async fn dispatch_local_inner(
     hub: &crate::bus::BusClient,
+    owner_cfg: &crate::config::CliConfig,
     method: &str,
     params: serde_json::Value,
 ) -> Result<serde_json::Value> {
@@ -510,17 +535,11 @@ async fn dispatch_local_inner(
             Ok(serde_json::Value::Null)
         }
         "resolve_remote_id" => {
-            let needle = params
-                .get("needle")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let needle = params.get("needle").and_then(|v| v.as_str()).unwrap_or("");
             Ok(serde_json::json!(hub.resolve_remote_id(needle).await?))
         }
         "tabs_all" => {
-            let from = params
-                .get("from")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let from = params.get("from").and_then(|v| v.as_str()).unwrap_or("");
             let show_url = params
                 .get("showUrl")
                 .and_then(|v| v.as_bool())
@@ -622,7 +641,10 @@ async fn dispatch_local_inner(
         "probe_capabilities_on" => {
             let from = params.get("from").and_then(|v| v.as_str()).unwrap_or("");
             let remote = params.get("remote").and_then(|v| v.as_str()).unwrap_or("");
-            let locale = params.get("locale").and_then(|v| v.as_str()).unwrap_or("en");
+            let locale = params
+                .get("locale")
+                .and_then(|v| v.as_str())
+                .unwrap_or("en");
             let lines = hub.probe_capabilities_on(from, remote, locale).await?;
             Ok(serde_json::to_value(lines)?)
         }
@@ -679,8 +701,7 @@ async fn dispatch_local_inner(
                 .and_then(|v| v.as_u64())
                 .and_then(|n| u32::try_from(n).ok())
                 .unwrap_or(60);
-            let (mime, data, inventory) =
-                hub.tab_capture_on(from, remote, tab_id, quality).await?;
+            let (mime, data, inventory) = hub.tab_capture_on(from, remote, tab_id, quality).await?;
             Ok(serde_json::json!({
                 "mime": mime,
                 "data": data,
@@ -761,7 +782,13 @@ async fn dispatch_local_inner(
             let Some(accept) = params.get("accept").and_then(|v| v.as_bool()) else {
                 return Err(anyhow!("setup_approve requires boolean accept"));
             };
-            let cfg = crate::config::CliConfig::load_or_create()?;
+            // EN: Identity and display name come from disk (the door copy carries a role prefix);
+            //     the unlocked keys only exist in the owner's memory.
+            let mut cfg = crate::config::CliConfig::load_or_create()?;
+            if cfg.device_id != owner_cfg.device_id {
+                return Err(anyhow!("setup_approve: door owner identity mismatch"));
+            }
+            cfg.unlocked = owner_cfg.unlocked.clone();
             crate::setup_session::approve(&cfg, accept)?;
             Ok(serde_json::to_value(crate::setup_session::status())?)
         }
@@ -828,4 +855,41 @@ async fn post_hub_rpc(body: &HubRpcRequest) -> Result<HubRpcResponse> {
         return Err(anyhow!("hub rpc response too large"));
     }
     serde_json::from_str(body_trim).context("parse hub rpc JSON response")
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::security::hub_rpc_policy::{classify, HUB_RPC_METHODS};
+
+    /// EN: Every arm served by `dispatch_local_inner` must be classified, and vice versa.
+    #[test]
+    fn dispatch_arms_match_policy_table() {
+        let source = include_str!("hub_rpc.rs");
+        let start = source
+            .find("async fn dispatch_local_inner(")
+            .expect("dispatch fn");
+        let end = start + source[start..].find("other => Err(").expect("fallback arm");
+        let body = &source[start..end];
+        let mut served: Vec<&str> = Vec::new();
+        for line in body.lines() {
+            let trimmed = line.trim();
+            if let Some(rest) = trimmed.strip_prefix('"') {
+                if let Some((name, tail)) = rest.split_once('"') {
+                    if tail.trim_start().starts_with("=>") {
+                        served.push(name);
+                    }
+                }
+            }
+        }
+        assert!(!served.is_empty());
+        for name in &served {
+            assert!(
+                classify(name).is_some(),
+                "unclassified hub rpc method {name}"
+            );
+        }
+        for (name, _) in HUB_RPC_METHODS {
+            assert!(served.contains(name), "classified but not served: {name}");
+        }
+    }
 }

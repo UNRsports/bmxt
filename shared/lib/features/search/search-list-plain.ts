@@ -248,10 +248,10 @@ export async function fetchSearchListResult(options: SearchListFetchOptions): Pr
   }
 
   const parsed = pickerEntriesFromSearchLines(linesOut)
-  const maxPageTextChars = pageOptions.unlimit ? 0 : undefined
+  const maxPageTextBytes = pageOptions.unlimit ? 0 : undefined
   const entries = options.forRemoteWire
     ? parsed
-    : await enrichSearchPickerEntriesFromOpenTabs(parsed, pattern, maxPageTextChars)
+    : await enrichSearchPickerEntriesFromOpenTabs(parsed, pattern, maxPageTextBytes)
   if (options.ctx.shouldCancel?.()) {
     return buildSearchListResult([], pattern, [], legendMode)
   }

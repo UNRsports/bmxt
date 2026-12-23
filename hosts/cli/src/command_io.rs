@@ -12,12 +12,12 @@ use bmxt_core::ir::EXIT_SUCCESS;
 pub enum InteractionMode {
     /// EN: REPL — TUI / handshake ask allowed; flush to process FDs after each line.
     Interactive,
-    /// EN: `bmxt exec` — no ask / zenity / `| browse`; buffer only until IPC/OS emit.
+    /// EN: `bmxt exec` — no ask / zenity / `| picker`; buffer only until IPC/OS emit.
     NonInteractive,
 }
 
 impl InteractionMode {
-    /** EN: True when browse / TUI / handshake ask may run (todo §15.3). */
+    /** EN: True when picker / TUI / handshake ask may run (todo §15.3). */
     pub fn allows_interactive_ui(self) -> bool {
         matches!(self, Self::Interactive)
     }

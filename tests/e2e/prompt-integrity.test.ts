@@ -20,17 +20,17 @@ import {
   moveCaretLeft,
   openBmxtPage,
   pressPromptKey,
-  promptIme,
   promptValue,
   runPromptLine,
   setPromptLine,
   waitPromptIdle,
   type BmxtSession
 } from "./harness.ts"
+import { snapshotFirst } from "./helpers/dom-read.ts"
 import { waitForOutLine } from "./helpers/log.ts"
 
-const ASCII_LINE = "search -list --all test | browse"
-const CJK_LINE = "search -list --all リスト | browse"
+const ASCII_LINE = "search -list --all test | picker"
+const CJK_LINE = "search -list --all リスト | picker"
 const TAB_INCOMPLETE = "tab "
 
 describe("prompt UI integrity", () => {
@@ -121,9 +121,9 @@ describe("prompt UI integrity", () => {
     await resetPromptUi()
     await runPromptLine(driver, "help")
     await waitPromptIdle(driver)
-    const ime = await promptIme(driver)
-    const className = (await ime.getAttribute("class")) ?? ""
-    assert.equal(className.includes("bmxt-prompt-ime--busy-lock"), false)
+    const ime = await snapshotFirst(driver, ".bmxt-prompt-ime")
+    assert.ok(ime, "prompt input is missing")
+    assert.equal(ime.className.includes("bmxt-prompt-ime--busy-lock"), false)
     const busy = await driver.findElements(By.css(".bmxt-prompt-line--busy"))
     assert.equal(busy.length, 0)
     await focusPrompt(driver)
@@ -153,7 +153,7 @@ describe("prompt UI integrity", () => {
     await setPromptLine(driver, ASCII_LINE)
     assert.equal(await promptValue(driver), ASCII_LINE)
     const mirror = await mirrorText(driver)
-    assert.match(mirror, /browse/)
+    assert.match(mirror, /picker/)
   })
 
   it("Backspace at end of ASCII shortens by one, does not wipe", async () => {

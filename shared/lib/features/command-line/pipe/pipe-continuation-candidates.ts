@@ -1,11 +1,15 @@
 /**
  * EN: Pipe-continuation candidates for the list-producer stage (before `|`).
- * JA: リスト左辺完了後に第三段へ載せる `| browse` 等（PIPE_CONSUMER 正本）。
+ * JA: リスト左辺完了後に第三段へ載せる `| picker` 等（PIPE_CONSUMER 正本）。
  */
 
 import { wordBounds } from "../../format/word-bounds.ts"
 import { PICKER_LIST_PRODUCER_TOKENS } from "../../picker/list-producers.ts"
-import type { CandidateMatchMode } from "../ime-token-match.ts"
+import {
+  candidateMatchRank,
+  sortCandidatesByMatchRank,
+  type CandidateMatchMode
+} from "../ime-token-match.ts"
 import type { ImeTokenPickerModel, ResolveImeTokenPickerOptions } from "../ime-token-picker-model.ts"
 import { listPipeConsumerCompletionTokens } from "./consumers/completion-tokens.ts"
 
@@ -13,12 +17,12 @@ const PIPE_PRODUCER_FIRST = new Set(
   PICKER_LIST_PRODUCER_TOKENS.map((token) => token.toLowerCase())
 )
 
-/** EN: Display / pick tokens like `| browse` (space after `|`). */
+/** EN: Display / pick tokens like `| picker` (space after `|`). */
 export function listPipeContinuationCandidateTokens(): string[] {
   return listPipeConsumerCompletionTokens().map((name) => `| ${name}`)
 }
 
-/** EN: True when `token` is a pipe-continuation menu candidate (`| browse`, …). */
+/** EN: True when `token` is a pipe-continuation menu candidate (`| picker`, …). */
 export function isPipeContinuationCandidate(token: string): boolean {
   return /^\|\s+\S/.test(token.trim())
 }
@@ -49,7 +53,7 @@ export function stageLineOffersPipeContinuations(stageLine: string): boolean {
 }
 
 /**
- * EN: True when the cursor may accept `| browse`… after a list producer `-list`.
+ * EN: True when the cursor may accept `| picker`… after a list producer `-list`.
  * Covers: third+ token zone, trailing space after `-list`, and complete `-list` at EOL (no space).
  */
 export function isPipeContinuationOfferZone(stageLine: string, cursor: number): boolean {
@@ -122,15 +126,13 @@ export function matchPipeContinuationCandidates(
   }
   const p = prefix.replace(/\s+/g, " ").toLowerCase()
   const pAfterPipe = p.replace(/^\|\s*/, "")
+  if (mode === "contains") {
+    const hits = candidates.filter((candidate) => candidateMatchRank(candidate, p) !== null)
+    return sortCandidatesByMatchRank(hits, p)
+  }
   return candidates.filter((candidate) => {
     const cl = candidate.toLowerCase()
     const name = cl.replace(/^\|\s*/, "")
-    if (mode === "contains") {
-      if (cl.includes(p)) {
-        return true
-      }
-      return pAfterPipe.length > 0 && name.includes(pAfterPipe)
-    }
     if (cl.startsWith(p)) {
       return true
     }
@@ -174,7 +176,7 @@ export function mergeOptionAndPipeContinuationCandidates(
 }
 
 /**
- * EN: Merge `| browse`… into third-tier picks on list producers; synthesize when options are empty.
+ * EN: Merge `| picker`… into third-tier picks on list producers; synthesize when options are empty.
  * Also offers continuations when `-list` is complete at EOL (with or without trailing space).
  * Stale second-tier menus on a complete `-list` word are replaced by the pipe menu.
  */
@@ -205,7 +207,7 @@ export function applyPipeContinuationCandidates(
     return effectiveHit
   }
 
-  const matchMode: CandidateMatchMode = opts?.candidateMatch ?? "prefix"
+  const matchMode: CandidateMatchMode = opts?.candidateMatch ?? "contains"
   const [l, r] = wordBounds(stageLine, cursor)
 
   let prefix: string
@@ -246,7 +248,7 @@ export function applyPipeContinuationCandidates(
 
 /**
  * EN: Replace the current token range with ` | <consumer>` (single space before `|`).
- * JA: 現在トークンを消し、` | browse` 形を挿入する。
+ * JA: 現在トークンを消し、` | picker` 形を挿入する。
  */
 export function buildPipeContinuationPickLine(
   line: string,

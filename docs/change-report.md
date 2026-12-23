@@ -12,13 +12,13 @@
 | **B** Eras | [B. Era milestones](#b-era-milestones) | Multi-month arcs |
 | **C** Themes | [C. Cross-cutting themes](#c-cross-cutting-themes) | How one capability evolved across versions |
 
-**Product versions:** Extension (`package.json`) and CLI (`hosts/cli`, tags `cli-v*`) semvers are **independent**. Runtime compatibility is `wireProtocol` + `features` (`sync -status`), not matching product numbers. Current pairing: CLI **0.4.0** ↔ extension **0.96.6**.
+**Product versions:** Extension (`package.json`) and CLI (`hosts/cli`, tags `cli-v*`) semvers are **independent**. Runtime compatibility is `wireProtocol` + `features` (`sync -status`), not matching product numbers. Current pairing: CLI **0.4.5** ↔ extension **0.97.0**.
 
 ---
 
 ## B. Era milestones
 
-Reconstructed from local git (repo start 2026-04-29, ~790 commits), the changelog, and tags.
+Reconstructed from local git (repo start 2026-04-29, ~880 commits), the changelog, and tags.
 
 ### B1. Late Apr–early May 2026 — Bootstrap and command-core experiments
 
@@ -46,7 +46,7 @@ Hardened **setting**, cross-cutting **search**, and EN/JA i18n while migrating *
 
 ### B5. Sep–Oct 2026 — Mobile, permissions, Firefox (0.8.2–0.8.5)
 
-**Mobile host-ui** for Android/Vivaldi, Japanese caret fixes, **host_permissions** injection without reload on open https tabs, https-only in-page ops and stricter message senders. **Firefox** host and WebDriver e2e matured.
+**Mobile host-ui** for Android/Vivaldi (retired in 0.97.0), Japanese caret fixes, **host_permissions** injection without reload on open https tabs, https-only in-page ops and stricter message senders. **Firefox** host and WebDriver e2e matured.
 
 - Versions: **0.8.2–0.8.5**, tag **`0.8.2`** (2026-09-12), PRs #97 / #101
 
@@ -68,6 +68,12 @@ Aligned command semantics on the **core source of truth**, multi-peer close, del
 
 - Versions: extension **0.96.3–0.96.6**, CLI **0.3.4–0.4.0**
 
+### B9. Mid–late Dec 2026 — Wire spec, password and approval, desktop focus (0.97.0)
+
+Messages on the Family DataChannel were standardized as **BMXT-WIRE** (first version 1, then version 2 with every length counted in UTF-8 bytes), with TS and Rust types / validators generated from one manifest (`bmxt-sync-wire.json`). Its first consumer is **remote nav**: drive a peer's tab (for example Firefox) from Chrome, translating on the Chrome side and sending only the committed text. On top of that, the Family key moved into a **password vault**, every change requested by another device, the CLI, or MCP is **held until a person approves it**, and the gatekeeper for those requests, **BMXt-gate**, decides and records each one in Rust. Fuzz testing, Kani proofs and TLA+ models landed, and phone / mobile support was dropped to focus on desktop. Tab pinning, `tab -pull`, quoted arguments and the `| browse` → `| picker` rename shipped in the same release. The work was first planned as 0.96.7 / CLI 0.4.1 and shipped together as 0.97.0 / CLI 0.4.5.
+
+- Versions: extension **0.97.0**, CLI **0.4.5**
+
 ---
 
 ## C. Cross-cutting themes
@@ -76,15 +82,15 @@ Index the same themes across versions. Bullets: [Changelog](changelog.md). Timel
 
 ### C1. Command interpretation core (TypeScript ↔ Rust/WASM)
 
-Turns prompt text into commands / effects. Early Rust trial (B1), removed at 0.3.5 for size, restored around 0.8.0 as **bmxt-core (WASM)**. December “command-as-source-of-truth” work keeps extension and CLI on one semantics.
+Turns prompt text into commands / effects. Early Rust trial (B1), removed at 0.3.5 for size, restored around 0.8.0 as **bmxt-core (WASM)**. December “command-as-source-of-truth” work keeps extension and CLI on one semantics. In 0.97.0, quote / escape parsing of arguments and substring candidate matching also moved into core, so both behave the same, and the remaining security, password, and sync-dialogue decisions moved from TypeScript into Rust crates (`bmxt-gate`, `bmxt-vault`, `bmxt-sync`).
 
 ### C2. Pickers and browse / pipes
 
-Side-by-side list columns for tabs, DOM, search hits, etc. UX refreshed several times (0.5.x / 0.6.9); at 0.8.0 the picker command became **browse** and piping strengthened. Later reused for bookmark / history (0.96.1).
+Side-by-side list columns for tabs, DOM, search hits, etc. UX refreshed several times (0.5.x / 0.6.9); at 0.8.0 the picker command became **browse** and piping strengthened. Later reused for bookmark / history (0.96.1). In 0.97.0 `| browse` was renamed **`| picker`**, and the approval column became the first picker with its own small prompt.
 
 ### C3. In-page ops (nav / dom / search --page / snapshot)
 
-**nav** = virtual cursor; **dom** = inventory; **snapshot** = Markdown save; **search --page** = in-page find. From 0.8.5 mostly **https**, with **host_permissions** aiming at no-reload inject. Delayed/infinite-scroll dom and **tab -shot** extend this for LLM control.
+**nav** = virtual cursor; **dom** = inventory; **snapshot** = Markdown save; **search --page** = in-page find. From 0.8.5 mostly **https**, with **host_permissions** aiming at no-reload inject. Delayed/infinite-scroll dom and **tab -shot** extend this for LLM control. **Remote nav** (`nav -enter --device … --tab …`, 0.97.0) points the nav HUD at a Family peer's tab.
 
 ### C4. Settings, i18n, welcome / release notes
 
@@ -96,15 +102,19 @@ Side-by-side list columns for tabs, DOM, search hits, etc. UX refreshed several 
 
 ### C6. Family / WebRTC / sync
 
-Join browsers and CLI in one Family for tab send and peer ops. Auto-reconnect, sync ON/OFF, mesh recovery, and the connection banner invest in staying connected (0.9.0–0.96.3).
+Join browsers and CLI in one Family for tab send and peer ops. Auto-reconnect, sync ON/OFF, mesh recovery, and the connection banner invest in staying connected (0.9.0–0.96.3). 0.97.0 turned the traffic itself into a spec, **[BMXT-WIRE/2](spec/bmxt-wire.md)**: strict frame validation, sender checks, idempotency keys, disconnect rules, runtime `capabilities`, and lengths in UTF-8 bytes are now shared rules for every host.
 
 ### C7. BMXtCLI, daemon, MCP
 
 Terminal peer with the same command vocabulary. Long-lived connectivity via **daemon**; agents via **MCP** (typed tools + `bmxt_run`). `tab_shot` for visual feedback. **`bmxt setup`** (0.4.0) walks first-time users through Family, browser link, and settings push. Pairing recorded in CLI notes `extension` from 0.3.5.
 
-### C8. Mobile / touch UI
+### C8. Mobile / touch UI (retired)
 
-**Mobile host-ui** (0.8.2): tap to accept candidates, tap-outside to dismiss. Same command model as desktop; input modality forks via setting.
+**Mobile host-ui** (0.8.2): tap to accept candidates, tap-outside to dismiss, with the input modality forked via setting. 0.97.0 ended phone / mobile browser support and removed the `host-ui` setting and mobile UI; BMXt is desktop-only. Leftover `hostUiMode` / `extraKeysMode` values are ignored on import.
+
+### C9. Security: password, approval, BMXt-gate
+
+Until 0.96.6 the Family key was kept as plain text and peers could change a browser directly. 0.97.0 encrypts the key with a password (Argon2id → AES-256-GCM; earlier data is discarded, not migrated), holds every change from another device, the CLI, or MCP until a person approves it in the receiving browser (typing `approve` and a confirmation code in the approval picker), refuses page reads from other devices by default (`sync -allow`), and records each decision in an audit log (`sync -audit`). One Rust gatekeeper, **BMXt-gate**, makes these decisions; CI checks fail when TypeScript tries to decide them again.
 
 ---
 
@@ -113,6 +123,11 @@ Terminal peer with the same command vocabulary. Long-lived connectivity via **da
 Headings match the changelog. Each entry pairs a short summary with a plain technical note.
 
 ### Extension
+
+#### 0.97.0
+
+- **Summary:** Password protection (`password`; earlier Family data discarded, every device re-joins); every change from another device needs a person's approval in the approval picker; page reads from other devices refused by default (`sync -allow` / `-deny`); BMXt-gate and `sync -audit`; `sync -setup` / `-connect` as prompt dialogues; `tab -pull`; `tab -pin-on` / `-pin-off`; remote nav and `sync -remote-nav`; `| browse` → `| picker`; substring candidates; quoted arguments; BMXT-WIRE/2 (UTF-8 byte lengths); control-character URLs refused; `nav help`; end of phone / mobile support; Firefox `translate -on` guidance and shortcut fix.
+- **Note:** The biggest safety change so far: nothing another device asks for runs without a person in front of the receiving browser, and the key that joins devices is protected by a password. Device-to-device traffic is pinned down with a spec, generated code, and conformance tests, with remote nav as its first feature (text translated in Chrome can be typed into a page in Firefox). `wireProtocol` is now 2; update the extension and the CLI together. Planned as 0.96.7 and shipped as 0.97.0.
 
 #### 0.96.6
 
@@ -162,7 +177,7 @@ Headings match the changelog. Each entry pairs a short summary with a plain tech
 #### 0.8.2
 
 - **Summary:** Smartphone-oriented UI.
-- **Note:** Touch host-ui; same commands, different input modality.
+- **Note:** Touch host-ui; same commands, different input modality. Retired in 0.97.0.
 
 #### 0.8.0
 
@@ -203,6 +218,10 @@ Headings match the changelog. Each entry pairs a short summary with a plain tech
 
 Tags `cli-v*`. See GitHub Releases.
 
+#### 0.4.5 (paired extension 0.97.0)
+
+- **Note:** CLI counterpart to extension 0.97.0 (0.4.1 was not released; its changes are included). The Family key lives in a password vault and the password is asked on the terminal (login autostart stays locked); changes sent through MCP or `bmxt exec` wait for a person's approval in the browser, `--allow-mutations` is gone, and lines that change the CLI itself are refused from the door. Also `tab -pin-on` / `-pin-off` for tabs in a connected browser, substring REPL candidates, quoted arguments, `host-ui` removed, `| picker`, BMXT-WIRE/2, a nav lease for `nav -enter`, and a fuzz-found crash fix on a malformed Family expiry. Update the extension together.
+
 #### 0.4.0 (paired extension 0.96.6)
 
 - **Note:** `bmxt setup` wizard (also `setup` in the REPL): language, Family, connection host, browser link by 6-digit code, optional settings push, autostart, Cursor MCP, answer file, and “Add a browser”. Envelope v2 only (tamper / replay protection) — update the extension together.
@@ -240,6 +259,7 @@ Tags `cli-v*`. See GitHub Releases.
 | [Changelog](changelog.md) | Canonical per-version bullets (EN) |
 | [Overview](overview.md) | Current technical overview / permissions |
 | [Architecture](architecture.md) | Command semantics / IR |
+| [BMXT-WIRE/2](spec/bmxt-wire.md) | Normative Family wire spec (0.97.0+) |
 | [Development](development.md) | How to update release notes |
 | [README.llm.md](../README.llm.md) | Consolidated LLM README (includes this overview inline) |
 

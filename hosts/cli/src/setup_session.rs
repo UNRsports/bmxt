@@ -18,11 +18,11 @@ use serde::{Deserialize, Serialize};
 use crate::config::CliConfig;
 use crate::door::DOOR_PORT;
 
-const MAX_EXT_VERSION_LEN: usize = 32;
-const MAX_BROWSER_LEN: usize = 32;
+const MAX_EXT_VERSION_BYTES: usize = 32;
+const MAX_BROWSER_BYTES: usize = 32;
 const MAX_FEATURES: usize = 64;
-const MAX_FEATURE_LEN: usize = 48;
-const MAX_DEVICE_ID_LEN: usize = 64;
+const MAX_FEATURE_BYTES: usize = 48;
+const MAX_DEVICE_ID_BYTES: usize = 64;
 
 /// EN: Why a claim / poll was refused (mapped to HTTP status by the door).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -158,7 +158,7 @@ fn sanitize_short(raw: &str, max: usize) -> String {
 fn well_formed_device_id(raw: &str) -> String {
     let trimmed = raw.trim();
     let ok = !trimmed.is_empty()
-        && trimmed.len() <= MAX_DEVICE_ID_LEN
+        && trimmed.len() <= MAX_DEVICE_ID_BYTES
         && trimmed
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'));
@@ -173,7 +173,7 @@ fn sanitize_features(raw: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for item in raw.iter().take(MAX_FEATURES) {
         let well_formed = !item.is_empty()
-            && item.len() <= MAX_FEATURE_LEN
+            && item.len() <= MAX_FEATURE_BYTES
             && item
                 .chars()
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
@@ -268,9 +268,9 @@ pub fn claim(request: &ClaimRequest) -> std::result::Result<ClaimAccepted, Setup
         .map_err(|_| SetupRefusal::Forbidden)?;
     let claimer = ClaimerInfo {
         claim_id: generate_setup_opaque_id(),
-        ext_version: sanitize_short(&request.ext_version, MAX_EXT_VERSION_LEN),
+        ext_version: sanitize_short(&request.ext_version, MAX_EXT_VERSION_BYTES),
         features: sanitize_features(&request.features),
-        browser: sanitize_short(&request.browser, MAX_BROWSER_LEN),
+        browser: sanitize_short(&request.browser, MAX_BROWSER_BYTES),
         device_id: well_formed_device_id(&request.device_id),
         settings_customized: request.settings_customized,
     };
@@ -313,6 +313,7 @@ pub fn approve(cfg: &CliConfig, accept: bool) -> Result<()> {
     let session_expires_at_ms = now_ms() + SETUP_SESSION_TTL_MS;
     let plain = SetupClaimResultPlain {
         v: 1,
+        key_gen: bmxt_vault::FAMILY_KEY_GENERATION,
         family_id: family_id.to_string(),
         seed_b64: seed_b64.to_string(),
         from_device_id: cfg.device_id.clone(),
@@ -488,17 +489,24 @@ pub(crate) fn test_lock() -> std::sync::MutexGuard<'static, ()> {
 
 #[cfg(test)]
 pub(crate) fn test_cfg(with_family: bool) -> CliConfig {
+    use bmxt_vault::{create_vault, FamilySecret, NONCE_BYTES, SALT_BYTES};
+    let mut cfg = CliConfig::new_identity("test-device".into(), "terminal@test".into());
     let (family_id, seed_b64) = bmxt_family::generate_family_seed();
-    CliConfig {
-        device_id: "test-device".into(),
-        display_name: "terminal@test".into(),
-        family_id: with_family.then_some(family_id),
-        seed_b64: with_family.then_some(seed_b64),
-        created_at: "2026-01-01T00:00:00.000Z".into(),
-        updated_at: "2026-01-01T00:00:00.000Z".into(),
-        handshake_delivery: None,
-        handshake_ticket_dir: None,
-    }
+    let family = FamilySecret::new(&family_id, &seed_b64).expect("family");
+    let sealed = with_family.then_some(&family);
+    let (doc, keys) = create_vault(
+        "test password 123",
+        sealed,
+        &[7u8; SALT_BYTES],
+        &[8u8; NONCE_BYTES],
+    )
+    .expect("test vault");
+    cfg.vault = Some(doc);
+    cfg.unlocked = Some(crate::config::UnlockedVault {
+        keys,
+        family: with_family.then_some(family),
+    });
+    cfg
 }
 
 #[cfg(test)]
@@ -532,7 +540,10 @@ mod tests {
         let token = token_from_url(&info.url);
         assert!(page_available());
 
-        assert_eq!(claim(&request("wrong")).unwrap_err(), SetupRefusal::Forbidden);
+        assert_eq!(
+            claim(&request("wrong")).unwrap_err(),
+            SetupRefusal::Forbidden
+        );
         let accepted = claim(&request(&token)).expect("claim");
         assert_eq!(poll_result(&accepted.claim_id).expect("pending"), None);
         let st = status();
@@ -545,7 +556,10 @@ mod tests {
         approve(&cfg, true).expect("approve");
         let sealed = poll_result(&accepted.claim_id).expect("result");
         assert!(sealed.is_some());
-        assert_eq!(poll_result(&accepted.claim_id).unwrap_err(), SetupRefusal::Conflict);
+        assert_eq!(
+            poll_result(&accepted.claim_id).unwrap_err(),
+            SetupRefusal::Conflict
+        );
 
         let session_id = status().setup_session_id.expect("session");
         assert!(session_is_open(&session_id));
@@ -562,7 +576,10 @@ mod tests {
         let token = token_from_url(&info.url);
         let first = claim(&request(&token)).expect("first");
         assert_eq!(claim(&request(&token)).unwrap_err(), SetupRefusal::Conflict);
-        assert_eq!(poll_result(&first.claim_id).unwrap_err(), SetupRefusal::Conflict);
+        assert_eq!(
+            poll_result(&first.claim_id).unwrap_err(),
+            SetupRefusal::Conflict
+        );
         assert_eq!(status().phase, "aborted");
         cancel();
     }
@@ -575,7 +592,10 @@ mod tests {
         let accepted = claim(&request(&token)).expect("claim");
         let cfg = test_cfg(false);
         approve(&cfg, false).expect("reject");
-        assert_eq!(poll_result(&accepted.claim_id).unwrap_err(), SetupRefusal::Rejected);
+        assert_eq!(
+            poll_result(&accepted.claim_id).unwrap_err(),
+            SetupRefusal::Rejected
+        );
         cancel();
     }
 

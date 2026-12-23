@@ -60,12 +60,6 @@ export function buildSettingPickerRowCommandLine(
       return "setting -set search-legend emoji"
     case "search-legend-text-emoji":
       return "setting -set search-legend text_emoji"
-    case "host-ui-auto":
-      return "setting -set host-ui auto"
-    case "host-ui-desktop":
-      return "setting -set host-ui desktop"
-    case "host-ui-mobile":
-      return "setting -set host-ui mobile"
     case "reset-yes":
       return "setting -reset-default"
     case "reset-no":

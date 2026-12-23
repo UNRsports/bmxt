@@ -1,8 +1,10 @@
-import { bytesToBase64Url, randomBytes } from "../crypto/bytes"
+import { clipUtf8, exceedsUtf8Bytes } from "../../format/utf8-text.ts"
+import { bytesToBase64Url, randomBytes } from "../crypto/bytes.ts"
 import type { SyncBrowserKind, SyncDeviceIdentity } from "../types"
-import { SYNC_DEVICE_IDENTITY_KEY } from "../workdir/storage-keys"
+import { SYNC_DEVICE_IDENTITY_KEY } from "../workdir/storage-keys.ts"
 
-const MAX_DISPLAY_NAME_LEN = 64
+/** EN: Same as the wire limit of `peer_announce.displayName` (UTF-8 bytes). */
+const MAX_DISPLAY_NAME_BYTES = 192
 
 function detectBrowser(): SyncBrowserKind {
   if (typeof navigator === "undefined") {
@@ -42,7 +44,7 @@ function detectBrowser(): SyncBrowserKind {
 }
 
 function defaultDisplayName(browser: SyncBrowserKind, deviceId: string): string {
-  const short = deviceId.slice(0, 6)
+  const short = clipUtf8(deviceId, 6)
   if (browser === "firefox") {
     return `firefox@${short}`
   }
@@ -57,7 +59,7 @@ function defaultDisplayName(browser: SyncBrowserKind, deviceId: string): string 
 
 export function sanitizeDisplayName(raw: string): string | null {
   const trimmed = raw.trim()
-  if (trimmed.length === 0 || trimmed.length > MAX_DISPLAY_NAME_LEN) {
+  if (trimmed.length === 0 || exceedsUtf8Bytes(trimmed, MAX_DISPLAY_NAME_BYTES)) {
     return null
   }
   for (let i = 0; i < trimmed.length; i += 1) {
@@ -77,7 +79,7 @@ function isDeviceIdentity(value: unknown): value is SyncDeviceIdentity {
   return (
     typeof o.deviceId === "string" &&
     o.deviceId.length >= 8 &&
-    o.deviceId.length <= 64 &&
+    !exceedsUtf8Bytes(o.deviceId, 64) &&
     typeof o.displayName === "string" &&
     typeof o.browser === "string" &&
     typeof o.createdAt === "string" &&

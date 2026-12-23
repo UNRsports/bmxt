@@ -1,10 +1,11 @@
+import { clipUtf8 } from "../../format/utf8-text.ts"
 import type { SearchPageMatch } from "../../side-picker/model/picker-entry"
 import { snapshotMarkdownBodyLines } from "../../snapshot/snapshot-markdown"
 import { listSnapshotDocumentsForSearch } from "../../snapshot/snapshot-storage"
 import { pollSearchCancel, type SearchShouldCancel } from "../cooperative-cancel"
 import { linesForSearchElement, matchesNeedle } from "../index"
 
-const SNIPPET_MAX = 500
+const SNIPPET_MAX_BYTES = 1500
 
 function lineMatches(pattern: string, line: string, matchAll: boolean): boolean {
   if (matchAll) {
@@ -29,7 +30,7 @@ async function buildSnapshotMatches(
     if (!lineMatches(pattern, line, matchAll)) {
       continue
     }
-    const snippet = line.trim().slice(0, SNIPPET_MAX)
+    const snippet = clipUtf8(line.trim(), SNIPPET_MAX_BYTES)
     if (!matchAll && snippet.length === 0) {
       continue
     }
@@ -92,7 +93,7 @@ export async function searchSnapshotLines(
         preview.length > 0
           ? preview.map((pl, idx) => ({
               lineNo: idx + 1,
-              snippet: pl.slice(0, SNIPPET_MAX),
+              snippet: clipUtf8(pl, SNIPPET_MAX_BYTES),
               occurrence: 0
             }))
           : [{ lineNo: 0, snippet: "(empty snapshot)", occurrence: 0 }]

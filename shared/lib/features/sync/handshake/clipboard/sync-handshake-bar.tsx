@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 import { tCmd } from "../../../setting/i18n/ns/cmd"
 import type { UiLocale } from "../../../setting/locale"
 import { expandSyncLogLines } from "../../facade/expand-sync-log"
-import { isSyncWizardOpen, subscribeSyncWizard } from "../../wizard/sync-wizard-state.ts"
+import { isSyncDialogueActive, subscribeSyncDialogueActive } from "../../dialogue/sync-dialogue-active.ts"
 import { copySyncHandshakeCode } from "./sync-handshake-actions.ts"
 import {
   getSyncConnectPending,
@@ -39,7 +39,7 @@ export function SyncHandshakeBar(props: SyncHandshakeBarProps) {
   const [pending, setPending] = useState<SyncConnectPending | null>(() =>
     getSyncConnectPending()
   )
-  const [wizardOpen, setWizardOpen] = useState(() => isSyncWizardOpen())
+  const [dialogueActive, setDialogueActive] = useState(() => isSyncDialogueActive())
 
   useEffect(() => {
     return subscribeSyncConnectPending(() => {
@@ -48,8 +48,8 @@ export function SyncHandshakeBar(props: SyncHandshakeBarProps) {
   }, [])
 
   useEffect(() => {
-    return subscribeSyncWizard(() => {
-      setWizardOpen(isSyncWizardOpen())
+    return subscribeSyncDialogueActive(() => {
+      setDialogueActive(isSyncDialogueActive())
     })
   }, [])
 
@@ -65,7 +65,7 @@ export function SyncHandshakeBar(props: SyncHandshakeBarProps) {
     e.preventDefault()
   }, [])
 
-  if (wizardOpen || pending === null) {
+  if (dialogueActive || pending === null) {
     return null
   }
 

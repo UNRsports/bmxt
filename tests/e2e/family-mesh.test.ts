@@ -22,6 +22,7 @@ import {
   expectSyncPingOk,
   generateMeshDeviceIdentity,
   prepareMeshShell,
+  seedSecurityGrants,
   startMeshDaemon,
   stopMeshDaemon,
   waitSyncPeerConnected,
@@ -46,7 +47,7 @@ describe(
     let deviceB = generateMeshDeviceIdentity({ displayNamePrefix: "chrome-b" })
 
     before(async () => {
-      mesh = createMeshHome()
+      mesh = await createMeshHome()
       deviceA = generateMeshDeviceIdentity({ displayNamePrefix: "chrome-a" })
       deviceB = generateMeshDeviceIdentity({ displayNamePrefix: "chrome-b" })
       await startMeshDaemon(mesh)
@@ -56,14 +57,25 @@ describe(
       await openBmxtPage(sessionA)
       await openBmxtPage(sessionB)
 
-      await prepareMeshShell(sessionA, { family: mesh.family, device: deviceA })
-      await prepareMeshShell(sessionB, { family: mesh.family, device: deviceB })
+      await prepareMeshShell(sessionA, { family: mesh.family, vault: mesh.vault, device: deviceA })
+      await prepareMeshShell(sessionB, { family: mesh.family, vault: mesh.vault, device: deviceB })
 
       // EN: Both browsers door-connect to the CLI hub first.
       await waitSyncPeerConnected(sessionA.driver, mesh.cliDevice.deviceId)
       await waitSyncPeerConnected(sessionB.driver, mesh.cliDevice.deviceId)
       // EN: Auto-mesh completes A↔B via the CLI introducer.
       await waitSyncPeerConnected(sessionA.driver, deviceB.deviceId)
+      // EN: §35 — stand in for the human approval click on each receiver.
+      await seedSecurityGrants(sessionB.driver, {
+        familyId: mesh.family.familyId,
+        vault: mesh.vault,
+        windowGrantPeers: [deviceA]
+      })
+      await seedSecurityGrants(sessionA.driver, {
+        familyId: mesh.family.familyId,
+        vault: mesh.vault,
+        windowGrantPeers: [deviceB]
+      })
     })
 
     after(async () => {

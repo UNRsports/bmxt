@@ -1,0 +1,13 @@
+[package]
+name = "bmxt-text"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.78"
+description = "BMXt UTF-8 length helpers (clip / split on character boundaries)"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

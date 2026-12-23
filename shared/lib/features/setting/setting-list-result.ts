@@ -14,7 +14,6 @@ export function buildSettingListResult(
     uiSettings.appearance,
     undefined,
     undefined,
-    uiSettings.hostUiMode,
     uiSettings.imeCandidateHelp,
     uiSettings.promptFire,
     uiSettings.sync !== false,

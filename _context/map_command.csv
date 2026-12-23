@@ -1,10 +1,10 @@
 # Engine: command semantics = crates/bmxt-core (Rust/WASM); TS = paint host + Chrome effects + opaque UiAction apply + i18n expand-msgs.
 # Prompt semantics SoT = Rust (usage/error keys, msgs.promptPrefix Enter continuation, incomplete -setting plans). See README § Prompt semantics / _context/todo.md (Archive WASM §13–14).
-# Status: Phase A–D done (WASM complete + compound eligibility; bmxt-candidate = design/validate catalog; help/browse/snapshot keys via msgs/expand-msgs).
+# Status: Phase A–D done (WASM complete + compound eligibility; bmxt-candidate = design/validate catalog; help/picker/snapshot keys via msgs/expand-msgs).
 # Enter must not invent continuation in TS (continuationPromptAfterLoneFirstToken = IME helpers only).
 # Inter-command vocabulary (closed): DispatchBundle | ListResult(bmxt-list/1) | BmxtRuleStream(bmxt-rule/1) | exit status — see lib/features/command-line/inter-command/ and manifest/templates/.
 # BMXt POSIX Profile I/O (todo §13–§15): stdout/stderr/exit completion buffer; CLI CommandIo + InteractionMode; bmxt exec POST /v1/exec; gates = EXIT_* only · channel routing · Interactive-only UI · check:cli-command-io · closed pipe consumers. Contract: _context/cli-peer/CONTRACT.md.
-# Budget: bmxt_core_bg.wasm ≤ 400 KiB. New commands: prefer reuse vocabulary (templates/new-command.checklist.md); extend catalogs only when required; follow Profile gates (todo §15).
+# Budget: bmxt_core_bg.wasm ≤ 2 MiB (0.97.0; scripts/build-wasm.mjs `maxKiB`). New commands: prefer reuse vocabulary (templates/new-command.checklist.md); extend catalogs only when required; follow Profile gates (todo §15).
 clear,,,,,clear,WASM `run` → Effect: clear_log。`RUN_CMD` 経由で SW は **`setLog`** patch（アクティブ session のログを `> clear` + 完了行のみに置換）を UI に返し UI が適用。SW はログを保持しない。,
 close,,,,c,close | close <tabId> | close --window <id…> | close --group <id> | … | close,引数なし: UiAction `nav_confirm_close` → y/n → `close --confirmed`。数値 tabId: Effect `close_tab`。`--window`: Effect `close_window`。`--group`: Effect `close_group`。マルチピア／ワンショット／picker 行組み立て対応。,pipe consumer は語彙 `acceptsKinds` で接続。0.8.0: tab/nav 配下から独立 first。0.96.3: マルチピア close
 back,,,,,back | … | back,引数なし=操作先アクティブ即時。Effect `tab_go_back` { tab_ids: [] }。パイプ右辺 `back` は page.open → 内部で `back <tabId>`。タブ候補 UI なし。,独立 first。0.8.0: tab/nav 配下から独立。複数指定はパイプのみ（左辺は `tab -list` または `tab:` チップ `#t:…`）
@@ -12,7 +12,7 @@ forward,,,,,forward | … | forward,引数なし=操作先即時。Effect `tab_g
 reload,,,,,reload | … | reload,引数なし=操作先即時。Effect `tab_reload`。パイプ `… | reload`。旧 `#t:` チップ候補は廃止。,独立 first。0.8.0
 （ホスト）,tab:,,,,tab: | tab:{needle} | tab::{needle} | Space後継続 | #t:… Enter,ライブタブ候補。選択→`#t:<id>` のみ（候補閉じる）。Enter=最後のチップをアクティブ。Space=候補再表示で複数選択。パイプ: `#t:… | back` 等。,`tab-chip-token.ts` + `tab-chip-producer.ts` + `tab-chip-activate.ts`。`tab` コマンドとは別トークン。0.8.0
 dom,,,,,dom …,単独 `dom` + Enter: msgs + promptPrefix `dom `（require_second_token）。第二候補に `help`。,
-dom,-list,,rest,,dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>] | dom -exit -list,**プレーン（既定）:** Effect `dom_list` → ListResult（空 device=local）。peer: `--device`+`--tab` → `dom_list` RPC。任意 `--scroll-scan`（遅延・無限スクロール観察: `--scroll-step-vh` / `--scroll-max` / `--scroll-stable`）。ピッカーは `dom -list … | browse`。**CLI Interactive のみ:** `dom -wizard` → 行組み立て → `run_line`。,語彙: ListResult→bmxtRule · §17/§28 共有文法。0.96.3: `--scroll-scan` 遅延／無限スクロール
+dom,-list,,rest,,dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>] | dom -exit -list,**プレーン（既定）:** Effect `dom_list` → ListResult（空 device=local）。peer: `--device`+`--tab` → `dom_list` RPC。任意 `--scroll-scan`（遅延・無限スクロール観察: `--scroll-step-vh` / `--scroll-max` / `--scroll-stable`）。ピッカーは `dom -list … | picker`。**CLI Interactive のみ:** `dom -wizard` → 行組み立て → `run_line`。,語彙: ListResult→bmxtRule · §17/§28 共有文法。0.96.3: `--scroll-scan` 遅延／無限スクロール
 dom,-list,--normal,rest,,（同上）,trailingTokens。mode `--normal`。`--with` と排他。,
 dom,-list,--with,rest,,（同上）,trailingTokens。mode `--with`。`--normal` と排他。,
 dom,-list,--html,rest,,（同上）,trailingTokens。flavor `--html`。`--react` と排他。,
@@ -24,7 +24,7 @@ dom,-setting,-page-active,none,,dom -setting -page-active --auto | --manual,不�
 dom,-setting,-page-active,--auto,none,,（同上）,第四 `--auto`（既定）。mode=auto。,
 dom,-setting,-page-active,--manual,none,,（同上）,第四 `--manual`。mode=manual。,
 search,,,,,search …,単独 `search` + Enter: msgs + promptPrefix `search `。第二候補に `help`。,
-search,-list,,rest,,search -list [--all|--history|--bookmark|--page|--snapshot] [--device <id>|--peers] [<pattern>] | search -exit -list,**プレーン:** Effect `search_list` → `search.hit`。`--device`/`--peers` は DataChannel RPC 横断。ピッカーは `search -list … | browse`。パイプ時 search.hit→bmxtRule（bookmark/history/page.open/markdown.file へ正規化可）。,語彙: inter-command map。0.9.0: `--device`/`--peers`。0.9.1: 検索結果表示（ハイライト／ジャンプ）を修正・調整。0.96.1: 処理改善
+search,-list,,rest,,search -list [--all|--history|--bookmark|--page|--snapshot] [--device <id>|--peers] [<pattern>] | search -exit -list,**プレーン:** Effect `search_list` → `search.hit`。`--device`/`--peers` は DataChannel RPC 横断。ピッカーは `search -list … | picker`。パイプ時 search.hit→bmxtRule（bookmark/history/page.open/markdown.file へ正規化可）。,語彙: inter-command map。0.9.0: `--device`/`--peers`。0.9.1: 検索結果表示（ハイライト／ジャンプ）を修正・調整。0.96.1: 処理改善
 search,-list,--all,rest,,（同上）,scope `--all`。,
 search,-list,--history,rest,,（同上）,scope `--history`。,
 search,-list,--bookmark,rest,,（同上）,scope `--bookmark`。,
@@ -38,9 +38,9 @@ group,ungroup,,,,group ungroup <groupId>,Effect `group_ungroup`。グループ�
 move,,,,,move --window <id> [--before-tab <tabId>] [--as-group <gid>…] [tabId…] | move --group <gid> --window <id> [--before-tab <tabId>] [tabId…] | move --ungroup --window <id> [tabId…] | … | move …,Effect `tabs_move`（`before_tab_id` 挿入・`group_ids` で単位移動）。パイプ右辺は page.open。,§7e。タブピッカー :move は typed 行を submit；グループ行マーク時は --as-group を付与
 new-window,,,,,new-window [--as-group <gid>…] <tabId…> | … | new-window [--as-group …],Effect `tabs_new_window`（`group_ids` で単位移動）。パイプ右辺は page.open。,§7e。タブピッカー new-window も同形行を submit；複数グループは一括指定・逐次 tabGroups.move
 help,,,,?,"help, ?",WASM `run` → msgs（title / built-in usages / section キー列）。ホストは expand-msgs のみ。,
-browse,,,,,`<list-command> | browse`,パイプ consumer。左辺 `-list` の `ListResult` から列／session 候補を開く（`openPickerFromListResult`）。裸 `browse` は usage のみ。プレフィックス `browse <list>` は廃止。,語彙: pipe consumer + ListResult。旧 prefix / `--picker` 廃止
+picker,,,,,`<list-command> | picker`,パイプ consumer。左辺 `-list` の `ListResult` から列／session 候補を開く（`openPickerFromListResult`）。裸 `picker` は usage のみ。プレフィックス `picker <list>` は廃止。,語彙: pipe consumer + ListResult。旧 prefix / `--picker` 廃止
 bookmark,,,,,bookmark …,単独 `bookmark` + Enter: msgs + promptPrefix。CRUD・Family 送信・バックアップ。,§9
-bookmark,-list,,rest,,bookmark -list [--folder <id>] [--device <id>|--peers],ローカル: UiAction `open_plain_list` list_id=bookmark（フォルダツリー）。`| browse` → bookmark picker。`--device`/`--peers`: Effect `search_list`（flat）。,ツリー管理ウィザード §7。0.96.1: bookmark picker
+bookmark,-list,,rest,,bookmark -list [--folder <id>] [--device <id>|--peers],ローカル: UiAction `open_plain_list` list_id=bookmark（フォルダツリー）。`| picker` → bookmark picker。`--device`/`--peers`: Effect `search_list`（flat）。,ツリー管理ウィザード §7。0.96.1: bookmark picker
 bookmark,-add,,rest,,bookmark -add <url> [--title …] [--parent <id>] [--force|--skip-dup],Effect `bookmark_create`（dup_mode）。`--parent` はフォルダ id（Tab 候補）。パイプ: `page.open | bookmark -add`。,
 bookmark,-folder,,rest,,bookmark -folder <title> [--parent <id>],Effect `bookmark_create_folder`。,
 bookmark,-remove,,rest,,bookmark -remove <id…> | … | bookmark -remove,Effect `bookmark_remove`。パイプ: bookmark / bookmark.folder（id）。,
@@ -49,15 +49,15 @@ bookmark,-send,,rest,,bookmark -send <deviceId> [--open|--save|--both] [--parent
 bookmark,-backup,,none,,bookmark -backup,UiAction `bookmark_backup`（ZIP 版付き JSON）。,
 bookmark,-restore,,rest,,bookmark -restore,UiAction `bookmark_restore`（bookmarks.create で再構築）。,
 history,,,,,history …,単独 `history` + Enter: msgs + promptPrefix。一覧・削除・バックアップ。,§9
-history,-list,,rest,,history -list [<pattern>] [--device <id>|--peers],ローカル: UiAction `open_plain_list` list_id=history（月→日→訪問）。`| browse` → history picker。`--device`/`--peers`: Effect `search_list`（flat）。,ツリー管理ウィザード §7。0.96.1: history picker
+history,-list,,rest,,history -list [<pattern>] [--device <id>|--peers],ローカル: UiAction `open_plain_list` list_id=history（月→日→訪問）。`| picker` → history picker。`--device`/`--peers`: Effect `search_list`（flat）。,ツリー管理ウィザード §7。0.96.1: history picker
 history,-delete,,rest,,history -delete <url…> | … | history -delete,Effect `history_delete_url`。,
 history,-delete-range,,rest,,history -delete-range --from <iso|ms> --to <iso|ms>,Effect `history_delete_range`。,
 history,-backup,,none,,history -backup,UiAction `history_backup`（ZIP）。DB 書き戻し不可。,
 history,-restore,,rest,,history -restore [--as-bookmarks],UiAction `history_restore`。一覧読込または BM 化。,
 open,,,,,open <url> | open --window <url> | open --into-window <id> <url> | open --into-group <gid> --window-id <wid> <url> | … | open …,HostEffect `open_url_new_tab` / `open_url_new_window` / `open_url_into_window` / `open_url_into_group`。パイプ右辺は stdin URL。,§7/7e。search destination も同フラグ
 jump,,,,,jump --tab <id> (--path|--needle…) | … | jump,UiAction `jump_target`。パイプ右辺は page.open / search.hit / dom.node。,§7。dom / search ピッカー Enter も同形行を submit
-tab,,,,,tab …,単独 `tab` + Enter: msgs + promptPrefix `tab `（require_second_token）。第二候補に `help`（マニュアル）と列挙・設定系。履歴・reload・close は独立コマンド `back`/`forward`/`reload`/`close`（browse 非依存の直接操作）。,0.8.0: 旧 `tabs` 改名。履歴等はいったん tab 配下→その後独立化
-tab,-list,,rest,,tab -list [-url] [--device <id>|--peers] | tab -exit -list,**プレーン:** Effect `tabs_list` → ListResult（tabs.window/group/tab）。`--device`/`--peers` は DataChannel RPC 横断。ピッカーは `tab -list | browse`。パイプ時 page.window/group/open。`| tab -send <id>` でグループ維持コピー送信。,語彙: ListResult→bmxtRule。0.9.0: `--device`/`--peers` + ピッカー絞り込み修正
+tab,,,,,tab …,単独 `tab` + Enter: msgs + promptPrefix `tab `（require_second_token）。第二候補に `help`（マニュアル）と列挙・設定系。履歴・reload・close は独立コマンド `back`/`forward`/`reload`/`close`（picker 非依存の直接操作）。,0.8.0: 旧 `tabs` 改名。履歴等はいったん tab 配下→その後独立化
+tab,-list,,rest,,tab -list [-url] [--device <id>|--peers] | tab -exit -list,**プレーン:** Effect `tabs_list` → ListResult（tabs.window/group/tab）。`--device`/`--peers` は DataChannel RPC 横断。ピッカーは `tab -list | picker`。パイプ時 page.window/group/open。`| tab -send <id>` でグループ維持コピー送信。,語彙: ListResult→bmxtRule。0.9.0: `--device`/`--peers` + ピッカー絞り込み修正
 tab,-setting,,none,,tab -setting | tab -setting -page-active --auto\|--manual,不完全: msgs + promptPrefix。完了: UiAction `tabs_setting` { mode }（適用のみ）。ホストセンチネル `__HOST_PAGE_ACTIVE__`。,
 tab,-activate,,,,tab -activate <tabId> [--device <id>] [--focus],Effect `tabs_activate`。`--focus` でウィンドウ前面。CLI peer は `--device` 必須。picker は行組み立て。,§19
 tab,-shot,,,,tab -shot --device <id> --tab <n> [--quality <0-100>],Effect `tab_shot` → peer/local `tab_capture`（DOM 模式図 JPEG + path inventory。実画面の画素スクショではなく操作要素のラベル付き模式図）。CLI は `--device`+`--tab` 必須。MCP `tab_shot` は image ContentBlock + `tab-shot-target:`。,§32。0.96.4 / CLI 0.3.5
@@ -66,6 +66,9 @@ tab,-setting,-page-active,--auto,none,,（同上）,第四 `--auto`（既定）�
 tab,-setting,-page-active,--manual,none,,（同上）,第四 `--manual`。mode=manual。,
 tab,-list,-url,none,,（同上）,`-url` 表示。,
 tab,-exit,-list,none,,tab -exit -list,UiAction `tabs_exit_list`。,
+tab,-pin-on,,rest,,tab -pin-on [<tabId>…] [--device <id>],Effect `tab_pin` { pinned: "true" }。ID 省略=操作先タブ（reload と同じ）。`--device` は peer `tabs_ops` `pin`（Chrome/Firefox 共通 `tabs.update({pinned})`）。CLI は tabId 必須。パイプ `… | tab -pin-on [--device <id>]`（拡張: page.open → タブごとに `tab -pin-on <id>`。CLI: tab 行をピア別に `tabs_ops` `pin`）。,0.97.0 / CLI 0.4.5
+tab,-pull,,rest,,tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>|--ungroup] [--close],Effect `tabs_pull`。peer の `tabs_list`（read）で URL を引き、このブラウザの指定位置に背面タブで開く（http(s) のみ）。`--close` のときだけ開けた分を `tabs_ops` `close_tabs`（別要求 · peer で保留）。タブピッカーの peer → ローカル `move` はこの行を組み立てるだけ（`move --close` → `--close`）。CLI は拒否（開く先が無い）。,§38.V。BMXT-WIRE §9.1。0.97.0
+tab,-pin-off,,rest,,tab -pin-off [<tabId>…] [--device <id>],Effect `tab_pin` { pinned: "false" }。それ以外は -pin-on と同じ。,0.97.0 / CLI 0.4.5
 tab,-moveurl,,rest_http_url,,tab -moveurl <url>,Effect: tabs_move_url。,
 tab,-nowurl,,none,,tab -nowurl,Effect: tabs_nu。,
 tab,help,,none,,tab help,msgs `help.section.tabs`（コマンド別マニュアル）。,
@@ -76,6 +79,8 @@ nav,-windowclose,,none,,nav -windowclose,UiAction confirm（操作先タブを�
 nav,-click,,rest,,nav -click --tab <id> --path <dotted> [--device <id>],Effect `nav_click`（path 解決→click）。peer は `--device`。,0.96.3: コマンド正本・拡張からも peer 操作可
 nav,-move,,rest,,nav -move --tab <id> --path <dotted> [--device <id>],Effect `nav_move`（path 解決→フォーカス／スクロール）。peer は `--device`。,0.96.3
 nav,-type,,rest,,nav -type --tab <id> --path <dotted> --text <…> [--device <id>],Effect `nav_type`（path 解決→編集可能要素へ入力）。peer は `--device`。,0.96.3
+nav,-enter,--device,rest,,nav -enter --device <id> --tab <tabId>,**リモート nav**（拡張）: Family ピアのタブへ同じ HUD を向ける。入力（`translate -on` の翻訳含む）は手元のプロンプトに留め、確定テキストだけを `nav_control` で送る。overlay 操作の前にリース（`leaseMs` + heartbeat）を張り、リースなしで遅れて届いた操作は受信側が `no_lease` で拒否（`nav_lease_ctl` 申告時）。受信側の許可は `sync -remote-nav`。,0.97.0 / CLI 0.4.5。BMXT-WIRE/2 §6
+nav,help,,none,,nav help,msgs `help.section.nav`。拡張と CLI 共通。,0.97.0
 
 translate,,,,,translate …,単独 `translate` + Enter: msgs + promptPrefix `translate `。第二候補に `help`。,
 translate,-on,,none,,translate -on | translate -off | translate -setting,UiAction `translate_on`。,
@@ -84,8 +89,8 @@ translate,-setting,,none,,translate -setting | translate -setting --ja-en\|--en-
 translate,-setting,--ja-en,none,,translate -setting --ja-en,ペア ja-en。UiAction pair=ja-en。,
 translate,-setting,--en-ja,none,,translate -setting --en-ja,ペア en-ja。UiAction pair=en-ja。,
 setting,,,,,setting …,単独 `setting` + Enter: msgs + promptPrefix `setting `。第二候補に `help`。,
-setting,-list,,none,,setting -list,プレーン `setting.field`（読み取り専用・案内付き。locale / appearance / **host-ui** / storage 等）。ピッカーは `setting -list | browse`。,0.8.2: host-ui（auto|desktop|mobile）
-setting,-set,,rest,,setting -set <key> <value>,UiAction `setting_set`。即永続化（locale / edit-picker / ime-candidate-help / prompt-fire / search-legend / host-ui / sync-enabled / fg / bg-color / size / font / search-*-highlight / picker-* / bg-image clear）。列ピッカーは同形行を `submitConstructedLine`。,§7 CUI wizard。0.96.1: prompt-fire・コマンド実装改善。0.96.1: DEFAULT_UI_LOCALE=en。0.96.3: sync-enabled（即時反映）
+setting,-list,,none,,setting -list,プレーン `setting.field`（読み取り専用・案内付き。locale / appearance / storage 等）。ピッカーは `setting -list | picker`。,
+setting,-set,,rest,,setting -set <key> <value>,UiAction `setting_set`。即永続化（locale / edit-picker / ime-candidate-help / prompt-fire / search-legend / sync-enabled / fg / bg-color / size / font / search-*-highlight / picker-* / bg-image clear）。列ピッカーは同形行を `submitConstructedLine`。,§7 CUI wizard。0.96.1: prompt-fire・コマンド実装改善。0.96.1: DEFAULT_UI_LOCALE=en。0.96.3: sync-enabled（即時反映）
 setting,-export,,none,,setting -export,UiAction `setting_export`。設定 zip 書き出し。,§7
 setting,-import,,none,,setting -import,UiAction `setting_import`。zip ファイルピッカー→即保存。,§7
 setting,-bg-import,,rest,,setting -bg-import [--picker],UiAction `setting_bg_import`。背景画像ファイルピッカー（`--picker` はピッカー列レイヤ）。,§7
@@ -104,26 +109,41 @@ snapshot,,,,,snapshot …,単独 `snapshot` + Enter: msgs + promptPrefix `snapsh
 snapshot,-save,,rest,,snapshot -save [<tabId>],UiAction `snapshot_save`。,
 aboutbmxt,,,,,aboutbmxt | aboutbmxt -system,Effect: open_welcome_page / probe_capabilities。install/update 後プロンプトで能力レポート。,0.96.1: `-system` システムチェック
 tutorial,,,,,tutorial | tutorial -start | tutorial -skip,UiAction set_mode feature_id=tutorial（start/skip）。初回自動開始＋コーチパネル。,0.8.7
-tutorial,-start,,none,,tutorial -start,既定レッスン（tab -list | browse）を開始。,0.8.7
+tutorial,-start,,none,,tutorial -start,既定レッスン（tab -list | picker）を開始。,0.8.7
 tutorial,-skip,,none,,tutorial -skip,スキップ（dismissedFirstRun）。,0.8.7
 exit,,,,,exit,Effect: exit_pane。,
 session,,,,,session …,単独 `session` + Enter: msgs + promptPrefix `session `。Effect（new/next/prev）または UiAction（list/switch/setting-name）。第二候補に `help`。,語彙: Effect + UiAction
 session,-new,,rest,,session -new [name],Effect: session_new。,
-session,-list,,none,,session -list,ListResult `session.row`。ピッカーは `session -list | browse`。,
+session,-list,,none,,session -list,ListResult `session.row`。ピッカーは `session -list | picker`。,
 session,-switch,,rest,,session -switch [name],UiAction `session_switch`。,
 session,-next,,none,,session -next,Effect: session_next。,
 session,-prev,,none,,session -prev,Effect: session_prev。,
 session,-setting-name,,rest,,session -setting-name [name],UiAction `session_setting_name`。,
 sync,,,,,sync …,単独 `sync` + Enter: msgs + promptPrefix `sync `。UiAction（setup/status/pair/members/connect/offer/answer/accept/open/ping）。第二候補に `help`。拡張と CLI REPL で同一 IR（`bmxt-core`）。,語彙: UiAction。実装 `lib/features/sync/` + スタビライザー。CLI: `hosts/cli` CliHostAdapter。0.9.0 / §10
-sync,-setup,,none,,sync -setup,UiAction `sync_setup`。拡張: ウィザードで Family→役割→握手。CLI: Family ensure + invite 表示（複合不可）。,0.9.0 / §10
+sync,-setup,,none,,sync -setup,UiAction `sync_setup`。拡張: プロンプト上の対話（番号選択 · `c` コピー / `s` 保存 / 貼付 · `b` 戻る · Esc 中止。手順と文言は Rust `bmxt-sync`）。金庫がロック中 / 未設定なら先にパスワード。CLI: Family ensure + invite 表示（複合不可）。,0.9.0 / §10
 sync,-status,,none,,sync -status,UiAction `sync_status`。device / Family / 接続。CLI 未接続時もローカル device/Family を表示。接続時は拡張↔CLI バージョン整合（compat）行を含む。,0.9.0 / §10。0.96.3: compat 表示
-sync,-pair,,rest,,sync -pair [invite],UiAction `sync_pair`。招待参加。空なら continuation `sync -pair `。CLI も同形。,0.9.0 / §10
+sync,-pair,,rest,,sync -pair [invite],UiAction `sync_pair`。招待参加。空なら continuation `sync -pair `。CLI も同形。,0.9.0 / §10。0.97.0: 対話化（§37 · §38.K-4）
 sync,-members,,none,,sync -members,UiAction `sync_members`。名簿 + 発見キャッシュ。CLI は接続済みピア一覧。,0.9.0 / §10
-sync,-connect,,rest,,sync -connect <deviceId>,UiAction `sync_connect`。拡張: 名簿メンバーへ再握手。CLI: 既接続なら ok、未接続なら mesh / 初回は `sync -offer`・`sync -accept` 案内（OS の `bmxt sync-connect` は clap・本表の first トークンではない）。,0.9.0 / §10
+sync,-connect,,rest,,sync -connect <deviceId>,UiAction `sync_connect`。拡張: 名簿メンバーへ再握手（プロンプト上の対話 · 可否は Rust `bmxt-sync`）。CLI: 既接続なら ok、未接続なら mesh / 初回は `sync -offer`・`sync -accept` 案内（OS の `bmxt sync-connect` は clap・本表の first トークンではない）。,0.9.0 / §10
 sync,-offer,,none,,sync -offer,UiAction `sync_offer`。拡張: ウィザード／コピペ。CLI 未接続: offer チケット＋answer 待受→BusClient。既接続時は mesh 案内。,0.9.0 / §10
 sync,-answer,,rest,,sync -answer <code>,UiAction `sync_answer`。オファー受理→アンサー。CLI 未接続: `connect_as_answer`。コード無しは REPL ショートカット `sync -answer` → `:pick`／貼付。,0.9.0 / §10
 sync,-accept,,rest,,sync -accept <code>,UiAction `sync_accept`。アンサー適用→DataChannel。CLI は `-answer` と同系（未接続時の初回握手）。,0.9.0 / §10
 sync,-ping,,rest,,sync -ping <deviceId>,UiAction `sync_ping`。接続済みピアへ ping。CLI も同（未接続はエラー）。裸 `ping` は CLI エイリアスのみ。,0.9.0 / §10
+sync,-allow,,rest,,sync -allow <deviceId> --dom|--capture|--all,UiAction `sync_peer_grant`（scope local · 受信側のみ）。その端末にこのブラウザの `dom -list` / `tab -shot` 読み取りを許可（既定拒否 · 永続 `bmxt_security_peer_grants_v1`）。フラグ必須。CLI は案内のみ（misuse）。,§35 B2。0.97.0
+sync,-deny,,rest,,sync -deny <deviceId> [--dom|--capture|--all],UiAction `sync_peer_grant`。読み取り許可の取り消し（フラグ省略時 `--all`）。`sync -members` に許可列。,§35 B2。0.97.0
+sync,-remote-nav,,none,,sync -remote-nav [--on|--off],UiAction `set_mode` feature_id=`sync_remote_nav`。Family ピアからのリモート nav を許可 / 拒否（既定 on · `bmxt_sync_remote_nav_v1`）。フラグなしは現在の状態を表示。off のとき `nav_remote_accept` 能力を告知から外す。,0.97.0
+sync,-audit,,none,,sync -audit,UiAction `sync_audit`（read）。BMXt-gate の監査記録を新しい順に 50 件（記号のみ · 言語非依存で保存 · `bmxt_security_audit_v1` · grants 鍵の MAC · 500 件 / 30 日）。ロック中は読めない。CLI は案内のみ（misuse）。,§38 C。0.97.0
+password,,,,,password …,単独 `password` + Enter: usage。UiAction `password_op` { op · minutes }。パスワードは引数にせず、必要な操作は専用のパスワード欄（`type=password`）の対話を開く（表示 · ログ · 履歴 · 補完に残さない）。金庫の操作と対話は Rust（`bmxt-vault`）。CLI は案内のみ（misuse。CLI は起動時に端末で入力）。対話を開く操作は複合行では拒否。,§36 / §37。0.97.0
+password,-status,,none,,password -status,`password_op` op=status。鍵の状態（ロック中 / オープン）と承認の残り時間。,0.97.0
+password,-set,,none,,password -set,`password_op` op=set。初回のパスワード設定（対話）。,0.97.0
+password,-unlock,,none,,password -unlock,`password_op` op=unlock。鍵をオープン（対話）。ブラウザ再起動で再びロック中。,0.97.0
+password,-lock,,none,,password -lock,`password_op` op=lock。鍵をロックし Family 同期を即切断。,0.97.0
+password,-change,,none,,password -change,`password_op` op=change。パスワード変更（対話）。許可 · 監査記録 · 名簿の MAC を付け直す。,0.97.0
+password,-session,,rest,,password -session 5|15,`password_op` op=session minutes=5|15。承認（保留中の要求の承認 · 期限付き許可 · `sync -allow`）を開く。BMXt 窓を閉じると終了。承認中はプロンプト記号 `!!!>`。,0.97.0
+password,-join,,none,,password -join,`password_op` op=join。`sync -pair` で預けた `bmxt-inv2.…` 招待にパスワードで参加（対話）。,0.97.0
+password,-purge-legacy,,none,,password -purge-legacy,`password_op` op=purge_legacy。旧版の平文 Family（名簿 · 発見キャッシュ · 許可を含む）を確認のうえ破棄（移行しない）。端末 ID · 表示名 · UI 設定は残る。,0.97.0
+password,-reset,,none,,password -reset,`password_op` op=reset。パスワードを忘れたときのやり直し（金庫 · Family · 名簿 · 許可を確認のうえ破棄し、パスワードの設定からやり直す。端末 ID · 表示名 · UI 設定 · 履歴 · 監査記録は残る）。,0.97.0
+password,help,,none,,password help,msgs `help.section.password`。,0.97.0
 tab,-send,,rest,,tab -send <deviceId> <url…> [--group <title>] [--close] | … | tab -send <deviceId> [--close],UiAction `sync_open`（ホスト再利用）またはパイプ consumer。遠隔タブ／グループ送信（コピー。`--close` で成功分のローカル元 close）。グループ維持は title/color をピアへ渡す。CLI/`bmxt exec` も `open_tabs_on` で対応（`--close` は CLI では無視）。,0.9.0。0.9.1: グループ維持。CLI SyncOpen 配線
 （内部）,family-webrtc-sync,,,,lib/features/sync/ + peer/webrtc-session.ts,"Family ローカル同期。device id / Family / roster / discovery を chrome.storage.local。コピペ握手（host ICE のみ・STUN/TURN なし）+ WebRTC DataChannel コマンドバス。横断 tab/search・tab -send。",0.9.0
 （内部）,tab-picker-filter-search,,,,lib/features/tabs/tab-picker-search-visibility.ts + tab-picker-fold-state.ts + side-picker/search/,"tab コマンドピッカー内の絞り込み検索動作を修正。",0.9.0
@@ -148,7 +168,7 @@ tab,-send,,rest,,tab -send <deviceId> <url…> [--group <title>] [--close] | …
 （内部）,dom-scroll-scan,,,,lib/features/dom/dom-scroll-scan.ts + apply-remote-dom-list,"dom -list `--scroll-scan`：遅延スキャン／無限スクロール観察。",0.96.3
 （内部）,extension-peer-webrtc-ops,,,,lib/features/bmxt-window/shell/command-dispatch/prompt-webrtc-apply.ts + prompt-webrtc-effects.ts,"WebRTC 上の別ピア操作を拡張機能側からも実行可能に。",0.96.3
 （内部）,ext-cli-version-compat,,,,lib/features/sync/compat/ + crates/bmxt-sync-wire compat,"拡張機能と CLI のバージョン／wireProtocol 整合確認（peer_announce）。",0.96.3
-（内部）,mesh-reconnect-harden,,,,lib/features/sync/mesh/auto-mesh.ts + mesh-offer-retry.ts,"ブラウザ間メッシュ接続の復帰不能修正と復帰堅牢化。",0.96.3
+（内部）,mesh-reconnect-harden,,,,lib/features/sync/mesh/auto-mesh.ts + crates/bmxt-sync/src/mesh.rs,"ブラウザ間メッシュ接続の復帰不能修正と復帰堅牢化。判断（offer 先 · 再試行 · signal 転送）は Rust（§38.K-5）。",0.96.3
 （内部）,sync-link-status-bar,,,,lib/features/sync/link/sync-link-status-bar.tsx + setting appearance,"接続先を帯 UI としてプロンプト上部に固定し、接続中ハブ種類を明記。",0.96.3
 
 （内部）,prompt-semantics-sot,,,,crates/bmxt-core + lib/features/bmxt-core/dispatch.ts,"プロンプト意味の正本=Rust。Msgs.promptPrefix、require_second_token、不完全 -setting。ホスト: expand-msgs / enrich-host-msg-params / setContinuationPrompt。詳細: todo.md §14・README Prompt semantics。",Phase A–D 完了。0.9.4: 役割分担見直しと連動
@@ -160,17 +180,16 @@ tab,-send,,rest,,tab -send <deviceId> <url…> [--group <title>] [--close] | …
 （内部）,inter-command-vocabulary,,,,lib/features/command-line/inter-command/,"閉じたコマンド間語彙の索引。DispatchBundle チャネル、LIST_KIND_TO_BMXT_RULE_KIND、preferredCommandAddPath。テンプレート: manifest/templates/。",語彙再利用優先。0.8.0 規格化
 （内部）,job-runner,,,,lib/features/job/,JobRunner per scope（search-list/dom-list/run-cmd/tab-picker-refresh）。,
 （内部）,terminal-session-state,,,,lib/features/bmxt-window/terminal-sessions/,UI が session 正本。SW は SessionPatch[] のみ。,
-（内部）,detail-bar-ctrl-c,,,,lib/features/bmxt-window/detail-bar-focus.ts + use-detail-bar-keyboard.ts,"詳細バー上 **Ctrl+C**: picker 系は browse 列クローズ、nav は disarm（`close-nav-from-detail-bar.ts`）。",0.8.0
-（内部）,host-ui,,,,lib/features/setting/host-ui-mode.ts + lib/features/bmxt-window/extra-keys/,"`hostUiMode` auto|desktop|mobile（`bmxt_ui_settings_v1`）。`resolveHostUiFormFactor` + Android 検出。**mobile**: ExtraKeys・候補タップ確定・外タップ dismiss。**desktop**: 0.8.0 相当のキーボード中心候補閉じ。",0.8.2
+（内部）,detail-bar-ctrl-c,,,,lib/features/bmxt-window/detail-bar-focus.ts + use-detail-bar-keyboard.ts,"詳細バー上 **Ctrl+C**: picker 系は picker 列クローズ、nav は disarm（`close-nav-from-detail-bar.ts`）。",0.8.0
 （内部）,build-toolchain,,,,wxt.config.ts / entrypoints/,"WXT + pnpm。TypeScript 6。build:wasm。CSP wasm-unsafe-eval。",0.8.0 TypeScript 6
 （内部）,compound-commands,,,,lib/features/command-line/compound/,&& || ; 。分割 WASM・実行 TS。exit status（EXIT_*）。segment の promptPrefix もホスト適用。,§13 / §15
-（内部）,pipe-commands,,,,lib/features/command-line/pipe/,| : ListResult→bmxtRule→閉じた consumer（acceptsKinds）。未知 consumer は misuse。`browse` は UI consumer（ListResult 必須・CLI NonInteractive 禁止）。`open` / `jump` も pipe consumer（§7 CUI 同等化）。,§13 / §15.5
+（内部）,pipe-commands,,,,lib/features/command-line/pipe/,| : ListResult→bmxtRule→閉じた consumer（acceptsKinds）。未知 consumer は misuse。`picker` は UI consumer（ListResult 必須・CLI NonInteractive 禁止）。`open` / `jump` も pipe consumer（§7 CUI 同等化）。,§13 / §15.5
 （内部）,bmxt-rule,,,,lib/features/bmxt-rule/,bmxt-rule/1。カタログ manifest/bmxt-rule.json。,
 （内部）,bmxt-candidate,,,,lib/features/bmxt-candidate/,bmxt-candidate/1。設計・検証カタログ（固定トークン runtime は WASM `complete`）。,
 （内部）,ime-candidate-help,,,,lib/features/bmxt-window/token-picker-panel.tsx + setting imeCandidateHelp,"候補メニュー右にコマンド説明（usage）を表示。`setting` の ime-candidate-help on|off（既定 on）。",0.8.7
 （内部）,firefox-host,,,,hosts/firefox/ + hosts/create-host-wxt-config.ts,"Firefox MV3 ホスト（AMO）。同一 IR（HostEffect / UiAction）。e2e: test:e2e:firefox。",0.8.7
 （内部）,cli-host,,,,hosts/cli/,"端末 Family peer（`bmxt`）。同一プロンプト文法は `bmxt-core`（`default-features = false`）+ CliHostAdapter → DataChannel RPC / ローカル sync。直接起動 `bmxt`/`bmxt repl`（Interactive · CommandIo）。Family 参加時 door :17653（hello / handshake / exec）。接続: REPL `sync -offer`/`-accept` または clap `bmxt sync-connect`（argv は本表の first ではない）。握手 JSON・`:pick`（zenity/kdialog）・OSC-8。行編集: 灰色 remainder ヒント · Tab 適用 · Enter 実行。mesh は拡張と同系。nav/dom オーバーレイ対象外。0.96.3 対応 CLI 0.3.4: core 統合・マルチピア close・scroll-scan・version/compat・ハブラベル。",§10–§15 / todo · CLI 0.3.4
-（内部）,bmxt-exec,,,,hosts/cli/src/exec_client.rs + door.rs /v1/exec,"ワンショット `bmxt exec -- '<line>'`。常駐 door へ POST → NonInteractive run_line → クライアント OS stdout/stderr + exit 伝播。未常駐は exit 1・ハングなし。browse / ask / zenity 禁止。",§14
+（内部）,bmxt-exec,,,,hosts/cli/src/exec_client.rs + door.rs /v1/exec,"ワンショット `bmxt exec -- '<line>'`。常駐 door へ POST → NonInteractive run_line → クライアント OS stdout/stderr + exit 伝播。未常駐は exit 1・ハングなし。picker / ask / zenity 禁止。",§14
 （内部）,cli-command-io,,,,hosts/cli/src/command_io.rs,"CLI コマンド結果の完了バッファ。InteractionMode::Interactive（REPL flush）/ NonInteractive（exec IPC）。adapter 経路は直 println! 禁止（`pnpm run check:cli-command-io`）。",§13 / §15.4
 （内部）,cli-peer-contract,,,,_context/cli-peer/CONTRACT.md,"CLI↔拡張 + POSIX I/O + exec IPC + 追加時 5 規律の契約正本。",§10 / §13–§15
 （内部）,list-output,,,,lib/features/command-line/list-output/,bmxt-list/1。,

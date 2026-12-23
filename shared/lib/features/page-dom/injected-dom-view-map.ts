@@ -34,7 +34,44 @@ export type DomViewMapInjectedResult = {
 export function bmxtDomViewMapInjected(qualityRaw: number): DomViewMapInjectedResult {
   const DOM_PATH_SHADOW = -1
   const MAX_TARGETS = 80
-  const MAX_LABEL = 48
+  /** EN: Max UTF-8 bytes for one target label. JA: 対象ラベルの UTF-8 バイト上限。 */
+  const MAX_LABEL_BYTES = 144
+  /** EN: Max UTF-8 bytes painted on the canvas per label. JA: 画像に描くラベルの UTF-8 バイト上限。 */
+  const MAX_PAINTED_LABEL_BYTES = 120
+
+  // EN: Longest prefix within `maxBytes` UTF-8 bytes, cut between whole code points
+  //     (local — executeScript cannot close over module scope). A lone surrogate counts as 3 bytes.
+  // JA: UTF-8 で `maxBytes` バイト以内の最長の先頭を文字の境目で返す（executeScript のため関数内に置く）。
+  //     対のないサロゲートは 3 バイトとして数える。
+  function clipUtf8Bytes(text: string, maxBytes: number): string {
+    if (text.length * 3 <= maxBytes) {
+      return text
+    }
+    let bytes = 0
+    let index = 0
+    while (index < text.length) {
+      const code = text.charCodeAt(index)
+      let unitBytes = 3
+      let units = 1
+      if (code < 0x80) {
+        unitBytes = 1
+      } else if (code < 0x800) {
+        unitBytes = 2
+      } else if (code >= 0xd800 && code <= 0xdbff && index + 1 < text.length) {
+        const next = text.charCodeAt(index + 1)
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          unitBytes = 4
+          units = 2
+        }
+      }
+      if (bytes + unitBytes > maxBytes) {
+        break
+      }
+      bytes += unitBytes
+      index += units
+    }
+    return text.slice(0, index)
+  }
 
   function clampQuality(raw: number): number {
     if (!Number.isFinite(raw)) {
@@ -166,23 +203,23 @@ export function bmxtDomViewMapInjected(qualityRaw: number): DomViewMapInjectedRe
   function shortLabel(el: Element): string {
     const aria = (el.getAttribute("aria-label") ?? "").trim()
     if (aria.length > 0) {
-      return aria.slice(0, MAX_LABEL)
+      return clipUtf8Bytes(aria, MAX_LABEL_BYTES)
     }
     const title = (el.getAttribute("title") ?? "").trim()
     if (title.length > 0) {
-      return title.slice(0, MAX_LABEL)
+      return clipUtf8Bytes(title, MAX_LABEL_BYTES)
     }
     const text = (el.textContent ?? "").replace(/\s+/g, " ").trim()
     if (text.length > 0) {
-      return text.slice(0, MAX_LABEL)
+      return clipUtf8Bytes(text, MAX_LABEL_BYTES)
     }
     const href = (el.getAttribute("href") ?? "").trim()
     if (href.length > 0) {
-      return href.slice(0, MAX_LABEL)
+      return clipUtf8Bytes(href, MAX_LABEL_BYTES)
     }
     const name = (el.getAttribute("name") ?? "").trim()
     if (name.length > 0) {
-      return name.slice(0, MAX_LABEL)
+      return clipUtf8Bytes(name, MAX_LABEL_BYTES)
     }
     return el.tagName.toLowerCase()
   }
@@ -286,7 +323,7 @@ export function bmxtDomViewMapInjected(qualityRaw: number): DomViewMapInjectedRe
     ctx.font = "11px monospace"
     ctx.fillText(badge, x + 2, Math.max(10, y - 3))
     ctx.fillStyle = "#e8ecf4"
-    ctx.fillText(hit.label.slice(0, 40), x + 2, Math.min(vh - 4, y + Math.min(h, 16)))
+    ctx.fillText(clipUtf8Bytes(hit.label, MAX_PAINTED_LABEL_BYTES), x + 2, Math.min(vh - 4, y + Math.min(h, 16)))
 
     targets.push({
       index,

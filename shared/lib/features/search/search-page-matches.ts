@@ -1,17 +1,19 @@
+import { clipUtf8, exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import type { SearchPageMatch } from "../side-picker/model/picker-entry"
 import { findRawNeedleInHaystack, innerTextLinesFromBodyText } from "../page-dom/needle-occurrence"
 import { MAX_MATCHES_PER_TAB } from "./limits.ts"
 import { matchesNeedle } from "./matcher"
 import { excerptAroundNeedle } from "./search-picker-excerpt"
 
-const BODY_SNIPPET_CONTEXT = 96
+/** EN: UTF-8 bytes on each side of the hit. */
+const BODY_SNIPPET_CONTEXT_BYTES = 288
 const LINE_HIT_SNIPPET_CONTEXT = 48
 
 function snippetForLineNeedleHit(line: string, needle: string, from: number): string {
   const hit = findRawNeedleInHaystack(line, needle, from)
   if (!hit) {
-    const trimmed = line.trim().slice(0, 500)
-    return trimmed + (line.length > 500 ? "…" : "")
+    const trimmed = clipUtf8(line.trim(), 1500)
+    return trimmed + (exceedsUtf8Bytes(line, 1500) ? "…" : "")
   }
   const start = Math.max(0, hit.index - LINE_HIT_SNIPPET_CONTEXT)
   const end = Math.min(line.length, hit.index + hit.length + LINE_HIT_SNIPPET_CONTEXT)
@@ -22,7 +24,7 @@ function snippetForLineNeedleHit(line: string, needle: string, from: number): st
   if (end < line.length) {
     excerpt = `${excerpt}…`
   }
-  return excerpt.slice(0, 500)
+  return clipUtf8(excerpt, 1500)
 }
 
 function pushLineMatch(
@@ -103,7 +105,7 @@ export function collectPageMatchesForTab(
         }
         const snippet =
           hitOnLine === 0 && !line.includes("\n")
-            ? `${line.trim().slice(0, 500)}${line.length > 500 ? "…" : ""}`
+            ? `${clipUtf8(line.trim(), 1500)}${exceedsUtf8Bytes(line, 1500) ? "…" : ""}`
             : snippetForLineNeedleHit(line, needle, from)
         pushLineMatch(matches, occurrence, lineNo, snippet, nextGlobalOccurrence)
         nextGlobalOccurrence += 1
@@ -114,7 +116,7 @@ export function collectPageMatchesForTab(
 
     const bodyLineCount = matches.filter((m) => m.lineNo > 0).length
     if (bodyLineCount === 0 && matches.length < MAX_MATCHES_PER_TAB) {
-      const snippet = excerptAroundNeedle(text, needle, BODY_SNIPPET_CONTEXT)
+      const snippet = excerptAroundNeedle(text, needle, BODY_SNIPPET_CONTEXT_BYTES)
       if (snippet.trim().length > 0) {
         pushLineMatch(matches, occurrence, 1, snippet, nextGlobalOccurrence)
       }

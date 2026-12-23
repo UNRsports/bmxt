@@ -3,8 +3,8 @@
  * JA: WASM の構造化フィールドから list match を組み立てる（行の再パースなし）。
  */
 
-import { parseBookmarkListLine } from "../../bookmark/bookmark-list-parse.ts"
-import { parseHistoryListLine } from "../../history/history-list-parse.ts"
+import { parseBookmarkListLine } from "./list-line-match.ts"
+import { parseHistoryListLine } from "./list-line-match.ts"
 import type { DeviceListScope } from "../../sync/bus/device-list-scope.ts"
 import type { ListCommandId } from "./types.ts"
 

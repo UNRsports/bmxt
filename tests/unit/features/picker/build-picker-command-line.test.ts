@@ -18,11 +18,23 @@ import {
   buildTabCloseCommandLine,
   buildTabMoveCommandLine,
   buildTabNewWindowCommandLine,
+  buildTabPinCommandLine,
   buildTabReloadCommandLine,
   buildWindowRenameCommandLine
 } from "../../../../shared/lib/features/picker/build-picker-command-line.ts"
 
 describe("build-picker-command-line tab/window/group wizard lines", () => {
+  it("builds tab pin / unpin lines", () => {
+    assert.equal(buildTabPinCommandLine([1, 2], true), "#t:1 #t:2 | tab -pin-on")
+    assert.equal(buildTabPinCommandLine([3], false), "#t:3 | tab -pin-off")
+    assert.equal(
+      buildTabPinCommandLine([9, 10], true, { deviceId: "peer_a" }),
+      "tab -pin-on 9 10 --device peer_a"
+    )
+    assert.equal(buildTabPinCommandLine([9], false, { deviceId: "bad id" }), null)
+    assert.equal(buildTabPinCommandLine([], true), null)
+  })
+
   it("builds close / reload pipe lines", () => {
     assert.equal(buildTabCloseCommandLine([1, 2]), "#t:1 #t:2 | close")
     assert.equal(buildTabReloadCommandLine([9]), "#t:9 | reload")

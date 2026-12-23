@@ -1,81 +1,47 @@
-import { generateFamilySeed, parseSeedB64 } from "../crypto/family-crypto"
-import type { SyncFamilyMembership, SyncInviteV1 } from "../types"
-import { SYNC_FAMILY_MEMBERSHIP_KEY } from "../workdir/storage-keys"
+/**
+ * EN: Family membership view over the password vault (todo §36). The Family seed exists only
+ *     while the vault is unlocked (`chrome.storage.session`); locked / legacy / no vault → null,
+ *     so sync stays stopped until a human unlocks.
+ * JA: パスワード金庫から見た Family 参加情報（todo §36）。Family 鍵は解錠中
+ *     （`chrome.storage.session`）にだけ存在し、ロック中 · 旧データ · 金庫なしは null（人が解錠するまで同期しない）。
+ */
+
+import { ensureFamilyInVault, issueInviteCode } from "../../security/vault/vault-actions.ts"
+import { loadTrustedUnlockedState, loadVaultRecord } from "../../security/vault/vault-store.ts"
+import type { SyncFamilyMembership } from "../types"
 import { loadOrCreateDeviceIdentity } from "./device-identity.ts"
 
-function isMembership(value: unknown): value is SyncFamilyMembership {
-  if (value === null || typeof value !== "object") {
-    return false
-  }
-  const o = value as Record<string, unknown>
-  return (
-    typeof o.familyId === "string" &&
-    o.familyId.length >= 8 &&
-    typeof o.seedB64 === "string" &&
-    parseSeedB64(o.seedB64) !== null &&
-    typeof o.createdAt === "string" &&
-    typeof o.joinedAt === "string"
-  )
-}
-
 export async function loadFamilyMembership(): Promise<SyncFamilyMembership | null> {
-  const stored = await chrome.storage.local.get(SYNC_FAMILY_MEMBERSHIP_KEY)
-  const raw = stored[SYNC_FAMILY_MEMBERSHIP_KEY]
-  if (!isMembership(raw)) {
+  const unlocked = await loadTrustedUnlockedState()
+  if (unlocked === null || unlocked.familyId === null || unlocked.seedB64 === null) {
     return null
   }
-  return raw
-}
-
-export async function clearFamilyMembership(): Promise<void> {
-  await chrome.storage.local.remove(SYNC_FAMILY_MEMBERSHIP_KEY)
-}
-
-export async function createFamilyMembership(): Promise<SyncFamilyMembership> {
-  const { familyId, seedB64 } = generateFamilySeed()
-  const now = new Date().toISOString()
-  const membership: SyncFamilyMembership = {
-    familyId,
-    seedB64,
-    createdAt: now,
-    joinedAt: now
-  }
-  await chrome.storage.local.set({ [SYNC_FAMILY_MEMBERSHIP_KEY]: membership })
-  return membership
-}
-
-export async function joinFamilyFromInvite(invite: SyncInviteV1): Promise<SyncFamilyMembership | null> {
-  if (invite.version !== 1) {
-    return null
-  }
-  if (parseSeedB64(invite.seedB64) === null) {
-    return null
-  }
-  if (typeof invite.familyId !== "string" || invite.familyId.length < 8) {
-    return null
-  }
-  const now = new Date().toISOString()
-  const membership: SyncFamilyMembership = {
-    familyId: invite.familyId,
-    seedB64: invite.seedB64,
-    createdAt: invite.familyId ? now : now,
-    joinedAt: now
-  }
-  await chrome.storage.local.set({ [SYNC_FAMILY_MEMBERSHIP_KEY]: membership })
-  return membership
-}
-
-export async function buildInviteForLocalDevice(): Promise<SyncInviteV1 | null> {
-  const membership = await loadFamilyMembership()
-  if (membership === null) {
-    return null
-  }
-  const device = await loadOrCreateDeviceIdentity()
+  const record = await loadVaultRecord()
+  const joinedAt =
+    record !== null && record.joinedAt.length > 0 ? record.joinedAt : new Date(unlocked.unlockedAt).toISOString()
   return {
-    version: 1,
-    familyId: membership.familyId,
-    seedB64: membership.seedB64,
-    fromDeviceId: device.deviceId,
-    fromDisplayName: device.displayName
+    familyId: unlocked.familyId,
+    seedB64: unlocked.seedB64,
+    createdAt: joinedAt,
+    joinedAt
   }
+}
+
+/** EN: Create a Family inside the unlocked vault when it has none; null while locked. */
+export async function createFamilyMembership(): Promise<SyncFamilyMembership | null> {
+  const ensured = await ensureFamilyInVault()
+  if (ensured.ok === false) {
+    return null
+  }
+  return loadFamilyMembership()
+}
+
+/** EN: `bmxt-inv2.` invite for this device, or null while locked / without a Family. */
+export async function buildInviteForLocalDevice(): Promise<string | null> {
+  const device = await loadOrCreateDeviceIdentity()
+  const issued = await issueInviteCode({ deviceId: device.deviceId, displayName: device.displayName })
+  if (issued.ok === false) {
+    return null
+  }
+  return issued.code
 }

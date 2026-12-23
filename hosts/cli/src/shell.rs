@@ -9,13 +9,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use bmxt_core::{all_completion_tokens, complete_line, is_pipe_continuation_token};
+use bmxt_core::{
+    all_completion_tokens, complete_line, filter_candidates_by_match, is_pipe_continuation_token,
+};
 use crossterm::cursor::{self, MoveTo};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crossterm::style::{Attribute, Color, Print, ResetColor, SetAttribute, SetForegroundColor};
-use crossterm::terminal::{
-    disable_raw_mode, enable_raw_mode, Clear, ClearType, ScrollUp,
-};
+use crossterm::terminal::{disable_raw_mode, enable_raw_mode, Clear, ClearType, ScrollUp};
 use crossterm::{execute, queue};
 use rand::rngs::StdRng;
 use rand::SeedableRng;
@@ -25,13 +25,6 @@ use crate::prompt_fx::{
     particle_color, push_session_line, session_ring_cap, spawn_radial_burst, step_particles,
     TextParticle,
 };
-
-/** EN: Same modes as extension `CandidateMatchMode` (ime-token-match.ts). */
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum CandidateMatchMode {
-    Prefix,
-    Contains,
-}
 
 pub enum ReadOutcome {
     Line(String),
@@ -117,12 +110,7 @@ fn matches_for_search(history: &[String], query: &str) -> Vec<String> {
  * EN: Line to restore on isearch Enter — current match, or snapshot when none.
  * JA: isearch の Enter でプロンプトに戻す行（一致が無ければスナップショット）。
  */
-fn resolve_isearch_accept(
-    history: &[String],
-    query: &str,
-    cycle: usize,
-    snapshot: &str,
-) -> String {
+fn resolve_isearch_accept(history: &[String], query: &str, cycle: usize, snapshot: &str) -> String {
     let matches = matches_for_search(history, query);
     if matches.is_empty() {
         return snapshot.to_string();
@@ -130,7 +118,7 @@ fn resolve_isearch_accept(
     matches[cycle % matches.len()].clone()
 }
 
-/** EN: Prefer shortest non-pipe; if only pipe, prefer `| browse` then shortest. */
+/** EN: Prefer shortest non-pipe; if only pipe, prefer `| picker` then shortest. */
 fn pick_primary_candidate(candidates: &[String]) -> Option<&str> {
     let non_pipe: Vec<&String> = candidates
         .iter()
@@ -138,11 +126,11 @@ fn pick_primary_candidate(candidates: &[String]) -> Option<&str> {
         .collect();
     let pool: Vec<&String> = if !non_pipe.is_empty() {
         non_pipe
-    } else if let Some(browse) = candidates
+    } else if let Some(picker) = candidates
         .iter()
-        .find(|c| c.eq_ignore_ascii_case("| browse"))
+        .find(|c| c.eq_ignore_ascii_case("| picker"))
     {
-        return Some(browse.as_str());
+        return Some(picker.as_str());
     } else {
         candidates.iter().collect()
     };
@@ -158,7 +146,7 @@ fn pick_primary_candidate(candidates: &[String]) -> Option<&str> {
 /**
  * EN: EOL / empty-span append — insert a leading space when the char before
  *     `token_start` is non-whitespace (extension append-at-end policy).
- *     Examples: `nav` + `-exit` → ` -exit`; `tab -list` + `| browse` → ` | browse`.
+ *     Examples: `nav` + `-exit` → ` -exit`; `tab -list` + `| picker` → ` | picker`.
  * JA: 行末への追記で、直前が非空白なら候補先頭に空白を入れる（拡張の append と同方針）。
  */
 fn completion_replacement(line: &str, token_start: usize, candidate: &str) -> String {
@@ -214,10 +202,25 @@ fn completion_remainder_hint(line: &str, pos: usize) -> Option<BmxtHint> {
     }
     let hit = complete_line(line, pos)?;
     let merged = merge_cli_host_candidates(line, hit.token_start, hit.candidates.clone());
-    let candidate = pick_primary_candidate(&merged)?;
-    let replacement = completion_replacement(line, hit.token_start, candidate);
     let typed = &line[hit.token_start..pos];
     let typed_lower = typed.to_ascii_lowercase();
+    // EN: Substring hits cannot extend the typed text — hint only from prefix-compatible ones.
+    let prefix_compatible: Vec<String> = merged
+        .iter()
+        .filter(|c| {
+            completion_replacement(line, hit.token_start, c)
+                .to_ascii_lowercase()
+                .starts_with(&typed_lower)
+        })
+        .cloned()
+        .collect();
+    let pool = if prefix_compatible.is_empty() {
+        merged
+    } else {
+        prefix_compatible
+    };
+    let candidate = pick_primary_candidate(&pool)?;
+    let replacement = completion_replacement(line, hit.token_start, candidate);
     let repl_lower = replacement.to_ascii_lowercase();
     if !repl_lower.starts_with(&typed_lower) {
         // EN: Empty typed span with leading-space replacement — show full replacement.
@@ -251,99 +254,6 @@ fn sort_candidates(mut candidates: Vec<String>) -> Vec<String> {
         });
     }
     candidates
-}
-
-/** EN: Strip leading `-` runs — same as extension `optionTokenBody`. */
-fn option_token_body(token: &str) -> &str {
-    token.trim_start_matches('-')
-}
-
-/**
- * EN: Consumer name inside a pipe-continuation token (`| browse` → `browse`).
- *     Same policy as bmxt-core `match_pipe_continuation_candidates`.
- * JA: `| browse` の consumer 名。コアのパイプ継続フィルタと同じ。
- */
-fn pipe_consumer_name(token: &str) -> Option<&str> {
-    if !is_pipe_continuation_token(token) {
-        return None;
-    }
-    Some(token.trim_start_matches('|').trim_start())
-}
-
-/**
- * EN: Filter candidates (prefix on open / contains while open).
- *     Option body: `en` → `-enter`. Pipe consumer name: `b` → `| browse`.
- * JA: 開時 prefix / 開中 contains。option body とパイプ名の両方を見る。
- */
-fn match_candidates(
-    candidates: &[String],
-    prefix: &str,
-    mode: CandidateMatchMode,
-) -> Vec<String> {
-    if prefix.is_empty() {
-        return candidates.to_vec();
-    }
-    let p = prefix.to_ascii_lowercase();
-    let p_body = option_token_body(&p);
-    let p_after_pipe = p.trim_start_matches('|').trim_start();
-    match mode {
-        CandidateMatchMode::Contains => candidates
-            .iter()
-            .filter(|c| {
-                let cl = c.to_ascii_lowercase();
-                if let Some(name) = pipe_consumer_name(&cl) {
-                    // EN: Dash options never match pipe tokens (core policy).
-                    if p.starts_with('-') {
-                        return false;
-                    }
-                    if cl.starts_with(&p) || cl.contains(&p) {
-                        return true;
-                    }
-                    if p.starts_with('|') {
-                        return name.starts_with(p_after_pipe)
-                            || (p_after_pipe.len() >= 2 && name.contains(p_after_pipe));
-                    }
-                    return name.starts_with(&p)
-                        || (p.len() >= 2 && name.contains(p.as_str()));
-                }
-                let body = option_token_body(&cl);
-                if p.starts_with('-') {
-                    return cl.starts_with(&p)
-                        || cl.contains(&p)
-                        || (!p_body.is_empty() && body.starts_with(p_body));
-                }
-                if body.starts_with(p_body) {
-                    return true;
-                }
-                // EN: Substring only for 2+ chars (avoid `p` matching `--snapshot`).
-                p_body.len() >= 2 && (body.contains(p_body) || cl.contains(&p))
-            })
-            .cloned()
-            .collect(),
-        CandidateMatchMode::Prefix => candidates
-            .iter()
-            .filter(|c| {
-                let cl = c.to_ascii_lowercase();
-                if let Some(name) = pipe_consumer_name(&cl) {
-                    if p.starts_with('-') {
-                        return false;
-                    }
-                    if cl.starts_with(&p) {
-                        return true;
-                    }
-                    if p.starts_with('|') {
-                        return name.starts_with(p_after_pipe);
-                    }
-                    return name.starts_with(&p);
-                }
-                if cl.starts_with(&p) {
-                    return true;
-                }
-                !p_body.is_empty() && option_token_body(&cl).starts_with(p_body)
-            })
-            .cloned()
-            .collect(),
-    }
 }
 
 /** EN: Whitespace-delimited token bounds under `pos` (same policy as bmxt-core). */
@@ -400,22 +310,24 @@ fn tokens_before_byte(line: &str, token_start: usize) -> Vec<&str> {
     if left.trim().is_empty() {
         return Vec::new();
     }
-    left.trim().split_whitespace().collect()
+    left.split_whitespace().collect()
 }
 
 /**
  * EN: Append CLI-host-only candidates when the slot is that command's second token.
  * JA: 当該コマンドの第二トークンスロットなら CLI 専用候補を追加する。
  */
-fn merge_cli_host_candidates(line: &str, token_start: usize, mut candidates: Vec<String>) -> Vec<String> {
+fn merge_cli_host_candidates(
+    line: &str,
+    token_start: usize,
+    mut candidates: Vec<String>,
+) -> Vec<String> {
     let before = tokens_before_byte(line, token_start);
     if before.len() != 1 {
         return candidates;
     }
     for extra in cli_host_second_tokens(before[0]) {
-        let already = candidates
-            .iter()
-            .any(|c| c.eq_ignore_ascii_case(extra));
+        let already = candidates.iter().any(|c| c.eq_ignore_ascii_case(extra));
         if !already {
             candidates.push((*extra).to_string());
         }
@@ -424,22 +336,13 @@ fn merge_cli_host_candidates(line: &str, token_start: usize, mut candidates: Vec
 }
 
 /**
- * EN: Prefix on first open; contains while open. If prefix yields nothing for a
- *     non-empty needle, fall back to contains so `nav en` still finds `-enter`.
- * JA: 初回は prefix、開中は contains。prefix 0 件なら contains にフォールバック。
+ * EN: Substring filter (extension parity) — prefix hits first, then substring hits;
+ *     within a rank keep `sort_candidates` order.
+ * JA: 部分一致（拡張と同じ）。先頭一致→部分一致の順。同順位内は `sort_candidates` の並び。
  */
-fn filter_menu_candidates(full: &[String], typed: &str, was_open: bool) -> Vec<String> {
-    let candidates = if was_open {
-        match_candidates(full, typed, CandidateMatchMode::Contains)
-    } else {
-        let prefixed = match_candidates(full, typed, CandidateMatchMode::Prefix);
-        if prefixed.is_empty() && !typed.is_empty() {
-            match_candidates(full, typed, CandidateMatchMode::Contains)
-        } else {
-            prefixed
-        }
-    };
-    sort_candidates(candidates)
+fn filter_menu_candidates(full: &[String], typed: &str) -> Vec<String> {
+    let sorted = sort_candidates(full.to_vec());
+    filter_candidates_by_match(&sorted, typed)
 }
 
 /**
@@ -460,13 +363,14 @@ fn should_auto_open_menu(
     if cursor_byte < line.len() {
         return false;
     }
-    let Some((_token_start, _token_end, typed, full)) = complete_full_slot(line, cursor_byte) else {
+    let Some((_token_start, _token_end, typed, full)) = complete_full_slot(line, cursor_byte)
+    else {
         return false;
     };
     if typed.is_empty() {
         return false;
     }
-    let candidates = filter_menu_candidates(&full, &typed, false);
+    let candidates = filter_menu_candidates(&full, &typed);
     if candidates.is_empty() {
         return false;
     }
@@ -520,10 +424,7 @@ fn setting_set_completion_slot(
  *     slot uses `all_completion_tokens` when core returns None for empty prefix.
  * JA: 拡張の Tab（空 prefix で第一コマンド全件）に合わせた全候補取得。
  */
-fn complete_full_slot(
-    line: &str,
-    cursor: usize,
-) -> Option<(usize, usize, String, Vec<String>)> {
+fn complete_full_slot(line: &str, cursor: usize) -> Option<(usize, usize, String, Vec<String>)> {
     if let Some(hit) = setting_set_completion_slot(line, cursor) {
         return Some(hit);
     }
@@ -559,7 +460,7 @@ fn complete_full_slot(
     let tokens_before: Vec<&str> = if left.trim().is_empty() {
         Vec::new()
     } else {
-        left.trim().split_whitespace().collect()
+        left.split_whitespace().collect()
     };
     let typed_end = if cursor >= token_start {
         cursor.min(line.len())
@@ -580,11 +481,7 @@ fn complete_full_slot(
     emptied.push_str(line.get(..token_start)?);
     emptied.push_str(line.get(token_end..)?);
     let full_hit = complete_line(&emptied, token_start)?;
-    let full = merge_cli_host_candidates(
-        line,
-        token_start,
-        sort_candidates(full_hit.candidates),
-    );
+    let full = merge_cli_host_candidates(line, token_start, sort_candidates(full_hit.candidates));
     if full.is_empty() {
         return None;
     }
@@ -793,10 +690,7 @@ impl PromptShell {
         prompt_row: &mut u16,
     ) -> Result<()> {
         let messages: Vec<String> = {
-            let mut guard = self
-                .pending_logs
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
+            let mut guard = self.pending_logs.lock().unwrap_or_else(|e| e.into_inner());
             if guard.is_empty() {
                 return Ok(());
             }
@@ -892,9 +786,7 @@ impl PromptShell {
             let total = m.candidates.len();
             let hi = m.highlight.min(total.saturating_sub(1));
             let max_rows = MENU_MAX_ROWS.min(total).max(1);
-            let start = if total <= max_rows {
-                0
-            } else if hi < max_rows / 2 {
+            let start = if total <= max_rows || hi < max_rows / 2 {
                 0
             } else if hi + (max_rows - max_rows / 2) >= total {
                 total - max_rows
@@ -1097,11 +989,7 @@ impl PromptShell {
      * EN: When the menu is open, reverse-video the replace span (`token_start..token_end`).
      * JA: メニュー開中は置換対象トークンを反転表示する。
      */
-    fn draw_line_with_token_span(
-        &self,
-        out: &mut impl Write,
-        state: &LineEditState,
-    ) -> Result<()> {
+    fn draw_line_with_token_span(&self, out: &mut impl Write, state: &LineEditState) -> Result<()> {
         let Some(m) = state.menu.as_ref() else {
             queue!(out, Print(&state.line))?;
             return Ok(());
@@ -1535,14 +1423,13 @@ impl PromptShell {
     }
 
     fn open_or_refresh_menu(&mut self, state: &mut LineEditState) {
-        let was_open = state.menu.is_some();
         let Some((token_start, token_end, typed, full)) =
             complete_full_slot(&state.line, state.cursor_byte)
         else {
             state.menu = None;
             return;
         };
-        let candidates = filter_menu_candidates(&full, &typed, was_open);
+        let candidates = filter_menu_candidates(&full, &typed);
         if candidates.is_empty() {
             state.menu = None;
             return;
@@ -1635,15 +1522,15 @@ mod tests {
     #[test]
     fn pipe_continuation_replacement_inserts_leading_space() {
         let line = "tab -list";
-        let repl = completion_replacement(line, line.len(), "| browse");
-        assert_eq!(repl, " | browse");
+        let repl = completion_replacement(line, line.len(), "| picker");
+        assert_eq!(repl, " | picker");
     }
 
     #[test]
     fn pipe_continuation_replacement_keeps_existing_space() {
         let line = "tab -list ";
-        let repl = completion_replacement(line, line.len(), "| browse");
-        assert_eq!(repl, "| browse");
+        let repl = completion_replacement(line, line.len(), "| picker");
+        assert_eq!(repl, "| picker");
     }
 
     #[test]
@@ -1669,14 +1556,14 @@ mod tests {
             "expected leading space in hint, got {:?}",
             hint.display
         );
-        assert!(hint.display.contains('-'));
+        assert!(!hint.display.trim().is_empty());
     }
 
     #[test]
-    fn complete_line_offers_browse_after_peers() {
+    fn complete_line_offers_picker_after_peers() {
         let line = "tab -list --peers ";
         let hit = complete_line(line, line.len()).expect("hit");
-        assert!(hit.candidates.iter().any(|c| c == "| browse"));
+        assert!(hit.candidates.iter().any(|c| c == "| picker"));
     }
 
     #[test]
@@ -1700,8 +1587,8 @@ mod tests {
     #[test]
     fn apply_candidate_pipe_after_list() {
         let line = "tab -list";
-        let (next, _) = apply_candidate(line, line.len(), line.len(), "| browse");
-        assert_eq!(next, "tab -list | browse ");
+        let (next, _) = apply_candidate(line, line.len(), line.len(), "| picker");
+        assert_eq!(next, "tab -list | picker ");
     }
 
     #[test]
@@ -1710,7 +1597,7 @@ mod tests {
         let (start, end, typed, full) = complete_full_slot(line, line.len()).expect("slot");
         assert_eq!(typed, "en");
         assert_eq!(&line[start..end], "en");
-        let prefixed = match_candidates(&full, &typed, CandidateMatchMode::Prefix);
+        let prefixed = filter_menu_candidates(&full, &typed);
         assert!(
             prefixed.iter().any(|c| c == "-enter"),
             "expected -enter in {prefixed:?}"
@@ -1738,7 +1625,7 @@ mod tests {
         let line = "na";
         let (_s, _e, typed, full) = complete_full_slot(line, line.len()).expect("slot");
         assert_eq!(typed, "na");
-        let prefixed = match_candidates(&full, &typed, CandidateMatchMode::Prefix);
+        let prefixed = filter_menu_candidates(&full, &typed);
         assert!(prefixed.iter().any(|c| c == "nav"), "{prefixed:?}");
     }
 
@@ -1749,7 +1636,7 @@ mod tests {
             "-exit".to_string(),
             "-wizard".to_string(),
         ];
-        let hit = match_candidates(&all, "iz", CandidateMatchMode::Contains);
+        let hit = filter_candidates_by_match(&all, "iz");
         assert_eq!(hit, vec!["-wizard".to_string()]);
     }
 
@@ -1783,21 +1670,17 @@ mod tests {
     #[test]
     fn dom_partial_wizard_filters() {
         let line = "dom -wiz";
-        let (_s, _e, typed, full) =
-            complete_full_slot(line, line.len()).expect("partial wizard");
+        let (_s, _e, typed, full) = complete_full_slot(line, line.len()).expect("partial wizard");
         assert_eq!(typed, "-wiz");
-        let prefixed = match_candidates(&full, &typed, CandidateMatchMode::Prefix);
+        let prefixed = filter_menu_candidates(&full, &typed);
         assert_eq!(prefixed, vec!["-wizard".to_string()]);
     }
 
     #[test]
-    fn short_contains_does_not_substring_match_snapshot() {
-        let all = vec!["--snapshot".to_string()];
-        let hit = match_candidates(&all, "p", CandidateMatchMode::Contains);
-        assert!(
-            hit.is_empty(),
-            "single-letter contains must not substring-hit --snapshot, got {hit:?}"
-        );
+    fn single_letter_substring_matches_and_ranks_after_prefix() {
+        let all = vec!["--snapshot".to_string(), "--page".to_string()];
+        let hit = filter_candidates_by_match(&all, "p");
+        assert_eq!(hit, vec!["--page".to_string(), "--snapshot".to_string()]);
     }
 
     #[test]
@@ -1808,7 +1691,7 @@ mod tests {
             "partial body needle at EOL must auto-open"
         );
         let (_s, _e, typed, full) = complete_full_slot(line, line.len()).expect("slot");
-        let candidates = filter_menu_candidates(&full, &typed, false);
+        let candidates = filter_menu_candidates(&full, &typed);
         assert!(
             candidates.iter().any(|c| c == "-enter"),
             "expected -enter in {candidates:?}"
@@ -1866,24 +1749,27 @@ mod tests {
     }
 
     #[test]
-    fn prefix_pipe_name_matches_browse_for_tab_list_b() {
-        let line = "tab -list b";
+    fn prefix_pipe_name_matches_picker_for_tab_list_p() {
+        let line = "tab -list p";
         let (_s, _e, typed, full) = complete_full_slot(line, line.len()).expect("slot");
-        assert_eq!(typed, "b");
-        let prefixed = match_candidates(&full, &typed, CandidateMatchMode::Prefix);
+        assert_eq!(typed, "p");
+        let prefixed = filter_menu_candidates(&full, &typed);
         assert!(
-            prefixed.iter().any(|c| c == "| browse"),
-            "expected | browse in {prefixed:?}"
+            prefixed.iter().any(|c| c == "| picker"),
+            "expected | picker in {prefixed:?}"
         );
+        let line_b = "tab -list b";
+        let (_s, _e, typed_b, full_b) = complete_full_slot(line_b, line_b.len()).expect("slot");
+        let prefixed_b = filter_menu_candidates(&full_b, &typed_b);
         assert!(
-            prefixed.iter().any(|c| c == "| back"),
-            "expected | back in {prefixed:?}"
+            prefixed_b.iter().any(|c| c == "| back"),
+            "expected | back in {prefixed_b:?}"
         );
     }
 
     #[test]
-    fn auto_open_allows_tab_list_b_pipe_browse() {
-        let line = "tab -list b";
+    fn auto_open_allows_tab_list_p_pipe_picker() {
+        let line = "tab -list p";
         assert!(
             should_auto_open_menu(line, line.len(), false, false),
             "partial pipe consumer needle must auto-open"
@@ -1891,9 +1777,9 @@ mod tests {
     }
 
     #[test]
-    fn dash_prefix_does_not_match_pipe_browse() {
-        let all = vec!["| browse".to_string(), "-url".to_string()];
-        let hit = match_candidates(&all, "-u", CandidateMatchMode::Prefix);
+    fn dash_prefix_does_not_match_pipe_picker() {
+        let all = vec!["| picker".to_string(), "-url".to_string()];
+        let hit = filter_candidates_by_match(&all, "-u");
         assert_eq!(hit, vec!["-url".to_string()]);
     }
 
@@ -1907,10 +1793,7 @@ mod tests {
         let hits = matches_for_search(&history, "tab");
         assert_eq!(
             hits,
-            vec![
-                "tab -list --peers".to_string(),
-                "tab -list".to_string(),
-            ]
+            vec!["tab -list --peers".to_string(), "tab -list".to_string(),]
         );
     }
 
@@ -1987,10 +1870,23 @@ mod tests {
     #[test]
     fn setting_set_partial_prompt_fire_filters() {
         let line = "setting -set pr";
-        let (_s, _e, typed, full) =
-            complete_full_slot(line, line.len()).expect("partial key");
+        let (_s, _e, typed, full) = complete_full_slot(line, line.len()).expect("partial key");
         assert_eq!(typed, "pr");
-        let prefixed = match_candidates(&full, &typed, CandidateMatchMode::Prefix);
+        let prefixed = filter_menu_candidates(&full, &typed);
         assert_eq!(prefixed, vec!["prompt-fire".to_string()]);
+    }
+
+    #[test]
+    fn setting_set_single_letter_lists_substring_keys_after_prefix_keys() {
+        let line = "setting -set f";
+        let (_s, _e, typed, full) = complete_full_slot(line, line.len()).expect("partial key");
+        assert_eq!(typed, "f");
+        let filtered = filter_menu_candidates(&full, &typed);
+        assert_eq!(filtered[0], "fg");
+        assert_eq!(filtered[1], "font");
+        assert!(
+            filtered.iter().any(|c| c == "prompt-fire"),
+            "expected prompt-fire in {filtered:?}"
+        );
     }
 }

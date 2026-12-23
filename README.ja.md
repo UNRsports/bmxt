@@ -33,7 +33,8 @@ LLMでMCPを通したブラウザ操作や、ブラウザ同士の接続を簡�
 お使いのブラウザの公式ストアからインストールしてください。
 
 Chrome ウェブストア経由の Chromium 系、および Mozilla アドオン経由の Firefox用が用意されています。\
-※Safari用については、技術的な制約のため現段階で開発の予定はありません。
+※Safari用については、技術的な制約のため現段階で開発の予定はありません。\
+※BMXt はデスクトップ版ブラウザ向けです。スマホ版ブラウザには対応していません（0.97.0 でサポートを終了）。
 
 - **[Chrome ウェブストア](https://chromewebstore.google.com/detail/bmxtdemobrowser-manipulat/ljadfdncbodcdkmhfneeopomipanafil)**
 - **[Firefox アドオン](https://addons.mozilla.org/ja/firefox/addon/bmxt/)**
@@ -94,23 +95,23 @@ BMXt のターミナル画面に入力します。\
 
 | コマンド | 説明 |
 | -------- | ---- |
-| `setting -list \| browse` | BMXt を開き、このコマンドで設定 GUI を開きます。language（言語）を選ぶと UI を英語に切り替えられます。 |
+| `setting -list \| picker` | BMXt を開き、このコマンドで設定 GUI を開きます。language（言語）を選ぶと UI を英語に切り替えられます。 |
 | `tab -list` | 開いているタブを一覧します。 |
-| `tab -list \| browse` | 開いているタブを直感的な一覧表示と操作可能な GUI で表示します。 |
+| `tab -list \| picker` | 開いているタブを直感的な一覧表示と操作可能な GUI で表示します。 |
 | `search -list --history` | 閲覧履歴をテキストとして検索します。 |
 | `search -list --bookmark` | 同じプロンプトからブックマークをパターン検索します。 |
 
 ### CLI
 
 拡張と同じコマンド文法を、端末から使います。\
-先に拡張と CLI で同じ Family に参加し、推奨は常駐を 1 本立ててから操作します。\
+先に拡張と CLI で同じ Family に参加し、推奨は常駐を 1 本立ててから操作します。
 
 詳細(英語): [`hosts/cli/README.md`](hosts/cli/README.md)\
-詳細(日本語):[`docs/ja/commands/cli.md`](docs/ja/commands/cli.md)
+詳細(日本語): [`docs/ja/commands/cli.md`](docs/ja/commands/cli.md)
 
 #### 初回セットアップ（`bmxt setup`）
 
-> CLI **0.4.0** 以降と拡張機能 **0.96.6** 以降で利用できます。
+> CLI **0.4.0** 以降と拡張機能 **0.96.6** 以降で利用できます。現在の版は CLI **0.4.5** と拡張機能 **0.97.0** で、パスワード保護が加わったため両方を同時に更新してください。
 
 `bmxt setup` は、CLI とブラウザ拡張機能の設定を一度に行う、ハブ／スポーク型の端末ウィザードです。ハブで項目を選んで設定し、ハブに戻る操作を繰り返し、準備ができたら実行します。最初の画面で言語（日本語 / English）を選びます。選んだ言語は CLI の UI 言語として保存され、設定送信でブラウザにも反映されます。あとからハブの「**言語**」項目で変更できます。
 
@@ -130,6 +131,12 @@ BMXt のターミナル画面に入力します。\
 
 **互換性のない変更:** Family の envelope は v2 のみです。CLI と拡張機能を両方更新してください。
 
+#### パスワード（必須）
+
+BMXt は Family 鍵を本人だけが知るパスワードで暗号化して保存し、参加・同期・変更の承認の前にパスワードを求めます。すべてのブラウザと CLI で同じパスワードを使ってください。拡張では `password` コマンド（`password -set`・`-unlock`・`-session 5` など）で扱い、入力するのはその質問の間だけプロンプト行に替わって現れる専用のパスワード欄か、CLI が端末で尋ねたときだけです。エージェントには絶対に伝えないでください。ブラウザを再起動すると鍵は再びロック中になり（オープンの間は Family 同期が動きます）、ログイン時に自動起動した daemon は端末で `bmxt daemon -start` を実行するまでロックのままです。保留中の変更を承認するには、パスワードで承認（5 分または 15 分）を開きます。BMXt の窓を閉じると承認は終わります。承認中はプロンプトの記号が `>` から `!!!>` に変わります。他の端末からの要求はすべてブラウザの門番 **BMXt-gate** が判定 · 強制 · 記録し、`sync -audit` で監査記録を確認できます。
+
+**以前の版からの更新（拡張機能 0.97.0 / CLI 0.4.5 へ）:** 平文だった旧 Family は（確認のうえ）破棄し、全端末が新しい `bmxt-inv2.` 招待か `bmxt setup` で参加し直します。必要なら先に `setting -export` で UI 設定を退避してください。パスワードを忘れた場合は復旧できません。詳しくは [sync → パスワード保護](docs/ja/commands/sync.md#sync-password)。
+
 #### コマンド
 
 | コマンド | 説明 |
@@ -138,7 +145,7 @@ BMXt のターミナル画面に入力します。\
 | `sync -setup` / `sync -pair` | 拡張と同じ Family に参加します。 |
 | `bmxt daemon -start` | Family 参加後の推奨常駐（door + WebRTC）。確認は `bmxt system -list`、停止は `bmxt daemon -close`。 |
 | `bmxt` / `bmxt repl` | 対話 peer。daemon 起動中はコントローラとして attach し、端末からブラウザを操作できます。 |
-| `tab -list --peers` | 接続 peer のタブを一覧します（REPL 内。`\| browse` でピッカーも可）。 |
+| `tab -list --peers` | 接続 peer のタブを一覧します（REPL 内。`\| picker` でピッカーも可）。 |
 | `bmxt exec -- 'tab -list --peers'` | 非対話ワンショット（スクリプト / LLM）。常駐 door へ `POST /v1/exec` します。 |
 | `bmxt mcp` | stdio MCP ファサード。Cursor などから同じ常駐へ接続します。 |
 
@@ -179,6 +186,7 @@ pnpm run dev
 | [コマンド](docs/ja/commands.md)           | トークン仕様、コマンド一覧、[`docs/ja/commands/`](docs/ja/commands/) 配下の個別仕様 |
 | [アーキテクチャ](docs/ja/architecture.md)    | プロンプト意味論、閉じた IR、bmxtRule / bmxtCandidate、ジョブ、コマンド追加            |
 | [キーバインド](docs/ja/keybindings.md)      | プロンプトのキーバインド                                                   |
+| [BMXT-WIRE/2](docs/ja/spec/bmxt-wire.md) | Family ピア間通信の規範仕様（Chrome / Firefox / CLI）                          |
 | [開発](docs/ja/development.md)          | 開発手順、テスト、レイアウト、ソース、リリースノート手順                                   |
 | [変更履歴](docs/ja/changelog.md)           | 拡張機能と CLI のバージョン履歴（対応リリース）                                      |
 | [changeReport](docs/ja/change-report.md) | 実装俯瞰（バージョン / 時代 / 機能テーマ）と平易な技術解説                          |

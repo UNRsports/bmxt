@@ -1,27 +1,41 @@
 {
-  "0.4.0": {
-    "extension": "0.96.6",
+  "0.4.5": {
+    "extension": "0.97.0",
     "ja": [
-      "セットアップウィザード `bmxt setup` を追加。言語・Family・接続・ブラウザとの連携・設定の送信・任意項目を、端末の画面に沿って一度に設定できる。初めて使うときに推奨",
-      "ブラウザとの連携は、端末に表示されたセットアップページ（5 分間有効・1 回限り）をブラウザで開き、ページと端末に同じ 6 桁のコードが出たら端末で `y` を押して承認するだけ",
-      "任意で CLI の UI 設定をブラウザへ送信できる（ブラウザ側の設定はすべて上書き。上書き前の設定は拡張機能の `setting -restore-setup` で戻せる）",
-      "任意項目: ログイン時の daemon 自動起動（登録／解除）、Cursor の MCP 設定への追加、選んだ内容の回答ファイル保存（`bmxt setup --answers <ファイル>` で再利用）",
-      "「ブラウザを追加」で、別のブラウザやプロファイルをあとから 1 台ずつ追加できる。セットアップページが使えない場合は招待コードで参加することも可能",
-      "REPL で `setup` と入力してもウィザードを起動できる。`setup help` で使い方を表示",
-      "REPL の `help` が、コマンド一覧ではなく内部用のキー文字列を表示していた不具合を修正",
-      "`sync-setup` が書き出す招待ファイルを、本人だけが読み書きできる権限で保存するように",
-      "【互換性のない変更】接続した端末間（Family）の通信の暗号形式を更新し、改ざん・再送への保護を強化。旧形式とは接続できないため、拡張機能も 0.96.6 以降へ同時に更新すること"
+      "【重要・互換性のない変更】Family の鍵を、自分だけが知るパスワードで暗号化して保存するように変更。以前の暗号化されていない Family 情報は、端末で確認したうえで破棄されるため、Family に参加し直す必要があります。拡張機能 0.97.0 と同時に更新してください",
+      "`tab -pin-on` / `tab -pin-off` を追加。接続中ブラウザのタブをピン留め／解除できる（`tab -pin-on <tabId>… --device <id>`、または `tab -list --device <id> | tab -pin-on` のようにパイプで指定）",
+      "REPL の候補メニューを前方一致から部分一致に変更（1 文字から絞り込み、前方一致する候補を上位に表示）",
+      "グループ名・表示名・URL などの引数でクォート（`'…'` / `\"…\"`）とエスケープを解釈するように。タブグループ名に余計な記号が付く不具合を修正",
+      "スマホ版サポートの廃止に伴い、設定 `host-ui` を削除（以前の設定ファイルはそのまま読み込める）",
+      "接続した端末間の通信を BMXt-wire 規格に準拠させ、送信元が一致しないメッセージを破棄するように",
+      "ファジングテストで見つかった、不正な有効期限を含む Family メッセージの受信時に異常終了する問題を修正",
+      "`bmxt`・`bmxt setup`・`bmxt daemon -start`・`sync -pair` は、端末でパスワードを尋ねるように（入力は画面に表示されず、引数・環境変数・MCP からは受け付けない）",
+      "ログイン時の自動起動ではロックを解除しないため、自動起動した daemon は案内を表示して終了する。端末で `bmxt daemon -start` を実行すること",
+      "MCP や `bmxt exec` からブラウザを変更する操作は、受け取ったブラウザで人が承認するまで保留されるように。理由（`reason`）を添えると承認画面に表示される。`bmxt mcp --allow-mutations` は廃止（指定しても無視される）",
+      "CLI 自身の設定を変える行（`setting -set`・`sync -setname` など）は、MCP や `bmxt exec` からは実行できないように。REPL で実行すること",
+      "【互換性のない変更】一覧を選択画面で開くパイプ `| browse` を `| picker` に名称変更",
+      "端末間でやり取りする文字の長さを UTF-8 のバイト数で数えるように統一し、通信規格を BMXt-wire 第 2 版に更新",
+      "`nav -enter` で接続中ブラウザのタブを操作するとき、接続が途切れた後に遅れて届いた操作が実行されないように",
+      "制御文字を含む URL を拒否するように",
+      "`nav help` で nav コマンドの使い方を表示できるように"
     ],
     "en": [
-      "Added the `bmxt setup` wizard: set up language, Family, connection, browser link, settings transfer, and optional items in one guided pass in the terminal. Recommended for first-time use",
-      "To link a browser, open the setup page shown in the terminal (valid for 5 minutes, single use); when the page and the terminal show the same 6-digit code, press `y` in the terminal to approve",
-      "Optionally send the CLI's UI settings to the browser (this overwrites all of the browser's settings; restore the previous ones with `setting -restore-setup` in the extension)",
-      "Optional items: start the daemon at login (register / remove), add BMXt to Cursor's MCP settings, and save your choices to an answer file (reuse it with `bmxt setup --answers <file>`)",
-      "\"Add a browser\" lets you add more browsers or profiles later, one at a time. If the setup page cannot be used, you can join with an invite code instead",
-      "You can also start the wizard by typing `setup` in the REPL; `setup help` shows how to use it",
-      "Fixed `help` in the REPL showing an internal key string instead of the command list",
-      "Invite files written by `sync-setup` are now readable and writable only by you",
-      "[Breaking] Updated the encryption format used between connected devices (Family), with stronger protection against tampering and replay. Older versions can no longer connect, so update the extension to 0.96.6 or later at the same time"
+      "[Important / breaking] The Family key is now stored encrypted with a password that only you know. Earlier unencrypted Family data is discarded after you confirm on the terminal, so you need to join the Family again. Update together with extension 0.97.0",
+      "Added `tab -pin-on` / `tab -pin-off` to pin or unpin tabs in a connected browser (`tab -pin-on <tabId>… --device <id>`, or via a pipe such as `tab -list --device <id> | tab -pin-on`)",
+      "REPL candidate menu now uses substring matching instead of prefix matching (filters from the first character; prefix matches are listed first)",
+      "Arguments such as group names, display names, and URLs now honor quotes (`'…'` / `\"…\"`) and escapes; fixed extra symbols being added to tab group names",
+      "Removed the `host-ui` setting following the end of smartphone support (existing settings files still load)",
+      "Traffic between connected devices now follows the BMXt-wire specification; messages whose sender does not match the connection are dropped",
+      "Fixed a crash, found by fuzz testing, when receiving a Family message with a malformed expiry time",
+      "`bmxt`, `bmxt setup`, `bmxt daemon -start`, and `sync -pair` now ask for the password on the terminal (input is not shown, and is never taken from arguments, environment variables, or MCP)",
+      "Login autostart does not unlock, so an autostarted daemon shows guidance and exits; run `bmxt daemon -start` in a terminal",
+      "Changes to a browser requested through MCP or `bmxt exec` are now held until a person approves them in that browser. A `reason` you pass is shown in the approval view. `bmxt mcp --allow-mutations` was removed (it is accepted and ignored)",
+      "Lines that change the CLI itself (`setting -set`, `sync -setname`, and so on) can no longer be run through MCP or `bmxt exec`; run them in the REPL",
+      "[Breaking] The pipe that opens a list in a selection view was renamed from `| browse` to `| picker`",
+      "Text lengths exchanged between devices are now counted in UTF-8 bytes, and the communication spec was updated to BMXt-wire version 2",
+      "When `nav -enter` drives a tab in a connected browser, operations that arrive late after the connection dropped are no longer run",
+      "URLs that contain control characters are now refused",
+      "`nav help` now shows how to use the nav command"
     ]
   }
 }

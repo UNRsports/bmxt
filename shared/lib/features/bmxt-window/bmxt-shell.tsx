@@ -53,7 +53,8 @@ import {
   type DetailBarId
 } from "./detail-bar-focus"
 import { PromptInput } from "./shell/PromptInput"
-import { ExtraKeysBar, useHostUiFormFactor } from "./extra-keys"
+import { SecretPromptInput } from "./shell/SecretPromptInput"
+import { useDialogueHost } from "./shell/useDialogueHost"
 import {
   consumeCapabilityReportPending,
   runCapabilityReportLines
@@ -73,9 +74,12 @@ import {
 } from "../sync/handshake/localhost/start-localhost-door-reconnect.ts"
 import { setSyncMasterEnabled } from "../sync/sync-master-gate.ts"
 import { SyncLinkStatusBar } from "../sync/link/sync-link-status-bar"
+import { VaultStatusBar, WindowGrantBar, useApprovalActive } from "../security/ui/index.ts"
+import { useHoldPickerAutoOpen } from "../security/hold-picker/use-hold-picker-auto-open"
+import type { HoldPickerState } from "../security/hold-picker/hold-picker-state"
+import { setPromptEchoApproval } from "../command-line/prompt-echo.ts"
 import { useSyncLinkStatus } from "../sync/link/use-sync-link-status"
 import { useCliSetupSessionActive } from "../cli-setup/use-cli-setup-session-active"
-import { SyncWizardPanel } from "../sync/wizard"
 import { useCommandDispatch } from "./shell/useCommandDispatch"
 import {
   deleteNavReloadTabBlockAtCursor,
@@ -117,6 +121,7 @@ import {
   useNavMode,
   type NavPositionsByTab
 } from "../nav"
+import type { NavRemoteTarget } from "../nav/nav-tab-driver"
 import { ModeStatusBarStack } from "./mode-status-bar-stack"
 import {
   activateModeToolbar,
@@ -140,6 +145,7 @@ import {
 import { TRANSLATION_PAIR_IDS } from "../translate/translation-pair"
 import { tCmd } from "../setting/i18n/ns/cmd"
 import { tShell } from "../setting/i18n/ns/shell"
+import { tPrompt } from "../setting/i18n/ns/prompt"
 import { ShellSupportLinks } from "../support"
 import { tSearch } from "../setting/i18n/ns/search"
 import { tNav } from "../setting/i18n/ns/nav"
@@ -257,8 +263,19 @@ export function BmxtShell({
   onNavArmedChange
 }: Props) {
   const { settings: uiSettings, replaceSettings: replaceUiSettingsState } = useUiSettings()
+  const approvalActive = useApprovalActive()
+  useEffect(() => {
+    setPromptEchoApproval(approvalActive)
+    return () => {
+      setPromptEchoApproval(false)
+    }
+  }, [approvalActive])
   const navReloadTabMetaRef = useRef<Map<number, NavReloadTabChipMeta>>(new Map())
   const [navReloadTabMetaRev, setNavReloadTabMetaRev] = useState(0)
+  // EN: Must stay stable — `syncImeTokenPicker` depends on it and re-syncs on identity change.
+  const onNavReloadTabMetaUpdated = useCallback(() => {
+    setNavReloadTabMetaRev((n) => n + 1)
+  }, [])
   const appendLogLines = useCallback(
     async (
       newLines: string[],
@@ -360,9 +377,10 @@ export function BmxtShell({
   const settingPickerInputRef = useRef<HTMLTextAreaElement | null>(null)
   const bookmarkPickerInputRef = useRef<HTMLTextAreaElement | null>(null)
   const historyPickerInputRef = useRef<HTMLTextAreaElement | null>(null)
+  const holdPickerInputRef = useRef<HTMLTextAreaElement | null>(null)
 
   // EN: Sync during render (not useEffect) so rAF focus guards see the latest pane
-  // before paint — e.g. `| browse` activatePaneFocus then compound-end focusPrompt.
+  // before paint — e.g. `| picker` activatePaneFocus then compound-end focusPrompt.
   paneFocusRef.current = paneFocus
   isFocusedPaneRef.current = isFocusedPane
 
@@ -382,12 +400,14 @@ export function BmxtShell({
     settingListPicker,
     bookmarkPicker,
     historyPicker,
+    holdPicker,
     setTabPicker,
     setSearchListPicker,
     setDomListPicker,
     setSettingListPicker,
     setBookmarkListPicker,
     setHistoryListPicker,
+    setHoldPicker,
     sidePickerOpen
   } = usePickerManager({
     sessionId,
@@ -402,11 +422,6 @@ export function BmxtShell({
     navArmed,
     translateEnabled: translateEnabledRef.current
   })
-
-  // EN: Draft host-ui while setting picker is open so PC can preview mobile before save.
-  const hostUiModeEffective =
-    settingListPicker !== null ? settingListPicker.draft.hostUiMode : uiSettings.hostUiMode
-  const { formFactor: hostUiFormFactor, showExtraKeys } = useHostUiFormFactor(hostUiModeEffective)
 
   const openPickers = useMemo(
     () => openPickerSlots(sessionPickers),
@@ -425,6 +440,7 @@ export function BmxtShell({
   const displaySettingListPicker = displaySessionPickers.setting
   const displayBookmarkPicker = displaySessionPickers.bookmark
   const displayHistoryPicker = displaySessionPickers.history
+  const displayHoldPicker = displaySessionPickers.hold
 
   const tabsPickerKeyboardActive = paneFocus === "tabs" && isFocusedPane
   const searchPickerKeyboardActive = paneFocus === "search" && isFocusedPane
@@ -432,6 +448,7 @@ export function BmxtShell({
   const settingPickerKeyboardActive = paneFocus === "setting" && isFocusedPane
   const bookmarkPickerKeyboardActive = paneFocus === "bookmark" && isFocusedPane
   const historyPickerKeyboardActive = paneFocus === "history" && isFocusedPane
+  const holdPickerKeyboardActive = paneFocus === "hold" && isFocusedPane
 
   const tabPickerRef = useRef<TabPickerState | null>(null)
   useEffect(() => {
@@ -473,6 +490,21 @@ export function BmxtShell({
     },
     [sessionId, setHistoryListPicker]
   )
+  const onHoldPickerStateChange = useCallback(
+    (update: (prev: HoldPickerState) => HoldPickerState) => {
+      setHoldPicker(sessionId, (prev: HoldPickerState | null) =>
+        prev === null ? prev : update(prev)
+      )
+    },
+    [sessionId, setHoldPicker]
+  )
+  useHoldPickerAutoOpen({
+    sessionId,
+    isFocusedPane,
+    holdPicker,
+    setHoldPicker,
+    onModeToolbarOrderChange
+  })
   const jobRunner = useSessionJobRunner(sessionId)
   const {
     isCommandBusy,
@@ -597,11 +629,19 @@ export function BmxtShell({
 
   const navArmedRef = useRef(false)
   const navActiveRef = useRef(false)
+  const [navRemoteTarget, setNavRemoteTargetState] = useState<NavRemoteTarget | null>(null)
+  const navRemoteTargetRef = useRef<NavRemoteTarget | null>(null)
+  const setNavRemoteTarget = useCallback((target: NavRemoteTarget | null) => {
+    navRemoteTargetRef.current = target
+    setNavRemoteTargetState(target)
+  }, [])
+  useEffect(() => {
+    if (!navArmed) {
+      setNavRemoteTarget(null)
+    }
+  }, [navArmed, setNavRemoteTarget])
   const navConfirmClosePendingRef = useRef<
     import("../nav/nav-confirm-close").NavConfirmClosePending | null
-  >(null)
-  const syncSetupPendingRef = useRef<
-    import("../sync/setup/sync-setup-pending").SyncSetupPending | null
   >(null)
   useEffect(() => {
     navArmedRef.current = navArmed
@@ -613,6 +653,7 @@ export function BmxtShell({
   const [sessionNameTyping, setSessionNameTyping] = useState(false)
   const sessionNameTypingRef = useRef(sessionNameTyping)
   sessionNameTypingRef.current = sessionNameTyping
+  const dialogueActiveRef = useRef(false)
 
   const currentSessionDisplayName = useMemo(() => {
     const index = sessionOrder.indexOf(sessionId)
@@ -728,6 +769,7 @@ export function BmxtShell({
         settingListPicker !== null ? "1" : "0",
         bookmarkPicker !== null ? "1" : "0",
         historyPicker !== null ? "1" : "0",
+        holdPicker !== null ? "1" : "0",
         tabPicker !== null ? "1" : "0",
         searchListPicker !== null ? "1" : "0",
         domListPicker !== null ? "1" : "0",
@@ -743,6 +785,7 @@ export function BmxtShell({
       settingListPicker,
       bookmarkPicker,
       historyPicker,
+      holdPicker,
       tabPicker,
       searchListPicker,
       domListPicker,
@@ -812,7 +855,8 @@ export function BmxtShell({
     },
     uiLocale: uiSettings.locale,
     hostTabId: null,
-    submitConstructedLine: submitConstructedLineEarly
+    submitConstructedLine: submitConstructedLineEarly,
+    remoteTarget: navRemoteTarget
   })
 
   const navTextSelDone = navTextSelPhase === "done"
@@ -923,11 +967,12 @@ export function BmxtShell({
     navPageTyping,
     paneFocusRef,
     sessionNameTypingRef,
+    dialogueActiveRef,
     scrollRef,
     cursorMirrorCellRef,
     subCmdPickerHostRef,
     navReloadTabMetaRef,
-    onNavReloadTabMetaUpdated: () => setNavReloadTabMetaRev((n) => n + 1)
+    onNavReloadTabMetaUpdated
   })
 
   const tutorialTokenPicker =
@@ -976,7 +1021,7 @@ export function BmxtShell({
   })
 
   const focusPromptNow = useCallback(() => {
-    // EN: `| browse` / activatePaneFocus leaves paneFocus on a picker; compound
+    // EN: `| picker` / activatePaneFocus leaves paneFocus on a picker; compound
     // completion still calls focusPrompt — do not yank the hidden picker IME
     // (needed for `/` search) back to the prompt while the column stays "focused".
     if (!shouldFocusPromptIme(paneFocusRef.current)) {
@@ -988,6 +1033,24 @@ export function BmxtShell({
   const focusPrompt = useCallback(() => {
     requestAnimationFrame(() => focusPromptNow())
   }, [focusPromptNow])
+
+  const navPageTypingRef = useRef(navPageTyping)
+  navPageTypingRef.current = navPageTyping
+  const {
+    dialogueAsk,
+    startDialogue,
+    answerDialogueText,
+    submitDialogueSecret,
+    cancelDialogue
+  } = useDialogueHost({
+    locale: uiSettings.locale,
+    appendLogLines,
+    focusPrompt,
+    beginCommandBusy,
+    endCommandBusy,
+    isNavTyping: () => navPageTypingRef.current,
+    dialogueActiveRef
+  })
 
   const {
     promptPaneFocused,
@@ -1032,6 +1095,7 @@ export function BmxtShell({
     settingListPicker,
     bookmarkPicker,
     historyPicker,
+    holdPicker,
     translateEnabled,
     translatePairIdRef,
     tabsPageActiveModeRef,
@@ -1053,6 +1117,7 @@ export function BmxtShell({
     settingPickerInputRef,
     bookmarkPickerInputRef,
     historyPickerInputRef,
+    holdPickerInputRef,
     pickersForColumnOrder,
     openPickers,
     focusPrompt,
@@ -1241,6 +1306,8 @@ export function BmxtShell({
     setModeToolbarOrder,
     setNavArmed,
     setNavActive,
+    setNavRemoteTarget,
+    navRemoteTargetRef,
     setTranslateEnabled,
     setTranslatePairId,
     resetNavTranslateSession,
@@ -1271,9 +1338,11 @@ export function BmxtShell({
     externalSettingsRecoveryPendingRef: externalSettingsRecovery.pendingRef,
     submitExternalSettingsRecoveryAnswer: externalSettingsRecovery.submitRecoveryAnswer,
     navConfirmClosePendingRef,
-    syncSetupPendingRef,
     startTutorial,
-    skipTutorial
+    skipTutorial,
+    dialogueActiveRef,
+    startDialogue,
+    answerDialogueText
   })
   submitLineRef.current = submitLine
 
@@ -1445,11 +1514,13 @@ export function BmxtShell({
     deleteForwardWhenReclaiming
   })
 
-  const { onKeyDown, applyTokenPickIndex } = useShellKeyboard({
+  const { onKeyDown } = useShellKeyboard({
     navPageTyping,
     navTypingMultiline,
     promptPaneFocused,
     sessionNameTypingRef,
+    dialogueActiveRef,
+    cancelDialogue,
     mode,
     history,
     histNavIndex,
@@ -1511,31 +1582,6 @@ export function BmxtShell({
     getPromptLockedPrefix
   })
 
-  // EN: Pointer candidate UX (tap-to-pick + outside dismiss) is mobile-only.
-  //     Desktop keeps 0.8.0 keyboard-centric picker close (Esc / ↑ at top).
-  const isMobileHostUi = hostUiFormFactor === "mobile"
-  const onPickTokenIndex = isMobileHostUi ? applyTokenPickIndex : undefined
-  const onPickSessionIndex = isMobileHostUi
-    ? (pickHi: number) => {
-        const commandLine = lineRef.current.trim()
-        if (sessionPickerVariant === "switch") {
-          applySessionSwitchPick(pickHi)
-        } else {
-          switchSessionFromListPicker(commandLine, pickHi)
-        }
-      }
-    : undefined
-  const onDismissPromptPickerOutside = useCallback(() => {
-    if (subCmdPickerRef.current !== null) {
-      dismissImeTokenPicker()
-      return
-    }
-    if (sessionListPickerHiRef.current !== null) {
-      closeSessionListPicker()
-    }
-  }, [closeSessionListPicker, dismissImeTokenPicker, sessionListPickerHiRef, subCmdPickerRef])
-  const onDismissOutside = isMobileHostUi ? onDismissPromptPickerOutside : undefined
-
   /** EN: Controlled `value` fights browser/IME inserts during nav page-field typing. */
   const shellScrollClassName = `bmxt-scroll bmxt-shell ${logScrollable ? "bmxt-scroll--scrollable" : "bmxt-scroll--noscroll"}`
 
@@ -1568,11 +1614,6 @@ export function BmxtShell({
         {tutorialView ? (
           <TutorialCoachPanel view={tutorialView} onSkip={skipTutorial} />
         ) : null}
-        <SyncWizardPanel
-          locale={uiSettings.locale}
-          appendLogLines={appendLogLines}
-          focusPrompt={focusPrompt}
-        />
         {lines.length > 0 ? <TerminalLogLines lines={lines} /> : null}
         {mode === "isearch" ? (
           <div className="bmxt-isearch">
@@ -1590,6 +1631,16 @@ export function BmxtShell({
             </span>
           </div>
         ) : null}
+        {dialogueAsk !== null && dialogueAsk.kind === "secret" && !promptInputLocked ? (
+          <SecretPromptInput
+            label={dialogueAsk.label}
+            hint={tPrompt("prompt.dialogue.secretHint", uiSettings.locale)}
+            promptPaneFocused={promptPaneFocused}
+            approvalActive={approvalActive}
+            onSubmit={submitDialogueSecret}
+            onCancel={cancelDialogue}
+          />
+        ) : (
         <PromptInput
           mode={mode}
           line={line}
@@ -1600,6 +1651,12 @@ export function BmxtShell({
           navPageTyping={navPageTyping}
           navTypingMultiline={navTypingMultiline}
           sessionNameTyping={sessionNameTyping}
+          dialoguePlaceholder={
+            dialogueAsk !== null && dialogueAsk.kind === "text"
+              ? tPrompt("prompt.dialogue.placeholder", uiSettings.locale, { label: dialogueAsk.label })
+              : null
+          }
+          approvalActive={approvalActive}
           showSearchListPatternPlaceholder={showSearchListPatternPlaceholder}
           isCommandBusy={promptInputLocked}
           showCommandBusy={promptShowBusyAnim}
@@ -1625,26 +1682,13 @@ export function BmxtShell({
           onCompositionStart={onCompositionStart}
           onCompositionUpdate={onCompositionUpdate}
           onCompositionEnd={onCompositionEnd}
-          onPickTokenIndex={onPickTokenIndex}
-          onPickSessionIndex={onPickSessionIndex}
-          onDismissOutside={onDismissOutside}
         />
+        )}
         <SyncHandshakeBar
           locale={uiSettings.locale}
           appendLogLines={appendLogLines}
           focusPrompt={focusPrompt}
         />
-        {showExtraKeys ? (
-          <ExtraKeysBar
-            locale={uiSettings.locale}
-            imeRef={imeRef}
-            promptPaneFocused={promptPaneFocused}
-            getCursorPos={() => cursorRef.current}
-            setCursorPos={setCursorPos}
-            getLineLength={() => lineRef.current.length}
-            lockedPrefixLength={getPromptLockedPrefix()?.length ?? 0}
-          />
-        ) : null}
         {navPageTyping && translateEnabled ? (
           <TranslationStrip
             pairId={translatePairId}
@@ -1710,13 +1754,16 @@ export function BmxtShell({
           history={{
             pickerOpen: historyPicker !== null
           }}
+          hold={{
+            pickerOpen: holdPicker !== null
+          }}
         />
         <div ref={scrollAnchorRef} className="bmxt-scroll-anchor" aria-hidden />
     </>
   )
 
   return (
-    <div className="bmxt-shell-root" data-bmxt-host-ui={hostUiFormFactor}>
+    <div className="bmxt-shell-root">
       <div
         className="bmxt-terminal-split"
         data-bmxt-session-id={sessionId}
@@ -1752,6 +1799,8 @@ export function BmxtShell({
             focusPromptNow()
           }}>
           <SyncLinkStatusBar locale={uiSettings.locale} />
+          <VaultStatusBar locale={uiSettings.locale} />
+          <WindowGrantBar locale={uiSettings.locale} />
           <div ref={scrollRef} className={shellScrollClassName} tabIndex={-1}>
             {shellContent}
           </div>
@@ -1774,20 +1823,24 @@ export function BmxtShell({
           settingListPicker={displaySettingListPicker}
           bookmarkPicker={displayBookmarkPicker}
           historyPicker={displayHistoryPicker}
+          holdPicker={displayHoldPicker}
           tabsPickerKeyboardActive={tabsPickerKeyboardActive}
           searchPickerKeyboardActive={searchPickerKeyboardActive}
           domPickerKeyboardActive={domPickerKeyboardActive}
           settingPickerKeyboardActive={settingPickerKeyboardActive}
           bookmarkPickerKeyboardActive={bookmarkPickerKeyboardActive}
           historyPickerKeyboardActive={historyPickerKeyboardActive}
+          holdPickerKeyboardActive={holdPickerKeyboardActive}
           tabPickerInputRef={tabPickerInputRef}
           searchPickerInputRef={searchPickerInputRef}
           domPickerInputRef={domPickerInputRef}
           settingPickerInputRef={settingPickerInputRef}
           bookmarkPickerInputRef={bookmarkPickerInputRef}
           historyPickerInputRef={historyPickerInputRef}
+          holdPickerInputRef={holdPickerInputRef}
           onBookmarkPickerStateChange={onBookmarkPickerStateChange}
           onHistoryPickerStateChange={onHistoryPickerStateChange}
+          onHoldPickerStateChange={onHoldPickerStateChange}
           onSettingPickerStateChange={onSettingPickerStateChange}
           onSettingPickerRowAction={onSettingPickerRowAction}
           onSettingPickerApplyEdit={onSettingPickerApplyEdit}

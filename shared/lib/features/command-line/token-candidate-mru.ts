@@ -3,12 +3,14 @@
  * JA: プロンプト候補メニュー（第一・第二・第三…）の使用順並べ替え。
  */
 
+import { exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import {
   COMMAND_SUBCOMMAND_BRANCHES,
   getSubcommandBranches
 } from "../builtin-commands/command-subcommands.gen.ts"
 import { COMMANDS } from "../bmxt-core/registry/table.gen.ts"
 import { TOKEN_CANDIDATE_MRU_KEY } from "../extension-storage/keys.ts"
+import { isSecretInputActive } from "../prompt-dialogue/secret-guard.ts"
 
 /** EN: Keep in sync with `PICKER_LIST_PRODUCER_TOKENS` / page-active mode token lists. */
 const EXTRA_FIXED_CANDIDATE_TOKENS = [
@@ -53,7 +55,7 @@ export type TokenCandidateMruStore = {
 }
 
 const MAX_MRU_ENTRIES = 128
-const MAX_NAME_LENGTH = 64
+const MAX_NAME_BYTES = 192
 
 let memoryCache: TokenCandidateMruStore | null = null
 let loadPromise: Promise<TokenCandidateMruStore> | null = null
@@ -71,7 +73,7 @@ function isValidEntry(raw: unknown): raw is TokenCandidateMruEntry {
   return (
     typeof o.name === "string" &&
     o.name.length > 0 &&
-    o.name.length <= MAX_NAME_LENGTH &&
+    !exceedsUtf8Bytes(o.name, MAX_NAME_BYTES) &&
     typeof o.lastUsedAt === "number" &&
     Number.isFinite(o.lastUsedAt)
   )
@@ -94,7 +96,7 @@ function buildKnownTokenSpelling(): Map<string, string> {
   const map = new Map<string, string>()
   const add = (token: string) => {
     const trimmed = token.trim()
-    if (trimmed.length === 0 || trimmed.length > MAX_NAME_LENGTH) {
+    if (trimmed.length === 0 || exceedsUtf8Bytes(trimmed, MAX_NAME_BYTES)) {
       return
     }
     const key = trimmed.toLowerCase()
@@ -130,7 +132,7 @@ function knownSpellingMap(): Map<string, string> {
 /** EN: Map a raw word to a fixed-candidate spelling, or null if not a menu token. */
 export function resolveFixedCandidateToken(raw: string): string | null {
   const trimmed = raw.trim()
-  if (trimmed.length === 0 || trimmed.length > MAX_NAME_LENGTH) {
+  if (trimmed.length === 0 || exceedsUtf8Bytes(trimmed, MAX_NAME_BYTES)) {
     return null
   }
   const canonical = resolveCanonical(trimmed)
@@ -277,6 +279,9 @@ export function extractFixedCandidateTokensFromLine(commandLine: string): string
  * EN: Record fixed tokens from a submitted command line (first token becomes newest).
  */
 export function recordTokenCandidatesFromLine(commandLine: string): void {
+  if (isSecretInputActive()) {
+    return
+  }
   const tokens = extractFixedCandidateTokensFromLine(commandLine)
   if (tokens.length === 0) {
     return

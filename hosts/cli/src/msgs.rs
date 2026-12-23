@@ -23,6 +23,7 @@ const NAMESPACE_JSON: &[&str] = &[
     include_str!("../../../shared/lib/features/setting/i18n/namespaces/listOutput.json"),
     include_str!("../../../shared/lib/features/setting/i18n/namespaces/common.json"),
     include_str!("../../../shared/lib/features/setting/i18n/namespaces/shell.json"),
+    include_str!("../../../shared/lib/features/setting/i18n/namespaces/security.json"),
 ];
 
 fn load_locale_map(locale: &str) -> HashMap<String, String> {
@@ -174,9 +175,13 @@ mod tests {
             key: "help.builtInCommandUsages".to_string(),
             params: None,
         }]);
-        assert!(lines.iter().any(|l| l.starts_with("  setup | setup --answers <file>")));
+        assert!(lines
+            .iter()
+            .any(|l| l.starts_with("  setup | setup --answers <file>")));
         assert!(lines.iter().any(|l| l == "  clear | cls"));
-        assert!(!lines.iter().any(|l| l.contains("help.builtInCommandUsages")));
+        assert!(!lines
+            .iter()
+            .any(|l| l.contains("help.builtInCommandUsages")));
     }
 
     #[test]

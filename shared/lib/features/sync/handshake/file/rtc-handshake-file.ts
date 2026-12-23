@@ -5,6 +5,7 @@
  *     clipboard 本線に加え、任意の保存／読み込み手段。
  */
 
+import { exceedsUtf8Bytes, utf8ByteLength } from "../../../format/utf8-text.ts"
 import {
   compactRtcHandshakeCode,
   RTC_HANDSHAKE_PREFIX
@@ -16,8 +17,8 @@ export { formatRtcHandshakeFileStamp }
 export const RTC_HANDSHAKE_FILE_KIND = "bmxt-rtc-handshake" as const
 export const RTC_HANDSHAKE_FILE_VERSION = 1 as const
 
-const MAX_FILE_CHARS = 64_000
-const MAX_CODE_CHARS = 48_000
+const MAX_FILE_BYTES = 64_000
+const MAX_CODE_BYTES = 48_000
 
 export type RtcHandshakeFileRole = "offer" | "answer"
 
@@ -52,7 +53,7 @@ function extractHandshakeCode(raw: string): string | null {
     return null
   }
   const code = compact.slice(prefixAt)
-  if (code.length < 16 || code.length > MAX_CODE_CHARS) {
+  if (utf8ByteLength(code) < 16 || exceedsUtf8Bytes(code, MAX_CODE_BYTES)) {
     return null
   }
   return code
@@ -105,7 +106,7 @@ export function parseRtcHandshakeFileText(raw: string): RtcHandshakeFileParseRes
   if (trimmed.length === 0) {
     return { ok: false, reason: "empty" }
   }
-  if (trimmed.length > MAX_FILE_CHARS) {
+  if (exceedsUtf8Bytes(trimmed, MAX_FILE_BYTES)) {
     return { ok: false, reason: "tooLarge" }
   }
 

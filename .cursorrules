@@ -43,7 +43,8 @@ This repository uses **pnpm** only (`pnpm-lock.yaml`). Do **not** run `npm insta
 - **Install:** `pnpm install --frozen-lockfile` (CI/clone); `pnpm install` only when updating `package.json` and committing the lockfile.
 - **Scripts:** `pnpm run <script>` or `pnpm <script>` when defined.
 - **Binaries:** `pnpm exec <bin>` — not `npx`.
-- **Verification (match CI):** `pnpm run verify` (manifest → no-fetch → generated → cli-command-io → cargo test → build:wasm → tsc → unit → build → e2e).
+- **Verification (match CI):** `pnpm run verify` (manifest → no-fetch → generated → cli-command-io → host-blind checks → cargo fmt --check → cargo clippy -D warnings → cargo test (all Rust members with tests) → fuzz:smoke → build:wasm → tsc → unit + property → Chrome build + e2e → door e2e (cli pty password, family-mesh, picker-peer, cli-setup, security-hold; only when :17653 is free, skips fail CI) → Firefox build + e2e).
+- **Local-only checks (not in verify):** `pnpm run fuzz` (nightly cargo-fuzz), `pnpm run tla` (TLC, Java), `pnpm run kani` (cargo-kani; `-- --heavy` adds the long proofs).
 - **Node scripts:** call `pnpm run …` or `node scripts/…` directly; never hard-code `npm`.
 
 # Directory organization
@@ -67,6 +68,10 @@ Detailed BMXt workflows live in **`.cursor/skills/`** (also visible in Cursor Se
 ## i18n (summary)
 
 User-visible text = **EN + JA**. Add keys under `shared/lib/features/setting/i18n/namespaces/` (`cmd.json`, `tabs.json`, `setting.json`); resolve via `tCmd`, `tTabs`, `tSetting`. Non-React: `getRunLocale()`. Details: skill **`bmxt-i18n`**.
+
+## Rust core first / pickers only build lines (summary)
+
+New command capabilities go into the **Rust core first** (`shared/crates/bmxt-core/`, manifest + codegen) as far as the spec allows; the typed command is the source of truth. Pickers **only build command lines** (`build-picker-command-line.ts` → `submitConstructedLine`) from Rust's answers and add no decisions or browser / sync calls of their own, except where a GUI constraint makes it unavoidable (note the reason in a comment and in `_context/todo.md`). 新しい仕様はまず Rust コアへ。picker は GUI 上やむを得ない事情が無い限り判断 · 処理を持たず、コマンド行を組み立てるだけ。Details: `.cursor/rules/rust-core-first-picker-builds-lines.mdc`.
 
 ## Command-line model (summary)
 

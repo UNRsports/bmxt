@@ -5,7 +5,7 @@
 
 import type { SearchPageMatch } from "../side-picker/model/picker-entry"
 import { isGoogleSheetsUrl } from "../url/parse-google-sheets-url"
-import { clampPageExtractMaxChars } from "./page-extract-limits"
+import { clampPageExtractMaxBytes } from "./page-extract-limits"
 import {
   bmxtCollectPageNeedleMatchesInPage,
   type InPageNeedleMatchCollectResult
@@ -15,17 +15,18 @@ import { collectSheetsPageMatchesFromOpenTab } from "./sheets/collect-sheets-pag
 
 /** EN: Longer than plain text extract — GitHub innerText + line scan needs headroom. */
 const TAB_MATCH_COLLECT_MS = 2800
-const FALLBACK_MATCH_SCAN_CHARS = 80_000
+/** EN: Smaller UTF-8 byte prefix retried after a timeout. */
+const FALLBACK_MATCH_SCAN_BYTES = 240_000
 /** EN: Local ceiling when caller omits maxMatches (mirrors search MAX_MATCHES_PER_TAB). */
 const DEFAULT_MAX_MATCHES = 500
-/** EN: Local default scan prefix when caller omits maxTextChars. */
-const DEFAULT_MAX_TEXT_CHARS = 120_000
+/** EN: Local default scan prefix in UTF-8 bytes when caller omits maxTextBytes. */
+const DEFAULT_MAX_TEXT_BYTES = 360_000
 
 type Timed<T> = { status: "ok"; value: T } | { status: "timeout" } | { status: "fail" }
 
 export type CollectTabPageMatchesResult = {
   matches: SearchPageMatch[]
-  bodyLength: number
+  bodyBytes: number
   truncated: boolean
   title: string
 }
@@ -69,9 +70,9 @@ function normalizeCollectResult(raw: unknown): CollectTabPageMatchesResult | nul
   if (typeof o.title !== "string" || !Array.isArray(o.matches)) {
     return null
   }
-  const bodyLength =
-    typeof o.bodyLength === "number" && Number.isFinite(o.bodyLength)
-      ? Math.max(0, Math.floor(o.bodyLength))
+  const bodyBytes =
+    typeof o.bodyBytes === "number" && Number.isFinite(o.bodyBytes)
+      ? Math.max(0, Math.floor(o.bodyBytes))
       : 0
   const truncated = o.truncated === true
   const matches: SearchPageMatch[] = []
@@ -110,20 +111,20 @@ function normalizeCollectResult(raw: unknown): CollectTabPageMatchesResult | nul
     }
     matches.push(match)
   }
-  return { title: o.title, bodyLength, truncated, matches }
+  return { title: o.title, bodyBytes, truncated, matches }
 }
 
 async function collectViaExecuteScript(
   tabId: number,
   needle: string,
   maxMatches: number,
-  maxTextChars: number
+  maxTextBytes: number
 ): Promise<Timed<CollectTabPageMatchesResult | null>> {
   const timed = await withTimeout(
     chrome.scripting.executeScript({
       target: { tabId },
       func: bmxtCollectPageNeedleMatchesInPage,
-      args: [needle, maxMatches, maxTextChars]
+      args: [needle, maxMatches, maxTextBytes]
     }),
     TAB_MATCH_COLLECT_MS
   )
@@ -138,11 +139,11 @@ async function collectViaContentScript(
   tabId: number,
   needle: string,
   maxMatches: number,
-  maxTextChars: number
+  maxTextBytes: number
 ): Promise<Timed<CollectTabPageMatchesResult | null>> {
   const request: PageExtractRequest = {
     channel: PAGE_EXTRACT_CHANNEL,
-    maxChars: maxTextChars,
+    maxBytes: maxTextBytes,
     collectMatches: true,
     needle,
     maxMatches
@@ -166,7 +167,7 @@ export async function collectPageMatchesFromOpenTab(
   needle: string,
   options?: {
     maxMatches?: number
-    maxTextChars?: number
+    maxTextBytes?: number
   }
 ): Promise<CollectTabPageMatchesResult | null> {
   const tabId = tab.id
@@ -190,21 +191,21 @@ export async function collectPageMatchesFromOpenTab(
     Math.min(options?.maxMatches ?? DEFAULT_MAX_MATCHES, DEFAULT_MAX_MATCHES)
   )
   const rawMax =
-    options?.maxTextChars !== undefined ? options.maxTextChars : DEFAULT_MAX_TEXT_CHARS
-  const maxTextChars = clampPageExtractMaxChars(rawMax === 0 ? 0 : rawMax)
+    options?.maxTextBytes !== undefined ? options.maxTextBytes : DEFAULT_MAX_TEXT_BYTES
+  const maxTextBytes = clampPageExtractMaxBytes(rawMax === 0 ? 0 : rawMax)
 
-  const viaScript = await collectViaExecuteScript(tabId, trimmed, maxMatches, maxTextChars)
+  const viaScript = await collectViaExecuteScript(tabId, trimmed, maxMatches, maxTextBytes)
   if (viaScript.status === "ok" && viaScript.value !== null) {
     return viaScript.value
   }
-  if (viaScript.status === "timeout" && maxTextChars > FALLBACK_MATCH_SCAN_CHARS) {
+  if (viaScript.status === "timeout" && maxTextBytes > FALLBACK_MATCH_SCAN_BYTES) {
     // EN: Retry a smaller prefix before giving up (GitHub-scale pages).
     // JA: GitHub 級では短い先頭で再試行してから諦める。
     const small = await collectViaExecuteScript(
       tabId,
       trimmed,
       maxMatches,
-      FALLBACK_MATCH_SCAN_CHARS
+      FALLBACK_MATCH_SCAN_BYTES
     )
     if (small.status === "ok" && small.value !== null) {
       return { ...small.value, truncated: true }
@@ -214,7 +215,7 @@ export async function collectPageMatchesFromOpenTab(
   // EN: Fast scripting failure → CS fallback (not after timeout — avoid double hang).
   // JA: scripting の即失敗時のみ CS へ（タイムアウト後の二重待ちはしない）。
   if (viaScript.status === "fail") {
-    const viaCs = await collectViaContentScript(tabId, trimmed, maxMatches, maxTextChars)
+    const viaCs = await collectViaContentScript(tabId, trimmed, maxMatches, maxTextBytes)
     if (viaCs.status === "ok" && viaCs.value !== null) {
       return viaCs.value
     }

@@ -3,6 +3,7 @@
  * JA: `/setup` コンテンツスクリプトと background 間のポート規約（todo §33）。
  */
 
+import { exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import { LOCALHOST_DOOR_ORIGINS } from "../sync/handshake/localhost/door-constants.ts"
 import type { SetupPageError, SetupPageState } from "./setup-claim-flow.ts"
 
@@ -22,7 +23,9 @@ const PAGE_ERRORS: readonly SetupPageError[] = [
   "network",
   "join_failed",
   "invalid",
-  "busy"
+  "busy",
+  "vault_locked",
+  "key_generation"
 ]
 
 export function parseSetupPortRequest(raw: unknown): SetupPortRequest | null {
@@ -31,7 +34,7 @@ export function parseSetupPortRequest(raw: unknown): SetupPortRequest | null {
   }
   const record = raw as Record<string, unknown>
   if (record.type === "claim") {
-    if (typeof record.claimToken !== "string" || record.claimToken.length > 64) {
+    if (typeof record.claimToken !== "string" || exceedsUtf8Bytes(record.claimToken, 64)) {
       return null
     }
     return { type: "claim", claimToken: record.claimToken }
@@ -72,7 +75,7 @@ export function parseSetupPageState(raw: unknown): SetupPageState | null {
  * JA: `url` が door の `/setup` ページ（オリジンとパスが完全一致）なら true。
  */
 export function isDoorSetupPageUrl(url: string | undefined): boolean {
-  if (typeof url !== "string" || url.length === 0 || url.length > 2048) {
+  if (typeof url !== "string" || url.length === 0 || exceedsUtf8Bytes(url, 6144)) {
     return false
   }
   let parsed: URL

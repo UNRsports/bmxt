@@ -1,42 +1,33 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { formatInvite, parseInvite } from "../../../../shared/lib/features/sync/discovery/invite-codec.ts"
-import { generateFamilySeed } from "../../../../shared/lib/features/sync/crypto/family-crypto.ts"
-import type { SyncInviteV1 } from "../../../../shared/lib/features/sync/types.ts"
+import {
+  INVITE_V2_PREFIX,
+  scanInviteToken
+} from "../../../../shared/lib/features/sync/discovery/invite-codec.ts"
 
-describe("sync invite codec", () => {
-  it("round-trips invite tokens", () => {
-    const { familyId, seedB64 } = generateFamilySeed()
-    const invite: SyncInviteV1 = {
-      version: 1,
-      familyId,
-      seedB64,
-      fromDeviceId: "devABCDEF",
-      fromDisplayName: "chrome@desk"
-    }
-    const token = formatInvite(invite)
-    assert.ok(token.startsWith("bmxt1."))
-    const parsed = parseInvite(token)
-    assert.deepEqual(parsed, invite)
+const BODY = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo0NTY3ODkwYWJjZGVmZ2hpams"
+
+describe("sync invite codec (v2, todo §36)", () => {
+  it("finds a bmxt-inv2. token in a bare paste or a CLI line", () => {
+    const code = `${INVITE_V2_PREFIX}${BODY}`
+    assert.deepEqual(scanInviteToken(code), { kind: "v2", code })
+    assert.deepEqual(scanInviteToken(`sync -pair ${code}`), { kind: "v2", code })
   })
 
-  it("parses tokens with terminal-wrapped whitespace", () => {
-    const { familyId, seedB64 } = generateFamilySeed()
-    const invite: SyncInviteV1 = {
-      version: 1,
-      familyId,
-      seedB64,
-      fromDeviceId: "devABCDEF",
-      fromDisplayName: "chrome@desk"
-    }
-    const token = formatInvite(invite)
-    const wrapped = `${token.slice(0, 24)}\n ${token.slice(24)}`
-    assert.deepEqual(parseInvite(wrapped), invite)
+  it("joins terminal-wrapped whitespace", () => {
+    const code = `${INVITE_V2_PREFIX}${BODY}`
+    const wrapped = `${code.slice(0, 24)}\n ${code.slice(24)}`
+    assert.deepEqual(scanInviteToken(wrapped), { kind: "v2", code })
   })
 
-  it("rejects garbage", () => {
-    assert.equal(parseInvite(""), null)
-    assert.equal(parseInvite("bmxt1.!!!"), null)
-    assert.equal(parseInvite("not-an-invite"), null)
+  it("recognises the legacy bmxt1. prefix only to refuse it", () => {
+    assert.deepEqual(scanInviteToken("bmxt1.eyJ2ZXJzaW9uIjoxfQ"), { kind: "legacy" })
+  })
+
+  it("rejects garbage, short codes and non-base64url bodies", () => {
+    assert.deepEqual(scanInviteToken(""), { kind: "invalid" })
+    assert.deepEqual(scanInviteToken("not-an-invite"), { kind: "invalid" })
+    assert.deepEqual(scanInviteToken(`${INVITE_V2_PREFIX}ab`), { kind: "invalid" })
+    assert.deepEqual(scanInviteToken(`${INVITE_V2_PREFIX}${BODY}!<script>`), { kind: "invalid" })
   })
 })

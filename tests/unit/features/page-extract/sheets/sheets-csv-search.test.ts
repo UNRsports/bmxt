@@ -41,11 +41,20 @@ describe("collectSheetsMatchesFromCsv", () => {
     assert.match(result.matches[0]?.snippet ?? "", /^B2:/)
   })
 
-  it("respects maxTextChars truncation", () => {
+  it("respects maxTextBytes truncation", () => {
     const csv = "x\n" + "abcdefghij\n".repeat(20)
     const result = collectSheetsMatchesFromCsv(csv, "abc", 50, 15)
     assert.equal(result.truncated, true)
-    assert.ok(result.bodyLength <= 15)
+    assert.ok(result.bodyBytes <= 15)
+  })
+
+  it("counts the text budget in UTF-8 bytes without splitting characters", () => {
+    const csv = "x\nあいうえお\n"
+    const result = collectSheetsMatchesFromCsv(csv, "い", 50, 7)
+    assert.equal(result.truncated, true)
+    assert.equal(result.bodyBytes, 7)
+    assert.equal(result.matches.length, 1)
+    assert.match(result.matches[0]?.snippet ?? "", /^A2: あい$/)
   })
 })
 

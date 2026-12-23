@@ -5,10 +5,10 @@
   "profile": {
     "tierNames": ["first", "second", "third", "rest"],
     "filter": {
-      "menuClosed": "prefix",
+      "menuClosed": "contains",
       "menuOpen": "contains",
       "optionTokenBodyMatch": true,
-      "substringMinLength": 2
+      "substringMinLength": 1
     },
     "openTriggers": ["tab", "continuationAfterLoneFirstToken", "emptyPrefixWhileMenuEligible"],
     "closeTriggers": ["escape", "dismissFlag", "isearchMode", "navTyping", "sessionNameTyping", "imeComposing"],
@@ -78,7 +78,7 @@
       "description": "Distinct http(s) URLs from open tabs (normal windows).",
       "valueKind": "url",
       "chromeApis": ["tabs.query"],
-      "filterDefault": "prefix",
+      "filterDefault": "contains",
       "implementation": "lib/features/bmxt-candidate/providers/browser-open-tab-urls.ts"
     },
     {
@@ -96,7 +96,7 @@
       "description": "Numeric tab IDs from the current tab tree (same scope as tab -list). Host `tab:` chip picker uses chrome.tabs.query directly.",
       "valueKind": "integer",
       "chromeApis": ["tabs.query"],
-      "filterDefault": "prefix",
+      "filterDefault": "contains",
       "implementation": "lib/features/bmxt-candidate/providers/browser-tab-ids.ts"
     },
     {
@@ -123,7 +123,7 @@
       "description": "Recent history visit URLs (chrome.history).",
       "valueKind": "url",
       "chromeApis": ["history.search"],
-      "filterDefault": "prefix",
+      "filterDefault": "contains",
       "implementation": "lib/features/bmxt-candidate/providers/browser-history-urls.ts"
     },
     {
@@ -290,7 +290,15 @@
     },
     {
       "command": "nav",
-      "zones": [{ "tier": "second", "sources": [{ "kind": "manifest.static", "from": "manifest.subcommands.head" }] }]
+      "zones": [
+        { "tier": "second", "sources": [{ "kind": "manifest.static", "from": "manifest.subcommands.head" }] },
+        {
+          "when": { "second": "-enter" },
+          "tier": "third",
+          "sources": [{ "kind": "manifest.static", "from": "manifest.subcommands.trailingTokens" }]
+        }
+      ],
+      "notes": "`--device` value (reachable peers accepting remote nav), the second flag, and `--tab` value (peer https tabs) are host-side (navEnterRemoteCompletionZone)."
     },
     {
       "command": "translate",
@@ -358,7 +366,7 @@
       ]
     },
     {
-      "command": "browse",
+      "command": "picker",
       "zones": []
     },
     {

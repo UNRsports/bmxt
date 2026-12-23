@@ -52,7 +52,7 @@ pub fn format_setting_list_for_cli(
 ) -> Vec<String> {
     let mut lines = Vec::new();
     lines.push(t_cli("setting.list.notice.showing", &[]));
-    lines.push(t_cli("setting.list.notice.useBrowse", &[]));
+    lines.push(t_cli("setting.list.notice.usePicker", &[]));
     lines.push(t_cli("cmd.cli.setting.useSet", &[]));
     lines.extend(format_setting_list_lines(settings));
     let delivery = cfg.handshake_delivery.as_deref().unwrap_or("ask");
@@ -87,10 +87,7 @@ pub fn try_apply_cli_sync_setting(
                 }
                 crate::handshake_delivery::DeliverySettingResult::Mode(mode) => t_cli(
                     "cmd.cli.handshake.deliveryRemembered",
-                    &[(
-                        "mode",
-                        crate::handshake_delivery::delivery_token(mode),
-                    )],
+                    &[("mode", crate::handshake_delivery::delivery_token(mode))],
                 ),
             };
             Ok(Some(vec![line]))

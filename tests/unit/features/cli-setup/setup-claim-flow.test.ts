@@ -24,6 +24,7 @@ function validResult(overrides: Record<string, unknown> = {}): Record<string, un
   const { familyId, seedB64 } = generateFamilySeed()
   return {
     v: 1,
+    keyGen: 2,
     familyId,
     seedB64,
     fromDeviceId: "cli-device",
@@ -138,9 +139,31 @@ describe("setup-claim-flow", () => {
     assert.deepEqual(states.at(-1), { state: "error", error: "join_failed" })
   })
 
+  it("refuses a hand-off from another key generation before joining (todo §36)", async () => {
+    for (const keyGen of [1, 3, undefined]) {
+      let joined = false
+      const states: SetupPageState[] = []
+      await runSetupClaimFlow(
+        TOKEN,
+        fakeDeps({
+          openResult: async () => validResult({ keyGen }),
+          join: async () => {
+            joined = true
+            return true
+          }
+        }),
+        (s) => states.push(s)
+      )
+      assert.equal(joined, false)
+      assert.deepEqual(states.at(-1), { state: "error", error: "key_generation" })
+    }
+  })
+
   it("validates result fields strictly", () => {
     assert.ok(parseSetupClaimResult(validResult(), NOW))
     assert.equal(parseSetupClaimResult(validResult({ v: 2 }), NOW), null)
+    assert.equal(parseSetupClaimResult(validResult({ keyGen: 1 }), NOW), null)
+    assert.equal(parseSetupClaimResult(validResult({ keyGen: "2" }), NOW), null)
     assert.equal(parseSetupClaimResult(validResult({ sessionExpiresAtMs: NOW - 1 }), NOW), null)
     assert.equal(parseSetupClaimResult(validResult({ sessionExpiresAtMs: NOW + 3_600_000 }), NOW), null)
     assert.equal(parseSetupClaimResult(validResult({ features: ["<b>"] }), NOW), null)

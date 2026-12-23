@@ -33,7 +33,8 @@ Consider adding the CLI when you want LLM-driven browser control via MCP, or eas
 Install from your browser’s official store.
 
 Chromium-based browsers via the Chrome Web Store, and Firefox via Mozilla Add-ons, are available.\
-※Safari is not planned at this stage because of technical constraints.
+※Safari is not planned at this stage because of technical constraints.\
+※BMXt is for desktop browsers; phone / mobile browser editions are not supported (support ended in 0.97.0).
 
 - **[Chrome Web Store](https://chromewebstore.google.com/detail/bmxtdemobrowser-manipulat/ljadfdncbodcdkmhfneeopomipanafil)**
 - **[Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/bmxt/)**
@@ -94,23 +95,23 @@ Press Tab in the terminal to open a command-candidate menu with help—use it as
 
 | Command | Description |
 | ------- | ----------- |
-| `setting -list \| browse` | Open BMXt and run this to open the settings GUI. Choose language to switch the UI language. |
+| `setting -list \| picker` | Open BMXt and run this to open the settings GUI. Choose language to switch the UI language. |
 | `tab -list` | List open tabs. |
-| `tab -list \| browse` | Show open tabs in an intuitive list UI you can browse and operate. |
+| `tab -list \| picker` | Show open tabs in an intuitive list UI you can browse and operate. |
 | `search -list --history` | Search browsing history as text. |
 | `search -list --bookmark` | Find bookmarks by pattern from the same prompt. |
 
 ### CLI
 
 Use the same command grammar from a terminal.\
-First join the same Family on the extension and CLI; preferably start one resident process, then operate.\
+First join the same Family on the extension and CLI; preferably start one resident process, then operate.
 
 Details (English): [`hosts/cli/README.md`](hosts/cli/README.md)\
 Details (Japanese): [`docs/ja/commands/cli.md`](docs/ja/commands/cli.md)
 
 #### First-time setup (`bmxt setup`)
 
-> Requires CLI **0.4.0** or later and extension **0.96.6** or later.
+> Requires CLI **0.4.0** or later and extension **0.96.6** or later. The current releases are CLI **0.4.5** and extension **0.97.0**; they add password protection, so update both together.
 
 `bmxt setup` is a hub-and-spoke terminal wizard that sets up the CLI and the browser extension in one pass. Pick an item on the hub, finish it, and return to the hub; when everything is ready, start the run. The first screen asks for the language (日本語 / English); the choice is saved as the CLI UI language and also reaches the browser through the settings push. You can change it later from the **Language** item on the hub.
 
@@ -130,6 +131,12 @@ If the setup page cannot be used (old extension, missing permission), press `f` 
 
 **Breaking:** Family envelopes are v2 only; update the CLI and the extension together.
 
+#### Password (required)
+
+BMXt keeps the Family key encrypted under a password that only you know, and asks for it before anything can join, sync, or approve changes. Use the same password on every browser and the CLI. In the extension, manage it with the `password` command (`password -set`, `-unlock`, `-session 5`, …): the password is typed only in the dedicated password field that replaces the prompt line for that question, or when the CLI asks on the terminal — never give it to an agent. The key is Locked again when the browser restarts (while it is Open, Family sync runs), and the daemon started at login stays locked until you run `bmxt daemon -start` in a terminal. Approving held changes needs a short approval session (5 or 15 minutes) opened with the password; closing the BMXt window ends it. While approval is active the prompt sign is `!!!>` instead of `>`. Every request from another device passes the browser's gatekeeper, **BMXt-gate**, which decides, enforces, and records it; `sync -audit` shows the audit log.
+
+**Updating from an earlier version (to extension 0.97.0 / CLI 0.4.5):** the old plain-text Family is discarded (after you confirm) and every device re-joins with a new `bmxt-inv2.` invite or `bmxt setup`. Back up UI settings first with `setting -export` if you like. A forgotten password cannot be recovered. See [sync → Password protection](docs/commands/sync.md#sync-password).
+
 #### Commands
 
 | Command | Description |
@@ -138,7 +145,7 @@ If the setup page cannot be used (old extension, missing permission), press `f` 
 | `sync -setup` / `sync -pair` | Join the same Family as the extension. |
 | `bmxt daemon -start` | Preferred resident after Family join (door + WebRTC). Check with `bmxt system -list`; stop with `bmxt daemon -close`. |
 | `bmxt` / `bmxt repl` | Interactive peer. While the daemon is running, attaches as a controller and drives the browser from the terminal. |
-| `tab -list --peers` | List tabs on connected peers (in the REPL; `| browse` opens a picker). |
+| `tab -list --peers` | List tabs on connected peers (in the REPL; `| picker` opens a picker). |
 | `bmxt exec -- 'tab -list --peers'` | Non-interactive oneshot (scripts / LLMs). `POST /v1/exec` to the resident door. |
 | `bmxt mcp` | stdio MCP facade. Connect from Cursor and similar tools to the same resident. |
 
@@ -179,6 +186,7 @@ Load unpacked from **`.output/chrome-mv3-dev`** in `chrome://extensions` (Develo
 | [Commands](docs/commands.md) | Token model, command list, and per-command specs under [`docs/commands/`](docs/commands/) |
 | [Architecture](docs/architecture.md) | Prompt semantics, closed IR, bmxtRule / bmxtCandidate, jobs, adding commands |
 | [Key bindings](docs/keybindings.md) | Prompt key bindings |
+| [BMXT-WIRE/2](docs/spec/bmxt-wire.md) | Normative spec for Family peer traffic (Chrome / Firefox / CLI) |
 | [Development](docs/development.md) | Dev startup, testing, layout, sources, release notes procedure |
 | [Changelog](docs/changelog.md) | Extension and CLI version history (paired releases) |
 | [changeReport](docs/change-report.md) | Implementation overview (versions / eras / themes) with plain technical notes |

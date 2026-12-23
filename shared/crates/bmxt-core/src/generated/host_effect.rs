@@ -3,6 +3,20 @@
 
 use serde::{Deserialize, Serialize};
 
+/// EN: Whether applying an effect / UI action only reads state or changes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    Read,
+    Write,
+}
+
+/// EN: Where a write lands: a receiving peer browser (held for approval) or this host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    Peer,
+    Local,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum HostEffect {
@@ -198,6 +212,12 @@ pub enum HostEffect {
     TabGoForward {
     tab_ids: Vec<i64>,
     },
+    #[serde(rename = "tab_pin")]
+    TabPin {
+    device_id: String,
+    pinned: String,
+    tab_ids: Vec<i64>,
+    },
     #[serde(rename = "tab_reload")]
     TabReload {
     device_id: String,
@@ -248,9 +268,137 @@ pub enum HostEffect {
     },
     #[serde(rename = "tabs_nu")]
     TabsNu,
+    #[serde(rename = "tabs_pull")]
+    TabsPull {
+    before_tab_id: i64,
+    close: String,
+    device_id: String,
+    group_id: i64,
+    tab_ids: Vec<i64>,
+    ungroup: String,
+    window_id: i64,
+    },
     #[serde(rename = "window_focus")]
     WindowFocus {
     device_id: String,
     window_id: i64,
     },
+}
+
+impl HostEffect {
+    /// EN: Declared access (`access` in the manifest); read-only exec refuses `Write`.
+    pub fn access(&self) -> Access {
+        match self {
+            Self::BookmarkCreate { .. } => Access::Write,
+            Self::BookmarkCreateFolder { .. } => Access::Write,
+            Self::BookmarkFolderAdd { .. } => Access::Write,
+            Self::BookmarkList { .. } => Access::Read,
+            Self::BookmarkMove { .. } => Access::Write,
+            Self::BookmarkRemove { .. } => Access::Write,
+            Self::ClearLog => Access::Read,
+            Self::CloseCurrentTab => Access::Write,
+            Self::CloseCurrentWindow => Access::Write,
+            Self::CloseGroup { .. } => Access::Write,
+            Self::CloseTab { .. } => Access::Write,
+            Self::CloseWindow { .. } => Access::Write,
+            Self::DomList { .. } => Access::Read,
+            Self::ExitPane => Access::Read,
+            Self::GroupAdd { .. } => Access::Write,
+            Self::GroupNew { .. } => Access::Write,
+            Self::GroupRename { .. } => Access::Write,
+            Self::GroupUngroup { .. } => Access::Write,
+            Self::HistoryDeleteRange { .. } => Access::Write,
+            Self::HistoryDeleteUrl { .. } => Access::Write,
+            Self::NavClick { .. } => Access::Write,
+            Self::NavMove { .. } => Access::Write,
+            Self::NavType { .. } => Access::Write,
+            Self::NavigateCurrentTab { .. } => Access::Write,
+            Self::OpenUrlIntoGroup { .. } => Access::Write,
+            Self::OpenUrlIntoWindow { .. } => Access::Write,
+            Self::OpenUrlNewTab { .. } => Access::Write,
+            Self::OpenUrlNewWindow { .. } => Access::Write,
+            Self::OpenWelcomePage => Access::Write,
+            Self::ProbeCapabilities => Access::Read,
+            Self::SearchBookmark { .. } => Access::Read,
+            Self::SearchHistory { .. } => Access::Read,
+            Self::SearchList { .. } => Access::Read,
+            Self::SearchPage { .. } => Access::Read,
+            Self::SearchSnapshot { .. } => Access::Read,
+            Self::SessionNew { .. } => Access::Write,
+            Self::SessionNext => Access::Write,
+            Self::SessionPrev => Access::Write,
+            Self::TabGoBack { .. } => Access::Write,
+            Self::TabGoForward { .. } => Access::Write,
+            Self::TabPin { .. } => Access::Write,
+            Self::TabReload { .. } => Access::Write,
+            Self::TabShot { .. } => Access::Read,
+            Self::TabsActivate { .. } => Access::Write,
+            Self::TabsList { .. } => Access::Read,
+            Self::TabsMove { .. } => Access::Write,
+            Self::TabsMoveUrl { .. } => Access::Write,
+            Self::TabsNewBlank { .. } => Access::Write,
+            Self::TabsNewWindow { .. } => Access::Write,
+            Self::TabsNu => Access::Read,
+            Self::TabsPull { .. } => Access::Write,
+            Self::WindowFocus { .. } => Access::Write,
+        }
+    }
+
+    /// EN: Declared write scope (`scope` in the manifest); `None` for read entries.
+    pub fn scope(&self) -> Option<Scope> {
+        match self {
+            Self::BookmarkCreate { .. } => Some(Scope::Peer),
+            Self::BookmarkCreateFolder { .. } => Some(Scope::Peer),
+            Self::BookmarkFolderAdd { .. } => Some(Scope::Peer),
+            Self::BookmarkList { .. } => None,
+            Self::BookmarkMove { .. } => Some(Scope::Peer),
+            Self::BookmarkRemove { .. } => Some(Scope::Peer),
+            Self::ClearLog => None,
+            Self::CloseCurrentTab => Some(Scope::Peer),
+            Self::CloseCurrentWindow => Some(Scope::Peer),
+            Self::CloseGroup { .. } => Some(Scope::Peer),
+            Self::CloseTab { .. } => Some(Scope::Peer),
+            Self::CloseWindow { .. } => Some(Scope::Peer),
+            Self::DomList { .. } => None,
+            Self::ExitPane => None,
+            Self::GroupAdd { .. } => Some(Scope::Peer),
+            Self::GroupNew { .. } => Some(Scope::Peer),
+            Self::GroupRename { .. } => Some(Scope::Peer),
+            Self::GroupUngroup { .. } => Some(Scope::Peer),
+            Self::HistoryDeleteRange { .. } => Some(Scope::Peer),
+            Self::HistoryDeleteUrl { .. } => Some(Scope::Peer),
+            Self::NavClick { .. } => Some(Scope::Peer),
+            Self::NavMove { .. } => Some(Scope::Peer),
+            Self::NavType { .. } => Some(Scope::Peer),
+            Self::NavigateCurrentTab { .. } => Some(Scope::Peer),
+            Self::OpenUrlIntoGroup { .. } => Some(Scope::Peer),
+            Self::OpenUrlIntoWindow { .. } => Some(Scope::Peer),
+            Self::OpenUrlNewTab { .. } => Some(Scope::Peer),
+            Self::OpenUrlNewWindow { .. } => Some(Scope::Peer),
+            Self::OpenWelcomePage => Some(Scope::Peer),
+            Self::ProbeCapabilities => None,
+            Self::SearchBookmark { .. } => None,
+            Self::SearchHistory { .. } => None,
+            Self::SearchList { .. } => None,
+            Self::SearchPage { .. } => None,
+            Self::SearchSnapshot { .. } => None,
+            Self::SessionNew { .. } => Some(Scope::Local),
+            Self::SessionNext => Some(Scope::Local),
+            Self::SessionPrev => Some(Scope::Local),
+            Self::TabGoBack { .. } => Some(Scope::Peer),
+            Self::TabGoForward { .. } => Some(Scope::Peer),
+            Self::TabPin { .. } => Some(Scope::Peer),
+            Self::TabReload { .. } => Some(Scope::Peer),
+            Self::TabShot { .. } => None,
+            Self::TabsActivate { .. } => Some(Scope::Peer),
+            Self::TabsList { .. } => None,
+            Self::TabsMove { .. } => Some(Scope::Peer),
+            Self::TabsMoveUrl { .. } => Some(Scope::Peer),
+            Self::TabsNewBlank { .. } => Some(Scope::Peer),
+            Self::TabsNewWindow { .. } => Some(Scope::Peer),
+            Self::TabsNu => None,
+            Self::TabsPull { .. } => Some(Scope::Peer),
+            Self::WindowFocus { .. } => Some(Scope::Peer),
+        }
+    }
 }

@@ -1,3 +1,4 @@
+import { clipUtf8, toWellFormedText } from "../../format/utf8-text.ts"
 import type { SyncTabsOp } from "../types.ts"
 import {
   callChromeTabGroupsUpdate,
@@ -131,6 +132,15 @@ export async function applyRemoteTabsOps(op: SyncTabsOp): Promise<{ ok: boolean;
       await Promise.all(tabIds.map((tabId) => chrome.tabs.reload(tabId)))
       return { ok: true, detail: null }
     }
+    if (op.kind === "pin") {
+      const tabIds = sanitizeIds(op.tabIds)
+      if (tabIds.length === 0 || typeof op.pinned !== "boolean") {
+        return { ok: false, detail: "bad_pin_args" }
+      }
+      const pinned = op.pinned
+      await Promise.all(tabIds.map((tabId) => chrome.tabs.update(tabId, { pinned })))
+      return { ok: true, detail: null }
+    }
     if (op.kind === "focus_window") {
       if (!Number.isInteger(op.windowId) || op.windowId < 0) {
         return { ok: false, detail: "bad_window" }
@@ -221,6 +231,6 @@ export async function applyRemoteTabsOps(op: SyncTabsOp): Promise<{ ok: boolean;
     return { ok: false, detail: `unknown_op:${JSON.stringify(_exhaustive)}` }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    return { ok: false, detail: message.slice(0, 200) }
+    return { ok: false, detail: clipUtf8(toWellFormedText(message), 600) }
   }
 }

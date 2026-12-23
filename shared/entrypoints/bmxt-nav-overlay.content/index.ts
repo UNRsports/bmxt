@@ -14,7 +14,7 @@ import {
   isPageExtractRequest
 } from "../../lib/features/page-extract/page-extract-message"
 import { bmxtCollectPageNeedleMatchesInPage } from "../../lib/features/page-extract/collect-page-needle-matches-in-page"
-import { clampPageExtractMaxChars } from "../../lib/features/page-extract/page-extract-limits"
+import { clampPageExtractMaxBytes } from "../../lib/features/page-extract/page-extract-limits"
 import { bmxtFindPageScrollToSnippetInjected } from "../../lib/features/page-dom/injected-find-page-scroll-to-snippet"
 import { bmxtScrollToSearchNeedleInjected } from "../../lib/features/page-dom/injected-scroll-to-search-needle"
 import { bmxtClearSearchNeedleHighlightInjected } from "../../lib/features/page-dom/injected-clear-search-needle"
@@ -34,6 +34,7 @@ import {
   buildBmxtCsPingResponse,
   isBmxtCsPingRequest
 } from "../../lib/features/page-scripting/cs-ping-message"
+import { installShortcutAccessKeyFallback } from "../../lib/features/launch/install-shortcut-accesskey-fallback"
 
 const CS_GUARD_KEY = "__BMXT_NAV_OVERLAY_CS__"
 
@@ -45,6 +46,7 @@ type CsGuard = {
     sender: chrome.runtime.MessageSender,
     sendResponse: (response?: unknown) => void
   ) => boolean
+  disposeShortcutFallback?: () => void
 }
 
 type GlobalWithCsGuard = typeof globalThis & {
@@ -64,6 +66,9 @@ export default defineContentScript({
       } catch {
         /* orphaned extension context — ignore */
       }
+    }
+    if (previous?.disposeShortcutFallback) {
+      previous.disposeShortcutFallback()
     }
 
     const generation = (previous?.generation ?? 0) + 1
@@ -95,7 +100,7 @@ export default defineContentScript({
         // JA: 先に true を返し、innerText 取得後に sendResponse（巨大ページでのポート占有を避ける）。
         const lengthOnly = raw.lengthOnly === true
         const collectMatches = raw.collectMatches === true
-        const maxChars = raw.maxChars
+        const maxBytes = raw.maxBytes
         const needle = typeof raw.needle === "string" ? raw.needle : ""
         const maxMatches =
           typeof raw.maxMatches === "number" && Number.isFinite(raw.maxMatches)
@@ -112,12 +117,12 @@ export default defineContentScript({
                 bmxtCollectPageNeedleMatchesInPage(
                   needle,
                   maxMatches,
-                  clampPageExtractMaxChars(maxChars)
+                  clampPageExtractMaxBytes(maxBytes)
                 )
               )
               return
             }
-            sendResponse(bmxtExtractPageInnerTextInPage(clampPageExtractMaxChars(maxChars)))
+            sendResponse(bmxtExtractPageInnerTextInPage(clampPageExtractMaxBytes(maxBytes)))
           } catch {
             sendResponse(lengthOnly ? 0 : collectMatches ? null : "")
           }
@@ -186,10 +191,16 @@ export default defineContentScript({
       return true
     }
 
+    // EN: Firefox page accesskeys (Alt+Shift) can swallow the launch / reset shortcuts.
+    const disposeShortcutFallback = import.meta.env.FIREFOX
+      ? installShortcutAccessKeyFallback()
+      : undefined
+
     root[CS_GUARD_KEY] = {
       generation,
       extensionId,
-      onMessage
+      onMessage,
+      disposeShortcutFallback
     }
     chrome.runtime.onMessage.addListener(onMessage)
   }

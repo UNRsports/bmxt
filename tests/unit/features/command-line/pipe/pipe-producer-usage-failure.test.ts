@@ -1,8 +1,8 @@
 /**
  * EN: Pipe-producer contracts — stamped exitStatus maps to failure; bare `--device` is a
- * valid open_plain_list plan (empty id) for host browse / misuse, not a core msgs failure.
+ * valid open_plain_list plan (empty id) for host picker / misuse, not a core msgs failure.
  * JA: pipe 左辺契約。stamp 済み exitStatus は失敗へ。ID なし `--device` は空 id の
- * open_plain_list（ホストが browse / misuse）でありコア msgs 失敗ではない。
+ * open_plain_list（ホストが picker / misuse）でありコア msgs 失敗ではない。
  */
 import assert from "node:assert/strict"
 import { before, describe, it } from "node:test"

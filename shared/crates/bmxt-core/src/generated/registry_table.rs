@@ -68,12 +68,12 @@ pub const COMMANDS: &[CmdMeta] = &[
     CmdMeta {
         name: "tab",
         aliases: &[],
-        usage_primary: "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -shot --device <id> --tab <n> [--quality <0-100>] | tab -new [--window <id>] [--device <id>] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab help",
+        usage_primary: "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -shot --device <id> --tab <n> [--quality <0-100>] | tab -new [--window <id>] [--device <id>] | tab -pin-on [<tabId>…] [--device <id>] | tab -pin-off [<tabId>…] [--device <id>] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>|--ungroup] [--close] | tab help",
     },
     CmdMeta {
         name: "nav",
         aliases: &[],
-        usage_primary: "nav -enter | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>]",
+        usage_primary: "nav -enter [--device <id> --tab <id>] | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>] | nav help",
     },
     CmdMeta {
         name: "translate",
@@ -96,9 +96,9 @@ pub const COMMANDS: &[CmdMeta] = &[
         usage_primary: "snapshot -save [<tabId>]",
     },
     CmdMeta {
-        name: "browse",
+        name: "picker",
         aliases: &[],
-        usage_primary: "<list-command> | browse",
+        usage_primary: "<list-command> | picker",
     },
     CmdMeta {
         name: "setting",
@@ -111,9 +111,14 @@ pub const COMMANDS: &[CmdMeta] = &[
         usage_primary: "tutorial | tutorial -start | tutorial -skip | tutorial help",
     },
     CmdMeta {
+        name: "password",
+        aliases: &[],
+        usage_primary: "password -status | password -set | password -unlock | password -lock | password -change | password -session <5|15> | password -join | password -purge-legacy | password -reset | password help",
+    },
+    CmdMeta {
         name: "sync",
         aliases: &[],
-        usage_primary: "sync -setup | sync -status | sync -pair [invite] | sync -members | sync -connect <deviceId> | sync -setname <name> | sync -offer | sync -answer <code> | sync -accept <code> | sync -ping <deviceId> | sync help",
+        usage_primary: "sync -setup | sync -status | sync -pair [invite] | sync -members | sync -connect <deviceId> | sync -setname <name> | sync -offer | sync -answer <code> | sync -accept <code> | sync -ping <deviceId> | sync -remote-nav [--on|--off] | sync -allow <deviceId> --dom|--capture|--all | sync -deny <deviceId> [--dom|--capture|--all] | sync -audit | sync help",
     },
     CmdMeta {
         name: "bookmark",
@@ -236,6 +241,14 @@ static BRANCHES_TAB: &[SubcommandBranch] = &[
         trailing_tokens: &["--window", "--device"],
     },
     SubcommandBranch {
+        head: "-pin-on",
+        trailing_tokens: &["--device"],
+    },
+    SubcommandBranch {
+        head: "-pin-off",
+        trailing_tokens: &["--device"],
+    },
+    SubcommandBranch {
         head: "-moveurl",
         trailing_tokens: &[],
     },
@@ -248,6 +261,10 @@ static BRANCHES_TAB: &[SubcommandBranch] = &[
         trailing_tokens: &[],
     },
     SubcommandBranch {
+        head: "-pull",
+        trailing_tokens: &["--device", "--tab", "--window", "--before", "--group", "--ungroup", "--close"],
+    },
+    SubcommandBranch {
         head: "help",
         trailing_tokens: &[],
     },
@@ -256,7 +273,7 @@ static BRANCHES_TAB: &[SubcommandBranch] = &[
 static BRANCHES_NAV: &[SubcommandBranch] = &[
     SubcommandBranch {
         head: "-enter",
-        trailing_tokens: &[],
+        trailing_tokens: &["--device", "--tab"],
     },
     SubcommandBranch {
         head: "-exit",
@@ -276,6 +293,10 @@ static BRANCHES_NAV: &[SubcommandBranch] = &[
     },
     SubcommandBranch {
         head: "-type",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "help",
         trailing_tokens: &[],
     },
 ];
@@ -430,6 +451,49 @@ static BRANCHES_TUTORIAL: &[SubcommandBranch] = &[
     },
 ];
 
+static BRANCHES_PASSWORD: &[SubcommandBranch] = &[
+    SubcommandBranch {
+        head: "-status",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-set",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-unlock",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-lock",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-change",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-session",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-join",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-purge-legacy",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-reset",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "help",
+        trailing_tokens: &[],
+    },
+];
+
 static BRANCHES_SYNC: &[SubcommandBranch] = &[
     SubcommandBranch {
         head: "-setup",
@@ -469,6 +533,22 @@ static BRANCHES_SYNC: &[SubcommandBranch] = &[
     },
     SubcommandBranch {
         head: "-ping",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-remote-nav",
+        trailing_tokens: &["--on", "--off"],
+    },
+    SubcommandBranch {
+        head: "-allow",
+        trailing_tokens: &["--dom", "--capture", "--all"],
+    },
+    SubcommandBranch {
+        head: "-deny",
+        trailing_tokens: &["--dom", "--capture", "--all"],
+    },
+    SubcommandBranch {
+        head: "-audit",
         trailing_tokens: &[],
     },
     SubcommandBranch {
@@ -601,16 +681,17 @@ pub fn is_second_token(canonical: &str, token: &str) -> bool {
         "help" => false,
         "forward" => false,
         "reload" => false,
-        "tab" => matches!(lower.as_str(), "-list" | "-exit" | "-setting" | "-activate" | "-shot" | "-new" | "-moveurl" | "-nowurl" | "-send" | "help"),
-        "nav" => matches!(lower.as_str(), "-enter" | "-exit" | "-windowclose" | "-click" | "-move" | "-type"),
+        "tab" => matches!(lower.as_str(), "-list" | "-exit" | "-setting" | "-activate" | "-shot" | "-new" | "-pin-on" | "-pin-off" | "-moveurl" | "-nowurl" | "-send" | "-pull" | "help"),
+        "nav" => matches!(lower.as_str(), "-enter" | "-exit" | "-windowclose" | "-click" | "-move" | "-type" | "help"),
         "translate" => matches!(lower.as_str(), "-on" | "-off" | "-setting" | "help"),
         "aboutbmxt" => matches!(lower.as_str(), "-system"),
         "session" => matches!(lower.as_str(), "-new" | "-list" | "-switch" | "-next" | "-prev" | "-setting-name" | "help"),
         "snapshot" => matches!(lower.as_str(), "-save"),
-        "browse" => false,
+        "picker" => false,
         "setting" => matches!(lower.as_str(), "-list" | "-set" | "-export" | "-import" | "-bg-import" | "-reset-default" | "-restore-setup" | "-storage" | "-pick-dir" | "-reload" | "-snapshot-storage" | "-snapshot-pick-dir" | "-sync-guide" | "-save" | "-cancel" | "-exit" | "help"),
         "tutorial" => matches!(lower.as_str(), "-start" | "-skip" | "help"),
-        "sync" => matches!(lower.as_str(), "-setup" | "-status" | "-pair" | "-members" | "-connect" | "-setname" | "-offer" | "-answer" | "-accept" | "-ping" | "help"),
+        "password" => matches!(lower.as_str(), "-status" | "-set" | "-unlock" | "-lock" | "-change" | "-session" | "-join" | "-purge-legacy" | "-reset" | "help"),
+        "sync" => matches!(lower.as_str(), "-setup" | "-status" | "-pair" | "-members" | "-connect" | "-setname" | "-offer" | "-answer" | "-accept" | "-ping" | "-remote-nav" | "-allow" | "-deny" | "-audit" | "help"),
         "bookmark" => matches!(lower.as_str(), "-list" | "-add" | "-folder" | "-folder-add" | "-remove" | "-move" | "-send" | "-backup" | "-restore" | "help"),
         "history" => matches!(lower.as_str(), "-list" | "-delete" | "-delete-range" | "-backup" | "-restore" | "help"),
         "open" => false,
@@ -642,9 +723,10 @@ pub fn subcommand_branches(canonical: &str) -> &'static [SubcommandBranch] {
         "aboutbmxt" => BRANCHES_ABOUTBMXT,
         "session" => BRANCHES_SESSION,
         "snapshot" => BRANCHES_SNAPSHOT,
-        "browse" => &[],
+        "picker" => &[],
         "setting" => BRANCHES_SETTING,
         "tutorial" => BRANCHES_TUTORIAL,
+        "password" => BRANCHES_PASSWORD,
         "sync" => BRANCHES_SYNC,
         "bookmark" => BRANCHES_BOOKMARK,
         "history" => BRANCHES_HISTORY,

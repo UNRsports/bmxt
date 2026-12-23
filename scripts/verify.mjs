@@ -55,31 +55,104 @@ function isFamilyMeshDoorFree() {
   })
 }
 
+/** EN: Every Rust workspace member with tests (fuzz harness crates run via `fuzz:smoke`). */
+const RUST_TEST_PACKAGES = [
+  "bmxt-core",
+  "bmxt-sync-wire",
+  "bmxt-family",
+  "bmxt-security",
+  "bmxt-vault",
+  "bmxt-gate",
+  "bmxt-sync",
+  "bmxt-ui-settings",
+  "bmxt-peer-rtc",
+  "bmxt-text",
+  "bmxt-cli"
+]
+
+/**
+ * EN: e2e suites that spawn `bmxt daemon` on the fixed door; they share the door-free condition.
+ * JA: 固定 door で `bmxt daemon` を起動する e2e。door が空いているときだけ実行できる。
+ */
+const DOOR_E2E_SUITES = [
+  { name: "test:e2e:family-mesh", env: { BMXT_E2E_FAMILY_MESH: "1" }, files: ["tests/e2e/family-mesh.test.ts"] },
+  { name: "e2e picker-peer", env: { BMXT_E2E_PICKER_PEER: "1" }, files: ["tests/e2e/picker-peer.test.ts"] },
+  { name: "test:e2e:cli-setup", env: { BMXT_E2E_CLI_SETUP: "1" }, files: ["tests/e2e/cli-setup.test.ts"] },
+  { name: "e2e security-hold", env: { BMXT_E2E_SECURITY_HOLD: "1" }, files: ["tests/e2e/security-hold.test.ts"] }
+]
+
+const skipped = []
+
 runPnpm(["verify:manifest"])
 runPnpm(["check:no-fetch"])
 runPnpm(["check:generated"])
 runPnpm(["check:cli-command-io"])
-run("cargo", ["test", "-p", "bmxt-core"])
+runPnpm(["check:security-host-blind"])
+runPnpm(["check:sync-host-blind"])
+runPnpm(["check:dispatch-host-blind"])
+runPnpm(["check:wire-destructive"])
+runPnpm(["check:e2e-dom-reads"])
+run("cargo", ["fmt", "--all", "--check"])
+run("cargo", ["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"])
+run("cargo", ["test", ...RUST_TEST_PACKAGES.flatMap((name) => ["-p", name])])
+runPnpm(["fuzz:smoke"])
 runPnpm(["build:wasm"])
 run("pnpm", ["exec", "tsc", "--noEmit"])
 runPnpm(["test"])
 runPnpm(["build:chrome"])
 runPnpm(["test:e2e:chrome"])
 if (await isFamilyMeshDoorFree()) {
-  // EN: Family mesh e2e spawns `bmxt daemon`; CI has no PATH install — build debug bin first.
-  // JA: Family mesh e2e は `bmxt daemon` を spawn する。CI に PATH 導入はないため debug を先にビルド。
+  // EN: Door e2e spawns `bmxt daemon`; CI has no PATH install — build debug bin first.
+  // JA: door を使う e2e は `bmxt daemon` を spawn する。CI に PATH 導入はないため debug を先にビルド。
   run("cargo", ["build", "-p", "bmxt-cli"])
+  // EN: Password typed in a pseudo-terminal → unlock → keys handed to `daemon run` (todo §39.F).
+  // JA: 疑似端末でパスワード入力 → 解錠 → `daemon run` へ鍵の受け渡し（todo §39.F）。
+  run("cargo", ["test", "-p", "bmxt-cli", "--test", "pty_password"], {
+    env: { ...process.env, BMXT_E2E_CLI_PTY_DOOR: "1" }
+  })
   const cargoTargetDir = process.env.CARGO_TARGET_DIR?.trim() || join(root, "target")
   const bmxtDebugBin = join(cargoTargetDir, "debug", "bmxt")
-  run("pnpm", ["run", "test:e2e:family-mesh"], {
-    env: { ...process.env, BMXT_E2E_BMXT_BIN: bmxtDebugBin }
-  })
+  for (const suite of DOOR_E2E_SUITES) {
+    console.log(`\n==> ${suite.name}`)
+    run(
+      process.execPath,
+      [
+        "--experimental-strip-types",
+        "--test-timeout=300000",
+        "--test-concurrency=1",
+        "--test",
+        ...suite.files
+      ],
+      {
+        env: {
+          ...process.env,
+          BMXT_E2E_BROWSER: "chrome",
+          BMXT_E2E_BMXT_BIN: bmxtDebugBin,
+          ...suite.env
+        }
+      }
+    )
+  }
 } else {
-  console.log(
-    `\n==> skip test:e2e:family-mesh (:${FAMILY_MESH_DOOR_PORT} in use — stop local bmxt daemon to run A↔B mesh e2e)`
-  )
+  skipped.push(`cli pty password (door) (:${FAMILY_MESH_DOOR_PORT} in use — stop the local bmxt daemon)`)
+  for (const suite of DOOR_E2E_SUITES) {
+    skipped.push(`${suite.name} (:${FAMILY_MESH_DOOR_PORT} in use — stop the local bmxt daemon)`)
+  }
 }
 runPnpm(["build:firefox"])
 runPnpm(["test:e2e:firefox"])
+
+if (skipped.length > 0) {
+  console.log("\n==> skipped:")
+  for (const line of skipped) {
+    console.log(`  - ${line}`)
+  }
+  // EN: CI always has the door free; a skip there means coverage silently dropped.
+  // JA: CI では door は常に空いている。スキップは網羅の欠落なので失敗にする。
+  if (process.env.CI === "true") {
+    console.error("verify: e2e suites were skipped in CI")
+    process.exit(1)
+  }
+}
 
 console.log("\nverify: ok")

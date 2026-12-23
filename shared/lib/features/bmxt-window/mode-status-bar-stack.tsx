@@ -1,6 +1,7 @@
 import type { KeyboardEvent, ReactNode, RefObject } from "react"
 import { BookmarkStatusBar } from "../bookmark/bookmark-status-bar"
 import { HistoryStatusBar } from "../history/history-status-bar"
+import { HoldStatusBar } from "../security/hold-picker/hold-status-bar"
 import { DomStatusBar } from "../dom/dom-status-bar"
 import { NavStatusBar } from "../nav"
 import { SearchStatusBar } from "../search/search-status-bar"
@@ -73,6 +74,10 @@ type HistoryProps = {
   pickerOpen: boolean
 }
 
+type HoldProps = {
+  pickerOpen: boolean
+}
+
 type Props = {
   order: readonly ModeToolbarId[]
   focusedDetailBarId: DetailBarId | null
@@ -85,6 +90,7 @@ type Props = {
   setting: SettingProps
   bookmark: BookmarkProps
   history: HistoryProps
+  hold: HoldProps
 }
 
 function wrapDetailBar(
@@ -115,7 +121,8 @@ export function ModeStatusBarStack({
   dom,
   setting,
   bookmark,
-  history
+  history,
+  hold
 }: Props) {
   const rows = order.flatMap((id) => {
     if (id === "tabs") {
@@ -199,6 +206,12 @@ export function ModeStatusBarStack({
           <HistoryStatusBar />
         )
       ]
+    }
+    if (id === "hold") {
+      if (!hold.pickerOpen) {
+        return []
+      }
+      return [wrapDetailBar("hold", focusedDetailBarId, detailBarFocusActive, <HoldStatusBar />)]
     }
     if (id === "nav") {
       if (!nav.armed) {

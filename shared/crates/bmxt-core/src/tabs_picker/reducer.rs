@@ -247,9 +247,10 @@ pub fn reduce_json(state_json: &str, event_json: &str) -> String {
         Ok(e) => e,
         Err(_) => {
             if let Some(fallback) = reduce_with_loose_event_fallback(&state, event_json) {
-                return serde_json::to_string(&fallback).unwrap_or_else(|e| format!(r#"{{"error":"{}"}}"#, e));
+                return serde_json::to_string(&fallback)
+                    .unwrap_or_else(|e| format!(r#"{{"error":"{}"}}"#, e));
             }
-            return format!(r#"{{"error":"event:invalid"}}"#);
+            return r#"{"error":"event:invalid"}"#.to_string();
         }
     };
     let next = reduce(&state, &event);

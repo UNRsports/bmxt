@@ -1,3 +1,4 @@
+import { clipUtf8, toWellFormedText } from "../../format/utf8-text.ts"
 import { buildTabPickerRowsBundle } from "../../tabs/picker-rows.ts"
 import { portableRemoteFavIconUrl } from "../../tabs/tab-favicon-url.ts"
 import type { UiLocale } from "../../setting/locale.ts"
@@ -59,34 +60,28 @@ export async function applyRemoteTabsList(options: {
         continue
       }
       const favIconUrl = rawFavIconByTabId.get(row.tabId) ?? null
-      // EN: Omit null favIconUrl — keep the wire compact; receivers treat missing as null.
-      // JA: null の favIconUrl は省略してワイヤをコンパクトに。受信側は欠落を null 扱い。
-      if (favIconUrl === null) {
-        rows.push({
-          kind: "tab",
-          tabId: row.tabId,
-          windowId: row.windowId,
-          groupId: row.groupId,
-          title: row.title,
-          url: row.url,
-          active: row.active
-        })
-      } else {
-        rows.push({
-          kind: "tab",
-          tabId: row.tabId,
-          windowId: row.windowId,
-          groupId: row.groupId,
-          title: row.title,
-          url: row.url,
-          active: row.active,
-          favIconUrl
-        })
+      const tabRow: Extract<SyncRemoteTabRow, { kind: "tab" }> = {
+        kind: "tab",
+        tabId: row.tabId,
+        windowId: row.windowId,
+        groupId: row.groupId,
+        title: row.title,
+        url: row.url,
+        active: row.active
       }
+      // EN: Omit null favIconUrl / false pinned — keep the wire compact; receivers treat missing as null / false.
+      // JA: null の favIconUrl・false の pinned は省略。受信側は欠落を null / false 扱い。
+      if (favIconUrl !== null) {
+        tabRow.favIconUrl = favIconUrl
+      }
+      if (row.pinned) {
+        tabRow.pinned = true
+      }
+      rows.push(tabRow)
     }
     return { ok: true, detail: `rows=${rows.length}`, rows }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    return { ok: false, detail: message.slice(0, 200), rows: [] }
+    return { ok: false, detail: clipUtf8(toWellFormedText(message), 600), rows: [] }
   }
 }

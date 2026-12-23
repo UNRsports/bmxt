@@ -1,10 +1,11 @@
+import { exceedsUtf8Bytes } from "../../../format/utf8-text.ts"
 import type { HostEffect } from "../../effect-types"
 import type { DispatchHostContext } from "../../dispatch-context"
 import { effectT } from "../effect-i18n"
 
 type E = Extract<HostEffect, { kind: "bookmark_remove" }>
 
-const MAX_ID = 64
+const MAX_ID_BYTES = 64
 const MAX_IDS = 200
 
 function parseIds(raw: string): string[] | null {
@@ -16,7 +17,7 @@ function parseIds(raw: string): string[] | null {
     return null
   }
   for (const id of parts) {
-    if (id.length > MAX_ID) {
+    if (exceedsUtf8Bytes(id, MAX_ID_BYTES)) {
       return null
     }
     if (![...id].every((c) => /[A-Za-z0-9_-]/.test(c))) {

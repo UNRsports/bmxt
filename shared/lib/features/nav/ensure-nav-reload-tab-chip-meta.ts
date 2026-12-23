@@ -30,8 +30,8 @@ function collectHashTTabIds(texts: readonly string[]): number[] {
 }
 
 /**
- * EN: Sync fill from picker live fields (seeded on tab -list / browse). Returns still-missing ids.
- * JA: picker live（list/browse 時に seed）から同期で埋める。未解決 id を返す。
+ * EN: Sync fill from picker live fields (seeded on tab -list / picker). Returns still-missing ids.
+ * JA: picker live（list/picker 時に seed）から同期で埋める。未解決 id を返す。
  */
 export function fillNavReloadTabChipMetaFromLiveFields(
   tabIds: readonly number[],

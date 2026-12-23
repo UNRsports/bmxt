@@ -26,5 +26,61 @@
   "prompt.searchListPattern": {
     "ja": "絞り込み語を入力 · Enter で実行",
     "en": "type a filter or press Enter to run"
+  },
+  "prompt.dialogue.choice": {
+    "ja": "  {key}) {label}",
+    "en": "  {key}) {label}"
+  },
+  "prompt.dialogue.hintBack": {
+    "ja": "（番号か語を入力して Enter · b で戻る · q または Esc で中止）",
+    "en": "(type a number or word and press Enter · b to go back · q or Esc to cancel)"
+  },
+  "prompt.dialogue.hintCancel": {
+    "ja": "（入力して Enter · q または Esc で中止）",
+    "en": "(type and press Enter · q or Esc to cancel)"
+  },
+  "prompt.dialogue.placeholder": {
+    "ja": "{label} · q または Esc で中止",
+    "en": "{label} · q or Esc to cancel"
+  },
+  "prompt.dialogue.secretHint": {
+    "ja": "Enter で確定 · Esc で中止（入力は表示も記録もしません）",
+    "en": "Enter to confirm · Esc to cancel (never shown or recorded)"
+  },
+  "prompt.dialogue.secretEntered": {
+    "ja": "> {label}（入力を受け付けました）",
+    "en": "> {label} (entry received)"
+  },
+  "prompt.dialogue.echoCode": {
+    "ja": "> {prefix}…（{length} 文字）",
+    "en": "> {prefix}… ({length} characters)"
+  },
+  "prompt.dialogue.working": {
+    "ja": "処理中…",
+    "en": "Working…"
+  },
+  "prompt.dialogue.cancelled": {
+    "ja": "中止しました。",
+    "en": "Cancelled."
+  },
+  "prompt.dialogue.replaced": {
+    "ja": "進行中の対話を中止して、新しい対話を始めます。",
+    "en": "Cancelled the dialogue in progress to start a new one."
+  },
+  "prompt.dialogue.tooLong": {
+    "ja": "入力が長すぎます。",
+    "en": "The entry is too long."
+  },
+  "prompt.dialogue.failed": {
+    "ja": "対話を続けられませんでした（{message}）。",
+    "en": "The dialogue could not continue ({message})."
+  },
+  "prompt.dialogue.navTypingBlocked": {
+    "ja": "nav の入力モード中は開始できません。先に nav の入力を終えてください。",
+    "en": "Cannot start while nav typing is active. Finish nav typing first."
+  },
+  "prompt.glyph.approval": {
+    "ja": "承認中 — `password -lock` で終了",
+    "en": "Approval active — end with `password -lock`"
   }
 }

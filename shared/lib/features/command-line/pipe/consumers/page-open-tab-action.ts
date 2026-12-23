@@ -19,10 +19,10 @@ export const PAGE_OPEN_TAB_ACTION_ACCEPTS_KINDS: readonly BmxtRuleKind[] = ["pag
 
 export type PageOpenTabActionSpec = {
   id: string
-  /** EN: Canonical first command (`back` / `forward` / `reload`). */
+  /** EN: Canonical first command (`back` / `forward` / `reload` / `tab`). */
   commandName: string
   match: (segment: string) => boolean
-  noTabsKey: "pipe.back.noTabs" | "pipe.forward.noTabs" | "pipe.reload.noTabs"
+  noTabsKey: "pipe.back.noTabs" | "pipe.forward.noTabs" | "pipe.reload.noTabs" | "pipe.tabPin.noTabs"
   formatSegment: (tabId: number) => string
 }
 

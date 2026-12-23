@@ -23,11 +23,7 @@ pub async fn connect_as_offer(cfg: &mut CliConfig, to: String) -> Result<BusClie
     Ok(hub)
 }
 
-pub async fn connect_as_offer_onto(
-    cfg: &mut CliConfig,
-    hub: &BusClient,
-    to: String,
-) -> Result<()> {
+pub async fn connect_as_offer_onto(cfg: &mut CliConfig, hub: &BusClient, to: String) -> Result<()> {
     cfg.require_family()?;
     let hub_cfg = cfg.for_hub_role(HubConnectionRole::DirectCli);
     let (session, mut events) = PeerSession::create(to, None).await?;

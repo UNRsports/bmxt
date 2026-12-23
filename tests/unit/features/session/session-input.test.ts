@@ -1,4 +1,5 @@
-import { describe, it } from "node:test"
+import { before, describe, it } from "node:test"
+import { ensureBmxtCoreForTests } from "../../../../shared/lib/features/bmxt-core/test-ensure-wasm.ts"
 import assert from "node:assert/strict"
 import {
   isSessionSettingNameUiLine,
@@ -12,6 +13,10 @@ import {
   parseSessionSwitchByNumberLine,
   resolveSessionSwitchPickerState
 } from "../../../../shared/lib/features/session/session-input.ts"
+
+before(() => {
+  ensureBmxtCoreForTests()
+})
 
 describe("parseSessionListLine", () => {
   it("parses session -list only", () => {

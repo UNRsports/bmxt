@@ -6,14 +6,14 @@ import {
 } from "../../../../../shared/lib/features/command-line/pipe/pipe-consumer-first-picker.ts"
 
 describe("suppressExactCompletePipeConsumerFirstPicker", () => {
-  it("returns null when browse is already complete", () => {
-    const stage = "browse"
+  it("returns null when picker is already complete", () => {
+    const stage = "picker"
     const hit = suppressExactCompletePipeConsumerFirstPicker(
       {
         tokenStart: 0,
         tokenEnd: stage.length,
-        prefix: "browse",
-        candidates: ["browse"],
+        prefix: "picker",
+        candidates: ["picker"],
         tier: "first"
       },
       stage,
@@ -22,31 +22,31 @@ describe("suppressExactCompletePipeConsumerFirstPicker", () => {
     assert.equal(hit, null)
   })
 
-  it("keeps browse while typing a prefix", () => {
+  it("keeps picker while typing a prefix", () => {
     const stage = "bro"
     const hit = suppressExactCompletePipeConsumerFirstPicker(
       {
         tokenStart: 0,
         tokenEnd: stage.length,
         prefix: "bro",
-        candidates: ["browse"],
+        candidates: ["picker"],
         tier: "first"
       },
       stage,
       stage.length
     )
     assert.ok(hit)
-    assert.deepEqual(hit!.candidates, ["browse"])
+    assert.deepEqual(hit!.candidates, ["picker"])
   })
 
   it("returns null after complete consumer and trailing space", () => {
-    const stage = "browse "
+    const stage = "picker "
     const hit = suppressExactCompletePipeConsumerFirstPicker(
       {
         tokenStart: stage.length,
         tokenEnd: stage.length,
         prefix: "",
-        candidates: ["browse", "close"],
+        candidates: ["picker", "close"],
         tier: "first"
       },
       stage,
@@ -74,13 +74,13 @@ describe("suppressExactCompletePipeConsumerFirstPicker", () => {
 })
 
 describe("isCompletePipeConsumerWithoutFurtherTokens", () => {
-  it("detects finished | browse", () => {
-    const line = "tab -list | browse"
+  it("detects finished | picker", () => {
+    const line = "tab -list | picker"
     assert.equal(isCompletePipeConsumerWithoutFurtherTokens(line, line.length), true)
   })
 
-  it("detects finished | browse with trailing space", () => {
-    const line = "tab -list | browse "
+  it("detects finished | picker with trailing space", () => {
+    const line = "tab -list | picker "
     assert.equal(isCompletePipeConsumerWithoutFurtherTokens(line, line.length), true)
   })
 

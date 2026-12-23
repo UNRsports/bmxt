@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url"
 import { dirname, join } from "node:path"
 import {
   envelopeAad,
+  FAMILY_KEY_GENERATION,
   generateFamilySeed,
   sealJsonPayload,
   unsealJsonPayloadDetailed
@@ -74,6 +75,31 @@ describe("family-crypto v2", () => {
     const legacy = { ...envelope, version: 1 } as unknown as SyncSealedEnvelope
     const legacyResult = await unsealJsonPayloadDetailed(legacy, seedB64, now)
     assert.deepEqual(legacyResult, { ok: false, reason: "legacy" })
+  })
+
+  it("judges the key generation before decrypting (§36)", async () => {
+    const now = 1_700_000_000_000
+    const { envelope, seedB64 } = await sample(now)
+    assert.equal(envelope.keyGen, FAMILY_KEY_GENERATION)
+    assert.ok(envelopeAad(envelope).startsWith(`bmxt-env-v2\ng${FAMILY_KEY_GENERATION}\n`))
+
+    const older = { ...envelope, keyGen: 1 }
+    assert.deepEqual(await unsealJsonPayloadDetailed(older, "not-a-seed", now), {
+      ok: false,
+      reason: "older_generation"
+    })
+    const { keyGen: _dropped, ...withoutKeyGen } = envelope
+    assert.deepEqual(
+      await unsealJsonPayloadDetailed(withoutKeyGen as unknown as SyncSealedEnvelope, seedB64, now),
+      { ok: false, reason: "older_generation" }
+    )
+    const newer = { ...envelope, keyGen: 3 }
+    assert.deepEqual(await unsealJsonPayloadDetailed(newer, seedB64, now), {
+      ok: false,
+      reason: "newer_generation"
+    })
+    const bogus = { ...envelope, keyGen: 2.5 }
+    assert.deepEqual(await unsealJsonPayloadDetailed(bogus, seedB64, now), { ok: false, reason: "invalid" })
   })
 
   it("replay guard rejects a second use until expiry", async () => {

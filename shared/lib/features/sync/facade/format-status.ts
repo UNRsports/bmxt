@@ -1,3 +1,4 @@
+import { expandSecurityGuidanceToken } from "../../security/index.ts"
 import { tCmd } from "../../setting/i18n/ns/cmd"
 import type { UiLocale } from "../../setting/locale"
 import { BMXT_WIRE_PROTOCOL } from "../compat/constants.ts"
@@ -25,6 +26,11 @@ export function formatSyncStatusLines(status: SyncStatusSnapshot, locale: UiLoca
     )
   } else {
     lines.push(tCmd("cmd.sync.status.noFamily", locale))
+  }
+  const vaultLine =
+    typeof status.vaultGuidance === "string" ? expandSecurityGuidanceToken(status.vaultGuidance, locale) : null
+  if (vaultLine !== null) {
+    lines.push(vaultLine)
   }
   lines.push(
     tCmd("cmd.sync.status.membersCount", locale, {

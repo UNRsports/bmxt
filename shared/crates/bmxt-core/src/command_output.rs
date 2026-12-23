@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ir::{EXIT_SUCCESS, EXIT_FAILURE, EXIT_MISUSE, EXIT_NOT_FOUND};
+use crate::ir::{EXIT_FAILURE, EXIT_MISUSE, EXIT_NOT_FOUND, EXIT_SUCCESS};
 
 /// EN: Logical output channel (POSIX stdout / stderr).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

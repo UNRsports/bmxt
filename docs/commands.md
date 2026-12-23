@@ -44,37 +44,40 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 |----------|------|
 | `help` / `?` | Show help |
 | `aboutbmxt` | Open the welcome page, or **`aboutbmxt -system`** for API capability check (see **[`aboutbmxt`](commands/aboutbmxt.md#aboutbmxt)**) |
-| `tutorial` | Interactive coach for `tab -list \| browse` (`tutorial` / `tutorial -start` / `tutorial -skip`; auto-starts on first launch) (**since 0.8.7**) |
+| `tutorial` | Interactive coach for `tab -list \| picker` (`tutorial` / `tutorial -start` / `tutorial -skip`; auto-starts on first launch) (**since 0.8.7**) |
 | `setup` / `setup --answers <file>` / `setup help` | Setup wizard (extension 0.96.6+ / CLI 0.4.0+). Runs in a terminal: `bmxt setup`, or `setup` typed in the `bmxt` REPL. In the extension prompt it only prints guidance; `setup help` shows the manual. See **[CLI](commands/cli.md)** |
 | `clear` | Clear logs |
 | `exit` | Close the **active terminal session**; when it is the **last** session, close the BMXt window and **end the BMXt process** (all persisted process state is cleared — see [BMXt process lifecycle](commands/lifecycle.md#bmxt-process-lifecycle)) |
 | `tab` | Show available options, then restore prompt to `tab ` for option input |
 | `tab -list [-url] [--device <id>\|--peers]` | List open tabs as a plain tree (IDs included); `-url` adds URLs; `--peers` merges connected Family peers |
-| `tab -list [-url] | browse` | Open tab picker column; supports search, multi-select marker `#`, and bulk modes |
+| `tab -list [-url] | picker` | Open tab picker column; supports search, multi-select marker `#`, and bulk modes |
 | `tab -list \| tab -send <deviceId> [--close]` | Copy listed tabs (group titles preserved) to a connected peer; `--close` closes only successfully opened **local** source tabs |
 | `tab -send <deviceId> <url…> [--group <title>] [--close]` | Send URLs to a connected Family peer (command bus); `--close` closes successful local sources |
 | `tab -exit -list` | Close tab picker column in this session (including `group new` picker) |
 | `tab -setting -page-active --auto \| --manual` | Tab picker: toggle whether moving the highlight auto-activates the tab (`--auto` default; `--manual` uses Alt+↑↓); saved in `chrome.storage.local` |
+| `tab -pin-on` / `tab -pin-off [<tabId>…] [--device <id>]` | Pin / unpin tabs (no id = operation-target tab); also a pipe consumer (`tab -list \| tab -pin-on`). Tab picker action menu offers the same (**since 0.97.0**) |
+| `tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>\|--ungroup] [--close]` | Open a Family peer's tabs on this browser at the given spot (http(s) only, background tabs). The peer tabs stay open unless `--close` is typed; then only the tabs that opened here are closed, as a separate request held for approval on the peer (BMXT-WIRE §9.1). Tab picker `move` from a peer onto a local row builds this line. Browser window only (the CLI refuses it) |
 | `tab -moveurl <url>` | Focus matching URL tab or open new tab (http/https) |
 | `tab -nowurl` | Print current tab URL |
 | `tab help` | Show the `tab` manual section |
 | `dom` | Print usage and restore the prompt to `dom ` (trailing space) so you can enter `-list` |
 | `dom -list [--normal\|--with] [--html\|--react] [--tag] [<pattern>]` | List DOM nodes from the active tab as plain lines (default **`--normal --html`**); optional case-insensitive substring filter; scriptable **https** only. **Inventory** for later **`nav -click\|-move\|-type --path`** |
-| `dom -list … | browse` | Open a read-only DOM picker column (same picker chrome as `search -list … | browse`); mode **`--normal`** or **`--with`**; flavor **`--html`** or **`--react`** |
+| `dom -list … | picker` | Open a read-only DOM picker column (same picker chrome as `search -list … | picker`); mode **`--normal`** or **`--with`**; flavor **`--html`** or **`--react`** |
 | `dom -exit -list` | Close DOM list picker column in this session |
 | `search` | Print usage and restore the prompt to `search ` for `-list` |
 | `search -list [--all\|--history\|--bookmark\|--page\|--snapshot] [--device <id>\|--peers] [<pattern>]` | Plain search hit list (default scopes = **`--all`** when no scope token). `--peers` merges connected Family peers. Case-insensitive substring (no regex in v1) |
-| `search -list … | browse` | Open a search picker column with in-picker progress, detail view (**→**), and **`[history]` / `[bookmark]`** open-target tree. **`--all`** (default when you run **`search -list `** with no scope token) searches history, bookmarks, open **https** tab text, and saved snapshots in parallel |
+| `search -list … | picker` | Open a search picker column with in-picker progress, detail view (**→**), and **`[history]` / `[bookmark]`** open-target tree. **`--all`** (default when you run **`search -list `** with no scope token) searches history, bookmarks, open **https** tab text, and saved snapshots in parallel |
 | `search -exit -list` | Close search list picker column in this session (cancels an in-flight **`search-list`** job via the session job runner) |
-| `bookmark -list [--folder <id>] [--device <id>\|--peers]` | Local: folder-tree list (`open_plain_list`); `| browse` opens bookmark picker. Peers: `search -list --bookmark` path |
+| `bookmark -list [--folder <id>] [--device <id>\|--peers]` | Local: folder-tree list (`open_plain_list`); `| picker` opens bookmark picker. Peers: `search -list --bookmark` path |
 | `bookmark -add` / `-folder` / `-remove` / `-move` | Create URL or folder; remove/move by bookmark id (pipe: `… \| bookmark -remove` / `… \| bookmark -move --parent <id>`) |
 | `bookmark -send <deviceId> [--open\|--save\|--both]` | Family send: open tabs (`open_tabs`), save as bookmarks (`bookmarks_import`), or both (default **`--open`**) |
 | `bookmark -backup` / `-restore` | ZIP backup / restore of the bookmark tree (versioned JSON under `bmxt-browser-backup/`) |
-| `history -list [<pattern>] [--device <id>\|--peers]` | Local: date-tree list (`open_plain_list`); `| browse` opens history picker. Peers: `search -list --history` path |
+| `history -list [<pattern>] [--device <id>\|--peers]` | Local: date-tree list (`open_plain_list`); `| picker` opens history picker. Peers: `search -list --history` path |
 | `history -delete` / `-delete-range` | Delete history by URL(s) or time range (`--from` / `--to` ISO or epoch ms); pipe: `… \| history -delete` |
 | `history -backup` / `-restore [--as-bookmarks]` | ZIP export; restore cannot rewrite Chrome history DB — loads list or creates bookmarks |
 | `nav` | Print usage and restore the prompt to `nav ` (trailing space) for `-enter`, `-exit`, `-windowclose`, or path ops |
 | `nav -enter` | Arm **Interactive** nav mode / HUD (see **[Nav mode](commands/nav.md#nav-mode)**); does not show the page overlay until you press **Alt** |
+| `nav -enter --device <id> --tab <tabId>` | **Remote nav** on a Family peer's tab over [BMXT-WIRE/2](spec/bmxt-wire.md); typing stays in this prompt and only committed text is sent (**since 0.97.0**; see **[Nav mode](commands/nav.md#nav-mode)**) |
 | `nav -click\|-move\|-type --tab <id> --path <dotted> [--device <id>]` | **Discrete** path ops (no HUD). `-type` needs `--text`. MCP / NonInteractive use these — not `nav -enter` |
 | `nav -exit` | Disarm nav mode (turn Alt overlay **off** first) |
 | `back` | History back on the **target** active tab (immediate). Batch: `tab -list \| back` |
@@ -90,7 +93,7 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `translate -setting --en-ja` | Save **en → ja** pair; round-trip preview and nav commit use Japanese on Alt hold |
 | `setting` | Print usage and restore the prompt to `setting ` for `-list` |
 | `setting -list` | Plain list of current UI settings (locale, appearance, storage mode summary) |
-| `setting -list | browse` | Open the **settings picker** column (UI locale, appearance, **storage** internal/external, **snapshot storage** bundled/Obsidian vault, **Family sync** display name + setup guide, export/import zip); **each apply submits a one-shot `setting …` line and saves immediately** |
+| `setting -list | picker` | Open the **settings picker** column (UI locale, appearance, **storage** internal/external, **snapshot storage** bundled/Obsidian vault, **Family sync** display name + setup guide, export/import zip); **each apply submits a one-shot `setting …` line and saves immediately** |
 | `setting -set <key> <value>` | Save one setting immediately (closed key set: locale / toggles / appearance scalars / highlight colors / sync timing; image **clear** via `-set`, image **import** via `setting -bg-import`) |
 | `setting -export` / `-import` / `-bg-import` / `-reset-default` / `-restore-setup` / `-storage` / `-pick-dir` / `-reload` / `-snapshot-storage` / `-snapshot-pick-dir` / `-sync-guide` | One-shot setting ops (same path as picker applies; see **[`setting`](commands/setting.md#setting)**) |
 | `snapshot -save [<tabId>]` | Save the active tab (or given tab) as a Markdown snapshot with YAML frontmatter (Obsidian-compatible); storage destination follows **setting** snapshot storage |
@@ -98,19 +101,22 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `session` | Print usage and restore the prompt to `session ` for second tokens (see **[`session`](commands/session.md#session)**) |
 | `session -new [name]` | Create a new **terminal session** and switch to it; optional display name |
 | `session -list` | Plain list of terminal sessions (index, display name, active marker) |
-| `session -list | browse` | Inline session picker on the prompt (↑↓ · **Enter** / **1–9** switches immediately by index) |
+| `session -list | picker` | Inline session picker on the prompt (↑↓ · **Enter** / **1–9** switches immediately by index) |
 | `session -switch [name]` | Inline session picker by **display name** (type to filter · **Enter** inserts `session -switch <name>` · **Enter** again runs switch); direct `session -switch <name>` also works |
 | `session -next` / `session -prev` | Cycle the active terminal session |
 | `session -setting-name [name]` | Rename the current session (bare: prompt pre-filled with current display name) |
 | `session <n>` | Switch to terminal session number **n** (1-based) |
 | `sync` | Print usage and restore the prompt to `sync ` (Family local sync — see **[`sync`](commands/sync.md#sync)**; **since 0.9.0**) |
-| `sync -setup` | Guided **wizard**: Family → role → COPY / paste handshake codes (recommended for first join) |
-| `sync -connect <deviceId>` | Reconnect to a roster member (auto offer/answer role; same wizard COPY / paste) |
+| `sync -setup` | Guided **prompt dialogue**: Family → role → copy / save / paste / open handshake codes; asks for the password first when needed (recommended for first join) |
+| `sync -connect <deviceId>` | Reconnect to a roster member (auto offer/answer role; same dialogue) |
 | `sync -status` | Device id, Family, members, WebRTC connection state |
 | `sync -pair` / `sync -pair <invite>` | Show Family invite (QR payload) or join from invite |
 | `sync -members` | List Family roster + discovered devices |
-| `sync -offer` / `sync -answer <code>` / `sync -accept <code>` | Advanced CLI handshake (`bmxt-rtc1.`); prefer the setup/connect wizard COPY + paste |
+| `sync -offer` / `sync -answer <code>` / `sync -accept <code>` | Advanced CLI handshake (`bmxt-rtc1.`); prefer the `sync -setup` / `-connect` dialogue |
 | `sync -ping <deviceId>` | Ping a connected peer over the DataChannel |
+| `sync -remote-nav [--on\|--off]` | Allow / refuse remote nav from Family peers (default **on**; no flag prints the current state) (**since 0.97.0**) |
+| `sync -audit` | BMXt-gate audit log: newest 50 inbound verdicts, approvals and refusals (tokens only; see **[audit log](commands/sync.md#sync-audit)**) |
+| `password -status` / `-set` / `-unlock` / `-lock` / `-change` / `-session 5\|15` / `-join` / `-purge-legacy` / `-reset` | Password vault (todo §37). Never takes the password as an argument: a dedicated password field appears instead (see **[`password`](commands/sync.md#password)**) |
 | `close` / `c <tabId>` | Close tab by id (no confirm) |
 | `close` / `c` (pipe) | With pipe input from `tab -list`, close every listed tab (see **Pipes** below) |
 | `back` / `forward` / `reload` (pipe) | Same producer → batch history / reload on listed tabs |
@@ -118,17 +124,17 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `move --window <id> […]` | Move tabs (pipe or explicit ids). Optional `--before-tab`, `--group` (join dest group), `--ungroup`, or **`--as-group <gid>…`** (move each Chrome tab group as a unit via `chrome.tabGroups.move`; not with `--group` / `--ungroup`) |
 | `new-window […]` | Move tabs into a new window (pipe or explicit ids). Optional **`--as-group <gid>…`** preserves those groups (sequential `tabGroups.move`) |
 
-**Compound commands (`&&` / `||` / `;`):** Join multiple commands on one line with **`&&`**, **`||`**, or **`;`** (quoted regions and `\&&` / `\||` / `\;` escapes are respected). Segments run **left to right** with shell-style short-circuit: **`&&`** runs the next segment only after exit status **0**, **`||`** only after a non-zero status, **`;`** always. Each segment returns a numeric **exit status** (0 = success; usage/parse = 2; unknown command = 127; other failures = 1). Continuation-only inputs (e.g. bare `dom`) and interactive pickers (`<list> | browse` after any `-list`, bare `session -switch`, bare `session -setting-name`) cannot be used inside a compound line.
+**Compound commands (`&&` / `||` / `;`):** Join multiple commands on one line with **`&&`**, **`||`**, or **`;`** (quoted regions and `\&&` / `\||` / `\;` escapes are respected). Segments run **left to right** with shell-style short-circuit: **`&&`** runs the next segment only after exit status **0**, **`||`** only after a non-zero status, **`;`** always. Each segment returns a numeric **exit status** (0 = success; usage/parse = 2; unknown command = 127; other failures = 1). Continuation-only inputs (e.g. bare `dom`) and interactive pickers (`<list> | picker` after any `-list`, bare `session -switch`, bare `session -setting-name`) cannot be used inside a compound line.
 
-**Pipes (`|`):** Within each list-operator segment (or on a standalone line), chain a **producer** and a consumer with **`|`**. Producers: plain **`tab -list`** (and other `-list` commands), or **`#t:<id>…` tab chips** built with **`tab:`** / **`tab::{needle}`** (see below). Example: **`tab -list | close`** or **`#t:12 #t:34 | back`**. Between stages BMXt passes a **`bmxtRule`** stream (**`bmxt-rule/1`**). Consumers (see **`pipe/consumers/registry.ts`**): **`browse`** (picker from producer **`ListResult`**), **`open`** / **`open --window`** / **`open --into-window`** / **`open --into-group`** (URLs), **`jump`** (`page.open` / `search.hit` / `dom.node`), **`move`** / **`new-window`** (tabs), **`back`**, **`forward`**, **`reload`**, **`close`** / **`c`** (accept **`page.open`**), **`tab -send <deviceId>`** (Family open), **`bookmark -remove`** / **`bookmark -move`** / **`bookmark -send`**, and **`history -delete`**. Kind mismatches and unsupported consumers fail with exit status **1** on **stderr**. Picker Enter for search / DOM / session / setting save·cancel / tab move·group·new-window builds the same typed lines and re-enters via **`submitLine`** (CUI parity).
+**Pipes (`|`):** Within each list-operator segment (or on a standalone line), chain a **producer** and a consumer with **`|`**. Producers: plain **`tab -list`** (and other `-list` commands), or **`#t:<id>…` tab chips** built with **`tab:`** / **`tab::{needle}`** (see below). Example: **`tab -list | close`** or **`#t:12 #t:34 | back`**. Between stages BMXt passes a **`bmxtRule`** stream (**`bmxt-rule/1`**). Consumers (see **`pipe/consumers/registry.ts`**): **`picker`** (picker from producer **`ListResult`**), **`open`** / **`open --window`** / **`open --into-window`** / **`open --into-group`** (URLs), **`jump`** (`page.open` / `search.hit` / `dom.node`), **`move`** / **`new-window`** (tabs), **`back`**, **`forward`**, **`reload`**, **`close`** / **`c`** (accept **`page.open`**), **`tab -send <deviceId>`** (Family open), **`bookmark -remove`** / **`bookmark -move`** / **`bookmark -send`**, and **`history -delete`**. Kind mismatches and unsupported consumers fail with exit status **1** on **stderr**. Picker Enter for search / DOM / session / setting save·cancel / tab move·group·new-window builds the same typed lines and re-enters via **`submitLine`** (CUI parity).
 
-**Tab chips (`tab:`):** Type **`tab:`** to open open-tab candidates (favicon + title). Pick inserts a **`#t:<id>`** chip and **closes** the menu. **Enter** with exactly one chip activates that tab and focuses its window; two or more chips without a pipe is an error (use **`|`** for batch ops). Type a **Space** before Enter to reopen candidates and pick more tabs for a pipe. After **`|`**, press **Tab** for pipe consumers (**`browse`** / **`open`** / **`jump`** / **`back`** / **`forward`** / **`reload`** / **`close`** / **`c`** / **`tab`**). **`tab:{needle}`** (or plain text after Space) filters by title; **`tab::{needle}`** filters by URL. Then pipe: **`#t:… | back`** / **`reload`** / etc. A trailing incomplete **`tab:`** is stripped when the pipe runs.
+**Tab chips (`tab:`):** Type **`tab:`** to open open-tab candidates (favicon + title). Pick inserts a **`#t:<id>`** chip and **closes** the menu. **Enter** with exactly one chip activates that tab and focuses its window; two or more chips without a pipe is an error (use **`|`** for batch ops). Type a **Space** before Enter to reopen candidates and pick more tabs for a pipe. After **`|`**, press **Tab** for pipe consumers (**`picker`** / **`open`** / **`jump`** / **`back`** / **`forward`** / **`reload`** / **`close`** / **`c`** / **`tab`**). **`tab:{needle}`** (or plain text after Space) filters by title; **`tab::{needle}`** filters by URL. Then pipe: **`#t:… | back`** / **`reload`** / etc. A trailing incomplete **`tab:`** is stripped when the pipe runs.
 
 **Redirects (`>` / `>>` / `2>` / `2>>`):** Within a segment, redirect **stdout** (`>` / `>>`) or **stderr** (`2>` / `2>>`) to a **null sink** only: **`null`** or **`/dev/null`** (quoted regions and `\>` escapes are respected). The redirected channel is discarded from the terminal log. Other targets are rejected (exit status **2**). OS file paths are out of scope.
 
 **BMXt POSIX Profile:** BMXt is **not** a full IEEE Std 1003.1 shell. The interactive terminal follows a documented profile: argv-style segments, numeric exit status (**0 / 1 / 2 / 127** · `EXIT_*` constants only), stdout/stderr channels (stderr lines render in a distinct color), `|` with a **closed** producer/consumer registry + **`bmxtRule`**, list operators **`&&` / `||` / `;`**, null-sink redirects, and a single **`CommandEntry`** registry for compound/pipe segment dispatch (`lib/features/command-line/commands/`). Background commands fall through to Service Worker **`RUN_CMD`** (effects remain Chrome adapters; `SessionPatch.appendLog` may carry `channel`). **The Terminal CLI peer (`bmxt` / `bmxt exec`) uses the same I/O meaning** (completion buffer of UTF-8 lines → OS FDs or IPC); see todo §13–§15 and [`_context/cli-peer/CONTRACT.md`](../_context/cli-peer/CONTRACT.md). Delivery is a **completion buffer** today (not true incremental streaming).
 
-**Profile discipline (todo §15 — required when adding commands):** (1) exit via `EXIT_*` only · (2) success → stdout, diagnostics → stderr · (3) browse / TUI / handshake ask only under **Interactive** · (4) CLI command output via **`CommandIo`** (`pnpm run check:cli-command-io`) · (5) pipes = closed consumers / `bmxtRule` only. Checklist: [`shared/manifest/templates/new-command.checklist.md`](../shared/manifest/templates/new-command.checklist.md) · skill `bmxt-add-command`.
+**Profile discipline (todo §15 — required when adding commands):** (1) exit via `EXIT_*` only · (2) success → stdout, diagnostics → stderr · (3) picker / TUI / handshake ask only under **Interactive** · (4) CLI command output via **`CommandIo`** (`pnpm run check:cli-command-io`) · (5) pipes = closed consumers / `bmxtRule` only. Checklist: [`shared/manifest/templates/new-command.checklist.md`](../shared/manifest/templates/new-command.checklist.md) · skill `bmxt-add-command`.
 
 Out of scope: job control, subshells, command substitution, OS file path redirects, and external process launch.
 

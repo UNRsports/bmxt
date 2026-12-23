@@ -6,8 +6,13 @@
 //! JA: peer の `dom -list --device/--tab/--scroll-scan` は共有 bmxt-core 文法。
 //!     wizard はその行を組み立てて `run_line` に再入場するだけ。
 
+use std::time::{Duration, Instant};
+
 use anyhow::Result;
-use bmxt_sync_wire::{SyncNavControlOp, SyncRemoteTabRow};
+use bmxt_sync_wire::{
+    CompatAdvert, SyncNavControlOp, SyncRemoteTabRow, NAV_HEARTBEAT_MS, NAV_LEASE_DEFAULT_MS,
+    NAV_NO_LEASE_DETAIL,
+};
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
 
@@ -182,23 +187,40 @@ pub async fn run_nav_enter_session(client: &BusClient, self_device_id: &str) -> 
     let tab = tokio::task::block_in_place(|| picker::pick_tab_once(rows))?;
     let tab_id = tab.tab_id;
 
+    let advert = client.peer_compat_for(&remote_id).await;
+    let mut lease = peer_supports_lease(advert.as_ref());
     client
-        .nav_control_on(
-            self_device_id,
-            &remote_id,
-            tab_id,
-            SyncNavControlOp::Start { use_center: true },
-        )
+        .nav_control_on(self_device_id, &remote_id, tab_id, start_op(lease))
         .await?;
     eprintln!("{}", t_cli("cmd.cli.nav.sessionHelp", &[]));
 
     // EN: Collect last RPC error; never eprintln inside raw mode (corrupts the TTY).
     let (loop_result, last_err) = tokio::task::block_in_place(|| {
         let mut last_err: Option<String> = None;
+        let mut last_sent = Instant::now();
+        let heartbeat_every = Duration::from_millis(NAV_HEARTBEAT_MS);
         enable_raw_mode()?;
         let result = (|| -> Result<()> {
             loop {
-                if !event::poll(std::time::Duration::from_millis(200))? {
+                if lease && last_sent.elapsed() >= heartbeat_every {
+                    let handle = tokio::runtime::Handle::current();
+                    let sent = handle.block_on(client.nav_control_on(
+                        self_device_id,
+                        &remote_id,
+                        tab_id,
+                        SyncNavControlOp::Heartbeat,
+                    ));
+                    last_sent = Instant::now();
+                    if let Err(err) = sent {
+                        // EN: no_lease = the receiver already expired it; the next op re-arms.
+                        if is_no_lease(&err) {
+                            lease = false;
+                        } else {
+                            last_err = Some(format!("{err:#}"));
+                        }
+                    }
+                }
+                if !event::poll(Duration::from_millis(200))? {
                     continue;
                 }
                 let Event::Key(key) = event::read()? else {
@@ -217,12 +239,40 @@ pub async fn run_nav_enter_session(client: &BusClient, self_device_id: &str) -> 
                     continue;
                 };
                 let handle = tokio::runtime::Handle::current();
-                if let Err(err) = handle.block_on(client.nav_control_on(
+                let sent = handle.block_on(client.nav_control_on(
                     self_device_id,
                     &remote_id,
                     tab_id,
-                    op,
-                )) {
+                    op.clone(),
+                ));
+                last_sent = Instant::now();
+                let Err(err) = sent else {
+                    continue;
+                };
+                if !is_no_lease(&err) {
+                    last_err = Some(format!("{err:#}"));
+                    continue;
+                }
+                // EN: The receiver ran nothing (§6.2): re-arm with a lease once, then re-send.
+                //     A no_lease reply proves the peer understands leases even if its advert
+                //     has not arrived yet.
+                // JA: 受信側は何も実行していない（§6.2）。一度だけリース付きで張り直して再送する。
+                //     no_lease が返った時点で、申告が未着でも相手はリースを理解している。
+                let rearmed = handle.block_on(client.nav_control_on(
+                    self_device_id,
+                    &remote_id,
+                    tab_id,
+                    start_op(true),
+                ));
+                if let Err(err) = rearmed {
+                    last_err = Some(format!("{err:#}"));
+                    continue;
+                }
+                lease = true;
+                let retried =
+                    handle.block_on(client.nav_control_on(self_device_id, &remote_id, tab_id, op));
+                last_sent = Instant::now();
+                if let Err(err) = retried {
                     last_err = Some(format!("{err:#}"));
                 }
             }
@@ -238,6 +288,33 @@ pub async fn run_nav_enter_session(client: &BusClient, self_device_id: &str) -> 
         eprintln!("nav: {detail}");
     }
     loop_result
+}
+
+/** EN: Peer advertised `nav_lease` (it understands `start.leaseMs` and `heartbeat`). */
+fn peer_supports_lease(advert: Option<&CompatAdvert>) -> bool {
+    let Some(advert) = advert else {
+        return false;
+    };
+    let Some(features) = advert.features.as_ref() else {
+        return false;
+    };
+    features.iter().any(|f| f == "nav_lease")
+}
+
+fn start_op(lease: bool) -> SyncNavControlOp {
+    SyncNavControlOp::Start {
+        use_center: true,
+        lease_ms: if lease {
+            Some(NAV_LEASE_DEFAULT_MS)
+        } else {
+            None
+        },
+    }
+}
+
+/** EN: The receiver refused an overlay op because no lease was active (detail `no_lease`). */
+fn is_no_lease(err: &anyhow::Error) -> bool {
+    err.root_cause().to_string() == NAV_NO_LEASE_DETAIL
 }
 
 /**
@@ -268,7 +345,6 @@ fn key_to_nav_op(code: &KeyCode, modifiers: KeyModifiers) -> Option<SyncNavContr
         free_move: true,
     })
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -334,6 +410,51 @@ mod tests {
                 free_move: true
             }
         ));
+    }
+
+    #[test]
+    fn lease_follows_the_peer_advert() {
+        assert!(!peer_supports_lease(None));
+        let legacy = CompatAdvert {
+            wire_protocol: Some(1),
+            product_version: None,
+            features: None,
+        };
+        assert!(!peer_supports_lease(Some(&legacy)));
+        let leased = CompatAdvert {
+            wire_protocol: Some(1),
+            product_version: None,
+            features: Some(vec!["nav_control".into(), "nav_lease".into()]),
+        };
+        assert!(peer_supports_lease(Some(&leased)));
+        assert!(matches!(
+            start_op(true),
+            SyncNavControlOp::Start {
+                use_center: true,
+                lease_ms: Some(NAV_LEASE_DEFAULT_MS)
+            }
+        ));
+        assert!(matches!(
+            start_op(false),
+            SyncNavControlOp::Start {
+                use_center: true,
+                lease_ms: None
+            }
+        ));
+    }
+
+    #[test]
+    fn no_lease_is_recognised_only_by_its_exact_detail() {
+        assert!(is_no_lease(&anyhow::anyhow!("no_lease")));
+        assert!(!is_no_lease(&anyhow::anyhow!("remote_nav_disabled")));
+        assert!(!is_no_lease(&anyhow::anyhow!("no_lease_extra")));
+    }
+
+    #[test]
+    fn controller_lease_constants_match_the_spec() {
+        assert_eq!(NAV_LEASE_DEFAULT_MS, 15_000);
+        assert_eq!(NAV_HEARTBEAT_MS * 3, u64::from(NAV_LEASE_DEFAULT_MS));
+        assert!(bmxt_sync_wire::BMXT_COMPAT_FEATURES.contains(&"nav_lease_ctl"));
     }
 
     #[test]

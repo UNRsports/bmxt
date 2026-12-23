@@ -27,6 +27,14 @@ Index: `lib/features/command-line/inter-command/`. **Prefer reuse**; extend cata
 
 **Reuse path = Rust only:** If the command can be expressed with existing `HostEffect` / `UiAction` / list kinds, implement only in `crates/bmxt-core/src/cmd/*.rs` (+ manifest `commands[]` / codegen / i18n keys). **Do not** add TypeScript executors. Completeness check: `pnpm run verify:host-blind`.
 
+## Rust core first; pickers only build lines (invariant)
+
+- New behavior goes into **`crates/bmxt-core`** first (parse / validate / plan as `HostEffect` · `UiAction` · msgs; selection decisions in Rust too). The typed command is the source of truth and must work from the prompt, pipes and `bmxt exec` / MCP.
+- A picker that offers the behavior **only builds the command line** (`lib/features/picker/build-picker-command-line.ts`) from Rust's answers and submits it. Do not add decisions or browser / sync API calls to picker code.
+- Exception: only an unavoidable GUI constraint (keys, focus, IME, scroll, layout, live rows) — state it in a code comment and in `_context/todo.md`.
+- 新しい仕様はまず Rust コアへ。picker は GUI 上やむを得ない事情が無い限り判断 · 処理を持たず、コマンド行を組み立てるだけ。
+- Full rule: `.cursor/rules/rust-core-first-picker-builds-lines.mdc`. Example: `tab -pull` (picker `move` from a peer builds it).
+
 ## Command-line model (invariants)
 
 - Prompt = **token sequence**. **First command** = initial keyword (`tabs`, `split`). **Second command** = next fixed token (`-list`, `-row`). Document and implement **first → second**.
@@ -58,7 +66,7 @@ When adding or changing commands / CLI host paths, keep the Profile mouth stable
 
 1. **Exit:** use `EXIT_SUCCESS` / `EXIT_FAILURE` / `EXIT_MISUSE` / `EXIT_NOT_FOUND` only (TS `exit-status.ts`, Rust `bmxt_core::ir`).
 2. **Channels:** listings and success msgs → stdout; usage / parse / unknown / runtime → stderr (route by exit at the sink).
-3. **Interactive UI:** `| browse`, TUI pickers, handshake ask / zenity only under `InteractionMode::Interactive` (never on `bmxt exec` / NonInteractive).
+3. **Interactive UI:** `| picker`, TUI pickers, handshake ask / zenity only under `InteractionMode::Interactive` (never on `bmxt exec` / NonInteractive).
 4. **CLI output:** command results through `CommandIo` — do not add `println!` / `eprintln!` on the adapter command path (`pnpm run check:cli-command-io`).
 5. **Pipes:** register closed consumers + `bmxtRule` kinds; unknown consumer → misuse (exit 2).
 

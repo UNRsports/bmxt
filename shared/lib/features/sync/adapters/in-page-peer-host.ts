@@ -25,10 +25,27 @@ export function createInPagePeerHostStabilizer(): PeerHostStabilizer {
     return null
   }
 
+  /**
+   * EN: BMXT-WIRE/2 L2 sender binding — drop messages on unbound sessions or with a spoofed `from`.
+   * JA: BMXT-WIRE/2 L2 送信元照合 — 未バインドのセッションや `from` 偽装のメッセージを捨てる。
+   */
+  function deliver(sessionId: string, command: SyncBusCommand): void {
+    const via = resolveRemoteForSession(sessionId)
+    if (via === null) {
+      console.warn(`[bmxt-wire] drop ${command.type} on unbound session`)
+      return
+    }
+    if (command.from !== via) {
+      console.warn(`[bmxt-wire] drop ${command.type}: from ${command.from} != via ${via}`)
+      return
+    }
+    void handlers?.onCommand(command, via)
+  }
+
   function makeCallbacks(sessionId: string, fallbackRemote: SyncDeviceId) {
     return {
       onCommand: (command: SyncBusCommand) => {
-        void handlers?.onCommand(command)
+        deliver(sessionId, command)
       },
       onConnectionState: (state: string) => {
         const remote = resolveRemoteForSession(sessionId) ?? fallbackRemote
@@ -91,7 +108,7 @@ export function createInPagePeerHostStabilizer(): PeerHostStabilizer {
       const placeholderRemote = "pending-offer"
       const session = new WebrtcPeerSession(placeholderRemote, {
         onCommand: (command) => {
-          void handlers?.onCommand(command)
+          deliver(session.sessionId, command)
         },
         onConnectionState: (state) => {
           const remote = resolveRemoteForSession(session.sessionId) ?? placeholderRemote
@@ -119,7 +136,7 @@ export function createInPagePeerHostStabilizer(): PeerHostStabilizer {
       let sessionIdHolder = ""
       const session = new WebrtcPeerSession(trimmed, {
         onCommand: (command) => {
-          void handlers?.onCommand(command)
+          deliver(sessionIdHolder, command)
         },
         onConnectionState: (state) => {
           const remote = resolveRemoteForSession(sessionIdHolder) ?? trimmed

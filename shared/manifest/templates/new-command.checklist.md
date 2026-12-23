@@ -17,6 +17,14 @@ Catalogs / code:
 | UI apply | `lib/features/bmxt-window/shell/apply-ui-action.ts` |
 | i18n | `lib/features/setting/i18n/namespaces/` (EN+JA) |
 
+## Rust core first; pickers only build lines
+
+**EN** Put the new behavior in the Rust core first (`crates/bmxt-core`: parse, validate, plan, selection decisions). The typed command is the source of truth. A picker that offers it only builds the command line (`build-picker-command-line.ts`) and submits it — no decisions or browser / sync calls in picker code, unless a GUI constraint makes it unavoidable (comment + `_context/todo.md`). Rule: `.cursor/rules/rust-core-first-picker-builds-lines.mdc`.
+**JA** 新しい仕様はまず Rust コアへ。動作の正本はコマンド。picker は GUI 上やむを得ない事情が無い限り判断 · 処理を持たず、コマンド行を組み立てて送るだけ。
+
+- [ ] Behavior reachable as a typed command (prompt · pipe · `bmxt exec` / MCP) with the same result
+- [ ] Picker path (if any) only builds that line; no new decisions / API calls in picker code (or the GUI reason is commented and recorded in todo)
+
 ## Decision tree
 
 ```
@@ -69,7 +77,7 @@ Task progress:
 Task progress:
 - [ ] Exit status uses EXIT_* constants only (0/1/2/127) — no magic numbers in new code
 - [ ] Success / list output → stdout; usage / error / unknown → stderr
-- [ ] Any picker / browse / ask / zenity path is Interactive-only (CLI: InteractionMode)
+- [ ] Any picker / ask / zenity path is Interactive-only (CLI: InteractionMode)
 - [ ] CLI host changes: command I/O via CommandIo (pnpm run check:cli-command-io)
 - [ ] New pipe consumer (if any): registry + bmxtRule acceptsKinds; unknown → exit 2
 ```

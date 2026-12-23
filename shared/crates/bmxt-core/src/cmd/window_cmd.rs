@@ -1,10 +1,11 @@
 use crate::ir::{effects, msgs, ui, DispatchBundle, HostEffect, Msg, UiAction};
+use crate::line_parse::unquote_token;
 
-const MAX_DEVICE_ID_LEN: usize = 64;
+const MAX_DEVICE_ID_BYTES: usize = 64;
 
 fn sanitize_device_id(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_LEN {
+    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_BYTES {
         return None;
     }
     if !trimmed
@@ -39,7 +40,7 @@ fn run_rename(args: &[String]) -> DispatchBundle {
     let Some(wid) = window_id else {
         return usage();
     };
-    let name = args.get(3).cloned().unwrap_or_default();
+    let name = args.get(3).map(|s| unquote_token(s)).unwrap_or_default();
     if args.len() > 4 {
         return usage();
     }
@@ -96,12 +97,7 @@ mod tests {
 
     #[test]
     fn rename_emits_ui() {
-        let bundle = run(&[
-            "window".into(),
-            "rename".into(),
-            "12".into(),
-            "Main".into(),
-        ]);
+        let bundle = run(&["window".into(), "rename".into(), "12".into(), "Main".into()]);
         match bundle {
             DispatchBundle::Ui {
                 action: UiAction::WindowRename { window_id, name },

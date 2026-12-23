@@ -1,5 +1,5 @@
 import { readOpenTabInnerText } from "../page-extract/read-tab-inner-text"
-import { MAX_PAGE_TEXT_CHARS } from "../search/limits"
+import { MAX_PAGE_TEXT_BYTES } from "../search/limits"
 import { isScriptablePageUrl } from "../url/is-scriptable-page-url"
 import { resolveSnapshotTargetTab, type SnapshotTabResolveContext } from "./snapshot-resolve-tab"
 import { saveSnapshot } from "./snapshot-storage"
@@ -34,7 +34,7 @@ export async function saveSnapshotFromTab(
       url: url || "(no url)"
     }
   }
-  const bodyText = await readOpenTabInnerText(tab, MAX_PAGE_TEXT_CHARS)
+  const bodyText = await readOpenTabInnerText(tab, MAX_PAGE_TEXT_BYTES)
   if (bodyText === null || bodyText.trim().length === 0) {
     return { ok: false, code: "empty_body", message: "could not read page text", url }
   }

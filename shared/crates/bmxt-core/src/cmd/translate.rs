@@ -1,7 +1,5 @@
 use crate::cmd::helpers::{self, normalize_token};
-use crate::ir::{
-    msg_key, msg_param, msgs, msgs_with_prompt, ui, DispatchBundle, UiAction,
-};
+use crate::ir::{msg_key, msg_param, msgs, msgs_with_prompt, ui, DispatchBundle, UiAction};
 
 const USAGE_KEYS: &[&str] = &[
     "cmd.translate.usage.line1",
@@ -24,11 +22,7 @@ fn run_translate_setting(args: &[String]) -> DispatchBundle {
     if args.len() == 2 {
         return msgs_with_prompt(
             vec![
-                msg_param(
-                    "translate.setting.choose",
-                    "options",
-                    "--ja-en | --en-ja",
-                ),
+                msg_param("translate.setting.choose", "options", "--ja-en | --en-ja"),
                 msg_param("setting.language.current", "token", HOST_PAIR_TOKEN),
             ],
             "translate -setting ",

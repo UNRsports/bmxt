@@ -5,6 +5,7 @@
 
 import assert from "node:assert/strict"
 import { By, type WebDriver } from "selenium-webdriver"
+import { readTexts } from "./dom-read.ts"
 
 export async function outLineElements(driver: WebDriver) {
   return driver.findElements(By.css(".bmxt-out-line"))
@@ -15,21 +16,11 @@ export async function stderrLineElements(driver: WebDriver) {
 }
 
 export async function readOutLineTexts(driver: WebDriver): Promise<string[]> {
-  const els = await outLineElements(driver)
-  const texts: string[] = []
-  for (const el of els) {
-    texts.push(await el.getText())
-  }
-  return texts
+  return readTexts(driver, ".bmxt-out-line")
 }
 
 export async function readStderrLineTexts(driver: WebDriver): Promise<string[]> {
-  const els = await stderrLineElements(driver)
-  const texts: string[] = []
-  for (const el of els) {
-    texts.push(await el.getText())
-  }
-  return texts
+  return readTexts(driver, ".bmxt-out-line--stderr")
 }
 
 export async function expectNoStderr(driver: WebDriver): Promise<void> {

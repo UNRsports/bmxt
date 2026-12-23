@@ -43,7 +43,7 @@ export function isFirstTierPrependPick(line: string, cursor: number, tier: ImeTo
  * EN: Build the next line when picking a first-tier token over an existing command.
  * JA: 既存コマンド行の上で第一トークンを選んだときの次行を組み立てる。
  *
- * Special case: picking `browse` appends ` | browse` (pipe consumer), not a prefix.
+ * Special case: picking `picker` appends ` | picker` (pipe consumer), not a prefix.
  */
 export function buildFirstTierPrependPickLine(
   line: string,
@@ -66,8 +66,8 @@ export function buildFirstTierPrependPickLine(
     tail = stripped.length > 0 ? [stripped, ...afterFirst].join(" ") : afterFirst.join(" ")
   }
 
-  if (pickedToken.trim().toLowerCase() === "browse") {
-    const nextLine = `${leading}${tail} | browse`
+  if (pickedToken.trim().toLowerCase() === "picker") {
+    const nextLine = `${leading}${tail} | picker`
     const nextPos = nextLine.length
     return { line: nextLine, cursor: nextPos }
   }

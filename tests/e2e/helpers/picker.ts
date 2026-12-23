@@ -4,6 +4,7 @@
  */
 
 import { By, Key, until, type WebDriver, type WebElement } from "selenium-webdriver"
+import { snapshotFirst } from "./dom-read.ts"
 
 export const PICKER_ROOT_CSS = ".bmxt-tab-picker.bmxt-side-picker, .bmxt-tab-picker, .bmxt-side-picker"
 export const PICKER_FILTER_IME_CSS = ".bmxt-tab-picker-filter-ime"
@@ -232,11 +233,8 @@ export async function markCurrentTabRow(driver: WebDriver): Promise<void> {
 
 /** EN: Text of the highlighted row (title / label). */
 export async function highlightedRowText(driver: WebDriver): Promise<string> {
-  const els = await driver.findElements(By.css(PICKER_ROW_HI_CSS))
-  if (els.length === 0) {
-    return ""
-  }
-  return (await els[0]!.getText()) ?? ""
+  const row = await snapshotFirst(driver, PICKER_ROW_HI_CSS)
+  return row === null ? "" : row.text
 }
 
 /**
@@ -256,12 +254,10 @@ export async function highlightTabRowContaining(
     await highlightFirstTabRow(driver)
   }
   for (let i = 0; i < maxSteps; i += 1) {
-    const tabHi = await driver.findElements(By.css(PICKER_TAB_ROW_HI_CSS))
-    if (tabHi.length > 0) {
-      const el = tabHi[0]!
-      const text = ((await el.getText()) ?? "").toLowerCase()
-      const className = (await el.getAttribute("class")) ?? ""
-      const isMarked = className.includes("bmxt-tab-picker-row--marked")
+    const tabHi = await snapshotFirst(driver, PICKER_TAB_ROW_HI_CSS)
+    if (tabHi !== null) {
+      const text = tabHi.text.toLowerCase()
+      const isMarked = tabHi.className.includes("bmxt-tab-picker-row--marked")
       if (text.includes(lower) && !(skipMarked && isMarked)) {
         return
       }
@@ -328,15 +324,15 @@ export async function closePickerViaExitCommand(
 }
 
 /**
- * EN: Open `tab -list | browse` (optional `-url` so row text includes the URL).
- * JA: `tab -list | browse` を開く（任意 `-url` で行テキストに URL を含める）。
+ * EN: Open `tab -list | picker` (optional `-url` so row text includes the URL).
+ * JA: `tab -list | picker` を開く（任意 `-url` で行テキストに URL を含める）。
  */
 export async function openTabsPickerFromPrompt(
   driver: WebDriver,
   runLine: (driver: WebDriver, line: string) => Promise<void>,
   opts?: { showUrl?: boolean }
 ): Promise<void> {
-  const line = opts?.showUrl === true ? "tab -list -url | browse" : "tab -list | browse"
+  const line = opts?.showUrl === true ? "tab -list -url | picker" : "tab -list | picker"
   await runLine(driver, line)
   await waitPickerOpen(driver)
   await focusPickerList(driver)

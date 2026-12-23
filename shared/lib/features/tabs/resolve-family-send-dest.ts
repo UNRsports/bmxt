@@ -1,4 +1,12 @@
 import type { TabPickerRow } from "./picker-rows.ts"
+import {
+  asReplyRecord,
+  pickerSelection,
+  PickerSelectionReplyError,
+  replyInt,
+  replyIntList,
+  replyIntOrNull
+} from "./picker-selection-core.ts"
 
 export type FamilySendDestination = {
   deviceId: string
@@ -15,22 +23,76 @@ export function resolveFamilySendDestination(
   visibleRowIndices: readonly number[],
   moveDestHi: number
 ): FamilySendDestination | null {
-  const rowIndex = visibleRowIndices[moveDestHi]
-  if (rowIndex === undefined) {
+  if (!Number.isSafeInteger(moveDestHi)) {
     return null
   }
-  const row = rows[rowIndex]
-  if (row === undefined || !row.remote || row.deviceId === null) {
+  const value = pickerSelection(rows, {
+    op: "familyDest",
+    visible: visibleRowIndices,
+    destHi: moveDestHi
+  })
+  if (value === null) {
     return null
   }
-  if (row.kind === "window") {
-    return { deviceId: row.deviceId, peerWindowId: row.peerWindowId }
+  const o = asReplyRecord(value, "familyDest")
+  if (typeof o.deviceId !== "string") {
+    throw new PickerSelectionReplyError("deviceId")
   }
-  if (row.kind === "group") {
-    return { deviceId: row.deviceId, peerWindowId: row.peerWindowId }
+  return { deviceId: o.deviceId, peerWindowId: replyIntOrNull(o.peerWindowId, "peerWindowId") }
+}
+
+export type FamilyPullDestination = {
+  deviceId: string
+  /** EN: Picker tab ids of the selected peer tabs. */
+  tabIds: number[]
+  /** EN: Peer-local tab ids — the `--tab` arguments of `tab -pull`. */
+  peerTabIds: number[]
+  windowId: number
+  beforeTabId: number | null
+  groupId: number | null
+  ungroup: boolean
+}
+
+/**
+ * EN: Selected tabs on one peer + a local destination row → arguments for `tab -pull`. Decided by Rust.
+ * JA: 選択タブが 1 台の peer 上 + 移動先行がローカル → `tab -pull` の引数。判断は Rust。
+ */
+export function resolveFamilyPullDestination(
+  rows: readonly TabPickerRow[],
+  visibleRowIndices: readonly number[],
+  moveDestHi: number,
+  headerDest: boolean,
+  tabIds: readonly number[],
+  windowIds: readonly number[]
+): FamilyPullDestination | null {
+  if (!Number.isSafeInteger(moveDestHi)) {
+    return null
   }
-  if (row.kind === "tab") {
-    return { deviceId: row.deviceId, peerWindowId: row.peerWindowId }
+  const value = pickerSelection(rows, {
+    op: "pullDest",
+    visible: visibleRowIndices,
+    destHi: moveDestHi,
+    headerDest,
+    tabIds,
+    windowIds
+  })
+  if (value === null) {
+    return null
   }
-  return null
+  const o = asReplyRecord(value, "pullDest")
+  if (typeof o.deviceId !== "string") {
+    throw new PickerSelectionReplyError("deviceId")
+  }
+  if (typeof o.ungroup !== "boolean") {
+    throw new PickerSelectionReplyError("ungroup")
+  }
+  return {
+    deviceId: o.deviceId,
+    tabIds: replyIntList(o.tabIds, "tabIds"),
+    peerTabIds: replyIntList(o.peerTabIds, "peerTabIds"),
+    windowId: replyInt(o.windowId, "windowId"),
+    beforeTabId: replyIntOrNull(o.beforeTabId, "beforeTabId"),
+    groupId: replyIntOrNull(o.groupId, "groupId"),
+    ungroup: o.ungroup
+  }
 }

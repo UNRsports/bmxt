@@ -24,7 +24,24 @@ const crateDir = join(root, "shared", "crates", "bmxt-core")
 const outDir = join(root, "shared", "lib", "wasm", "bmxt-core")
 const wasmSrc = join(outDir, "bmxt_core_bg.wasm")
 const wasmDest = join(root, "shared", "public", "bmxt_core_bg.wasm")
-const maxKiB = 400
+// EN: 400 → 448 KiB when the receiver security core (`bmxt-security`, todo §35) joined this
+//     single WASM (~37 KiB). 448 → 640 KiB for the password vault (`bmxt-vault`, todo §36):
+//     measured 435 → 617.5 KiB (crypto primitives ~35 KiB, the rest JSON boundary / serde).
+//     Kept in one WASM because grant MAC checks need it on every lookup while unlocked.
+//     640 → 1024 KiB for BMXt-gate in Rust (`bmxt-gate`, todo §38.E–H): every security decision
+//     moved out of TypeScript (measured 634 → 771 KiB). Vault operations and the `password`
+//     dialogue in Rust (todo §38.K-2/3) measured 786 → 880 KiB. The sync setup / connect
+//     dialogue (`bmxt-sync`, todo §38.K-4) measured 880 → 917.3 KiB with hand-written JSON
+//     (derived serde for its tagged enums cost ~120 KiB) and `opt-level = "z"` for that crate
+//     only. Sync connect / auto-mesh decisions (todo §38.K-5, `sync_decide`) measured
+//     917.3 → 941.9 KiB (output built without `json!`, no set types). Command execution
+//     (todo §38.K-6: send payloads, settings set / import, list lines, picker selection)
+//     measured 941.9 → 1007.6 KiB. The approval picker prompt (todo §38.L) measured 1000.5 KiB;
+//     1024 → 2048 KiB by the user's decision (2026-12-21). The extension loads the
+//     WASM asynchronously (`ensureBmxtCore`), so no synchronous-compile limit applies; the cost
+//     is launch time (`benchmark:launch`). 2 MiB is a project ceiling, not a platform limit.
+//     Raise only with a measured reason.
+const maxKiB = 2048
 
 execFileSync(
   "wasm-pack",

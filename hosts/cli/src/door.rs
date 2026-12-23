@@ -28,6 +28,7 @@ use crate::door_auth;
 use crate::handshake;
 use crate::hub_rpc::{self, HubRpcRequest};
 use crate::msgs::t_cli;
+use crate::security;
 use crate::setup_session::{self, ClaimRequest, SetupRefusal};
 
 /// EN: Fixed loopback port shared with the extension (CONTRACT / todo §11).
@@ -119,7 +120,9 @@ pub async fn release_door() -> bool {
         return false;
     };
     handle.stop.notify_one();
-    let stopped = tokio::time::timeout(DOOR_RELEASE_WAIT, handle.task).await.is_ok();
+    let stopped = tokio::time::timeout(DOOR_RELEASE_WAIT, handle.task)
+        .await
+        .is_ok();
     if stopped {
         DOOR_LISTENING.store(false, Ordering::SeqCst);
     }
@@ -184,8 +187,10 @@ struct HelloResponse {
     envelope: bmxt_family::SealedEnvelope,
 }
 
+/// EN: Door bodies are closed: no password / key field exists or is accepted (todo §36).
+/// JA: door の本文は閉じた形。パスワードや鍵の項目は存在せず受け付けない（todo §36）。
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct OfferRequest {
     sealed_offer: String,
 }
@@ -202,8 +207,16 @@ struct ErrorBody {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ExecRequest {
     line: String,
+    /// EN: Refuse state-changing effects / UI actions / pipe consumers (MCP default).
+    #[serde(default)]
+    read_only: bool,
+    /// EN: Optional agent-supplied reason shown (as untrusted text) on the receiving browser's
+    ///     approval prompt. Validated with the shared Rust rules before anything runs.
+    #[serde(default)]
+    reason: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -212,6 +225,12 @@ struct ExecResponse {
     stdout: Vec<String>,
     stderr: Vec<String>,
     exit_status: i32,
+    policy: &'static str,
+}
+
+/// EN: Echoed so clients can detect residents that predate `readOnly` / §35 `peer_only`.
+fn exec_policy(read_only: bool) -> &'static str {
+    security::exec_policy::door_policy_echo(read_only)
 }
 
 /**
@@ -337,8 +356,14 @@ fn with_setup_page_headers(mut res: Response, content_type: &'static str) -> Res
         HeaderValue::from_static(crate::setup_page::SETUP_PAGE_CSP),
     );
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
-    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
     headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     res
 }
@@ -593,10 +618,8 @@ async fn require_cli_auth(
 
 fn unauthorized(message: String) -> Response {
     let mut res = json_err(StatusCode::UNAUTHORIZED, message);
-    res.headers_mut().insert(
-        header::WWW_AUTHENTICATE,
-        HeaderValue::from_static("Bearer"),
-    );
+    res.headers_mut()
+        .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
     res
 }
 
@@ -662,17 +685,16 @@ async fn handshake_offer(
         Err(err) => {
             session.close().await;
             // EN: Wrong Family seed / garbage → extension must ignore this door.
-            return json_err(StatusCode::UNAUTHORIZED, format!("sealed offer rejected: {err}"));
+            return json_err(
+                StatusCode::UNAUTHORIZED,
+                format!("sealed offer rejected: {err}"),
+            );
         }
     };
 
     // EN: Replace a stale/zombie session instead of 409 — browser door retry must remesh.
     // JA: ゾンビセッションは 409 せず差し替え。ブラウザ door リトライで remesh できるようにする。
-    if state
-        .hub
-        .is_connected_to(&accepted.remote_device_id)
-        .await
-    {
+    if state.hub.is_connected_to(&accepted.remote_device_id).await {
         crate::repl_log::line(&format!(
             "door: replacing prior session for {}",
             accepted.remote_device_id
@@ -688,28 +710,24 @@ async fn handshake_offer(
     tokio::spawn(async move {
         match wait_connected_brief(&session, &mut events, 45).await {
             Ok(early) => {
-                hub.attach_peer(session, events, remote_id.clone(), remote_name.clone(), early)
-                    .await;
-                crate::repl_log::line(&format!(
-                    "connected: {remote_name} ({remote_id})"
-                ));
+                hub.attach_peer(
+                    session,
+                    events,
+                    remote_id.clone(),
+                    remote_name.clone(),
+                    early,
+                )
+                .await;
+                crate::repl_log::line(&format!("connected: {remote_name} ({remote_id})"));
             }
             Err(err) => {
-                crate::repl_log::line(&format!(
-                    "connect failed for {remote_id}: {err}"
-                ));
+                crate::repl_log::line(&format!("connect failed for {remote_id}: {err}"));
                 session.close().await;
             }
         }
     });
 
-    (
-        StatusCode::OK,
-        Json(AnswerResponse {
-            sealed_answer,
-        }),
-    )
-        .into_response()
+    (StatusCode::OK, Json(AnswerResponse { sealed_answer })).into_response()
 }
 
 /**
@@ -721,7 +739,7 @@ async fn hub_rpc_line(State(state): State<DoorState>, Json(req): Json<HubRpcRequ
     if method.is_empty() || method.len() > 64 {
         return json_err(StatusCode::BAD_REQUEST, "invalid hub rpc method".into());
     }
-    let response = hub_rpc::dispatch_local(state.hub.as_ref(), req).await;
+    let response = hub_rpc::dispatch_local(state.hub.as_ref(), &state.cfg, req).await;
     (StatusCode::OK, Json(response)).into_response()
 }
 
@@ -732,11 +750,27 @@ async fn hub_rpc_line(State(state): State<DoorState>, Json(req): Json<HubRpcRequ
 async fn exec_line(State(state): State<DoorState>, Json(req): Json<ExecRequest>) -> Response {
     let line = req.line.trim();
     if line.is_empty() {
-        return json_err(StatusCode::BAD_REQUEST, t_cli("cmd.cli.exec.emptyLine", &[]));
+        return json_err(
+            StatusCode::BAD_REQUEST,
+            t_cli("cmd.cli.exec.emptyLine", &[]),
+        );
     }
     if line.len() > MAX_EXEC_LINE_BYTES {
-        return json_err(StatusCode::BAD_REQUEST, t_cli("cmd.cli.exec.lineTooLong", &[]));
+        return json_err(
+            StatusCode::BAD_REQUEST,
+            t_cli("cmd.cli.exec.lineTooLong", &[]),
+        );
     }
+
+    let reason = match security::validated_reason(req.reason.as_deref()) {
+        Ok(r) => r,
+        Err(token) => {
+            return json_err(
+                StatusCode::BAD_REQUEST,
+                t_cli("security.exec.invalidReason", &[("error", token)]),
+            );
+        }
+    };
 
     let mut cfg = match CliConfig::load_or_create() {
         Ok(c) => c,
@@ -754,9 +788,11 @@ async fn exec_line(State(state): State<DoorState>, Json(req): Json<ExecRequest>)
         setting_draft: &mut setting_draft,
         mode: InteractionMode::NonInteractive,
         io: CommandIo::new(),
+        read_only: req.read_only,
+        origin: security::exec_policy::ExecOrigin::Door,
     };
 
-    let outcome = match adapter.run_line(line).await {
+    let outcome = match security::with_reason(reason, adapter.run_line(line)).await {
         Ok(o) => o,
         Err(err) => {
             return (
@@ -765,6 +801,7 @@ async fn exec_line(State(state): State<DoorState>, Json(req): Json<ExecRequest>)
                     stdout: Vec::new(),
                     stderr: vec![format!("error: {err:#}")],
                     exit_status: EXIT_FAILURE,
+                    policy: exec_policy(req.read_only),
                 }),
             )
                 .into_response();
@@ -777,6 +814,7 @@ async fn exec_line(State(state): State<DoorState>, Json(req): Json<ExecRequest>)
             stdout: outcome.output.stdout,
             stderr: outcome.output.stderr,
             exit_status: outcome.exit_status,
+            policy: exec_policy(req.read_only),
         }),
     )
         .into_response()
@@ -794,11 +832,7 @@ async fn daemon_shutdown() -> Response {
         );
     }
     request_daemon_shutdown();
-    (
-        StatusCode::OK,
-        Json(serde_json::json!({ "ok": true })),
-    )
-        .into_response()
+    (StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response()
 }
 
 fn json_err(status: StatusCode, error: String) -> Response {
@@ -811,6 +845,9 @@ fn json_err(status: StatusCode, error: String) -> Response {
 }
 
 #[cfg(test)]
+// EN: `setup_session::test_lock` serializes tests over the process-wide setup session; each test
+//     runs on its own current-thread runtime, so holding it across `.await` cannot deadlock.
+#[allow(clippy::await_holding_lock)]
 mod tests {
     use super::*;
     use axum::body::Body;
@@ -854,6 +891,42 @@ mod tests {
     }
 
     #[test]
+    fn exec_request_read_only_defaults_to_false() {
+        let req: ExecRequest = serde_json::from_str(r#"{"line":"help"}"#).unwrap();
+        assert!(!req.read_only);
+        let req: ExecRequest = serde_json::from_str(r#"{"line":"help","readOnly":true}"#).unwrap();
+        assert!(req.read_only);
+    }
+
+    #[test]
+    fn door_bodies_refuse_password_or_key_fields() {
+        for body in [
+            r#"{"line":"help","password":"x"}"#,
+            r#"{"line":"help","keys":{"vault":"x"}}"#,
+            r#"{"line":"help","seedB64":"x"}"#,
+        ] {
+            assert!(serde_json::from_str::<ExecRequest>(body).is_err(), "{body}");
+        }
+        assert!(
+            serde_json::from_str::<OfferRequest>(r#"{"sealedOffer":"x","password":"y"}"#).is_err()
+        );
+        assert!(serde_json::from_str::<OfferRequest>(r#"{"sealedOffer":"x"}"#).is_ok());
+    }
+
+    #[test]
+    fn exec_response_echoes_policy() {
+        let body = serde_json::to_value(ExecResponse {
+            stdout: vec![],
+            stderr: vec![],
+            exit_status: 0,
+            policy: exec_policy(true),
+        })
+        .unwrap();
+        assert_eq!(body["policy"], "read_only");
+        assert_eq!(exec_policy(false), "peer_only");
+    }
+
+    #[test]
     fn test_token_has_production_shape() {
         assert!(door_auth::is_valid_token_format(TEST_TOKEN));
     }
@@ -878,7 +951,10 @@ mod tests {
         let res = send(request(
             Method::POST,
             PATH_EXEC,
-            &[("host", "LOCALHOST:17653"), ("authorization", auth.as_str())],
+            &[
+                ("host", "LOCALHOST:17653"),
+                ("authorization", auth.as_str()),
+            ],
         ))
         .await;
         assert_eq!(res.status(), StatusCode::OK);
@@ -945,7 +1021,10 @@ mod tests {
                 ("host", GOOD_HOST),
                 ("origin", "https://example.com"),
                 ("access-control-request-method", "POST"),
-                ("access-control-request-headers", "content-type,authorization"),
+                (
+                    "access-control-request-headers",
+                    "content-type,authorization",
+                ),
             ],
         ))
         .await;
@@ -965,7 +1044,12 @@ mod tests {
             (Method::POST, PATH_HANDSHAKE_OFFER),
             (Method::GET, PATH_INDEX),
         ];
-        for host in ["evil.example:17653", "127.0.0.1:80", "127.0.0.1", "localhost.evil.example:17653"] {
+        for host in [
+            "evil.example:17653",
+            "127.0.0.1:80",
+            "127.0.0.1",
+            "localhost.evil.example:17653",
+        ] {
             for (method, path) in cases.iter() {
                 let res = send(request(
                     method.clone(),
@@ -1043,7 +1127,12 @@ mod tests {
 
     #[tokio::test]
     async fn hello_without_origin_passes_for_cli_and_e2e() {
-        let res = send(request(Method::GET, PATH_HELLO, &[("host", "localhost:17653")])).await;
+        let res = send(request(
+            Method::GET,
+            PATH_HELLO,
+            &[("host", "localhost:17653")],
+        ))
+        .await;
         assert_eq!(res.status(), StatusCode::OK);
         assert!(res
             .headers()
@@ -1153,7 +1242,12 @@ mod tests {
     async fn setup_page_served_with_hardening_headers() {
         let _serial = setup_session::test_lock();
         setup_session::begin().expect("begin");
-        let res = send_setup(request(Method::GET, PATH_SETUP_PAGE, &[("host", GOOD_HOST)])).await;
+        let res = send_setup(request(
+            Method::GET,
+            PATH_SETUP_PAGE,
+            &[("host", GOOD_HOST)],
+        ))
+        .await;
         assert_eq!(res.status(), StatusCode::OK);
         let headers = res.headers();
         assert_eq!(
@@ -1198,10 +1292,20 @@ mod tests {
         assert_eq!(no_origin.status(), StatusCode::FORBIDDEN);
 
         let ext_headers = [("host", GOOD_HOST), ("origin", "chrome-extension://abc")];
-        let bad = send_setup(post_json(PATH_SETUP_CLAIM, &ext_headers, claim_body("short"))).await;
+        let bad = send_setup(post_json(
+            PATH_SETUP_CLAIM,
+            &ext_headers,
+            claim_body("short"),
+        ))
+        .await;
         assert_eq!(bad.status(), StatusCode::FORBIDDEN);
 
-        let ok = send_setup(post_json(PATH_SETUP_CLAIM, &ext_headers, claim_body(&token))).await;
+        let ok = send_setup(post_json(
+            PATH_SETUP_CLAIM,
+            &ext_headers,
+            claim_body(&token),
+        ))
+        .await;
         assert_eq!(ok.status(), StatusCode::OK);
         let accepted: serde_json::Value = serde_json::from_str(&body_text(ok).await).unwrap();
         let claim_id = accepted["claimId"].as_str().unwrap().to_string();
@@ -1216,7 +1320,12 @@ mod tests {
         assert_eq!(rejected.status(), StatusCode::FORBIDDEN);
         assert!(body_text(rejected).await.contains("rejected"));
 
-        let replay = send_setup(post_json(PATH_SETUP_CLAIM, &ext_headers, claim_body(&token))).await;
+        let replay = send_setup(post_json(
+            PATH_SETUP_CLAIM,
+            &ext_headers,
+            claim_body(&token),
+        ))
+        .await;
         assert_eq!(replay.status(), StatusCode::CONFLICT);
         setup_session::cancel();
     }

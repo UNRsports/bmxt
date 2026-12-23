@@ -1,4 +1,6 @@
+import { clipUtf8, exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import type { SessionPickerState } from "../side-picker/session/session-pickers"
+import { PROMPT_ECHO_LINE_RE } from "../command-line/prompt-echo.ts"
 import {
   DEFAULT_UI_LOCALE,
   pickUiLabel,
@@ -18,9 +20,9 @@ const SESSION_SUMMARY_DOM_PROMPT: BilingualUiLabel = {
 
 export type SessionSwitchPickerMatchMode = "prefix" | "contains"
 
-export const MAX_SESSION_NAME_LEN = 64
+export const MAX_SESSION_NAME_BYTES = 192
 
-const SESSION_CMD_LOG_RE = /^\s*>\s*session\b/i
+const SESSION_CMD_RE = /^session\b/i
 
 /** EN: Trim and validate user-supplied session name; returns null if empty or invalid. */
 export function sanitizeSessionName(raw: string): string | null {
@@ -28,7 +30,7 @@ export function sanitizeSessionName(raw: string): string | null {
   if (trimmed.length === 0) {
     return null
   }
-  if (trimmed.length > MAX_SESSION_NAME_LEN) {
+  if (exceedsUtf8Bytes(trimmed, MAX_SESSION_NAME_BYTES)) {
     return null
   }
   if (/[\r\n\t\u0000-\u001f\u007f]/.test(trimmed)) {
@@ -163,22 +165,22 @@ export function buildSessionSummary(
   return parts.join("  ")
 }
 
-/** EN: Last `> …` command line in session log, skipping session switch/create lines. */
+/** EN: Last `> …` / `!!!> …` command line in session log, skipping session switch/create lines. */
 export function lastCommandFromSessionLog(lines: readonly string[]): string | null {
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     const ln = lines[i]
     if (typeof ln !== "string") {
       continue
     }
-    const m = ln.match(/^\s*>\s*(.+)\s*$/)
+    const m = PROMPT_ECHO_LINE_RE.exec(ln)
     if (!m) {
       continue
     }
     const cmd = m[1]!.trim()
-    if (cmd.length === 0 || SESSION_CMD_LOG_RE.test(ln)) {
+    if (cmd.length === 0 || SESSION_CMD_RE.test(cmd)) {
       continue
     }
-    return cmd.length > MAX_SESSION_NAME_LEN ? cmd.slice(0, MAX_SESSION_NAME_LEN) : cmd
+    return clipUtf8(cmd, MAX_SESSION_NAME_BYTES)
   }
   return null
 }
@@ -194,7 +196,7 @@ export function deriveDefaultSessionName(input: {
   const terminalOnly = pickUiLabel(SESSION_SUMMARY_TERMINAL_ONLY, locale)
   const summary = buildSessionSummary(input.pickers, input.navArmed, locale)
   if (summary !== terminalOnly) {
-    return summary.length > MAX_SESSION_NAME_LEN ? summary.slice(0, MAX_SESSION_NAME_LEN) : summary
+    return clipUtf8(summary, MAX_SESSION_NAME_BYTES)
   }
   const lastCmd = lastCommandFromSessionLog(input.logs)
   if (lastCmd) {

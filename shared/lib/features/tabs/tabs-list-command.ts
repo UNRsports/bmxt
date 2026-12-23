@@ -1,6 +1,6 @@
 import type { ListCommandEntry } from "../command-line/list-commands/types.ts"
 import type { DeviceListScope } from "../sync/bus/device-list-scope.ts"
-import { parseTabsListLine } from "./tabs-list-parse.ts"
+import { parseTabsListLine } from "../command-line/list-commands/list-line-match.ts"
 import { fetchTabsListResult, formatTabsListPlainLines } from "./tabs-list-plain.ts"
 
 export type TabsListMatch = {

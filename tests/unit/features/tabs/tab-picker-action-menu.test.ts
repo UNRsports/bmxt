@@ -1,7 +1,23 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import type { TabPickerRow } from "../../../../shared/lib/features/tabs/picker-rows.ts"
-import { resolveActionMenuTabTargets } from "../../../../shared/lib/features/tabs/tab-picker-action-menu.ts"
+import {
+  pinActionTurnsOn,
+  resolveActionMenuTabTargets
+} from "../../../../shared/lib/features/tabs/tab-picker-action-menu.ts"
+
+describe("pinActionTurnsOn", () => {
+  it("prefers pin ON for unpinned or mixed selections", () => {
+    assert.equal(pinActionTurnsOn([false]), true)
+    assert.equal(pinActionTurnsOn([true, false]), true)
+    assert.equal(pinActionTurnsOn([false, true, true]), true)
+  })
+
+  it("turns pin OFF only when every target is pinned", () => {
+    assert.equal(pinActionTurnsOn([true]), false)
+    assert.equal(pinActionTurnsOn([true, true]), false)
+  })
+})
 
 function windowRow(windowId: number): Extract<TabPickerRow, { kind: "window" }> {
   return {

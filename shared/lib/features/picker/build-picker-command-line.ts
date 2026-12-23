@@ -3,9 +3,11 @@
  * JA: ピッカー Enter が `submitConstructedLine` に渡す型付きコマンド行を組み立てる。
  */
 
+import { exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import { normalizePickerOpenUrl } from "../side-picker/model/normalize-picker-open-url.ts"
 import type { PickerEntry } from "../side-picker/model/picker-entry.ts"
 import type { SearchOpenDestinationRow } from "../search/search-open-destination.ts"
+import { NAV_TEXT_MAX_BYTES } from "../sync/wire/wire.gen.ts"
 import {
   buildSessionSwitchCommandLine,
   type SessionListRow
@@ -25,7 +27,7 @@ function shellQuote(value: string): string {
 
 /** EN: Device id token safe for typed command lines (matches bmxt-core sanitize_device_id). */
 function isSafeDeviceIdToken(deviceId: string): boolean {
-  return /^[A-Za-z0-9_-]+$/.test(deviceId) && deviceId.length <= 64
+  return /^[A-Za-z0-9_-]+$/.test(deviceId) && !exceedsUtf8Bytes(deviceId, 64)
 }
 
 /** EN: `session -switch <name>` for list / switch picker Enter. */
@@ -140,6 +142,42 @@ export function buildTabMoveCommandLine(
 }
 
 /**
+ * EN: `tab -pull --device <id> --tab <peerTabId…> --window <id> [--before <tabId>]
+ *     [--group <gid>|--ungroup] [--close]`. `--close` only when the user typed `move --close`.
+ * JA: `--close` は利用者が `move --close` と入力したときだけ付ける。
+ */
+export function buildTabPullCommandLine(
+  deviceId: string,
+  peerTabIds: readonly number[],
+  opts: {
+    windowId: number
+    beforeTabId: number | null
+    groupId: number | null
+    ungroup: boolean
+    close: boolean
+  }
+): string | null {
+  const device = deviceId.trim()
+  const ids = peerTabIds.filter((id) => Number.isSafeInteger(id) && id >= 0)
+  if (!isSafeDeviceIdToken(device) || ids.length === 0 || opts.windowId < 0) {
+    return null
+  }
+  const parts = [`tab -pull --device ${device} --tab ${ids.join(" ")} --window ${opts.windowId}`]
+  if (opts.beforeTabId !== null && opts.beforeTabId >= 0) {
+    parts.push(`--before ${opts.beforeTabId}`)
+  }
+  if (opts.groupId !== null && opts.groupId >= 0) {
+    parts.push(`--group ${opts.groupId}`)
+  } else if (opts.ungroup) {
+    parts.push("--ungroup")
+  }
+  if (opts.close) {
+    parts.push("--close")
+  }
+  return parts.join(" ")
+}
+
+/**
  * EN: `#t:… | new-window [--as-group <gid>…]`.
  * JA: `--as-group` で複数タブグループを一括指定（実行側は逐次 tabGroups.move）。
  */
@@ -241,6 +279,27 @@ export function buildTabReloadCommandLine(
     return `reload --device ${deviceId} ${ids.join(" ")}`
   }
   return `${ids.map((id) => `#t:${id}`).join(" ")} | reload`
+}
+
+/** EN: `#t:… | tab -pin-on|-pin-off` (local) or `tab -pin-on|-pin-off <peerTabId…> --device <id>` (remote). */
+export function buildTabPinCommandLine(
+  tabIds: readonly number[],
+  pinned: boolean,
+  opts?: { deviceId?: string }
+): string | null {
+  const ids = tabIds.filter((id) => id >= 0)
+  if (ids.length === 0) {
+    return null
+  }
+  const head = pinned ? "tab -pin-on" : "tab -pin-off"
+  const deviceId = opts?.deviceId?.trim() ?? ""
+  if (deviceId.length > 0) {
+    if (!isSafeDeviceIdToken(deviceId)) {
+      return null
+    }
+    return `${head} ${ids.join(" ")} --device ${deviceId}`
+  }
+  return `${ids.map((id) => `#t:${id}`).join(" ")} | ${head}`
 }
 
 /**
@@ -463,9 +522,7 @@ export function buildSearchJumpCommandLine(
       parts.push("--line", String(match.lineNo))
     }
     // EN: Pass Sheets URL (with range when cellRef known) so jump uses Find/Name Box / tabs.update.
-    //     Do not quote `#` URLs — tokenizer is whitespace-only and would keep quote chars.
     // JA: Sheets URL（cellRef があれば range 付き）を渡し Find／Name Box／tabs.update へ。
-    //     `#` URL は引用しない（tokenize は空白分割のみで引用符が残る）。
     let url = normalizePickerOpenUrl(entry.url)
     if (url !== undefined && isGoogleSheetsUrl(url) && match?.cellRef) {
       const sheetParts = parseGoogleSheetsUrl(url)
@@ -568,7 +625,7 @@ export function buildNavTypeCommandLine(
   }
   const dotted = formatDomPath(path)
   const trimmed = text.trim()
-  if (dotted === null || trimmed.length === 0 || trimmed.length > 8000) {
+  if (dotted === null || trimmed.length === 0 || exceedsUtf8Bytes(trimmed, NAV_TEXT_MAX_BYTES)) {
     return null
   }
   const parts = [

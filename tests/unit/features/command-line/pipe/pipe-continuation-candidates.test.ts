@@ -52,7 +52,7 @@ describe("matchPipeContinuationCandidates", () => {
   it("filters by '| ' prefix", () => {
     const filtered = matchPipeContinuationCandidates(all, "|", "prefix")
     assert.ok(filtered.every((t) => t.startsWith("| ")))
-    assert.ok(filtered.includes("| browse"))
+    assert.ok(filtered.includes("| picker"))
   })
 
   it("returns none while typing dash options", () => {
@@ -65,12 +65,12 @@ describe("mergeOptionAndPipeContinuationCandidates", () => {
   it("keeps options first then pipe continuations", () => {
     const merged = mergeOptionAndPipeContinuationCandidates(["-url"], "", "prefix")
     assert.equal(merged[0], "-url")
-    assert.ok(merged.includes("| browse"))
+    assert.ok(merged.includes("| picker"))
   })
 })
 
 describe("applyPipeContinuationCandidates", () => {
-  it("merges | browse into tab -list third-tier options", () => {
+  it("merges | picker into tab -list third-tier options", () => {
     const line = "tab -list "
     const hit = applyPipeContinuationCandidates(
       {
@@ -85,7 +85,7 @@ describe("applyPipeContinuationCandidates", () => {
     )
     assert.ok(hit)
     assert.ok(hit!.candidates.includes("-url"))
-    assert.ok(hit!.candidates.includes("| browse"))
+    assert.ok(hit!.candidates.includes("| picker"))
   })
 
   it("synthesizes pipe-only menu when setting -list has no options", () => {
@@ -93,7 +93,7 @@ describe("applyPipeContinuationCandidates", () => {
     const hit = applyPipeContinuationCandidates(null, line, line.length)
     assert.ok(hit)
     assert.equal(hit!.tier, "third")
-    assert.ok(hit!.candidates.includes("| browse"))
+    assert.ok(hit!.candidates.includes("| picker"))
     assert.ok(hit!.candidates.includes("| close"))
   })
 
@@ -104,7 +104,7 @@ describe("applyPipeContinuationCandidates", () => {
     assert.equal(hit!.tier, "third")
     assert.equal(hit!.tokenStart, line.length)
     assert.equal(hit!.tokenEnd, line.length)
-    assert.ok(hit!.candidates.includes("| browse"))
+    assert.ok(hit!.candidates.includes("| picker"))
   })
 
   it("replaces stale second-tier -list menu with pipe continuations at EOL", () => {
@@ -122,7 +122,7 @@ describe("applyPipeContinuationCandidates", () => {
     )
     assert.ok(hit)
     assert.equal(hit!.tier, "third")
-    assert.ok(hit!.candidates.includes("| browse"))
+    assert.ok(hit!.candidates.includes("| picker"))
     assert.ok(!hit!.candidates.includes("-list"))
   })
 
@@ -141,19 +141,19 @@ describe("applyPipeContinuationCandidates", () => {
     )
     assert.ok(hit)
     assert.ok(hit!.candidates.every((c) => c.startsWith("| ")))
-    assert.ok(hit!.candidates.includes("| browse"))
+    assert.ok(hit!.candidates.includes("| picker"))
     assert.ok(!hit!.candidates.includes("-url"))
   })
 })
 
 describe("buildPipeContinuationPickLine", () => {
-  it("appends ' | browse' after tab -list ", () => {
+  it("appends ' | picker' after tab -list ", () => {
     const line = "tab -list "
     assert.deepEqual(
-      buildPipeContinuationPickLine(line, line.length, line.length, "| browse"),
+      buildPipeContinuationPickLine(line, line.length, line.length, "| picker"),
       {
-        line: "tab -list | browse",
-        cursor: "tab -list | browse".length
+        line: "tab -list | picker",
+        cursor: "tab -list | picker".length
       }
     )
   })
@@ -161,22 +161,22 @@ describe("buildPipeContinuationPickLine", () => {
   it("replaces a typed '|' token", () => {
     const line = "tab -list |"
     const start = line.length - 1
-    assert.deepEqual(buildPipeContinuationPickLine(line, start, line.length, "| browse"), {
-      line: "tab -list | browse",
-      cursor: "tab -list | browse".length
+    assert.deepEqual(buildPipeContinuationPickLine(line, start, line.length, "| picker"), {
+      line: "tab -list | picker",
+      cursor: "tab -list | picker".length
     })
   })
 })
 
 describe("isPipeContinuationCandidate", () => {
-  it("detects '| browse' shape", () => {
-    assert.equal(isPipeContinuationCandidate("| browse"), true)
+  it("detects '| picker' shape", () => {
+    assert.equal(isPipeContinuationCandidate("| picker"), true)
     assert.equal(isPipeContinuationCandidate("-url"), false)
-    assert.equal(isPipeContinuationCandidate("browse"), false)
+    assert.equal(isPipeContinuationCandidate("picker"), false)
   })
 
   it("candidatesIncludePipeContinuation scans the list", () => {
-    assert.equal(candidatesIncludePipeContinuation(["-url", "| browse"]), true)
+    assert.equal(candidatesIncludePipeContinuation(["-url", "| picker"]), true)
     assert.equal(candidatesIncludePipeContinuation(["-url"]), false)
   })
 })

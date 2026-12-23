@@ -1,11 +1,14 @@
+import { exceedsUtf8Bytes } from "../../format/utf8-text.ts"
 import {
   NEW_GROUP_COLORS,
   type NewGroupPaletteColor
 } from "../../tabs/tab-picker-overlay-constants.ts"
+import { stripWrappingQuotes } from "../../bmxt-core/line-parse.ts"
 import { parseOpenHttpUrl } from "../../url/parse-open-http-url.ts"
 
 const MAX_URLS = 20
-const MAX_GROUP_TITLE_LEN = 64
+/** EN: Same as Rust `MAX_SEND_GROUP_TITLE_BYTES`. */
+const MAX_GROUP_TITLE_BYTES = 192
 
 export function sanitizeRemoteOpenUrls(urls: string[]): string[] {
   const out: string[] = []
@@ -25,8 +28,8 @@ export function sanitizeGroupTitle(raw: string | null | undefined): string | nul
   if (raw === null || raw === undefined) {
     return null
   }
-  const trimmed = raw.trim()
-  if (trimmed.length === 0 || trimmed.length > MAX_GROUP_TITLE_LEN) {
+  const trimmed = stripWrappingQuotes(raw)
+  if (trimmed.length === 0 || exceedsUtf8Bytes(trimmed, MAX_GROUP_TITLE_BYTES)) {
     return null
   }
   for (let i = 0; i < trimmed.length; i += 1) {

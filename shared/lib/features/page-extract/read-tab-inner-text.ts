@@ -9,7 +9,7 @@
  *     （凍ったタブで検索全体が止まらないようにする）。
  */
 
-import { clampPageExtractMaxChars } from "./page-extract-limits"
+import { clampPageExtractMaxBytes } from "./page-extract-limits"
 import {
   bmxtExtractPageInnerTextInPage,
   bmxtProbePageInnerTextLengthInPage,
@@ -55,13 +55,13 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<Timed<T>> {
 
 async function extractViaExecuteScript(
   tabId: number,
-  maxChars: number
+  maxBytes: number
 ): Promise<Timed<string>> {
   const timed = await withTimeout(
     chrome.scripting.executeScript({
       target: { tabId },
       func: bmxtExtractPageInnerTextInPage,
-      args: [maxChars]
+      args: [maxBytes]
     }),
     TAB_READ_ATTEMPT_MS
   )
@@ -77,11 +77,11 @@ async function extractViaExecuteScript(
 
 async function extractViaContentScript(
   tabId: number,
-  maxChars: number
+  maxBytes: number
 ): Promise<Timed<string>> {
   const msg: PageExtractRequest = {
     channel: PAGE_EXTRACT_CHANNEL,
-    maxChars
+    maxBytes
   }
   const timed = await withTimeout(
     chrome.tabs.sendMessage<PageExtractRequest, string>(tabId, msg),
@@ -118,7 +118,7 @@ async function probeLengthViaExecuteScript(tabId: number): Promise<Timed<number>
 async function probeLengthViaContentScript(tabId: number): Promise<Timed<number>> {
   const msg: PageExtractRequest = {
     channel: PAGE_EXTRACT_CHANNEL,
-    maxChars: 0,
+    maxBytes: 0,
     lengthOnly: true
   }
   const timed = await withTimeout(
@@ -139,10 +139,11 @@ async function probeLengthViaContentScript(tabId: number): Promise<Timed<number>
  *     After any timeout, give up on this tab — do not stack another chrome.* call.
  * JA: scripting 優先。即失敗時のみ CS。タイムアウト後は当該タブを打ち切る。
  */
-const FALLBACK_READ_CHARS = 80_000
+/** EN: Smaller UTF-8 byte prefix retried after a timeout. JA: タイムアウト後に再試行する短い先頭（UTF-8 バイト）。 */
+const FALLBACK_READ_BYTES = 240_000
 
-export async function readTabInnerText(tabId: number, maxChars: number): Promise<string | null> {
-  const capped = clampPageExtractMaxChars(maxChars)
+export async function readTabInnerText(tabId: number, maxBytes: number): Promise<string | null> {
+  const capped = clampPageExtractMaxBytes(maxBytes)
 
   const viaScript = await extractViaExecuteScript(tabId, capped)
   if (viaScript.status === "ok") {
@@ -151,8 +152,8 @@ export async function readTabInnerText(tabId: number, maxChars: number): Promise
   if (viaScript.status === "timeout") {
     // EN: Heavy pages (e.g. GitHub) may time out on a full slice — retry a smaller prefix.
     // JA: GitHub など重いページは全量でタイムアウトし得るため、短い先頭で再試行する。
-    if (capped > FALLBACK_READ_CHARS) {
-      const small = await extractViaExecuteScript(tabId, FALLBACK_READ_CHARS)
+    if (capped > FALLBACK_READ_BYTES) {
+      const small = await extractViaExecuteScript(tabId, FALLBACK_READ_BYTES)
       if (small.status === "ok") {
         return small.value
       }
@@ -186,16 +187,16 @@ async function readTabInnerTextLength(tabId: number): Promise<number | null> {
 /** EN: Live read for one open tab — no SQLite / storage cache. */
 export async function readOpenTabInnerText(
   tab: chrome.tabs.Tab,
-  maxChars: number
+  maxBytes: number
 ): Promise<string | null> {
   const tabId = tab.id
   if (tabId === undefined) {
     return null
   }
-  return readTabInnerText(tabId, maxChars)
+  return readTabInnerText(tabId, maxBytes)
 }
 
-/** EN: innerText length for one open tab without reading body text into the SW. */
+/** EN: innerText size in UTF-8 bytes for one open tab without reading body text into the SW. */
 export async function probeOpenTabInnerTextLength(tab: chrome.tabs.Tab): Promise<number | null> {
   const tabId = tab.id
   if (tabId === undefined) {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { SearchListPickerState } from "../../search/search-list-picker-input"
 import type { BookmarkPickerState } from "../../bookmark/bookmark-picker-state"
 import type { HistoryPickerState } from "../../history/history-picker-state"
+import type { HoldPickerState } from "../../security/hold-picker/hold-picker-state"
 import type { DomListPickerState } from "../../dom/dom-list-picker-input"
 import type { SettingListPickerState } from "../../setting/setting-list-picker-state"
 import {
@@ -35,7 +36,7 @@ import type { TokenPickerModel } from "../token-picker-panel"
 import { openPickerSlots, type PickerSlotId, type SessionPickerState } from "../../side-picker/session/session-pickers"
 import type { PaneFocusTarget } from "../../side-picker/panel/pane-focus-nav"
 import { activateModeToolbar, deactivateModeToolbar, type ModeToolbarId } from "../mode-toolbar-order"
-import { closeBrowsePickerColumn } from "./close-browse-picker-column"
+import { closePickerColumn } from "./close-picker-column"
 import { closeNavFromDetailBar } from "./close-nav-from-detail-bar"
 
 export type UsePaneFocusControllerOptions = {
@@ -67,6 +68,7 @@ export type UsePaneFocusControllerOptions = {
   settingListPicker: SettingListPickerState | null
   bookmarkPicker: BookmarkPickerState | null
   historyPicker: HistoryPickerState | null
+  holdPicker: HoldPickerState | null
   translateEnabled: boolean
   translatePairIdRef: React.MutableRefObject<TranslationPairId>
   tabsPageActiveModeRef: React.MutableRefObject<TabsPageActiveMode>
@@ -88,6 +90,7 @@ export type UsePaneFocusControllerOptions = {
   settingPickerInputRef: React.RefObject<HTMLTextAreaElement | null>
   bookmarkPickerInputRef: React.RefObject<HTMLTextAreaElement | null>
   historyPickerInputRef: React.RefObject<HTMLTextAreaElement | null>
+  holdPickerInputRef: React.RefObject<HTMLTextAreaElement | null>
   pickersForColumnOrder: readonly PickerSlotId[]
   openPickers: readonly PickerSlotId[]
   focusPrompt: () => void
@@ -147,6 +150,8 @@ export function usePaneFocusController(options: UsePaneFocusControllerOptions) {
         return options.bookmarkPickerInputRef
       case "history":
         return options.historyPickerInputRef
+      case "hold":
+        return options.holdPickerInputRef
     }
   }, [
     options.tabPickerInputRef,
@@ -154,7 +159,8 @@ export function usePaneFocusController(options: UsePaneFocusControllerOptions) {
     options.domPickerInputRef,
     options.settingPickerInputRef,
     options.bookmarkPickerInputRef,
-    options.historyPickerInputRef
+    options.historyPickerInputRef,
+    options.holdPickerInputRef
   ])
 
   const pulsePickerColumn = useCallback((slot: PickerSlotId) => {
@@ -313,12 +319,12 @@ export function usePaneFocusController(options: UsePaneFocusControllerOptions) {
     [options]
   )
 
-  const exitBrowseFromDetailBar = useCallback(() => {
+  const exitPickerFromDetailBar = useCallback(() => {
     const id = options.detailBarId
     if (id === null || !isPickerDetailBar(id)) {
       return
     }
-    const message = closeBrowsePickerColumn(id, {
+    const message = closePickerColumn(id, {
       sessionId: options.sessionId,
       locale: options.uiLocale,
       jobRunner: options.jobRunner,
@@ -388,11 +394,15 @@ export function usePaneFocusController(options: UsePaneFocusControllerOptions) {
       if (id === "history") {
         return options.historyPicker !== null
       }
+      if (id === "hold") {
+        return options.holdPicker !== null
+      }
       return options.settingListPicker !== null
     },
     [
       options.bookmarkPicker,
       options.historyPicker,
+      options.holdPicker,
       options.domListPicker,
       options.navArmed,
       options.searchListPicker,
@@ -447,7 +457,7 @@ export function usePaneFocusController(options: UsePaneFocusControllerOptions) {
       activateDetailBar,
       enterPickerFromDetailBar,
       exitDetailBarToTerminal,
-      exitBrowseFromDetailBar,
+      exitPickerFromDetailBar,
       exitNavFromDetailBar,
       toggleNavActive: handleToggleNavActive,
       cycleTranslatePair: cycleTranslatePairFromDetailBar,
@@ -463,7 +473,10 @@ export function usePaneFocusController(options: UsePaneFocusControllerOptions) {
       prevOpenPickersRef.current = options.openPickers
       return
     }
-    const newlyOpened = options.openPickers.filter((slot) => !prev.includes(slot))
+    // EN: The approval column opens when a request arrives and must not take focus.
+    const newlyOpened = options.openPickers.filter(
+      (slot) => !prev.includes(slot) && slot !== "hold"
+    )
     prevOpenPickersRef.current = options.openPickers
     if (!options.isFocusedPane || newlyOpened.length === 0) {
       return

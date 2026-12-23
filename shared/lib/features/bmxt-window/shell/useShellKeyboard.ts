@@ -25,6 +25,7 @@ import {
 } from "../../command-line/pipe/pipe-continuation-candidates.ts"
 import { shouldSubmitLoneFirstTokenFromPicker } from "./bmxt-shell-prompt-helpers"
 import { applyTabChipPickToLine, tabChipCompletionZone } from "../../nav/tab-chip-token"
+import { navEnterRemoteCompletionZone } from "../../nav/nav-enter-remote-completion.ts"
 import { parseNavReloadTabToken } from "../../nav/nav-reload-tab-token"
 import { moveNavReloadTabBlockCaret, deleteNavReloadTabBlockAtCursor, deleteNavReloadTabBlockForwardAtCursor } from "../../nav/nav-reload-tab-token"
 import { lockedPrefixBlocksDelete } from "./prompt-locked-prefix"
@@ -34,6 +35,9 @@ export type UseShellKeyboardOptions = {
   navTypingMultiline: boolean
   promptPaneFocused: boolean
   sessionNameTypingRef: React.MutableRefObject<boolean>
+  /** EN: Prompt dialogue text question open (todo §37). */
+  dialogueActiveRef: React.MutableRefObject<boolean>
+  cancelDialogue: () => void
   mode: "normal" | "isearch"
   history: string[]
   histNavIndex: number
@@ -259,6 +263,36 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
           options.submitLine()
           return
         }
+      }
+
+      // EN: Dialogue text question (todo §37): Enter answers, Esc cancels, no completion / history.
+      if (options.dialogueActiveRef.current) {
+        if (!e.nativeEvent.isTrusted) {
+          e.preventDefault()
+          return
+        }
+        if (e.nativeEvent.isComposing) {
+          return
+        }
+        if (e.key === "Escape") {
+          e.preventDefault()
+          options.cancelDialogue()
+          return
+        }
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault()
+          options.submitLine()
+          return
+        }
+        if (e.key === "Tab" || e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault()
+          return
+        }
+        if (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "r" || e.key === "R")) {
+          e.preventDefault()
+          return
+        }
+        return
       }
 
       if (e.nativeEvent.isComposing) {
@@ -549,7 +583,10 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
           return
         }
         // EN: `tab:` / `tab::` (and chip continuation) — open live tab candidates.
-        if (tabChipCompletionZone(curLn, pos) !== null) {
+        if (
+          tabChipCompletionZone(curLn, pos) !== null ||
+          navEnterRemoteCompletionZone(curLn, pos) !== null
+        ) {
           options.tabPressSeqRef.current = 0
           options.tabPickerOpenRequestRef.current = true
           options.syncImeTokenPicker(curLn, pos)
@@ -745,7 +782,7 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
         !options.sessionNameTypingRef.current
       ) {
         e.preventDefault()
-        // EN: Prefer offering `| browse`… once before bare submit. After Esc dismiss, submit as-is
+        // EN: Prefer offering `| picker`… once before bare submit. After Esc dismiss, submit as-is
         //     until Tab explicitly reopens candidates.
         if (
           options.subCmdPickerRef.current === null &&

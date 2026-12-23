@@ -1,6 +1,9 @@
 //! EN: Assemble NonInteractive BMXt grammar lines for typed MCP tools.
 //! JA: 型付き MCP ツール向け NonInteractive 文法行の組み立て。
 
+/// EN: Longest single argument token, in UTF-8 bytes.
+const TOKEN_MAX_BYTES: usize = 24_000;
+
 /**
  * EN: Reject empty / whitespace / `|` / control chars so assembled lines stay one token per arg.
  * JA: 空・空白・`|`・制御文字を拒否し、組み立て行を引数1トークンずつに保つ。
@@ -10,12 +13,15 @@ pub fn require_token(label: &str, value: &str) -> Result<String, String> {
     if trimmed.is_empty() {
         return Err(format!("{label} must be a non-empty token"));
     }
-    if trimmed.chars().any(|c| c.is_whitespace() || c == '|' || c == '\0') {
+    if trimmed
+        .chars()
+        .any(|c| c.is_whitespace() || c == '|' || c == '\0')
+    {
         return Err(format!(
             "{label} must not contain whitespace or '|'; use bmxt_run for complex grammar lines"
         ));
     }
-    if trimmed.len() > 8_000 {
+    if trimmed.len() > TOKEN_MAX_BYTES {
         return Err(format!("{label} is too long"));
     }
     Ok(trimmed.to_string())
@@ -188,12 +194,7 @@ pub fn line_tab_shot(device: &str, tab: u32, quality: Option<u32>) -> Result<Str
 pub fn line_tab_send(device: &str, url: &str, group: Option<&str>) -> Result<String, String> {
     let device_id = require_token("device", device)?;
     let url_token = require_token("url", url)?;
-    let mut parts = vec![
-        "tab".to_string(),
-        "-send".to_string(),
-        device_id,
-        url_token,
-    ];
+    let mut parts = vec!["tab".to_string(), "-send".to_string(), device_id, url_token];
     if let Some(raw) = group {
         let g = require_token("group", raw)?;
         parts.push("--group".to_string());
@@ -229,9 +230,7 @@ pub fn line_bookmark_send(device: &str, url: &str, mode: &str) -> Result<String,
             return Err("mode must be one of: open, save, both".to_string());
         }
     };
-    Ok(format!(
-        "bookmark -send {device_id} {flag} {url_token}"
-    ))
+    Ok(format!("bookmark -send {device_id} {flag} {url_token}"))
 }
 
 #[cfg(test)]
@@ -286,10 +285,7 @@ mod tests {
     #[test]
     fn dom_list_assembles_cli_flags() {
         let line = line_dom_list("peer1", 3, true, false, true, false).unwrap();
-        assert_eq!(
-            line,
-            "dom -list --device peer1 --tab 3 --viewport --react"
-        );
+        assert_eq!(line, "dom -list --device peer1 --tab 3 --viewport --react");
         let scanned = line_dom_list("peer1", 3, false, true, false, true).unwrap();
         assert_eq!(
             scanned,

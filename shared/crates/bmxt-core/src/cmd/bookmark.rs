@@ -1,6 +1,7 @@
 use crate::cmd::helpers::{self, normalize_token};
-use crate::ir::{effects, msg_key, msgs, ui, HostEffect, DispatchBundle, UiAction};
-use crate::line_parse::parse_http_url_candidate;
+use crate::ir::{effects, msg_key, msgs, ui, DispatchBundle, HostEffect, UiAction};
+use crate::line_parse::{parse_http_url_candidate, quote_word, unquote_token};
+use crate::send_payload::{sanitize_send_group_title, MAX_SEND_URLS};
 
 const USAGE_KEYS: &[&str] = &[
     "cmd.bookmark.usage.line1",
@@ -11,10 +12,12 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.bookmark.usage.line6",
 ];
 
-const MAX_ID_LEN: usize = 64;
-const MAX_TITLE_LEN: usize = 512;
-const MAX_URL_LEN: usize = 2048;
-const MAX_PAYLOAD_LEN: usize = 48_000;
+const MAX_ID_BYTES: usize = 64;
+const MAX_TITLE_BYTES: usize = 1536;
+const MAX_URL_BYTES: usize = 6144;
+const MAX_PAYLOAD_BYTES: usize = 144_000;
+/** EN: Bookmark ids one `-remove` / `-move` touches (the host refuses more). */
+const MAX_IDS: usize = 200;
 
 fn msgs_from_keys(keys: &[&str]) -> DispatchBundle {
     msgs(keys.iter().map(|k| msg_key(k)).collect())
@@ -26,7 +29,7 @@ fn usage() -> DispatchBundle {
 
 fn sanitize_id(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_ID_LEN {
+    if trimmed.is_empty() || trimmed.len() > MAX_ID_BYTES {
         return None;
     }
     if !trimmed
@@ -39,16 +42,18 @@ fn sanitize_id(raw: &str) -> Option<String> {
 }
 
 fn sanitize_title(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_TITLE_LEN {
+    let value = unquote_token(raw);
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.len() > MAX_TITLE_BYTES {
         return None;
     }
     Some(trimmed.to_string())
 }
 
 fn sanitize_url(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_URL_LEN {
+    let value = unquote_token(raw);
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.len() > MAX_URL_BYTES {
         return None;
     }
     parse_http_url_candidate(trimmed)
@@ -81,8 +86,8 @@ fn parse_device_scope(args: &[String], start: usize) -> Option<(String, String, 
             if device_scope != "local" {
                 return None;
             }
-            // EN: Bare `--device` (no id) is a valid plan; host picks via `| browse` or misuse on plain.
-            // JA: ID なし `--device` は合法 plan。plain はホストが misuse、`| browse` で番号選択。
+            // EN: Bare `--device` (no id) is a valid plan; host picks via `| picker` or misuse on plain.
+            // JA: ID なし `--device` は合法 plan。plain はホストが misuse、`| picker` で番号選択。
             device_scope = "device".to_string();
             if let Some(id) =
                 helpers::optional_device_id_after_device_flag(args.get(i + 1).map(String::as_str))
@@ -346,7 +351,7 @@ fn collect_ids(args: &[String], start: usize, stop_flags: &[&str]) -> Option<(Ve
     let mut i = start;
     while i < args.len() {
         let token = args[i].as_str();
-        if stop_flags.iter().any(|f| *f == token) {
+        if stop_flags.contains(&token) {
             break;
         }
         if token.starts_with('-') {
@@ -355,6 +360,9 @@ fn collect_ids(args: &[String], start: usize, stop_flags: &[&str]) -> Option<(Ve
         let Some(id) = sanitize_id(token) else {
             return None;
         };
+        if ids.len() >= MAX_IDS {
+            return None;
+        }
         ids.push(id);
         i += 1;
     }
@@ -461,7 +469,7 @@ fn run_send(args: &[String]) -> DispatchBundle {
             continue;
         }
         if token == "--group" {
-            let Some(title) = args.get(i + 1).and_then(|s| sanitize_title(s)) else {
+            let Some(title) = args.get(i + 1).and_then(|s| sanitize_send_group_title(s)) else {
                 return usage();
             };
             group_title = title;
@@ -474,6 +482,9 @@ fn run_send(args: &[String]) -> DispatchBundle {
         let Some(url) = sanitize_url(token) else {
             return usage();
         };
+        if urls.len() >= MAX_SEND_URLS {
+            return usage();
+        }
         urls.push(url);
         i += 1;
     }
@@ -487,11 +498,13 @@ fn run_send(args: &[String]) -> DispatchBundle {
     }
     if !group_title.is_empty() {
         payload_parts.push("--group".to_string());
-        payload_parts.push(group_title);
+        payload_parts.push(quote_word(&group_title));
     }
-    payload_parts.extend(urls);
+    for url in &urls {
+        payload_parts.push(quote_word(url));
+    }
     let payload = payload_parts.join(" ");
-    if payload.len() > MAX_PAYLOAD_LEN {
+    if payload.len() > MAX_PAYLOAD_BYTES {
         return usage();
     }
     ui(UiAction::SyncBookmarkSend {
@@ -546,12 +559,7 @@ mod tests {
         let bundle = run(&["bookmark".into(), "-list".into()]);
         match bundle {
             DispatchBundle::Ui {
-                action:
-                    UiAction::OpenPlainList {
-                        list_id,
-                        line,
-                        ..
-                    },
+                action: UiAction::OpenPlainList { list_id, line, .. },
                 ..
             } => {
                 assert_eq!(list_id, "bookmark");
@@ -634,4 +642,22 @@ mod tests {
         }
     }
 
+    #[test]
+    fn send_refuses_what_the_host_would_drop() {
+        let mut too_many: Vec<String> = vec!["bookmark".into(), "-send".into(), "peer1".into()];
+        for i in 0..=MAX_SEND_URLS {
+            too_many.push(format!("https://e{i}.example/"));
+        }
+        assert!(matches!(run(&too_many), DispatchBundle::Msgs { .. }));
+        let long_group = "g".repeat(crate::send_payload::MAX_SEND_GROUP_TITLE_BYTES + 1);
+        let bundle = run(&[
+            "bookmark".into(),
+            "-send".into(),
+            "peer1".into(),
+            "--group".into(),
+            long_group,
+            "https://example.com".into(),
+        ]);
+        assert!(matches!(bundle, DispatchBundle::Msgs { .. }));
+    }
 }

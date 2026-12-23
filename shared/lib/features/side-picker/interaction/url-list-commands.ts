@@ -1,3 +1,4 @@
+import { matchCandidates } from "../../command-line/ime-token-match.ts"
 import type { UiLocale } from "../../setting/locale"
 import { tPicker } from "../../setting/i18n/ns/picker"
 
@@ -8,7 +9,7 @@ export function filterUrlListCommandCompletions(prefix: string): string[] {
   if (p === "") {
     return [...URL_LIST_PICKER_COMMANDS]
   }
-  return URL_LIST_PICKER_COMMANDS.filter((c) => c.startsWith(p))
+  return matchCandidates(URL_LIST_PICKER_COMMANDS, p, "contains")
 }
 
 export function urlListCommandListingHint(locale: UiLocale): string {

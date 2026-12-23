@@ -39,6 +39,54 @@
     "ja": "オーバーレイエラー",
     "en": "overlay failed"
   },
+  "nav.overlay.error.remoteDisabled": {
+    "ja": "相手ブラウザがリモート nav を受け付けていません（相手側で sync -remote-nav --on）",
+    "en": "The peer browser does not accept remote nav (run sync -remote-nav --on there)"
+  },
+  "nav.overlay.error.remoteDisconnected": {
+    "ja": "相手ブラウザとの接続が切れました（再接続後、確定をもう一度行うと同じ入力を再送します）",
+    "en": "Lost the connection to the peer browser (after reconnecting, commit again to resend the same text)"
+  },
+  "nav.overlay.error.remoteBusy": {
+    "ja": "相手ブラウザが混み合っています（少し待ってから確定をもう一度行うと同じ入力を再送します）",
+    "en": "The peer browser is busy (wait a moment, then commit again to resend the same text)"
+  },
+  "nav.overlay.error.commitOutcomeUnknown": {
+    "ja": "前回の確定が相手に届いたか分かりません（再送期限切れ）。相手のタブを確認し、必要ならもう一度確定してください",
+    "en": "Unknown whether the previous commit reached the peer (retry window expired). Check the peer tab, then commit again if needed"
+  },
+  "nav.overlay.error.remoteUnsupported": {
+    "ja": "この操作はリモート nav では使えません",
+    "en": "This action is not available in remote nav"
+  },
+  "nav.remote.tabTitle": {
+    "ja": "リモート {device} · タブ {tabId}",
+    "en": "Remote {device} · tab {tabId}"
+  },
+  "nav.remote.armedLog": {
+    "ja": "nav — リモート起動済み（{device} のタブ {tabId} を操作 · 入力と翻訳はこのブラウザで行い、確定時に相手へ流し込みます · nav -exit で終了）",
+    "en": "nav — armed remotely (driving tab {tabId} on {device} · typing and translation stay in this browser and are sent on commit · nav -exit to quit)"
+  },
+  "nav.remote.tabInfo": {
+    "ja": "  タブ {tabId}: {title} — {url}",
+    "en": "  tab {tabId}: {title} — {url}"
+  },
+  "nav.remote.urlUnknown": {
+    "ja": "（URL 不明）",
+    "en": "(URL unavailable)"
+  },
+  "nav.remote.urlDrift": {
+    "ja": "⚠ このタブの URL が前回の nav -enter から変わっています: 前回 {before} → 現在 {now}。タブ ID はブラウザ再起動で振り直されます。意図したタブか確認してください（違う場合は nav -exit）",
+    "en": "⚠ This tab's URL changed since the last nav -enter: before {before} → now {now}. Tab IDs are reassigned when the browser restarts; check this is the intended tab (nav -exit if not)"
+  },
+  "nav.remote.tabMissing": {
+    "ja": "⚠ 相手にタブ {tabId} が見つかりません（閉じられたか、ブラウザが再起動されました）。nav -enter --device {device} --tab の候補から選び直してください",
+    "en": "⚠ Tab {tabId} was not found on the peer (closed, or the browser restarted). Pick it again from the nav -enter --device {device} --tab candidates"
+  },
+  "nav.remote.tabLookupFailed": {
+    "ja": "⚠ 相手のタブを確認できませんでした（{detail}）",
+    "en": "⚠ Could not check the peer tab ({detail})"
+  },
   "nav.overlay.error.injectNoResult": {
     "ja": "注入結果なし",
     "en": "inject no result"

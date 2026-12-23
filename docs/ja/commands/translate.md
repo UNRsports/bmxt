@@ -9,7 +9,7 @@
 | 入力 | 動作 |
 |------|------|
 | 単独 `translate` + **Enter** | 利用案内を表示し、**`translate `** に復元（continuation）。Tab 補完は **`-on`** / **`-off`** / **`-setting`** のみ（短縮別名なし）。 |
-| **`translate -on`** | 翻訳アシストを有効化。ログに現在のペア（例 **`--ja-en`**）を表示。nav typing 時はプロンプト下に訳プレビュー。 |
+| **`translate -on`** | 翻訳アシストを有効化。ログに現在のペア（例 **`--ja-en`**）を表示。nav typing 時はプロンプト下に訳プレビュー。ブラウザ内蔵の **Translator**（Chrome）が必要。無いブラウザ（Firefox）では有効化せず案内を表示する。その場合は Chrome から **`nav -enter --device <id> --tab <id>`** で操作すれば、Chrome で翻訳した文を相手のページへ流し込める。 |
 | **`translate -off`** | アシストを無効化。 |
 | **`translate -setting`** + **Enter** | ペア候補を表示し、**`translate -setting `** に復帰。Tab で第三トークン **`--ja-en`** / **`--en-ja`** を補完。 |
 | **`translate -setting --ja-en`** | ペア **`ja-en`** を保存（原文 **JA** → 訳 **EN** → 再訳 **JA**）。進行中ブロックをリセット。 |

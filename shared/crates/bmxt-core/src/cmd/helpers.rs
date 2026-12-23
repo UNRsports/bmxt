@@ -2,7 +2,7 @@ use crate::generated::is_second_token;
 use crate::ir::{msg_key, msg_param, msgs, DispatchBundle};
 use crate::line_parse::strip_invisible_format_chars;
 
-const MAX_DEVICE_ID_LEN: usize = 64;
+const MAX_DEVICE_ID_BYTES: usize = 64;
 
 pub fn normalize_token(tok: &str) -> String {
     strip_invisible_format_chars(tok.trim()).to_ascii_lowercase()
@@ -14,7 +14,7 @@ pub fn normalize_token(tok: &str) -> String {
  */
 pub fn sanitize_device_id(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_LEN {
+    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_BYTES {
         return None;
     }
     if !trimmed
@@ -88,10 +88,7 @@ pub fn require_second_token(
         for key in usage_keys {
             keys.push(msg_key(key));
         }
-        return Err(crate::ir::msgs_with_prompt(
-            keys,
-            format!("{canonical} "),
-        ));
+        return Err(crate::ir::msgs_with_prompt(keys, format!("{canonical} ")));
     };
     if !is_second_token(canonical, first) {
         return Err(unknown_option(canonical, first, usage_keys));

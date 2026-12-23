@@ -25,17 +25,3 @@ export {
 } from "./invite-file.ts"
 
 export { formatBmxtTicketStamp } from "./ticket-stamp.ts"
-
-export {
-  wizardLoadInviteFile,
-  wizardLoadRtcFile,
-  wizardSaveOutboundHandshakeFile,
-  wizardSaveOutboundInviteFile
-} from "./wizard-file.ts"
-
-export {
-  HandshakeCopyButton,
-  HandshakeFileOpenButton,
-  HandshakeOutboundActions,
-  HandshakeSaveFileButton
-} from "./wizard-file-ui.tsx"

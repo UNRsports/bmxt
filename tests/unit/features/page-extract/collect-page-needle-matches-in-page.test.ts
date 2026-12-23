@@ -30,7 +30,7 @@ describe("bmxtCollectPageNeedleMatchesInPage", () => {
   it("returns title and multiple body line hits for a needle", () => {
     const result = bmxtCollectPageNeedleMatchesInPage("bmxt", 50, 50_000)
     assert.equal(result.truncated, false)
-    assert.ok(result.bodyLength > 0)
+    assert.ok(result.bodyBytes > 0)
     const body = result.matches.filter((m) => m.lineNo > 0)
     assert.ok(body.length >= 2)
     assert.ok(result.matches.some((m) => m.lineNo === 0 && /bmxt/i.test(m.snippet)))
@@ -49,5 +49,13 @@ describe("bmxtCollectPageNeedleMatchesInPage", () => {
   it("respects maxMatches", () => {
     const result = bmxtCollectPageNeedleMatchesInPage("bmxt", 2, 50_000)
     assert.ok(result.matches.length <= 2)
+  })
+
+  it("counts the text budget in UTF-8 bytes", () => {
+    const full = bmxtCollectPageNeedleMatchesInPage("bmxt", 50, 50_000)
+    const capped = bmxtCollectPageNeedleMatchesInPage("bmxt", 50, 20)
+    assert.equal(capped.bodyBytes, full.bodyBytes)
+    assert.equal(capped.truncated, full.bodyBytes > 20)
+    assert.ok(capped.matches.filter((m) => m.lineNo > 0).length <= 1)
   })
 })

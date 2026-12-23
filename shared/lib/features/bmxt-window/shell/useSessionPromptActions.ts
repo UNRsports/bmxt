@@ -135,7 +135,7 @@ export function useSessionPromptActions(options: UseSessionPromptActionsOptions)
       options.tabPressSeqRef.current = 0
       if (!row) {
         const logCommandLine =
-          commandLine.trim().length > 0 ? commandLine.trim() : "session -list | browse"
+          commandLine.trim().length > 0 ? commandLine.trim() : "session -list | picker"
         void options.appendLogLines([
           `> ${logCommandLine}`,
           tSession("session.number.invalid", options.uiLocale, {

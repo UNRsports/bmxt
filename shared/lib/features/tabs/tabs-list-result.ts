@@ -50,7 +50,8 @@ export function tabPickerRowsToListResult(
         groupId: groupIdField(row.groupId),
         title: row.title,
         url: row.url,
-        active: row.active
+        active: row.active,
+        pinned: row.pinned
       },
       display,
       pipeLine: [

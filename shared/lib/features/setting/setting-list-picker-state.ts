@@ -1,5 +1,4 @@
 import type { UiAppearance, UiAppearanceLayer } from "./appearance"
-import { DEFAULT_HOST_UI_MODE, type HostUiMode } from "./host-ui-mode.ts"
 import type { UiLocale } from "./locale"
 import {
   DEFAULT_SEARCH_LEGEND_MODE,
@@ -17,7 +16,6 @@ export type SettingListPickerView =
   | "syncEnabled"
   | "syncAutoReconnect"
   | "searchLegend"
-  | "hostUi"
   | "fontSize"
   | "pickerFontSize"
   | "bgImage"
@@ -74,7 +72,6 @@ export type SettingDraftPatch = {
   sync?: boolean
   syncAutoReconnect?: boolean
   searchLegendMode?: SearchLegendMode
-  hostUiMode?: HostUiMode
   syncHoldIntervalMs?: number
   cliDoorRetryMs?: number
   appearance?: SettingAppearancePatch
@@ -86,7 +83,6 @@ export function createSettingListPickerState(committed: UiSettings): SettingList
     ...DEFAULT_SETTING_LIST_PICKER_NAV,
     draft: {
       locale: committed.locale,
-      hostUiMode: committed.hostUiMode ?? DEFAULT_HOST_UI_MODE,
       imeCandidateHelp: committed.imeCandidateHelp !== false,
       promptFire: committed.promptFire === true,
       sync: committed.sync !== false,
@@ -123,9 +119,6 @@ export function applySettingDraftPatchToSettings(
   let next = prev
   if (patch.locale !== undefined) {
     next = { ...next, locale: patch.locale }
-  }
-  if (patch.hostUiMode !== undefined) {
-    next = { ...next, hostUiMode: patch.hostUiMode }
   }
   if (patch.imeCandidateHelp !== undefined) {
     next = { ...next, imeCandidateHelp: patch.imeCandidateHelp }
@@ -213,7 +206,6 @@ export function settingPickerRevertDraft(
     ...DEFAULT_SETTING_LIST_PICKER_NAV,
     draft: {
       locale: committed.locale,
-      hostUiMode: committed.hostUiMode ?? DEFAULT_HOST_UI_MODE,
       imeCandidateHelp: committed.imeCandidateHelp !== false,
       promptFire: committed.promptFire === true,
       sync: committed.sync !== false,

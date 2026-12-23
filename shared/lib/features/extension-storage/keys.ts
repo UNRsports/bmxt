@@ -83,7 +83,7 @@ export const SNAPSHOTS_STORAGE_KEY = "bmxt_snapshots_v1"
 export const SNAPSHOT_STORAGE_CONFIG_KEY = "bmxt_snapshot_storage_v1"
 
 /** Max Markdown body characters per snapshot (internal storage). */
-export const MAX_SNAPSHOT_BODY_CHARS = 200_000
+export const MAX_SNAPSHOT_BODY_BYTES = 600_000
 
 /** Max snapshot files kept in internal storage. */
 export const MAX_INTERNAL_SNAPSHOT_FILES = 500
@@ -106,14 +106,65 @@ export const CAPABILITY_REPORT_PENDING_KEY = "bmxt_capability_report_pending_v1"
 /** Family sync: per-browser device identity (`shared/lib/features/sync/`). */
 export const SYNC_DEVICE_IDENTITY_KEY = "bmxt_sync_device_v1"
 
-/** Family sync: membership (familyId + local seed; zero custody). */
+/**
+ * @deprecated Pre-§36 plain-text Family membership (familyId + seed). Read only to detect old
+ * data for the confirmed purge; never written.
+ */
 export const SYNC_FAMILY_MEMBERSHIP_KEY = "bmxt_sync_family_v1"
+
+/**
+ * Security (§36): password-sealed vault `{ version: 1, doc: VaultDoc, joinedAt }`.
+ * chrome.storage.local; never exported with settings nor pushed by `settings_apply`.
+ */
+export const SECURITY_VAULT_KEY = "bmxt_security_vault_v1"
+
+/**
+ * Security (§36): unlocked keys + Family secret + approval session expiry.
+ * chrome.storage.session only (trusted contexts; cleared when the browser session ends).
+ */
+export const SECURITY_UNLOCKED_KEY = "bmxt_security_unlocked_v1"
+
+/**
+ * Security (§36): `bmxt-inv2.` invite waiting for the password in the vault panel
+ * (`sync -pair` never receives the password). chrome.storage.session only.
+ */
+export const SECURITY_PENDING_JOIN_KEY = "bmxt_security_pending_join_v1"
+
+/**
+ * Security (§36): grant MAC mismatch notice `{ v: 1, scopes, detectedAtMs }` shown in the prompt
+ * window until dismissed. chrome.storage.session only.
+ */
+export const SECURITY_GRANT_ALERT_KEY = "bmxt_security_grant_alert_v1"
 
 /** Family sync: manual/QR discovery cache. */
 export const SYNC_DISCOVERY_CACHE_KEY = "bmxt_sync_discovery_v1"
 
 /** Family sync: local roster (chrome.storage; replaces FSA roster.json). */
 export const SYNC_ROSTER_STORAGE_KEY = "bmxt_sync_roster_v1"
+
+/** Family sync: receiver policy for peer `nav_control` (`{ accept: boolean }`; default accept). */
+export const SYNC_REMOTE_NAV_KEY = "bmxt_sync_remote_nav_v1"
+
+/**
+ * Security (§35): per-peer read grants `{ version: 1, peers: { [deviceId]: { dom, capture } } }`.
+ * chrome.storage.local; never exported with settings nor pushed by `settings_apply`.
+ */
+export const SECURITY_PEER_GRANTS_KEY = "bmxt_security_peer_grants_v1"
+
+/**
+ * Security (§35): browser-sender mutate window grants `{ [deviceId]: { expiresAtMs | null } }`.
+ * chrome.storage.session (cleared when the browser session ends).
+ */
+export const SECURITY_WINDOW_GRANTS_KEY = "bmxt_security_window_grants_v1"
+
+/**
+ * Security (§38 BMXt-gate): audit log `{ version: 1, records: AuditRecord[], mac }`.
+ * chrome.storage.local; tokens only (no request content); MAC under the vault grants key.
+ */
+export const SECURITY_AUDIT_KEY = "bmxt_security_audit_v1"
+
+/** Remote nav: last URL seen per (peer deviceId, tabId) for drift warnings on `nav -enter --device`. */
+export const NAV_REMOTE_TAB_URLS_KEY = "bmxt_nav_remote_tab_urls_v1"
 
 export const MAX_SESSION_LOG_LINES = 5000
 export const MAX_CMD_HISTORY_LINES = 300

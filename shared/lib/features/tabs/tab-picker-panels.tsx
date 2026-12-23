@@ -2,13 +2,13 @@ import { Fragment, type KeyboardEvent, type RefObject } from "react"
 import { tTabs, type TabsMessageKey } from "../setting/i18n/ns/tabs"
 import { useUiSettings } from "../setting/use-ui-settings"
 import { displayTitle } from "./picker-rows"
-import { actionMenuTargetDividerColor } from "./tab-picker-action-menu"
+import { actionMenuTargetDividerColor, pinActionTurnsOn } from "./tab-picker-action-menu"
 import { NEW_GROUP_COLORS } from "./tab-picker-overlay-constants"
 import { groupEditMenuItems, actionMenuItemsForKind } from "./tab-picker-overlay-constants"
 import {
   bookmarkFolderRowCount,
-  MAX_BOOKMARK_TITLE_LENGTH,
-  MAX_BOOKMARK_URL_LENGTH
+  MAX_BOOKMARK_TITLE_BYTES,
+  MAX_BOOKMARK_URL_BYTES
 } from "./tab-picker-bookmark-model"
 import type { ActionMenuPanel, BookmarkPanel, GroupChoice } from "./tab-picker-overlay-types"
 import { resolveLiveTabFaviconSrc } from "./tab-picker-live-display"
@@ -26,6 +26,7 @@ export function TabPickerActionMenuPanel({
   const { settings: uiSettings } = useUiSettings()
   useTabPickerLiveFieldsRevision()
   const items = actionMenuItemsForKind(actionMenuPanel.targetKind)
+  const pinTurnsOn = pinActionTurnsOn(actionMenuPanel.tabTargets.map((target) => target.pinned))
   return (
     <div
       ref={panelRef}
@@ -86,7 +87,9 @@ export function TabPickerActionMenuPanel({
             className={`bmxt-tab-picker-group-row${
               idx === actionMenuPanel.pickIndex ? " bmxt-tab-picker-group-row--hi" : ""
             }`}>
-            {tTabs(item.messageKey as TabsMessageKey, uiSettings.locale)}
+            {item.id === "pin" && !pinTurnsOn
+              ? tTabs("tabs.picker.actionMenu.unpin", uiSettings.locale)
+              : tTabs(item.messageKey as TabsMessageKey, uiSettings.locale)}
           </div>
         ))}
       </div>
@@ -443,7 +446,7 @@ export function TabPickerBookmarkPanel({
             className="bmxt-tab-picker-new-group-input"
             type="text"
             value={panel.newFolderName}
-            maxLength={MAX_BOOKMARK_TITLE_LENGTH}
+            maxLength={MAX_BOOKMARK_TITLE_BYTES}
             onChange={(e) => onNewFolderNameChange(e.target.value)}
             spellCheck={false}
             autoCapitalize="off"
@@ -468,7 +471,7 @@ export function TabPickerBookmarkPanel({
                   className="bmxt-tab-picker-new-group-input"
                   type="text"
                   value={item.title}
-                  maxLength={MAX_BOOKMARK_TITLE_LENGTH}
+                  maxLength={MAX_BOOKMARK_TITLE_BYTES}
                   onChange={(e) => onItemTitleChange(index, e.target.value)}
                   spellCheck={false}
                   autoCapitalize="off"
@@ -487,7 +490,7 @@ export function TabPickerBookmarkPanel({
                   className="bmxt-tab-picker-new-group-input"
                   type="text"
                   value={item.url}
-                  maxLength={MAX_BOOKMARK_URL_LENGTH}
+                  maxLength={MAX_BOOKMARK_URL_BYTES}
                   onChange={(e) => onItemUrlChange(index, e.target.value)}
                   spellCheck={false}
                   autoCapitalize="off"
@@ -532,7 +535,7 @@ export function TabPickerBookmarkPanel({
                 className="bmxt-tab-picker-new-group-input"
                 type="text"
                 value={item.title}
-                maxLength={MAX_BOOKMARK_TITLE_LENGTH}
+                maxLength={MAX_BOOKMARK_TITLE_BYTES}
                 onChange={(e) => onItemTitleChange(index, e.target.value)}
                 spellCheck={false}
                 autoCapitalize="off"

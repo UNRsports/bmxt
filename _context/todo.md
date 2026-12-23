@@ -2194,6 +2194,791 @@ bmxt setup (TUI) → hub rpc setup.begin (Bearer) → claimToken
 
 **参照:** plan `cli_setup_wizard_considerations` · §10 · §11 · §21 · §29 · `hosts/cli/src/door.rs` · `door_auth.rs` · `shared/crates/bmxt-family/` · `shared/crates/bmxt-sync-wire/` · `shared/lib/features/sync/` · skill `bmxt-ui-settings` · skill `bmxt-i18n` · `_context/cli-peer/CONTRACT.md`
 
+### 34. BMXt Wire 規格化（BMXT-WIRE/1 · 異種ブラウザ間 WebRTC · Chrome→Firefox リモート nav + 翻訳流し込み）
+
+**前提:** §6（Family · コマンドバス）· §10（CLI peer）· §17（`nav_control` RPC）· §29（compat `wireProtocol` + `features`）· §33（envelope v2）· plan `bmxt_wire_規格化`。
+
+**目標:** Family 同期の WebRTC 通信を、Chrome・Firefox・Rust CLI の 3 実装が対等に従う **BMXt 規格（BMXT-WIRE/1）** に引き上げる。スキーマの正本を 1 つにして TS / Rust を生成し、同じ適合テストを両方で回す。最初の適用例として、**Chrome で操作し、Firefox は WebRTC 越しに操作される側**（`tab` コマンドでタブ位置を変えられるのと同じ立場）として nav と翻訳結果の流し込みを実現する。各ブラウザの持ち味は消さない（Firefox 単体の BMXt は従来どおり動く）。
+
+**現状の問題**
+
+| 項目 | 内容 |
+|------|------|
+| 二重定義 | `sync/types.ts`（正本）を `bmxt-sync-wire/src/lib.rs` に手写し。一致チェックなし、ずれ既発生（`mesh_signal.role` · `nav_control` 真偽値 · `tabs_changed.first` · `activate.focusWindow`） |
+| 受信検証 | `isBusCommand` は `type` / `id` が文字列かのみ |
+| 送信元 | `from` を自己申告のまま信用（返信先 · メッシュ · compat 記録）。`in-page-peer-host.ts` が `via` を捨てている |
+| テスト | 共通 fixture は `ping` / `ack` のみ。`verify` が `bmxt-sync-wire` / `bmxt-family` の cargo test を回していない |
+| 仕様 | `CONTRACT.md` のみ。到達保証 · `seq` 欠落 · 未知 `type` · 切断時の挙動が未記述 |
+| 切断 | 保留 RPC はタイムアウト（8〜60 秒）まで待つ。リモート nav のオーバーレイ / typing に期限なし |
+
+**規格の層（決定済み）**
+
+| 層 | 内容 |
+|----|------|
+| L0 Transport | `RTCDataChannel` `bmxt-sync` ordered · host-only ICE · non-trickle SDP |
+| L1 Handshake | `bmxt-rtc1.` · Family AES-GCM envelope v2 · replay guard |
+| L2 Frame | JSON text · サイズ上限 · 厳格スキーマ · **送信元照合（`from === via`）** |
+| L3 RPC | `id` / `replyTo` · タイムアウト · ストリーム `seq` / `eof` · backpressure · キュー · **切断時の規範** |
+| L4 Negotiation | `wireProtocol` · `features` · **`capabilities`** |
+| L5 Operations | tabs · search · bookmarks · dom · nav_control ほか |
+
+**版の規則:** 任意フィールド / 新しい型 / 新しい feature の追加は版据え置き（新しい型は相手が feature を広告している場合のみ送る）。必須フィールド追加 · 意味変更 · 旧メッセージを拒否する厳格化は `BMXT_WIRE_PROTOCOL` を 2 へ。未知 `type` は TS / Rust ともログに残して無視。
+
+**切断時の規範（L3）**
+
+| 項目 | 内容 |
+|------|------|
+| セッション世代 | 再接続ごとに epoch を進め、旧世代宛ての応答は捨てる |
+| 即時失敗 | `failed` / `closed` で該当相手の保留 RPC を `detail: "disconnected"` で終了。一時的な `disconnected` の待機は上限あり（例: 5 秒） |
+| 再送 | 操作ごとに冪等かを正本で宣言。冪等（`tabs_list` · `dom_list` · `probe_capabilities` 等）は自動再送可。非冪等（`open_tabs` · `tabs_ops` · `apply_typing` · `click` 等）は `idempotencyKey` 付き、受信側は重複を実行せず前回結果を返す |
+| ストリーム | 途中再開なし。受信分を部分結果として確定し、必要なら最初からやり直す |
+| リモート nav リース | Chrome が数秒おきに heartbeat。途絶（例: 10 秒）で Firefox はオーバーレイと typing を自動終了 |
+| 入力途中の文字 | Chrome が typing バッファと訳文を保持。再接続後はユーザー確認のうえ `idempotencyKey` 付きで再送（黙って自動送信しない） |
+
+（数値はたたき台。34.0 で確定）
+
+**リモート nav + 翻訳の流れ（要約）**
+
+```
+Chrome: tab ピッカーで Firefox メンバーのタブを選択 → nav 開始（NavTarget remote）
+  → nav_control start / move / click → Firefox がオーバーレイ駆動
+  → nav_control_result に typingMultiline / initialValue → Chrome で typing 開始
+  → Chrome の Translator でプレビュー（翻訳は Chrome 内で完結）
+  → Alt 長押し → nav_control apply_typing（訳文 · idempotencyKey）→ Firefox の入力欄へ
+```
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `docs/spec/bmxt-wire.md` · `docs/ja/spec/bmxt-wire.md`（新規） | 規範（MUST / SHOULD）· 上限 · 状態遷移 · 版の規則 · 切断時の規範 |
+| `shared/manifest/bmxt-sync-wire.json`（新規） | 正本: 定数 · feature / capability 語彙 · 全メッセージ型 · サブ型 · 必須 / 任意 / 既定値 · 長さ上限 · 列挙 · 冪等性 |
+| `scripts/codegen/sync-wire.mjs`（新規） | TS（型 · 定数 · 検証関数）/ Rust（serde · `validate()`）生成。`check-generated.mjs` に統合 |
+| `shared/lib/features/sync/types.ts` · `compat/constants.ts` | 生成物の再エクスポート shim |
+| `shared/lib/features/sync/peer/webrtc-session.ts` | `isBusCommand` → 生成検証関数 |
+| `stabilizers/peer-host.ts` · `adapters/in-page-peer-host.ts` · `adapters/webrtc-command-bus.ts` | `onCommand(command, via)` · 送信元照合 · epoch · 即時失敗 · 冪等キー |
+| `hosts/cli/src/bus.rs` | `via_remote` による送信元照合（既存の `via_remote` を活用） |
+| `shared/manifest/wire-fixtures/{valid,invalid}.json`（新規・各 1 ファイル） | TS / Rust 共通の適合テスト fixture |
+| `shared/lib/features/nav/use-nav-mode.ts` | `NavTarget`（local / remote）· typing は Chrome バッファで確定時のみ送信 · リース heartbeat |
+| `shared/lib/features/sync/bus/apply-remote-nav-control.ts` | 受け付け設定の確認 · テキスト長上限 · リース期限切れで自動終了 |
+| `shared/lib/features/translate/` | ロジック不変。Firefox のローカル translate は Chrome 専用フラグで隠す（§E 残の §5.4） |
+
+**実装チェック（段階）**
+
+- [x] **34.0 仕様書:** L0〜L5 の規範 · 上限 · 状態遷移 · 版の規則 · 切断時の規範（EN+JA）。文字数上限の単位を統一（TS は UTF-16 単位、Rust はバイト）。`CONTRACT.md` は参照に置き換え
+- [x] **34.1 スキーマ正本:** `bmxt-sync-wire.json` を定義し、既存のずれを正本側で 1 つに決めて解消
+- [x] **34.2 codegen:** `sync-wire.mjs` で TS / Rust 生成 · `types.ts` / `constants.ts` を shim 化 · `check:generated` 拡張
+- [x] **34.3 受信検証の厳格化:** 生成検証関数に置換 · 未知 `type` はログ + 無視に TS / Rust 統一
+- [x] **34.4 送信元照合:** `onCommand(command, via)` · `from !== via` を拒否（`pending-offer` の初回 1 通で相手確定）· `mesh_signal` は `originDeviceId` を別扱い · CLI `bus.rs` にも同じ拒否
+- [x] **34.5 適合テスト:** `wire-fixtures` を TS（`wire-conformance.test.ts`）/ Rust（`tests/conformance.rs`）で共有 · 往復一致 · 上限境界 · `verify.mjs` に `cargo test -p bmxt-sync-wire -p bmxt-family` 追加 · fuzz seed に追加
+- [ ] **34.6 切断時の規範:** epoch · 保留 RPC の即時失敗 · `idempotencyKey` と受信側の重複排除 · ストリームの部分確定 · Chrome × Firefox の切断 / 復旧 e2e
+  - 済: 保留 RPC の即時失敗（failed/closed）+ `disconnected` 5 秒 grace · `idempotencyKey`（TTL 120 秒 / 256 件 /（from, key））· ストリームは再開なし（部分確定のみ）。epoch は採らず、切断時の保留破棄で代替（仕様書 §5）
+  - 残: Chrome × Firefox の切断 / 復旧 e2e（unit `wire-l3-disconnect.test.ts` のみ）
+- [x] **34.7 capabilities:** `peer_announce` に任意フィールド `capabilities`（`translator:ja-en` · `translator:en-ja` · `nav_remote_accept`）。版据え置き
+- [x] **34.8 リモート nav wire:** `nav_control_result` に `typingMultiline` / `initialValue` / `label` · `apply_typing` / `type_path` の長さ上限（例: 8000 文字）· リース heartbeat · 受信側「リモート nav を受け付ける」設定（既定オフ案 · skill `bmxt-ui-settings` · `bmxt-i18n`）
+  - 実装: `sync -remote-nav [--on|--off]`（`bmxt_sync_remote_nav_v1`）。**既定はオン**に変更（Family 内は既に相互信頼で、`tab -send` 等も既定で受け付けるため）。オフで `remote_nav_disabled` 拒否 + capability `nav_remote_accept` を外して再告知
+- [x] **34.9 リモート nav UI:** `use-nav-mode` に `NavTarget` · tab ピッカーから相手タブを選んで nav に入る導線（skill `bmxt-add-command`）
+  - 実装: `nav -enter --device <id> --tab <id>`（UiAction `nav_arm_remote`）+ `NavTabDriver`（local / remote）。tab picker からの導線は未着手。リモートでは overlay メニュー・テキスト選択・空間 resync は非対応（`remote-unsupported`）、revert は `clear_typing`
+- [x] **34.10 translate:** Firefox のローカル translate を Chrome 専用フラグで隠す · Chrome から Firefox への訳文流し込みを確認
+  - 実装: UA 判定ではなく `isBuiltInTranslatorSupported()` で `translate -on` を拒否（`translate.hostUnsupported`）。流し込みの手元確認は未実施（下の手元スモーク）
+- [ ] **34.11 検証:** `pnpm run codegen` · `pnpm run verify` · `test:e2e:family-mesh` · docs / README / changelog / プライバシー開示（入力テキストが Family 内の別端末へ送られる旨）
+  - 済: codegen · check:generated · tsc · unit · cargo test（core / sync-wire / family 他）· docs（nav / sync / translate EN+JA · spec）
+  - 残: フル `pnpm run verify`（build:wasm · build · e2e）· `test:e2e:family-mesh` · changelog · プライバシー開示
+
+**手元スモーク**
+
+- [ ] Chrome + Firefox の 2 窓で、Firefox のタブを選んで nav 開始 → typing 中に Chrome で翻訳プレビュー → Alt 長押しで Firefox の入力欄に訳文が入る
+- [ ] Firefox 側で受け付け設定がオフのとき、リモート nav が拒否される
+- [ ] typing 中に Firefox の窓をリロード → Chrome の保留 RPC がタイムアウトを待たずに失敗 · Firefox のオーバーレイがリース切れで消える · 再接続後の再送で文字が二重入力されない
+- [ ] `from` を偽装したメッセージが拒否される
+
+**スコープ外（本節）**
+
+- ストリームの途中再開
+- Firefox への翻訳エンジン（Bergamot 等）同梱 · クラウド翻訳
+- インターネット越しの relay / TURN
+- typing 中の文字を 1 文字ずつ相手へ送る方式
+
+**参照:** plan `bmxt_wire_規格化` · §6 · §10 · §17 · §29 · §33 · `_context/cli-peer/CONTRACT.md` · `shared/lib/features/sync/` · `shared/crates/bmxt-sync-wire/` · `shared/crates/bmxt-family/` · `shared/crates/bmxt-peer-rtc/` · `shared/lib/features/nav/` · `shared/lib/features/translate/`
+
+### 35. 混乱した代理人対策（受信側ポリシー · Rust 判定 · 書き換えの保留承認）
+
+**前提:** §14（ワンショット `/v1/exec`）· §21（daemon · door Bearer）· §25 / §32（MCP 離散 nav · `tab -shot`）· §34（送信元照合 `from === via` · `sync -remote-nav`）· plan `mcp_and_peer_hardening`（第 3 版）。
+
+**目標:** 次の 2 つを防ぐ。(1) LLM エージェントがページ等に仕込まれた指示で予期しない操作をする。(2) BMXt の処理に侵入され、Family メッシュ内で攻撃が伝播する。防波堤は **人だけが操作できる受信側の拡張** と **Rust の判定コア**（`bmxt-security`）。直接の侵入口（`RUN_CMD` 送信元検証 · door の Host / Origin / Bearer · Family envelope）は既に塞がっているため、本節は正規の資格を持つ側が悪用される経路が対象。
+
+**調査で判明した前提（第 3 版の根拠）**
+
+| 項目 | 内容 |
+|------|------|
+| CLI 側では人とエージェントを区別できない | door トークン（`~/.config/bmxt/door-token`）と Family 鍵（`config.json` の `seed_b64`）は同一 OS ユーザーのエージェントも読める。`bmxt exec` · `curl` · `/v1/hub/rpc` で MCP を迂回できる |
+| 送信者が拡張である証明がない | 端末 ID · 表示名 · `peer_announce` は自己申告。Family 鍵を持てばどの端末にもなりすませる。CLI daemon で許可を判定しても偽装された「許可」を受け付けうる |
+| 実際の書き換えは受信した拡張が行う | `open_tabs` · `tabs_ops` · `bookmarks_ops` · `bookmarks_import` · `nav_control` はすべて WebRTC 経由で拡張が実行する → **最終判定は受信側の拡張に置く** |
+| 期限付きの包括許可は流用されうる | 無害な理由で得た許可の時間内に別の操作ができる → **保留した命令そのものを一件ずつ承認**（承認内容と実行内容が一致） |
+| `/v1/hub/rpc` の書き換え系メソッド | `tabs_ops_on` · `open_tabs_on` · `bookmarks_*_on` · `nav_control_on` がトークンだけで呼べる → exec と同じ規則で扱う |
+
+**方針（決定済み）**
+
+| 項目 | 決定 |
+|------|------|
+| 最終判定 | **受信した拡張**（第 2 層）。CLI の door は早期拒否と案内（第 1 層 · 補助） |
+| 判定ロジック | Rust の新クレート **`shared/crates/bmxt-security/`**。拡張は WASM（bmxt-core の WASM に同梱 · 1 本のまま）、CLI はネイティブで同じ実装を使う。TS 側は保存 · 画面 · つなぎ込みのみ |
+| 分類の正本 | `shared/manifest/bmxt-sync-wire.json` の request ごとの `policyClass`（TS / Rust へ生成） |
+| `mutate` | **すべての端末**からの命令を受信側で保留し、人が「今回だけ実行」を押したときにその命令だけ実行 |
+| 期限付きの包括許可 | **ブラウザ端末からの送信だけ**の補助（15 分 / 1 時間 / ブラウザ終了まで）。CLI 端末からの要求には「今回だけ実行」「拒否」のみ |
+| 承認の経路 | BMXt ウィンドウのボタンのクリックのみ（ウィンドウへのコマンド入力では承認しない） |
+| `dom` / `capture` | 端末別の永続許可（既定拒否 · 既存端末も含む）。`sync -allow` / `-deny` は受信側ブラウザで実行 |
+| `nav` | `mutate` に統合（B の永続許可の対象外） |
+| `sync -remote-nav --off` | 主スイッチとして保留より先に拒否 |
+| `settings_apply` | 既存のセットアップセッション（単回 · 送信元束縛）のまま |
+| `bmxt mcp --allow-mutations` | **廃止**（指定時は stderr に案内して無視）。書き換え系ツールは常に一覧に出し、`reason` 引数を付ける |
+| `bmxt exec` | MCP と同じ規則。CLI 内部の状態を変える effect（設定 · Family 離脱 · 切断など）は exec / MCP から常に拒否（人は REPL から） |
+| 古い相手 | 相手の拡張が feature `security_grants` を持たなければ、第 1 層で書き換えを拒否し更新を案内（安全側） |
+| 保存先 | 永続許可は `chrome.storage.local`、保留キューと期限付き許可は `chrome.storage.session`。どちらも設定書き出し · `settings_apply` の対象外 |
+
+**命令の分類（`policyClass`）**
+
+| policyClass | 対象 | 受信側の扱い |
+|-------------|------|--------------|
+| `read` | `ping` · `tabs_list` · `search_query` · `probe_capabilities` · `tabs_changed` | 実行 |
+| `dom` / `capture` | `dom_list` / `tab_capture` | 永続許可がなければ `peer_grant_denied:dom\|capture` |
+| `mutate` | `open_tabs` · `tabs_ops` · `bookmarks_ops` · `bookmarks_import` · `nav_control` | 保留 → 承認で実行 · 拒否 / 失効は `hold_notice` |
+| `setup` | `settings_apply` | 既存のセットアップセッションで判定 |
+
+**モジュール構成**
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `shared/crates/bmxt-security/` | `classify` · `evaluate(meta, grants, now) -> Allow \| Hold \| Deny(class)` · 保留キューの状態遷移（最大 20 件 · 60 秒 · 重複排除）· `reason` 検証（最大 300 字 · 制御文字拒否）· 期限計算。`unsafe` なし |
+| `shared/crates/bmxt-fuzz/` | `security_evaluate` · `security_hold_queue`（誤 Allow なし · 上限超過なし） |
+| `shared/lib/features/security/gate/` | `handleIncoming` 先頭の 1 フック。実行 · 保留 · 拒否の振り分け |
+| `shared/lib/features/security/hold/` | 保留キュー（session）· 承認時に元の処理へ渡して応答 |
+| `shared/lib/features/security/window-grant/` | ブラウザ端末向けの期限付き許可 |
+| `shared/lib/features/security/peer-grants/` | `bmxt_security_peer_grants_v1`（dom / capture） |
+| `shared/lib/features/security/ui/` | `HoldRequestPanel`（送り主 · 命令の要約 · `reason` をテキストとしてのみ表示）· `WindowGrantBar`（残り時間 · 取り消し） |
+| `shared/lib/features/security/index.ts` | 外部公開 API はここだけ |
+| `hosts/cli/src/security/` | `exec_policy.rs`（effect の `scope` で判定）· `hub_rpc_policy.rs` · `hold_view.rs`（承認待ち / 拒否 / 時間切れの表示）· `untrusted_fence.rs`（nonce 枠を移設）· `door_auth.rs` を再エクスポート |
+| 既存コードとの接点 | `webrtc-command-bus.ts` の 1 行 · `bmxt-shell.tsx` の UI 配置（`SyncLinkStatusBar` の隣）· `extension-storage/keys.ts` · wire / codegen manifest |
+
+**実装済み（第 1 版 A · 第 3 版で一部置き換え）**
+
+- [x] **35.A1 access 区分:** `bmxt-codegen.json` の全 effects / uiActions に `access: read|write` · `verify-manifest` で必須化 · codegen で Rust `Access` / `access()` · `check:generated` → **存続**（S1 で `scope: peer|local` を追加）
+- [x] **35.A2 door 強制:** `ExecRequest.readOnly` / `ExecResponse.policy` · adapter で bundle 適用前の全件検査 + `apply_effect` / UI 適用入口 / pipe 消費 / close ウィザード / tab picker で拒否 · 旧常駐は `help` の事前確認で検出して拒否（`residentNoReadOnly`）→ **存続**（C で判定元を `exec_policy` に置き換え）
+- [x] **35.A3 MCP:** 全ツールに注記 · nonce 付き「信頼できないデータ」枠（`OsRng` 128bit · 呼び出しごと）· `instructions` 更新 · `#[tool_handler(router = self.tool_router)]` の修正 → 注記と枠は**存続**。`--allow-mutations` と書き換え系ツールの非公開は **C で廃止**
+- [x] **35.A4 仕上げ:** i18n EN+JA（`readOnlyRefused` · `residentNoReadOnly`）· README / docs / CONTRACT / README.llm の MCP 節 · `pnpm run verify` 通過 · 実 MCP クライアントでの確認は C 後にまとめて実施
+
+**実装チェック（段階）**
+
+- [x] **35.S1 共通の土台:** `bmxt-security` クレート（純粋ロジック · 単体テスト）· bmxt-core WASM へのエクスポート · `bmxt-fuzz` に 2 ターゲット · wire に `policyClass` · mutate 系の任意項目 `reason` · feature `security_grants` · `hold_notice` · mutate 応答の待ち時間 90 秒 · codegen / `verify-manifest` / fixtures · `handleIncoming` のフック（この段階は全許可）· effect の `scope: peer|local`
+- [x] **35.S2 連鎖しないことの固定（P5）:** 受信した各命令の処理が送り主への応答と `tabs_changed` 以外の命令を送らないテスト · `tabs_changed` 受信で命令が発生しないテスト · `sanitizeRemoteOpenUrls` が `http` / `https` 以外（`javascript:` · `data:` · `file:` · `chrome:` · `chrome-extension:` · `moz-extension:`）を拒否するテスト
+- [x] **35.C1 拡張の保留:** gate / hold / window-grant · `mutate` の保留 → 承認で元の処理へ · 拒否 / 失効の `hold_notice` · CLI 端末には期限付き許可の選択肢を出さない
+- [x] **35.C2 拡張の UI:** `HoldRequestPanel` · `WindowGrantBar` · i18n EN+JA
+- [x] **35.C3 CLI:** `security/` モジュール · `exec_policy`（peer 宛は通す · local は exec / MCP から拒否 · 古い拡張は拒否）· `hub_rpc_policy` · `hold_view`（REPL / exec / MCP の表示）· `untrusted_fence` の移設
+- [x] **35.C4 MCP の見直し:** `--allow-mutations` 廃止（案内して無視）· 書き換え系ツールを常に公開 · `bmxt_run` と書き換え系ツールに `reason` · instructions（一件ずつ承認されること · 回避禁止）· 拒否 / 時間切れのエージェント向け案内
+- [x] **35.C5 送信側の案内:** `peer-failure-tokens.ts` · CLI の失敗表示で承認待ち / 拒否 / 時間切れを案内化 · C 完了時点で報告し実機確認を依頼
+- [x] **35.B1 永続許可:** `security/peer-grants/`（`bmxt_security_peer_grants_v1`）· gate で `dom` / `capture` を判定 · `remote-nav --off` の優先
+- [x] **35.B2 コマンド:** `sync -allow <id> [--dom] [--capture] [--all]` / `sync -deny`（skill `bmxt-add-command`）· CLI 実行時は「受信側ブラウザで実行」案内 · `sync -members` に許可列 · `peer_grant_denied:dom|capture` の案内
+  - **実装メモ（S1–B2）:** 保留キューは `chrome.storage.session` ではなく **ウィンドウのメモリ**（`security/hold/hold-store.ts`。拡張ページを閉じると保留は消え、送信側は時間切れ扱い）· C5 の対応表は `security/sender/guidance-keys.ts`（純粋）+ `guidance.ts`（i18n）· WASM 予算を 400 → **448 KiB** に引き上げ（現 434 KiB）· `sync -allow` / `-deny` は UiAction `sync_peer_grant`（scope local · CLI は案内して misuse）· 古い peer の拒否は CLI 第 1 層のみ（拡張の送信側は拒否しない）
+- [x] **35.F 仕上げ:** Rust（`bmxt-security` 単体 · fuzz スモーク · exec / hub RPC 判定 · 枠 · wire 適合）· TS（保留 → 承認 → 実行 · 拒否 · 失効 · 正規化 · 書き出し非包含 · CLI 端末に期限付き許可なし）· e2e（ブラウザ間送信テストは準備で期限付き許可を投入）· README / `docs/commands/cli.md` / `CONTRACT.md` / `docs/spec/bmxt-wire.md` / `_context/map_command.csv` / release notes（拡張と CLI を同時更新 · 書き換えは受信側で毎回承認）· `pnpm run verify` · `pnpm run fuzz:smoke`
+  - **実施メモ（F）:** e2e は `seedSecurityGrants`（`tests/e2e/helpers/family-mesh.ts`）で受信側に期限付き許可 + 名簿の行を投入 · `cli-setup` は `settings.json` を常駐起動前に書き、door からの `setting -set` が拒否されることを確認 · `pnpm run verify` に `cargo test -p bmxt-security` を追加 · `security/index.ts` から React 部品を分離（`security/ui/index.ts`。background バンドルに React を入れない）· `verify` / `fuzz:smoke` / `cargo test -p bmxt-cli` 通過 · 環境変数で有効化する mesh e2e（`BMXT_E2E_PICKER_PEER` · `BMXT_E2E_CLI_SETUP` 等）は :17653 使用中のため未実行
+
+**実施順:** S1 → S2 → C1–C5 → B1–B2 → F
+
+**手元スモーク**
+
+- [ ] MCP の `bmxt_run` で `nav -click` / `tab -send` → 受信側ブラウザに保留が表示される · 「今回だけ実行」で実行され、表示された内容と実行内容が一致する · 拒否 / 60 秒放置で MCP にエージェント向け案内が返る
+- [ ] `bmxt exec` / `curl` による `/v1/exec` / `/v1/hub/rpc` の書き換えも同じく保留される · CLI 内部の状態を変える行は exec / MCP から拒否される
+- [ ] CLI 端末からの保留には期限付き許可の選択肢が出ない · ブラウザ端末からの `tab -send` には出る · 期限切れ / 取り消しで再び保留になる
+- [ ] 古い拡張が相手のとき、書き換えが第 1 層で拒否され更新が案内される
+- [ ] 許可なしの端末からの `dom -list --device` / `tab -shot --device` が `peer_grant_denied` で拒否され、送信側に案内が出る · `sync -allow <id> --dom` 後に通る · `sync -deny` で再び拒否
+- [ ] `sync -remote-nav --off` は保留より先に `nav` を拒否する
+- [ ] ツール出力が nonce 付き枠で囲まれ、呼び出しごとに nonce が変わる
+- [ ] 設定の書き出しファイルに許可情報 · 保留キューが含まれない
+
+**残るリスク（文書に記録）**
+
+- 端末 ID のなりすまし（P3 見送り）: Family 鍵を持つ者は許可済み端末を名乗り、`dom` / `capture` の永続許可を受け継げる。書き換えは保留承認で守られる
+- 読み取りの流出（P4 見送り）: タブ一覧 · 履歴 · ブックマーク · 検索は許可なしで読める
+- 合成入力によるクリック（P6 見送り）: 同一ユーザー権限の合成入力で承認ボタンを押される可能性（Wayland では困難）
+- 同一 OS ユーザー権限の作り込まれた攻撃（ブラウザプロファイルの書き換え · プロセスメモリの読み取り）
+- ハブ RPC の ControllerLocal（`disconnect_all_peers` · `drop_peer` · `setup_*`）: 接続中 REPL とエージェントが同じ door トークンを使うため区別できず、door トークンで呼べるまま（切断 · セットアップ開始は可能だが、セットアップ完了には人の SAS 承認が必要）
+- 拡張の送信側は §35 未対応の peer への書き換えを拒否しない（受信側が古い拡張なら保留されない）。拡張と CLI の同時更新で解消
+
+**スコープ外（本節）**
+
+- 端末ごとの署名鍵による許可の結び付け（P3）· 読み取り系の端末別許可（P4）· WebAuthn による承認時の本人確認（P6）
+- MAIN world `executeScript` 結果（Sheets）の監査 · セッション消去メッセージの送信元検証 · door 接続提案の検証前セッション生成（別途「細かい点」として扱う）
+- ブラウザ本体の脆弱性
+
+**参照:** plan `mcp_and_peer_hardening`（第 3 版）· §14 · §21 · §25 · §32 · §34 · `hosts/cli/src/mcp/` · `hosts/cli/src/door.rs` · `hosts/cli/src/hub_rpc.rs` · `shared/lib/features/sync/` · `shared/manifest/bmxt-sync-wire.json` · `shared/manifest/bmxt-codegen.json`
+
+### 36. パスワード保護（sudo 式承認セッション · 鍵の暗号化 · 許可情報の改ざん検知）
+
+**前提:** §35（受信側の保留承認 · `bmxt-security` · 期限付き許可 · 永続許可）· §33（`bmxt setup` の鍵受け渡し）· plan `§36 password vault`。
+
+**目標:** エージェントが勝手に書き換えや Family への参加をできないよう、Linux の sudo に倣い「人だけが知るパスワード」を明示的な実行のトリガーにする。あわせて、鍵となるデータをパスワード由来の鍵で暗号化し、ファイルを読まれても使えないようにする。
+
+**調査で判明した前提**
+
+| 項目 | 内容 |
+|------|------|
+| Family 鍵が平文 | CLI の `~/.config/bmxt/config.json`（`seedB64`）と拡張の `chrome.storage.local`（`bmxt_sync_family_v1`）。同一 OS ユーザーのエージェントがシェルから読める |
+| 招待チケットが平文 | `~/.config/bmxt/bmxt-*-invite.json`（`bmxt1.` に鍵がそのまま入る）が残り続ける。`create_private_file_new` で所有者限定だが、同一ユーザーには読める |
+| §35 の残るリスク | 鍵を持てば許可済み端末になりすまし `dom` / `capture` の永続許可を受け継げる（P3）· 承認ボタンを OS の合成入力で押される（P6） |
+| daemon の起動 | `daemon -start` が `bmxt daemon run` を `Stdio::null()` で起動し、子が `config.json` から鍵を読む |
+| 拡張の鍵の利用者 | `loadFamilyMembership` を sync（auto-mesh · door-hello · handshake · invite-codec）と cli-setup が呼ぶ。background からも使われる |
+| 拡張の暗号 | `family-crypto.ts` は WebCrypto（HKDF · AES-GCM）。Argon2 は WebCrypto に無い |
+
+**方針（決定済み）**
+
+| 項目 | 決定 |
+|------|------|
+| 必須か | **必須**。更新後はパスワード設定まで Family 同期を停止 |
+| 旧データ | **移行せず破棄**（利用者がほぼいない現段階では安全を優先）。平文だった鍵は既に読まれた可能性を否定できず、LevelDB の残骸も消し切れないため、暗号化して使い続けない。新しい世代の鍵で Family を作り直し、全端末が再参加する |
+| 破棄の手順 | 起動時に **警告** を出す（何を破棄するか · 必要ならバックアップを取ること · バックアップの方法）→ 人の確認（拡張はボタン、CLI は TTY での確認入力。TTY が無ければ拒否）→ 破棄 → パスワード設定 → 新しい Family の作成または参加。確認するまで破棄も同期もしない |
+| 破棄の対象 | CLI: `config.json` の `familyId` / `seedB64` · 招待 / オファーのチケットファイル（`~/.config/bmxt/` と `handshake-ticket-dir`）· `door-token`（再生成）。拡張: `bmxt_sync_family_v1` · 名簿 · 永続許可 · 期限付き許可 · 発見キャッシュ · セットアップ前バックアップのうち鍵を含むもの |
+| 残すもの | 端末 ID · 表示名 · UI 設定（拡張 `bmxt_ui_settings_v1` · CLI `settings.json`）· CLI 履歴。警告ではバックアップ手段として拡張の `setting -export` と CLI の `settings.json` のコピーを案内（どちらも鍵を含まない） |
+| 鍵の世代 | 鍵の生成ロジックに **世代番号**（`keyGen`。旧平文方式を 1、本節を 2 とする単調増加の整数）を持たせ、鍵の記録自体に含める。世代は (a) 保存文書 `{ keyGen, familyId, kdf, nonce, ct }` の平文ヘッダ、(b) AES-GCM の AAD と HKDF の info（`bmxt-family/g2/…`）、(c) 招待 `bmxt-inv2.` のヘッダ、(d) 握手の封筒ヘッダ（平文 · AAD で改ざん防止）に入れる。(b) により世代の違う鍵同士は暗号的に混ざらない（安全側） |
+| 世代の使い道 | 復号前に世代を読んで判定するトリガー。自分より古い世代 → 破棄と再参加の案内（今回の旧データ破棄もこの判定で起動）。自分より新しい世代 → 拡張 / CLI の更新を案内。将来の鍵の作り直し · KDF パラメータ強化 · 方式変更も世代を上げて同じ経路で扱う |
+| パスワードの単位 | **利用者ひとつ**を全端末（各ブラウザ · CLI）で使う。招待コードもこのパスワードで暗号化し、参加側で入力 |
+| 承認 | **sudo 式承認セッション**: パスワードでセッション（5 分 / 15 分）を開き、その間はクリックで承認。セッション外では保留の承認 · 期限付き許可の付与 · `sync -allow` にパスワードが必要 |
+| 暗号化の対象 | Family 鍵（CLI · 拡張）· 招待コードと招待チケットファイル |
+| 改ざん検知 | 永続許可（`bmxt_security_peer_grants_v1`）と期限付き許可に MAC。不一致やロック中は許可なし扱い（安全側） |
+| パスワードの入力経路 | 拡張の専用パネル（`type=password` · `isTrusted` のみ）と CLI の TTY（`/dev/tty` · エコーなし）**だけ**。door · MCP · CLI 引数 · 環境変数 · プロンプト行（履歴に残る）では受け付けない |
+| 暗号方式 | Argon2id（既定 m=19 MiB · t=2 · p=1、パラメータは文書に保存）→ HKDF でサブ鍵（`vault` · `grants`）→ AES-256-GCM。検証用ハッシュは保存せず、復号成功をもって検証 |
+| 判定ロジック | Rust の新クレート **`shared/crates/bmxt-vault/`**（I/O なし · 乱数は呼び出し側から受け取る）。拡張は bmxt-core WASM の feature `vault`、CLI はネイティブで同じ実装 |
+| 鍵の置き場所（解錠中） | 拡張は `chrome.storage.session`（ブラウザ終了で消える）、CLI はプロセスのメモリのみ（使用後 zeroize） |
+| 招待形式 | `bmxt-inv2.` + base64url（salt · nonce · 暗号文）。旧 `bmxt1.` は案内付きで拒否 |
+| パスワードを忘れた場合 | 復旧手段なし。Family を作り直し、全端末で再参加（文書に明記） |
+| door トークン | 対象外（エージェントの MCP 読み取りに必要） |
+
+**構成**
+
+| Path（想定） | 役割 |
+|--------------|------|
+| `shared/crates/bmxt-vault/` | `FAMILY_KEY_GENERATION`（現行 2）· `key_generation_of(doc)`（復号前に世代を読む）· `compare_generation`（古い / 同じ / 新しい）· `derive_master` · `seal_seed` / `open_seed`（AAD `bmxt-vault\|g<keyGen>\|familyId`）· `seal_invite` / `open_invite` · `grants_mac`（定数時間比較）· 承認セッションの期限計算 · `validate_new_password`（10 文字以上 · 制御文字なし）。`unsafe` なし |
+| `shared/crates/bmxt-family/` | 新世代の Family 鍵の生成と封筒ヘッダへの世代の記載（HKDF info に世代を含める）。世代 1 の封筒は拒否 |
+| `hosts/cli/src/security/legacy_purge.rs` | 旧データの検出 · 警告 · TTY での確認 · 破棄（対象は方針表のとおり） |
+| `shared/lib/features/security/legacy-purge/` | 旧データの検出 · 警告パネル（破棄対象 · `setting -export` の案内）· 確認ボタン · 破棄 |
+| `shared/crates/bmxt-core/` | feature `vault` で WASM に公開。WASM 予算（448 KiB）はサイズ計測後に見直す |
+| `shared/crates/bmxt-fuzz/` | `vault_open_invite` · `vault_open_seed`（パニックなし · 誤った復号成功なし） |
+| `hosts/cli/src/security/vault.rs` | `config.json` の `vault` 文書（`seedB64` は書かない · 読まない）· 解錠 · 世代の判定 |
+| `hosts/cli/src/security/password_tty.rs` | `rpassword`（新規依存）で `/dev/tty` から入力。TTY が無ければ拒否し「人が端末で実行」と案内 |
+| `hosts/cli/src/daemon.rs` | `daemon -start` で解錠し、子プロセスへ stdin パイプで鍵を一度だけ渡す（引数 · 環境変数は使わない） |
+| `shared/lib/features/security/vault/` | `bmxt_security_vault_v1`（local）· `bmxt_security_unlocked_v1`（session: 鍵 · MAC 鍵 · 承認セッション期限）· 世代の判定 |
+| `shared/lib/features/security/ui/VaultPanel.tsx` | パスワードの新規設定 · 解錠 · 変更 · ロック。「エージェントにパスワードを伝えない」警告を常時表示 |
+| 既存コードとの接点 | `family-membership.ts`（解錠中の状態から鍵を返す · ロック中は `null`）· `invite-codec.ts`（v2）· `setup-claim-flow.ts`（暗号化保存まで同期を始めない）· `HoldRequestPanel.tsx` · `WindowGrantBar.tsx` · `peer-grants-store.ts` · `window-grant-store.ts` · `config.rs` · `handshake_delivery.rs` |
+
+**工程（チェックリスト）**
+
+- [x] **36.V1 crate:** `bmxt-vault`（鍵の世代 `keyGen` · 復号前の世代判定 · Argon2id · AES-GCM 封印 · 招待 v2 · MAC · 承認セッション計算 · パスワード条件）· `bmxt-family` の新世代の鍵生成と封筒ヘッダの世代（HKDF info に世代）· bmxt-core WASM feature `vault` · fuzz 2 ターゲット · WASM サイズの再計測と予算の見直し（実測 435 → 617.5 KiB。暗号本体は約 35 KiB で残りは JSON 境界。解錠中は許可の MAC 検証で毎回使うため WASM は分割せず予算を 640 KiB へ）
+- [x] **36.V2 CLI:** 旧データの検出 · 起動時の警告（破棄対象 · `settings.json` のバックアップ案内）· TTY での確認 → 破棄（TTY なしは拒否）· パスワード設定と新しい Family の作成 / 参加 · TTY 入力 · REPL 起動 / `daemon -start` / `bmxt setup` / `sync -pair` での解錠 · daemon へ stdin で鍵を渡す · `bmxt exec` / `bmxt mcp` は変更なし · door がパスワード項目を受け付けないテスト
+- [x] **36.V3 拡張の vault:** 旧データの検出 · 起動時の警告パネル（破棄対象 · `setting -export` の案内）· 確認ボタン → 破棄 · 保存（local / session）· `loadFamilyMembership` の切り替え · ロック中の同期停止と案内 · `VaultPanel`（設定 · 解錠 · 変更 · ロック）· i18n EN+JA（`security.json`）。パスワード欄はプロンプト窓のグローバルなキー処理（プロンプトへの回収 · ピッカー · nav の入力）を避けるため専用ページ `vault.html`（`security/ui/VaultPage.tsx`）に置き、プロンプト窓には状態の帯 `VaultStatusBar`（パネルを開く · ロック）だけを出す。セットアップ前の設定退避は鍵を含まないため残す
+- [x] **36.V4 招待 v2 と世代判定:** CLI と拡張で `bmxt-inv2.`（ヘッダに世代）を発行 · 参加時にパスワード入力 · `bmxt1.` と古い世代は案内付きで拒否 · 新しい世代は更新を案内 · 握手で相手の世代が違えば復号前に判定して案内 · `setup-claim-flow` で受け取った鍵を暗号化保存。拡張の `sync -pair <bmxt-inv2.…>` はヘッダを検査して招待を預けるだけで、パスワードはパネルで入力（未設定なら同じパスワードで設定して参加）。`bmxt setup` は拡張の金庫が解錠中でないと `vault_locked`、世代違いは `key_generation` でページに案内
+- [x] **36.V5 sudo 式承認:** `HoldRequestPanel` にパスワード入力と「承認セッションを開く（5 分 / 15 分）」· 期限付き許可の付与と `sync -allow` にセッション必須 · `WindowGrantBar` に残り時間とロック。パスワード入力とセッションの開始はパスワードパネルで行い、`HoldRequestPanel` はセッション外では承認ボタンを無効にしてパネルを開くボタンを出す（拒否は常に可）。承認時は `approveHeldRequest` でもセッションを再確認。残り時間とロックは `WindowGrantBar` の直上の `VaultStatusBar` に表示
+- [x] **36.V6 改ざん検知:** 永続許可 · 期限付き許可の保存時に MAC · 読み込みで検証 · 不一致 / ロック中は許可なし + 警告。保存形式は永続許可 `{version:2, peers, mac}` · 期限付き許可 `{v:2, grants, mac}`。MAC は保存された map 全体（期限切れを含む）にかけ、検証の後で期限切れを除く。ロック中は書き込みを拒否（`sync -allow/-deny` はロック中の案内）。不一致はセッション領域の `bmxt_security_grant_alert_v1` に記録し `VaultStatusBar` に警告の帯（閉じる）。パスワード変更時は旧 grants 鍵で検証してから新しい鍵で付け直す。残る制約: 同じ鍵で過去に MAC を付けた許可文書への巻き戻しは検出しない（ローカル保存を書き換えられる攻撃者が対象）
+- [ ] **36.F 仕上げ:** Rust（往復 · 誤ったパスワード · 改ざん · 世代の書き換えで復号失敗 · 世代比較 · MAC · パラメータ範囲 · fuzz）· CLI（TTY なしの拒否 · 旧データ破棄の確認 · stdin 受け渡し）· TS（旧データ破棄は確認後のみ · 残すデータが残る · ロック中は同期しない · MAC 不一致で許可なし · セッション期限 · 書き出し非包含）· e2e（準備で vault と解錠状態を投入）· README / `docs/commands/cli.md` / `sync.md`（EN+JA）· CONTRACT · wire 仕様（招待 v2 · 封筒ヘッダの世代 · 世代の規則）· changelog（破壊的変更: 旧 Family の破棄と再参加 · 拡張と CLI の同時更新 · 事前のバックアップ）· 忘れた場合の手順 · `pnpm run verify` · `pnpm run fuzz:smoke` · Family 系 e2e
+  - 実施状況: TS（`vault-flow` · `grant-mac` · `export-exclusion` 拡張 · `peer-grants` 更新）· e2e 準備（`createMeshVault` で金庫を作り CLI `config.json` の `vault` と拡張の vault / 解錠状態へ投入 · `daemon run` へ stdin で鍵の行 · 許可は MAC 付き · `bmxt setup` 前に拡張を解錠）· 文書（`sync.md` のパスワード保護 · 更新手順 · 忘れた場合 · `cli.md` · README · `hosts/cli/README.md` · CONTRACT · wire §10 · changelog · プライバシー文書 `store/amo-privacy-en.txt` と `site/index.html`）· `pnpm run verify` 通過（fuzz smoke 含む）。**未了:** Family 系 e2e（:17653 が使用中のため未実行）· §36 の手元スモーク
+
+**実施順:** V1 → V2 → V3 → V4 → V5 → V6 → F
+
+**手元スモーク**
+
+- [ ] 更新後の起動で、拡張と CLI の両方に旧データ破棄の警告（破棄対象 · バックアップの案内）が出る · 確認するまで何も消えず同期もしない · 確認後、旧 Family · 名簿 · 許可 · チケットファイルが消え、端末 ID · 表示名 · UI 設定は残る
+- [ ] 破棄後、パスワード設定を求められ、新しい Family を作成 / 参加するまで同期が始まらない · `config.json` と `chrome.storage.local` に平文の鍵が無い
+- [ ] 保存文書 · 招待 · 握手に世代 `keyGen` = 2 が入る · 世代 1 の招待 / 握手は案内付きで拒否される · 世代を書き換えた文書は復号に失敗する
+- [ ] TTY の無いシェル（エージェント）から `bmxt daemon -start` / `bmxt` を起動すると、解錠できず案内が出る · `bmxt mcp` / `bmxt exec` は従来どおり動く
+- [ ] ブラウザ再起動後はロック状態で、パネルから解錠すると自動再接続する
+- [ ] 承認セッション外では保留の承認にパスワードが必要 · セッション中はクリックで承認でき、期限切れで再びパスワードが必要になる · 期限付き許可の付与と `sync -allow` もセッション外では拒否される
+- [ ] `bmxt-inv2.` の招待は、正しいパスワードでのみ参加できる · `bmxt1.` は案内付きで拒否される
+- [ ] 保存された許可情報を書き換えると MAC 不一致で許可なしになる
+- [ ] パスワードがログ · 履歴 · 設定の書き出し · `daemon.log` に一切残らない
+
+**残るリスク（文書に記録）**
+
+- 解錠中は、同一 OS ユーザーが拡張のプロセスや CLI のメモリを読めば鍵を取れる（範囲外）
+- 利用者がエージェントにパスワードを伝えるソーシャルエンジニアリング（UI で警告するのみ）
+- 承認セッション中はクリックだけで承認できるため、OS の合成入力のリスク（P6）はその時間内に限って残る
+- 同一ユーザー権限でのキーロガー
+
+**スコープ外（本節）**
+
+- パスワードの復旧手段（復旧用コード · 秘密分散）· OS のキーリング連携 · WebAuthn / パスキーによる承認 · door トークンの暗号化
+
+**参照:** plan `§36 password vault` · §33 · §35 · `shared/crates/bmxt-family/` · `shared/lib/features/sync/crypto/family-crypto.ts` · `shared/lib/features/sync/device/family-membership.ts` · `shared/lib/features/sync/discovery/invite-codec.ts` · `hosts/cli/src/config.rs` · `hosts/cli/src/daemon.rs` · `hosts/cli/src/handshake_delivery.rs`
+
+---
+
+### 37. パスワード操作と sync セットアップのコマンド化（秘密入力モード · 対話式手順 · 後の GUI 化に備えた状態機械）
+
+**前提:** §36（金庫 · 承認セッション · 改ざん検知）· §35 · 旧プロンプト対話版 `sync -setup`（commit `f8055bb`、`d683cdc` でウィザード GUI に置換）。
+
+**目標:** 拡張でのパスワード操作（設定 · 解錠 · 変更 · ロック · 承認セッション · 旧データ破棄）と sync のセットアップを、専用パネルや GUI ウィザードではなく **プロンプトのコマンドと対話** だけで完結させる。手順は表示から切り離した状態機械として作り、後で GUI をその上に載せられるようにする。
+
+**決定済み（2026-12-20）**
+
+| 項目 | 決定 |
+|------|------|
+| パスワードパネル | **廃止**（`vault.html` · `VaultPage` · `open-vault-page` · 帯の「パスワードパネル」ボタン）。§36 の「パスワードの入力経路」は「拡張のプロンプトの秘密入力モード と CLI の TTY だけ」に改める |
+| sync ウィザード GUI | **廃止して対話式コマンドに置換**（`sync-wizard-panel.tsx` ほか）。GUI は後で同じ状態機械の上に作り直す |
+| 進め方 | 本節の設計を確認してから実装 |
+
+**調査で判明した前提（2026-12-20）**
+
+| 項目 | 内容 |
+|------|------|
+| プロンプトの実体 | 透明な `<textarea>`（`PromptInput.tsx`）の上に、平文を描く表示用の `<div>`（mirror）を重ねている。`type=password` は使えず、mirror に平文が出る |
+| 入力値を見る経路 | 候補 · ゴーストヒント · IME 候補（`usePromptPickers.syncImeTokenPicker` は入力のたびに実行し、`nav -enter` の補完では **相手端末へ問い合わせる**）· Tab 補完の問い合わせ · Ctrl+R / 上下キーの履歴（`histDraft` に保持）· `beforeinput` の自動空白挿入 · nav 入力モード（相手のページへ送る）· 翻訳アシスト · `#t:` チップ解決 · キー記録（`bmxt_debug_keys`）· フォーカス回収時の文字挿入（`usePromptTypingFocus`） |
+| 履歴 | `appendCommandToHistory` は呼び出し元が 10 か所以上。保存先 `bmxt_cmd_history` と候補 MRU は **`SYNC_PREFS_ALLOWLIST` に入っており Family の他端末へ同期される**。全 BMXt 窓にも `storage.onChanged` で配られる |
+| ログ | 実行行は `> 行` としてログへ（`apply-ui-action.ts` だけで約 40 か所）。service worker 経由のコマンドは `runtime.sendMessage` で行全体を送り、ジョブ監査の `meta.line` にも入る |
+| 使える仕組み | 「次の Enter はコマンドではない」前例として `sessionNameTyping`（UiAction `session_setting_name`）· 送信前に横取りする処理の連鎖（`useCommandDispatch.submitLine`: 外部設定の復旧 → nav の確認 → sync セットアップ → 受信貼り付け → セッション名）· y/N 確認（`handle-nav-confirm-close.ts`）· 旧対話版の解析部品（`sync-setup-pending.ts` の `parseSyncSetupFamilyChoice` ほか · 未使用の `cmd.sync.setup.*` 文言）· CLI `bmxt setup` の純粋な状態機械（`hosts/cli/src/setup_wizard/model.rs`、入力 → 効果） |
+| ウィザードの手順 | `family` → `joinInvite` / `showInvite` → `role` → `showOffer` / `pasteOffer` → `showAnswer` → `done`。各交換手順で「クリップボード / ファイル」を選ぶ。戻る · 中止あり。コードは伏せ字表示（表示切替あり） |
+
+**設計**
+
+1. **秘密入力モード（プロンプト）**
+   - 入口は UiAction（例 `secret_input { purpose }`）だけ。パスワードを引数に取るコマンドは作らない。複合行（`&&` 等）· パイプ · ピッカー経由では開かない（`compoundBlocked` と同じ扱い）
+   - 表示は `<textarea>` と mirror の代わりに専用の `<input type="password" autocomplete="off" maxlength=256>` を出し、ラベルを「パスワード:」等にする（mirror · 粒子効果 · チップ · 補完の監視が入力値に触れない）。値は React の共有状態に置かず ref のみ。確定 · 中止 · 窓を閉じる · セッション切替で即座に消す
+   - キー: Enter = 確定、Esc / Ctrl+C = 中止。他のショートカット（Ctrl+R · Tab · 上下 · Alt の nav 切替 · 右端からの移動）は無効。`isTrusted` でないイベントは無視
+   - 遮断: `submitLine` の先頭で秘密入力を最優先に横取りし、履歴 · 候補 MRU · ログの `> 行` · `runDispatch` · service worker · ジョブ監査へ一切渡さない（ログには固定文「パスワードを受け付けました」等のみ）。`syncImeTokenPicker` · `usePromptTypingFocus` の文字挿入 · `NAV_ENTER_TYPING_EVENT` · 翻訳はモード中は停止。nav 入力モード中は開始を拒否
+   - 多重防御: 履歴への追記とログ追記の入口で「秘密入力中なら記録しない」を確認（将来の呼び出し元の追加に備える）
+   - IME: `type=password` で無効化されることを Chrome / Firefox で確認する
+2. **対話（質問 → 回答）の共通部品**
+   - 手順は表示から切り離した純粋な状態機械（`shared/lib/features/prompt-dialogue/`。状態 + 入力 → 次の状態 + 効果）。各手順の種類: 選択（番号 / 語）· 文字（コード貼り付け）· 秘密（上の秘密入力モード）· 待機（非同期処理中）· 完了
+   - プロンプト表示用の描画: 質問と選択肢をログに出し、プロンプトのラベルを質問の短い名前にする。共通の答え「戻る」（`b` / `back` / `戻る`）· 「中止」（`q` / `cancel` / `キャンセル` · Esc）
+   - 回答の記録: 選択の答えは履歴に残さない（対話の外で意味を持たないため）。コード（`bmxt-inv2.` · `bmxt-rtc1.`）は **履歴 · ログに平文で残さない**（ログは `bmxt-inv2.…（1234 文字）` のように要約）
+   - 後の GUI: 同じ状態機械に、GUI 用の描画（ボタン · 入力欄）を足すだけにする
+3. **パスワードのコマンド**（第 1 コマンド名 `password`）
+   - `password -status`: 状態（旧データ · 未設定 · ロック中 · 解錠中 · 承認セッションの残り）
+   - `password -set`: 新しいパスワード（秘密入力を 2 回 · 条件の検査）。旧データがあれば先に破棄を案内
+   - `password -unlock` / `password -lock`
+   - `password -change`: 現在のパスワード → 新しいパスワード 2 回。許可の MAC は §36 V6 のとおり付け直す
+   - `password -session 5|15`: パスワードで承認セッションを開く（数値引数。5 と 15 以外は拒否）。閉じる操作は `password -lock` に含める（ロックでセッションも終わる）。呼称は「鍵（ロック中 / オープン）」と「承認」（sudo は誤解を招くため名前に使わない）。承認中はプロンプト記号が `!!!>`（通常は `>`）。`#` はタブ参照 `#t:` · ピッカーの印と紛らわしく、言語つきの札 `(承認) >` は保存形式が言語で割れるため不採用。システムの状態表示は記号で表す方針。ログの控え行も入力時の記号で残す（各コマンドは `> ` で控えを出し、窓のログに入る時点で `prompt-echo.ts` が `!!!> ` に置き換える）。BMXt の窓を閉じてもセッションは終わる（sudo の端末ごとの承認と同じ。金庫の解錠はキーリングと同じくブラウザ終了まで保つ。新しい窓はセッションなしで始まる）
+   - `password -purge-legacy`: 破棄対象と残すものを表示し、確認語（例 `discard`）の入力で破棄。バックアップ（`setting -export`）を案内
+   - 参加待ちの招待（`sync -pair <コード>` で預けたもの）: `password -join`（招待側のパスワード）。§36 の参加待ち（`pending-join`）をそのまま使う
+   - `password -reset`: パスワードを忘れたときのリセット。破棄対象（金庫 · Family の鍵と所属 · 相手端末の許可 · 窓の許可 · 名簿 · 参加待ち）を表示し、確認語（例 `reset`）の入力で破棄 → 新しいパスワードの設定へ続ける。人の打鍵（`isTrusted` の Enter）のみ · 複合行は拒否 · Family への再参加が必要と案内。エージェントが勝手に実行して自分のパスワードを設定する危険は、確認語と打鍵の確認で抑える（同一 OS ユーザーの合成入力は §36 と同じく範囲外）
+   - CLI の `password`: 案内のみ（「CLI は起動時に端末で入力」）。CLI 側のパスワード変更 · ロックは本節の範囲外
+4. **sync の対話式セットアップ**（ウィザード GUI を置換）
+   - `sync -setup`: 金庫を確認（旧データ → `password -purge-legacy` の案内で終了 · 未設定 → その場でパスワード設定の手順 · ロック中 → その場で解錠の手順）→ Family の作成 / 参加 / 継続 → 招待の表示（作成時）/ 招待の入力（参加時。続けて招待側のパスワードを秘密入力）→ 役割（offer / answer）→ コードの交換 → 接続待ち → 完了
+   - `sync -connect <deviceId>`: 接続モード（offer の表示 / 貼り付け → 応答）
+   - 交換方法: 「クリップボード / ファイル」の選択を残す。コピー · ファイル保存 · ファイル選択は Enter（利用者の操作）を起点に行う。Firefox / Chrome でファイル選択がキー操作から開けるかを確認し、開けなければファイルの手順だけ「ボタンを押す」小さな UI を残すか、貼り付けのみにする
+   - 旧ウィザードの戻る規則（`sync-wizard-nav.ts`）と非同期処理（`pair` · `offer` · `answer` · `accept` · `waitForPendingJoin` · `waitForSyncLinkConnected`）は流用する
+5. **取り除くもの · 置き換えるもの**
+   - `shared/entrypoints/vault/` · `security/ui/VaultPage.tsx` · `security/vault/open-vault-page.ts` · `BMXT_UI_PAGE_PATHS.vault` · `.bmxt-vault-*` CSS
+   - `VaultStatusBar`: 状態表示は残し、ボタンは外して「`password -unlock` を実行」等の案内文にする（改ざん警告の帯は残す）
+   - `HoldRequestPanel`: 承認ボタンは残す（承認はクリック）。セッション外の案内を「`password -session 5` を実行」に変更
+   - `sync/wizard/*`（パネル · 状態 · 送信処理）· ウィザード用 CSS · 不要になる `cmd.sync.wizard.*` · `security.vault.page.*` · `security.vault.wizard.*` 文言。`prompt-key-sot.test.ts` の許可一覧を更新
+   - 案内文（`security.vault.guidance.*` · sync の状態行）の「パスワードパネルで…」を「`password -…` を実行」に変更
+
+**工程（チェックリスト）**
+
+- [x] **37.A 秘密入力モード:**（実装 · 単体テスト済み。`SecretPromptInput` · `secret-guard` で履歴 / MRU を多重防御。**残り:** Chrome / Firefox の e2e） UiAction · 専用入力欄 · `submitLine` の最優先の横取り · 各経路の停止（候補 · 履歴 · ログ · nav · 翻訳 · フォーカス回収 · キー記録）· 多重防御 · 単体テスト（履歴 · ログ · 同期対象の設定 · ジョブ監査に入力値が現れない）· e2e（Chrome / Firefox で入力 → `bmxt_cmd_history` · ログ DOM に現れない · IME 無効）
+- [x] **37.B 対話の共通部品:**（`prompt-dialogue/` · `useDialogueHost` · 手順側からの通知 `setNotifier`） 状態機械 · プロンプト描画 · 戻る / 中止 · コードの要約表示 · 単体テスト
+- [x] **37.C パスワードのコマンド:**（`password-dialogue` の単体テスト 15 件） `password` の manifest · Rust（`cmd/<名前>.rs`、複合行の拒否）· codegen · TS の実行部 · i18n EN+JA · パネル廃止 · 帯 / 承認パネルの案内の変更 · テスト（`vault-flow` 系の流用）
+- [x] **37.D sync の対話式セットアップ:**（`sync/dialogue/` の単体テスト 15 件。ファイル交換は回答の Enter を操作扱いとして `o` で選択画面を開く · 操作が無いときは貼り付けを案内。実機の確認は手元スモークで） `sync -setup` / `sync -connect` を対話に置換 · ウィザード GUI の撤去 · ファイル交換の可否の確認 · テスト（旧ウィザードの単体テストを状態機械へ移す）
+- [ ] **37.F 仕上げ:**（文書 EN+JA と `pnpm run verify` は済み。Family mesh e2e は :17653 使用中のため省略。手元スモークが残り） 文書（`sync.md` · `cli.md` · README · changelog、EN+JA。§36 で書いた「パスワードパネル」の記述を置換）· `pnpm run verify` · 手元スモーク
+
+**決定済み（2026-12-20、追加）**
+
+| 項目 | 決定 |
+|------|------|
+| 第 1 コマンド名 | `password` |
+| 承認セッションの形 | `password -session 5` / `password -session 15`（数値引数） |
+| パスワードを忘れた場合のリセット | 本節に含める（`password -reset`） |
+| ファイル交換 | 残す。キー操作からファイル選択を開けるか確認し、開けなければ貼り付けのみ |
+
+**参照:** §36 · `shared/lib/features/bmxt-window/shell/`（`PromptInput.tsx` · `useShellKeyboard.ts` · `useCommandDispatch.ts` · `usePromptPickers.ts` · `useNavPromptBridge.ts` · `command-dispatch/`）· `shared/lib/features/bmxt-window/use-command-history.ts` · `shared/lib/features/sync/payload/prefs-allowlist.ts` · `shared/lib/features/sync/wizard/` · `shared/lib/features/sync/setup/sync-setup-pending.ts` · `hosts/cli/src/setup_wizard/model.rs`
+
+### 38. BMXt-gate（SELinux 型の門番 · 判定の一元化 · 迂回できない強制 · 監査記録）
+
+**前提:** §35（受信側ポリシー · Rust 判定 · 保留承認）· §36（金庫 · 承認セッション · 改ざん検知）· §37（`password` コマンド · 承認中のプロンプト `!!!>`）。
+
+**呼称:** 外部から BMXt へ出入りする要求を判定し、強制する門番を機能として **「BMXt-gate」** と呼ぶ（文書 · UI 文言 · コードのコメントで統一）。
+
+**目標:** SELinux の門番を手本に、次の 4 原則を BMXt-gate で徹底する。
+
+| 原則 | SELinux | BMXt-gate での意味 |
+|------|---------|--------------------|
+| 判定の一元化 | ポリシーエンジン | 許可 · 保留 · 拒否、および「許可を与えてよいか」（承認）の判定はすべて Rust の `bmxt-security` で行う。TS は判定に必要な状態を集めて渡し、結果に従うだけ |
+| 既定は拒否 | default deny | 規則の表にない種別 · 不正な入力 · 門番自身の失敗は拒否（現状どおり） |
+| 迂回できない強制 | カーネルのフック | 外部からの要求は BMXt-gate を通った証（型）がなければ処理に渡せない。新しい受信経路を足しても、門番の呼び忘れはコンパイルで止まる |
+| 監査 | AVC の記録 | 許可 · 保留 · 承認 · 拒否 · 期限切れを、改ざんを検知できる記録として残す |
+
+**現状（2026-12-20 調査）**
+
+| 項目 | 内容 |
+|------|------|
+| 判定 | Rust クレート `bmxt-security`（純粋 · I/O なし · `forbid(unsafe_code)`）。規則の表は `bmxt-sync-wire.json` の `policyClass` から生成。表にない種別は `UnknownType` で拒否。拡張（WASM · `bmxt-core` 経由）· CLI（`hosts/cli/src/security/send_policy.rs` の送信前の予測）· fuzz が同じクレートを使う |
+| 強制 | `shared/lib/features/security/gate/gate.ts` の `admit`。受信経路は `sync/adapters/webrtc-command-bus.ts` の 1 本で、どの処理より前に呼ぶ。門番が例外を出したら要求を捨てる |
+| 鍵 | 別クレート `bmxt-vault`（門番の判定には関与しない） |
+| 対象外（意図） | 自分のプロンプトのコマンド（本人の操作）· CLI のローカル窓口 door（`127.0.0.1:17653`。入口の守りは別。ブラウザへ届く要求は BMXt-gate を通る） |
+
+**残る課題（本節で解消する 3 点）**
+
+1. **承認の判定が門番の外にある**
+   - 承認（`password -session 5|15` · プロンプト `!!!>`）が開いているかの確認が TS の 2 か所に散っている: 保留の承認 `security/runtime.ts` の `approveHeldRequest`、`sync -allow` の `security/peer-grants/run-peer-grant-command.ts`
+   - 対処: 承認の期限（`approvalExpiresAtMs`）と現在時刻を判定の入力（`PolicyState` か専用の入力型）に加え、`bmxt-security` に「保留の承認 · 期限付き許可の付与 · 相手端末への許可（`sync -allow`）を実行してよいか」を判定する関数を設ける。TS 側の 2 か所はその結果に従うだけにする。拒否（`sync -deny` · 保留の拒否）は常に可（権限を減らす方向）を Rust の規則として明記する
+2. **門番を通さない書き方を型で禁じていない**
+   - 今の受信経路は 1 本だが、受信した `SyncBusCommand` をそのまま処理（`executeCommand`）に渡せるため、将来の経路追加で `admit` を呼び忘れても検出できない
+   - 対処: BMXt-gate だけが作れる「通過済みの要求」の型（例 `AdmittedCommand`。外部から作れない作り）を導入し、受信側の処理と保留からの実行は、その型しか受け取らないようにする。保留を承認したときも、凍結した要求をこの型で渡す。受信経路の追加時に門番を通すことを CI（型検査 + 単体テスト）で保証する
+3. **監査記録がない**
+   - 拒否や承認は送り主への返事と画面の表示で終わり、後から「誰が · いつ · 何を · どう判定されたか」を確かめられない
+   - 対処: BMXt-gate の判定と人の承認 · 拒否を、出来事ごとに記録する（時刻 · 送り主の端末 · 要求の種別 · 判定 · 承認の有無 · 理由）。§36 の許可情報と同じく MAC で改ざんを検知し、件数か期間で古いものから捨てる。記録には要求の中身（URL · 入力文字列 · DOM）を残さず、種別と要約だけにする。表示言語に依存しない形で保存する（表示時に訳す。§37 の `!!!>` と同じ方針）。閲覧はプロンプトのコマンドで行う（コマンド名は設計時に決める）
+
+**工程（チェックリスト）**
+
+- [x] **38.A 承認の判定を BMXt-gate へ:** `bmxt-security` に承認の入力と判定関数 · TS の 2 か所を置き換え · 単体テスト（Rust: 期限内 / 期限切れ / 鍵ロック中 / 拒否は常に可。TS: 承認なしで承認 · 許可付与ができない）· fuzz ターゲットの更新
+- [x] **38.B 迂回できない強制:** 通過済みの要求の型 · 受信処理と保留実行の引数をその型に限定 · 受信経路の一覧化と、門番を通らない経路がないことの確認（テスト）
+- [x] **38.C 監査記録:** 記録の形式（言語に依存しない · 中身を残さない）· MAC · 保存上限 · 閲覧コマンド（manifest · i18n EN+JA）· 単体テスト（改ざん検知 · 上限 · 中身が残らない）
+- [ ] **38.D 仕上げ:** 呼称「BMXt-gate」で文書を統一（`sync.md` · `cli.md` · README · changelog、EN+JA）· `pnpm run verify` · 手元スモーク（文書 · verify は済。手元スモークが残り）
+
+**実装結果（2026-12-20）**
+
+| 項目 | 内容 |
+|------|------|
+| 38.A | `bmxt-security` に `approval.rs`（承認中の規則 `approval_active`。`bmxt-vault` の判定もこれに委ねる）と `authorize.rs`（`GateAction`: `approve_hold` · `grant_window` · `peer_allow` は鍵オープン + 承認中のみ、`deny_hold` · `peer_deny` は常に可。不明 · 不正な入力は拒否）。JSON `authorize_json` → WASM `security_authorize` → TS `gate/authorize.ts` `authorizeGateAction`。保留の承認 · 拒否は `gate.approve` / `gate.deny` の中で判定（依存 `authorize` は必須）、`sync -allow` / `-deny` は `run-peer-grant-command.ts`。承認なしの操作は `blocked` として記録。fuzz `security_authorize` |
+| 38.B | `gate.ts` の `AdmittedCommand`（不透明な型。作れるのは gate 内の `admitCommand` だけ。`takeAdmittedCommand` で一度だけ取り出せ、偽造 · 再利用は `null`）。`webrtc-command-bus.ts` の `executeCommand` と保留の `HeldExecute` はこの型だけを受け取る。受信経路: (1) DataChannel `onCommand` → `handleIncoming` → gate、(2) ローカルキュー `drainQueue` → `handleIncoming` → gate、(3) 保留の承認 → `gate.approve` → `admitCommand`、(4) fan-out（auto-mesh · peer-compat）は `executeCommand` の中（通過後）。CLI は受信した要求を実行せず固定の応答（`cli_no_browser` など）だけ返すため対象外 |
+| 38.C | `bmxt-security::audit`（記録の形式 · 検証 · 500 件 / 30 日 · MAC 用の正規形 · `audit_worthy`）。保存は `chrome.storage.local` `bmxt_security_audit_v1`、MAC は `bmxt-vault` の grants 鍵（scope `audit`）。理由などは `[a-z0-9_:,]` の記号だけで URL · 文章は入らない。改ざんを検知したら破棄して `tamper` 1 件から始め直す。パスワード変更で付け直す。書き込みは直列化。閲覧は **`sync -audit`**（UiAction `sync_audit` · 新しい順 50 件 · 判定名だけ訳す · 承認中の記録は `!!!`）。応答 · 読み取り · 受け身の操作（heartbeat）の許可は記録しない（上限を埋めないため）。fuzz `security_audit_append` |
+
+#### 38.E 以降 — 判断はすべて Rust、TS は表示と入出力の実行だけ（BMXt-gate から先行）
+
+**方針（2026-12-20 決定）:** TypeScript は **表示** と、Rust が返した指示どおりに **入出力を実行するだけ**（分岐は指示の種類での振り分けのみ）。処理と判断は Rust が全責任を持つ。まず BMXt-gate（`shared/lib/features/security/`）で完全に移し、他の機能は後で同じ方針を適用する。
+
+**TS から外せないもの（理由）:** `chrome.storage` · WebRTC DataChannel · タブ操作 · タイマーはブラウザの JS からしか呼べない。WASM はそれらを JS 経由でしか触れないため、TS には「表示」と「入出力の実行」が残る（今のコマンドの `DispatchBundle` と同じ形: Rust が計画を返し、TS が実行する）。
+
+**現状 TS が持っている判断（38.C 時点の調査）**
+
+| 箇所 | TS の判断 | 影響 |
+|------|-----------|------|
+| `gate/gate.ts` `isRequest` | 要求の役割（request か）で Rust の判定を呼ぶかを決める | 判定の手前の分かれ道 |
+| `gate/sender-info.ts` `resolveSenderInfo` | 名簿（MAC なし）から送り主の種類（browser / cli / unknown）を決める | 期限付き許可の可否。名簿の書き換えで偽装の余地 |
+| `hold/summarize-held.ts` `opKindOf` | 要求から操作の種類を取り出す | 受け身の操作の扱い |
+| `vault/vault-types.ts` `deriveVaultStatus` · `loadTrustedUnlockedState` | 鍵の状態（旧データ · 未設定 · ロック中 · オープン）と承認の期限を決める | `authorize` の入力 |
+| `grant-mac/grant-mac.ts` `verifyStoredGrants` | 「MAC の無い空の許可は正常」「ロック中は許可なし」 | 許可の扱いの方針 |
+| `audit/audit-store.ts` | 改ざん時の作り直し · ロック中は書かない · 記録の組み立て | 記録の方針 |
+| `gate/gate.ts` 全体 | 保留 · 承認 · 拒否 · 期限切れの流れ、凍結した要求の保持、返事と通知の組み立て | 門番の状態の流れ |
+
+**目標の形（sans-IO の状態機械）**
+
+- 入力（TS → Rust、判断なし）: 届いた要求の生 JSON · 名簿 / 許可 / 鍵の状態の生データ（保存領域から読んだまま）· 現在時刻 · 人のクリック（承認 / 拒否 / 期限付き許可）· タイマーの発火。
+- Rust（`bmxt-security`）: 要求の解釈（`bmxt-sync-wire` の型）· request か · 操作の種類 · 送り主の種類 · 鍵の状態 · 許可の検証結果の扱い · 許可 / 保留 / 拒否 · 承認の可否 · 保留の待ち行列と凍結した要求の保持 · 返事と通知の中身 · 監査記録の組み立てと改ざん時の扱い。
+- 出力（Rust → TS、指示の閉じた一覧）: `run`（実行する要求の JSON。Rust が解釈し直したもの）· `reply` · `notify` · `save_window_grant` · `save_audit` · `schedule_timer` · `view`（保留パネルの表示内容）。TS はこの一覧を実行するだけ。
+- 実行してよい要求は Rust が `run` で返したものだけ。`AdmittedCommand` は `run` 指示からだけ作る（TS 側の発行判断をなくす）。
+
+**工程（チェックリスト）**
+
+- [x] **38.E 要求の解釈と前提を Rust へ:** 生 JSON を受けて request か · 操作の種類 · 送り主の種類（名簿の生データから）を Rust で決める。`isRequest` · `opKindOf` · `resolveSenderInfo` の種類判定を削除（表示名の整形は表示として TS に残す）。単体テスト · fuzz
+- [x] **38.F 名簿の改ざん検知:** 名簿に grants 鍵の MAC（scope `roster`）。改ざん · ロック中は送り主を `unknown` として扱う（安全側）。パスワード変更で付け直す
+- [x] **38.G 鍵と許可の状態判定を Rust へ:** `deriveVaultStatus` · `verifyStoredGrants` の方針（空なら正常 · ロック中は許可なし）· 監査記録の改ざん時の扱いを Rust の関数に。TS は保存領域の読み書きだけ
+- [x] **38.H 門番の状態機械を Rust へ:** 保留 · 承認 · 拒否 · 期限切れ · 返事 / 通知の組み立て · 凍結した要求の保持を Rust の `gate_step(state, event, now) -> (state, effects)` に。`gate.ts` は入力の受け渡しと指示の実行だけ。既存の `gate.test.ts` の振る舞いを Rust のテストへ移す
+- [x] **38.I 機械的な確認:** CI の検査（例 `check:security-host-blind`）で `shared/lib/features/security/` の TS に判断が無いことを確認（判定に使う比較 · 分岐の禁止パターン、許可された指示の振り分けのみ）。WASM サイズの記録
+- [ ] **38.J 仕上げ:** 文書（`sync.md` の BMXt-gate 節に「判断は Rust · TS は表示と実行」を明記、EN+JA）· `pnpm run verify` · 手元スモーク（文書・verify は済。2026-12-20 `pnpm run verify` ok：unit 1223/1223 · e2e chrome 37/37 · family-mesh 4/4 · WASM 770.9 KiB。family-mesh 失敗の原因＝mesh 告知の名簿 upsert が `browser: "unknown"` で既知のブラウザ種別を上書き → 窓許可が効かず保留。`upsertLocalRosterMember` で unknown は既存値を消さないよう修正。残り：手元スモーク）
+- [x] **38.K 他機能への展開（計画のみ）:** 下の「38.K 展開計画」
+
+**38.E–I 結果（2026-12-20）**
+
+- 新しい crate **`bmxt-gate`**（sans-IO）: `step(state, event, snapshot, ids, now) -> effects`。出来事は `inbound` · `approve` · `deny` · `tick`、指示は `need_snapshot` · `run` · `reply` · `notify` · `store{slot}` · `timer` · `view` の閉じた一覧。スナップショットのない最初の呼び出しでは素通しの種類だけ `run`、それ以外は `need_snapshot`。ID は TS が渡す 32 バイトの乱数から HMAC で導く。状態（保留の列と凍結した要求）は TS が不透明な文字列として持つだけ。
+- 保存値の解釈も Rust: 金庫の状態（`bmxt_vault::storage_state`）· 許可（`peer` / `window`、MAC 不一致は許可なし + 警告）· 監査記録（1 回の処理ごとにまとめて MAC 付きで書く、改ざんは `tamper` から始め直す、ロック中は書かない）· 名簿（scope `roster`、`{deviceId: "browser"|"unknown"}` に MAC。未封印 · 不一致 · ロック中は全員 `unknown`、警告は出さない）。表示用の `view` · `sync -allow/-deny` · 期限付き許可の取消 · 名簿の封印 · パスワード変更時の付け直しも Rust の関数。
+- TS 側: `security/host/`（保存値の読み取り · 指示の実行 · 直列化）· `gate/gate.ts`（出来事を渡して指示を `kind` で振り分けるだけ。`AdmittedCommand` は `run` 指示からだけ作る）· `hold/held-view.ts`（`view` 指示の表示用）。削除: `authorize.ts` · `failure-reply.ts` · `hold-store.ts` · `summarize-held.ts` と、各ストアの判定 · 正規化 · MAC の処理。旧 WASM 出口（`security_evaluate` · `hold_*` · `authorize` · `audit_append` など）も削除。
+- テスト: Rust `bmxt-gate` 18 件（旧 `gate.test.ts` の振る舞い + 名簿 · 改ざん · 許可 · 付け直し）· `bmxt-vault` の `storage_state`。TS は製品 WASM でホストの実行を確かめる（`gate.test.ts` 10 · `grant-mac` 6 · `audit-store` 6 · `vault-flow` 12 · `host-effects` 4）。fuzz: `security_gate_step`（`run` は 1 つまで · スナップショットなしで保存しない · 拒否 / tick で実行しない · ロック中の承認で実行しない）· `security_gate_view`（ロック中は許可 · 記録が見えない）。
+- CI: `check:security-host-blind`（セキュリティの TS でのワイヤ分類 · MAC の計算 · 保護された保存先への書き込み · 削除した判定関数の復活 · `AdmittedCommand` の発行を禁止）。`verify` の `cargo test` に `bmxt-vault` · `bmxt-gate` を追加。
+- WASM: 634.4 KiB → **770.9 KiB**（上限は 640 → **1024 KiB** に変更。2026-12-20 利用者の決定「上限を1MB以内とせよ」）。
+- 利用上の注意: 今ある名簿は封印されていないため、鍵がオープンの間に次のペアリングか自動メッシュの更新で封印されるまで、相手はすべて `unknown`（1 件ずつの承認）になる。e2e の `seedSecurityGrants` は封印済みの名簿を書く。
+
+**38.K 展開計画（同じ方針を他の機能へ。順序と理由）**
+
+1. [x] **名簿の更新（sync の roster merge）:** `upsertLocalRosterMember` の結合（前の名簿を引き継ぐ · 自分を足す · 並べる）を Rust へ。今は検証していない前の名簿を封印し直すため、引き継ぐのは検証済みの名簿だけ、という方針を Rust で決める。BMXt-gate の信頼の根に直結するため最優先。（2026-12-20 実装。下の「38.K-1 結果」）
+2. [x] **金庫の操作（`vault-actions.ts` · `pending-join.ts` · `legacy-purge.ts`）:** パスワード変更 · 参加 · 旧データ削除の手順と可否を Rust の状態機械（保存値 → 指示）に。暗号は既に Rust、残るのは手順の判断。（2026-12-21 実装。下の「38.K-2/3 結果」）
+3. [x] **パスワードの対話（`security/password-dialogue/password-dialogue.ts`）:** `password -set|-unlock|-change|-join|-reset` などの段階の遷移 · 入力の解釈 · 案内の選択を Rust へ。TS はパスワード欄（secret）· 表示だけ。パスワードの値は従来どおり secret 欄か CLI の TTY からだけ受け取り、Rust の状態（不透明な文字列）には入れない。（2026-12-20 追記。2026-12-21 実装）
+4. [x] **sync のセットアップ / 接続の対話（`sync-dialogue.ts`）:** 段階の遷移 · 入力の解釈 · 案内の選択を Rust へ。TS はパスワード欄 · 表示 · ファイルの入出力だけ。（2026-12-21 実装。下の「38.K-4 結果」）
+5. [x] **sync の窓口（`sync-service.ts` · `auto-mesh.ts`）:** 接続の可否 · 再接続 · メッシュの相手選びを Rust へ。WebRTC の呼び出しは TS に残す。（2026-12-21 実装。下の「38.K-5 結果」）
+6. [x] **コマンドの実行の残り:** 既に `DispatchBundle` で Rust が計画を返す。TS に残る分岐（設定の取り込み · ピッカーの絞り込み後の処理など）を洗い出して移す。（2026-12-21 洗い出し済み。利用者の決定「8 項目すべてを順に · 必要なら WASM の上限を上げてよい」で同日実装。下の「38.K-6 結果」）
+- 各段で `check:*-host-blind` 相当の検査を足し、TS に判断が戻らないことを CI で止める。WASM の大きさは各段で記録する（上限 1024 KiB）。
+
+**38.K-1 結果（2026-12-20）**
+
+- Rust `bmxt-gate::roster::roster_upsert(snapshot, self, member, now)` → JSON `gate_roster_upsert_json` → WASM `security_gate_roster_upsert` → TS `security-ops.ts` `upsertRosterMemberOp`。`local-roster-store.ts` の `upsertLocalRosterMember` は自端末の情報（`device-identity`）と端末をそのまま渡すだけ（`saveLocalRoster` は削除）。
+- 規則（Rust）: 引き継ぐのは同じ Family の形の正しい名簿だけ。ブラウザ種別を引き継ぐのは MAC を検証できた名簿だけで、未封印 · 改ざん · ロック中の名簿の端末は一覧に残すが `unknown`（封印し直しで種別を洗浄しない）。届いた `unknown` は記録済みの種別を消さない（family-mesh 修正の移植）。自端末は常に自分の情報。Family ID は解錠中の金庫（seed あり）を優先、なければ届いた値。表示名は制御文字を除き 256 文字まで、`endpointHint` は 256 文字以内の制御文字なし文字列以外は `null`、`updatedAt` は Rust が `now` から ISO 形式で付ける。256 台を超えると `full`（保存しない）。不正な入力は `invalid`。
+- テスト: Rust `bmxt-gate` 34 件（+7: 名簿 5 · ISO 時刻 · 表示名）。TS `gate.test.ts` 11 件（+1: 封印済み名簿へ `unknown` の告知を結合しても送り主は `browser`）。fuzz `security_gate_roster_upsert`（保存は roster だけ · 256 台以内 · ロック中は封印しない · 結合後に `browser` になるのは前から `browser` か、自端末 / 届いた端末が自分で種別を宣言した場合だけ）。
+- CI: `check:security-host-blind` に `roster-compose`（TS で `SyncRosterDocument` / `SyncRosterMember` を組み立てる · `saveLocalRoster` の復活を禁止）と `roster-seal`（名簿の封印 / 結合の呼び出しは `security-ops.ts` だけ）を追加。対象は `shared/lib` 全体。
+- WASM: 770.9 → **785.5 KiB**（上限 1024 KiB）。
+- `pnpm run verify` ok（2026-12-20）: unit 1224/1224 · e2e chrome 37/37 · family-mesh 4/4。告知の種別 · 名前と監査の修正の後も ok: unit 1227/1227 · e2e chrome 37/37 · family-mesh 4/4 · WASM 785.8 KiB。
+- [x] **相手の種別の出どころ（2026-12-20 利用者の決定「メッシュに参加した際の告知に載せる · ユーザ側で分かりやすい名前にも対応」）:** 以前は本番の経路がどれも相手を `browser: "unknown"` で記録し、`browser` の相手は e2e の封印済み名簿にしかいなかった。対応: `peer_announce`（接続のたびに各端末が自分について直接送る。`from` は `in-page-peer-host.ts` で DataChannel の相手と照合済み）に任意項目 `browser`（≤16）· `displayName`（≤64）を追加（`bmxt-sync-wire.json` → codegen。`wireProtocol` は 1 のまま、旧版は未知の項目を無視）。受け側 `install-peer-compat.ts` は `recordPeerSelfAnnounce(from, browser, displayName)` でそのまま Rust `roster_upsert` に渡す。Rust: 種別が無い · `unknown` · 知らない値は記録済みを残す（旧 `invalid` を緩めた）、表示名が無い · 空は記録済みの名前 → 端末 ID。Family のない金庫 · ロック中は `invalid`（保存しない）。名前は送り手が `sync -setname` で付け、変更時に `reannouncePeerCompat()` で即再告知。CLI は `browser: None`（`unknown` のまま）。受け側で相手に別名を付ける機能（受け側だけの呼び名）は未実装。
+- [x] **既存の不具合の修正:** `BMXT_FUZZ_SMOKE_ITERS=30000` で `security_audit_append` が失敗（`kind` が `"dom_list "` の既存記録を検証せずに残す）。`bmxt_security::audit::append` が既存の記録も検証するよう修正。`bmxt-gate` の `load_audit` も検証できない記録を含む記録を改ざん扱い（`tamper` から始め直す）に。修正前は不正な記録が 1 件あると `AuditWriter` の追記が毎回黙って失敗していた。回帰入力 `bmxt-fuzz/regressions/security_audit_append/stored-kind-trailing-space`。30000 回の fuzz で全ターゲット ok。
+
+
+**38.K-2/3 結果（2026-12-21）**
+
+- **金庫の操作（2 段目）:** Rust `bmxt_vault::ops::run_vault_op(storage, op, secrets, env)` → JSON `vault_op_json` → WASM `vault_op` → TS `security/vault/vault-io.ts` `runVaultOp`。入力は生の保存値（`legacyMembership` · `sessionAvailable` · `vaultRecord` · `unlocked` · `pendingJoin`）、操作（`create` · `unlock` · `lock` · `change` · `ensure_family` · `join_family` · `issue_invite` · `session_open|close|state` · `stage_join` · `cancel_join` · `complete_join` · `pending_join` · `purge_legacy` · `reset`）、この呼び出しだけのパスワード 2 つ、乱数 96 バイト、時刻。出力は結果と閉じた効果（`store {slot, value}` · `rekey {previous, next}` · `joined_peer`）。断った操作は効果なし（何も保存しない）。状態ごとの可否と順序（legacy / none / newer のどのエラーか、パスワード確認 → 期限計算 → 保存）はすべて Rust。パスワード変更の MAC 付け直しは `rekey` 効果で既存の `rekeySecurityState` を先に呼ぶ。招待の取り出し（`scan_invite_token`）· 参加待ちの記録の解釈（10 分）も Rust。時刻の変換（`iso_from_ms` · `now_from_js`）は `bmxt_vault::clock` に移し、`bmxt-gate` はそれを使う。
+- TS: `vault-io.ts`（保存値を読む · `kind` だけで効果を実行 · BMXt-gate の保存先は削除だけ（`runSecurityExclusive` 経由）· `family_membership` / `discovery_cache` / `setup_session` も削除だけ · 未知の効果は止める · 金庫専用の直列化 `runVaultExclusive`（`rekey` が `runSecurityExclusive` を使うため別の鎖））。`vault-actions.ts` は操作名とパスワードを渡すだけ（公開 API は維持、`pending-join.ts` · `legacy-purge.ts` · `vault-error-keys.ts` を削除、未使用の `waitForPendingJoin` も削除）。`vault-store.ts` は読み取りだけ。`vault-wasm.ts` は MAC と e2e 用 `vaultCreate` だけ。背景の `clearApprovalSession` → `closeApprovalSession`。`invite-peer.ts` は `JoinedPeer`（鍵なし）を受ける。`sync-service.ts` の `stageFailureLine` は未知のコードを `invalidInvite` に（4・5 段目で Rust へ）。
+- **パスワードの対話（3 段目）:** Rust `bmxt_vault::password_dialogue::password_dialogue_step(state, event, storage, input, env)` → JSON `password_dialogue_json` → WASM `password_dialogue_step` / `password_dialogue_accepts`。段階の遷移 · 回答の解釈（確認語 `discard` / `reset`、3 回の失敗、2 回入力の一致）· 文言の i18n キーの選択 · 金庫のエラー → 文言 · 表示名の無害化は Rust。不透明な状態（JSON 文字列）にはパスワードを入れない。手順の間に要るパスワードは効果 `hold {slot: current|first}` で TS が保持し、`forget` · `dispose` で捨てる（次の呼び出しで引数として渡すだけ）。TS `password-dialogue.ts` は状態文字列と秘密の保持、行の描画（入れ子の行 · 箇条書き · 残り時間 `remainingMs` → 分 · 秒）だけ。`password-runtime.ts` は `isSecurityMessageKey`（`ns/security.ts` に追加、own key のみ）で `tSecurity` を引く。
+- 振る舞いの変更（ドキュメントに記載）: 断った操作は何も保存しない（以前はセッション領域が無いと金庫の記録だけ書かれることがあった）。`password -change` は legacy / newer の間は断り、承認は信用できる解錠状態からだけ引き継ぐ。同じコンテキストの金庫操作は直列。
+- テスト: Rust `bmxt-vault` 66 件（+28: 操作 15 · 対話 15 の `ops_tests.rs`（偽の KDF `insecure_test_derive_keys`、`cfg(test)` か feature `insecure-test-kdf`。拡張 / CLI では無効）。対話の全文言キーが `security.json` にあることも確認）· JSON 境界 1。TS `vault-flow.test.ts` 14 件（+2: reset · BMXt-gate の保存先への書き込み拒否）と `password-dialogue.test.ts` 17 件は製品 WASM + メモリ上の storage で、効果が正しく実行されることを確かめる形に置き換え。fuzz `vault_op`（断った操作は保存しない · パスワードが出ない · 金庫以外の保存先は削除だけ · `rekey` は `change` の先頭だけ · 現行の金庫は破棄しない · legacy の上に金庫を書かない）と `password_dialogue`（状態は JSON で秘密を含まない · 秘密が出ない · 質問は continue のときだけ · 終わりには必ず `forget` · 文言キーは既知）。30000 回で全ターゲット ok。回帰入力 `bmxt-fuzz/regressions/vault_op/purge-record-without-keygen`（`keyGen` の無い記録は旧世代 = legacy で破棄してよい。検査側の誤り）。
+- CI: `check:security-host-blind` に `vault-slot-write`（金庫の保存先への書き込みは `vault-io.ts` だけ）· `vault-low-level`（`wasmVaultOpen` などの低水準呼び出しは `wasm-host.ts` だけ）· `vault-op-call`（`wasmVaultOp` · `wasmPasswordDialogueStep` は `vault-io.ts` だけ）· `vault-ts-decision`（旧判断関数の復活禁止）· `vault-ts-constant`（`PASSWORD_MAX_ATTEMPTS` などの規則の定数）· `vault-status-branch`（`security/vault` · `password-dialogue` での状態の分岐。表示用の `vault-guidance.ts` は除く）を追加。
+- WASM: 785.8 → **880.0 KiB**（上限 1024 KiB）。低水準の金庫の WASM 出力（`vault_open` など）は `vault-wasm.test.ts` の互換フィクスチャ検査のため残した。
+- `pnpm run verify` ok（2026-12-21）: unit 1231/1231 · e2e chrome 37/37 · family-mesh 4/4。
+- 残り: 38.J の利用者側スモーク（pending → approve → 期限付き許可、`password -unlock/-lock`、`sync -allow/-deny`）に今回の対話（`password -set|-change|-join|-reset|-purge-legacy`）も加えて実機で確認する。4 段目（`sync-dialogue.ts`）以降は未着手。
+
+**38.K-4 結果（2026-12-21）**
+
+- 新しい crate **`bmxt-sync`**（sans-IO、`unsafe` 禁止）: `dialogue::sync_dialogue_step(state, event, storage)` → JSON `json_api::sync_dialogue_json` → WASM `sync_dialogue_step` → TS `wasmSyncDialogueStep`。`sync -setup` / `sync -connect` の段階（Family の有無 · 招待の発行 / 受け取り · 役割 · offer / answer の受け渡し · 接続待ち）、回答の解釈（選択肢 · 取消語 · 戻る）、貼り付けたコードとチケットファイルの読み取り（`codes.rs`: `bmxt-rtc1.` の取り出し · 長さ · 種類 · 役割違い · 旧形式）、文言キーの選択はすべて Rust。出力は `{state, turn, call, effects}`: 呼び出し（`has_family` · `create_invite` · `stage_invite` · `create_offer` · `create_answer` · `accept_answer` · `connect` · `copy_outbound` · `save_outbound` · `pick_file` · `password {op, lines}`）は 1 つずつ、効果は `set_active` · `clear_pending` · `watch_connected {peerDeviceId, generation}`。結果は検証してから使う（行 64 件 · 各 64000 文字、端末 ID 128 文字で制御文字なし、ファイル名 256 文字）。順序外の出来事や改ざんされた状態は失敗で閉じる。相手の表示名は描画時にも制御文字を除く。
+- JSON は手書きの読み書き（serde の派生を使うと WASM が約 120 KiB 増えたため）。`[profile.release.package.bmxt-sync] opt-level = "z"`。
+- TS `sync-dialogue.ts` は状態文字列 · 子対話（パスワード）の中継 · 直列化 · 呼び出しの実行 · 描画だけ（未知の呼び出し · 読めない応答は失敗で閉じる）。`sync-dialogue-runtime.ts` から TS のコード読み取りと `loadVaultStatus` を削除。`dialogue-answer.ts` の `sanitizeDialogueName` を削除（使い手なし）。`ns/cmd.ts` に `isCmdMessageKey`。
+- テスト: Rust `bmxt-sync` 11 件（対話 9 · JSON 境界 2）。TS `sync-dialogue.test.ts` 16 件（製品 WASM · メモリ上の chrome.storage · 本物のパスワード対話）。fuzz `sync_dialogue`（状態は読み戻せる · 発言と呼び出しは同時に出ない · 呼び出しは `pending` のときだけ · 質問は continue のときだけ · 行のキーは既知で制御文字なし · 本文の行は入力にあった文字列だけ · 終わりには `clear_pending` と `set_active false`）、回帰入力 `regressions/sync_dialogue/tampered-peer-name`。
+- CI: `check:sync-host-blind`（`sync-dialogue-call` · `-message` · `-decision` · `-reading` · `-status-branch`。旧ファイルでは 154 件検出）。`verify` の `cargo test` に `bmxt-sync`。
+- WASM: 880.0 → **917.4 KiB**（上限 1024 KiB）。
+- `pnpm run verify` ok（2026-12-21）: unit 1232/1232 · e2e chrome 37/37 · family-mesh 4/4。
+- 気づいた点: `shared/crates/bmxt-fuzz/fuzz/Cargo.lock`（cargo-fuzz 用）は今回より前から古い（`bmxt-gate` · `bmxt-vault` の記載なし）。オフラインでは取り下げ済みの `pin-project-lite` のため更新できず、手を付けていない。
+
+**38.K-5 結果（2026-12-21）**
+
+- Rust `bmxt-sync` に `mesh.rs`（自動メッシュ）· `service.rs`（同期の窓口）· `decide.rs`（JSON 境界）を追加 → WASM `sync_decide(kind, inputJson)` → TS `sync/decide/sync-decide.ts`（型付きの薄い包み。読めない応答 · `{"error":"invalid_input"}` は例外で止める）。kind は 18: `mesh_peers` · `mesh_offer_start` · `mesh_offer_failed` · `mesh_signal` · `mesh_announce` · `mesh_connected` · `mesh_live` · `peer_name` · `connect_target` · `peer_gate` · `inbound_handshake` · `stage_failure` · `door_start` · `door_hello` · `door_answer` · `vault_reaction` · `session_targets` · `reachable_candidates`。
+- 規則（Rust）: offer を出すのは端末 ID の小さい側。接続中 = `connected` かつ DataChannel が開いている（同じ端末の行が複数あれば最初の行）。処理中の offer は 60 秒、失敗は 5 秒後に最大 3 回。告知 · offer は 32 台まで。`mesh_signal` は sync OFF · 形の不正（SDP 32000 · ICE 64 件 × 4096 · Family id 8 文字以上）· 別 Family · 送り返し · 宛先が未接続 · 接続中の相手からの offer を破棄し、自分宛てでなければ転送、offer は受理、answer は適用。`sync -connect` は自分 · 空 · 128 文字超 · 制御文字を `badDeviceId`、名簿にも発見一覧にもいなければ `unknownMember`。届いた握手コードは 開けない理由（旧形式 · 旧世代 · 新世代 · 期限切れ）→ 再利用 → 役割 → Family → 宛先 の順で断る。localhost 待ち受けは sync OFF · Family なし · 封筒なし · 旧形式 · 自分を断る。金庫がロックされたら切断、Family のある金庫が開いたら（sync ON のとき）再接続。切断 · 再読み込みの対象（自分 · `pending-offer` を除く）も Rust。
+- TS: `auto-mesh.ts` は peerHost と offer の記録から snapshot を作って Rust に渡し、返った指示（offer · 転送 · 受理 · 適用 · 告知 · 期限切れの記録の削除）を実行するだけ。各処理は `runSafely` で包み、Rust の失敗は警告して何もしない。`sync-service.ts` の接続の可否 · 握手コードの受け入れ · localhost 待ち受け · 金庫の反応 · 切断の対象は Rust の判断を使う。削除: `mesh-plan.ts` · `mesh-live.ts` · `mesh-offer-retry.ts` · `connect-role.ts` の関数（型だけ残す）· CLI の `hosts/cli/src/mesh_plan.rs`。
+- CLI: `bus.rs` は `bmxt_sync::mesh` を使う（offer 先 · 告知 · signal の経路 · 接続の変化）。**振る舞いの変更:** 中継される signal に拡張と同じ上限（Family id 8 文字以上 · SDP 32000 · ICE 1〜4096 文字）。
+- 表示の修正: 旧形式 · 旧世代 · 新世代 · 期限切れ · 再利用のコード、localhost の旧形式が生のキーのまま表示されていたのを `expand-sync-log.ts` で文章に。`cmd.sync.door.syncOff`（EN/JA）を追加。Rust のテストが `service.rs` の全トークンについて EN/JA のキーと展開の分岐があることを確かめる。
+- テスト: Rust `bmxt-sync` 41 件（+30: メッシュ · 窓口 · JSON 境界 · トークンの i18n）。TS `sync-decide.test.ts` 13 件（製品 WASM。auto-mesh を偽の peerHost · bus · 発見一覧で動かし、offer の向き · 転送 · 別 Family の破棄を確認）。古い TS テスト 4 本は Rust へ移した。fuzz `sync_decide`（応答は JSON · エラーは `invalid_input` だけ · 行は既知の `cmd.sync.*` · 転送 / 受理は同じ Family かつ sync ON · 転送先は自分以外の接続中 · 接続中の相手からの offer は受理しない · offer は小さい側から未接続へ · 告知 · 切断の対象に自分が出ない · 接続先は名簿か発見一覧の端末 · 開いた握手は全検査を満たす · 再接続はオープンの Family 金庫と sync ON のときだけ）。30000 回で全ターゲット ok。fuzz の不変条件を書く中で、`live_ids` が同じ端末の 2 行目以降も見ていた点（`is_live` は最初の行）を揃えた。
+- CI: `check:sync-host-blind` に `sync-decide-call`（`wasmSyncDecide` は `sync-decide.ts` だけ）· `sync-mesh-rule`（旧判断関数の復活禁止、`shared/lib` 全体）· `sync-mesh-limit`（メッシュの上限 · 再試行の定数）· `sync-service-refusal`（断りのトークン）· `sync-service-branch`（役割 · Family · 宛先 · 接続状態 · 金庫の状態 · HTTP の状態での分岐）を追加。窓口とメッシュの旧ファイルでは 105 件検出。
+- WASM: 917.4 → **941.9 KiB**（上限 1024 KiB）。出力は `json!` を使わず手で組み立て、集合型（`HashSet` / `BTreeSet`）を避けた（使うと 951〜964 KiB）。
+- `pnpm run verify` ok（2026-12-21）: unit 1235/1235 · e2e chrome 37/37 · family-mesh 4/4。
+
+**38.K-6 洗い出し（2026-12-21、実装済み）**
+
+TS に残る判断（`apply-ui-action.ts` · `dispatch/` · その呼び先）。優先順（判断の重さ × 安全への影響 ÷ 手間）:
+
+1. **`sync -bookmark-send` の内容の解釈**（`apply-ui-action.ts` `parseBookmarkSendPayload` · `runSyncBookmarkSend`、約 80 行）: 他端末への書き込みなのに TS 側で URL を検証していない。Rust には `bmxt-cli-input/src/bookmark_send_payload.rs`（http(s) のみ · 親 / グループ名の無害化）があるが WASM に入っていない。→ `cmd/bookmark.rs` `run_send` が構造化した urls / group / parent を返す。
+2. **sync OFF の門**（`isSyncMasterEnabled` · `refuseSyncOff` · `syncOffSegment` と 13 か所の `sync_*` の分岐）: 新しい `sync_*` の UiAction で付け忘れやすい。→ どの UiAction が sync ON を要るかを Rust が決める（`sync_decide` の kind か dispatch の文脈）。
+3. **ブックマーク ID · URL の一覧 · 履歴の範囲**: TS の 200 件の上限が Rust の `collect_ids` に無い。`history_cmd.rs` `parse_iso_to_ms` は文字種だけ見て `Some(0)` を返す（実際の解釈は TS の `Date.parse`）。→ Rust で上限と ISO-8601 の解釈、ミリ秒で出力。パイプの消費側が TS で効果を組むため、TS の薄い検査は残す。
+4. **設定の取り込み**（`settings-export.ts` `parseSettingsExportJson` · 層の解釈、約 140 行。`zip-store.ts` は項目数 · 合計サイズの上限なし）: 信頼できないファイル入力。Rust の `bmxt-ui-settings`（`settings_from_file` · `normalize_ui_settings`）は CLI だけが使い、拡張の WASM に入っていない。→ WASM に入れる（大きさの見積もりが要る）。
+5. **`setting -set` の値の解釈**（`setting-set-args.ts`、約 120 行。`sync` の主スイッチを含む）: `bmxt-ui-settings::setting_set_patch_from_args` と重複。→ 4 と同じく WASM 経由。
+6. **一覧の照合条件の再解釈**（`buildPlainListMatch` · `buildPickerListMatch` と 5 つの `*-list-parse.ts` · `device-list-scope.ts`、約 470 行）: Rust が既に解釈したコマンド行を TS がもう一度読む。端末の範囲（どの peer へ届くか）も決めている。→ `OpenPlainList` / `OpenPicker` の IR に照合条件をすべて載せ、TS の解釈を削除。
+7. **モードの文字列**（`set_mode` · 保存先 · 履歴の復元モード、約 130 行）: manifest の閉じた列挙に。
+8. **タブ picker の選択後**（`classifyPickerSelection` · `resolve-move-insert-slot.ts` · `resolve-family-send-dest.ts`、約 670 行）: ローカル / peer の対象と挿入位置。→ `bmxt-core/src/tabs_picker/` へ。
+
+TS に残す（ホストの事実による防御）: `close-current-window` の BMXt ウィンドウ拒否、翻訳 · ホストアクセスの能力の確認、背景画像の MIME · サイズ、`parseOpenHttpUrl`（パイプの消費側と `open-entry.ts` は Rust を通らずに効果を組むため）。
+
+**38.K-6 結果（2026-12-21）**
+
+- **1. 送る内容:** `bmxt-core/src/send_payload.rs`（`send_payload_plan(kind, mode, payload)` → `{kind:"send", …}` / `{kind:"refuse", line}`）。`tab -send` は http(s) だけ · 20 件まで · グループ名 64 文字、`bookmark -send` は open / save / both の段取りと親 · グループの無害化も。`bmxt-cli-input` の 2 ファイルは再公開の shim、CLI の `adapter.rs` も `bookmark_send_steps`。TS `sync/decide/send-payload-plan.ts`、`parse-open-payload.ts` と `parseBookmarkSendPayload` を削除。
+- **2. sync OFF の門:** `ui_gate.rs` `ui_action_refusal(kind, sync_enabled)`（13 の `sync_*`、`sync_audit` は除外）。生成された `ui_action.rs` を読むテストで、新しい `sync_*` の分類漏れを落とす。TS の 26 か所の分岐を削除し、`applyUiAction` / `applyUiActionForSegment` の先頭で 1 回だけ。
+- **3. 上限と範囲:** `time_bound.rs`（エポックミリ秒 · UTC の日付 · `Z` / `±HH:MM` 付きの日時、1970〜9999 年）。`history -delete-range` はミリ秒を出し、`--to < --from` を断る。ブックマーク ID · 履歴 URL は 200 件まで。TS の効果は数字だけ受ける（`Date.parse` を削除）。パイプの受け手（`pipe_consumer.rs`）は `--parent` / `--group` を無害化し、bookmark-send の open / save も返す。TS の代替解析 `parseTsFallbackConsumer` を削除（Rust が読めなければ断る）。
+- **4. 設定の取り込み:** `settings_import.rs`（`settings_import(text)` → 検証済みの値と画像の `{file, mime}`、拒否理由は従来の文言）。TS `parseSettingsExportJson`（非同期に）はファイルを読んで data URL にするだけ、外部フォルダの起動時検査も同じ Rust の答えを使う。`sanitize-bundle-bg-image-file-name.ts` を削除。保存値の正規化（`normalizeUiSettings`）は起動時に同期で呼ばれ WASM の準備前のため TS に残した。`zip-store.ts` の項目数 · 合計の上限は未設定（無圧縮のみで入力の大きさに比例。値は未決定）。
+- **5. `setting -set`:** `setting_set.rs`（23 キー、拡張の draft の形の差分）。`bmxt-ui-settings` の検証関数はこれを使う（CLI の書体は `_` を受け付け、文字の大きさは `+12` を断る＝拡張と同じ）。
+- **6. 一覧の照合:** `list_line.rs`（`list_match(listId, line, mode, showUrl)`）。`*-list-parse.ts` 7 本と `buildPlainListMatch` / `buildPickerListMatch` を削除し、`command-line/list-commands/list-line-match.ts` に集約。`search-list-device-scope.ts` と `fetch-cross-device-search.ts` の peer 行の範囲除去は、素の `search -list` の扱いが変わるため TS に残した。
+- **7. モードの文字列:** manifest の項目型 `{ "enum": [...] }` を codegen に追加（TS は文字列リテラルの合併、Rust は生成の `ui_action_enum_violation`）。`ui()` は範囲外の値と `set_mode` の組み合わせ違い（`ui_gate::set_mode_pair_ok`）を内部エラーの行で止める。対象: `nav_confirm_close.target` · `set_mode.feature_id|mode` · `setting_storage.mode` · `setting_snapshot_storage.mode` · `sync_bookmark_send.mode` · `password_op.op` · `sync_peer_grant.action`。TS の正規化と `parseNavConfirmCloseTarget` を削除。効果（effects）の `dup_mode` · `flavor` などは別の codegen 経路のため未対応。
+- **8. タブ picker の選択後:** `tabs_picker/selection.rs`（挿入位置 · 移動中でない次のタブ · ローカル / peer / 混在の分類 · Family の送信先）。`tabs_picker` は `pub mod`（fuzz から使うため `wasm` 機能の条件を外した）。TS は `picker-selection-core.ts` 経由で行を必要な項目だけに絞って渡す。既存の TS の振る舞いテストはそのまま製品 WASM で通る。`buildRemoteMoveOp*` は TS に残る。
+- **表示の修正:** `sync.bookmarkSend.noUrls` が生のキーで出ていたのを文章に。
+- テスト: Rust `bmxt-core` 180 件（新規: send_payload · ui_gate · time_bound · setting_set · settings_import · list_line · selection）。TS の新規 `send-payload-plan.test.ts` · `ui-action-refusal.test.ts` · `settings-import.test.ts`、既存テストに WASM の準備を追加（`tabs-list-parse` / `dom-list-parse` は `*-list-match.test.ts` に改名）。fuzz に `core_time_bound` · `core_setting_set`（拡張と CLI の判定一致も）· `core_settings_import` · `core_list_line` · `core_tabs_selection`、`cli_open_payload` · `cli_bookmark_send_payload` は計画との一致も確認。30000 回で全ターゲット ok。
+- CI: 新しい `check:dispatch-host-blind`（`verify` に含む）。規則と旧ファイルでの検出数: 送る内容 · sync OFF · 範囲 · パイプ 58 件、`setting-set-value` 23 件、`settings-import-value` 29 件、`list-line-parse` 11 件、`ui-action-mode-string` 25 件、`picker-selection-rule` 22 件。各 Rust 呼び出しは 1 つの包みからだけ。
+- WASM: 941.9 → **1007.6 KiB**（上限 1024 KiB、上げずに収まった）。
+- `pnpm run verify` ok（2026-12-21）: unit 1241/1241 · e2e chrome 37/37 · e2e firefox 37/37 · family-mesh 4/4。
+
+**38.L 承認 picker（2026-12-21、利用者の決定）**
+
+承認パネル（プロンプト上の重ね表示）は目線と操作が混乱しやすいため、保留要求を picker の列へ移す。利用者の決定: 対象は全保留（CLI · MCP · 他ブラウザ）、要求の到着時は列と詳細バーを開くがフォーカスは移さない、承認は「既存の方法で picker に移動し、その中のプロンプトに必要なコマンドを打ち、対話式に進める」キーボード操作のみ、確認用の符号の入力（条件 3）を入れる。
+
+- [x] **Rust（`bmxt-gate`）:** `HeldRecord.confirm_code`（4 文字、紛らわしい字を除いた 22 字から、乱数は `IdSource::next_bytes`）。`view` にだけ出し、送信元への `hold_notice` · 返信には出さない。`GateEvent::Approve` に `confirm`。gate は符号を照合してから `authorize`（不一致は監査 `blocked` · `confirm_mismatch`、保留は残る）。
+- [x] **対話 `hold_prompt.rs`:** `prompt_step(state, event{line|cancel|result}, context{holds, selectedHoldId, approvalExpiresAtMs}, now)` → `{lines, ask, action}`。待機中は `approve` / `deny` / `help`。`approve` は選択 · 承認中 · 到着から 800 ms を確かめて符号を尋ね（3 回まで、`q` / `cancel` で中止）、ブラウザの peer には 1〜4 の許可範囲を尋ねる。状態はホストが持つので、符号と許可の段でも条件をすべて確かめ直す（偽の状態で飛ばせない）。JSON は手書き（serde の派生は WASM が約 45 KiB 増えた）。WASM 出力 `security_hold_prompt_step`。
+- [x] **TS:** `security/hold-picker/`（`hold-prompt.ts` 形の検査 · `hold-prompt-runtime.ts` 唯一の承認 / 拒否の呼び出し元 · `hold-picker-state.ts` · `hold-picker-wrapper.tsx` · `hold-status-bar.tsx` · `use-hold-picker-auto-open.ts`）。slot `hold` を `PickerSlotId` · 詳細バー · mode toolbar · 列の並び · pane フォーカスに追加。新しく開いた列への自動フォーカスから `hold` を除外。保存しない（`PANE_FOCUS_VALUES` にも入れない）。詳細バーの Ctrl+C では閉じない（案内を出す）。待機中の要求がなくなると閉じる。Enter は `isTrusted` のときだけ送信。`HoldRequestPanel` と未使用の文言 · CSS を削除。
+- [x] **CI:** `check:security-host-blind` に `hold-approve-call`（承認 / 拒否は `hold-prompt-runtime.ts` からだけ）· `hold-prompt-step-call` · `hold-ts-decision`（TS で符号を比べる · 遅延 · 回数の定数）。fuzz `security_hold_prompt`（承認は保留中の要求 · 一致する符号 · 承認中 · 遅延後 · 行の入力のときだけ）、`security_gate_step` に「符号なしで実行しない」を追加。
+- [x] 文書（`sync.md` · `cli.md` EN+JA）· changelog（EN+JA）。
+- テスト: Rust `bmxt-gate` 46 件（新規 11）· `bmxt-core` 180 件。TS 新規 `hold-prompt.test.ts`、`gate.test.ts` に符号の不一致、`host-effects.test.ts` に符号なしの表示を拒否。fuzz 30000 回で全ターゲット ok。
+- WASM: 1007.6 → **1000.4 KiB**（`[profile.release.package.bmxt-gate] opt-level = "z"`。無しでは 1025.9 KiB で上限超え）。
+- `pnpm run verify` ok（2026-12-21）: unit 1247 · e2e chrome 37 · e2e firefox 37 · family-mesh は :17653 使用中のためスキップ · WASM 1000.5 KiB。
+- 残り（利用者側）: 実機スモーク（MCP の変更要求 → 列が開きフォーカスは動かない → → で列へ → `approve` → 符号 → 実行、`deny`、符号の誤り 3 回、承認中でないときの案内）。
+
+**38.M `| browse` → `| picker`・WASM 上限 2 MiB（2026-12-21、利用者の決定）**
+
+- 理由（利用者）: 開発時の呼び名 picker に統一する。browse は入力しづらく「ブラウザ」と取り違えやすい。
+- `browse` / `| browse` は完全に廃止（別名なし・案内なし。未知のコマンド · 未知のパイプの受け手）。内部の識別子も picker に揃えた: manifest の `picker` コマンド（`cmd/picker.rs`）、`PipeConsumerClass::Picker`（JSON id `"picker"`）、i18n キー `cmd.picker.*` · `pipe.picker.*` · `setting.list.notice.usePicker` · `cmd.cli.*.picker*` · `tutorial.tabListPicker.*`、`picker-match.ts` · `picker-from-list.ts` · `close-picker-column.ts`、チュートリアル id `tab-list-picker`（保存済みの `tab-list-browse` の進捗は読み込み時に移す）。
+- 残した browse: 一般動詞の用法（ブックマーク picker の `phase: "browse"`、CLI の `UrlPickerMode::Browse`、履歴の `clear_hist_browse`、`search.history.notice.browseCapped`、browse-all / browse-like の注記）と、過去の版の記録（change-report、welcome-content のリリースノート、README.llm の版の要約、changelog）。
+- WASM 上限 1024 → 2048 KiB（`scripts/build-wasm.mjs` · `benchmark-launch-perf.mjs` · architecture / development の EN · JA · README.llm）。現在 1000.5 KiB。
+- `pnpm run verify` ok（2026-12-21）: unit 1249（チュートリアル進捗の移行テスト 2 件を追加）· e2e chrome 37 · e2e firefox 37 · family-mesh は :17653 使用中のためスキップ。`cargo test -p bmxt-cli` 190 件 ok。
+
+**38.N 承認 picker をサブプロンプトにする（2026-12-21、利用者の決定）**
+
+- 理由（利用者）: 承認のためにメインのプロンプトで `password -session 5` を打つ必要があると、「どこで何をするか」を把握するだけで 60 秒を使い切り、操作の成功率も落ちる。picker の中で承認の操作を完結させる。
+- 対話（Rust `bmxt_gate::hold_prompt`）: `approve` → 承認が閉じていれば分数（5 / 15、Enter で 5）→ 伏せ字の欄でパスワード（`secret` 出来事は文字列を持たない。パスワードは TS の DOM ノードだけにあり、`open_session` 操作のときだけ `openApprovalSession` へ渡す。見える行が来たら中止。誤り 3 回で終了。`crypto` 以外の誤りは `sessionFailed`）→ 確認用の符号 → ブラウザの peer は許可の選択 → 実行。手順の各段で要求の存在と 800 ms の待ちを確かめ直す。新しい段 `minutes` / `password` / `opening`。
+- 時計の停止（決定: ttl = pause、pause_scope = full）: 対話の対象が変わると turn が `engage` / `release` を返し、ホストが gate の出来事 `engage` / `release` を送る。`HoldQueue::pause` / `resume`（合計 `SECURITY_HOLD_PAUSE_MAX_MS` 300 000 まで、再開は止めた時点の残り時間、停止中の期限より後にはしない）。止めるのは `waitExtends: true` の要求だけで、そのとき送信元へ `hold_notice` `paused` + `waitMs` を送る。失敗 · 列を閉じたときも `endHoldPromptDialogue` で再開。
+- ワイヤ（任意フィールド、`wireProtocol` 1 のまま）: mutate 要求に `waitExtends`、`hold_notice` に `paused` と `waitMs`（≤ `SECURITY_HOLD_NOTICE_WAIT_MAX_MS` 360 000）。codegen が `set_wait_extends` / `wait_extends` を生成。
+- 送信側: 拡張は `webrtc-session.sendCommand` で保留されうる要求に `waitExtends` を付け、`paused` で応答待ちを `waitMs` + 30 秒に張り直す（`replyTimers`）。CLI は `request_on` で付け、`PendingRpc.extend_to` で締め切りを延ばす。`EXEC_TIMEOUT` / `HUB_RPC_TIMEOUT` 120 → 420 秒。
+- 表示: 詳細に「ここで答えている間は止めています（最大あと N 秒）」、行に「停止中 ≤N秒」。`security.hold.sessionNeeded` · `holdPrompt.sessionNeeded` の文言を picker 内で開く案内に変更。
+- 検査: `check:security-host-blind` に `engageHeldRequest` / `releaseHeldRequest` の呼び出し元制限と `hold-ts-pause` を追加。ファズ `security_hold_queue`（pause / resume）· `security_gate_step`（engage / release は実行しない、`paused` は `waitExtends` のみ）· `security_hold_prompt`（`open_session` は `secret` からだけ、`secret` はパスワードの段だけ）。WASM 1000.5 → 1017.0 KiB。
+- 検証（2026-12-21）: `pnpm run verify` EXIT 0（unit 1253 · e2e chrome 37 / firefox 37 合格。family-mesh は :17653 使用中で省略）。
+- 未確認: Cursor の MCP クライアント側のツール呼び出しの打ち切り時間（BMXt からは決められない）。
+- 残り（利用者側）: CLI の再ビルドと `bmxt` / `bmxt mcp` の再起動、拡張の再読み込み。実機スモーク（承認が閉じた状態で MCP の変更要求 → 列で `approve` → 5 → パスワード → 符号 → 実行、パスワード誤り、Esc 中止で時計の再開）。
+
+**38.O 承認の列をプロンプトの見た目にする（2026-12-21、利用者の決定）**
+
+- 理由（利用者のスクリーンショット）: 承認の列がプロンプトに見えない。入力欄がタブ picker の検索欄（枠付きの箱）のままで、案内は要求カードの中に埋もれ、やりとりの記録は入力するまで空だった。
+- 変更: 列の下部をメインのプロンプトと同じ形の小さな端末にした（`bmxt-security-hold-term`）。最初の問いかけ（approve / deny / help）と承認の開閉 → やりとりの記録（自動で最下部へ）→ `hold> ` の入力行とキャレット → キーの案内。パスワードの段では同じ位置に伏せ字の欄。要求カードから承認の開閉の文を外した。
+- 表示から外したもの（Rust `summary.rs`）: `waitExtends`（封筒扱い）と、値が未設定（`null` / `""`）の項目。
+- 検証（2026-12-21）: `pnpm run verify` EXIT 0（unit 1253 · e2e chrome / firefox 各 37。family-mesh は :17653 使用中で省略）。WASM 1017.1 KiB。
+- 未確認: 実機での見た目。
+
+**38.P picker のサブプロンプト枠（2026-12-21、利用者の決定）**
+
+- 理由（利用者）: picker の区画をメインと同じ完全なプロンプトとログとして扱い、picker 内コマンドの候補メニューも出して、対話式 UX の自在度を上げる。
+- 構造（利用者の構想）: 1) picker 枠 `side-picker/subprompt/SubPromptPane.tsx`（+ 純粋関数 `subprompt-model.ts`）。2) 枠で使うアダプタ仕様 `subprompt-adapter.ts`（テンプレート `shared/manifest/templates/picker-subprompt-adapter.steps.md`）。3) 承認の列のアダプタ `security/hold-picker/hold-subprompt-adapter.ts`（置き場所は利用者の選択）。疎結合: 枠はコマンドを知らない。
+- 候補: Rust `hold_prompt::prompt_candidates`（段ごと: `approve`/`deny`/`help` · 5/15/`cancel` · 符号の段は `cancel` のみ · 許可 1–4/`cancel` · パスワードの段はなし）。WASM `security_hold_prompt_candidates`、TS は fail-closed で復号。呼び出し元は `hold-prompt-runtime.ts` だけ（host-blind 検査）。
+- 枠の決まり: 履歴なし（利用者の決定）。Enter は人の操作のみで行の内容だけ送る。Tab / Shift+Tab は埋める · 巡回するだけ。編集は列の隠し textarea の標準動作（←→ · Home/End · IME）でキャレットを描く。
+- 検証（2026-12-21）: `pnpm run verify` EXIT 0（cargo test gate 59 · ファズ · unit 1259 · e2e chrome / firefox 各 37。family-mesh は :17653 使用中で省略）。WASM 1019.1 KiB。
+- 未確認: 実機での見た目と操作（キャレット追従、Tab、候補の説明）。
+
+
+**38.Q 承認の列を 1 つの端末にする（2026-12-21、利用者の決定）**
+
+- 理由（利用者のスクリーンショット）: 列の上半分が GUI（一覧の行 · 要求カード）、下半分が小さな端末で中途半端。要求が届いたら picker で左右 2 ペインになるのは変えず、列の中をメインと同じ CUI のプロンプトにする。要求とその内容もログとして出す。
+- 変更: `hold-log-lines.ts`（純粋関数）が保留中の要求をログ行にする（2 件以上は `*` 付きの一覧 → 選択中の要求の詳細 → 空行）。アダプタはそれを対話のログの先頭に置く。`SubPromptPane` は列いっぱいの 1 つのスクロール（ログ → 入力行 → 候補 → キー案内）で、ログが増える · 問いが変わると最下部へ。`HoldPickerWrapper` は `PickerListShell` を使わず、見出し · 隠し textarea · 枠だけ。アダプタ仕様に `logLabel`、行の調子に `head` / `code` / `muted`。カードの CSS（`bmxt-security-hold-*`）を削除。
+- 検証（2026-12-21）: tsc · `check:security-host-blind` · unit 1259 · build（chrome / firefox）ok。
+- 未確認: 実機での見た目。
+
+
+**38.R picker 内プロンプトの候補メニューをメインと同じ操作にする（2026-12-21、利用者の決定）**
+
+- 理由（利用者）: 候補を矢印キー上下で選べるようにし、メインのプロンプトの候補メニューの動作を踏襲する。
+- 変更: `subprompt-model.ts` `menuKey`（純粋関数）と `SubPromptMenu.dismissed`。開いているとき ↓ / Tab 次（巡回）· ↑ 前（先頭で閉じる）· Shift+Tab 前 · Esc 閉じる · Enter 選択中の語を行に入れて閉じる（行が既にその語なら送信）。閉じているときは Tab で開き直し、ほかのキーは従来どおり（↑↓ は要求の選択、Esc は中止 → 行の消去 → 列を出る）。閉じた状態は Tab · 新しい問い（候補の変化）· 送信まで続く。`tabCandidate` を削除。キー案内（`holdPicker.hintIdle` / `hintAsking` EN+JA）とテンプレートの枠の決まりを更新。
+- 注意: 分数の段で空のまま Enter は、まず候補 `5` を行に入れる（もう一度 Enter で 5 分）。
+- 検証（2026-12-21）: tsc · unit 1261 · `check:security-host-blind` · build ok。
+- 未確認: 実機での操作。
+
+
+**38.S picker 内プロンプトの見やすさ（2026-12-21、利用者の決定）**
+
+- 理由（利用者）: 符号の段が `符号!!!>` で分かりにくい。符号が見にくい。拡張のプロンプト全体の行間が詰まっている。
+- 変更: 承認中の印 `!!!>` はメインのプロンプトだけ。サブプロンプト枠は常に `>`（伏せ字欄も `approvalActive={false}`、`SubPromptPane` の `approvalActive` を削除）。`security.holdPrompt.ask.code` を `[符号を入力してください]` / `[enter the confirmation code]`。符号の行（tone `code`）を 700 の太字、符号の段の入力文字も太字（アダプタの任意項目 `emphasizeInput`）。CSS 変数 `--bmxt-line-height: 1.5` を `.bmxt-root--terminal` とプロンプト行（`bmxt-prompt-line` · `-field` · `-mirror` · `-ime` · `-secret-input` · `-busy` · `-effect-origin`）· サブプロンプトの行に適用（mirror と textarea は同じ値でキャレット位置を保つ）。
+- 検証（2026-12-21）: tsc · unit 1261 · `check:security-host-blind` · build ok。
+- 未確認: 実機での見た目（行間 · キャレット位置 · 太字）。
+
+
+**38.T picker 内プロンプトの入力と候補メニューの位置（2026-12-21、利用者の報告）**
+
+- 報告（利用者）: 1) 候補メニューが出ているとき、文字を続けて入力できないことがある。2) 候補メニューがプロンプト外に出て見えないことがある。候補は最小限で全体をプロンプト内に入れ、ログは候補と入力行の高さ分だけ上へ逃げる。候補が消えても、上に逃げたログはスクロールしない限り下がらない。
+- 原因: 1) 列の中（候補 · ログ）をクリックすると隠し textarea からフォーカスが外れ、列は既に有効なので `keyboardActive` が変わらず戻されなかった。2) 候補は入力行の下に描くが、最下部への追従はログ件数 · 問い · busy の変化だけだった。
+- 変更（`SubPromptPane.tsx`）: キー入力時に隠し textarea へフォーカスを戻してから処理（文字はそのまま入る）、選択のないマウスアップでも戻す。候補の高さを測り（`bmxt-subprompt-menu-slot`、flow-root）、候補 · 行 · 予約の変化で最下部へ。候補が閉じたら最大の高さ分の空白（`bmxt-subprompt-reserve`、高さは CSP の動的シート）を入力行の下に残し、上方向のホイールで解放。候補の最大高さ `min(9.5em, 40vh)`。テンプレートの枠の決まりに追記。
+- 検証（2026-12-21）: tsc · unit 1261 · `check:security-host-blind` · build ok。
+- 未確認: 実機での操作（クリック後の入力、候補の表示位置、候補が閉じたときのログの位置）。
+
+
+**38.U picker 内プロンプトの選択とコピペ（2026-12-21、利用者の報告）**
+
+- 報告（利用者）: マウスでテキストを選択できない。選択とコピペをできるようにする。
+- 原因: 1) 列の mousedown が `activatePaneFocus` → 次フレームで隠し textarea へフォーカスし、ドラッグ選択が消えた。2) §38.T のキー入力時のフォーカス戻しが Ctrl 単独でも働き、C の前に選択が消えた。3) Ctrl+C は枠が常に中止 · 行の消去として扱った。
+- 変更: `session-picker-columns.tsx` — フォーカス中の列のログ · プロンプト行（`.bmxt-out-line` / `.bmxt-prompt-line`）への押下ではフォーカスを動かさない（メインのログと同じ）。`SubPromptPane.tsx` — 修飾キー単独ではフォーカスを戻さない、列で文字が選択されているときの Ctrl/Cmd+C はブラウザのコピーに任せる。CSS でログ · プロンプト行 · 候補の説明を `user-select: text`。貼り付けは Ctrl/Cmd+V で入力行へ（改行は除去 · 64 文字まで）。
+- 検証（2026-12-21）: tsc · unit 1261 · `check:security-host-blind` · build ok。
+- 未確認: 実機での選択 · コピー · 貼り付け。
+
+**38.V タブ picker の取り込み（peer → ローカル）と破壊的操作の明示（2026-12-21、利用者の決定）**
+
+- 報告（利用者）: `tab -list --peers | picker` で Firefox のタブを Chrome へ移動すると「移動先が同じリモートデバイス上にありません」で失敗する。
+- 原因: picker の Family 移動はローカル → peer の送信（`tab -send`）だけで、peer → ローカルは未実装。リモート選択はすべて同じ peer 内の並べ替え（`buildRemoteMoveOpFromSlot`）へ流れていた。
+- 決定（利用者）: 案A。既定ではタブを閉じず、`--close` などで明示した場合だけ閉じる。BMXt-wire でも「閉じる」「消す」は常にオプションで、明示したうえでの処理として厳しく規定する。
+- 変更（初版）: picker 内で直接タブを開いていた（`family-pull.ts`）。
+- 変更（利用者の指示「picker はコマンドを組み立てるだけ、動作の正本は Rust コアが解釈するコマンド」）: `tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>|--ungroup] [--close]` を追加（manifest `commands[]` の `-pull`、effect `tabs_pull`、`cmd/tabs.rs` の解析とテスト）。effect 処理 `tabs-pull.ts`: peer の `tabs_list`（read）で URL を引き、http(s) だけを背面タブで指定位置に開く。`close: "true"` のときだけ開けた分を `close_tabs`（別要求 · peer で保留）。picker は Rust `pullDest`（選択が 1 台の peer のタブだけ · 移動先行がローカル → peer tabId とローカルの挿入位置）から `buildTabPullCommandLine` で行を組み立てて送るだけ（`move --close` → `--close`）。`family-pull.ts` は削除。CLI は `tabs_pull` を拒否（`cmd.cli.tabs.pullNeedsBrowser`）。i18n `effect.tabsPull.*`、`cmd.tabs.usage.line11` · `cmd.tabs.error.pullUsage`、`familyLocalOnly` の文言。
+- 規格: `docs/spec/bmxt-wire.md` · `docs/ja/spec/bmxt-wire.md` に §9.1（D1 明示の宣言 · D2 既定は非破壊 · D3 別の要求 · D4 成功した分だけ · D5 常に保留 · D6 印付け）。manifest の `destructive: true`（close_tabs · close_windows · close_group · bookmarks remove）、codegen の検査（true のみ · `policyPassive` と排他 · mutate 要求の union のみ）と出力（`SYNC_BUS_DESTRUCTIVE_OPS` · `DESTRUCTIVE_OPS`）、`bmxt-security` のテスト、`scripts/check-wire-destructive.mjs`（`verify` に追加）。
+- 未確認: 実機での取り込み（位置 · グループ）と `move --close` の承認の流れ。ウィンドウ許可（time window）中は破壊的 op も保留せず実行される（§9 の既存規則のまま）。
+
+**参照:** `shared/crates/bmxt-security/`（`policy.rs` · `hold.rs` · `grant.rs` · `json_api.rs`）· `shared/lib/features/security/`（`gate/gate.ts` · `runtime.ts` · `policy/policy-glue.ts` · `peer-grants/run-peer-grant-command.ts` · `vault/vault-actions.ts`）· `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/security/`
+
+### 39. テスト追加フェーズ（verify の抜けの補完 · プロパティテスト · モデル検査 · 形式検証）
+
+**前提:** §34（BMXT-WIRE/1）· §36（`bmxt-vault`）· §38（BMXt-gate · `bmxt-gate`）· ローカル fuzz（`pnpm run fuzz`、CI 外）。
+
+**目標:** 1) `pnpm run verify`（= CI）に入っていないテストを組み込み、全体を自動で確かめられる状態にする。2) fuzz の先として「異常な状態に到達しないこと」「手順の筋が通っていること」を確かめる 3 つの手法（プロパティテスト · TLA+ によるモデル検査 · Kani による形式検証）を段階的に入れる。
+
+**調査で判明した前提（2026-12-21）**
+
+| 項目 | 内容 |
+|------|------|
+| verify の Rust テスト | `cargo test -p` の対象は core · sync-wire · family · security · vault · gate · sync の 7 つ（+ `fuzz:smoke` で cli-input · fuzz）。**`bmxt-cli`（191 件 · `security/vault.rs` を含む）と `bmxt-ui-settings`（10 件）は対象外**。手元では全件成功（2026-12-21）。`release-cli.yml` もビルドのみ |
+| テスト 0 件 | `bmxt-peer-rtc` |
+| 静的解析 | `cargo fmt --check` · `cargo clippy` は未実施。`bmxt-family` に generic-array の非推奨警告 5 件（`seal.rs` · `setup_claim.rs` の `Nonce::from_slice` · `.as_slice()`） |
+| e2e | `test:e2e:cli-setup` · `test:e2e:picker-peer` は環境変数つきの手動のみ。`family-mesh` は :17653 使用中（常駐 `bmxt` あり）だとスキップされ、手元の verify では毎回省略。gate の承認 · `password` 対話を画面から操作する e2e はない（`family-mesh` は vault を直接注入） |
+| 純粋性 | `bmxt-gate` · `bmxt-vault` は `forbid(unsafe_code)` · 時刻は `now_ms` で受け取る。gate は `step(state, event, snapshot, ids, now_ms)` の形で状態機械テストに向く |
+| 受信側の L3 / L5 | 冪等性キャッシュ（`sync/bus/idempotency-cache.ts`）とリース（`sync/bus/nav-remote-lease.ts`）は **TS にしかない**。CLI は送信のみで `idempotency_key: None` · `lease_ms: None`。TS↔Rust の差分テストは不可 → TS で参照モデルと突き合わせる |
+| 仕様の食い違い | BMXT-WIRE/1 §6.5「同じ `idempotencyKey` で再送するので二重に適用されない」に対し、§4.2 はキーの記憶が 120 秒 · 256 件まで。再接続が 120 秒を超える · 間に 256 件を超えると二重適用があり得る |
+| 算術 | `bmxt-family/src/seal.rs` の `expires_at: ms_to_iso(now_ms + ttl_ms)` が i64 の素の加算 |
+| 既存のプロパティテスト | TS: `fast-check` 4.11.0 · `tests/property/` に 4 ファイル。Rust: なし |
+
+**決定済み（2026-12-21、利用者の選択）**
+
+| 項目 | 決定 |
+|------|------|
+| 取り組む手法 | プロパティテスト · TLA+ · Kani の 3 つすべて |
+| 順序 | 39.A（verify の抜けの補完）→ 39.B（プロパティテスト）→ 39.C（TLA+）/ 39.D（Kani） |
+| 実行場所 | 39.A · 39.B は verify（= CI）に入れる。TLA+ · Kani は fuzz と同じくローカル実行（CI 外） |
+| 依存の追加 | Rust の dev-dependency `proptest` のみ。TS は既存の `fast-check` を使う。**追加（2026-12-22、利用者の選択）:** 39.F 用に `bmxt-cli` の dev-dependency `portable-pty` |
+| `settings_apply.data` の長さ | 仕様 §3（両言語とも UTF-16 code unit）に実装を合わせる（2026-12-22、利用者の選択） |
+
+**工程（チェックリスト）**
+
+- [x] **39.A1 Rust テストの追加:** `scripts/verify.mjs` の `cargo test` に `-p bmxt-cli -p bmxt-ui-settings`。TTY に依存するテスト（`security/password_tty.rs` 等）が CI の非 TTY で通るか確認し、通らなければ TTY がないときはスキップする書き方へ
+- [x] **39.A2 静的解析:** `cargo fmt --all --check` · `cargo clippy --workspace --all-targets -- -D warnings` を verify へ。先に現状の警告を数えて解消（generic-array は `Nonce::from(iv)` 等へ）。多すぎる場合は CI のみで有効にし段階的に厳しくする
+- [x] **39.A3 e2e の組み込み:** `test:e2e:cli-setup` · `test:e2e:picker-peer` を verify へ（条件は `family-mesh` と同じ: :17653 が空き · debug 版 `bmxt`）。スキップした e2e を最後に一覧表示。CI（`CI=true`）ではスキップを失敗にする
+- [x] **39.A4 gate / vault の画面操作 e2e:** `tests/e2e/security-vault.test.ts`。単体ブラウザで `password` 対話（作成 · ロック · 解錠 · 誤パスワード）。保留の承認は `tests/e2e/helpers/family-mesh.ts` を使い、CLI daemon から保留対象を送って確認コードの誤り → 拒否 · 正しい → 実行。文言の照合は i18n キーで（skill `bmxt-i18n`）
+- [x] **39.A5 `bmxt-peer-rtc` のテスト:** ネットワークを使わない部分（ICE candidate の JSON · エラー変換）の単体テスト。プロセス内で 2 つの `PeerSession` をつなぎ DataChannel が開くテストを試し、不安定なら `#[ignore]` で手動実行に
+- [x] **39.A6 CI の時間:** `ci.yml` の `timeout-minutes: 35` を超えるなら e2e を別ジョブに分ける
+- [x] **39.B1 Rust プロパティテスト（proptest）:** gate — `GateEvent` のランダム列（既存 / 存在しない holdId を混ぜ、時刻は単調増加）で「`hold_id` が重複しない」「確認コードの誤りで実行の効果が出ない」「期限後の `Tick` で `held` から消える」「`GateState` の JSON 往復で一致」。`ReplayGuard` — 期限内の同一 ID は `Replayed` · 期限後は受理 · 件数が上限内。`bmxt-sync` dialogue — どの入力列でもパニックしない · 終了状態へ到達可能。`compound.rs` — `should_run_after_operator` が `&&` / `||` の規則どおり
+- [x] **39.B2 TS プロパティテスト（fast-check `fc.commands`）:** `tests/property/idempotency-cache.property.test.ts`（begin · complete · 時刻の進行を参照モデルと突き合わせ、120 秒 · 256 件の追い出しを含む）· `tests/property/nav-remote-lease.property.test.ts`（`node:test` の `mock.timers` で arm · renew · release · 期限切れが §6.2 どおり）
+- [x] **39.C TLA+ モデル検査:** `docs/spec/tla/` に `BmxtWireL3.tla`（§4.2 · §4.3 · §6.5: 端末 2 台 · キー 1〜2 個 · 切断 · 5 秒の猶予 · 再接続 · 遅れて届く応答 · 再送）と `BmxtNavLease.tla`（§6.2: リースの作成 · 更新 · 期限切れ · 遅れて届く `apply_typing`）。性質: `NoDoubleApply` · `PendingFailsOnDisconnect` · `LeaseExpiryClearsTyping` · デッドロックなし。120 秒 · 256 件をモデルに入れて `NoDoubleApply` の反例を確認し、仕様の修正案（§6.5 に条件を明記 / 送信側の再送期限を 120 秒未満に制限）を出す。`scripts/tla.mjs` · `pnpm run tla`（`tla2tools.jar` はバージョン固定 · SHA-256 確認 · Java が必要なので verify 外）
+- [x] **39.D Kani 形式検証:** 各 crate に `#[cfg(kani)] mod proofs`、`scripts/kani.mjs` · `pnpm run kani`（前提ツールの確認と導入案内 · CI 外）。対象: `seal.rs` の有効期限の計算（オーバーフローしない / エラーを返す。必要なら `checked_add` へ修正）· `bmxt-sync-wire` の分割転送の境界（`seq < total` · 上限。判定を純粋関数に切り出す）· `compound.rs` の判定関数 · `ReplayGuard` の容量（件数を絞って）。暗号処理 · serde_json は対象外とスクリプト冒頭に明記
+- [x] **39.E 文書:** `tests/README.md`（「Rust テストは bmxt-core のみ」と読める記述を実態に合わせる · property / TLA+ / Kani の位置づけと実行コマンド）· `.cursorrules` の verify の手順の記述
+- [x] **39.F CLI の端末パスワード入力の e2e（疑似端末）:** CLI はパスワードを `/dev/tty` からのみ読む（`security/password_tty.rs` の `require_tty` · `rpassword`）ため、現行の e2e は端末入力を通らない（`startMeshDaemon` は解錠済みの鍵を stdin で直接渡し、Family 系 e2e は拡張の storage へ解錠状態を注入）。「人が入力 → 解錠 → daemon への鍵の受け渡し → door の hub rpc」の境界は未検証で、実際に `setup_approve` がディスクから読み直したロック中の設定を使い「The key is locked」となる不具合があった（2026-12-21 修正: `dispatch_local` に door 所有者のメモリ上の設定を渡す）。テスト側で疑似端末（PTY）を開き、本物の端末からの入力として扱わせる（端末限定の安全策は緩めない）。確かめる内容（CLI に `password` サブコマンドはないため、実際の経路 = 初回起動の作成と `daemon -start` の解錠で確かめる）: 1) 作成（短すぎ · 不一致 → 再入力）2) 解錠（誤り → 再質問 · 回数上限で中止 · 正しい → 解錠）3) `bmxt daemon -start` で入力した鍵が daemon に渡り door が開く（door 経由の `setup_approve` は stdin 受け渡しの `cli-setup` e2e が担う）4) 入力したパスワードが標準出力 · `daemon.log` · 履歴に出ない。door を使うものは既存の door e2e と同じ条件（:17653 が空き · debug 版 `bmxt`）で verify へ。**要決定:** PTY の実現手段（TS 側の依存追加 · Rust の dev-dependency · OS 標準の `script` コマンド等。39 の決定「依存の追加は proptest のみ」の範囲外になるものは利用者の判断が必要）
+
+**実施結果（2026-12-21 · 追補 2026-12-22）** — `[~]` は実装済みで未実行の部分があるもの
+
+| 工程 | 結果 |
+|------|------|
+| 39.A1 | `RUST_TEST_PACKAGES` に ui-settings · peer-rtc · cli を追加（計 10 crate）。非 TTY でも全件成功 |
+| 39.A2 | `cargo fmt --all --check` · `cargo clippy --workspace --all-targets -- -D warnings` を verify へ。既存の警告を解消（生成コードは `#[rustfmt::skip]`、許容する lint は workspace の `[workspace.lints]` に理由つきで集約）。generic-array の非推奨 0 件 |
+| 39.A3 | door を使う e2e（family-mesh · picker-peer · cli-setup · security-hold）を verify へ。スキップは最後に一覧表示、`CI=true` では失敗 |
+| 39.A4 | `security-vault.test.ts`（password の作成 · 解錠（誤り → 再質問）· Esc 中止、ログ · 履歴 · ミラーに出ないこと）は Chrome / Firefox とも 3/3 成功。`security-hold.test.ts`（2 ブラウザ + door: 拒否は実行されない · 承認 → 分 → 伏せ字のパスワード → 違う符号では実行されない → 表示した符号で実行）は常駐 `bmxt` を止めて実行し 2/2 成功（`pnpm run test:e2e:security-hold`） |
+| 39.A5 | `bmxt-peer-rtc` に 7 件（ICE の sdpMid 正規化 · セッション ID · プロセス内 2 セッションの ping 往復 · 擬似時間でのチャネル未開通エラー）。3 回連続で安定 |
+| 39.A6 | 直近の CI（main）は 6.6〜7.6 分。追加分を含めても 35 分に余裕があるため分割しない。超えたら door e2e を別ジョブへ |
+| 39.B1 | proptest 9 件: gate（承認されて符号が正しいときだけ 1 件実行 · hold_id 一意 · 記録とキューの整合 · JSON 往復 · 期限 + 一時停止の上限後の Tick で全消去）· `ReplayGuard`（参照の表と一致 · 空 ID は記憶しない）· sync dialogue（どの列でも panic せず turn と call が同時に出ない）· compound（演算子の規則 · 演算子で連結した列の往復 · 引用内の演算子で分割しない · 任意の行で計画が整合） |
+| 39.B2 | `idempotency-cache.property.test.ts`（参照モデルと突き合わせ · TTL 境界 · 上限）と `nav-remote-lease.property.test.ts`（`mock.timers`）。**不具合を発見 · 修正:** 冪等性キャッシュが新しいキーの追加時に 257 件になり得た（掃除の後に追加していた）→ 追加前に上限 − 1 まで追い出す。修正前のコードでテストが失敗することを確認 |
+| 39.C | `docs/spec/tla/`（`BmxtWireL3` · `BmxtNavLease` · 設定 6 つ · `README.md`）と `pnpm run tla`（tla2tools v1.7.4 を SHA-256 固定で `.cache/tla/` に取得）。現行の §4.2 で `NoDoubleApply` の反例 2 つ（TTL 経過後の再送 · 上限での追い出し）、修正案（再送期限 < TTL · 上限時は追い出さず `busy`）で成立。リースは heartbeat + 遅延 < リース長で成立、等しいと反例。§4.3 の切断時の即時失敗 · 5 秒の猶予（`PendingFailsOnDisconnect`）と遅れて届く `apply_typing` は**未モデル化**（必要なら追加）。**修正を `bmxt-wire.md` §4.2 · §4.3 · §6.5 と実装に反映済み:** 定数 `IDEMPOTENCY_TTL_MS`（120 000）· `IDEMPOTENCY_MAX_KEYS`（256）· `IDEMPOTENCY_RETRY_WINDOW_MS`（90 000）を manifest から生成。受信側は TTL 内のキーを追い出さず、満杯なら新しいキーに `detail: "busy"`（応答は Rust の `idempotency_busy_reply_json` → WASM `wire_idempotency_busy_reply`）。送信側（リモート nav の確定）は再送期限を過ぎたら送らず `commit-outcome-unknown`（EN / JA の文言あり）。プロパティテストを `busy` のモデルへ変更（上限を超えても TTL 内の二重実行なし）|
+| 39.D | `seal.rs` の有効期限を `envelope_expiry_ms`（`checked_add`、溢れたら `InvalidTtl`）へ修正。`settings_apply_chunk_check` を純粋関数に切り出し。`#[cfg(kani)] mod proofs` を family（期限 · 日付の分解）· sync-wire（分割の境界）· core（演算子 · 4 文字以下の行でパーサが panic しない）に追加し、同じ性質を `cargo test` で境界値 · 全列挙で実行。`pnpm run kani` を追加。**Kani は未導入のため証明は未実行**。`ReplayGuard` は HashMap と ISO 文字列の整形 · 解析を含み Kani 向きでないため、39.B1 の参照モデルのプロパティテストで代替 |
+| 39.C 追補（2026-12-22） | 利用者の実行で全 6 モデルが表どおり。**§4.3 をモデル化:** `BmxtWireDisconnect`（`webrtc-command-bus.ts` の構造どおり: failed / closed で即時失敗 · disconnected の猶予タイマーと再接続での取り消し · 終わった要求への応答は捨てる）で `PendingFailsOnDisconnect` · `GraceIsBounded` · `OneOutcome` が成立。**遅れて届く `apply_typing` をモデル化:** 入力をメッセージとして表すと、現行の受信側（`apply-remote-nav-control.ts`: リースを延長できなくても操作を実行）は損失ありで `NoOrphanTyping` 違反（`BmxtNavLease_lossy` の期待値を「成立」→「違反」に変更。旧モデルは入力をリース有効中の内部動作として扱い、この経路を見落としていた）。現実の経路: リース 15 秒を超える切断 → 再接続後に §6.5 の確定の再送がリースなしで実行。修正案（リースを張った (送信元, タブ) でリースが有効でなければ `start` 以外は `no_lease` で実行しない）で成立（`BmxtNavLease_lossy_fixed`）。**未反映 · 要決定:** `nav_lease` 非対応の相手（リースなし）との互換を保つ規則の書き方 |
+| 39.D 追補（2026-12-22） | 利用者の実行: sync-wire の分割境界 · family の有効期限 · 日付の分解（約 34 分）は成功、compound のパーサの証明はメモリを使い切り中断。演算子の証明が遅かった原因は文字列比較 `memcmp` の展開上限なし → `#[kani::unwind(3)]` で数秒。パーサの証明は 2 文字に縮めても 8 GB で CBMC が `Out of memory`（反例ではない）→ Kani から外し、4 文字以下の全列挙（`cargo test`）· proptest · fuzz で担保。`scripts/kani.mjs` をハーネス単位（`--harness … --exact`）にし、日付の分解は `--heavy` のときだけ。既定の `pnpm run kani` は 3 件 · 約 13 秒で成功 |
+| 39.F（2026-12-22） | `hosts/cli/tests/pty_password.rs`（`portable-pty`、Unix のみ）: 初回起動の作成（短すぎ → 不一致 → 設定 → Family 作成）· 3 回の誤りで中止（daemon は起動しない）· `BMXT_E2E_CLI_PTY_DOOR=1` のとき誤り → 再質問 → 解錠 → `daemon -start` で daemon が door を開く。どれもパスワードが画面 · `config.json` · `daemon.log` に出ないことを確認。文言は CLI と同じ i18n JSON から読む。3 回連続で成功（各約 2.7 秒）。door のケースは verify の door 段階で実行（door 使用中はスキップ一覧へ）。Windows（ConPTY と rpassword の組み合わせ）は未検証のため対象外 |
+| 気づいた点の対応（2026-12-22） | `settings_apply.data` の長さを Rust の受信検査でも UTF-16 code unit で数えるよう修正（TS は従来から `.length`）。CLI の送信側は UTF-8 120 000 バイトで分割のまま（1 フレームを `WIRE_SOFT_CAP_BYTES` 180 000 バイト以内に保つため。バイト数 ≥ UTF-16 長なので受信の上限も満たす）。仕様 §8 に注記。日本語 120 000 文字が受理され 1 文字超過で拒否されるテストを追加 |
+| 別件の不具合修正（2026-12-21） | `setup_approve` がディスク上のロック中の設定を読み「The key is locked」→ `dispatch_local` に door 所有者のメモリ上の設定を渡す（端末 ID の一致を確認）。cli-setup e2e 2/2 |
+| 39.E | `tests/README.md`（Rust テストの場所 · proptest · Kani · TLA+ · door e2e · コマンド）と `.cursorrules` の verify の記述を更新 |
+| 遅れて届く nav 操作の対応（2026-12-22） | 利用者の決定: 相手の申告で判断（案 C）。ただし CLI は `nav_lease` を申告しながらリースを張らない（配布済み v0.4.1 も同じ）ため、`nav_lease` を基準にすると CLI の nav が全て断られる → **新しい申告項目 `nav_lease_ctl`**（操作側として overlay 操作の前に必ずリースを張る）を追加し、これを申告した送信元にだけ適用。受信側（`apply-remote-nav-control.ts`）はリースがなければ overlay 操作（`move` · `click` · `key` · `jump_query` · `apply_typing`）を `no_lease` で断り実行しない。path 系 · `start` · `stop` · `heartbeat` · `clear_typing` は対象外。`no_lease` は冪等性の表に記録しない（`IdempotencyCache.abandon`）ので同じキーで再送できる。操作側: 拡張（`nav-tab-driver.ts`）と CLI（`dom_nav_host.rs` の `nav -enter`）は `no_lease` でリース付き `start` を一度だけ送り直して再送。CLI は相手が `nav_lease` を申告していれば `leaseMs` 付きで開始し 5 秒ごとに heartbeat。定数 `NAV_LEASE_DEFAULT_MS` · `NAV_HEARTBEAT_MS` · `NAV_NO_LEASE_DETAIL` を manifest から生成。仕様 §5.2 · §6.2（EN / JA）· TLA README を更新（`BmxtNavLease_lossy` は従来の受信側のモデルとして残す）。単体テスト追加（TS 6 件 · Rust 3 件）。**Rust コア優先の例外:** 受信側のリースは受信ブラウザ上のタイマーでありコマンドの判断ではないため TS のみ（`nav-remote-lease.ts` の冒頭に記載）。張り直した overlay は開始位置から始まり、リース切れで解除された入力欄の選択は戻らない（確定は失敗として報告され、二重入力 · 取り残しは起きない） |
+
+**気づいた点:** `settings_apply.data` の長さの数え方 → 2026-12-22 に対応済み（上表）。遅れて届く nav 操作 → 2026-12-22 に対応済み（上表）。
+
+**文字数 · 大きさの単位を UTF-8 バイトに統一** → §40 で実装（2026-12-22）。
+
+**参照:** `scripts/verify.mjs` · `.github/workflows/ci.yml` · `scripts/fuzz.mjs` · `tests/README.md` · `tests/property/` · `tests/e2e/`（`harness.ts` · `helpers/family-mesh.ts`）· `docs/spec/bmxt-wire.md`（§4.2 · §4.3 · §6.2 · §6.5）· `shared/crates/bmxt-gate/src/gate.rs` · `shared/crates/bmxt-family/src/`（`seal.rs` · `replay.rs`）· `shared/crates/bmxt-sync-wire/src/lib.rs` · `shared/crates/bmxt-core/src/compound.rs` · `shared/lib/features/sync/bus/`（`idempotency-cache.ts` · `nav-remote-lease.ts`）
+
+### 40. 長さの単位を UTF-8 バイトに統一（2026-12-22）
+
+**目標:** wire · ローカルのすべての長さの上限を UTF-8 バイトで数える（TS と Rust で数え方を揃え、Rust は `str::len` のまま使える）。日本語の入力量を減らさないため、自由な文章の上限は 3 倍にする（UTF-16 の 1 単位は UTF-8 で最大 3 バイト）。
+
+| 決定（利用者） | 内容 |
+|----------------|------|
+| 単位 | すべて UTF-8 バイト |
+| 範囲 | wire の仕様とローカルの上限の両方 |
+| 互換 | `wireProtocol` を 2 に上げる。不一致は従来どおり警告のみで互換処理は持たない |
+| wire の値 | 全フィールドの上限を 3 倍 |
+| ローカルの値 | A 自由な文章の入力 · 保存の検査 → 3 倍 / B 固定形式の ASCII（base64 43 · MAC · コード · SDP · ID 類）→ 数値は据え置き、単位だけバイト / C 表示の切り詰め · D 処理の予算 → 3 倍 |
+
+- [x] **40.1 共通部品:** TS `shared/lib/features/format/utf8-text.ts`（`utf8ByteLength` · `exceedsUtf8Bytes` · `clipUtf8` · `clipUtf8End` · `clipUtf8WithEllipsis` · `splitUtf8` · `toWellFormedText`、コピーせずに数え、コードポイントの境目でだけ切る）と Rust crate `shared/crates/bmxt-text`（`clip_utf8` · `clip_utf8_with_ellipsis` · `split_utf8`）。fast-check / 単体テスト付き
+- [x] **40.2 wire:** manifest の `maxLen` → `maxBytes`（3 倍）· 定数の改名（`INBOUND_MESSAGE_MAX_BYTES` · `SETTINGS_APPLY_CHUNK_BYTES` · `IDEMPOTENCY_KEY_MAX_BYTES` 192 · `NAV_TEXT_MAX_BYTES` 24 000 · `SECURITY_REASON_MAX_BYTES` 900）· codegen（TS `wireStr({ maxBytes })` / Rust `.len()`）· `BMXT_WIRE_PROTOCOL` = 2。送信は `stringifyBusCommand` で対になっていないサロゲートを U+FFFD にしてから直列化（Rust 側がフレームごと拒否するのを防ぐ）。CLI の設定の分割は `bmxt_text::split_utf8`。fixture に境界のかな · 絵文字の例を追加
+- [x] **40.3 ローカル A · B · C:** Rust（`bmxt-vault` · `bmxt-gate` · `bmxt-sync` · `bmxt-security` · `bmxt-core` · `bmxt-family` · CLI）と TS の上限をバイトで数えるよう変更。利用者に見える文言（セッション名 · フォルダ名 · 理由 · パスワード · ページ走査）を EN / JA とも「UTF-8 で N バイト（日本語ならおよそ M 文字）」に
+- [x] **40.4 ローカル D（ページ抽出の予算）:** `ABSOLUTE_MAX_PAGE_EXTRACT_BYTES` 15 000 000 · `MAX_PAGE_TEXT_BYTES` 1 500 000 · `PAGE_SCAN_PREFIX_BYTES` 360 000 · 再試行の先頭 240 000 · Sheets 4 500 000（`clampPageExtractMaxBytes`）。content script の要求は `maxChars` → `maxBytes`（拡張と同梱なので互換不要）、長さの問い合わせは UTF-8 バイト数を返し、マッチ結果は `bodyLength` → `bodyBytes`。注入関数（`page-extract-message` · `collect-page-needle-matches-in-page` · `sheets-collect-in-page` · `injected-dom-show` 540 · `injected-dom-view-map` ラベル 144 / 描画 120）はモジュールを読み込めないため、UTF-8 の数え方を各関数内に複製（外スコープを持ち込めないという executeScript の制約）。抜粋の前後は 144 バイト、抜粋の上限は 1 500 バイト。複製した数え方は `tests/property/injected-utf8-parity.property.test.ts`（9 件）で共通部品 `clipUtf8` · `clipUtf8End` · `clipUtf8WithEllipsis` · `utf8ByteLength` と突き合わせる（偽の `document` · `window` · `XMLHttpRequest` · `location` を使用）。各複製の 4 バイト判定を壊す変異 9 種がすべて検出されることを確認済み
+- [x] **40.5 仕様:** `docs/spec/bmxt-wire.md`（EN / JA）§3（UTF-8 バイト · 正しい形の文字列）· §4.2 · §5（版 2 と履歴）· §6.3 · §6.4 · §8 · `reason`
+- [x] **40.6 規格名:** 現行の仕様 · コード · コメント · fixture の「BMXT-WIRE/1」を「BMXT-WIRE/2」に改名（規格名は `wireProtocol` の番号に合わせる、§5.1 に明記）。変更履歴 · 変更報告 · リリースノート · この todo の過去の記録は当時の名前のまま
+
+**計画からのずれ（報告済み）:**
+
+- フレームと分割の上限（`INBOUND_MESSAGE_MAX_BYTES` 200 000 · `WIRE_SOFT_CAP_BYTES` 180 000 · `SETTINGS_APPLY_CHUNK_BYTES` 120 000）は物理的な大きさなので 3 倍にしない
+- パスワードの**最小長**（10）は強度の規則なので文字数（Unicode スカラー値）のまま。上限は 768 バイト
+- tab-shot の base64（`TAB_SHOT_MAX_BASE64_BYTES` 1 500 000）は ASCII なので B として据え置き
+- HTML の `maxLength`（UTF-16 単位）にはバイト上限の値をそのまま使う（バイト上限内の値は単位数がバイト数を超えないので、正しい値を妨げない。正確な検査はバイトで別に行う）
+
+**参照:** `shared/lib/features/format/utf8-text.ts` · `shared/crates/bmxt-text/` · `shared/manifest/bmxt-sync-wire.json` · `scripts/codegen/sync-wire.mjs` · `shared/lib/features/sync/wire/stringify-bus-command.ts` · `docs/spec/bmxt-wire.md` §3 · §5.1
+
 ---
 
 ## Archive（ポインタのみ）

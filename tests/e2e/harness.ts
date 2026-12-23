@@ -109,7 +109,7 @@ async function dismissFirstRunTutorial(driver: WebDriver): Promise<boolean> {
           schemaVersion: 1,
           dismissedFirstRun: true,
           tutorials: {
-            "tab-list-browse": { status: "skipped", stepIndex: 0 }
+            "tab-list-picker": { status: "skipped", stepIndex: 0 }
           }
         }
       };

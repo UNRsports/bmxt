@@ -6,13 +6,6 @@ export type NavConfirmClosePending = {
   target: NavConfirmCloseTarget
 }
 
-export function parseNavConfirmCloseTarget(raw: string): NavConfirmCloseTarget | null {
-  if (raw === "tab" || raw === "window") {
-    return raw
-  }
-  return null
-}
-
 export function parseNavConfirmCloseAnswer(
   trimmed: string
 ): "yes" | "no" | "invalid" {

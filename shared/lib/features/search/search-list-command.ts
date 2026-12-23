@@ -5,7 +5,7 @@ import { mergeJobIntoDispatchContext } from "../job"
 import type { UiLocale } from "../setting/locale.ts"
 import type { DeviceListScope } from "../sync/bus/device-list-scope.ts"
 import { fetchCrossDeviceSearchList } from "../sync/bus/fetch-cross-device-search.ts"
-import { parseSearchListLine } from "./search-list-parse.ts"
+import { parseSearchListLine } from "../command-line/list-commands/list-line-match.ts"
 import { fetchSearchListResult, formatSearchListPlainLines } from "./search-list-plain.ts"
 
 export type SearchListMatch = {

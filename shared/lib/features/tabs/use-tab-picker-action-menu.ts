@@ -107,6 +107,8 @@ export type TabPickerActionMenuParams = {
   /** EN: Enter the bookmark add flow for the menu's resolved tab targets. */
   openBookmarkPanelForTargets: (targets: readonly ActionMenuTabTarget[]) => void
   runSnapshotSaveForTabIds: (tabIds: readonly number[]) => Promise<void>
+  /** EN: Pin ON unless every target is already pinned (then pin OFF). */
+  runPinForTabIds: (tabIds: readonly number[]) => Promise<void>
   runExecutionIntentForSnapshot: (
     intent: ExecutionIntent,
     snapshot: PickerReducerState,
@@ -133,6 +135,7 @@ export function useTabPickerActionMenu(p: TabPickerActionMenuParams) {
     openEditFromPicker,
     openBookmarkPanelForTargets,
     runSnapshotSaveForTabIds,
+    runPinForTabIds,
     runExecutionIntentForSnapshot
   } = p
 
@@ -321,6 +324,25 @@ export function useTabPickerActionMenu(p: TabPickerActionMenuParams) {
       return
     }
 
+    if (actionId === "pin") {
+      dispatch({
+        type: "update",
+        updater: (prev) => ({
+          ...prev,
+          actionMenuPanel: null,
+          hi: markedSlice.hi,
+          moveDestHi: markedSlice.moveDestHi,
+          markedKind: markedSlice.markedKind,
+          markedTabIds: markedSlice.markedTabIds,
+          markedWindowIds: markedSlice.markedWindowIds,
+          markedGroupKeys: markedSlice.markedGroupKeys,
+          bulkSubMode: null
+        })
+      })
+      await runPinForTabIds(selectedTabIds)
+      return
+    }
+
     const nextBulkSubMode = actionId as BulkSubMode
 
     dispatch({
@@ -361,6 +383,7 @@ export function useTabPickerActionMenu(p: TabPickerActionMenuParams) {
     openBookmarkPanelForTargets,
     openEditFromPicker,
     runSnapshotSaveForTabIds,
+    runPinForTabIds,
     runExecutionIntentForSnapshot,
     setNewTabUrl,
     setNewTabUrlWindowId,

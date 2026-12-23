@@ -1,6 +1,6 @@
 use crate::cmd::helpers::{self, normalize_token};
 use crate::ir::{
-    effects, msg_key, msg_param, msgs, msgs_with_prompt, ui, HostEffect, DispatchBundle, UiAction,
+    effects, msg_key, msg_param, msgs, msgs_with_prompt, ui, DispatchBundle, HostEffect, UiAction,
 };
 use crate::line_parse::strip_invisible_format_chars;
 
@@ -14,7 +14,7 @@ const USAGE_KEYS: &[&str] = &[
 
 const HOST_PAGE_ACTIVE_TOKEN: &str = "__HOST_DOM_PAGE_ACTIVE__";
 
-const MAX_DEVICE_ID_LEN: usize = 64;
+const MAX_DEVICE_ID_BYTES: usize = 64;
 
 /** EN: Defaults match `dom-scroll-scan.ts` / CLI peer oneshot. */
 const DEFAULT_SCROLL_STEP_VH: i64 = 100;
@@ -69,7 +69,7 @@ fn parse_dom_flavor(token: &str) -> Option<&'static str> {
 
 fn sanitize_device_id(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_LEN {
+    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_BYTES {
         return None;
     }
     if !trimmed
@@ -111,7 +111,6 @@ fn parse_u32_like(raw: &str) -> Option<i64> {
 
 fn parse_dom_list_line(trimmed: &str) -> Option<DomListOptions> {
     let parts: Vec<String> = trimmed
-        .trim()
         .split_whitespace()
         .filter(|p| !p.is_empty())
         .map(|p| p.to_string())
@@ -355,7 +354,8 @@ pub fn run(args: &[String]) -> DispatchBundle {
     match first_lc.as_str() {
         "-list" => run_list(args),
         "-exit" => {
-            if args.len() != 3 || normalize_token(args.get(2).map(String::as_str).unwrap_or("")) != "-list"
+            if args.len() != 3
+                || normalize_token(args.get(2).map(String::as_str).unwrap_or("")) != "-list"
             {
                 return usage_msgs(msg_key("cmd.dom.error.exitListUsage"));
             }
@@ -377,10 +377,7 @@ mod tests {
     use crate::ir::DispatchBundle;
 
     fn effect_dom_list(line: &str) -> HostEffect {
-        let args: Vec<String> = line
-            .split_whitespace()
-            .map(|s| s.to_string())
-            .collect();
+        let args: Vec<String> = line.split_whitespace().map(|s| s.to_string()).collect();
         match run(&args) {
             DispatchBundle::Effects { effects, .. } => effects.into_iter().next().expect("effect"),
             other => panic!("expected effects, got {other:?}"),

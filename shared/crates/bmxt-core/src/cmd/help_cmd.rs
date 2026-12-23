@@ -13,10 +13,12 @@ const FULL_HELP_SECTION_KEYS: &[&str] = &[
     "help.section.tabChip",
     "help.section.session",
     "help.section.dom",
+    "help.section.nav",
     "help.section.translate",
     "help.section.tutorial",
     "help.section.setting",
     "help.section.sync",
+    "help.section.password",
     "help.section.setup",
     "help.section.bookmark",
     "help.section.history",
@@ -36,10 +38,12 @@ fn section_key_for_command(canonical: &str) -> Option<&'static str> {
         "group" => Some("help.section.group"),
         "window" => Some("help.section.window"),
         "dom" => Some("help.section.dom"),
+        "nav" => Some("help.section.nav"),
         "search" => Some("help.section.search"),
         "session" => Some("help.section.session"),
         "setting" => Some("help.section.setting"),
         "sync" => Some("help.section.sync"),
+        "password" => Some("help.section.password"),
         "setup" => Some("help.section.setup"),
         "bookmark" => Some("help.section.bookmark"),
         "history" => Some("help.section.history"),
@@ -106,6 +110,18 @@ mod tests {
     }
 
     #[test]
+    fn nav_help_emits_section_msg() {
+        let args = vec!["nav".to_string(), "help".to_string()];
+        match try_section_help("nav", &args) {
+            Some(DispatchBundle::Msgs { msgs, .. }) => {
+                assert_eq!(msgs.len(), 1);
+                assert_eq!(msgs[0].key, "help.section.nav");
+            }
+            other => panic!("expected section msgs, got {other:?}"),
+        }
+    }
+
+    #[test]
     fn non_help_second_token_is_none() {
         let args = vec!["tab".to_string(), "-list".to_string()];
         assert!(try_section_help("tab", &args).is_none());
@@ -117,6 +133,7 @@ mod tests {
             DispatchBundle::Msgs { msgs, .. } => {
                 assert!(msgs.iter().any(|m| m.key == "help.section.tabs"));
                 assert!(msgs.iter().any(|m| m.key == "help.builtInCommandUsages"));
+                assert!(msgs.iter().any(|m| m.key == "help.section.password"));
             }
             other => panic!("expected msgs, got {other:?}"),
         }

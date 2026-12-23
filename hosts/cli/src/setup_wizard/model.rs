@@ -200,7 +200,10 @@ pub enum Effect {
     WriteTicket,
     RunInstall,
     /// EN: Push the CLI UI settings to a browser joined through the add-browser flow.
-    PushAdded { remote: String, include_images: bool },
+    PushAdded {
+        remote: String,
+        include_images: bool,
+    },
     /// EN: Apply + persist the CLI UI language (`ja` / `en`).
     SetLocale(String),
     /// EN: Resolve the connection host (start the daemon / use this process) for the choice.
@@ -297,10 +300,14 @@ pub struct Model {
 impl Model {
     /** EN: Starts on the language screen; the cursor is on the active locale. */
     pub fn new(env: Environment, choices: Choices) -> Self {
-        let language_cursor = language_index(choices.locale.as_deref().unwrap_or(env.locale.as_str()));
+        let language_cursor =
+            language_index(choices.locale.as_deref().unwrap_or(env.locale.as_str()));
         // EN: With an existing Family the usual task is adding another browser — start there.
         let cursor = if env.family_existing {
-            HUB_ITEMS.iter().position(|i| *i == HubItem::AddBrowser).unwrap_or(0)
+            HUB_ITEMS
+                .iter()
+                .position(|i| *i == HubItem::AddBrowser)
+                .unwrap_or(0)
         } else {
             0
         };
@@ -793,7 +800,8 @@ impl Model {
             }
             "approved" | "delivered" => {
                 self.add.ext = Some(ext);
-                if matches!(self.add.phase, BrowserPhase::Failed { .. }) || self.add.push.is_some() {
+                if matches!(self.add.phase, BrowserPhase::Failed { .. }) || self.add.push.is_some()
+                {
                     return;
                 }
                 self.add.phase = BrowserPhase::Approved;
@@ -924,7 +932,10 @@ mod tests {
     fn starts_on_language_screen_and_sets_locale() {
         let mut m = Model::new(env_with_locale("ja"), Choices::default());
         assert_eq!(m.screen, Screen::Language);
-        assert_eq!(LANGUAGES[m.language_cursor].0, "ja", "cursor starts on the active locale");
+        assert_eq!(
+            LANGUAGES[m.language_cursor].0, "ja",
+            "cursor starts on the active locale"
+        );
         m.handle(Input::Down);
         assert_eq!(m.handle(Input::Enter), vec![Effect::SetLocale("en".into())]);
         assert_eq!(m.screen, Screen::HostChoice);
@@ -936,22 +947,41 @@ mod tests {
         let mut m = Model::new(env_with_locale("ja"), Choices::default());
         m.handle(Input::Enter);
         assert_eq!(m.screen, Screen::HostChoice);
-        assert_eq!(HOST_CHOICES[m.host_cursor], HostChoice::Daemon, "daemon is the default");
+        assert_eq!(
+            HOST_CHOICES[m.host_cursor],
+            HostChoice::Daemon,
+            "daemon is the default"
+        );
         m.handle(Input::Back);
-        assert_eq!(m.screen, Screen::Language, "Back returns to the language screen");
+        assert_eq!(
+            m.screen,
+            Screen::Language,
+            "Back returns to the language screen"
+        );
         m.handle(Input::Enter);
         m.handle(Input::Down);
-        assert_eq!(m.handle(Input::Enter), vec![Effect::BootHost(HostChoice::Repl)]);
+        assert_eq!(
+            m.handle(Input::Enter),
+            vec![Effect::BootHost(HostChoice::Repl)]
+        );
         assert_eq!(m.screen, Screen::Hub);
         assert!(m.host_chosen);
         goto(&mut m, HubItem::Language);
         m.handle(Input::Enter);
         m.handle(Input::Enter);
-        assert_eq!(m.screen, Screen::Hub, "changing the language later skips the host screen");
+        assert_eq!(
+            m.screen,
+            Screen::Hub,
+            "changing the language later skips the host screen"
+        );
         m.on_host_failed("door busy".into());
         goto(&mut m, HubItem::Host);
         m.handle(Input::Enter);
-        assert_eq!(m.screen, Screen::HostChoice, "a failed host can be chosen again");
+        assert_eq!(
+            m.screen,
+            Screen::HostChoice,
+            "a failed host can be chosen again"
+        );
     }
 
     #[test]
@@ -963,7 +993,11 @@ mod tests {
             ..Choices::default()
         };
         let m = Model::new(Environment::default(), repl);
-        assert_eq!(HOST_CHOICES[m.host_cursor], HostChoice::Repl, "answer file wins");
+        assert_eq!(
+            HOST_CHOICES[m.host_cursor],
+            HostChoice::Repl,
+            "answer file wins"
+        );
     }
 
     #[test]
@@ -983,7 +1017,10 @@ mod tests {
         assert_eq!(m.screen, Screen::Hub);
         goto(&mut m, HubItem::Language);
         m.handle(Input::Enter);
-        assert!(m.handle(Input::Enter).is_empty(), "same language twice emits nothing");
+        assert!(
+            m.handle(Input::Enter).is_empty(),
+            "same language twice emits nothing"
+        );
     }
 
     fn status(phase: &str) -> SetupStatus {
@@ -1018,14 +1055,25 @@ mod tests {
         let mut m = model();
         goto(&mut m, HubItem::Browser);
         assert_eq!(m.handle(Input::Enter), vec![Effect::StartBrowser]);
-        m.on_browser_started("http://127.0.0.1:17653/setup#c=x".into(), HostMode::ThisProcess);
+        m.on_browser_started(
+            "http://127.0.0.1:17653/setup#c=x".into(),
+            HostMode::ThisProcess,
+        );
         assert_eq!(
             m.handle(Input::Char('o')),
             vec![Effect::OpenUrl("http://127.0.0.1:17653/setup#c=x".into())]
         );
-        assert!(m.handle(Input::Char('y')).is_empty(), "no approve before a claim");
+        assert!(
+            m.handle(Input::Char('y')).is_empty(),
+            "no approve before a claim"
+        );
         m.on_status(&status("pending_approval"));
-        assert_eq!(m.browser, BrowserPhase::Pending { sas: "123456".into() });
+        assert_eq!(
+            m.browser,
+            BrowserPhase::Pending {
+                sas: "123456".into()
+            }
+        );
         assert_eq!(m.handle(Input::Char('y')), vec![Effect::Approve(true)]);
         m.on_status(&status("approved"));
         assert!(m.browser_approved());
@@ -1041,7 +1089,10 @@ mod tests {
         st.ext_features = vec!["setup_session".into()];
         m.on_status(&st);
         assert!(!m.push_supported());
-        assert_eq!(m.ext.as_ref().unwrap().missing_features(), vec!["settings_apply"]);
+        assert_eq!(
+            m.ext.as_ref().unwrap().missing_features(),
+            vec!["settings_apply"]
+        );
     }
 
     #[test]
@@ -1075,7 +1126,11 @@ mod tests {
         m.handle(Input::Enter);
         assert_eq!(m.choices.autostart, AutostartChoice::Register);
         m.handle(Input::Enter);
-        assert_eq!(m.choices.autostart, AutostartChoice::Unchanged, "remove needs an entry");
+        assert_eq!(
+            m.choices.autostart,
+            AutostartChoice::Unchanged,
+            "remove needs an entry"
+        );
         m.env.autostart_existing = true;
         m.handle(Input::Enter);
         m.handle(Input::Enter);
@@ -1099,11 +1154,17 @@ mod tests {
         m.browser = BrowserPhase::Waiting { url: "u".into() };
         assert_eq!(m.handle(Input::Char('f')), vec![Effect::ShowFallback]);
         assert_eq!(m.screen, Screen::Fallback);
-        assert!(m.handle(Input::Char('w')).is_empty(), "no ticket before the invite exists");
+        assert!(
+            m.handle(Input::Char('w')).is_empty(),
+            "no ticket before the invite exists"
+        );
         m.on_fallback_ready("bmxt1.code".into());
         assert_eq!(m.handle(Input::Char('w')), vec![Effect::WriteTicket]);
         m.on_ticket_written("/tmp/t.json".into());
-        assert_eq!(m.fallback.as_ref().unwrap().ticket_path.as_deref(), Some("/tmp/t.json"));
+        assert_eq!(
+            m.fallback.as_ref().unwrap().ticket_path.as_deref(),
+            Some("/tmp/t.json")
+        );
         m.on_peers(&["old".into()]);
         assert!(!m.ready_to_begin(), "baseline peers do not count");
         m.on_peers(&["old".into(), "new-browser".into()]);
@@ -1125,7 +1186,11 @@ mod tests {
         let mut m = Model::new(env, Choices::default());
         m.skip_language_screen();
         assert_eq!(m.current_item(), HubItem::AddBrowser);
-        assert_eq!(model().current_item(), HubItem::Language, "new Family starts at the top");
+        assert_eq!(
+            model().current_item(),
+            HubItem::Language,
+            "new Family starts at the top"
+        );
     }
 
     #[test]
@@ -1151,12 +1216,19 @@ mod tests {
                 include_images: true
             }]
         );
-        assert!(m.handle(Input::Char('a')).is_empty(), "keys are ignored while pushing");
+        assert!(
+            m.handle(Input::Char('a')).is_empty(),
+            "keys are ignored while pushing"
+        );
         m.on_add_push_result(Ok(()));
         assert_eq!(m.add.push, Some(AddPushState::Finished(PushOutcome::Sent)));
         assert_eq!(m.linked.len(), 1);
         assert!(m.ready_to_begin());
-        assert_eq!(m.handle(Input::Char('a')), vec![Effect::StartBrowser], "add another");
+        assert_eq!(
+            m.handle(Input::Char('a')),
+            vec![Effect::StartBrowser],
+            "add another"
+        );
         assert_eq!(m.add.phase, BrowserPhase::Starting);
         let mut second = status("approved");
         second.ext_device_id = Some("ext-2".into());
@@ -1175,7 +1247,10 @@ mod tests {
         let mut st = status("approved");
         st.ext_features = vec!["setup_session".into()];
         m.on_status(&st);
-        assert_eq!(m.add.push, Some(AddPushState::Finished(PushOutcome::Unsupported)));
+        assert_eq!(
+            m.add.push,
+            Some(AddPushState::Finished(PushOutcome::Unsupported))
+        );
         assert_eq!(m.linked.len(), 1);
     }
 
@@ -1183,7 +1258,10 @@ mod tests {
     fn add_browser_waits_for_first_browser_push_and_opens_from_done() {
         let mut m = model();
         m.on_status(&status("approved"));
-        assert!(m.add_browser_blocked(), "first browser still needs its push");
+        assert!(
+            m.add_browser_blocked(),
+            "first browser still needs its push"
+        );
         goto(&mut m, HubItem::AddBrowser);
         assert!(m.handle(Input::Enter).is_empty());
         assert_eq!(m.screen, Screen::Hub);
@@ -1205,13 +1283,21 @@ mod tests {
         m.handle(Input::Back);
         goto(&mut m, HubItem::AddBrowser);
         m.handle(Input::Enter);
-        assert_eq!(m.browser, BrowserPhase::Idle, "the main URL is no longer valid");
+        assert_eq!(
+            m.browser,
+            BrowserPhase::Idle,
+            "the main URL is no longer valid"
+        );
         m.on_browser_started("u2".into(), HostMode::ThisProcess);
         m.handle(Input::Back);
         goto(&mut m, HubItem::Browser);
         assert_eq!(m.handle(Input::Enter), vec![Effect::StartBrowser]);
         assert_eq!(m.claim_owner, ClaimOwner::Main);
-        assert_eq!(m.add, AddFlow::default(), "the unfinished add claim is dropped");
+        assert_eq!(
+            m.add,
+            AddFlow::default(),
+            "the unfinished add claim is dropped"
+        );
     }
 
     #[test]

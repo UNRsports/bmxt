@@ -4,7 +4,7 @@ See also: `new-command.checklist.md` → **reuse-list-kinds** / **extend-list-an
 
 ## Reuse existing kinds
 
-1. Rust `run` returns Effect (e.g. `foo_list`) or UiAction that triggers plain/browse list.
+1. Rust `run` returns Effect (e.g. `foo_list`) or UiAction that triggers plain/picker list.
 2. Add `lib/features/<feature>/*-list-result.ts` → `ListResult` using **existing** `ListRecordKind`.
 3. Add `*-list-command.ts` and register matcher in `list-commands/registry.ts`.
 4. Pipe handoff uses `bmxtRuleStreamFromListResult` + `LIST_KIND_TO_BMXT_RULE_KIND` automatically.

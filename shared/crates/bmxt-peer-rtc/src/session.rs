@@ -334,10 +334,143 @@ async fn bind_channel(
                 Ok(cmd) => {
                     let _ = events.send(PeerSessionEvent::Command(cmd));
                 }
-                Err(_) => {
-                    let _: Result<Value, _> = serde_json::from_str(&text);
+                Err(err) if err.is_unknown_type() => {
+                    log::debug!("bmxt-wire: ignoring {err}");
+                }
+                Err(err) => {
+                    log::warn!("bmxt-wire: dropping invalid inbound message: {err}");
                 }
             }
         })
     }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+    use std::time::Duration;
+
+    const PING: &str = r#"{"type":"ping","id":"p1","from":"device-a","at":1}"#;
+
+    fn mid_of(json_text: &str) -> Value {
+        let value: Value = serde_json::from_str(json_text).expect("json");
+        value.get("sdpMid").cloned().unwrap_or(Value::Null)
+    }
+
+    #[test]
+    fn ice_candidate_without_mid_gets_data_mline_zero() {
+        let missing = normalize_ice_candidate_json(
+            r#"{"candidate":"candidate:1 1 udp 1 127.0.0.1 9 typ host"}"#,
+        );
+        assert_eq!(mid_of(&missing), json!("0"));
+        let null_mid = normalize_ice_candidate_json(r#"{"candidate":"c","sdpMid":null}"#);
+        assert_eq!(mid_of(&null_mid), json!("0"));
+        let empty_mid = normalize_ice_candidate_json(r#"{"candidate":"c","sdpMid":""}"#);
+        assert_eq!(mid_of(&empty_mid), json!("0"));
+    }
+
+    #[test]
+    fn ice_candidate_with_mid_is_kept() {
+        let kept = normalize_ice_candidate_json(r#"{"candidate":"c","sdpMid":"data"}"#);
+        assert_eq!(mid_of(&kept), json!("data"));
+        let numeric = normalize_ice_candidate_json(r#"{"candidate":"c","sdpMid":1}"#);
+        assert_eq!(mid_of(&numeric), json!(1));
+    }
+
+    #[test]
+    fn ice_candidate_that_is_not_an_object_passes_through() {
+        assert_eq!(normalize_ice_candidate_json("not json"), "not json");
+        assert_eq!(normalize_ice_candidate_json("[1,2]"), "[1,2]");
+        assert_eq!(normalize_ice_candidate_json(""), "");
+    }
+
+    #[test]
+    fn sdp_candidate_lines_are_detected() {
+        assert!(sdp_has_candidates(
+            "v=0\r\na=candidate:1 1 udp 1 127.0.0.1 9 typ host\r\n"
+        ));
+        assert!(!sdp_has_candidates("v=0\r\na=ice-ufrag:x\r\n"));
+        assert!(!sdp_has_candidates(" a=candidate:indented"));
+    }
+
+    #[test]
+    fn session_ids_are_url_safe_and_unique() {
+        let first = new_session_id();
+        let second = new_session_id();
+        assert_eq!(first.len(), 16);
+        assert!(first
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
+        assert_ne!(first, second);
+    }
+
+    async fn wait_open(rx: &mut mpsc::UnboundedReceiver<PeerSessionEvent>) {
+        loop {
+            match rx.recv().await {
+                Some(PeerSessionEvent::DataChannelOpen) => return,
+                Some(_) => continue,
+                None => panic!("event channel closed before DataChannel opened"),
+            }
+        }
+    }
+
+    async fn next_command(rx: &mut mpsc::UnboundedReceiver<PeerSessionEvent>) -> SyncBusCommand {
+        loop {
+            match rx.recv().await {
+                Some(PeerSessionEvent::Command(cmd)) => return cmd,
+                Some(_) => continue,
+                None => panic!("event channel closed before a command arrived"),
+            }
+        }
+    }
+
+    /// EN: Two native sessions in one process over host ICE (no network beyond local interfaces).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn loopback_sessions_exchange_a_wire_command() {
+        let run = async {
+            let (offerer, mut offerer_rx) = PeerSession::create("device-b".into(), None)
+                .await
+                .expect("offerer");
+            let (answerer, mut answerer_rx) = PeerSession::create("device-a".into(), None)
+                .await
+                .expect("answerer");
+
+            let offer = offerer.create_offer().await.expect("offer");
+            let answer = answerer
+                .accept_offer(&offer.sdp, &offer.ice)
+                .await
+                .expect("answer");
+            offerer
+                .apply_answer(&answer.sdp, &answer.ice)
+                .await
+                .expect("apply answer");
+
+            wait_open(&mut offerer_rx).await;
+            wait_open(&mut answerer_rx).await;
+            assert!(offerer.data_channel_is_open().await);
+
+            let ping = SyncBusCommand::parse_text(PING).expect("ping");
+            offerer.send_command(&ping).await.expect("send");
+            let received = next_command(&mut answerer_rx).await;
+            assert_eq!(received, ping);
+
+            offerer.close().await;
+            answerer.close().await;
+        };
+        tokio::time::timeout(Duration::from_secs(30), run)
+            .await
+            .expect("loopback exchange timed out");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn send_without_an_open_channel_fails_after_the_grace() {
+        let (session, _rx) = PeerSession::create("device-b".into(), None)
+            .await
+            .expect("session");
+        let ping = SyncBusCommand::parse_text(PING).expect("ping");
+        let err = session.send_command(&ping).await.unwrap_err();
+        assert!(matches!(err, PeerRtcError::ChannelClosed));
+        session.close().await;
+    }
 }

@@ -11,20 +11,23 @@ use base64::Engine;
 use bmxt_peer_rtc::{PeerSession, PeerSessionEvent};
 use bmxt_sync_wire::{
     evaluate_compat, normalize_peer_features, BookmarkImportItem, CompatAdvert, CompatVerdict,
-    MeshPeerEntry, SyncBookmarksOp, SyncBusCommand, SyncNavControlOp, BMXT_COMPAT_FEATURES,
-    BMXT_WIRE_PROTOCOL,
-    SyncRemoteTabRow, SyncTabsOp, SYNC_REMOTE_QUERY_TIMEOUT_MS,
+    MeshPeerEntry, SyncBookmarksOp, SyncBusCommand, SyncNavControlOp, SyncRemoteTabRow, SyncTabsOp,
+    BMXT_COMPAT_FEATURES, BMXT_WIRE_PROTOCOL,
 };
 use rand::RngCore;
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex};
 
 use crate::hub_rpc;
+use bmxt_sync::mesh::{
+    connected_change, mesh_signal_route, peers_to_announce, peers_to_offer_mesh, MeshDrop,
+    MeshPeerAnnounce, MeshRoute, MeshSignalContext, MeshSignalView, MAX_MESH_PEERS,
+    MESH_OFFER_BUSY_TTL_MS,
+};
 
-use crate::mesh_plan::{peers_to_announce, peers_to_offer_mesh, MeshPeerAnnounce};
 use crate::msgs::t_cli;
+use crate::security::{hold_view, send_policy};
 
-const MAX_MESH_PEERS: usize = 32;
-const MESH_OFFER_BUSY_TTL: Duration = Duration::from_secs(60);
+const MESH_OFFER_BUSY_TTL: Duration = Duration::from_millis(MESH_OFFER_BUSY_TTL_MS);
 const CLI_NO_BROWSER: &str = "cli has no browser host";
 /** EN: Same default as extension `FAMILY_SIGNAL_FIRST_DEFAULT_TAB`. */
 const TABS_CHANGED_FIRST_TAB: &str = "tab";
@@ -55,6 +58,12 @@ struct TaggedEvent {
 
 struct PendingRpc {
     tx: oneshot::Sender<SyncBusCommand>,
+    /// EN: Peer the request went to; replies / hold notices from anyone else are ignored.
+    remote: String,
+    /// EN: Set when that peer reported the request as held for approval (§35).
+    held: bool,
+    /// EN: Later reply deadline after that peer reported `paused` (user answering there).
+    extend_to: Option<tokio::time::Instant>,
 }
 
 /** EN: Live search stream events for CLI progress + final aggregation. */
@@ -502,34 +511,111 @@ impl BusClient {
         out
     }
 
+    /// EN: Display name for guidance lines (falls back to the device id).
+    async fn peer_label(&self, remote_id: &str) -> String {
+        let guard = self.inner.lock().await;
+        guard
+            .display_by_remote
+            .get(remote_id)
+            .cloned()
+            .unwrap_or_else(|| remote_id.to_string())
+    }
+
     async fn request_on(&self, remote_id: &str, cmd: SyncBusCommand) -> Result<SyncBusCommand> {
         if self.is_daemon_proxy() {
             return Err(anyhow!("request_on is local-hub only"));
         }
+        let mut cmd = cmd;
         let id = cmd.id().to_string();
+        let holds = send_policy::receiver_holds(&cmd);
+        if holds {
+            cmd.set_wait_extends(true);
+        }
         let (tx, rx) = oneshot::channel();
-        let session = {
+        let (session, device) = {
             let mut guard = self.inner.lock().await;
             let session = guard
                 .by_remote
                 .get(remote_id)
                 .cloned()
                 .ok_or_else(|| anyhow!("not connected to {remote_id}"))?;
-            guard.pending_rpc.insert(id.clone(), PendingRpc { tx });
-            session
+            let device = guard
+                .display_by_remote
+                .get(remote_id)
+                .cloned()
+                .unwrap_or_else(|| remote_id.to_string());
+            if holds {
+                let features = guard
+                    .peer_compat
+                    .get(remote_id)
+                    .and_then(|advert| advert.features.clone());
+                if !send_policy::peer_holds_mutations(features.as_deref()) {
+                    return Err(anyhow!(hold_view::peer_outdated_text(&device)));
+                }
+            }
+            guard.pending_rpc.insert(
+                id.clone(),
+                PendingRpc {
+                    tx,
+                    remote: remote_id.to_string(),
+                    held: false,
+                    extend_to: None,
+                },
+            );
+            (session, device)
         };
         if let Err(err) = session.send_command(&cmd).await {
             let mut guard = self.inner.lock().await;
             guard.pending_rpc.remove(&id);
             return Err(anyhow!(err));
         }
-        match tokio::time::timeout(Duration::from_millis(SYNC_REMOTE_QUERY_TIMEOUT_MS), rx).await {
-            Ok(Ok(cmd)) => Ok(cmd),
+        let wait = Duration::from_millis(send_policy::reply_timeout_ms(&cmd));
+        match self.wait_reply(&id, wait, rx).await {
+            Ok(Ok(resp)) => {
+                if let Some(detail) = hold_view::security_failure_detail(&resp) {
+                    if let Some(text) = hold_view::guidance_text(&detail, &device) {
+                        return Err(anyhow!(text));
+                    }
+                }
+                Ok(resp)
+            }
             Ok(Err(_)) => Err(anyhow!("RPC canceled waiting for {id}")),
             Err(_) => {
                 let mut guard = self.inner.lock().await;
-                guard.pending_rpc.remove(&id);
+                let pending = guard.pending_rpc.remove(&id);
+                let was_held = pending.map(|p| p.held).unwrap_or(false);
+                if was_held {
+                    if let Some(text) = hold_view::guidance_text("hold_expired", &device) {
+                        return Err(anyhow!(text));
+                    }
+                }
                 Err(anyhow!("RPC timeout waiting for {id}"))
+            }
+        }
+    }
+
+    /// EN: Wait for the reply to `id`; the deadline moves later when the peer reports `paused`.
+    /// JA: `id` の応答を待つ。相手が `paused` を知らせたら締め切りを後ろへずらす。
+    async fn wait_reply(
+        &self,
+        id: &str,
+        wait: Duration,
+        mut rx: oneshot::Receiver<SyncBusCommand>,
+    ) -> Result<std::result::Result<SyncBusCommand, oneshot::error::RecvError>, ()> {
+        let mut deadline = tokio::time::Instant::now() + wait;
+        loop {
+            match tokio::time::timeout_at(deadline, &mut rx).await {
+                Ok(received) => return Ok(received),
+                Err(_) => {
+                    let extended = {
+                        let guard = self.inner.lock().await;
+                        guard.pending_rpc.get(id).and_then(|p| p.extend_to)
+                    };
+                    match extended {
+                        Some(later) if later > deadline => deadline = later,
+                        _ => return Err(()),
+                    }
+                }
             }
         }
     }
@@ -647,6 +733,9 @@ impl BusClient {
                     id,
                     from: from.to_string(),
                     op,
+                    idempotency_key: None,
+                    reason: crate::security::current_reason(),
+                    wait_extends: None,
                 },
             )
             .await?;
@@ -733,6 +822,9 @@ impl BusClient {
                     group_title,
                     group_color: None,
                     window_id,
+                    idempotency_key: None,
+                    reason: crate::security::current_reason(),
+                    wait_extends: None,
                 },
             )
             .await?;
@@ -795,6 +887,9 @@ impl BusClient {
                     from: from.to_string(),
                     parent_id,
                     items,
+                    idempotency_key: None,
+                    reason: crate::security::current_reason(),
+                    wait_extends: None,
                 },
             )
             .await?;
@@ -837,8 +932,10 @@ impl BusClient {
         if remote.is_empty() {
             return Err(anyhow!("settings_apply: empty remote device id"));
         }
-        let chunks = split_utf8_chunks(document, bmxt_sync_wire::SETTINGS_APPLY_CHUNK_CHARS);
-        let total = u32::try_from(chunks.len()).map_err(|_| anyhow!("settings document too large"))?;
+        let chunks = bmxt_text::split_utf8(document, bmxt_sync_wire::SETTINGS_APPLY_CHUNK_BYTES)
+            .map_err(|err| anyhow!("settings_apply: {err}"))?;
+        let total =
+            u32::try_from(chunks.len()).map_err(|_| anyhow!("settings document too large"))?;
         if total == 0 || total > bmxt_sync_wire::SETTINGS_APPLY_MAX_CHUNKS {
             return Err(anyhow!("settings document too large"));
         }
@@ -857,6 +954,7 @@ impl BusClient {
                         seq,
                         total,
                         data: chunk.to_string(),
+                        idempotency_key: None,
                     },
                 )
                 .await?;
@@ -908,6 +1006,9 @@ impl BusClient {
                     id,
                     from: from.to_string(),
                     op,
+                    idempotency_key: None,
+                    reason: crate::security::current_reason(),
+                    wait_extends: None,
                 },
             )
             .await?;
@@ -959,10 +1060,7 @@ impl BusClient {
             .await?;
         match resp {
             SyncBusCommand::ProbeCapabilitiesResult {
-                ok,
-                detail,
-                lines,
-                ..
+                ok, detail, lines, ..
             } => {
                 if !ok {
                     return Err(anyhow!(
@@ -1050,36 +1148,26 @@ impl BusClient {
             return Err(anyhow!(err));
         }
 
-        let deadline =
-            tokio::time::Instant::now() + Duration::from_millis(DOM_STREAM_TIMEOUT_MS);
-        let (ok, detail, lines) = loop {
-            let left = deadline.saturating_duration_since(tokio::time::Instant::now());
-            if left.is_zero() {
+        let wait = Duration::from_millis(DOM_STREAM_TIMEOUT_MS);
+        let (ok, detail, lines) = match tokio::time::timeout(wait, event_rx.recv()).await {
+            Ok(Some(DomStreamEvent::Done { ok, detail, lines })) => (ok, detail, lines),
+            Ok(None) => {
+                let mut guard = self.inner.lock().await;
+                guard.pending_dom.remove(&id);
+                return Err(anyhow!("RPC canceled waiting for {id}"));
+            }
+            Err(_) => {
                 let mut guard = self.inner.lock().await;
                 guard.pending_dom.remove(&id);
                 return Err(anyhow!("RPC timeout waiting for {id}"));
             }
-            match tokio::time::timeout(left, event_rx.recv()).await {
-                Ok(Some(DomStreamEvent::Done { ok, detail, lines })) => {
-                    break (ok, detail, lines);
-                }
-                Ok(None) => {
-                    let mut guard = self.inner.lock().await;
-                    guard.pending_dom.remove(&id);
-                    return Err(anyhow!("RPC canceled waiting for {id}"));
-                }
-                Err(_) => {
-                    let mut guard = self.inner.lock().await;
-                    guard.pending_dom.remove(&id);
-                    return Err(anyhow!("RPC timeout waiting for {id}"));
-                }
-            }
         };
 
         if !ok {
-            return Err(anyhow!(
-                detail.unwrap_or_else(|| "dom_list failed".into())
-            ));
+            let raw = detail.unwrap_or_else(|| "dom_list failed".into());
+            let device = self.peer_label(remote).await;
+            let text = hold_view::guidance_text(&raw, &device).unwrap_or(raw);
+            return Err(anyhow!(text));
         }
         Ok(lines)
     }
@@ -1136,25 +1224,16 @@ impl BusClient {
             return Err(anyhow!(err));
         }
 
-        let deadline =
-            tokio::time::Instant::now() + Duration::from_millis(TAB_CAPTURE_STREAM_TIMEOUT_MS);
-        let (ok, detail, mime, data, inventory) = loop {
-            let left = deadline.saturating_duration_since(tokio::time::Instant::now());
-            if left.is_zero() {
-                let mut guard = self.inner.lock().await;
-                guard.pending_tab_capture.remove(&id);
-                return Err(anyhow!("RPC timeout waiting for {id}"));
-            }
-            match tokio::time::timeout(left, event_rx.recv()).await {
+        let wait = Duration::from_millis(TAB_CAPTURE_STREAM_TIMEOUT_MS);
+        let (ok, detail, mime, data, inventory) =
+            match tokio::time::timeout(wait, event_rx.recv()).await {
                 Ok(Some(TabCaptureStreamEvent::Done {
                     ok,
                     detail,
                     mime,
                     data,
                     inventory,
-                })) => {
-                    break (ok, detail, mime, data, inventory);
-                }
+                })) => (ok, detail, mime, data, inventory),
                 Ok(None) => {
                     let mut guard = self.inner.lock().await;
                     guard.pending_tab_capture.remove(&id);
@@ -1165,13 +1244,13 @@ impl BusClient {
                     guard.pending_tab_capture.remove(&id);
                     return Err(anyhow!("RPC timeout waiting for {id}"));
                 }
-            }
-        };
+            };
 
         if !ok {
-            return Err(anyhow!(
-                detail.unwrap_or_else(|| "tab_capture failed".into())
-            ));
+            let raw = detail.unwrap_or_else(|| "tab_capture failed".into());
+            let device = self.peer_label(remote).await;
+            let text = hold_view::guidance_text(&raw, &device).unwrap_or(raw);
+            return Err(anyhow!(text));
         }
         Ok((mime, data, inventory))
     }
@@ -1199,6 +1278,9 @@ impl BusClient {
                     from: from.to_string(),
                     tab_id,
                     op,
+                    idempotency_key: None,
+                    reason: crate::security::current_reason(),
+                    wait_extends: None,
                 },
             )
             .await?;
@@ -1233,8 +1315,7 @@ impl BusClient {
     {
         if self.is_daemon_proxy() {
             // EN: Progress bar omitted over hub-rpc — one Done snapshot after completion.
-            let hits =
-                hub_rpc::search_query(from, dispatch_line, remote_filter.clone()).await?;
+            let hits = hub_rpc::search_query(from, dispatch_line, remote_filter.clone()).await?;
             on_progress(SearchProgress {
                 peer_id: String::new(),
                 peer_index: 0,
@@ -1303,8 +1384,8 @@ impl BusClient {
                 return Err(anyhow!(err));
             }
 
-            let deadline = tokio::time::Instant::now()
-                + Duration::from_millis(SEARCH_STREAM_TIMEOUT_MS);
+            let deadline =
+                tokio::time::Instant::now() + Duration::from_millis(SEARCH_STREAM_TIMEOUT_MS);
             let (ok, detail, hits) = loop {
                 let left = deadline.saturating_duration_since(tokio::time::Instant::now());
                 if left.is_zero() {
@@ -1431,10 +1512,7 @@ async fn dispatch_loop(
             PeerSessionEvent::ConnectionState(state) => {
                 // EN: Skip checking/connecting noise; ExternalPrinter keeps BMXt> caret.
                 if state == "connected" || state == "failed" || state == "closed" {
-                    crate::repl_log::line(&format!(
-                        "connection[{}]: {state}",
-                        tagged.via_remote
-                    ));
+                    crate::repl_log::line(&format!("connection[{}]: {state}", tagged.via_remote));
                 }
                 let mut changed = false;
                 let mut drop_session: Option<Arc<PeerSession>> = None;
@@ -1480,10 +1558,7 @@ async fn dispatch_loop(
                 }
             }
             PeerSessionEvent::DataChannelOpen => {
-                crate::repl_log::line(&format!(
-                    "datachannel[{}]: open",
-                    tagged.via_remote
-                ));
+                crate::repl_log::line(&format!("datachannel[{}]: open", tagged.via_remote));
                 let changed = {
                     let mut guard = inner.lock().await;
                     guard.connected.insert(tagged.via_remote.clone())
@@ -1500,6 +1575,16 @@ async fn dispatch_loop(
 }
 
 async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: SyncBusCommand) {
+    // EN: BMXT-WIRE/2 L2 sender binding — `from` must name the DataChannel peer it arrived on.
+    // JA: BMXT-WIRE/2 L2 送信元照合 — `from` は到着した DataChannel の相手と一致しなければならない。
+    if cmd.from() != via_remote {
+        crate::repl_log::line(&format!(
+            "bmxt-wire: drop {} (from {} != via {via_remote})",
+            cmd.type_name(),
+            cmd.from()
+        ));
+        return;
+    }
     // EN: search/dom result+chunk → pending_* (accumulate until eof).
     // JA: search/dom 結果は pending_* で eof まで蓄積する。
     match &cmd {
@@ -1661,13 +1746,56 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
                 return;
             }
         }
+        SyncBusCommand::HoldNotice {
+            from,
+            hold_for,
+            state,
+            wait_ms,
+            ..
+        } => {
+            // EN: Informational only — the final outcome still arrives as the normal *_result.
+            let mut guard = inner.lock().await;
+            let mut newly_held = false;
+            if let Some(pending) = guard.pending_rpc.get_mut(hold_for.as_str()) {
+                if pending.remote == via_remote && from == via_remote && state == "held" {
+                    newly_held = !pending.held;
+                    pending.held = true;
+                }
+                // EN: The user is answering this request in the receiver's approval picker.
+                if pending.remote == via_remote && from == via_remote && state == "paused" {
+                    if let Some(wait_ms) = wait_ms {
+                        let extra = send_policy::paused_reply_timeout_ms(*wait_ms);
+                        pending.held = true;
+                        pending.extend_to =
+                            Some(tokio::time::Instant::now() + Duration::from_millis(extra));
+                    }
+                }
+            }
+            if newly_held {
+                let device = guard
+                    .display_by_remote
+                    .get(via_remote)
+                    .cloned()
+                    .unwrap_or_else(|| via_remote.to_string());
+                drop(guard);
+                crate::repl_log::line(&hold_view::held_text(&device));
+            }
+            return;
+        }
         _ => {}
     }
 
     if let Some(reply_to) = reply_to_of(&cmd) {
         let mut guard = inner.lock().await;
-        if let Some(pending) = guard.pending_rpc.remove(reply_to) {
-            let _ = pending.tx.send(cmd);
+        let from_target = guard
+            .pending_rpc
+            .get(reply_to)
+            .map(|pending| pending.remote == via_remote)
+            .unwrap_or(false);
+        if from_target {
+            if let Some(pending) = guard.pending_rpc.remove(reply_to) {
+                let _ = pending.tx.send(cmd);
+            }
             return;
         }
     }
@@ -1750,8 +1878,15 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
             features,
             ..
         } => {
-            handle_peer_announce(inner, via_remote, from, wire_protocol, product_version, features)
-                .await;
+            handle_peer_announce(
+                inner,
+                via_remote,
+                from,
+                wire_protocol,
+                product_version,
+                features,
+            )
+            .await;
         }
         SyncBusCommand::TabsChanged { from, first, .. } => {
             let notice = TabsChangedNotice {
@@ -1886,28 +2021,6 @@ async fn reply_fail_settings_apply(inner: Arc<Mutex<HubInner>>, via_remote: &str
     let _ = session.send_command(&reply).await;
 }
 
-/**
- * EN: Split on char boundaries so each piece is at most `max_bytes` UTF-8 bytes.
- * JA: 文字境界で分割し、各片を UTF-8 で `max_bytes` 以下にする。
- */
-fn split_utf8_chunks(text: &str, max_bytes: usize) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut start = 0usize;
-    let mut last_boundary = 0usize;
-    for (index, ch) in text.char_indices() {
-        let end = index + ch.len_utf8();
-        if end - start > max_bytes {
-            out.push(&text[start..last_boundary]);
-            start = last_boundary;
-        }
-        last_boundary = end;
-    }
-    if start < text.len() {
-        out.push(&text[start..]);
-    }
-    out
-}
-
 async fn reply_fail_probe(inner: Arc<Mutex<HubInner>>, via_remote: &str, id: String) {
     let (self_id, session) = {
         let guard = inner.lock().await;
@@ -1963,13 +2076,13 @@ async fn reply_fail_nav_control(inner: Arc<Mutex<HubInner>>, via_remote: &str, i
     let Some(session) = session else {
         return;
     };
-    let reply = SyncBusCommand::NavControlResult {
-        id: new_id("nav-r"),
-        reply_to: id,
-        from: self_id,
-        ok: false,
-        detail: Some(CLI_NO_BROWSER.into()),
-    };
+    let reply = SyncBusCommand::nav_control_result_basic(
+        new_id("nav-r"),
+        id,
+        self_id,
+        false,
+        Some(CLI_NO_BROWSER.into()),
+    );
     let _ = session.send_command(&reply).await;
 }
 
@@ -1998,7 +2111,11 @@ async fn reply_fail_search(inner: Arc<Mutex<HubInner>>, via_remote: &str, id: St
 fn busy_set(guard: &mut HubInner) -> HashSet<String> {
     let now = Instant::now();
     guard.offer_busy_until.retain(|_, until| *until > now);
-    let mut set = guard.offer_busy_until.keys().cloned().collect::<HashSet<_>>();
+    let mut set = guard
+        .offer_busy_until
+        .keys()
+        .cloned()
+        .collect::<HashSet<_>>();
     // EN: Only live DataChannel peers block remesh — not every by_remote zombie.
     // JA: 生存 DataChannel の peer だけ remesh を止める（by_remote ゾンビは含めない）。
     for id in &guard.connected {
@@ -2019,18 +2136,17 @@ async fn announce_to_neighbor(inner: Arc<Mutex<HubInner>>, neighbor_id: &str) ->
     let (command, count) = {
         let guard = inner.lock().await;
         let connected: Vec<String> = guard.connected.iter().cloned().collect();
-        let mut peers = peers_to_announce(&guard.self_id, neighbor_id, &connected);
-        peers.truncate(MAX_MESH_PEERS);
+        let peers = peers_to_announce(&guard.self_id, neighbor_id, &connected);
         let named: Vec<MeshPeerEntry> = peers
             .into_iter()
-            .map(|p| {
+            .map(|device_id| {
                 let display_name = guard
                     .display_by_remote
-                    .get(&p.device_id)
+                    .get(&device_id)
                     .cloned()
-                    .unwrap_or(p.display_name);
+                    .unwrap_or_else(|| device_id.clone());
                 MeshPeerEntry {
-                    device_id: p.device_id,
+                    device_id,
                     display_name,
                 }
             })
@@ -2060,6 +2176,9 @@ async fn send_peer_announce(inner: Arc<Mutex<HubInner>>, neighbor_id: &str) {
                 .iter()
                 .map(|s| (*s).to_string())
                 .collect(),
+            capabilities: None,
+            browser: None,
+            display_name: None,
         }
     };
     let guard = inner.lock().await;
@@ -2119,10 +2238,7 @@ fn log_compat_verdict(device_id: &str, label: &str, verdict: &CompatVerdict) {
         return;
     }
     if verdict.legacy_peer {
-        crate::repl_log::line(&t_cli(
-            "cmd.sync.compat.warn.legacy",
-            &[("peer", peer)],
-        ));
+        crate::repl_log::line(&t_cli("cmd.sync.compat.warn.legacy", &[("peer", peer)]));
     }
     if verdict.wire_mismatch {
         crate::repl_log::line(&t_cli(
@@ -2152,38 +2268,13 @@ fn log_compat_verdict(device_id: &str, label: &str, verdict: &CompatVerdict) {
 async fn on_connected_set_changed(inner: Arc<Mutex<HubInner>>) {
     let (newcomers, existing, dropped) = {
         let mut guard = inner.lock().await;
-        let mut connected: Vec<String> = guard.connected.iter().cloned().collect();
-        connected.sort();
-        let key = connected.join(",");
-        if key == guard.last_connected_key {
+        let connected: Vec<String> = guard.connected.iter().cloned().collect();
+        let change = connected_change(&connected, &guard.last_connected_key);
+        if !change.changed {
             return;
         }
-        let prev: HashSet<String> = if guard.last_connected_key.is_empty() {
-            HashSet::new()
-        } else {
-            guard
-                .last_connected_key
-                .split(',')
-                .filter(|s| !s.is_empty())
-                .map(|s| s.to_string())
-                .collect()
-        };
-        guard.last_connected_key = key;
-        let newcomers: Vec<String> = connected
-            .iter()
-            .filter(|id| !prev.contains(*id))
-            .cloned()
-            .collect();
-        let existing: Vec<String> = connected
-            .iter()
-            .filter(|id| !newcomers.contains(id))
-            .cloned()
-            .collect();
-        let dropped: Vec<String> = prev
-            .into_iter()
-            .filter(|id| !connected.contains(id))
-            .collect();
-        (newcomers, existing, dropped)
+        guard.last_connected_key = change.key;
+        (change.newcomers, change.existing, change.dropped)
     };
     if newcomers.is_empty() && dropped.is_empty() {
         return;
@@ -2211,9 +2302,7 @@ async fn remember_peer(inner: &mut HubInner, device_id: &str, display_name: &str
     } else {
         display_name.trim().to_string()
     };
-    inner
-        .display_by_remote
-        .insert(device_id.to_string(), name);
+    inner.display_by_remote.insert(device_id.to_string(), name);
 }
 
 async fn handle_mesh_peers(
@@ -2242,7 +2331,7 @@ async fn handle_mesh_peers(
             remember_peer(&mut guard, &peer.device_id, &peer.display_name).await;
         }
         let busy = busy_set(&mut guard);
-        peers_to_offer_mesh(&guard.self_id, &announced, &busy)
+        peers_to_offer_mesh(&guard.self_id, &announced, &|id| busy.contains(id))
     };
     for target in targets {
         start_directed_offer(
@@ -2285,9 +2374,10 @@ async fn start_directed_offer(
         if busy_set(&mut guard).contains(&remote_device_id) {
             return;
         }
-        guard
-            .offer_busy_until
-            .insert(remote_device_id.clone(), Instant::now() + MESH_OFFER_BUSY_TTL);
+        guard.offer_busy_until.insert(
+            remote_device_id.clone(),
+            Instant::now() + MESH_OFFER_BUSY_TTL,
+        );
         guard
             .relay_by_remote
             .insert(remote_device_id.clone(), relay_device_id.clone());
@@ -2376,32 +2466,45 @@ async fn handle_mesh_signal(
         return;
     };
 
-    if target_device_id.trim().len() < 8
-        || origin_device_id.trim().len() < 8
-        || session_id.len() < 8
-        || session_id.len() > 64
-        || sdp.is_empty()
-        || ice.len() > 64
-    {
-        return;
-    }
-    if role != "offer" && role != "answer" {
-        return;
-    }
-
-    let self_id = {
+    // EN: Same routing rules as the extension (`bmxt_sync::mesh`, todo §38.K-5).
+    // JA: 拡張と同じ経路の規則（`bmxt_sync::mesh`、todo §38.K-5）。
+    let (self_id, route) = {
         let guard = inner.lock().await;
-        if family_id != guard.family_id {
-            return;
-        }
-        guard.self_id.clone()
+        let view = MeshSignalView {
+            target_device_id: &target_device_id,
+            origin_device_id: &origin_device_id,
+            session_id: &session_id,
+            family_id: &family_id,
+            role: &role,
+            sdp: &sdp,
+            ice: &ice,
+        };
+        let own_family = if guard.family_id.is_empty() {
+            None
+        } else {
+            Some(guard.family_id.as_str())
+        };
+        let ctx = MeshSignalContext {
+            self_device_id: &guard.self_id,
+            family_id: own_family,
+            via_device_id: via_remote,
+            target_live: guard.connected.contains(&target_device_id),
+            origin_live: guard.connected.contains(&origin_device_id),
+        };
+        (guard.self_id.clone(), mesh_signal_route(&view, &ctx))
     };
 
-    // EN: One-hop forward if we are not the final target.
-    if target_device_id != self_id {
-        if target_device_id == via_remote {
-            return;
+    if let MeshRoute::Drop(reason) = route {
+        if reason == MeshDrop::TargetNotLive {
+            crate::repl_log::line(&format!(
+                "mesh: hop dropped {role} origin={origin_device_id} → {target_device_id} (target not live)"
+            ));
         }
+        return;
+    }
+
+    // EN: One-hop forward if we are not the final target.
+    if route == MeshRoute::Forward {
         let hop = SyncBusCommand::MeshSignal {
             id: new_id("mesh-hop"),
             from: self_id,
@@ -2415,12 +2518,6 @@ async fn handle_mesh_signal(
             ice: ice.clone(),
         };
         let guard = inner.lock().await;
-        if !guard.connected.contains(&target_device_id) {
-            crate::repl_log::line(&format!(
-                "mesh: hop dropped {role} origin={origin_device_id} → {target_device_id} (target not live)"
-            ));
-            return;
-        }
         let hop_ok = send_to(&guard, &target_device_id, &hop).await;
         if hop_ok {
             crate::repl_log::line(&format!(
@@ -2434,14 +2531,9 @@ async fn handle_mesh_signal(
         return;
     }
 
-    if role == "offer" {
+    if route == MeshRoute::AcceptOffer {
         {
             let mut guard = inner.lock().await;
-            // EN: Ignore inbound mesh offer only when we already have a live DC to origin.
-            // JA: origin への生存 DC があるときだけ inbound mesh offer を無視する。
-            if guard.connected.contains(&origin_device_id) {
-                return;
-            }
             remember_peer(&mut guard, &origin_device_id, &origin_display_name).await;
             guard
                 .relay_by_remote
@@ -2591,15 +2683,19 @@ async fn daemon_proxy_tabs_changed_loop(
 
 #[cfg(test)]
 mod settings_apply_tests {
-    use super::split_utf8_chunks;
-
     #[test]
-    fn split_respects_byte_cap_and_char_boundaries() {
-        let text = "ab日本語cd";
-        let parts = split_utf8_chunks(text, 4);
-        assert!(parts.iter().all(|p| p.len() <= 4));
-        assert_eq!(parts.concat(), text);
-        assert_eq!(split_utf8_chunks("", 4), Vec::<&str>::new());
-        assert_eq!(split_utf8_chunks("abc", 10), vec!["abc"]);
+    fn chunks_fit_the_wire_cap_and_keep_characters_whole() {
+        let document = "設定{\"a\":\"🍣\"}".repeat(20_000);
+        let chunks = bmxt_text::split_utf8(&document, bmxt_sync_wire::SETTINGS_APPLY_CHUNK_BYTES)
+            .expect("chunk size is above one character");
+        assert!(chunks
+            .iter()
+            .all(|c| c.len() <= bmxt_sync_wire::SETTINGS_APPLY_CHUNK_BYTES));
+        assert_eq!(chunks.concat(), document);
+        const {
+            assert!(
+                bmxt_sync_wire::SETTINGS_APPLY_CHUNK_BYTES < bmxt_sync_wire::WIRE_SOFT_CAP_BYTES
+            )
+        };
     }
 }

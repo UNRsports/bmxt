@@ -3,6 +3,7 @@
  * JA: タブピッカーの「ブックマークに追加」フロー用の純粋関数（React / chrome.* 非依存）。
  */
 
+import { clipUtf8, exceedsUtf8Bytes, toWellFormedText } from "../format/utf8-text.ts"
 import type { BookmarkFolderChoice } from "../bookmark/folders.ts"
 import { parseOpenHttpUrl } from "../url/parse-open-http-url.ts"
 import type {
@@ -13,11 +14,16 @@ import type {
   BookmarkPanelMode
 } from "./tab-picker-overlay-types.ts"
 
-/** EN: Same cap as the `bookmark_create` effect. */
-export const MAX_BOOKMARK_TITLE_LENGTH = 512
+/**
+ * EN: Same cap as the `bookmark_create` effect, in UTF-8 bytes. Also used as the HTML `maxLength`
+ *     (UTF-16 units): a value within the byte cap never has more units than bytes.
+ * JA: `bookmark_create` effect と同じ上限（UTF-8 バイト）。HTML の `maxLength`（UTF-16 単位）にも使う。
+ *     バイト上限内の値は単位数がバイト数を超えない。
+ */
+export const MAX_BOOKMARK_TITLE_BYTES = 1536
 
-/** EN: Upper bound for a single URL string typed or taken from a tab (input length validation). */
-export const MAX_BOOKMARK_URL_LENGTH = 8192
+/** EN: Upper bound for a single URL string typed or taken from a tab, in UTF-8 bytes. */
+export const MAX_BOOKMARK_URL_BYTES = 24_576
 
 /** EN: Chrome "Bookmarks bar" folder id; used as the default pick when present. */
 const BOOKMARKS_BAR_FOLDER_ID = "1"
@@ -45,19 +51,19 @@ export type BookmarkItemsValidation =
   | { ok: true; items: ValidatedBookmarkItem[] }
   | { ok: false; failure: BookmarkItemValidationFailure }
 
-/** EN: Title to store: trimmed, capped at 512, falls back to the URL when empty. */
+/** EN: Title to store: trimmed, capped at MAX_BOOKMARK_TITLE_BYTES, falls back to the URL when empty. */
 export function normalizeBookmarkTitle(rawTitle: string, url: string): string {
-  const trimmed = rawTitle.trim().slice(0, MAX_BOOKMARK_TITLE_LENGTH)
+  const trimmed = clipUtf8(toWellFormedText(rawTitle.trim()), MAX_BOOKMARK_TITLE_BYTES)
   if (trimmed.length > 0) {
     return trimmed
   }
-  return url.slice(0, MAX_BOOKMARK_TITLE_LENGTH)
+  return clipUtf8(toWellFormedText(url), MAX_BOOKMARK_TITLE_BYTES)
 }
 
 /** EN: Validate a new folder name; returns the trimmed name or null when invalid. */
 export function validateNewBookmarkFolderName(raw: string): string | null {
   const trimmed = raw.trim()
-  if (trimmed.length === 0 || trimmed.length > MAX_BOOKMARK_TITLE_LENGTH) {
+  if (trimmed.length === 0 || exceedsUtf8Bytes(trimmed, MAX_BOOKMARK_TITLE_BYTES)) {
     return null
   }
   return trimmed
@@ -65,7 +71,7 @@ export function validateNewBookmarkFolderName(raw: string): string | null {
 
 /** EN: http(s) URL normalized via `URL`, or null when empty / too long / not http(s). */
 export function parseBookmarkUrl(raw: string): string | null {
-  if (raw.length > MAX_BOOKMARK_URL_LENGTH) {
+  if (exceedsUtf8Bytes(raw, MAX_BOOKMARK_URL_BYTES)) {
     return null
   }
   return parseOpenHttpUrl(raw)
@@ -171,7 +177,7 @@ export function validateBookmarkItems(
     if (draft === undefined) {
       continue
     }
-    if (draft.url.length > MAX_BOOKMARK_URL_LENGTH) {
+    if (exceedsUtf8Bytes(draft.url, MAX_BOOKMARK_URL_BYTES)) {
       return { ok: false, failure: { index, reason: "urlTooLong", url: draft.url } }
     }
     const url = parseOpenHttpUrl(draft.url)

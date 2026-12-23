@@ -1,0 +1,271 @@
+# EN: cargo-fuzz (libFuzzer) project — nightly only, run locally via `pnpm run fuzz`.
+#     Own [workspace] so the root stable workspace never builds libfuzzer-sys.
+# JA: cargo-fuzz（libFuzzer）プロジェクト。nightly 専用で、ローカルで `pnpm run fuzz` から起動する。
+#     ルートの stable ワークスペースが libfuzzer-sys をビルドしないよう独自の [workspace] を持つ。
+[package]
+name = "bmxt-fuzz-libfuzzer"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+bmxt-fuzz = { path = ".." }
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "sync_wire_parse_text"
+path = "fuzz_targets/sync_wire_parse_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sync_wire_compat"
+path = "fuzz_targets/sync_wire_compat.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "family_invite"
+path = "fuzz_targets/family_invite.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vault_open_invite"
+path = "fuzz_targets/vault_open_invite.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vault_open_seed"
+path = "fuzz_targets/vault_open_seed.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "family_handshake_code"
+path = "fuzz_targets/family_handshake_code.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "family_envelope"
+path = "fuzz_targets/family_envelope.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "family_base64"
+path = "fuzz_targets/family_base64.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "family_setup_claim"
+path = "fuzz_targets/family_setup_claim.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "family_replay_guard"
+path = "fuzz_targets/family_replay_guard.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ui_settings_file"
+path = "fuzz_targets/ui_settings_file.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ui_settings_set_args"
+path = "fuzz_targets/ui_settings_set_args.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "core_dispatch"
+path = "fuzz_targets/core_dispatch.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "core_compound"
+path = "fuzz_targets/core_compound.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "core_complete"
+path = "fuzz_targets/core_complete.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cli_open_payload"
+path = "fuzz_targets/cli_open_payload.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cli_bookmark_send_payload"
+path = "fuzz_targets/cli_bookmark_send_payload.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cli_delivery_token"
+path = "fuzz_targets/cli_delivery_token.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cli_setup_answers"
+path = "fuzz_targets/cli_setup_answers.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "security_evaluate"
+path = "fuzz_targets/security_evaluate.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "security_hold_queue"
+path = "fuzz_targets/security_hold_queue.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "security_authorize"
+path = "fuzz_targets/security_authorize.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "security_audit_append"
+path = "fuzz_targets/security_audit_append.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "security_gate_step"
+path = "fuzz_targets/security_gate_step.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "security_gate_view"
+path = "fuzz_targets/security_gate_view.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "security_gate_roster_upsert"
+path = "fuzz_targets/security_gate_roster_upsert.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vault_op"
+path = "fuzz_targets/vault_op.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "password_dialogue"
+path = "fuzz_targets/password_dialogue.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sync_dialogue"
+path = "fuzz_targets/sync_dialogue.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sync_decide"
+path = "fuzz_targets/sync_decide.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "core_time_bound"
+path = "fuzz_targets/core_time_bound.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "core_setting_set"
+path = "fuzz_targets/core_setting_set.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "core_settings_import"
+path = "fuzz_targets/core_settings_import.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "core_list_line"
+path = "fuzz_targets/core_list_line.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "core_tabs_selection"
+path = "fuzz_targets/core_tabs_selection.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "security_hold_prompt"
+path = "fuzz_targets/security_hold_prompt.rs"
+test = false
+doc = false
+bench = false

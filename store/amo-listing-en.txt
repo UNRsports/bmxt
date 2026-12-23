@@ -1,9 +1,9 @@
-**BMXt** is a keyboard-first command shell for Firefox.
-It opens in a dedicated popup window and lets you drive tabs, windows, and tab groups with typed commands—locally on your device, without sending browsing data to UNRsports servers for collection or profiling.
+**BMXt** is a keyboard-first command shell for Firefox desktop.
+It opens in a dedicated popup window and lets you drive tabs, windows, and tab groups with typed commands—locally on your device, without sending browsing data to UNRsports servers for collection or profiling. Phone / mobile browser versions, including Firefox for Android, are not supported.
 
 **What you can do**
 - List, filter, select, and act on tabs / windows / tab groups from a prompt
-- Pipe list results into actions (for example close, reload, back) via `| browse` and related flows
+- Pipe list results into actions (for example close, reload, back) via `| picker` and related flows
 - Search history, bookmarks, open page text, and other browser data
 - Optional keyboard nav overlay on **https** pages
 - Optional local Family sync between profiles you connect on the same PC (plus optional BMXt CLI peer)

@@ -38,6 +38,15 @@ export function SessionPickerColumns({ columnOrder, pulseSlot, ...props }: Props
                 if (e.button !== 0) {
                   return
                 }
+                // EN: Like the main log: a press on log text of the focused column must not move
+                //     focus to the hidden input, or drag-select is cleared as it starts.
+                if (
+                  columnFocused &&
+                  e.target instanceof Element &&
+                  e.target.closest(".bmxt-out-line, .bmxt-prompt-line") !== null
+                ) {
+                  return
+                }
                 props.activatePaneFocus(slot)
               }}>
               {renderPickerSlot(slot, props)}

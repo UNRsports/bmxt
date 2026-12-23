@@ -21,12 +21,117 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 
 | CLI | Extension | Notes |
 |-----|------------|-------|
-| **0.4.0** | **0.96.6** | `bmxt setup` wizard; Family envelopes v2 only — update both together |
+| **0.4.5** | **0.97.0** | Password protection (old Family data is discarded and every device re-joins), every change from another device needs a person's approval (BMXt-gate), `| browse` → `| picker`, BMXT-WIRE/2 (`wireProtocol` 2). Update both together |
+| 0.4.1 | 0.96.7 | *(not released; shipped as CLI 0.4.5 / extension 0.97.0)* |
+| 0.4.0 | 0.96.6 | `bmxt setup` wizard; Family envelopes v2 only — update both together |
 | 0.3.6 | 0.96.4 | Security fix for the localhost door; no extension update needed |
 | 0.3.5 | 0.96.4 | Recorded in `hosts/cli/release-notes.json` → `extension` |
 | 0.3.4 and earlier | *(not recorded in CLI notes)* | Pairing field started at CLI 0.3.5 |
 
 ## Extension
+
+### 0.97.0
+
+**Breaking — back up first, then update the extension and CLI 0.4.5 together** (see [sync → Password protection](commands/sync.md#sync-password)). 0.96.7 was not released; its changes are included here.
+
+- [Important / breaking] The key shared between connected devices (Family) is now protected by a password that only you know. Earlier Family data is not carried over: after you confirm, it is discarded and every device must join the Family again. Update the extension and the CLI (0.4.5 or later) at the same time
+- Added the `password` command to manage your password (`password -set`, `-unlock`, `-lock`, `-change`, and more). The password is typed only in a dedicated password field, never on the prompt line, and is never stored or shown
+- Changes requested by other devices, the CLI, or MCP (opening, closing, or moving tabs, and so on) now run only after a person approves them in this browser. Approval happens in an approval view that opens next to the prompt when a request arrives
+- Other devices can no longer read page content in this browser by default. Allow it per device with `sync -allow`, and revoke it with `sync -deny`
+- Introduced BMXt-gate, which decides on and records every request from other devices; review the records with `sync -audit`
+- `sync -setup` / `sync -connect` are now step-by-step dialogues in the prompt instead of a panel
+- Added `tab -pull` to bring tabs from another device into this browser. Moving another device's tabs into this browser from the tab list view (`tab -list --peers | picker`) also works now
+- Added `tab -pin-on` / `tab -pin-off` to pin and unpin tabs (also from the tab list view and through pipes such as `tab -list | tab -pin-on`)
+- Added remote nav to drive another device's tab with nav (`nav -enter --device <device id> --tab <tab id>`). Typing stays in your prompt and only the finished text is sent. Whether this browser accepts it can be switched with `sync -remote-nav`
+- [Breaking] The pipe that opens a list in a selection view was renamed from `| browse` to `| picker`
+- The candidate menu now filters by substring from the first character (matches at the start are listed first)
+- Arguments such as group names, display names, and URLs now honor quotes (`'…'` / `"…"`) and escapes; fixed extra symbols being added to tab group names
+- Defined the communication spec between devices (BMXt-wire) and updated it to version 2: text lengths are now counted in UTF-8 bytes, so you can send at least as much Japanese or other text as before
+- URLs that contain control characters are now refused instead of opened
+- `nav help` now shows how to use the nav command
+- Ended support for phone / mobile browsers; BMXt is now for desktop browsers only
+- Firefox: `translate -on` now shows guidance instead of turning on, because Firefox has no built-in translator
+- Firefox: fixed the launch shortcut not working on some sites, such as Wikipedia
+
+The details below are grouped by the order in which the work was done. Where two items differ, the later one wins (for example, the approval picker replaced the approval panel and its buttons).
+
+#### UTF-8 lengths and BMXT-WIRE/2 (§40)
+
+- Every length limit, on the wire and locally, is now counted in UTF-8 bytes, the same way in TypeScript and Rust. Limits for free text were multiplied by 3 (one UTF-16 code unit is at most 3 UTF-8 bytes), so every value accepted before is still accepted; fixed-format ASCII values (codes, MACs, ids) keep their numbers
+- `wireProtocol` is now **2** and the spec is named **[BMXT-WIRE/2](spec/bmxt-wire.md)**. A mismatch is still only a warning, but a protocol-1 peer may reject a value longer than its old limit, so update every device
+- Frame and chunk caps (`INBOUND_MESSAGE_MAX_BYTES`, `WIRE_SOFT_CAP_BYTES`, `SETTINGS_APPLY_CHUNK_BYTES`) keep their numbers. Senders replace unpaired surrogates with U+FFFD and split text only between characters
+- Messages about limits now say "N bytes in UTF-8 (about M Japanese characters)"
+
+#### Other changes
+
+- Remote nav: an overlay operation (`move`, `click`, `key`, `jump_query`, `apply_typing`) that arrives while no lease is active is refused with `no_lease` instead of run, for senders that announce the new `nav_lease_ctl` feature. The controller then re-arms the lease and re-sends the operation once ([BMXT-WIRE/2 §6.2](spec/bmxt-wire.md))
+- URLs that contain control characters are refused when opening or sending them
+- New `nav help` shows the nav manual (also listed in `help`)
+- Firefox: on pages whose `accesskey` takes Alt+Shift+C (for example Wikipedia), the https content script now catches the launch / reset shortcut and asks the background to run it
+
+#### BMXt-gate and the approval picker (§38)
+
+- The gatekeeper for requests from other devices is now called **BMXt-gate**, modeled on SELinux: one Rust policy (`bmxt-security`) decides allow / hold / deny **and** whether a person may grant a permission right now (approve a held request, give a time-limited window, `sync -allow`); refusing (`Deny`, `sync -deny`) always works. The approval check that used to live in two TypeScript places now comes from that policy
+- Inbound handlers and held-request execution accept only a request BMXt-gate has admitted (a type nothing else can create, single-use, checked at run time too), so a new inbound path cannot bypass the gate
+- New **audit log** and **`sync -audit`**: one record per decision (time, device, request type, verdict, whether approval `!!!>` was active, reason token). Tokens only — no URLs, typed text, or page content — stored the same way in every language; up to 500 records / 30 days; MAC under the password-derived key (a log that was edited restarts with a "tampered" record). Routine replies, plain reads and passive navigation are not recorded
+- **Rust decides, TypeScript only shows and executes (§38.E–H):** a new Rust state machine (`bmxt-gate`) takes the raw stored values and each event (inbound request, approve, deny, expiry tick) and returns what to do (run, reply, notify, store, show, set a timer). Request classification, sender kind, vault status, grant and audit MAC checks, the hold queue, failure replies and held-request summaries all moved out of TypeScript; a request runs only from a Rust "run" instruction. New CI check `check:security-host-blind`; new fuzz targets `security_gate_step` / `security_gate_view`. The WASM size budget is now 1 MiB (634 → 786 KiB)
+- **Sealed roster (§38.F):** the Family roster now carries a MAC under the password-derived key. A peer counts as a browser (and can be offered a time-limited window) only from a sealed roster; a roster saved while Locked or edited afterwards makes every peer "unknown" until the next pairing or mesh update re-seals it. A password change re-seals grants, the audit log and the roster
+- **Fix:** mesh peer announcements no longer reset a roster member's recorded browser to "unknown", which had silently disabled that peer's time-limited window
+- **Roster updates decided in Rust (§38.K step 1):** adding a device to the Family roster (pairing, invite, CLI setup, mesh announce) is now merged and sealed by `bmxt-gate`. A recorded browser kind is carried over only from a sealed roster that verifies; members of an unsealed or edited roster stay listed but as "unknown", so re-sealing can never turn an unverified entry into a trusted browser. The roster is capped at 256 devices. `check:security-host-blind` now also fails when TypeScript builds or seals a roster; new fuzz target `security_gate_roster_upsert`
+- **Vault operations and the `password` dialogue decided in Rust (§38.K steps 2–3):** creating, unlocking, locking and changing the password, the Family inside the vault, invites, staged joins, the approval session, the legacy purge and `password -reset` now run as one Rust state machine (`bmxt-vault`): it gets the raw stored values and returns what to store; TypeScript only reads, writes and supplies randomness. The `password` dialogue steps, answer handling and message choice moved to Rust too; the extension keeps the typed password only between the steps that need it and never stores it. Behaviour changes: a refused operation stores nothing (before, a missing session area could leave a half-written vault); `password -change` is refused while old or newer data is stored and keeps approval only when the key was Open; vault operations in one context are serialized. `check:security-host-blind` now also fails when TypeScript writes vault slots, calls the low-level vault crypto or re-adds dialogue rules; new fuzz targets `vault_op` / `password_dialogue`. WASM 786 → 880 KiB (budget 1 MiB)
+- **`sync -setup` / `sync -connect` dialogue decided in Rust (§38.K step 4):** the steps, the reading of answers, pasted codes (`bmxt-inv2.…` / `bmxt-rtc1.…`) and ticket files, the vault-state checks and every message now come from one Rust state machine (`bmxt-sync`). Each step returns either the next question or one request for the extension (create the invite / offer / answer, connect, copy, save or open a file, run the password dialogue), whose result goes back to Rust. A peer name or saved file name with control characters is never shown. `check:sync-host-blind` (new, part of `verify`) fails when TypeScript chooses dialogue messages, steps or code reading again; new fuzz target `sync_dialogue`. WASM 880 → 917.3 KiB (budget 1 MiB)
+- **Sync connect and the automatic mesh decided in Rust (§38.K step 5):** whether `sync -connect` may target a device, whether an incoming handshake code is accepted (role, Family, addressee, replay, code generation), whether the localhost listener may connect, how a vault lock or unlock affects connections, and every automatic-mesh rule (who offers to whom, which peers are live or busy, the offer retry budget, forwarding or accepting a relayed `mesh_signal`) now come from `bmxt-sync`. The CLI uses the same mesh rules, so it now applies the extension's limits to relayed signals (Family id of at least 8 characters, SDP up to 32000 characters, ICE entries of 1–4096 characters). The extension only runs WebRTC and storage. Handshake refusals for old, newer, expired or replayed codes are now shown as messages instead of raw keys, and the localhost listener says when Family sync is OFF. `check:sync-host-blind` now also covers the sync service and auto-mesh; new fuzz target `sync_decide`. WASM 917.3 → 941.9 KiB (budget 1 MiB)
+- **Command execution decided in Rust (§38.K step 6):** what remained of command meaning in TypeScript moved to `bmxt-core`: the `tab -send` / `bookmark -send` payloads (URLs, group, parent, open / save) for the prompt, pipes and the CLI; which UiActions need Family sync ON; `history -delete-range` bounds; pipe consumer arguments (no TypeScript fallback any more); `setting -set` values; imported `settings.json` bundles; the match fields of every `-list` line; closed values for UiAction modes and targets (new manifest `enum` field type, checked by Rust before a UiAction is sent); and what a tab picker selection means (move insert slot, the next tab outside the moving set, local / peer / mixed selection, Family send destination). Behaviour changes: a date-time bound without `Z` / `±HH:MM` is refused, as is `--to` before `--from`; more than 20 send URLs, a send group title over 64 characters, or more than 200 bookmark ids / history URLs are refused (the CLI now refuses these up front too); non-http(s) tokens are dropped from `tab -send`; pipe `bookmark -send` / `-add` / `-move` sanitize `--parent` and `--group`; a pipe the Rust classifier cannot read is refused; `sync.bookmarkSend.noUrls` is shown as a message instead of a raw key; the CLI `setting -set` font family now accepts `_` and a font size no longer accepts `+12` (same rules as the extension); a settings bundle may only name image files inside the bundle with an allowed extension. New `check:dispatch-host-blind` (part of `verify`) fails when TypeScript decides any of these again; new fuzz targets `core_time_bound`, `core_setting_set`, `core_settings_import`, `core_list_line`, `core_tabs_selection`. WASM 941.9 → 1007.6 KiB (budget 1 MiB)
+- **Peers name themselves (§38.K):** `peer_announce` now carries the sender's own browser kind and display name (optional fields; older peers ignore them, no `wireProtocol` change on its own). The receiving browser records them in the sealed roster, so a Family browser can be offered a time-limited window in real use (before, only test-seeded rosters had browser peers). Unknown kinds never erase a recorded one. `sync -setname` re-announces at once, so peers show the new name in the approval prompt and `sync -members`. The CLI declares no kind
+- **Fix:** the audit log no longer carries forward a stored record that fails validation; such a log restarts with a "tampered" record instead of silently refusing every new record
+- **Approval picker (§38.L) replaces the approval panel:** held requests (CLI, MCP, other browsers) are listed in a `hold` picker column with its own detail bar. It opens beside the prompt when a request arrives without taking focus, and closes when nothing is waiting. Approval is keyboard-only inside the column: move there like any picker, choose the request with ↑↓, type `approve` at the column's prompt, then the **confirmation code** shown for that request (4 characters; 3 tries), and for browser peers pick 1 once / 2 15 min / 3 1 hour / 4 until the browser closes; `deny` refuses. The buttons are gone. The dialogue is Rust (`bmxt_gate::hold_prompt`), and the gate checks the code again before anything runs (a wrong code is audited as `confirm_mismatch`); the code is never sent to the requester. `approve` is not a command of the main prompt, compound lines, the door, MCP or peers. Approval still needs `password -session 5|15`. `check:security-host-blind` now also fails when TypeScript approves or denies outside the picker prompt or compares the code; new fuzz target `security_hold_prompt`. WASM 1007.6 → 1000.4 KiB (`bmxt-gate` built for size)
+- **`| browse` is now `| picker` (breaking):** the pipe consumer that opens a list column is renamed to match what it opens and to avoid confusion with "browser". `browse` and `| browse` are no longer recognised (unknown command / unknown pipe consumer); completion, help, usage, the tutorial and the CLI REPL use `| picker`. Saved tutorial progress moves to the new id `tab-list-picker`. The WASM size budget is now 2 MiB
+- **The approval picker is a sub-prompt (§38.N):** everything needed to approve now happens in the column's own prompt. When approval is closed, `approve` asks for 5 or 15 minutes (Enter = 5) and then the password in a masked field (never echoed, never kept in history; empty or Esc cancels; 3 tries), opens the session there and continues with the confirmation code and, for browser peers, the grant choice. A typed visible line in the password step cancels instead of being read. While the column answers a request, that request's clock stops (at most 5 minutes in total) and restarts with the time that was left when the dialogue ends or is cancelled, or when the column closes. Wire (optional fields, no `wireProtocol` change on its own): mutate requests may carry `waitExtends: true`; `hold_notice` gains state `paused` with `waitMs` (≤ 360 000); new constants `SECURITY_HOLD_PAUSE_MAX_MS` (300 000) and `SECURITY_HOLD_NOTICE_WAIT_MAX_MS`. The clock stops only for requests from senders that set `waitExtends` (this CLI and extension); others keep 60 s. Senders extend their reply wait to `waitMs` + 30 s on `paused`; the CLI exec / hub RPC wait (door, `bmxt exec`, MCP) is now 420 s. `check:security-host-blind` also fails when TypeScript stops / restarts a hold clock outside the picker prompt or reads the pause / password-attempt limits; fuzz targets `security_hold_queue`, `security_gate_step` and `security_hold_prompt` check the new steps. WASM 1000.5 → 1017.0 KiB
+- **The approval column looks like a prompt (§38.O):** its bottom is now a small terminal in the style of the main prompt — the opening question (approve / deny / help) and whether approval is open, the dialogue log, and a `hold> ` line with a caret instead of a boxed search field. The request card no longer shows `waitExtends` or fields whose value is unset (`null` / `""`).
+- **Picker sub-prompt frame (§38.P):** a reusable frame gives a picker column its own prompt — log, input line with a caret and native editing (←→, Home/End, IME), candidate menu with per-word help, masked field — and one adapter per column supplies the meaning (`side-picker/subprompt/`; template `manifest/templates/picker-subprompt-adapter.steps.md`). The approval column is the first adapter: Rust offers the words of each step (`approve` / `deny` / `help`; 5 / 15; grant 1–4; `cancel`) through the new WASM export `security_hold_prompt_candidates`, never the confirmation code or the password. Tab fills / cycles and never submits; no history is kept. WASM 1017.1 → 1019.1 KiB
+- **The approval column is one terminal (§38.Q):** the request list and the request card are gone; the held requests are printed as plain log lines (sender, request, fields, reason, confirmation code, time left; a `*`-marked list when more than one waits), followed by the dialogue and the `hold>` line in the same scroll, like the main prompt. The candidate menu sits under the prompt line. No change to the dialogue, the gate or the wire.
+- **Picker prompt candidate menu keys match the main prompt (§38.R):** ↓ / Tab next (wraps), ↑ previous (closes the menu on the first item), Shift+Tab previous, Esc closes the menu (it stays closed until Tab, a new question or a submit). Enter puts the highlighted word on the line; Enter again — or Enter on a line that already is the word — submits. With the menu closed, ↑↓ choose the request and Esc behaves as before.
+- **Readability (§38.S):** the approval sign `!!!>` is shown on the main prompt only; picker prompts always end with `>`, and the code step reads `[enter the confirmation code]>`. The confirmation code line and the typed code are bold. Terminal log and prompt lines (main and picker) use line height 1.5 (new CSS variable `--bmxt-line-height`; was the browser default / 1.35).
+- **Fix — picker prompt typing and menu placement (§38.T):** after a click in the column (e.g. on the candidate menu) typed characters were lost; the hidden input now takes focus back on the next key or on a mouse-up without a selection. The candidate menu is always fully inside the column (the log scrolls up by the menu and prompt height); when the menu closes, the moved-up log stays where it is until you scroll up.
+- **Fix — select and copy in the picker prompt (§38.U):** log and prompt text in the approval column can be drag-selected and copied with Ctrl/Cmd+C (previously a press moved focus to the hidden input and cleared the selection, and Ctrl+C was taken as cancel). Ctrl/Cmd+V pastes into the prompt line.
+- **New `tab -pull` — pull tabs from another device (§38.V):** `tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>|--ungroup] [--close]` opens a Family peer's tabs on this browser at that spot (background tabs; http(s) URLs only; URLs come from the peer's own tab list). The peer tabs are **kept** by default; only with `--close` does it then close the tabs that actually opened, as a separate request the peer holds for approval. In `tab -list --peers | picker`, `move` of tabs from one peer onto a local window / group / tab now builds and submits this line (`move --close` adds `--close`) instead of failing with "move destination is not on the same remote device"; the picker only assembles the line (arguments decided in Rust, `tabs_picker::selection` op `pullDest`). The CLI refuses `tab -pull` (no tabs to open into). Moves between two other devices still refuse, with a clearer message
+- **BMXT-WIRE §9.1 — destructive operations are explicit opt-in:** `close_tabs` / `close_windows` / `close_group` and bookmark `remove` are marked `destructive: true` in `bmxt-sync-wire.json`. They are sent only on an explicit declaration (a close / remove command or `--close`), never by default, a setting or inference; always as their own held request; and after a partial success only for what succeeded. Codegen rejects a destructive op marked `policyPassive` and emits `SYNC_BUS_DESTRUCTIVE_OPS` / `DESTRUCTIVE_OPS`; the new `check:wire-destructive` (part of `verify`) fails CI when a destructive op is built outside the explicit-command senders or a close-after flag turns on outside the `--close` parsers. No wire bytes change; no `wireProtocol` change on its own
+
+#### Password and sync setup as prompt commands (§37)
+
+- New `password` command replaces the password panel: `password -status`, `-set`, `-unlock`, `-lock`, `-change`, `-session 5|15`, `-join`, `-purge-legacy`, and `-reset` (start over after a forgotten password). The password is never an argument: for that one question a dedicated password field (`type=password`) replaces the prompt line, and its input is never shown, logged, or added to history or completion
+- `sync -setup` and `sync -connect <deviceId>` are prompt dialogues instead of the wizard panel: numbered choices, `c` copy / `s` save a ticket file / paste or `o` open the peer's file, `b` back, Esc cancel. They ask for the password first when the vault is locked or unset, and run the invite join in the same dialogue. Codes are logged only as a prefix and length
+- The bar above the prompt and the approval panel now name the `password -…` command to run
+- Terms: the **key** is **Locked** / **Open** (was "locked / unlocked"), and the approval session is called **approval**. While approval is active the prompt sign is `!!!>` instead of `>` (not `#`, which already marks tab references `#t:` and picker marks; a symbol rather than a localized label, so stored logs have one form), and command echoes in the log keep the sign shown when they were entered
+- Closing the BMXt window ends approval (it belongs to that window). The key stays Open (Family sync keeps running) until `password -lock` or a browser restart. A newly opened BMXt window never starts with a session
+
+#### Password protection (§36)
+
+- **Breaking — back up first, then update the extension and the CLI together:** the Family key is now encrypted with a BMXt password (Argon2id → AES-256-GCM). The old plain-text Family is **discarded, not migrated**: on first start `password -purge-legacy` lists what will be removed (Family membership, roster, discovery cache, read grants, time-limited windows) and what stays (device id, display name, UI settings), suggests `setting -export`, and removes nothing until you confirm. Then set the password, create a new Family on one device, and re-join every other device
+- The password is entered only in a dedicated password field (`type=password`; see §37) — never on the prompt line. Use the same password on every browser and the CLI. A browser is locked again after it restarts; while locked, Family sync stops and the bar says what to do. `password -lock` disconnects at once
+- Invites are `bmxt-inv2.…`, encrypted with the password. `sync -pair <code>` stages the invite and `password -join` asks for the password; old `bmxt1.…` codes and codes from another key generation are refused with guidance
+- **Approval session** (5 / 15 min) opened with the password: approving held requests, time-limited windows, and `sync -allow` need an open session; Deny and `sync -deny` always work
+- Read grants and time-limited windows are MAC-protected; edited grants count as none and a warning bar appears. `bmxt setup` needs the browser unlocked first
+- A forgotten password cannot be recovered — see [sync → Forgot the password](commands/sync.md#sync-password-forgotten)
+
+#### Human approval for every peer change (§35)
+
+- **Breaking (update the CLI together):** every state-changing request from a Family peer or the CLI (open / close / activate / move tabs, `nav -click|-type`, bookmark changes, …) is **held** on this browser and shown in an approval panel under the prompt. Nothing runs until you click **Approve** (Enter at the prompt never approves; the button arms after a short delay). Deny or a 60 s timeout tells the sender why
+- Browser peers can be approved for a time-limited window (15 min / 1 h / until the browser closes); a bar shows active windows and revokes them. CLI peers are approved one request at a time. Approvals are never forwarded between peers
+- Reading this browser from another device (`dom -list`, `tab -shot`) is now **denied by default**. New `sync -allow <deviceId> --dom|--capture|--all` and `sync -deny <deviceId> [--dom|--capture|--all]`; `sync -members` shows the grants
+- Senders show plain guidance for denied, expired, or not-allowed requests
+- Security policy lives in a separate Rust crate (`bmxt-security`, via WASM); wire feature `security_grants`, `hold_notice`, optional `reason`
+
+#### Wire spec, remote nav, and desktop focus (planned as 0.96.7)
+
+- Phone / mobile browser support ended: the `host-ui` setting and the mobile UI (soft key bar, tap-to-select candidates) were removed. Leftover `hostUiMode` / `extraKeysMode` values are ignored on import. Firefox no longer declares `gecko_android`
+- Candidate menu: substring matching from the first character (prefix matches ranked first; shared with the CLI via bmxt-core)
+- Added `tab -pin-on` / `tab -pin-off` (`[<tabId>…] [--device <id>]`; no id = operation-target tab; also as a pipe consumer, e.g. `tab -list | tab -pin-on`). The tab picker action menu offers pin / unpin
+- Arguments such as group names, display names, and URLs honor quotes (`'…'` / `"…"`) and escapes; fixed extra symbols being added to tab group names
+- Defined **[BMXT-WIRE](spec/bmxt-wire.md)** (version 1 at the time; version 2 in this release, see below), the normative Family DataChannel spec, generated for TS and Rust from `shared/manifest/bmxt-sync-wire.json`: strict frame reader, frames whose `from` does not match the DataChannel peer are dropped, idempotency keys, disconnect rules, and runtime `capabilities` on `peer_announce`
+- Remote nav: `nav -enter --device <id> --tab <tabId>` drives nav on a Family peer's tab. Typing (and `translate -on` in Chrome) stays in this prompt; only the committed text is sent. The candidate menu offers peers that accept remote nav, then their https tabs
+- Added `sync -remote-nav [--on|--off]` to allow or refuse remote nav from peers (default on)
+- `translate -on` explains instead of enabling where the built-in Translator is missing (Firefox)
 
 ### 0.96.6
 
@@ -203,6 +308,49 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 ## CLI (BMXtCLI)
 
 GitHub Releases: tags `cli-v*` · [releases](https://github.com/UNRsports/bmxt/releases).
+
+### 0.4.5
+
+Paired extension: **0.97.0**
+
+**Breaking — update together with extension 0.97.0.** 0.4.1 was not released; its changes are included here.
+
+- [Important / breaking] The Family key is now stored encrypted with a password that only you know. Earlier unencrypted Family data is discarded after you confirm on the terminal, so you need to join the Family again. Update together with extension 0.97.0
+- Added `tab -pin-on` / `tab -pin-off` to pin or unpin tabs in a connected browser (`tab -pin-on <tabId>… --device <id>`, or via a pipe such as `tab -list --device <id> | tab -pin-on`)
+- REPL candidate menu now uses substring matching instead of prefix matching (filters from the first character; prefix matches are listed first)
+- Arguments such as group names, display names, and URLs now honor quotes (`'…'` / `"…"`) and escapes; fixed extra symbols being added to tab group names
+- Removed the `host-ui` setting following the end of smartphone support (existing settings files still load)
+- Traffic between connected devices now follows the BMXt-wire specification; messages whose sender does not match the connection are dropped
+- Fixed a crash, found by fuzz testing, when receiving a Family message with a malformed expiry time
+- `bmxt`, `bmxt setup`, `bmxt daemon -start`, and `sync -pair` now ask for the password on the terminal (input is not shown, and is never taken from arguments, environment variables, or MCP)
+- Login autostart does not unlock, so an autostarted daemon shows guidance and exits; run `bmxt daemon -start` in a terminal
+- Changes to a browser requested through MCP or `bmxt exec` are now held until a person approves them in that browser. A `reason` you pass is shown in the approval view. `bmxt mcp --allow-mutations` was removed (it is accepted and ignored)
+- Lines that change the CLI itself (`setting -set`, `sync -setname`, and so on) can no longer be run through MCP or `bmxt exec`; run them in the REPL
+- [Breaking] The pipe that opens a list in a selection view was renamed from `| browse` to `| picker`
+- Text lengths exchanged between devices are now counted in UTF-8 bytes, and the communication spec was updated to BMXt-wire version 2
+- When `nav -enter` drives a tab in a connected browser, operations that arrive late after the connection dropped are no longer run
+- URLs that contain control characters are now refused
+- `nav help` now shows how to use the nav command
+
+#### Wire and nav (§40)
+
+- Lengths are counted in UTF-8 bytes and `wireProtocol` is **2** ([BMXT-WIRE/2](spec/bmxt-wire.md)); the settings push is split with `bmxt_text::split_utf8`, never inside a character
+- `nav -enter` arms a lease (`leaseMs`, heartbeat every 5 s) when the peer announces `nav_lease`, announces `nav_lease_ctl`, and on a `no_lease` refusal re-sends `start` with a lease and then the operation once
+
+#### Password protection (§36)
+
+- **Breaking — back up first, then update the extension and the CLI together:** `config.json` keeps the Family key only inside an encrypted `vault` (no plain `seedB64`). Old plain-text data is discarded after a confirmation on the terminal (`familyId` / `seedB64`, invite / offer / answer ticket files, `door-token`, which is recreated); device id, display name, `settings.json`, and history stay. Copy `~/.config/bmxt/bmxt-cli-ui-settings/settings.json` first if you like
+- `bmxt`, `bmxt setup`, `bmxt daemon -start`, and `sync -pair` ask for the password on the terminal (`/dev/tty`, no echo); never from arguments, environment variables, the door, or MCP. Without a terminal they refuse with guidance. `bmxt exec` / `bmxt mcp` are unchanged and use the unlocked resident
+- `bmxt daemon -start` hands the unlocked keys to the daemon once over its stdin pipe. **Login autostart does not unlock**: an autostarted daemon stays locked and exits with guidance — run `bmxt daemon -start` in a terminal
+- Invites are `bmxt-inv2.…` (password-encrypted); `bmxt1.…` is refused. Envelopes carry a key generation (`keyGen`) checked before decryption, with update / re-join guidance on a mismatch
+
+#### Approval for MCP and `bmxt exec` changes (§35)
+
+- **Breaking (update the extension together):** `bmxt mcp --allow-mutations` is removed (accepted and ignored with a notice). All MCP tools are always listed; mutating tools and `bmxt_run` take an optional `reason` and their changes are held on the receiving browser until a person approves there
+- The door (`bmxt mcp`, `bmxt exec`) refuses lines that change the CLI itself (`setting -set`, `sync -setname`, …); run them in the REPL. Policy echo is `read_only` / `peer_only`; an older resident is refused with a restart hint
+- Hub RPC methods are a closed table; unknown methods are refused
+- The bus refuses mutations to peers without `security_grants`, waits up to 90 s for held requests, accepts replies only from the target peer, and prints guidance for denied / expired / not-allowed requests
+- `sync -allow` / `sync -deny` are browser-only; the CLI prints where to run them
 
 ### 0.4.0
 

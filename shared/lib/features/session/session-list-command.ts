@@ -1,5 +1,5 @@
 import type { ListCommandEntry } from "../command-line/list-commands/types.ts"
-import { parseSessionListLine } from "./session-list-parse.ts"
+import { parseSessionListLine } from "../command-line/list-commands/list-line-match.ts"
 import { buildSessionListResult } from "./session-list-result.ts"
 import { formatSessionListPlainLines } from "./session-list-plain.ts"
 

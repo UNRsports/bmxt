@@ -1,6 +1,6 @@
 [package]
 name = "bmxt-cli"
-version = "0.4.0"
+version = "0.4.5"
 edition = "2021"
 rust-version = "1.88"
 description = "BMXt terminal peer (Family WebRTC command bus client)"
@@ -12,11 +12,16 @@ name = "bmxt"
 path = "src/main.rs"
 
 [dependencies]
+bmxt-cli-input = { path = "../../shared/crates/bmxt-cli-input" }
 bmxt-core = { path = "../../shared/crates/bmxt-core", default-features = false }
 bmxt-family = { path = "../../shared/crates/bmxt-family" }
 bmxt-peer-rtc = { path = "../../shared/crates/bmxt-peer-rtc" }
+bmxt-security = { path = "../../shared/crates/bmxt-security" }
+bmxt-sync = { path = "../../shared/crates/bmxt-sync" }
 bmxt-sync-wire = { path = "../../shared/crates/bmxt-sync-wire" }
+bmxt-text = { path = "../../shared/crates/bmxt-text" }
 bmxt-ui-settings = { path = "../../shared/crates/bmxt-ui-settings" }
+bmxt-vault = { path = "../../shared/crates/bmxt-vault" }
 clap = { version = "4", features = ["derive"] }
 crossterm = "0.28"
 dirs = "5"
@@ -33,10 +38,14 @@ axum = { version = "0.8", default-features = false, features = ["http1", "json",
 tower-http = { version = "0.6", features = ["cors"] }
 rmcp = { version = "3", features = ["server", "transport-io", "macros", "schemars"] }
 subtle = "2"
+# EN: Echo-free password input from the controlling terminal (todo §36).
+rpassword = "7"
+zeroize = "1"
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
+portable-pty = "0.9.0"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [
@@ -44,3 +53,6 @@ windows-sys = { version = "0.59", features = [
   "Win32_System_Threading",
   "Win32_System_Diagnostics_ToolHelp",
 ] }
+
+[lints]
+workspace = true

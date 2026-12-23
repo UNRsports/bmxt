@@ -1,7 +1,7 @@
+import { upsertRosterMemberOp, type RosterUpsertStatus } from "../../security/host/security-ops.ts"
 import { loadOrCreateDeviceIdentity } from "../device/device-identity.ts"
-import { loadFamilyMembership } from "../device/family-membership"
 import type { SyncRosterDocument, SyncRosterMember } from "../types"
-import { SYNC_ROSTER_STORAGE_KEY } from "../workdir/storage-keys"
+import { SYNC_ROSTER_STORAGE_KEY } from "../workdir/storage-keys.ts"
 
 function isRosterDocument(value: unknown): value is SyncRosterDocument {
   if (value === null || typeof value !== "object") {
@@ -24,35 +24,34 @@ export async function loadLocalRoster(): Promise<SyncRosterDocument | null> {
   return raw
 }
 
-export async function saveLocalRoster(doc: SyncRosterDocument): Promise<void> {
-  await chrome.storage.local.set({ [SYNC_ROSTER_STORAGE_KEY]: doc })
+/**
+ * EN: Record a member and this device in the roster. The merge (which recorded browser kinds
+ *     survive, the Family id, ordering) and the MAC are decided by Rust (`bmxt-gate`, todo
+ *     §38.K); this only passes this device's identity and the member through.
+ * JA: 端末と自端末を名簿に記録する。結合（残すブラウザの種類 · Family ID · 並び）と MAC は Rust
+ *     （`bmxt-gate`、todo §38.K）が決める。ここは自端末の情報と端末をそのまま渡すだけ。
+ */
+export async function upsertLocalRosterMember(member: SyncRosterMember): Promise<RosterUpsertStatus> {
+  return upsertRosterMemberOp(await selfDevice(), member)
 }
 
-export async function upsertLocalRosterMember(member: SyncRosterMember): Promise<SyncRosterDocument> {
-  const membership = await loadFamilyMembership()
+/**
+ * EN: Record what a connected peer says about itself in `peer_announce` (browser kind, display
+ *     name from `sync -setname`). Values are passed through unread; Rust keeps the recorded kind
+ *     / name when they are absent or unrecognised, and stores nothing while the vault is locked.
+ * JA: 接続中の peer が `peer_announce` で自分について告げた内容（ブラウザの種類 · `sync -setname` の
+ *     表示名）を記録する。値は読まずにそのまま渡す。無い · 知らない値なら Rust が記録済みの値を残し、
+ *     金庫がロック中なら何も保存しない。
+ */
+export async function recordPeerSelfAnnounce(
+  deviceId: string,
+  browser: string | undefined,
+  displayName: string | undefined
+): Promise<RosterUpsertStatus> {
+  return upsertRosterMemberOp(await selfDevice(), { deviceId, browser, displayName })
+}
+
+async function selfDevice(): Promise<{ deviceId: string; displayName: string; browser: string }> {
   const device = await loadOrCreateDeviceIdentity()
-  const familyId = membership?.familyId ?? member.familyId
-  const prev = await loadLocalRoster()
-  const baseMembers = prev && prev.familyId === familyId ? prev.members : []
-  const others = baseMembers.filter((m) => m.deviceId !== member.deviceId)
-  const self: SyncRosterMember = {
-    deviceId: device.deviceId,
-    displayName: device.displayName,
-    browser: device.browser,
-    familyId,
-    updatedAt: new Date().toISOString(),
-    endpointHint: null
-  }
-  const withoutSelf = others.filter((m) => m.deviceId !== self.deviceId)
-  const merged = [...withoutSelf, member.deviceId === self.deviceId ? self : member, self].filter(
-    (m, index, arr) => arr.findIndex((x) => x.deviceId === m.deviceId) === index
-  )
-  const doc: SyncRosterDocument = {
-    version: 1,
-    familyId,
-    members: merged.sort((a, b) => a.deviceId.localeCompare(b.deviceId)),
-    updatedAt: new Date().toISOString()
-  }
-  await saveLocalRoster(doc)
-  return doc
+  return { deviceId: device.deviceId, displayName: device.displayName, browser: device.browser }
 }

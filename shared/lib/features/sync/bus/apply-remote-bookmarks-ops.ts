@@ -3,11 +3,12 @@
  * JA: ピアからのブックマーク操作要求をこのブラウザの API で実行する（id はローカル）。
  */
 
+import { clipUtf8, exceedsUtf8Bytes, toWellFormedText } from "../../format/utf8-text.ts"
 import type { SyncBookmarksOp } from "../types.ts"
 
 const MAX_IDS = 200
-const MAX_TITLE = 512
-const MAX_ID_LEN = 64
+const MAX_TITLE_BYTES = 1536
+const MAX_ID_BYTES = 64
 const BOOKMARK_ID_PATTERN = /^[A-Za-z0-9_-]+$/
 
 function sanitizeBookmarkIds(ids: readonly string[]): string[] {
@@ -17,7 +18,7 @@ function sanitizeBookmarkIds(ids: readonly string[]): string[] {
       continue
     }
     const id = raw.trim()
-    if (id.length === 0 || id.length > MAX_ID_LEN) {
+    if (id.length === 0 || exceedsUtf8Bytes(id, MAX_ID_BYTES)) {
       continue
     }
     if (!BOOKMARK_ID_PATTERN.test(id)) {
@@ -36,7 +37,7 @@ function sanitizeParentId(raw: string | null): string | null {
     return null
   }
   const id = raw.trim()
-  if (id.length === 0 || id.length > MAX_ID_LEN) {
+  if (id.length === 0 || exceedsUtf8Bytes(id, MAX_ID_BYTES)) {
     return null
   }
   if (!BOOKMARK_ID_PATTERN.test(id)) {
@@ -46,7 +47,7 @@ function sanitizeParentId(raw: string | null): string | null {
 }
 
 function sanitizeTitle(raw: string): string {
-  return raw.trim().slice(0, MAX_TITLE)
+  return clipUtf8(toWellFormedText(raw.trim()), MAX_TITLE_BYTES)
 }
 
 function isHttpsUrl(raw: string): boolean {
@@ -181,6 +182,6 @@ export async function applyRemoteBookmarksOps(
     return { ok: false, detail: `unknown_op:${JSON.stringify(_exhaustive)}` }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    return { ok: false, detail: message.slice(0, 200) }
+    return { ok: false, detail: clipUtf8(toWellFormedText(message), 600) }
   }
 }

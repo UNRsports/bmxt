@@ -1,20 +1,42 @@
 {
-  "0.96.6": {
+  "0.97.0": {
     "ja": [
-      "BMXt CLI のセットアップウィザード（`bmxt setup`）に対応。端末に表示されたセットアップページを開き、6 桁の確認コードを端末で承認するだけで、このブラウザが Family に参加できるように",
-      "セットアップ中に限り、CLI 側の UI 設定をこのブラウザへ 1 回だけ取り込めるように。取り込み前の設定は自動で退避され、`setting -restore-setup` で元に戻せる",
-      "プロンプトに `setup` コマンドを追加。`setup help` でセットアップウィザードの使い方を表示",
-      "【互換性のない変更】接続した端末間（Family）の通信の暗号形式を更新し、改ざん・再送への保護を強化。CLI も 0.4.0 以降へ同時に更新すること",
-      "Firefox: サイトへのアクセス許可を求める際、ローカルの CLI への接続許可も一緒に求めるように（セットアップページを動かすために必要）",
-      "ブラウザ再起動後に BMXt を開くと、無関係なウィンドウが前面に出ることがある不具合を修正"
+      "【重要・互換性のない変更】接続した端末間（Family）の鍵を、自分だけが知るパスワードで暗号化して保護するように変更。以前の Family 情報は引き継がれないため、確認のうえ破棄し、すべての端末で Family に参加し直す必要があります。拡張機能と CLI（0.4.5 以降）は同時に更新してください",
+      "スマホ版サポートを廃止",
+      "候補メニューの動作を改善",
+      "タブのピン留めオプションを実装",
+      "タブグループ名に関する処理の改善",
+      "BMXt-wire規格の制定とnavコマンドへの適用",
+      "パスワードを管理する password コマンドを追加（設定・ロック解除・ロック・変更など）。パスワードはプロンプト行ではなく専用の入力欄でだけ受け付け、保存も表示もしません",
+      "他の端末・CLI・MCP からの変更操作（タブを開く・閉じる・移動するなど）は、このブラウザで人が承認するまで実行されないように。承認は、要求が届くとプロンプトの横に開く承認用の画面で行います",
+      "他の端末からこのブラウザのページ内容を読み取る操作は、既定で拒否するように（sync -allow で端末ごとに許可、sync -deny で取り消し）",
+      "他の端末からの要求を判定・記録する仕組み「BMXt-gate」を導入。sync -audit で判定の記録を確認できるように",
+      "sync -setup / sync -connect を、パネル形式からプロンプト上の対話形式に変更",
+      "他の端末のタブをこのブラウザへ取り込む tab -pull を追加。タブの一覧画面で、他の端末のタブをこのブラウザへ移動する操作にも対応",
+      "【互換性のない変更】一覧を選択画面で開くパイプ「| browse」を「| picker」に名称変更",
+      "他の端末のタブを nav で操作できる「リモート nav」を追加（nav -enter --device <端末ID> --tab <タブID>）。受け入れるかどうかは sync -remote-nav で切り替え可能",
+      "端末間でやり取りする文字の長さを UTF-8 のバイト数で数えるように統一し、通信規格を BMXt-wire 第 2 版に更新（日本語などで送れる文字数は従来と同等以上）",
+      "制御文字を含む URL は開かずに拒否するように",
+      "nav help で nav コマンドの使い方を表示できるように"
     ],
     "en": [
-      "Added support for the BMXt CLI setup wizard (`bmxt setup`): open the setup page shown in the terminal, approve the 6-digit code in the terminal, and this browser joins your Family",
-      "During setup, this browser can take in the CLI's UI settings once. Your previous settings are backed up automatically and can be restored with `setting -restore-setup`",
-      "Added the `setup` command to the prompt; `setup help` explains how to use the setup wizard",
-      "[Breaking] Updated the encryption format used between connected devices (Family), with stronger protection against tampering and replay. Update the CLI to 0.4.0 or later at the same time",
-      "Firefox: when asking for site access, the extension now also asks for access to the local CLI connection (needed for the setup page)",
-      "Fixed an issue where opening BMXt after a browser restart could bring an unrelated window to the front"
+      "[Important / breaking] The key shared between connected devices (Family) is now protected by a password that only you know. Earlier Family data is not carried over: after you confirm, it is discarded and every device must join the Family again. Update the extension and the CLI (0.4.5 or later) at the same time",
+      "Stopped support for the smartphone version",
+      "Improved the operation of the candidate menu",
+      "Implemented the pin option for tabs",
+      "Improved the processing of tab group names",
+      "Developed the BMXt-wire specification and applied it to the nav command",
+      "Added the password command to manage your password (set, unlock, lock, change, and more). The password is typed only in a dedicated password field, never on the prompt line, and is never stored or shown",
+      "Changes requested by other devices, the CLI, or MCP (opening, closing, or moving tabs, and so on) now run only after a person approves them in this browser. Approval happens in an approval view that opens next to the prompt when a request arrives",
+      "Other devices can no longer read page content in this browser by default (allow per device with sync -allow; revoke with sync -deny)",
+      "Introduced BMXt-gate, which decides on and records every request from other devices; review the records with sync -audit",
+      "sync -setup / sync -connect are now step-by-step dialogues in the prompt instead of a panel",
+      "Added tab -pull to bring tabs from another device into this browser; moving another device's tabs into this browser from the tab list view also works now",
+      "[Breaking] The pipe that opens a list in a selection view was renamed from \"| browse\" to \"| picker\"",
+      "Added remote nav to drive another device's tab with nav (nav -enter --device <device id> --tab <tab id>); whether this browser accepts it can be switched with sync -remote-nav",
+      "Text lengths exchanged between devices are now counted in UTF-8 bytes, and the communication spec was updated to BMXt-wire version 2 (you can send at least as much Japanese or other text as before)",
+      "URLs that contain control characters are now refused instead of opened",
+      "nav help now shows how to use the nav command"
     ]
   }
 }

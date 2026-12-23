@@ -1,5 +1,5 @@
 /**
- * EN: First commands whose `-list` output can feed a pipe (`… -list | browse` / `| close` / …).
+ * EN: First commands whose `-list` output can feed a pipe (`… -list | picker` / `| close` / …).
  * JA: `-list` 結果をパイプ左辺にできる第一コマンド。
  */
 

@@ -47,7 +47,7 @@ search のヒットは描画前に **`PickerEntry`**（`url`, `source`, 表示�
 | **`Alt`**（tab / search / dom 詳細バー） | **`--auto` / `--manual`** page-active を切替（保存される） |
 | **`Alt`**（nav 詳細バー） | nav オーバーレイ **ON** / **OFF** |
 | **`→`**（詳細バーから） | 対応するピッカー列へ入る（列は左へアニメーション） |
-| **`Ctrl+C`**（詳細バーから） | 対応する browse 列を閉じる（**tab** / **search** / **dom** / **setting** / **bookmark** / **history**）。**nav** 詳細バー選択時は **nav を disarm** |
+| **`Ctrl+C`**（詳細バーから） | 対応する picker 列を閉じる（**tab** / **search** / **dom** / **setting** / **bookmark** / **history**）。**nav** 詳細バー選択時は **nav を disarm** |
 
 nav オーバーレイ **ON** 中はフォーカスを **nav 詳細バーに固定**（typing モードのみ一時例外）。各バーにはモード別ヒントが出ます。配線は **`lib/features/bmxt-window/use-detail-bar-keyboard.ts`** の **`useDetailBarKeyboard`**。
 
@@ -67,24 +67,24 @@ nav オーバーレイ **ON** 中はフォーカスを **nav 詳細バーに固�
 
 Service Worker の **`run`** は `*-exit -list` で案内行を返すだけで、実際の閉じる処理はウィンドウ UI が行います。
 
-**列の開き方（UI 優先 — `<list> | browse` またはピッカー専用フロー）**
+**列の開き方（UI 優先 — `<list> | picker` またはピッカー専用フロー）**
 
 | 入力 | 動作 |
 |------|------|
-| `tab -list | browse` / `tab -list -url | browse` | タブピッカー列を開く |
+| `tab -list | picker` / `tab -list -url | picker` | タブピッカー列を開く |
 | `group new`（タブ ID なし） | **group-new** variant のタブピッカー列 |
 | `search -list` のみ（末尾スペースなし）+ **Enter** | **`search -list `** に復帰（continuation） |
-| `search -list … | browse` + **Enter** | **search** ピッカー列で検索実行 |
-| `dom -list … | browse` のみ + **Enter** | mode／flavor 未確定時は `--normal` / `--with` / `--html` / `--react` のオプションメニュー |
-| `dom -list … [--normal|--with] [--html|--react] … | browse` + **Enter** | DOM 取得後、dom 列を開く |
-| `setting -list | browse` + **Enter** | 設定ピッカー列を開く（**[`setting`](setting.md#setting-ja)** 参照） |
-| `bookmark -list … \| browse` + **Enter** | **bookmark** ツリーピッカー（フォルダツリー。操作は typed CUI 行） |
-| `history -list … \| browse` + **Enter** | **history** ツリーピッカー（月→日→訪問。操作は typed CUI 行） |
+| `search -list … | picker` + **Enter** | **search** ピッカー列で検索実行 |
+| `dom -list … | picker` のみ + **Enter** | mode／flavor 未確定時は `--normal` / `--with` / `--html` / `--react` のオプションメニュー |
+| `dom -list … [--normal|--with] [--html|--react] … | picker` + **Enter** | DOM 取得後、dom 列を開く |
+| `setting -list | picker` + **Enter** | 設定ピッカー列を開く（**[`setting`](setting.md#setting-ja)** 参照） |
+| `bookmark -list … \| picker` + **Enter** | **bookmark** ツリーピッカー（フォルダツリー。操作は typed CUI 行） |
+| `history -list … \| picker` + **Enter** | **history** ツリーピッカー（月→日→訪問。操作は typed CUI 行） |
 | `translate -on` + **Enter** | 翻訳アシストを有効化（プロンプトにフォーカス維持） |
 
-**プレーン `-list`（ターミナルログ・列なし）** — **`tab -list`** / **`dom -list`** / **`search -list`** / **`session -list`** / **`setting -list`** / **`bookmark -list`** / **`history -list`** が既定。対話列は **`<list> | browse`**。出力スキーマは **`bmxt-list/1`**（**[`-list` 出力レジストリ](../architecture.md#list-commands-registry-ja)** 参照）。
+**プレーン `-list`（ターミナルログ・列なし）** — **`tab -list`** / **`dom -list`** / **`search -list`** / **`session -list`** / **`setting -list`** / **`bookmark -list`** / **`history -list`** が既定。対話列は **`<list> | picker`**。出力スキーマは **`bmxt-list/1`**（**[`-list` 出力レジストリ](../architecture.md#list-commands-registry-ja)** 参照）。
 
-**ツリーピッカー（`bookmark -list | browse` / `history -list | browse`）**
+**ツリーピッカー（`bookmark -list | picker` / `history -list | picker`）**
 
 共有 chrome: **`lib/features/side-picker/tree/`**（`TreePickerBody` · `useTreePickerKeyboard` · fold/search）。操作は必ず **`submitConstructedLine`**（プロンプトと同じ文法行。ピッカーから `chrome.bookmarks` / `chrome.history` を直接呼ばない）。
 
@@ -98,7 +98,7 @@ Service Worker の **`run`** は `*-exit -list` で案内行を返すだけで�
 | **Esc** | プロンプトへ（列は開いたまま） | 同左 |
 | 列を閉じる | 詳細バー **`Ctrl+C`** | 同左 |
 
-**設定ピッカー列（`setting -list | browse`）**
+**設定ピッカー列（`setting -list | picker`）**
 
 - 適用はワンショット **`setting …`** 行（`build-setting-command-line.ts`）経由で即保存；プレビューは committed 設定のミラー — **[`setting`](setting.md#setting-ja)** 参照。
 - 列最上位の **`Esc`** は **プロンプト**へ（列は開いたまま）。閉じるは **`setting -exit -list`**。
@@ -117,7 +117,7 @@ Service Worker の **`run`** は `*-exit -list` で案内行を返すだけで�
 
 UI の一行ヒントは **`lib/features/side-picker/interaction/picker-headlines.ts`**（search/dom）と **`lib/features/bmxt-core/tabs-picker/headline.ts`**（tabs・モード別）。ショートカットを変えたらこの表も更新する。
 
-| キー / 操作 | search / dom 行一覧 | タブピッカー（`tab -list | browse`） |
+| キー / 操作 | search / dom 行一覧 | タブピッカー（`tab -list | picker`） |
 |-------------|-------------------|------------------------------|
 | `j` / `k`, `↑` / `↓` | ハイライト移動；search **`--auto`**: 開き済みタブ行を移動時プレビュー | **`↑` / `↓`** のみ — ハイライト移動（`moveHi`）；**`--auto`**: 背面ウィンドウ内タブもアクティブ化 |
 | `Ctrl+↑` / `Ctrl+↓` | **search のみ:** **開き済みタブ**の結果／詳細行のみジャンプ（アニメーションスクロール；**`--auto`** でプレビュー） | — |
@@ -155,7 +155,7 @@ UI の一行ヒントは **`lib/features/side-picker/interaction/picker-headline
 
 - **`tab` 単体**は利用可能オプションを表示し、続けて **`tab `**（末尾スペース付き）へ入力を復元します。
 - **`tab -list` / `tab -list -url`**：タブツリーをログにプレーン出力（**`RUN_CMD`**）。
-- **`tab -list | browse` / `tab -list -url | browse`**：タブピッカー列を開く（`-url` で URL 行付き）。
+- **`tab -list | picker` / `tab -list -url | picker`**：タブピッカー列を開く（`-url` で URL 行付き）。
 - **`tab -exit -list`**：当該セッションのタブピッカー列を閉じます。
 - **`tab -setting -page-active --auto | --manual`**：ハイライト移動時のタブプレビューを設定。**`--auto`**（既定）: ハイライト移動で背面ウィンドウ内のタブをアクティブ化。**`--manual`**: **Alt+↑↓**（または **Alt** 押下）時のみアクティブ化。**Enter** は従来どおりハイライトタブへジャンプしてウィンドウを前面化。設定は **`chrome.storage.local`** に保存。タブピッカー表示中はプロンプト下の **tabs** ステータス列に現在モードを表示。
 - **`tab -nowurl`**：現在タブの URL を表示します。
@@ -166,7 +166,7 @@ UI の一行ヒントは **`lib/features/side-picker/interaction/picker-headline
 
 ### タブピッカー `:edit`（ウィンドウ名・タブグループ）
 
-`:edit` は **`tab -list | browse`** / **`tab -list -url | browse`** で開いたタブピッカー内でのみ使えます。**`:`** → **`edit`** → **`Enter`**（短縮別名なし。`Tab` で補完候補を循環し、対象がウィンドウ行またはタブグループ行のとき `edit` が候補に入る）。
+`:edit` は **`tab -list | picker`** / **`tab -list -url | picker`** で開いたタブピッカー内でのみ使えます。**`:`** → **`edit`** → **`Enter`**（短縮別名なし。`Tab` で補完候補を循環し、対象がウィンドウ行またはタブグループ行のとき `edit` が候補に入る）。
 
 **有効な対象**
 
@@ -193,7 +193,7 @@ UI の一行ヒントは **`lib/features/side-picker/interaction/picker-headline
 <a id="tabs-tab-picker-ja"></a>
 <a id="tabs-tab-picker-impl-ja"></a>
 
-### タブピッカー（`tab -list | browse` / `tab -list -url | browse`）
+### タブピッカー（`tab -list | picker` / `tab -list -url | picker`）
 
 **ツリー構造**
 

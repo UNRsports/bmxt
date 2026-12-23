@@ -5,7 +5,7 @@ import {
 } from "../../bmxt-window/shell/command-dispatch/types.ts"
 import { yieldToUiPaint } from "../../bmxt-window/shell/command-busy"
 import { shouldCancelJob } from "../../job"
-import { parseSearchListLine } from "../../search/search-list-parse.ts"
+import { parseSearchListLine } from "../list-commands/list-line-match.ts"
 import type { UiLocale } from "../../setting/locale.ts"
 import { tShell } from "../../setting/i18n/ns/shell.ts"
 import { parseTabChipProducerSegment } from "../pipe/producers/tab-chip-producer.ts"

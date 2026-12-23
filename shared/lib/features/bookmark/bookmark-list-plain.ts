@@ -5,7 +5,7 @@ import type { ListResult } from "../command-line/list-output/types.ts"
 import { formatListPlainLines } from "../command-line/list-output/format-plain-lines.ts"
 import { bookmarkPickerRowsToListResult } from "./bookmark-list-result.ts"
 import { buildBookmarkPickerRows } from "./picker-rows.ts"
-import type { BookmarkListLineOptions } from "./bookmark-list-parse.ts"
+import type { BookmarkListLineOptions } from "../command-line/list-commands/list-line-match.ts"
 
 export async function fetchBookmarkListResult(
   match: BookmarkListLineOptions,

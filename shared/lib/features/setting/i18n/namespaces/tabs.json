@@ -39,6 +39,14 @@
     "ja": "再読み込み",
     "en": "Reload"
   },
+  "tabs.picker.actionMenu.pin": {
+    "ja": "ピン留め",
+    "en": "Pin"
+  },
+  "tabs.picker.actionMenu.unpin": {
+    "ja": "ピン留め解除",
+    "en": "Unpin"
+  },
   "tabs.picker.actionMenu.snapshot": {
     "ja": "スナップショット",
     "en": "Snapshot"
@@ -112,8 +120,8 @@
     "en": "Choose a destination folder."
   },
   "tabs.picker.bookmark.error.folderName": {
-    "ja": "フォルダ名は 1〜512 文字で入力してください。",
-    "en": "Folder name must be 1–512 characters."
+    "ja": "フォルダ名は UTF-8 で 1〜1536 バイト（日本語ならおよそ 512 文字）で入力してください。",
+    "en": "Folder name must be 1–1536 bytes in UTF-8 (about 512 characters of Japanese)."
   },
   "tabs.picker.bookmark.error.folderLoad": {
     "ja": "フォルダ一覧を読み込めませんでした: {message}",
@@ -436,8 +444,8 @@
     "en": "error: this operation is not yet supported for remote tabs."
   },
   "tabs.picker.remote.familyLocalOnly": {
-    "ja": "error: Family 宛の送信はローカルタブのみ選べます。",
-    "en": "error: Family send accepts local tabs only."
+    "ja": "error: 別のデバイスどうしの直接移動はできません（ローカル → Family、Family → ローカルのみ）。",
+    "en": "error: tabs cannot move directly between two other devices (local → Family or Family → local only)."
   },
   "tabs.picker.family.destList": {
     "ja": "Family 宛先",

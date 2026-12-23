@@ -31,7 +31,7 @@ export function isSearchListScopeToken(token: string): boolean {
   return SEARCH_LIST_SCOPE.has(token.toLowerCase())
 }
 
-/** EN: Modifiers for page scan (`--unlimit` lifts MAX_PAGE_TEXT_CHARS). */
+/** EN: Modifiers for page scan (`--unlimit` lifts MAX_PAGE_TEXT_BYTES). */
 export function isSearchListModifierToken(token: string): boolean {
   const lower = token.toLowerCase()
   for (const modifier of SEARCH_LIST_MODIFIER_ORDER) {

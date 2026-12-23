@@ -1,5 +1,5 @@
-use crate::ir::{effects, msg_key, msgs, HostEffect, DispatchBundle};
-use crate::line_parse::parse_http_url_candidate;
+use crate::ir::{effects, msg_key, msgs, DispatchBundle, HostEffect};
+use crate::line_parse::{parse_http_url_candidate, unquote_token};
 
 const USAGE_KEYS: &[&str] = &[
     "cmd.open.usage.line1",
@@ -98,18 +98,14 @@ pub fn run(args: &[String]) -> DispatchBundle {
     let Some(raw) = url_arg else {
         return usage();
     };
-    let Some(url) = parse_http_url_candidate(raw) else {
+    let Some(url) = parse_http_url_candidate(&unquote_token(raw)) else {
         return usage();
     };
 
-    let mode_count = [
-        new_window,
-        into_window.is_some(),
-        into_group.is_some(),
-    ]
-    .iter()
-    .filter(|v| **v)
-    .count();
+    let mode_count = [new_window, into_window.is_some(), into_group.is_some()]
+        .iter()
+        .filter(|v| **v)
+        .count();
     if mode_count > 1 {
         return usage();
     }

@@ -45,6 +45,7 @@ import { applySessionNextEffect } from "./effects/session-next"
 import { applySessionPrevEffect } from "./effects/session-prev"
 import { applyTabGoBackEffect } from "./effects/tab-go-back"
 import { applyTabGoForwardEffect } from "./effects/tab-go-forward"
+import { applyTabPinEffect } from "./effects/tab-pin"
 import { applyTabReloadEffect } from "./effects/tab-reload"
 import { applyTabShotEffect } from "./effects/tab-shot"
 import { applyTabsActivateEffect } from "./effects/tabs-activate"
@@ -54,6 +55,7 @@ import { applyTabsMoveUrlEffect } from "./effects/tabs-move-url"
 import { applyTabsNewBlankEffect } from "./effects/tabs-new-blank"
 import { applyTabsNewWindowEffect } from "./effects/tabs-new-window"
 import { applyTabsNuEffect } from "./effects/tabs-nu"
+import { applyTabsPullEffect } from "./effects/tabs-pull"
 import { applyWindowFocusEffect } from "./effects/window-focus"
 
 export async function applyOne(
@@ -141,6 +143,8 @@ export async function applyOne(
       return applyTabGoBackEffect(ctx, e)
     case "tab_go_forward":
       return applyTabGoForwardEffect(ctx, e)
+    case "tab_pin":
+      return applyTabPinEffect(ctx, e)
     case "tab_reload":
       return applyTabReloadEffect(ctx, e)
     case "tab_shot":
@@ -159,6 +163,8 @@ export async function applyOne(
       return applyTabsNewWindowEffect(ctx, e)
     case "tabs_nu":
       return applyTabsNuEffect(ctx, e)
+    case "tabs_pull":
+      return applyTabsPullEffect(ctx, e)
     case "window_focus":
       return applyWindowFocusEffect(ctx, e)
     default: {

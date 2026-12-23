@@ -6,6 +6,7 @@ settings:
 
 overrides:
   shell-quote: 1.11.0
+  vite: 6.4.6
 
 importers:
 
@@ -38,7 +39,7 @@ importers:
         version: 4.35.7
       '@wxt-dev/module-react':
         specifier: 1.1.3
-        version: 1.1.3(vite@6.4.3(@types/node@26.6.11)(jiti@2.7.0))(wxt@0.20.7(@types/node@26.6.11)(jiti@2.7.0)(rollup@4.62.2))
+        version: 1.1.3(vite@6.4.6(@types/node@26.6.11)(jiti@2.7.0))(wxt@0.20.7(@types/node@26.6.11)(jiti@2.7.0)(rollup@4.62.2))
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
@@ -749,7 +750,7 @@ packages:
     resolution: {integrity: sha512-gUu9hwfWvvEDBBmgtAowQCojwZmJ5mcLn3aufeCsitijs3+f2NsrPtlAWIR6OPiqljl96GVCUbLe0HyqIpVaoA==}
     engines: {node: ^14.18.0 || >=16.0.0}
     peerDependencies:
-      vite: ^4.2.0 || ^5.0.0 || ^6.0.0 || ^7.0.0
+      vite: 6.4.6
 
   '@webext-core/fake-browser@1.5.2':
     resolution: {integrity: sha512-nkDQwOJ23X5Q7cEtN6LRuBtVFf1KVOFi5GoQAro0lzqdh59F5E+K350j1isbnqYbzsXRh1NJtboudIcHfZtvOQ==}
@@ -2002,8 +2003,8 @@ packages:
     engines: {node: ^18.0.0 || ^20.0.0 || >=22.0.0}
     hasBin: true
 
-  vite@6.4.3:
-    resolution: {integrity: sha512-NTKlcQjlAK7MlQoyb6LgaqHc8sso/pVyUJYWMws3jg21uTJw/LddqIFPcPqP6PzpgbIcZyKI85sFE4HBrQDA8A==}
+  vite@6.4.6:
+    resolution: {integrity: sha512-RtsraAwEG68idOA6iUOoIpOlcSKROnf815aIq9qHTSrDNpLoBrBa12suyfcEd8qn0xwOVQI1Yhm1GbmTjF600A==}
     engines: {node: ^18.0.0 || ^20.0.0 || >=22.0.0}
     hasBin: true
     peerDependencies:
@@ -2658,7 +2659,7 @@ snapshots:
     dependencies:
       '@types/node': 26.6.11
 
-  '@vitejs/plugin-react@4.7.0(vite@6.4.3(@types/node@26.6.11)(jiti@2.7.0))':
+  '@vitejs/plugin-react@4.7.0(vite@6.4.6(@types/node@26.6.11)(jiti@2.7.0))':
     dependencies:
       '@babel/core': 7.29.7
       '@babel/plugin-transform-react-jsx-self': 7.29.7(@babel/core@7.29.7)
@@ -2666,7 +2667,7 @@ snapshots:
       '@rolldown/pluginutils': 1.0.0-beta.27
       '@types/babel__core': 7.20.5
       react-refresh: 0.17.0
-      vite: 6.4.3(@types/node@26.6.11)(jiti@2.7.0)
+      vite: 6.4.6(@types/node@26.6.11)(jiti@2.7.0)
     transitivePeerDependencies:
       - supports-color
 
@@ -2691,9 +2692,9 @@ snapshots:
       '@types/filesystem': 0.0.36
       '@types/har-format': 1.2.16
 
-  '@wxt-dev/module-react@1.1.3(vite@6.4.3(@types/node@26.6.11)(jiti@2.7.0))(wxt@0.20.7(@types/node@26.6.11)(jiti@2.7.0)(rollup@4.62.2))':
+  '@wxt-dev/module-react@1.1.3(vite@6.4.6(@types/node@26.6.11)(jiti@2.7.0))(wxt@0.20.7(@types/node@26.6.11)(jiti@2.7.0)(rollup@4.62.2))':
     dependencies:
-      '@vitejs/plugin-react': 4.7.0(vite@6.4.3(@types/node@26.6.11)(jiti@2.7.0))
+      '@vitejs/plugin-react': 4.7.0(vite@6.4.6(@types/node@26.6.11)(jiti@2.7.0))
       wxt: 0.20.7(@types/node@26.6.11)(jiti@2.7.0)(rollup@4.62.2)
     transitivePeerDependencies:
       - supports-color
@@ -3925,7 +3926,7 @@ snapshots:
       debug: 4.4.3
       es-module-lexer: 1.7.0
       pathe: 2.0.3
-      vite: 6.4.3(@types/node@26.6.11)(jiti@2.7.0)
+      vite: 6.4.6(@types/node@26.6.11)(jiti@2.7.0)
     transitivePeerDependencies:
       - '@types/node'
       - jiti
@@ -3940,7 +3941,7 @@ snapshots:
       - tsx
       - yaml
 
-  vite@6.4.3(@types/node@26.6.11)(jiti@2.7.0):
+  vite@6.4.6(@types/node@26.6.11)(jiti@2.7.0):
     dependencies:
       esbuild: 0.25.12
       fdir: 6.5.0(picomatch@4.0.4)
@@ -4070,7 +4071,7 @@ snapshots:
       publish-browser-extension: 3.0.3
       scule: 1.3.0
       unimport: 5.7.0
-      vite: 6.4.3(@types/node@26.6.11)(jiti@2.7.0)
+      vite: 6.4.6(@types/node@26.6.11)(jiti@2.7.0)
       vite-node: 3.2.4(@types/node@26.6.11)(jiti@2.7.0)
       web-ext-run: 0.2.4
     transitivePeerDependencies:

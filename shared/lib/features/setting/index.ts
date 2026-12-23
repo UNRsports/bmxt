@@ -189,16 +189,6 @@ export {
   type UiSettings
 } from "./settings"
 export {
-  DEFAULT_HOST_UI_MODE,
-  HOST_UI_MODE_TOKENS,
-  isHostUiMode,
-  normalizeHostUiMode,
-  resolveExtraKeysVisible,
-  resolveHostUiFormFactor,
-  type HostUiFormFactor,
-  type HostUiMode
-} from "./host-ui-mode.ts"
-export {
   DEFAULT_SEARCH_LEGEND_MODE,
   SEARCH_LEGEND_MODE_TOKENS,
   SEARCH_SCOPE_ICONS,

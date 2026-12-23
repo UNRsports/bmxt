@@ -5,32 +5,32 @@ mod command_io;
 mod config;
 mod connect;
 mod daemon;
+mod dom_nav_host;
 mod door;
 mod door_auth;
 mod exec_client;
-mod hub_rpc;
-mod system_cmd;
 mod handshake;
 mod handshake_delivery;
 mod hub_label;
+mod hub_rpc;
 mod mcp;
-mod mesh_plan;
 mod msgs;
 mod open_payload;
 mod paste;
-mod progress;
+mod picker;
 #[cfg(test)]
 mod posix_io_tests;
+mod progress;
 mod prompt_fx;
 mod repl_log;
+mod security;
 mod setup_page;
 mod setup_push;
 mod setup_session;
 mod setup_wizard;
 mod shell;
-mod picker;
+mod system_cmd;
 mod tui;
-mod dom_nav_host;
 mod ui_settings_host;
 
 use std::path::PathBuf;
@@ -67,7 +67,7 @@ enum Commands {
     /// Create local Family membership (if missing) and print invite code
     #[command(name = "sync-setup")]
     SyncSetup,
-    /// Join Family from bmxt1. invite code
+    /// Join Family from a bmxt-inv2. invite code (password typed on the TTY)
     #[command(name = "sync-pair")]
     SyncPair { invite: String },
     /// Offer role: print bmxt-rtc1. offer, then paste answer
@@ -104,7 +104,12 @@ enum Commands {
         line: Vec<String>,
     },
     /// MCP stdio server (facade over resident POST /v1/exec). Do not use as a second resident.
-    Mcp,
+    /// Every browser change is held on the receiving browser until the user approves it there.
+    Mcp {
+        /// EN: Removed (§35). Accepted for compatibility; prints a notice and is ignored.
+        #[arg(long, hide = true)]
+        allow_mutations: bool,
+    },
     /// Connection-host daemon (todo §21): `-start` / `-close` (aliases: start/close). Hidden: `run`.
     Daemon {
         /// EN: `-start` | `-close` (or bare start/close). Hidden: `run`.
@@ -131,7 +136,27 @@ async fn main() -> Result<ExitCode> {
     let mut cfg = CliConfig::load_or_create()?;
     if let Err(err) = ui_settings_host::bootstrap_locale() {
         eprintln!("warn: ui settings locale bootstrap failed ({err:#})");
-        msgs::set_runtime_locale(&msgs::locale_from_env());
+        msgs::set_runtime_locale(msgs::locale_from_env());
+    }
+    // EN: Commands that use the Family unlock on the terminal first (todo §36). `exec` / `mcp` /
+    //     `status` / `system` / `daemon` (handled inside) never ask for the password.
+    // JA: Family を使うコマンドは先に端末で解錠する（todo §36）。`exec` / `mcp` / `status` /
+    //     `system` / `daemon`（内部で処理）はパスワードを尋ねない。
+    let needs_vault = matches!(
+        cli.command,
+        None | Some(Commands::Repl)
+            | Some(Commands::SyncSetup)
+            | Some(Commands::SyncPair { .. })
+            | Some(Commands::SyncOffer { .. })
+            | Some(Commands::SyncAnswer { .. })
+            | Some(Commands::SyncConnect { .. })
+            | Some(Commands::Setup { .. })
+    );
+    if needs_vault {
+        if let Err(err) = security::vault::prepare_interactive(&mut cfg) {
+            eprintln!("{err:#}");
+            return Ok(ExitCode::from(bmxt_core::ir::EXIT_MISUSE as u8));
+        }
     }
     match cli.command {
         None | Some(Commands::Repl) => {
@@ -141,10 +166,15 @@ async fn main() -> Result<ExitCode> {
         Some(Commands::Status) => {
             println!("deviceId:    {}", cfg.device_id);
             println!("displayName: {}", cfg.display_name);
-            println!(
-                "familyId:    {}",
-                cfg.family_id.as_deref().unwrap_or("(none)")
-            );
+            println!("familyId:    {}", cfg.family_id().unwrap_or("(none)"));
+            let vault_state = if cfg.has_legacy_plaintext() {
+                "legacy (discard pending — start `bmxt` in a terminal)"
+            } else if cfg.vault.is_some() {
+                "password-sealed (keyGen 2)"
+            } else {
+                "none (set a password on first `bmxt` start)"
+            };
+            println!("vault:       {vault_state}");
             println!("config:      {}", CliConfig::config_path()?.display());
             if let Ok(path) = ui_settings_host::settings_json_path() {
                 println!("uiSettings:  {}", path.display());
@@ -173,7 +203,7 @@ async fn main() -> Result<ExitCode> {
         }
         Some(Commands::SyncPair { invite }) => {
             handshake::apply_invite(&mut cfg, &invite)?;
-            println!("Joined Family {}", cfg.family_id.as_deref().unwrap_or(""));
+            println!("Joined Family {}", cfg.family_id().unwrap_or(""));
             Ok(ExitCode::SUCCESS)
         }
         Some(Commands::SyncOffer { to }) => {
@@ -196,11 +226,9 @@ async fn main() -> Result<ExitCode> {
             command_repl(&mut cfg, Some(Arc::new(client))).await?;
             Ok(ExitCode::SUCCESS)
         }
-        Some(Commands::TabList { .. }) => {
-            Err(anyhow!(
-                "tab-list requires a live session — use: bmxt sync-connect --offer, then `tab -list`"
-            ))
-        }
+        Some(Commands::TabList { .. }) => Err(anyhow!(
+            "tab-list requires a live session — use: bmxt sync-connect --offer, then `tab -list`"
+        )),
         Some(Commands::Tui) => {
             tui::run_demo_tui()?;
             Ok(ExitCode::SUCCESS)
@@ -209,14 +237,14 @@ async fn main() -> Result<ExitCode> {
             let grammar = exec_client::resolve_exec_line(&line)?;
             exec_client::run_exec(&grammar).await
         }
-        Some(Commands::Mcp) => {
+        Some(Commands::Mcp { allow_mutations }) => {
             // EN: stdout is MCP JSON-RPC only — do not print banners here.
-            mcp::run_mcp_stdio().await?;
+            mcp::run_mcp_stdio(allow_mutations).await?;
             Ok(ExitCode::SUCCESS)
         }
         Some(Commands::Daemon { args }) => {
             let action = daemon::parse_action(&args)?;
-            let code = daemon::run_action(&cfg, action).await?;
+            let code = daemon::run_action(&mut cfg, action).await?;
             Ok(ExitCode::from(code))
         }
         Some(Commands::Setup { answers }) => {
@@ -250,7 +278,7 @@ async fn ensure_hub(cfg: &CliConfig, seed: Option<Arc<BusClient>>) -> Result<Hub
         // EN: Explicit seeded session (sync-offer/answer/connect) keeps a local hub; still no dual door.
         let door_listening = if daemon_owns_door {
             false
-        } else if cfg.family_id.is_some() && cfg.seed_b64.is_some() {
+        } else if cfg.family_ready() {
             door::try_spawn_door(
                 cfg.for_hub_role(hub_label::HubConnectionRole::DirectCli),
                 Arc::clone(&hub),
@@ -266,7 +294,7 @@ async fn ensure_hub(cfg: &CliConfig, seed: Option<Arc<BusClient>>) -> Result<Hub
             daemon_door_up: false,
         });
     }
-    if cfg.family_id.is_none() || cfg.seed_b64.is_none() {
+    if !cfg.family_ready() {
         return Ok(HubBoot {
             hub: None,
             door_listening: false,
@@ -329,10 +357,7 @@ async fn print_startup_banner(
         if daemon_door_up {
             println!(
                 "{}",
-                t_cli(
-                    "cmd.cli.banner.daemonAttached",
-                    &[("port", port.as_str())]
-                )
+                t_cli("cmd.cli.banner.daemonAttached", &[("port", port.as_str())])
             );
             println!("{}", t_cli("cmd.cli.banner.daemonAttachedHint", &[]));
             let has_peers = match hub {
@@ -452,7 +477,11 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
         let prompt_fire = setting_draft
             .as_ref()
             .map(|s| s.prompt_fire)
-            .or_else(|| ui_settings_host::load_committed().ok().map(|s| s.prompt_fire))
+            .or_else(|| {
+                ui_settings_host::load_committed()
+                    .ok()
+                    .map(|s| s.prompt_fire)
+            })
             .unwrap_or(bmxt_ui_settings::DEFAULT_PROMPT_FIRE);
         shell.set_prompt_fire(prompt_fire);
 
@@ -517,7 +546,7 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
                 continue;
             };
             if hub.is_none() && !daemon_attached {
-                if cfg.family_id.is_none() || cfg.seed_b64.is_none() {
+                if !cfg.family_ready() {
                     if let Err(err) = cfg.ensure_family() {
                         eprintln!("error: {err:#}");
                         continue;
@@ -567,8 +596,13 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
                         door_listening = boot.door_listening;
                         daemon_attached = boot.daemon_attached;
                         daemon_door_up = boot.daemon_door_up;
-                        print_startup_banner(hub.as_ref(), door_listening, daemon_attached, daemon_door_up)
-                            .await;
+                        print_startup_banner(
+                            hub.as_ref(),
+                            door_listening,
+                            daemon_attached,
+                            daemon_door_up,
+                        )
+                        .await;
                     }
                     Err(err) => eprintln!("error: {err:#}"),
                 }
@@ -583,7 +617,8 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
         }
 
         // EN: After sync-setup / sync-pair, stand up the localhost listener hub if missing.
-        if hub.is_none() && (trimmed.starts_with("sync -setup") || trimmed.starts_with("sync -pair"))
+        if hub.is_none()
+            && (trimmed.starts_with("sync -setup") || trimmed.starts_with("sync -pair"))
         {
             // fall through to adapter first, then refresh hub below
         }
@@ -693,6 +728,8 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
             setting_draft: &mut setting_draft,
             mode: InteractionMode::Interactive,
             io: CommandIo::new(),
+            read_only: false,
+            origin: crate::security::exec_policy::ExecOrigin::Repl,
         };
         match adapter.run_line(&line).await {
             Ok(outcome) => {
@@ -735,11 +772,7 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
                     }
                 }
                 // EN: Family may have been created by sync -setup / -pair in this line.
-                if hub.is_none()
-                    && !daemon_attached
-                    && cfg.family_id.is_some()
-                    && cfg.seed_b64.is_some()
-                {
+                if hub.is_none() && !daemon_attached && cfg.family_ready() {
                     match ensure_hub(cfg, None).await {
                         Ok(boot) => {
                             if boot.daemon_attached {
@@ -771,10 +804,7 @@ async fn command_repl(cfg: &mut CliConfig, seed: Option<Arc<BusClient>>) -> Resu
                         }
                         Err(err) => eprintln!(
                             "{}",
-                            t_cli(
-                                "cmd.cli.door.bindFailed",
-                                &[("error", &format!("{err:#}"))]
-                            )
+                            t_cli("cmd.cli.door.bindFailed", &[("error", &format!("{err:#}"))])
                         ),
                     }
                 }

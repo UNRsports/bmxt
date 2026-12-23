@@ -68,6 +68,11 @@ export type CommandDispatchDeps = {
   setModeToolbarOrder: React.Dispatch<React.SetStateAction<any>>
   setNavArmed: (armed: boolean) => void
   setNavActive: (active: boolean) => void
+  /** EN: null = local tab nav; set = drive a Family peer's tab (`nav -enter --device --tab`). */
+  setNavRemoteTarget: (target: import("../../../nav/nav-tab-driver").NavRemoteTarget | null) => void
+  navRemoteTargetRef: React.MutableRefObject<
+    import("../../../nav/nav-tab-driver").NavRemoteTarget | null
+  >
   setTranslateEnabled: (enabled: boolean) => void
   setTranslatePairId: (id: TranslationPairId) => void
   resetNavTranslateSession: () => void
@@ -106,13 +111,13 @@ export type CommandDispatchDeps = {
   navConfirmClosePendingRef: React.MutableRefObject<
     import("../../../nav/nav-confirm-close").NavConfirmClosePending | null
   >
-  /** EN: Pending guided Family / WebRTC handshake (`sync -setup`). */
-  syncSetupPendingRef: React.MutableRefObject<
-    import("../../../sync/setup/sync-setup-pending").SyncSetupPending | null
-  >
   /** EN: Interactive tutorial (`set_mode` feature_id=tutorial). */
   startTutorial: (tutorialId?: string) => void
   skipTutorial: () => void
+  /** EN: Prompt dialogue (todo §37): true while a flow waits for an answer. */
+  dialogueActiveRef: React.MutableRefObject<boolean>
+  startDialogue: (flow: import("../../../prompt-dialogue/dialogue-types").DialogueFlow) => void
+  answerDialogueText: (raw: string) => void
 }
 
 export type CommandDispatchContext = {

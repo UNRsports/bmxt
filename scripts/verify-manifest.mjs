@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs"
 import { join, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
+import { loadManifest } from "./codegen/run.mjs"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const root = join(__dirname, "..")
@@ -52,6 +53,8 @@ function verifyCanonicalInRegistry(c, registry) {
 }
 
 function main() {
+  // EN: Shared schema checks (subcommands, uiActions shape, effects / uiActions `access`).
+  loadManifest()
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"))
   const registry = readFileSync(registryPath, "utf8")
   const helpCmdPath = join(root, "shared", "crates", "bmxt-core", "src", "cmd", "help_cmd.rs")

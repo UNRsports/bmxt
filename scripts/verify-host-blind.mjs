@@ -49,17 +49,17 @@ const ALLOW_PATH_PREFIXES = [
 const SUSPICIOUS = [
   /\btrimmed\s*(?:===|==)\s*["'](?:help|\?|clear)["']/,
   /\btoLowerCase\(\)\s*(?:===|==)\s*["']clear["']/,
-  /resolveCanonical\([^)]+\)\s*===\s*["'](?:browse|dom|search|tab|setting|session|translate)["']/,
+  /resolveCanonical\([^)]+\)\s*===\s*["'](?:picker|dom|search|tab|setting|session|translate)["']/,
   /tokensBefore\[0\].*===\s*["']dom["']/,
   /\/\^\\s\*\(close\|c\)\\s\*\$\/i/
 ]
 
 /**
  * EN: Pipe RHS token judgment must stay in Rust (`classify_pipe_consumer`).
- * Scoped to `command-line/pipe/` so IME insert UX (e.g. browse → `| browse`) is not flagged.
+ * Scoped to `command-line/pipe/` so IME insert UX (e.g. picker → `| picker`) is not flagged.
  */
 const PIPE_RHS_SUSPICIOUS = [
-  /\.toLowerCase\(\)\s*(?:===|==)\s*["'](?:browse|jump|new-window|back|forward|reload)["']/,
+  /\.toLowerCase\(\)\s*(?:===|==)\s*["'](?:picker|jump|new-window|back|forward|reload)["']/,
   /normalizeToken\(parts\[0\]!\)\s*!==\s*["'](?:tab|open|move)["']/,
   /parts\[0\]!\.toLowerCase\(\)\s*!==\s*["'](?:open|move)["']/,
   /c\.name\s*!==\s*["'](?:close|back|forward|reload)["']/

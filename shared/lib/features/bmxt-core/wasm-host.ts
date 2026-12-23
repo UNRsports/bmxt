@@ -12,15 +12,50 @@ import init, {
   initSync,
   parse_compound,
   parse_pipe,
+  password_dialogue_accepts,
+  password_dialogue_step,
   plan_compound,
   run,
+  security_gate_peer_grant,
+  security_gate_rekey,
+  security_gate_roster_seal,
+  security_gate_roster_upsert,
+  security_gate_step,
+  security_gate_view,
+  security_gate_window_revoke,
+  security_hold_prompt_candidates,
+  security_hold_prompt_step,
+  security_vault_state,
+  send_payload_plan,
+  setting_set_patch,
+  list_match,
+  settings_import,
+  ui_action_refusal,
+  sync_decide,
+  sync_dialogue_step,
   tabs_picker_confirm_plan,
   tabs_picker_create_group_plan,
   tabs_picker_enter_intent,
   tabs_picker_move_plan,
+  tabs_picker_selection,
   tabs_picker_reduce,
   tabs_picker_target,
-  tabs_picker_validate_execute
+  tabs_picker_validate_execute,
+  vault_approval_active,
+  vault_approval_expiry,
+  vault_create,
+  vault_current_generation,
+  vault_grants_mac,
+  vault_grants_verify,
+  vault_invite_inspect,
+  vault_invite_open,
+  vault_invite_seal,
+  vault_key_generation,
+  vault_op,
+  vault_open,
+  vault_reseal,
+  vault_validate_password,
+  wire_idempotency_busy_reply
 } from "../../wasm/bmxt-core/bmxt_core.js"
 import {
   utf16OffsetToUtf8ByteOffset,
@@ -171,6 +206,12 @@ export function wasmTabsPickerConfirmPlan(contextJson: string): string {
   return tabs_picker_confirm_plan(contextJson)
 }
 
+/** EN: Tab picker selection decision JSON (Rust `tabs_picker::selection`). */
+export function wasmTabsPickerSelection(rowsJson: string, requestJson: string): string {
+  assertReady()
+  return tabs_picker_selection(rowsJson, requestJson)
+}
+
 export function wasmTabsPickerMovePlan(contextJson: string): string {
   assertReady()
   return tabs_picker_move_plan(contextJson)
@@ -194,4 +235,265 @@ export function wasmTabsPickerEnterIntent(contextJson: string): string {
 export function wasmTabsPickerTarget(contextJson: string): string {
   assertReady()
   return tabs_picker_target(contextJson)
+}
+
+/*
+ * EN: BMXt-gate (todo §38.E–H). Every decision is Rust (`bmxt-gate`); the host passes raw stored
+ *     values and executes the returned effects. Replies are JSON strings.
+ * JA: BMXt-gate（todo §38.E–H）。判断はすべて Rust。ホストは保存値を渡し、返った効果を実行する。
+ */
+
+export function wasmSecurityGateStep(
+  stateJson: string,
+  eventJson: string,
+  snapshotJson: string,
+  entropyB64: string,
+  nowMs: number
+): string {
+  assertReady()
+  return security_gate_step(stateJson, eventJson, snapshotJson, entropyB64, nowMs)
+}
+
+export function wasmSecurityHoldPromptStep(
+  stateJson: string,
+  eventJson: string,
+  contextJson: string,
+  nowMs: number
+): string {
+  assertReady()
+  return security_hold_prompt_step(stateJson, eventJson, contextJson, nowMs)
+}
+
+export function wasmSecurityHoldPromptCandidates(stateJson: string): string {
+  assertReady()
+  return security_hold_prompt_candidates(stateJson)
+}
+
+/** EN: BMXT-WIRE/2 §4.2 `busy` reply JSON for `requestJson`, or `"null"` (not a known request). */
+export function wasmWireIdempotencyBusyReply(requestJson: string, selfId: string, replyId: string): string {
+  assertReady()
+  return wire_idempotency_busy_reply(requestJson, selfId, replyId)
+}
+
+export function wasmSecurityGateView(snapshotJson: string, nowMs: number): string {
+  assertReady()
+  return security_gate_view(snapshotJson, nowMs)
+}
+
+export function wasmSecurityGatePeerGrant(
+  snapshotJson: string,
+  deviceId: string,
+  action: string,
+  kinds: string,
+  nowMs: number
+): string {
+  assertReady()
+  return security_gate_peer_grant(snapshotJson, deviceId, action, kinds, nowMs)
+}
+
+export function wasmSecurityGateWindowRevoke(snapshotJson: string, deviceId: string, nowMs: number): string {
+  assertReady()
+  return security_gate_window_revoke(snapshotJson, deviceId, nowMs)
+}
+
+export function wasmSecurityGateRosterSeal(snapshotJson: string, docJson: string, nowMs: number): string {
+  assertReady()
+  return security_gate_roster_seal(snapshotJson, docJson, nowMs)
+}
+
+export function wasmSecurityGateRosterUpsert(
+  snapshotJson: string,
+  selfJson: string,
+  memberJson: string,
+  nowMs: number
+): string {
+  assertReady()
+  return security_gate_roster_upsert(snapshotJson, selfJson, memberJson, nowMs)
+}
+
+export function wasmSecurityGateRekey(
+  snapshotJson: string,
+  previousKey: string,
+  nextKey: string,
+  nowMs: number
+): string {
+  assertReady()
+  return security_gate_rekey(snapshotJson, previousKey, nextKey, nowMs)
+}
+
+export function wasmSecurityVaultState(legacyPresent: boolean, recordJson: string, unlockedJson: string): string {
+  assertReady()
+  return security_vault_state(legacyPresent, recordJson, unlockedJson)
+}
+
+/*
+ * EN: Password vault (todo §36). Replies are JSON strings; parse them with the typed decoders in
+ *     `security/vault/`. `randomB64` / `nonceB64` come from `crypto.getRandomValues`.
+ * JA: パスワード金庫（todo §36）。返り値は JSON 文字列で、`security/vault/` の型付きデコーダで読む。
+ */
+
+export function wasmVaultCreate(password: string, familyJson: string, randomB64: string): string {
+  assertReady()
+  return vault_create(password, familyJson, randomB64)
+}
+
+export function wasmVaultOpen(password: string, docJson: string): string {
+  assertReady()
+  return vault_open(password, docJson)
+}
+
+export function wasmVaultReseal(keysJson: string, docJson: string, familyJson: string, nonceB64: string): string {
+  assertReady()
+  return vault_reseal(keysJson, docJson, familyJson, nonceB64)
+}
+
+export function wasmVaultKeyGeneration(recordJson: string): number {
+  assertReady()
+  return vault_key_generation(recordJson)
+}
+
+export function wasmVaultCurrentGeneration(): number {
+  assertReady()
+  return vault_current_generation()
+}
+
+export function wasmVaultInviteSeal(keysJson: string, docJson: string, plainJson: string, nonceB64: string): string {
+  assertReady()
+  return vault_invite_seal(keysJson, docJson, plainJson, nonceB64)
+}
+
+export function wasmVaultInviteInspect(raw: string): string {
+  assertReady()
+  return vault_invite_inspect(raw)
+}
+
+export function wasmVaultInviteOpen(password: string, raw: string): string {
+  assertReady()
+  return vault_invite_open(password, raw)
+}
+
+export function wasmVaultGrantsMac(grantsKeyB64: string, scope: "peer" | "window" | "audit" | "roster", grantsJson: string): string {
+  assertReady()
+  return vault_grants_mac(grantsKeyB64, scope, grantsJson)
+}
+
+export function wasmVaultGrantsVerify(
+  grantsKeyB64: string,
+  scope: "peer" | "window" | "audit" | "roster",
+  grantsJson: string,
+  macB64: string
+): boolean {
+  assertReady()
+  return vault_grants_verify(grantsKeyB64, scope, grantsJson, macB64)
+}
+
+export function wasmVaultApprovalExpiry(minutes: number, nowMs: number): string {
+  assertReady()
+  return vault_approval_expiry(minutes, nowMs)
+}
+
+export function wasmVaultApprovalActive(expiresAtMs: number, nowMs: number): boolean {
+  assertReady()
+  return vault_approval_active(expiresAtMs, nowMs)
+}
+
+export function wasmVaultValidatePassword(password: string): string {
+  assertReady()
+  return vault_validate_password(password)
+}
+
+/**
+ * EN: Vault operation (todo §38.K-2). `secretA` / `secretB` are typed passwords for this call
+ *     only (`""` when unused); `entropyB64` = 96 bytes from `crypto.getRandomValues`.
+ * JA: 金庫の操作（todo §38.K-2）。`secretA` / `secretB` はこの呼び出しだけのパスワード（不要なら `""`）。
+ */
+export function wasmVaultOp(
+  storageJson: string,
+  opJson: string,
+  secretA: string,
+  secretB: string,
+  entropyB64: string,
+  nowMs: number
+): string {
+  assertReady()
+  return vault_op(storageJson, opJson, secretA, secretB, entropyB64, nowMs)
+}
+
+/**
+ * EN: One `password -…` dialogue step (todo §38.K-3). Secrets are arguments only.
+ * JA: `password -…` の対話の 1 手（todo §38.K-3）。秘密は引数でだけ渡す。
+ */
+export function wasmPasswordDialogueStep(
+  stateJson: string,
+  eventJson: string,
+  storageJson: string,
+  secrets: { answer: string; heldCurrent: string; heldFirst: string },
+  entropyB64: string,
+  nowMs: number
+): string {
+  assertReady()
+  return password_dialogue_step(
+    stateJson,
+    eventJson,
+    storageJson,
+    secrets.answer,
+    secrets.heldCurrent,
+    secrets.heldFirst,
+    entropyB64,
+    nowMs
+  )
+}
+
+export function wasmPasswordDialogueAccepts(op: string, minutes: string): boolean {
+  assertReady()
+  return password_dialogue_accepts(op, minutes)
+}
+
+/**
+ * EN: One `sync -setup` / `sync -connect` dialogue step (todo §38.K-4): state + event + vault storage.
+ * JA: `sync -setup` / `sync -connect` の対話の 1 手（todo §38.K-4）。状態 · 事象 · 金庫の保存値。
+ */
+export function wasmSyncDialogueStep(stateJson: string, eventJson: string, storageJson: string): string {
+  assertReady()
+  return sync_dialogue_step(stateJson, eventJson, storageJson)
+}
+
+export function wasmSyncDecide(kind: string, inputJson: string): string {
+  assertReady()
+  return sync_decide(kind, inputJson)
+}
+
+/** EN: i18n key when the host must refuse a UiAction kind, or `null` to run it (Rust `ui_gate`). */
+export function wasmUiActionRefusal(kind: string, syncEnabled: boolean): string | null {
+  assertReady()
+  const key = ui_action_refusal(kind, syncEnabled)
+  return key === "" ? null : key
+}
+
+/** EN: `setting -set` patch JSON (Rust `setting_set`), `"null"` when refused. */
+export function wasmSettingSetPatch(key: string, value: string): string {
+  assertReady()
+  return setting_set_patch(key, value)
+}
+
+/** EN: `settings.json` import decision JSON (Rust `settings_import`). */
+export function wasmSettingsImport(rawText: string): string {
+  assertReady()
+  return settings_import(rawText)
+}
+
+/** EN: List match fields JSON for a `-list` line (Rust `list_line`), `"null"` when it does not parse. */
+export function wasmListMatch(
+  listId: string,
+  line: string,
+  mode: "plain" | "picker",
+  showUrl: boolean
+): string {
+  assertReady()
+  return list_match(listId, line, mode, showUrl)
+}
+
+export function wasmSendPayloadPlan(kind: string, mode: string, payload: string): string {
+  assertReady()
+  return send_payload_plan(kind, mode, payload)
 }

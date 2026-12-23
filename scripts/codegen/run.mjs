@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs"
 import { dirname, join, posix, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { collectSyncWireOutputs, loadSyncWireManifest } from "./sync-wire.mjs"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 export const repoRoot = join(__dirname, "..", "..")
@@ -26,7 +27,70 @@ export function loadManifest() {
   }
   validateCommandsSubcommands(m.commands)
   validateUiActions(m.uiActions)
+  validateAccess(m.effects, "effects")
+  validateAccess(m.uiActions, "uiActions")
   return m
+}
+
+const ACCESS_VALUES = new Set(["read", "write"])
+const SCOPE_VALUES = new Set(["peer", "local"])
+
+/**
+ * EN: Every effect / UI action declares `access` ("read" | "write"). Read-only exec (MCP default)
+ *     refuses `write`, so an undeclared entry must fail codegen instead of defaulting to allowed.
+ * JA: 全 effect / UI アクションに `access`（"read" | "write"）を必須とする。読み取り専用 exec（MCP 既定）は
+ *     `write` を拒否するため、未宣言を許可扱いにせず codegen を失敗させる。
+ */
+function validateAccess(entries, label) {
+  for (const entry of entries) {
+    if (!ACCESS_VALUES.has(entry.access)) {
+      throw new Error(`${label} kind=${entry.kind}: access must be "read" or "write"`)
+    }
+    // EN: `scope` (write only): "peer" = carried to a receiving browser (held there for approval);
+    //     "local" = changes this host's own state — exec / MCP always refuse it (§35).
+    if (entry.access === "write" && !SCOPE_VALUES.has(entry.scope)) {
+      throw new Error(`${label} kind=${entry.kind}: write entries need scope "peer" or "local"`)
+    }
+    if (entry.access === "read" && entry.scope !== undefined) {
+      throw new Error(`${label} kind=${entry.kind}: scope is only valid on write entries`)
+    }
+  }
+}
+
+function emitRustAccessImpl(typeName, entries) {
+  const arms = [...entries]
+    .sort((a, b) => a.kind.localeCompare(b.kind))
+    .map((entry) => {
+      const pattern = entry.shape === "unit" ? `Self::${entry.rustVariant}` : `Self::${entry.rustVariant} { .. }`
+      const value = entry.access === "read" ? "Access::Read" : "Access::Write"
+      return `            ${pattern} => ${value},`
+    })
+  const scopeArms = [...entries]
+    .sort((a, b) => a.kind.localeCompare(b.kind))
+    .map((entry) => {
+      const pattern = entry.shape === "unit" ? `Self::${entry.rustVariant}` : `Self::${entry.rustVariant} { .. }`
+      let value = "None"
+      if (entry.access === "write") {
+        value = entry.scope === "peer" ? "Some(Scope::Peer)" : "Some(Scope::Local)"
+      }
+      return `            ${pattern} => ${value},`
+    })
+  return `impl ${typeName} {
+    /// EN: Declared access (\`access\` in the manifest); read-only exec refuses \`Write\`.
+    pub fn access(&self) -> Access {
+        match self {
+${arms.join("\n")}
+        }
+    }
+
+    /// EN: Declared write scope (\`scope\` in the manifest); \`None\` for read entries.
+    pub fn scope(&self) -> Option<Scope> {
+        match self {
+${scopeArms.join("\n")}
+        }
+    }
+}
+`
 }
 
 function validateUiActions(uiActions) {
@@ -53,8 +117,11 @@ function validateUiActions(uiActions) {
         throw new Error(`uiActions kind=${ua.kind}: record needs fields`)
       }
       for (const [k, t] of Object.entries(ua.fields)) {
+        if (isEnumFieldType(t)) {
+          continue
+        }
         if (t !== "string" && t !== "i32" && t !== "vec_i32") {
-          throw new Error(`uiActions kind=${ua.kind} field ${k}: unsupported type ${t}`)
+          throw new Error(`uiActions kind=${ua.kind} field ${k}: unsupported type ${JSON.stringify(t)}`)
         }
       }
     }
@@ -144,6 +211,63 @@ function buildEffectSampleObject(ef) {
   return o
 }
 
+/** `{ "enum": ["a", "b"] }` — closed string values (TS literal union; Rust checks before send). */
+function isEnumFieldType(t) {
+  return (
+    t !== null &&
+    typeof t === "object" &&
+    Array.isArray(t.enum) &&
+    t.enum.length > 0 &&
+    t.enum.every((v) => typeof v === "string" && v.length > 0)
+  )
+}
+
+function tsFieldType(t) {
+  if (isEnumFieldType(t)) {
+    return [...t.enum].sort().map((v) => JSON.stringify(v)).join(" | ")
+  }
+  if (t === "i32") return "number"
+  if (t === "vec_i32") return "number[]"
+  return "string"
+}
+
+function emitRustEnumCheck(uiActions) {
+  const arms = []
+  for (const ua of [...uiActions].sort((a, b) => a.kind.localeCompare(b.kind))) {
+    const fields = uiActionFields(ua)
+    if (!fields) {
+      continue
+    }
+    const checks = []
+    const idents = []
+    for (const [key, t] of Object.entries(fields).sort()) {
+      if (!isEnumFieldType(t)) {
+        continue
+      }
+      const ident = rustFieldIdent(key)
+      idents.push(ident)
+      const values = [...t.enum].sort().map((v) => JSON.stringify(v)).join(", ")
+      checks.push(
+        `            if ![${values}].contains(&${ident}.as_str()) {\n                return Some(${JSON.stringify(`${ua.kind}.${key}`)});\n            }`
+      )
+    }
+    if (checks.length === 0) {
+      continue
+    }
+    arms.push(
+      `        UiAction::${ua.rustVariant} { ${idents.join(", ")}, .. } => {\n${checks.join("\n")}\n            None\n        }`
+    )
+  }
+  return `/// Closed-value fields (manifest \`{ "enum": [...] }\`): \`Some("<kind>.<field>")\` when a value is outside its list.
+pub fn ui_action_enum_violation(action: &UiAction) -> Option<&'static str> {
+    match action {
+${arms.join("\n")}
+        _ => None,
+    }
+}
+`
+}
+
 function uiActionFields(ua) {
   if (ua.shape === "unit") {
     return null
@@ -172,8 +296,7 @@ function emitTsEffectTypes(effects, uiActions) {
     const fields = uiActionFields(ua)
     if (fields) {
       for (const [k, t] of Object.entries(fields).sort()) {
-        const tsType = t === "i32" ? "number" : t === "vec_i32" ? "number[]" : "string"
-        parts.push(`${k}: ${tsType}`)
+        parts.push(`${k}: ${tsFieldType(t)}`)
       }
     }
     return `  | { ${parts.join("; ")} }`
@@ -213,8 +336,7 @@ function emitTsUiActionTypes(uiActions) {
     const fields = uiActionFields(ua)
     if (fields) {
       for (const [k, t] of Object.entries(fields).sort()) {
-        const tsType = t === "i32" ? "number" : t === "vec_i32" ? "number[]" : "string"
-        parts.push(`${k}: ${tsType}`)
+        parts.push(`${k}: ${tsFieldType(t)}`)
       }
     }
     return `  | { ${parts.join("; ")} }`
@@ -250,12 +372,16 @@ function emitRustUiAction(uiActions) {
 
 use serde::{Deserialize, Serialize};
 
+use super::host_effect::{Access, Scope};
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum UiAction {
 ${variants.join("\n")}
 }
-`
+
+${emitRustAccessImpl("UiAction", uiActions)}
+${emitRustEnumCheck(uiActions)}`
 }
 
 function emitTsApplyDispatch(effects) {
@@ -382,7 +508,7 @@ function emitTsCommandSubcommands(commands) {
   lines.push("  return COMMAND_SUBCOMMAND_BRANCHES[canonicalName] ?? EMPTY_BRANCHES")
   lines.push("}")
   lines.push("")
-  lines.push("/** Tab completion: second token after `canonicalName ` (prefix filter, canonical spelling). */")
+  lines.push("/** Tab completion: second token after `canonicalName ` (substring filter, canonical spelling). */")
   lines.push("export function listSecondTokenCandidatesByCommand(")
   lines.push("  canonicalName: string,")
   lines.push("  prefix: string")
@@ -390,7 +516,7 @@ function emitTsCommandSubcommands(commands) {
   lines.push("  const branches = getSubcommandBranches(canonicalName)")
   lines.push("  if (branches.length === 0) return []")
   lines.push("  const p = prefix.toLowerCase()")
-  lines.push("  return branches.map((b) => b.head).filter((h) => h.toLowerCase().startsWith(p))")
+  lines.push("  return branches.map((b) => b.head).filter((h) => h.toLowerCase().includes(p))")
   lines.push("}")
   lines.push("")
   lines.push("/** Optional third fixed tokens after `secondTokenLower` (e.g. `-u` after `tab -list`). */")
@@ -403,7 +529,7 @@ function emitTsCommandSubcommands(commands) {
   lines.push("  const br = branches.find((b) => b.head.toLowerCase() === secondTokenLower)")
   lines.push("  if (!br?.trailingTokens?.length) return []")
   lines.push("  const p = prefix.toLowerCase()")
-  lines.push("  return [...br.trailingTokens].filter((t) => t.toLowerCase().startsWith(p))")
+  lines.push("  return [...br.trailingTokens].filter((t) => t.toLowerCase().includes(p))")
   lines.push("}")
   lines.push("")
   lines.push("/** Enter with a single first token: restore `name ` when manifest declares subcommands. */")
@@ -453,6 +579,7 @@ export function cmdByName(name: string): CmdMeta | undefined {
 }
 
 function rustFieldType(manifestType) {
+  if (isEnumFieldType(manifestType)) return "String"
   if (manifestType === "i32") return "i64"
   if (manifestType === "string") return "String"
   if (manifestType === "vec_i32") return "Vec<i64>"
@@ -492,12 +619,27 @@ function emitRustHostEffect(effects) {
 
 use serde::{Deserialize, Serialize};
 
+/// EN: Whether applying an effect / UI action only reads state or changes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    Read,
+    Write,
+}
+
+/// EN: Where a write lands: a receiving peer browser (held for approval) or this host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    Peer,
+    Local,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum HostEffect {
 ${variants.join("\n")}
 }
-`
+
+${emitRustAccessImpl("HostEffect", effects)}`
 }
 
 function emitRustIsSecondTokenArm(c) {
@@ -699,7 +841,8 @@ export function collectGeneratedOutputs(m) {
     {
       relPath: posix.join("shared", "lib", "features", "dispatch", "ui-action-types.ts"),
       content: emitTsUiActionTypes(m.uiActions)
-    }
+    },
+    ...collectSyncWireOutputs(loadSyncWireManifest(repoRoot))
   ]
 }
 
@@ -723,7 +866,7 @@ function main() {
   const outputs = collectGeneratedOutputs(m)
   writeGeneratedOutputs(outputs)
   console.log(
-    "codegen ok: registry/table.gen.ts, effect-types, ui-action-types, apply-dispatch.gen, completion-fallback, command-subcommands.gen.ts, crates/bmxt-core/src/generated/{host_effect,ui_action,registry_table}.rs"
+    "codegen ok: registry/table.gen.ts, effect-types, ui-action-types, apply-dispatch.gen, completion-fallback, command-subcommands.gen.ts, crates/bmxt-core/src/generated/{host_effect,ui_action,registry_table}.rs, sync/wire/wire.gen.ts, crates/bmxt-sync-wire/src/generated/wire.rs, crates/bmxt-security/src/generated/policy_table.rs"
   )
 }
 

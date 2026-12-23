@@ -56,8 +56,8 @@
     "en": "DOM list picker is closed from the BMXt prompt with: dom -exit -list"
   },
   "cmd.dom.listPicker.title": {
-    "ja": "DOM list picker は次のように開きます: dom -list … | browse",
-    "en": "DOM list picker is opened with: dom -list … | browse"
+    "ja": "DOM list picker は次のように開きます: dom -list … | picker",
+    "en": "DOM list picker is opened with: dom -list … | picker"
   },
   "cmd.dom.runHint": {
     "ja": "実行例: dom -setting -page-active --auto または --manual",
@@ -72,8 +72,8 @@
     "en": "dom -setting — configure DOM picker page-active from the BMXt prompt"
   },
   "cmd.dom.usage.line1": {
-    "ja": "usage: dom -list [--normal|--with] [--html|--react] [--tag] [<pattern>]   — 既定はプレーン出力（--normal --html）。列 UI は `dom -list … | browse`",
-    "en": "usage: dom -list [--normal|--with] [--html|--react] [--tag] [<pattern>]   — plain output by default (--normal --html); column UI: `dom -list … | browse`"
+    "ja": "usage: dom -list [--normal|--with] [--html|--react] [--tag] [<pattern>]   — 既定はプレーン出力（--normal --html）。列 UI は `dom -list … | picker`",
+    "en": "usage: dom -list [--normal|--with] [--html|--react] [--tag] [<pattern>]   — plain output by default (--normal --html); column UI: `dom -list … | picker`"
   },
   "cmd.dom.usage.line2": {
     "ja": "       dom -exit -list — この BMXt ペインの DOM list ピッカーを閉じる",
@@ -84,8 +84,8 @@
     "en": "       dom -setting -page-active --auto | --manual — page jump preview on highlight"
   },
   "cmd.dom.usage.listDetail": {
-    "ja": "-list はプレーン出力。列 UI は `dom -list … | browse`。`--normal`（ツリー全体）| `--with`（ビューポート連動・既定は表示テキスト、`--tag` でタグ/HTML）。`--document`/`--viewport` は取得範囲。flavor: --html (default) | --react。peer: `--device` `--tab`。任意 `--scroll-scan`（遅延ロード観測）。",
-    "en": "-list prints plain output. Open the column with `dom -list … | browse`. `--normal` (full tree) | `--with` (viewport-sync; visible text by default, `--tag` for tag/HTML). `--document`/`--viewport` set capture scope. flavor: --html (default) | --react. Peer: `--device` `--tab`. Optional `--scroll-scan` (lazy-load observe)."
+    "ja": "-list はプレーン出力。列 UI は `dom -list … | picker`。`--normal`（ツリー全体）| `--with`（ビューポート連動・既定は表示テキスト、`--tag` でタグ/HTML）。`--document`/`--viewport` は取得範囲。flavor: --html (default) | --react。peer: `--device` `--tab`。任意 `--scroll-scan`（遅延ロード観測）。",
+    "en": "-list prints plain output. Open the column with `dom -list … | picker`. `--normal` (full tree) | `--with` (viewport-sync; visible text by default, `--tag` for tag/HTML). `--document`/`--viewport` set capture scope. flavor: --html (default) | --react. Peer: `--device` `--tab`. Optional `--scroll-scan` (lazy-load observe)."
   },
   "cmd.dom.usage.patternDetail": {
     "ja": "<pattern> は出力行に対する大文字小文字無視の部分一致フィルタ（正規表現なし）。",
@@ -175,6 +175,10 @@
     "ja": "usage: nav -enter       — この BMXt ペインで nav を起動（詳細バーで Alt がオーバーレイ ON/OFF）",
     "en": "usage: nav -enter       — arm nav mode in this BMXt pane (Alt on the detail bar toggles overlay on/off)"
   },
+  "cmd.nav.usage.lineRemote": {
+    "ja": "       nav -enter --device <id> --tab <id> — Family ピアのタブを nav 操作（入力・翻訳はこのブラウザ、確定時に相手へ流し込み）",
+    "en": "       nav -enter --device <id> --tab <id> — drive nav on a Family peer's tab (typing/translation here, sent on commit)"
+  },
   "cmd.nav.usage.line2": {
     "ja": "       nav -exit        — nav を終了（先に Alt で OFF）",
     "en": "       nav -exit        — disarm nav (turn Alt off first)"
@@ -191,41 +195,41 @@
     "ja": "nav typing 翻訳: `translate -on` を使用（translate コマンド参照）。",
     "en": "Nav typing translation: use `translate -on` (see translate command)."
   },
-  "cmd.browse.error.empty": {
+  "cmd.picker.error.empty": {
     "ja": "error: 表示するリストが空です",
     "en": "error: list to display is empty"
   },
-  "cmd.browse.error.mixedKinds": {
-    "ja": "error: browse は単一コマンド族のリストのみ表示できます（混在不可）",
-    "en": "error: browse can display a list from a single command family only (no mixed kinds)"
+  "cmd.picker.error.mixedKinds": {
+    "ja": "error: picker は単一コマンド族のリストのみ表示できます（混在不可）",
+    "en": "error: picker can display a list from a single command family only (no mixed kinds)"
   },
-  "cmd.browse.error.notListProducer": {
-    "ja": "error: browse は `-list` 列挙のパイプ右辺として使います（例: tab -list | browse）: {segment}",
-    "en": "error: use browse as a pipe consumer after a `-list` producer (e.g. tab -list | browse): {segment}"
+  "cmd.picker.error.notListProducer": {
+    "ja": "error: picker は `-list` 列挙のパイプ右辺として使います（例: tab -list | picker）: {segment}",
+    "en": "error: use picker as a pipe consumer after a `-list` producer (e.g. tab -list | picker): {segment}"
   },
-  "cmd.browse.error.usePipe": {
-    "ja": "error: プレフィックス形式は廃止されました。`{segment} | browse` を使ってください",
-    "en": "error: prefix form is removed. Use `{segment} | browse`"
+  "cmd.picker.error.usePipe": {
+    "ja": "error: プレフィックス形式は廃止されました。`{segment} | picker` を使ってください",
+    "en": "error: prefix form is removed. Use `{segment} | picker`"
   },
-  "cmd.browse.error.uiOnly": {
-    "ja": "error: browse は BMXt ウィンドウから実行してください（例: tab -list | browse）",
-    "en": "error: run browse from the BMXt window (e.g. tab -list | browse)"
+  "cmd.picker.error.uiOnly": {
+    "ja": "error: picker は BMXt ウィンドウから実行してください（例: tab -list | picker）",
+    "en": "error: run picker from the BMXt window (e.g. tab -list | picker)"
   },
-  "cmd.browse.usage.line1": {
-    "ja": "usage: <list-command> | browse",
-    "en": "usage: <list-command> | browse"
+  "cmd.picker.usage.line1": {
+    "ja": "usage: <list-command> | picker",
+    "en": "usage: <list-command> | picker"
   },
-  "cmd.browse.usage.line2": {
-    "ja": "  `-list` 列挙のあとに `| browse` でサイド列（または session 候補）を開きます。",
-    "en": "  Pipe a `-list` producer into `| browse` to open a side column (or session candidates)."
+  "cmd.picker.usage.line2": {
+    "ja": "  `-list` 列挙のあとに `| picker` でサイド列（または session 候補）を開きます。",
+    "en": "  Pipe a `-list` producer into `| picker` to open a side column (or session candidates)."
   },
-  "cmd.browse.usage.line3": {
-    "ja": "  例: tab -list | browse · tab -list -url | browse · search -list foo | browse · setting -list | browse",
-    "en": "  Examples: tab -list | browse · tab -list -url | browse · search -list foo | browse · setting -list | browse"
+  "cmd.picker.usage.line3": {
+    "ja": "  例: tab -list | picker · tab -list -url | picker · search -list foo | picker · setting -list | picker",
+    "en": "  Examples: tab -list | picker · tab -list -url | picker · search -list foo | picker · setting -list | picker"
   },
-  "cmd.browse.usage.line4": {
-    "ja": "  単体の `browse` では何も開きません。列を開くには `<list-command> | browse` を使います。",
-    "en": "  Bare `browse` does not open a column. Open a column with `<list-command> | browse`."
+  "cmd.picker.usage.line4": {
+    "ja": "  単体の `picker` では何も開きません。列を開くには `<list-command> | picker` を使います。",
+    "en": "  Bare `picker` does not open a column. Open a column with `<list-command> | picker`."
   },
   "cmd.open.usage.line1": {
     "ja": "usage: open <url> | open --window <url> | open --into-window <id> <url>",
@@ -292,16 +296,16 @@
     "en": "Search list picker is closed from the BMXt prompt with: search -exit -list"
   },
   "cmd.search.listPicker.title": {
-    "ja": "Search list picker は次のように開きます: search -list … | browse",
-    "en": "Search list picker is opened with: search -list … | browse"
+    "ja": "Search list picker は次のように開きます: search -list … | picker",
+    "en": "Search list picker is opened with: search -list … | picker"
   },
   "cmd.search.usage.line1": {
     "ja": "usage: search -list [--device <id>|--peers] [<pattern>] — 検索結果をプレーン一覧（既定は --all 相当）",
     "en": "usage: search -list [--device <id>|--peers] [<pattern>] — plain search hits (default scopes = --all)"
   },
   "cmd.search.usage.line2": {
-    "ja": "       search -list … — プレーン出力。列 UI: search -list … | browse",
-    "en": "       search -list … — plain output. Column UI: search -list … | browse"
+    "ja": "       search -list … — プレーン出力。列 UI: search -list … | picker",
+    "en": "       search -list … — plain output. Column UI: search -list … | picker"
   },
   "cmd.search.usage.line3": {
     "ja": "       search -exit -list — この BMXt ペインの search list ピッカーを閉じる",
@@ -324,8 +328,8 @@
     "en": "error: invalid session name (no control characters or newlines)"
   },
   "cmd.session.error.nameTooLong": {
-    "ja": "error: セッション名が長すぎます（最大 {max} 文字）",
-    "en": "error: session name too long (max {max} characters)"
+    "ja": "error: セッション名が長すぎます（UTF-8 で最大 {max} バイト）",
+    "en": "error: session name too long (max {max} bytes in UTF-8)"
   },
   "cmd.session.error.tooManyArgs": {
     "ja": "error: session はオプションを 1 つだけ指定できます（-new | -list | -switch | -next | -prev | -setting-name）",
@@ -336,8 +340,8 @@
     "en": "error: unknown session option: {option}"
   },
   "cmd.session.listPicker.title": {
-    "ja": "Session list picker は次のように開きます: session -list | browse",
-    "en": "Session list picker is opened with: session -list | browse"
+    "ja": "Session list picker は次のように開きます: session -list | picker",
+    "en": "Session list picker is opened with: session -list | picker"
   },
   "cmd.session.listPlain.hint": {
     "ja": "session -list — BMXt プロンプトから実行（プレーン一覧）",
@@ -424,16 +428,16 @@
     "en": "setting -exit -list — run from the BMXt prompt"
   },
   "cmd.setting.list.detail": {
-    "ja": "現在の UI 設定をプレーン一覧します。変更は `setting -list | browse`。",
-    "en": "Prints a plain list of current UI settings. To edit: `setting -list | browse`."
+    "ja": "現在の UI 設定をプレーン一覧します。変更は `setting -list | picker`。",
+    "en": "Prints a plain list of current UI settings. To edit: `setting -list | picker`."
   },
   "cmd.setting.list.title": {
     "ja": "setting -list — BMXt プロンプトから実行",
     "en": "setting -list — run from the BMXt prompt"
   },
   "cmd.setting.listPicker.title": {
-    "ja": "Setting picker は次のように開きます: setting -list | browse",
-    "en": "Setting picker is opened with: setting -list | browse"
+    "ja": "Setting picker は次のように開きます: setting -list | picker",
+    "en": "Setting picker is opened with: setting -list | picker"
   },
   "cmd.setting.listPlain.hint": {
     "ja": "setting -list — BMXt プロンプトから実行（プレーン一覧）",
@@ -444,8 +448,8 @@
     "en": "usage: setting -list              — plain list of current settings"
   },
   "cmd.setting.usage.line2": {
-    "ja": "       setting -list | browse     — 設定ピッカー列を開く",
-    "en": "       setting -list | browse     — open settings picker column"
+    "ja": "       setting -list | picker     — 設定ピッカー列を開く",
+    "en": "       setting -list | picker     — open settings picker column"
   },
   "cmd.setting.usage.line3": {
     "ja": "       setting -set <key> <value> — 即保存（locale / fg / size / prompt-fire / …）",
@@ -604,12 +608,12 @@
     "en": "tab -list — list windows, groups, and tabs with IDs in the terminal"
   },
   "cmd.tabs.listPicker.title": {
-    "ja": "Tab picker は次のように開きます: tab -list | browse（`tab -list -url | browse` で URL 表示）",
-    "en": "Tab picker is opened with: tab -list | browse (optional `tab -list -url | browse` for URLs)"
+    "ja": "Tab picker は次のように開きます: tab -list | picker（`tab -list -url | picker` で URL 表示）",
+    "en": "Tab picker is opened with: tab -list | picker (optional `tab -list -url | picker` for URLs)"
   },
   "cmd.tabs.runHint": {
-    "ja": "実行例: tab -list / tab -list -url / tab -list | browse · tab -exit -list · tab -setting -page-active --auto | --manual · tab -nowurl · tab -moveurl <url>（履歴・リロード・閉じるは back / forward / reload / close）",
-    "en": "Run: tab -list / tab -list -url / tab -list | browse. tab -exit -list. tab -setting -page-active --auto | --manual (from BMXt prompt). tab -nowurl. tab -moveurl <url>. History / reload / close: back | forward | reload | close."
+    "ja": "実行例: tab -list / tab -list -url / tab -list | picker · tab -exit -list · tab -setting -page-active --auto | --manual · tab -nowurl · tab -moveurl <url>（履歴・リロード・閉じるは back / forward / reload / close）",
+    "en": "Run: tab -list / tab -list -url / tab -list | picker. tab -exit -list. tab -setting -page-active --auto | --manual (from BMXt prompt). tab -nowurl. tab -moveurl <url>. History / reload / close: back | forward | reload | close."
   },
   "cmd.tabs.setting.pageActive": {
     "ja": "`--auto` は移動時にタブをアクティブ化（既定）。`--manual` は Alt 時のみ。",
@@ -620,8 +624,8 @@
     "en": "tab -setting is handled from the BMXt prompt with: tab -setting -page-active --auto or --manual"
   },
   "cmd.tabs.usage.line1": {
-    "ja": "usage: tab -list [-url] [--device <id>|--peers] — タブ列挙（`-url` は URL）。列 UI は `| browse`",
-    "en": "usage: tab -list [-url] [--device <id>|--peers] — list tabs (-url: URLs). Column UI: `| browse`"
+    "ja": "usage: tab -list [-url] [--device <id>|--peers] — タブ列挙（`-url` は URL）。列 UI は `| picker`",
+    "en": "usage: tab -list [-url] [--device <id>|--peers] — list tabs (-url: URLs). Column UI: `| picker`"
   },
   "cmd.tabs.usage.line2": {
     "ja": "       tab -exit -list — この BMXt ペインのタブピッカーを閉じる",
@@ -704,8 +708,8 @@
     "en": "usage: tutorial | tutorial -start | tutorial -skip"
   },
   "cmd.tutorial.usage.line2": {
-    "ja": "  tutorial / tutorial -start  — 対話チュートリアルを開始（既定: tab -list | browse）",
-    "en": "  tutorial / tutorial -start  — start the interactive tutorial (default: tab -list | browse)"
+    "ja": "  tutorial / tutorial -start  — 対話チュートリアルを開始（既定: tab -list | picker）",
+    "en": "  tutorial / tutorial -start  — start the interactive tutorial (default: tab -list | picker)"
   },
   "cmd.tutorial.usage.detail": {
     "ja": "  tutorial -skip  — チュートリアルをスキップ（初回自動開始も止める）",
@@ -723,9 +727,61 @@
     "ja": "チュートリアルをスキップしました。再開は `tutorial` です。",
     "en": "Tutorial skipped. Restart anytime with `tutorial`."
   },
+  "cmd.password.usage.line0": {
+    "ja": "使い方: password -status — 鍵（ロック中 / オープン）と承認の残り",
+    "en": "usage: password -status — key (Locked / Open) and approval time left"
+  },
+  "cmd.password.usage.line1": {
+    "ja": "  password -set — パスワードを設定（未設定のとき）",
+    "en": "  password -set — set the password (when none is set)"
+  },
+  "cmd.password.usage.line2": {
+    "ja": "  password -unlock — 鍵をオープン / password -lock — 鍵をロック（承認も終了）",
+    "en": "  password -unlock — open the key / password -lock — lock the key (also ends approval)"
+  },
+  "cmd.password.usage.line3": {
+    "ja": "  password -change — パスワードを変更",
+    "en": "  password -change — change the password"
+  },
+  "cmd.password.usage.line4": {
+    "ja": "  password -session 5|15 — 承認を 5 分 / 15 分開く（プロンプトが `!!!>` になる）",
+    "en": "  password -session 5|15 — open approval for 5 / 15 min (the prompt shows `!!!>`)"
+  },
+  "cmd.password.usage.line5": {
+    "ja": "  password -join — `sync -pair` で預けた招待に、招待した側のパスワードで参加",
+    "en": "  password -join — join the invite staged by `sync -pair` with the inviting device's password"
+  },
+  "cmd.password.usage.line6": {
+    "ja": "  password -purge-legacy — 旧データ（平文の鍵）を破棄",
+    "en": "  password -purge-legacy — discard old data (plain-text keys)"
+  },
+  "cmd.password.usage.line7": {
+    "ja": "  password -reset — パスワードを忘れたときのリセット（Family · 許可も破棄）",
+    "en": "  password -reset — reset after a forgotten password (also discards Family and grants)"
+  },
+  "cmd.password.usage.line8": {
+    "ja": "  パスワードは引数に書かず、続けて表示される専用の入力欄で入力します（表示も記録もしません）。",
+    "en": "  Never put the password in the command: type it in the dedicated field that appears next (never shown or recorded)."
+  },
+  "cmd.password.usage.line9": {
+    "ja": "  このパスワードをエージェント（AI）やチャットに伝えないでください。",
+    "en": "  Never give this password to an agent (AI) or a chat."
+  },
+  "cmd.password.error.tooManyArgs": {
+    "ja": "error: 引数が多すぎます（パスワードは引数に書きません）",
+    "en": "error: too many arguments (the password is never an argument)"
+  },
+  "cmd.password.error.sessionMinutes": {
+    "ja": "error: password -session には 5 または 15 を指定してください",
+    "en": "error: password -session takes 5 or 15"
+  },
+  "cmd.password.error.unknownOption": {
+    "ja": "error: 不明な password オプション: {option}",
+    "en": "error: unknown password option: {option}"
+  },
   "cmd.sync.usage.line0": {
-    "ja": "使い方: sync -setup — ウィザードで接続セットアップ（推奨）",
-    "en": "usage: sync -setup — connection setup wizard (recommended)"
+    "ja": "使い方: sync -setup — 対話で接続セットアップ（推奨）",
+    "en": "usage: sync -setup — connection setup dialogue (recommended)"
   },
   "cmd.sync.usage.line1": {
     "ja": "  sync -status — デバイス / Family / 接続状態",
@@ -740,8 +796,8 @@
     "en": "  sync -members — Family roster / discovered peers"
   },
   "cmd.sync.usage.line3b": {
-    "ja": "  sync -connect <deviceId> — 名簿メンバーへ再握手（役割自動・ウィザード）",
-    "en": "  sync -connect <deviceId> — reconnect to a roster member (auto role · wizard)"
+    "ja": "  sync -connect <deviceId> — 名簿メンバーへ再握手（役割自動・対話）",
+    "en": "  sync -connect <deviceId> — reconnect to a roster member (auto role · dialogue)"
   },
   "cmd.sync.usage.line3c": {
     "ja": "  sync -setname <name> — Family 表示名を設定",
@@ -767,13 +823,41 @@
     "ja": "  タブ送信は `tab -send <deviceId> …`（パイプ: `tab -list | tab -send <deviceId> [--close]`）",
     "en": "  Tab send: `tab -send <deviceId> …` (pipe: `tab -list | tab -send <deviceId> [--close]`)"
   },
+  "cmd.sync.usage.line9": {
+    "ja": "  sync -remote-nav [--on|--off] — Family ピアからの nav 操作（リモート nav）を受け付けるか（既定: on）",
+    "en": "  sync -remote-nav [--on|--off] — accept nav control from Family peers (remote nav; default: on)"
+  },
+  "cmd.sync.usage.line10": {
+    "ja": "  sync -allow <deviceId> --dom|--capture|--all / sync -deny <deviceId> [--dom|--capture|--all] — このブラウザのページ DOM · タブのスクリーンショットを読ませる端末を許可 / 取り消し（既定は拒否 · 受信側のブラウザで実行）",
+    "en": "  sync -allow <deviceId> --dom|--capture|--all / sync -deny <deviceId> [--dom|--capture|--all] — let a device read this browser's page DOM / tab screenshots, or take it back (default: denied; run on the receiving browser)"
+  },
+  "cmd.sync.usage.line11": {
+    "ja": "  sync -audit — BMXt-gate の監査記録（受信の判定 · 承認 · 拒否の履歴。新しい順に最大 50 件 · このブラウザで実行）",
+    "en": "  sync -audit — BMXt-gate audit log (inbound verdicts · approvals · refusals; newest first, up to 50; run on this browser)"
+  },
+  "cmd.sync.remoteNav.on": {
+    "ja": "リモート nav: on（Family ピアがこのブラウザのタブを nav 操作できます）",
+    "en": "Remote nav: on (Family peers may drive nav on this browser's tabs)"
+  },
+  "cmd.sync.remoteNav.off": {
+    "ja": "リモート nav: off（ピアからの nav 操作は拒否されます）",
+    "en": "Remote nav: off (nav control from peers is rejected)"
+  },
+  "cmd.sync.error.remoteNavUsage": {
+    "ja": "error: sync -remote-nav には --on / --off のどちらか 1 つを指定してください（省略で現在値を表示）",
+    "en": "error: sync -remote-nav takes exactly one of --on / --off (omit to show the current value)"
+  },
+  "cmd.sync.error.grantUsage": {
+    "ja": "error: sync -allow <deviceId> には --dom / --capture / --all のいずれかが必要です（sync -deny は省略時 --all）",
+    "en": "error: sync -allow <deviceId> needs --dom, --capture, or --all (sync -deny defaults to --all)"
+  },
   "cmd.sync.error.openMovedToTabSend": {
     "ja": "error: `sync -open` は廃止しました。`tab -send <deviceId> …` を使ってください。",
     "en": "error: `sync -open` was removed. Use `tab -send <deviceId> …` instead."
   },
   "cmd.sync.runHint": {
-    "ja": "ヒント: まずは両ブラウザで `sync -setup`（ウィザード）。長い握手コードはウィザードの COPY / 貼付欄を使ってください。",
-    "en": "Hint: start with `sync -setup` on both browsers (wizard). Use the wizard COPY / paste fields for long handshake codes."
+    "ja": "ヒント: まずは両ブラウザで `sync -setup`（対話）。長い握手コードは対話の中でコピー · ファイル保存し、相手のコードは貼り付けるかファイルを開いてください。",
+    "en": "Hint: start with `sync -setup` on both browsers (dialogue). In the dialogue, copy or save long handshake codes, and paste or open the peer's code."
   },
   "cmd.sync.setup.started": {
     "ja": "接続セットアップを開始します（途中で cancel で中止）。",
@@ -792,8 +876,8 @@
     "en": "Invalid input. Choose by number or keyword."
   },
   "cmd.sync.setup.invalidInvite": {
-    "ja": "招待コードが無効です。bmxt1. で始まるコード本体だけをプロンプトへ貼り付けてください（コマンド名は不要）。",
-    "en": "Invalid invite. Paste only the bmxt1.… code body at the prompt (no command name)."
+    "ja": "招待コードが無効です。bmxt-inv2. で始まるコード本体だけをプロンプトへ貼り付けてください（コマンド名は不要）。",
+    "en": "Invalid invite. Paste only the bmxt-inv2.… code body at the prompt (no command name)."
   },
   "cmd.sync.setup.invalidRtcCode": {
     "ja": "握手コードが無効です。bmxt-rtc1. で始まるコード本体だけをプロンプトへ貼り付けてください（コマンド名は不要）。",
@@ -816,8 +900,8 @@
     "en": "  3 / continue — keep the current Family"
   },
   "cmd.sync.setup.joinPrompt": {
-    "ja": "相手の Family 招待コード本体（bmxt1.…）だけをプロンプトへ貼り付けて Enter:",
-    "en": "Paste only the peer Family invite body (bmxt1.…) at the prompt and press Enter:"
+    "ja": "相手の Family 招待コード本体（bmxt-inv2.…）だけをプロンプトへ貼り付けて Enter:",
+    "en": "Paste only the peer Family invite body (bmxt-inv2.…) at the prompt and press Enter:"
   },
   "cmd.sync.setup.backToFamily": {
     "ja": "Family 選択に戻ります。",
@@ -874,6 +958,94 @@
   "cmd.sync.setup.compoundBlocked": {
     "ja": "sync -setup は対話式のため、複合コマンドでは使えません。単独で実行してください。",
     "en": "sync -setup is interactive and cannot run in a compound command. Run it alone."
+  },
+  "cmd.sync.dialogue.askChoice": {
+    "ja": "番号または記号",
+    "en": "Number or letter"
+  },
+  "cmd.sync.dialogue.askInvite": {
+    "ja": "招待コード（bmxt-inv2.…）を貼り付け",
+    "en": "Paste the invite (bmxt-inv2.…)"
+  },
+  "cmd.sync.dialogue.askOffer": {
+    "ja": "offer コード（bmxt-rtc1.…）を貼り付け",
+    "en": "Paste the offer (bmxt-rtc1.…)"
+  },
+  "cmd.sync.dialogue.askAnswer": {
+    "ja": "answer コード（bmxt-rtc1.…）を貼り付け",
+    "en": "Paste the answer (bmxt-rtc1.…)"
+  },
+  "cmd.sync.dialogue.choiceCopy": {
+    "ja": "クリップボードにコピー",
+    "en": "Copy to the clipboard"
+  },
+  "cmd.sync.dialogue.choiceSave": {
+    "ja": "ファイルに保存",
+    "en": "Save as a file"
+  },
+  "cmd.sync.dialogue.choiceClose": {
+    "ja": "この対話を閉じる",
+    "en": "Close this dialogue"
+  },
+  "cmd.sync.dialogue.choiceOpenInvite": {
+    "ja": "招待ファイルを開く",
+    "en": "Open the invite file"
+  },
+  "cmd.sync.dialogue.choiceOpenOffer": {
+    "ja": "offer ファイルを開く",
+    "en": "Open the offer file"
+  },
+  "cmd.sync.dialogue.choiceOpenAnswer": {
+    "ja": "answer ファイルを開く",
+    "en": "Open the answer file"
+  },
+  "cmd.sync.dialogue.pasteInvite": {
+    "ja": "相手の Family 招待（bmxt-inv2.…）をプロンプト行に貼り付けて Enter、または招待ファイルを開いてください。",
+    "en": "Paste the peer's Family invite (bmxt-inv2.…) on the prompt line and press Enter, or open the invite file."
+  },
+  "cmd.sync.dialogue.pasteOffer": {
+    "ja": "相手の offer（bmxt-rtc1.…）をプロンプト行に貼り付けて Enter、または offer ファイルを開いてください。",
+    "en": "Paste the peer's offer (bmxt-rtc1.…) on the prompt line and press Enter, or open the offer file."
+  },
+  "cmd.sync.dialogue.pasteOfferNamed": {
+    "ja": "{name} の offer（bmxt-rtc1.…）をプロンプト行に貼り付けて Enter、または offer ファイルを開いてください。",
+    "en": "Paste the offer from {name} (bmxt-rtc1.…) on the prompt line and press Enter, or open the offer file."
+  },
+  "cmd.sync.dialogue.inviteReady": {
+    "ja": "招待を作成しました（BMXt パスワードで暗号化済み）。コピーまたはファイル保存で相手に渡してください。相手は sync -setup で「参加」を選びます。相手が参加したら n で次へ進みます。",
+    "en": "Invite created (encrypted with your BMXt password). Give it to the peer by copying it or saving it as a file; the peer runs sync -setup and chooses join. After they join, press n to continue."
+  },
+  "cmd.sync.dialogue.offerReady": {
+    "ja": "offer を作成しました。コピーまたはファイル保存で相手に渡し、相手の answer をプロンプト行に貼り付けるか answer ファイルを開いてください。",
+    "en": "Offer created. Give it to the peer by copying it or saving it as a file, then paste the peer's answer on the prompt line or open the answer file."
+  },
+  "cmd.sync.dialogue.offerReadyNamed": {
+    "ja": "{name} 向けの offer を作成しました。コピーまたはファイル保存で相手に渡し、相手の answer をプロンプト行に貼り付けるか answer ファイルを開いてください。",
+    "en": "Offer for {name} created. Give it to the peer by copying it or saving it as a file, then paste the peer's answer on the prompt line or open the answer file."
+  },
+  "cmd.sync.dialogue.answerReady": {
+    "ja": "answer を作成しました。コピーまたはファイル保存で相手に渡してください。相手が入力すると接続が完了し、この対話は自動で終わります。",
+    "en": "Answer created. Give it to the peer by copying it or saving it as a file. The connection completes when the peer enters it, and this dialogue then ends by itself."
+  },
+  "cmd.sync.dialogue.closedAnswer": {
+    "ja": "対話を閉じました。相手が answer を入力すると接続が完了します（sync -status で確認）。",
+    "en": "Dialogue closed. The connection completes when the peer enters the answer (check with sync -status)."
+  },
+  "cmd.sync.dialogue.passwordFirstSet": {
+    "ja": "このブラウザには BMXt パスワードがまだありません。先に設定します。",
+    "en": "This browser has no BMXt password yet. Set it first."
+  },
+  "cmd.sync.dialogue.passwordFirstUnlock": {
+    "ja": "鍵がロック中です。先に鍵をオープンします。",
+    "en": "The key is locked. Open it first."
+  },
+  "cmd.sync.dialogue.fileCancelled": {
+    "ja": "ファイルは選ばれませんでした。",
+    "en": "No file was chosen."
+  },
+  "cmd.sync.dialogue.fileUnavailable": {
+    "ja": "ファイル選択を開けませんでした。コードをプロンプト行に貼り付けてください。",
+    "en": "The file chooser could not be opened. Paste the code on the prompt line instead."
   },
   "cmd.sync.error.tooManyArgs": {
     "ja": "error: 引数が多すぎます",
@@ -1116,8 +1288,8 @@
     "en": "Waiting: {name} ({role}) — paste their code at the prompt"
   },
   "cmd.sync.connect.barHintPasteInvite": {
-    "ja": "Family 招待の受信待ち — 相手が Copy した bmxt1.… をプロンプトへ貼付",
-    "en": "Waiting for Family invite — paste the bmxt1.… they Copied at the prompt"
+    "ja": "Family 招待の受信待ち — 相手が Copy した bmxt-inv2.… をプロンプトへ貼付",
+    "en": "Waiting for Family invite — paste the bmxt-inv2.… they Copied at the prompt"
   },
   "cmd.sync.name.invalid": {
     "ja": "error: 表示名が不正です",
@@ -1179,6 +1351,14 @@
     "ja": "旧形式（v1）の握手コードはセキュリティ上の理由で受け付けません。BMXt CLI と拡張機能の両方を最新版に更新してください。",
     "en": "Legacy (v1) handshake codes are no longer accepted for security reasons. Update both the BMXt CLI and the extension to the latest version."
   },
+  "cmd.sync.rtc.olderGenerationCode": {
+    "ja": "相手の端末は旧世代の Family 鍵を使っています。相手側で旧データを破棄してパスワードを設定し、新しい招待で参加し直してください。",
+    "en": "The other device uses an older Family key generation. On that device, discard the old data, set the password, and re-join with a new invite."
+  },
+  "cmd.sync.rtc.newerGenerationCode": {
+    "ja": "相手の端末はより新しい Family 鍵の世代を使っています。この端末の BMXt（CLI と拡張機能）を最新版に更新してください。",
+    "en": "The other device uses a newer Family key generation. Update BMXt (CLI and extension) on this device to the latest version."
+  },
   "cmd.sync.rtc.expiredCode": {
     "ja": "握手コードの有効期限が切れています。もう一度 -offer からやり直してください。",
     "en": "This handshake code has expired. Start again from -offer."
@@ -1186,6 +1366,10 @@
   "cmd.sync.rtc.replayedCode": {
     "ja": "この握手コードは使用済みです（再送は拒否されます）。新しいコードを作成してください。",
     "en": "This handshake code was already used (replays are rejected). Create a new code."
+  },
+  "cmd.sync.door.syncOff": {
+    "ja": "localhost 待ち受け: Family sync が OFF のため接続しません（setting -set sync on）。",
+    "en": "localhost listener: Family sync is OFF, so it does not connect (setting -set sync on)."
   },
   "cmd.sync.door.noFamily": {
     "ja": "localhost 待ち受け: まだ Family に参加していません（sync -setup / -pair）。",
@@ -1276,8 +1460,8 @@
     "en": "BMXt CLI — connected. Extension command grammar + line editor."
   },
   "cmd.cli.banner.connectedHint": {
-    "ja": "↑↓ 履歴 · 灰色ヒント · Tab 適用 · Enter 実行 · 例: tab -list --peers | browse · help · quit",
-    "en": "↑↓ history · grey hint · Tab apply · Enter run · e.g. tab -list --peers | browse · help · quit"
+    "ja": "↑↓ 履歴 · 灰色ヒント · Tab 適用 · Enter 実行 · 例: tab -list --peers | picker · help · quit",
+    "en": "↑↓ history · grey hint · Tab apply · Enter run · e.g. tab -list --peers | picker · help · quit"
   },
   "cmd.cli.banner.noFamily": {
     "ja": "BMXt CLI — 直接起動（まだ Family 未参加）。",
@@ -1394,6 +1578,14 @@
   "cmd.cli.setup.page.errBusy": {
     "ja": "このブラウザでは別のセットアップが進行中です。",
     "en": "Another setup is already running in this browser."
+  },
+  "cmd.cli.setup.page.errVaultLocked": {
+    "ja": "このブラウザの BMXt の鍵がオープンではありません。BMXt のプロンプトで `password -set`（未設定時）または `password -unlock` を実行してから、もう一度 `bmxt setup` を実行してください。",
+    "en": "BMXt's key in this browser is not open. Run `password -set` (if no password is set) or `password -unlock` at the BMXt prompt, then run `bmxt setup` again."
+  },
+  "cmd.cli.setup.page.errKeyGeneration": {
+    "ja": "CLI と拡張機能で鍵の世代が違います。両方を最新版に更新してから、もう一度 `bmxt setup` を実行してください。",
+    "en": "The CLI and the extension use different key generations. Update both to the latest version, then run `bmxt setup` again."
   },
   "cmd.cli.setup.page.errorRetry": {
     "ja": "端末で bmxt setup をやり直してください。",
@@ -1908,8 +2100,8 @@
     "en": "Run sync -pair <code> in the BMXt prompt. After joining, the prompt window connects automatically."
   },
   "cmd.cli.setup.tui.fallbackTicketHint": {
-    "ja": "w: 招待ファイルを書き出す（sync ウィザードで開けます）",
-    "en": "w: write an invite file (open it from the sync wizard)"
+    "ja": "w: 招待ファイルを書き出す（ブラウザの `sync -setup` で「参加」→ o で開けます）",
+    "en": "w: write an invite file (open it in the browser with `sync -setup` → join → o)"
   },
   "cmd.cli.setup.tui.fallbackTicketWritten": {
     "ja": "招待ファイル: {path}",
@@ -2007,9 +2199,9 @@
     "ja": "オフライン · quit",
     "en": "offline · quit"
   },
-  "cmd.cli.setting.browseUnsupported": {
-    "ja": "error: CLI では `setting -list | browse` は未対応です。`setting -set` を使うか、拡張の BMXt 窓で設定してください。",
-    "en": "error: `setting -list | browse` is not supported on CLI. Use `setting -set`, or change settings in the BMXt browser window."
+  "cmd.cli.setting.pickerUnsupported": {
+    "ja": "error: CLI では `setting -list | picker` は未対応です。`setting -set` を使うか、拡張の BMXt 窓で設定してください。",
+    "en": "error: `setting -list | picker` is not supported on CLI. Use `setting -set`, or change settings in the BMXt browser window."
   },
   "cmd.cli.setting.useSetSave": {
     "ja": "変更: setting -set <key> <value>（即保存）",
@@ -2180,8 +2372,8 @@
     "en": "=== {role} (file) ==="
   },
   "cmd.cli.handshake.fileHint": {
-    "ja": "BMXt ウィザードの「ファイルで渡す / Open」でこのファイルを開くか、相手に渡してください。",
-    "en": "Open this file in the BMXt wizard (ファイルで渡す / Open), or share it with the peer."
+    "ja": "BMXt の `sync -setup` / `sync -connect` の対話で o を入力してこのファイルを開くか、相手に渡してください。",
+    "en": "Open this file with o in the BMXt `sync -setup` / `sync -connect` dialogue, or share it with the peer."
   },
   "cmd.cli.handshake.pasteAnswerPrompt": {
     "ja": "ANSWER: @path.json · Enter/:pick で GUI · または bmxt-rtc1. を貼付\n> ",
@@ -2307,17 +2499,25 @@
     "ja": "exec 行が長すぎます（上限 200000 バイト）。",
     "en": "Exec line too long (max 200000 bytes)."
   },
-  "cmd.cli.exec.browseForbidden": {
-    "ja": "非対話 exec では `| browse` / ピッカーは使えません。REPL で実行するか、一覧コマンドのみにしてください。",
-    "en": "`| browse` / pickers are not allowed in non-interactive exec. Use the REPL, or run a list-only command."
+  "cmd.cli.exec.pickerForbidden": {
+    "ja": "非対話 exec では `| picker` / ピッカーは使えません。REPL で実行するか、一覧コマンドのみにしてください。",
+    "en": "`| picker` / pickers are not allowed in non-interactive exec. Use the REPL, or run a list-only command."
+  },
+  "cmd.cli.exec.readOnlyRefused": {
+    "ja": "読み取り専用の呼び出しでは書き換えを伴う操作（{kind}）は実行できません。変更が必要なら bmxt_run または書き換え系ツールに理由（reason）を付けて送ってください。受信側のブラウザでユーザーが承認するまで保留されます。",
+    "en": "Read-only calls refuse state-changing operations ({kind}). If a change is needed, send it with bmxt_run or a mutating tool and a reason; it is held until the user approves it on the receiving browser."
+  },
+  "cmd.cli.exec.residentNoReadOnly": {
+    "ja": "常駐 bmxt が現在の exec ポリシー（読み取り専用 · 変更ごとの承認）に対応していません（古い版）。常駐を再起動してください（`bmxt daemon -close` → `bmxt daemon -start`）。",
+    "en": "The resident bmxt does not enforce the current exec policy (read-only / per-change approval; older build). Restart it (`bmxt daemon -close` then `bmxt daemon -start`)."
   },
   "cmd.cli.exec.handshakeForbidden": {
     "ja": "非対話 exec では握手・配送の対話（ask / zenity）は禁止です。事前に `setting` / REPL で済ませてください。",
     "en": "Interactive handshake / delivery (ask / zenity) is forbidden in non-interactive exec. Configure via `setting` / REPL first."
   },
-  "cmd.cli.device.needIdOrBrowse": {
-    "ja": "`--device` には <id> が必要です。ワンショットは `--device <id>`、対話選択は `--device | browse` を使ってください。",
-    "en": "`--device` needs an <id>. For oneshot use `--device <id>`; for interactive pick use `--device | browse`."
+  "cmd.cli.device.needIdOrPicker": {
+    "ja": "`--device` には <id> が必要です。ワンショットは `--device <id>`、対話選択は `--device | picker` を使ってください。",
+    "en": "`--device` needs an <id>. For oneshot use `--device <id>`; for interactive pick use `--device | picker`."
   },
   "cmd.cli.device.noPeers": {
     "ja": "接続中のピアがありません。先にブラウザを Family 接続してください。",
@@ -2396,52 +2596,16 @@
     "en": "nav -exit: no CLI session to end (close overlay on the peer if needed)."
   },
   "cmd.cli.nav.windowCloseHint": {
-    "ja": "`nav -windowclose` は CLI では未対応です。`tab -list --device <id> | browse` から閉じるか `close --window <id>` を使ってください。",
-    "en": "`nav -windowclose` is not supported on CLI. Close via `tab -list --device <id> | browse` or `close --window <id>`."
+    "ja": "`nav -windowclose` は CLI では未対応です。`tab -list --device <id> | picker` から閉じるか `close --window <id>` を使ってください。",
+    "en": "`nav -windowclose` is not supported on CLI. Close via `tab -list --device <id> | picker` or `close --window <id>`."
   },
   "cmd.sync.open.notConnected": {
     "ja": "ピア未接続です。先に sync -connect <deviceId>（または -offer / -answer / -accept）で DataChannel を確立してください。",
     "en": "Peer not connected. Establish a DataChannel with sync -connect <deviceId> (or -offer / -answer / -accept) first."
   },
   "cmd.sync.connect.compoundBlocked": {
-    "ja": "sync -connect は対話ウィザードのため、複合コマンドでは使えません。単独で実行してください。",
-    "en": "sync -connect opens an interactive wizard and cannot run in a compound command. Run it alone."
-  },
-  "cmd.sync.wizard.openedSetup": {
-    "ja": "接続セットアップウィザードを開きました。",
-    "en": "Opened the connection setup wizard."
-  },
-  "cmd.sync.wizard.titleSetup": {
-    "ja": "sync セットアップ",
-    "en": "sync setup"
-  },
-  "cmd.sync.wizard.titleConnect": {
-    "ja": "sync 再接続",
-    "en": "sync reconnect"
-  },
-  "cmd.sync.wizard.cancel": {
-    "ja": "中止",
-    "en": "Cancel"
-  },
-  "cmd.sync.wizard.close": {
-    "ja": "閉じる",
-    "en": "Close"
-  },
-  "cmd.sync.wizard.back": {
-    "ja": "戻る",
-    "en": "Back"
-  },
-  "cmd.sync.wizard.submit": {
-    "ja": "確定",
-    "en": "Submit"
-  },
-  "cmd.sync.wizard.busy": {
-    "ja": "処理中…",
-    "en": "Working…"
-  },
-  "cmd.sync.wizard.codeLabel": {
-    "ja": "同期コード",
-    "en": "Sync code"
+    "ja": "sync -connect は対話式のため、複合コマンドでは使えません。単独で実行してください。",
+    "en": "sync -connect is an interactive dialogue and cannot run in a compound command. Run it alone."
   },
   "cmd.sync.wizard.choiceCreateFamily": {
     "ja": "新しい Family を作る",
@@ -2463,105 +2627,17 @@
     "ja": "相手のオファーを受け取る（アンサー）",
     "en": "Receive the peer offer (answer)"
   },
-  "cmd.sync.wizard.leadPasteInvite": {
-    "ja": "相手の Family 招待コード（bmxt1.…）を貼り付けてください。",
-    "en": "Paste the peer Family invite (bmxt1.…)."
-  },
-  "cmd.sync.wizard.leadCopyInvite": {
-    "ja": "招待コードを COPY して相手へ渡し、相手が参加したら続行してください。",
-    "en": "COPY the invite for your peer. Continue after they join."
-  },
-  "cmd.sync.wizard.leadCopyOffer": {
-    "ja": "オファーコードを COPY して相手へ渡してください。",
-    "en": "COPY the offer code and send it to your peer."
-  },
-  "cmd.sync.wizard.leadCopyOfferNamed": {
-    "ja": "{name} へのオファーです。COPY して相手へ渡してください。",
-    "en": "Offer for {name}. COPY it and send it to your peer."
-  },
-  "cmd.sync.wizard.leadPasteOffer": {
-    "ja": "相手のオファーコード（bmxt-rtc1.…）を貼り付けてください。",
-    "en": "Paste the peer offer code (bmxt-rtc1.…)."
-  },
-  "cmd.sync.wizard.leadPasteOfferNamed": {
-    "ja": "{name} からのオファーコード（bmxt-rtc1.…）を貼り付けてください。",
-    "en": "Paste the offer code from {name} (bmxt-rtc1.…)."
-  },
-  "cmd.sync.wizard.leadPasteAnswer": {
-    "ja": "相手が作ったアンサーコードをここに貼り付けて確定してください。",
-    "en": "Paste the answer code your peer created, then submit."
-  },
-  "cmd.sync.wizard.leadCopyAnswer": {
-    "ja": "アンサーコードを COPY して相手へ渡してください。相手が貼ると接続完了です。",
-    "en": "COPY the answer for your peer. Connection finishes when they paste it."
-  },
-  "cmd.sync.wizard.pasteInvitePlaceholder": {
-    "ja": "bmxt1.…",
-    "en": "bmxt1.…"
-  },
-  "cmd.sync.wizard.pasteRtcPlaceholder": {
-    "ja": "bmxt-rtc1.…",
-    "en": "bmxt-rtc1.…"
-  },
   "cmd.sync.wizard.continueToRole": {
     "ja": "役割選択へ進む",
     "en": "Continue to role"
   },
-  "cmd.sync.wizard.bannerPasteInvite": {
-    "ja": "招待コードの貼付待ち",
-    "en": "Waiting for invite paste"
-  },
-  "cmd.sync.wizard.bannerCopyInvite": {
-    "ja": "招待の準備完了 — COPY して相手へ",
-    "en": "Invite ready — COPY for your peer"
-  },
-  "cmd.sync.wizard.bannerPasteOffer": {
-    "ja": "{name} のオファー待ち",
-    "en": "Waiting for offer from {name}"
-  },
-  "cmd.sync.wizard.bannerPasteOfferGeneric": {
-    "ja": "相手オファーの貼付待ち",
-    "en": "Waiting for peer offer"
-  },
-  "cmd.sync.wizard.bannerCopyOffer": {
-    "ja": "{name} 向けオファー — COPY のあとアンサー待ち",
-    "en": "Offer for {name} — COPY, then wait for answer"
-  },
-  "cmd.sync.wizard.bannerCopyOfferGeneric": {
-    "ja": "オファー準備完了 — COPY のあとアンサー待ち",
-    "en": "Offer ready — COPY, then wait for answer"
-  },
-  "cmd.sync.wizard.bannerCopyAnswer": {
-    "ja": "アンサー準備完了 — COPY して相手へ",
-    "en": "Answer ready — COPY for your peer"
-  },
-  "cmd.sync.wizard.warningLabel": {
-    "ja": "警告",
-    "en": "Warning"
-  },
   "cmd.sync.wizard.invalidInvite": {
-    "ja": "招待トークンが無効です。bmxt1. で始まるコード本体だけを貼り直してください。",
-    "en": "The invite token is invalid. Paste only the bmxt1.… code body and try again."
+    "ja": "招待トークンが無効です。bmxt-inv2. で始まるコード本体だけを貼り直してください。",
+    "en": "The invite token is invalid. Paste only the bmxt-inv2.… code body and try again."
   },
   "cmd.sync.wizard.invalidRtcCode": {
     "ja": "握手トークンが無効です。bmxt-rtc1. で始まるコード本体だけを貼り直してください。",
     "en": "The handshake token is invalid. Paste only the bmxt-rtc1.… code body and try again."
-  },
-  "cmd.sync.wizard.copied": {
-    "ja": "握手コードをコピーしました。",
-    "en": "Handshake code copied."
-  },
-  "cmd.sync.wizard.copiedInvite": {
-    "ja": "Family 招待をコピーしました。",
-    "en": "Family invite copied."
-  },
-  "cmd.sync.wizard.saveFileButton": {
-    "ja": "ファイルに保存",
-    "en": "Save file"
-  },
-  "cmd.sync.wizard.openFileButton": {
-    "ja": "ファイルを開く",
-    "en": "Open file"
   },
   "cmd.sync.wizard.savedFile": {
     "ja": "{name} を保存しました。相手側で開いてください。",
@@ -2576,8 +2652,8 @@
     "en": "The handshake file (token) is invalid. Choose a bmxt-*-offer.json / bmxt-*-answer.json ticket (or a bmxt-rtc1. code)."
   },
   "cmd.sync.wizard.invalidInviteFile": {
-    "ja": "招待ファイル（トークン）が無効です。bmxt-*-invite.json（または bmxt1. トークン）を選び直してください。",
-    "en": "The invite file (token) is invalid. Choose a bmxt-*-invite.json ticket (or a bmxt1. token)."
+    "ja": "招待ファイル（トークン）が無効です。bmxt-*-invite.json（または bmxt-inv2. トークン）を選び直してください。",
+    "en": "The invite file (token) is invalid. Choose a bmxt-*-invite.json ticket (or a bmxt-inv2. token)."
   },
   "cmd.sync.wizard.wrongHandshakeFileRole": {
     "ja": "ファイルの種類が違います。{expected} が必要ですが {actual} でした。正しいファイルを選び直してください。",
@@ -2586,58 +2662,6 @@
   "cmd.sync.wizard.openFileFailed": {
     "ja": "ファイルを読めませんでした。別のファイルを選ぶか、もう一度試してください。",
     "en": "Could not read the file. Choose another file or try again."
-  },
-  "cmd.sync.wizard.transport.intro": {
-    "ja": "手動でのトークン交換方法を選んでください。",
-    "en": "Choose how you will exchange the token manually."
-  },
-  "cmd.sync.wizard.transport.choiceClipboard": {
-    "ja": "コピペ方式（クリップボードで渡す）",
-    "en": "Copy and paste (clipboard)"
-  },
-  "cmd.sync.wizard.transport.choiceFile": {
-    "ja": "ファイル読み書き方式（ファイルで渡す）",
-    "en": "File read/write (save and open a file)"
-  },
-  "cmd.sync.wizard.transport.change": {
-    "ja": "交換方法を変更",
-    "en": "Change exchange method"
-  },
-  "cmd.sync.wizard.showTokenText": {
-    "ja": "トークンテキストを表示する",
-    "en": "Show token text"
-  },
-  "cmd.sync.wizard.leadSaveInviteFile": {
-    "ja": "招待ファイルを保存して相手へ渡してください。相手が参加したら続行してください。",
-    "en": "Save the invite file and give it to your peer. Continue after they join."
-  },
-  "cmd.sync.wizard.leadOpenInviteFile": {
-    "ja": "相手の Family 招待ファイル（または bmxt1.…）を開いてください。",
-    "en": "Open the peer Family invite file (or a bmxt1.… token)."
-  },
-  "cmd.sync.wizard.leadSaveOfferFile": {
-    "ja": "オファーファイルを保存して相手へ渡してください。",
-    "en": "Save the offer file and send it to your peer."
-  },
-  "cmd.sync.wizard.leadSaveOfferFileNamed": {
-    "ja": "{name} へのオファーです。ファイルを保存して相手へ渡してください。",
-    "en": "Offer for {name}. Save the file and send it to your peer."
-  },
-  "cmd.sync.wizard.leadOpenOfferFile": {
-    "ja": "相手のオファーファイル（または bmxt-rtc1.…）を開いてください。",
-    "en": "Open the peer offer file (or a bmxt-rtc1.… token)."
-  },
-  "cmd.sync.wizard.leadOpenOfferFileNamed": {
-    "ja": "{name} からのオファーファイル（または bmxt-rtc1.…）を開いてください。",
-    "en": "Open the offer file from {name} (or a bmxt-rtc1.… token)."
-  },
-  "cmd.sync.wizard.leadOpenAnswerFile": {
-    "ja": "相手が作ったアンサーファイルを開いて確定してください。",
-    "en": "Open the answer file your peer created, then continue."
-  },
-  "cmd.sync.wizard.leadSaveAnswerFile": {
-    "ja": "アンサーファイルを保存して相手へ渡してください。相手が開くと接続完了です。",
-    "en": "Save the answer file for your peer. Connection finishes when they open it."
   },
   "cmd.sync.link.connecting": {
     "ja": "接続中...",
@@ -2727,9 +2751,29 @@
     "ja": "        tab -shot --device <id> --tab <n> [--quality <0-100>] — DOM 模式図 JPEG + path inventory（MCP / LLM 視覚操作）",
     "en": "        tab -shot --device <id> --tab <n> [--quality <0-100>] — DOM schematic JPEG + path inventory (MCP / LLM visual ops)"
   },
+  "cmd.tabs.usage.line10": {
+    "ja": "        tab -pin-on|-pin-off [<tabId>…] [--device <id>] — タブをピン留め／解除（ID 省略時は操作先タブ）",
+    "en": "        tab -pin-on|-pin-off [<tabId>…] [--device <id>] — pin / unpin tabs (no id = operation-target tab)"
+  },
+  "cmd.tabs.usage.line11": {
+    "ja": "        tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>|--ungroup] [--close] — peer のタブをここに開く（元は残す。--close のときだけ閉じる）",
+    "en": "        tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>|--ungroup] [--close] — open a peer's tabs here (source kept; closed only with --close)"
+  },
+  "cmd.tabs.error.pullUsage": {
+    "ja": "usage: tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>|--ungroup] [--close]",
+    "en": "usage: tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>|--ungroup] [--close]"
+  },
+  "cmd.tabs.error.pinUsage": {
+    "ja": "usage: tab -pin-on|-pin-off [<tabId>…] [--device <id>]",
+    "en": "usage: tab -pin-on|-pin-off [<tabId>…] [--device <id>]"
+  },
   "cmd.tabs.error.shotUsage": {
     "ja": "usage: tab -shot --device <id> --tab <n> [--quality <0-100>]",
     "en": "usage: tab -shot --device <id> --tab <n> [--quality <0-100>]"
+  },
+  "cmd.cli.tabs.pullNeedsBrowser": {
+    "ja": "`tab -pull` はブラウザの BMXt 窓で実行してください（CLI には開く先のタブがありません）。CLI からは元のブラウザで `tab -send` を使います。",
+    "en": "Run `tab -pull` in a browser's BMXt window (the CLI has no tabs to open into). From the CLI, use `tab -send` on the source browser."
   },
   "cmd.cli.tabs.shotNeedDeviceTab": {
     "ja": "`tab -shot` には CLI では `--device <id>` と `--tab <n>` が必要です。",

@@ -4,6 +4,7 @@
  */
 
 import { resolveActiveCommandSegment } from "../command-line/compound/active-segment.ts"
+import { matchCandidates } from "../command-line/ime-token-match.ts"
 import { wordBounds } from "../format/word-bounds.ts"
 import {
   DOM_LIST_OPTION_TOKENS_WITH_TAG,
@@ -54,7 +55,7 @@ export function listDomListRemainingOptionCandidates(
   if (p.length === 0) {
     return remaining
   }
-  return remaining.filter((t) => t.toLowerCase().startsWith(p))
+  return matchCandidates(remaining, p, "contains")
 }
 
 /** EN: Partial option token still narrowing (e.g. `--h` → `--html`). */

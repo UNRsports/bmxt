@@ -59,12 +59,12 @@ export const COMMANDS: readonly CmdMeta[] = [
   {
     name: "tab",
     aliases: [] as const,
-    usagePrimary: "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -shot --device <id> --tab <n> [--quality <0-100>] | tab -new [--window <id>] [--device <id>] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab help"
+    usagePrimary: "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -shot --device <id> --tab <n> [--quality <0-100>] | tab -new [--window <id>] [--device <id>] | tab -pin-on [<tabId>…] [--device <id>] | tab -pin-off [<tabId>…] [--device <id>] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>|--ungroup] [--close] | tab help"
   },
   {
     name: "nav",
     aliases: [] as const,
-    usagePrimary: "nav -enter | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>]"
+    usagePrimary: "nav -enter [--device <id> --tab <id>] | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>] | nav help"
   },
   {
     name: "translate",
@@ -87,9 +87,9 @@ export const COMMANDS: readonly CmdMeta[] = [
     usagePrimary: "snapshot -save [<tabId>]"
   },
   {
-    name: "browse",
+    name: "picker",
     aliases: [] as const,
-    usagePrimary: "<list-command> | browse"
+    usagePrimary: "<list-command> | picker"
   },
   {
     name: "setting",
@@ -102,9 +102,14 @@ export const COMMANDS: readonly CmdMeta[] = [
     usagePrimary: "tutorial | tutorial -start | tutorial -skip | tutorial help"
   },
   {
+    name: "password",
+    aliases: [] as const,
+    usagePrimary: "password -status | password -set | password -unlock | password -lock | password -change | password -session <5|15> | password -join | password -purge-legacy | password -reset | password help"
+  },
+  {
     name: "sync",
     aliases: [] as const,
-    usagePrimary: "sync -setup | sync -status | sync -pair [invite] | sync -members | sync -connect <deviceId> | sync -setname <name> | sync -offer | sync -answer <code> | sync -accept <code> | sync -ping <deviceId> | sync help"
+    usagePrimary: "sync -setup | sync -status | sync -pair [invite] | sync -members | sync -connect <deviceId> | sync -setname <name> | sync -offer | sync -answer <code> | sync -accept <code> | sync -ping <deviceId> | sync -remote-nav [--on|--off] | sync -allow <deviceId> --dom|--capture|--all | sync -deny <deviceId> [--dom|--capture|--all] | sync -audit | sync help"
   },
   {
     name: "bookmark",

@@ -3,6 +3,10 @@
     "ja": "translate: OFF",
     "en": "translate: OFF"
   },
+  "translate.hostUnsupported": {
+    "ja": "translate: このブラウザには内蔵 Translator がありません。Chrome の BMXt から `nav -enter --device <このブラウザの deviceId> --tab <id>` で操作すると、Chrome で翻訳した文をこのブラウザのページへ流し込めます。",
+    "en": "translate: this browser has no built-in Translator. Drive it from Chrome BMXt with `nav -enter --device <this browser's deviceId> --tab <id>` to send Chrome-translated text into pages here."
+  },
   "translate.onLogLine": {
     "ja": "translate: ON ({pairToken}) — nav typing でプロンプト下に訳プレビュー · Alt 長押しで送信",
     "en": "translate: ON ({pairToken}) — nav typing preview under prompt · Alt hold to commit"

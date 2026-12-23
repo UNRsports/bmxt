@@ -1,3 +1,4 @@
+import { stripWrappingQuotes } from "../bmxt-core/line-parse"
 import { displayTitle } from "../tabs/picker-rows"
 import { tTabs } from "../setting/i18n/ns/tabs"
 import { tSearch } from "../setting/i18n/ns/search"
@@ -18,7 +19,7 @@ export type SearchOpenDestinationRow = {
 const TAB_GROUP_ID_NONE = chrome.tabGroups.TAB_GROUP_ID_NONE
 
 function formatGroupLabel(g: chrome.tabGroups.TabGroup, locale: UiLocale): string {
-  const raw = (g.title || "").trim()
+  const raw = stripWrappingQuotes(g.title || "")
   if (!raw) {
     return tSearch("search.openDestination.untitledGroup", locale, { color: g.color })
   }

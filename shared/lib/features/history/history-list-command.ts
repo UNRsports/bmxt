@@ -1,5 +1,5 @@
 import type { ListCommandEntry } from "../command-line/list-commands/types.ts"
-import { parseHistoryListLine, type HistoryListLineOptions } from "./history-list-parse.ts"
+import { parseHistoryListLine, type HistoryListLineOptions } from "../command-line/list-commands/list-line-match.ts"
 import { fetchHistoryListResult, formatHistoryListPlainLines } from "./history-list-plain.ts"
 
 export type HistoryListMatch = HistoryListLineOptions

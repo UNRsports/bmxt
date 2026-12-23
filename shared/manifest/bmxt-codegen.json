@@ -166,7 +166,7 @@
       "module": "tabs",
       "canonicalName": "tab",
       "aliases": [],
-      "usagePrimary": "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -shot --device <id> --tab <n> [--quality <0-100>] | tab -new [--window <id>] [--device <id>] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab help",
+      "usagePrimary": "tab -list [-url] [--device <id>|--peers] | tab -exit -list | tab -setting -page-active | tab -activate <tabId> [--device <id>] [--focus] | tab -shot --device <id> --tab <n> [--quality <0-100>] | tab -new [--window <id>] [--device <id>] | tab -pin-on [<tabId>…] [--device <id>] | tab -pin-off [<tabId>…] [--device <id>] | tab -moveurl <url> | tab -nowurl | tab -send <deviceId> <url…> [--group <title>] [--close] | tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>|--ungroup] [--close] | tab help",
       "subcommands": [
         {
           "head": "-list",
@@ -217,6 +217,20 @@
           "tail": "rest"
         },
         {
+          "head": "-pin-on",
+          "trailingTokens": [
+            "--device"
+          ],
+          "tail": "rest"
+        },
+        {
+          "head": "-pin-off",
+          "trailingTokens": [
+            "--device"
+          ],
+          "tail": "rest"
+        },
+        {
           "head": "-moveurl",
           "tail": "rest_http_url"
         },
@@ -229,6 +243,19 @@
           "tail": "rest"
         },
         {
+          "head": "-pull",
+          "trailingTokens": [
+            "--device",
+            "--tab",
+            "--window",
+            "--before",
+            "--group",
+            "--ungroup",
+            "--close"
+          ],
+          "tail": "rest"
+        },
+        {
           "head": "help",
           "tail": "none"
         }
@@ -238,11 +265,12 @@
       "module": "nav",
       "canonicalName": "nav",
       "aliases": [],
-      "usagePrimary": "nav -enter | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>]",
+      "usagePrimary": "nav -enter [--device <id> --tab <id>] | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>] | nav help",
       "subcommands": [
         {
           "head": "-enter",
-          "tail": "none"
+          "trailingTokens": ["--device", "--tab"],
+          "tail": "rest"
         },
         {
           "head": "-exit",
@@ -263,6 +291,10 @@
         {
           "head": "-type",
           "tail": "rest"
+        },
+        {
+          "head": "help",
+          "tail": "none"
         }
       ]
     },
@@ -355,10 +387,10 @@
       ]
     },
     {
-      "module": "browse",
-      "canonicalName": "browse",
+      "module": "picker",
+      "canonicalName": "picker",
       "aliases": [],
-      "usagePrimary": "<list-command> | browse",
+      "usagePrimary": "<list-command> | picker",
       "subcommands": []
     },
     {
@@ -464,10 +496,58 @@
       ]
     },
     {
+      "module": "password",
+      "canonicalName": "password",
+      "aliases": [],
+      "usagePrimary": "password -status | password -set | password -unlock | password -lock | password -change | password -session <5|15> | password -join | password -purge-legacy | password -reset | password help",
+      "subcommands": [
+        {
+          "head": "-status",
+          "tail": "none"
+        },
+        {
+          "head": "-set",
+          "tail": "none"
+        },
+        {
+          "head": "-unlock",
+          "tail": "none"
+        },
+        {
+          "head": "-lock",
+          "tail": "none"
+        },
+        {
+          "head": "-change",
+          "tail": "none"
+        },
+        {
+          "head": "-session",
+          "tail": "rest"
+        },
+        {
+          "head": "-join",
+          "tail": "none"
+        },
+        {
+          "head": "-purge-legacy",
+          "tail": "none"
+        },
+        {
+          "head": "-reset",
+          "tail": "none"
+        },
+        {
+          "head": "help",
+          "tail": "none"
+        }
+      ]
+    },
+    {
       "module": "sync",
       "canonicalName": "sync",
       "aliases": [],
-      "usagePrimary": "sync -setup | sync -status | sync -pair [invite] | sync -members | sync -connect <deviceId> | sync -setname <name> | sync -offer | sync -answer <code> | sync -accept <code> | sync -ping <deviceId> | sync help",
+      "usagePrimary": "sync -setup | sync -status | sync -pair [invite] | sync -members | sync -connect <deviceId> | sync -setname <name> | sync -offer | sync -answer <code> | sync -accept <code> | sync -ping <deviceId> | sync -remote-nav [--on|--off] | sync -allow <deviceId> --dom|--capture|--all | sync -deny <deviceId> [--dom|--capture|--all] | sync -audit | sync help",
       "subcommands": [
         {
           "head": "-setup",
@@ -508,6 +588,36 @@
         {
           "head": "-ping",
           "tail": "rest"
+        },
+        {
+          "head": "-remote-nav",
+          "trailingTokens": [
+            "--on",
+            "--off"
+          ],
+          "tail": "none"
+        },
+        {
+          "head": "-allow",
+          "trailingTokens": [
+            "--dom",
+            "--capture",
+            "--all"
+          ],
+          "tail": "rest"
+        },
+        {
+          "head": "-deny",
+          "trailingTokens": [
+            "--dom",
+            "--capture",
+            "--all"
+          ],
+          "tail": "rest"
+        },
+        {
+          "head": "-audit",
+          "tail": "none"
         },
         {
           "head": "help",
@@ -688,6 +798,7 @@
     {
       "kind": "clear_log",
       "rustVariant": "ClearLog",
+      "access": "read",
       "shape": "unit",
       "tsHandlerFile": "clear-log",
       "tsHandlerExport": "applyClearLogEffect"
@@ -695,6 +806,8 @@
     {
       "kind": "close_current_tab",
       "rustVariant": "CloseCurrentTab",
+      "access": "write",
+      "scope": "peer",
       "shape": "unit",
       "tsHandlerFile": "close-current-tab",
       "tsHandlerExport": "applyCloseCurrentTabEffect"
@@ -702,6 +815,8 @@
     {
       "kind": "close_current_window",
       "rustVariant": "CloseCurrentWindow",
+      "access": "write",
+      "scope": "peer",
       "shape": "unit",
       "tsHandlerFile": "close-current-window",
       "tsHandlerExport": "applyCloseCurrentWindowEffect"
@@ -709,6 +824,8 @@
     {
       "kind": "close_tab",
       "rustVariant": "CloseTab",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "tab_id": "i32",
@@ -720,6 +837,7 @@
     {
       "kind": "dom_list",
       "rustVariant": "DomList",
+      "access": "read",
       "shape": "record",
       "fields": {
         "flavor": "string",
@@ -740,6 +858,7 @@
     {
       "kind": "exit_pane",
       "rustVariant": "ExitPane",
+      "access": "read",
       "shape": "unit",
       "tsHandlerFile": "exit-pane",
       "tsHandlerExport": "applyExitPaneEffect"
@@ -747,6 +866,7 @@
     {
       "kind": "search_bookmark",
       "rustVariant": "SearchBookmark",
+      "access": "read",
       "shape": "record",
       "fields": {
         "pattern": "string"
@@ -757,6 +877,7 @@
     {
       "kind": "search_history",
       "rustVariant": "SearchHistory",
+      "access": "read",
       "shape": "record",
       "fields": {
         "pattern": "string"
@@ -767,6 +888,7 @@
     {
       "kind": "search_page",
       "rustVariant": "SearchPage",
+      "access": "read",
       "shape": "record",
       "fields": {
         "pattern": "string"
@@ -777,6 +899,7 @@
     {
       "kind": "search_snapshot",
       "rustVariant": "SearchSnapshot",
+      "access": "read",
       "shape": "record",
       "fields": {
         "pattern": "string"
@@ -787,6 +910,8 @@
     {
       "kind": "group_new",
       "rustVariant": "GroupNew",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "tab_ids": "vec_i32",
@@ -800,6 +925,8 @@
     {
       "kind": "open_url_into_window",
       "rustVariant": "OpenUrlIntoWindow",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "url": "string",
@@ -811,6 +938,8 @@
     {
       "kind": "open_url_into_group",
       "rustVariant": "OpenUrlIntoGroup",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "url": "string",
@@ -823,6 +952,8 @@
     {
       "kind": "tabs_move",
       "rustVariant": "TabsMove",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "tab_ids": "vec_i32",
@@ -838,6 +969,8 @@
     {
       "kind": "tabs_new_window",
       "rustVariant": "TabsNewWindow",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "tab_ids": "vec_i32",
@@ -850,6 +983,8 @@
     {
       "kind": "group_add",
       "rustVariant": "GroupAdd",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "group_id": "i32",
@@ -862,6 +997,8 @@
     {
       "kind": "window_focus",
       "rustVariant": "WindowFocus",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "window_id": "i32",
@@ -873,6 +1010,8 @@
     {
       "kind": "tabs_new_blank",
       "rustVariant": "TabsNewBlank",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "window_id": "i32",
@@ -885,6 +1024,8 @@
     {
       "kind": "bookmark_folder_add",
       "rustVariant": "BookmarkFolderAdd",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "folder_title": "string",
@@ -898,6 +1039,8 @@
     {
       "kind": "nav_click",
       "rustVariant": "NavClick",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "tab_id": "i32",
@@ -910,6 +1053,8 @@
     {
       "kind": "nav_move",
       "rustVariant": "NavMove",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "tab_id": "i32",
@@ -922,6 +1067,8 @@
     {
       "kind": "nav_type",
       "rustVariant": "NavType",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "tab_id": "i32",
@@ -935,6 +1082,8 @@
     {
       "kind": "navigate_current_tab",
       "rustVariant": "NavigateCurrentTab",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "url": "string"
@@ -945,6 +1094,8 @@
     {
       "kind": "tab_go_back",
       "rustVariant": "TabGoBack",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "tab_ids": "vec_i32"
@@ -955,6 +1106,8 @@
     {
       "kind": "tab_go_forward",
       "rustVariant": "TabGoForward",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "tab_ids": "vec_i32"
@@ -965,6 +1118,8 @@
     {
       "kind": "tab_reload",
       "rustVariant": "TabReload",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "tab_ids": "vec_i32",
@@ -974,8 +1129,42 @@
       "tsHandlerExport": "applyTabReloadEffect"
     },
     {
+      "kind": "tab_pin",
+      "rustVariant": "TabPin",
+      "access": "write",
+      "scope": "peer",
+      "shape": "record",
+      "fields": {
+        "tab_ids": "vec_i32",
+        "pinned": "string",
+        "device_id": "string"
+      },
+      "tsHandlerFile": "tab-pin",
+      "tsHandlerExport": "applyTabPinEffect"
+    },
+    {
+      "kind": "tabs_pull",
+      "rustVariant": "TabsPull",
+      "access": "write",
+      "scope": "peer",
+      "shape": "record",
+      "fields": {
+        "device_id": "string",
+        "tab_ids": "vec_i32",
+        "window_id": "i32",
+        "before_tab_id": "i32",
+        "group_id": "i32",
+        "ungroup": "string",
+        "close": "string"
+      },
+      "tsHandlerFile": "tabs-pull",
+      "tsHandlerExport": "applyTabsPullEffect"
+    },
+    {
       "kind": "open_url_new_tab",
       "rustVariant": "OpenUrlNewTab",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "url": "string"
@@ -986,6 +1175,8 @@
     {
       "kind": "open_url_new_window",
       "rustVariant": "OpenUrlNewWindow",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "url": "string"
@@ -996,6 +1187,8 @@
     {
       "kind": "open_welcome_page",
       "rustVariant": "OpenWelcomePage",
+      "access": "write",
+      "scope": "peer",
       "shape": "unit",
       "tsHandlerFile": "open-welcome-page",
       "tsHandlerExport": "applyOpenWelcomePageEffect"
@@ -1003,6 +1196,7 @@
     {
       "kind": "probe_capabilities",
       "rustVariant": "ProbeCapabilities",
+      "access": "read",
       "shape": "unit",
       "tsHandlerFile": "probe-capabilities",
       "tsHandlerExport": "applyProbeCapabilitiesEffect"
@@ -1010,6 +1204,8 @@
     {
       "kind": "session_new",
       "rustVariant": "SessionNew",
+      "access": "write",
+      "scope": "local",
       "shape": "record",
       "fields": {
         "name": "string"
@@ -1020,6 +1216,8 @@
     {
       "kind": "session_next",
       "rustVariant": "SessionNext",
+      "access": "write",
+      "scope": "local",
       "shape": "unit",
       "tsHandlerFile": "session-next",
       "tsHandlerExport": "applySessionNextEffect"
@@ -1027,6 +1225,8 @@
     {
       "kind": "session_prev",
       "rustVariant": "SessionPrev",
+      "access": "write",
+      "scope": "local",
       "shape": "unit",
       "tsHandlerFile": "session-prev",
       "tsHandlerExport": "applySessionPrevEffect"
@@ -1034,6 +1234,8 @@
     {
       "kind": "tabs_move_url",
       "rustVariant": "TabsMoveUrl",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "url": "string"
@@ -1044,6 +1246,7 @@
     {
       "kind": "search_list",
       "rustVariant": "SearchList",
+      "access": "read",
       "shape": "record",
       "fields": {
         "dispatch_line": "string",
@@ -1057,6 +1260,8 @@
     {
       "kind": "bookmark_create",
       "rustVariant": "BookmarkCreate",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "url": "string",
@@ -1070,6 +1275,8 @@
     {
       "kind": "bookmark_create_folder",
       "rustVariant": "BookmarkCreateFolder",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "title": "string",
@@ -1081,6 +1288,8 @@
     {
       "kind": "bookmark_remove",
       "rustVariant": "BookmarkRemove",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "ids": "string"
@@ -1091,6 +1300,8 @@
     {
       "kind": "bookmark_move",
       "rustVariant": "BookmarkMove",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "ids": "string",
@@ -1103,6 +1314,7 @@
     {
       "kind": "bookmark_list",
       "rustVariant": "BookmarkList",
+      "access": "read",
       "shape": "record",
       "fields": {
         "folder_id": "string",
@@ -1115,6 +1327,8 @@
     {
       "kind": "history_delete_url",
       "rustVariant": "HistoryDeleteUrl",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "urls": "string"
@@ -1125,6 +1339,8 @@
     {
       "kind": "history_delete_range",
       "rustVariant": "HistoryDeleteRange",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "start_ms": "string",
@@ -1136,6 +1352,7 @@
     {
       "kind": "tabs_nu",
       "rustVariant": "TabsNu",
+      "access": "read",
       "shape": "unit",
       "tsHandlerFile": "tabs-nu",
       "tsHandlerExport": "applyTabsNuEffect"
@@ -1143,6 +1360,7 @@
     {
       "kind": "tabs_list",
       "rustVariant": "TabsList",
+      "access": "read",
       "shape": "record",
       "fields": {
         "show_url": "string",
@@ -1155,6 +1373,8 @@
     {
       "kind": "tabs_activate",
       "rustVariant": "TabsActivate",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "tab_id": "i32",
@@ -1167,6 +1387,7 @@
     {
       "kind": "tab_shot",
       "rustVariant": "TabShot",
+      "access": "read",
       "shape": "record",
       "fields": {
         "tab_id": "i32",
@@ -1179,6 +1400,8 @@
     {
       "kind": "close_window",
       "rustVariant": "CloseWindow",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "window_ids": "vec_i32",
@@ -1190,6 +1413,8 @@
     {
       "kind": "close_group",
       "rustVariant": "CloseGroup",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "group_id": "i32",
@@ -1201,6 +1426,8 @@
     {
       "kind": "group_ungroup",
       "rustVariant": "GroupUngroup",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "group_id": "i32"
@@ -1211,6 +1438,8 @@
     {
       "kind": "group_rename",
       "rustVariant": "GroupRename",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "group_id": "i32",
@@ -1224,29 +1453,53 @@
     {
       "kind": "show_help",
       "rustVariant": "ShowHelp",
+      "access": "read",
       "shape": "unit"
     },
     {
       "kind": "nav_arm",
       "rustVariant": "NavArm",
+      "access": "write",
+      "scope": "local",
       "shape": "unit"
+    },
+    {
+      "kind": "nav_arm_remote",
+      "rustVariant": "NavArmRemote",
+      "access": "write",
+      "scope": "peer",
+      "shape": "record",
+      "fields": {
+        "device_id": "string",
+        "tab_id": "i32"
+      }
     },
     {
       "kind": "nav_disarm",
       "rustVariant": "NavDisarm",
+      "access": "write",
+      "scope": "local",
       "shape": "unit"
     },
     {
       "kind": "nav_confirm_close",
       "rustVariant": "NavConfirmClose",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
-        "target": "string"
+        "target": {
+          "enum": [
+            "tab",
+            "window"
+          ]
+        }
       }
     },
     {
       "kind": "open_plain_list",
       "rustVariant": "OpenPlainList",
+      "access": "read",
       "shape": "record",
       "fields": {
         "list_id": "string",
@@ -1259,6 +1512,8 @@
     {
       "kind": "close_picker",
       "rustVariant": "ClosePicker",
+      "access": "write",
+      "scope": "local",
       "shape": "record",
       "fields": {
         "slot": "string"
@@ -1267,6 +1522,7 @@
     {
       "kind": "continuation_prompt",
       "rustVariant": "ContinuationPrompt",
+      "access": "read",
       "shape": "record",
       "fields": {
         "prefix": "string"
@@ -1275,6 +1531,8 @@
     {
       "kind": "session_switch",
       "rustVariant": "SessionSwitch",
+      "access": "write",
+      "scope": "local",
       "shape": "record",
       "fields": {
         "name": "string"
@@ -1283,6 +1541,8 @@
     {
       "kind": "session_setting_name",
       "rustVariant": "SessionSettingName",
+      "access": "write",
+      "scope": "local",
       "shape": "record",
       "fields": {
         "name": "string"
@@ -1291,20 +1551,46 @@
     {
       "kind": "group_new_from_selection",
       "rustVariant": "GroupNewFromSelection",
+      "access": "write",
+      "scope": "local",
       "shape": "unit"
     },
     {
       "kind": "set_mode",
       "rustVariant": "SetMode",
+      "access": "write",
+      "scope": "local",
       "shape": "record",
       "fields": {
-        "feature_id": "string",
-        "mode": "string"
+        "feature_id": {
+          "enum": [
+            "tabs",
+            "dom",
+            "translate",
+            "tutorial",
+            "sync_remote_nav"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "auto",
+            "manual",
+            "on",
+            "off",
+            "ja-en",
+            "en-ja",
+            "start",
+            "skip",
+            "status"
+          ]
+        }
       }
     },
     {
       "kind": "snapshot_save",
       "rustVariant": "SnapshotSave",
+      "access": "write",
+      "scope": "local",
       "shape": "record",
       "fields": {
         "line": "string"
@@ -1313,6 +1599,8 @@
     {
       "kind": "open_picker",
       "rustVariant": "OpenPicker",
+      "access": "write",
+      "scope": "local",
       "shape": "record",
       "fields": {
         "list_id": "string",
@@ -1325,21 +1613,51 @@
     {
       "kind": "picker_pass",
       "rustVariant": "PickerPass",
+      "access": "write",
+      "scope": "local",
       "shape": "unit"
+    },
+    {
+      "kind": "password_op",
+      "rustVariant": "PasswordOp",
+      "access": "write",
+      "scope": "local",
+      "shape": "record",
+      "fields": {
+        "op": {
+          "enum": [
+            "status",
+            "set",
+            "unlock",
+            "lock",
+            "change",
+            "join",
+            "purge_legacy",
+            "reset",
+            "session"
+          ]
+        },
+        "minutes": "string"
+      }
     },
     {
       "kind": "sync_setup",
       "rustVariant": "SyncSetup",
+      "access": "write",
+      "scope": "local",
       "shape": "unit"
     },
     {
       "kind": "sync_status",
       "rustVariant": "SyncStatus",
+      "access": "read",
       "shape": "unit"
     },
     {
       "kind": "sync_pair",
       "rustVariant": "SyncPair",
+      "access": "write",
+      "scope": "local",
       "shape": "record",
       "fields": {
         "invite": "string"
@@ -1348,16 +1666,27 @@
     {
       "kind": "sync_members",
       "rustVariant": "SyncMembers",
+      "access": "read",
+      "shape": "unit"
+    },
+    {
+      "kind": "sync_audit",
+      "rustVariant": "SyncAudit",
+      "access": "read",
       "shape": "unit"
     },
     {
       "kind": "sync_offer",
       "rustVariant": "SyncOffer",
+      "access": "write",
+      "scope": "local",
       "shape": "unit"
     },
     {
       "kind": "sync_answer",
       "rustVariant": "SyncAnswer",
+      "access": "write",
+      "scope": "local",
       "shape": "record",
       "fields": {
         "code": "string"
@@ -1366,6 +1695,8 @@
     {
       "kind": "sync_accept",
       "rustVariant": "SyncAccept",
+      "access": "write",
+      "scope": "local",
       "shape": "record",
       "fields": {
         "code": "string"
@@ -1374,6 +1705,8 @@
     {
       "kind": "sync_open",
       "rustVariant": "SyncOpen",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "device_id": "string",
@@ -1383,6 +1716,8 @@
     {
       "kind": "sync_connect",
       "rustVariant": "SyncConnect",
+      "access": "write",
+      "scope": "local",
       "shape": "record",
       "fields": {
         "device_id": "string"
@@ -1391,6 +1726,7 @@
     {
       "kind": "sync_ping",
       "rustVariant": "SyncPing",
+      "access": "read",
       "shape": "record",
       "fields": {
         "device_id": "string"
@@ -1399,6 +1735,8 @@
     {
       "kind": "jump_target",
       "rustVariant": "JumpTarget",
+      "access": "write",
+      "scope": "local",
       "shape": "record",
       "fields": {
         "tab_id": "i32",
@@ -1413,16 +1751,22 @@
     {
       "kind": "setting_save",
       "rustVariant": "SettingSave",
+      "access": "write",
+      "scope": "local",
       "shape": "unit"
     },
     {
       "kind": "setting_cancel",
       "rustVariant": "SettingCancel",
+      "access": "write",
+      "scope": "local",
       "shape": "unit"
     },
     {
       "kind": "setting_set",
       "rustVariant": "SettingSet",
+      "access": "write",
+      "scope": "local",
       "shape": "record",
       "fields": {
         "key": "string",
@@ -1432,16 +1776,22 @@
     {
       "kind": "setting_export",
       "rustVariant": "SettingExport",
+      "access": "write",
+      "scope": "local",
       "shape": "unit"
     },
     {
       "kind": "setting_import",
       "rustVariant": "SettingImport",
+      "access": "write",
+      "scope": "local",
       "shape": "unit"
     },
     {
       "kind": "setting_bg_import",
       "rustVariant": "SettingBgImport",
+      "access": "write",
+      "scope": "local",
       "shape": "record",
       "fields": {
         "layer": "string"
@@ -1450,70 +1800,125 @@
     {
       "kind": "setting_reset_default",
       "rustVariant": "SettingResetDefault",
+      "access": "write",
+      "scope": "local",
       "shape": "unit"
     },
     {
       "kind": "setting_restore_setup",
       "rustVariant": "SettingRestoreSetup",
+      "access": "write",
+      "scope": "local",
       "shape": "unit"
     },
     {
       "kind": "setting_storage",
       "rustVariant": "SettingStorage",
+      "access": "write",
+      "scope": "local",
       "shape": "record",
       "fields": {
-        "mode": "string"
+        "mode": {
+          "enum": [
+            "internal",
+            "external"
+          ]
+        }
       }
     },
     {
       "kind": "setting_pick_dir",
       "rustVariant": "SettingPickDir",
+      "access": "write",
+      "scope": "local",
       "shape": "unit"
     },
     {
       "kind": "setting_reload",
       "rustVariant": "SettingReload",
+      "access": "write",
+      "scope": "local",
       "shape": "unit"
     },
     {
       "kind": "setting_snapshot_storage",
       "rustVariant": "SettingSnapshotStorage",
+      "access": "write",
+      "scope": "local",
       "shape": "record",
       "fields": {
-        "mode": "string"
+        "mode": {
+          "enum": [
+            "bundled",
+            "vault"
+          ]
+        }
       }
     },
     {
       "kind": "setting_snapshot_pick_dir",
       "rustVariant": "SettingSnapshotPickDir",
+      "access": "write",
+      "scope": "local",
       "shape": "unit"
     },
     {
       "kind": "sync_setname",
       "rustVariant": "SyncSetname",
+      "access": "write",
+      "scope": "local",
       "shape": "record",
       "fields": {
         "name": "string"
       }
     },
     {
-      "kind": "sync_bookmark_send",
-      "rustVariant": "SyncBookmarkSend",
+      "kind": "sync_peer_grant",
+      "rustVariant": "SyncPeerGrant",
+      "access": "write",
+      "scope": "local",
       "shape": "record",
       "fields": {
         "device_id": "string",
-        "mode": "string",
+        "action": {
+          "enum": [
+            "allow",
+            "deny"
+          ]
+        },
+        "kinds": "string"
+      }
+    },
+    {
+      "kind": "sync_bookmark_send",
+      "rustVariant": "SyncBookmarkSend",
+      "access": "write",
+      "scope": "peer",
+      "shape": "record",
+      "fields": {
+        "device_id": "string",
+        "mode": {
+          "enum": [
+            "open",
+            "save",
+            "both"
+          ]
+        },
         "payload": "string"
       }
     },
     {
       "kind": "bookmark_backup",
       "rustVariant": "BookmarkBackup",
+      "access": "write",
+      "scope": "local",
       "shape": "unit"
     },
     {
       "kind": "bookmark_restore",
       "rustVariant": "BookmarkRestore",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "as_bookmarks": "string"
@@ -1522,11 +1927,15 @@
     {
       "kind": "history_backup",
       "rustVariant": "HistoryBackup",
+      "access": "write",
+      "scope": "local",
       "shape": "unit"
     },
     {
       "kind": "history_restore",
       "rustVariant": "HistoryRestore",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "as_bookmarks": "string"
@@ -1535,6 +1944,8 @@
     {
       "kind": "window_rename",
       "rustVariant": "WindowRename",
+      "access": "write",
+      "scope": "peer",
       "shape": "record",
       "fields": {
         "window_id": "i32",

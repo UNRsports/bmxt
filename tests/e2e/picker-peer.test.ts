@@ -22,6 +22,7 @@ import {
   disposeMeshHome,
   generateMeshDeviceIdentity,
   prepareMeshShell,
+  seedSecurityGrants,
   startMeshDaemon,
   stopMeshDaemon,
   waitSyncPeerConnected,
@@ -54,7 +55,7 @@ describe(
     let deviceB = generateMeshDeviceIdentity({ displayNamePrefix: "peer-b" })
 
     before(async () => {
-      mesh = createMeshHome()
+      mesh = await createMeshHome()
       deviceA = generateMeshDeviceIdentity({ displayNamePrefix: "peer-a" })
       deviceB = generateMeshDeviceIdentity({ displayNamePrefix: "peer-b" })
       await startMeshDaemon(mesh)
@@ -64,12 +65,23 @@ describe(
       await openBmxtPage(sessionA)
       await openBmxtPage(sessionB)
 
-      await prepareMeshShell(sessionA, { family: mesh.family, device: deviceA })
-      await prepareMeshShell(sessionB, { family: mesh.family, device: deviceB })
+      await prepareMeshShell(sessionA, { family: mesh.family, vault: mesh.vault, device: deviceA })
+      await prepareMeshShell(sessionB, { family: mesh.family, vault: mesh.vault, device: deviceB })
 
       await waitSyncPeerConnected(sessionA.driver, mesh.cliDevice.deviceId)
       await waitSyncPeerConnected(sessionB.driver, mesh.cliDevice.deviceId)
       await waitSyncPeerConnected(sessionA.driver, deviceB.deviceId)
+      // EN: §35 — stand in for the human approval click on each receiver.
+      await seedSecurityGrants(sessionB.driver, {
+        familyId: mesh.family.familyId,
+        vault: mesh.vault,
+        windowGrantPeers: [deviceA]
+      })
+      await seedSecurityGrants(sessionA.driver, {
+        familyId: mesh.family.familyId,
+        vault: mesh.vault,
+        windowGrantPeers: [deviceB]
+      })
 
       await seedHttpsTab(sessionB, "https://example.com/")
       await seedHttpsTab(sessionB, "https://example.com/peer-mark-a")
@@ -100,14 +112,14 @@ describe(
       )
     })
 
-    it("mesh-peers-browse-mark-close: --peers picker marks remote tabs and closes without #t:", async () => {
+    it("mesh-peers-picker-mark-close: --peers picker marks remote tabs and closes without #t:", async () => {
       assert.ok(sessionA && sessionB)
       const { driver } = sessionA
       await resetShellBetweenTests(driver)
 
       const beforeHttp = await countHttpTabs(sessionB.driver)
 
-      await runPromptLine(driver, "tab -list --peers | browse")
+      await runPromptLine(driver, "tab -list --peers | picker")
       await waitPickerOpen(driver)
 
       // EN: Remote rows are labeled `[deviceName] …` (tag-list-records).

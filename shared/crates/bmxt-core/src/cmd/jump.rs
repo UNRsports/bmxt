@@ -1,4 +1,5 @@
 use crate::ir::{msg_key, msg_param, msgs, ui, DispatchBundle, UiAction};
+use crate::line_parse::unquote_token;
 
 const USAGE_KEYS: &[&str] = &[
     "cmd.jump.usage.line1",
@@ -26,7 +27,8 @@ fn parse_string_flag(args: &[String], name: &str) -> Option<String> {
     let mut i = 1;
     while i + 1 < args.len() {
         if args[i] == name {
-            let value = args[i + 1].trim();
+            let unquoted = unquote_token(&args[i + 1]);
+            let value = unquoted.trim();
             if value.is_empty() {
                 return None;
             }

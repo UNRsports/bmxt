@@ -2,12 +2,13 @@ use std::sync::{Mutex, OnceLock};
 
 use anyhow::{anyhow, Result};
 use bmxt_family::{
-    format_invite, format_rtc_handshake_code, parse_invite, parse_rtc_handshake_code, InviteV1,
-    ReplayGuard, RtcHandshakePlain, RtcHandshakeRole, RTC_HANDSHAKE_TTL_MS_DEFAULT,
+    format_rtc_handshake_code, parse_rtc_handshake_code, FamilyError, ReplayGuard,
+    RtcHandshakePlain, RtcHandshakeRole, RTC_HANDSHAKE_TTL_MS_DEFAULT,
 };
 use bmxt_peer_rtc::{LocalDescriptionBundle, PeerSession};
 
 use crate::config::CliConfig;
+use crate::msgs::t_cli;
 
 /// EN: Process-wide replay guard for inbound handshake codes (door offers, pasted codes).
 /// JA: 受信ハンドシェイクコード（door の offer・貼り付け）向けのプロセス共通の再送ガード。
@@ -19,7 +20,15 @@ static HANDSHAKE_REPLAY_GUARD: OnceLock<Mutex<ReplayGuard>> = OnceLock::new();
  */
 fn parse_inbound_handshake(code: &str, seed_b64: &str) -> Result<RtcHandshakePlain> {
     let now = chrono::Utc::now().timestamp_millis();
-    let parsed = parse_rtc_handshake_code(code, seed_b64, now).map_err(|e| anyhow!(e))?;
+    let parsed = parse_rtc_handshake_code(code, seed_b64, now).map_err(|e| match e {
+        FamilyError::OlderGeneration { .. } => {
+            anyhow!(t_cli("cmd.sync.rtc.olderGenerationCode", &[]))
+        }
+        FamilyError::NewerGeneration { .. } => {
+            anyhow!(t_cli("cmd.sync.rtc.newerGenerationCode", &[]))
+        }
+        other => anyhow!(other),
+    })?;
     let guard = HANDSHAKE_REPLAY_GUARD.get_or_init(|| Mutex::new(ReplayGuard::new()));
     let mut locked = guard
         .lock()
@@ -41,22 +50,20 @@ pub struct AcceptedOffer {
     pub remote_display_name: String,
 }
 
+/**
+ * EN: `bmxt-inv2.` invite sealed with the Family password (todo §36).
+ * JA: Family のパスワードで封印した `bmxt-inv2.` 招待（todo §36）。
+ */
 pub fn print_invite(cfg: &CliConfig) -> Result<String> {
-    let (family_id, seed_b64) = cfg.require_family()?;
-    let invite = InviteV1 {
-        version: 1,
-        family_id: family_id.to_string(),
-        seed_b64: seed_b64.to_string(),
-        from_device_id: cfg.device_id.clone(),
-        from_display_name: cfg.display_name.clone(),
-    };
-    format_invite(&invite).map_err(|e| anyhow!(e))
+    crate::security::vault::issue_invite(cfg)
 }
 
+/**
+ * EN: Join from a pasted invite; the password is typed on the terminal (never in the line).
+ * JA: 貼り付けた招待で参加する。パスワードは端末で入力させる（行には含めない）。
+ */
 pub fn apply_invite(cfg: &mut CliConfig, raw: &str) -> Result<()> {
-    let invite = parse_invite(raw).map_err(|e| anyhow!(e))?;
-    cfg.join_family(invite.family_id, invite.seed_b64)?;
-    Ok(())
+    crate::security::vault::join_from_invite_interactive(cfg, raw)
 }
 
 pub async fn make_offer_code(

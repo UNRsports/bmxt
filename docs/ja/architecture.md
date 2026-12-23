@@ -7,6 +7,8 @@
 
 **一覧の真実**は **`manifest/bmxt-codegen.json`**（`commands[]`・`effects[]`・**`uiActions[]`**）です。**`pnpm run codegen`** で TS メタデータ（`table.gen.ts`・`effect-types.ts`・`ui-action-types.ts`・`apply-dispatch.gen.ts`・補完ヘルパ）と Rust 生成物（`crates/bmxt-core/src/generated/`・**`ui_action.rs` 含む**）を再生成します。コマンド意味論の **`run`** は **`crates/bmxt-core/src/cmd/*.rs`**（WASM）、Chrome 副作用は **`lib/features/dispatch/handlers/effects/`**、UI は **`apply-ui-action.ts`**（`UiActionIR`）。Host IR 契約は **`bmxt-host/2`**（`lib/features/command-line/inter-command/`）。TS ホストのコマンド名意味分岐は **`pnpm run verify:host-blind`** で検査します。
 
+**Rust コア優先 · picker はコマンド行を組み立てるだけ。** コマンドに仕様を追加するときは、仕様上可能な限りまず Rust コア（`crates/bmxt-core`: 解析 · 検証 · `HostEffect` / `UiAction` の計画 · 選択の判断）に追加します。動作の正本は型付きのコマンドで、プロンプト · パイプ · `bmxt exec` / MCP のどこからでも同じ結果になります。picker は Rust の答えからそのコマンド行を組み立てて（`lib/features/picker/build-picker-command-line.ts`）送るだけで、GUI 上の縛り（キー操作 · フォーカス · IME · スクロール · レイアウト · 表示中の行）その他やむを得ない事情が無い限り、判断やブラウザ · 同期 API の呼び出しを持ちません。例外を設けるときは、該当箇所のコメントと `_context/todo.md` に理由を書きます。例: Family の取り込みは `tab -pull` で、タブ picker はこの行を組み立てるだけです。規則ファイル: `.cursor/rules/rust-core-first-picker-builds-lines.mdc`。
+
 **ホスト / 拡張 URL 境界**
 
 | 層 | 担当 |
@@ -27,13 +29,13 @@ Enter / RUN_CMD
        ui → applyUiAction（描画／状態適用のみ・文法再解釈しない）
 ```
 
-WASM 予算: **`bmxt_core_bg.wasm` ≤ 400 KiB**。
+WASM 予算: **`bmxt_core_bg.wasm` ≤ 2048 KiB（2 MiB）**。
 
 <a id="prompt-semantics-sot-ja"></a>
 
 ### プロンプト意味の正本（Rust）
 
-**現状（`_context/todo.md` §14）:** Phase **A**–**D** は **完了**。固定トークンの Tab/IME 候補は WASM **`complete(line, cursor)`**、compound eligibility は WASM **`compound_segment_eligibility`**。ホストはライブ UI オーバーレイ（browse producer、`dom -list` 残オプション、page-active モード、IME フィルタ UX）のみ。**`manifest/bmxt-candidate.json`** は **設計・検証用カタログ**（固定トークンのランタイムエンジンではない）。
+**現状（`_context/todo.md` §14）:** Phase **A**–**D** は **完了**。固定トークンの Tab/IME 候補は WASM **`complete(line, cursor)`**、compound eligibility は WASM **`compound_segment_eligibility`**。ホストはライブ UI オーバーレイ（picker producer、`dom -list` 残オプション、page-active モード、IME フィルタ UX）のみ。**`manifest/bmxt-candidate.json`** は **設計・検証用カタログ**（固定トークンのランタイムエンジンではない）。
 
 | 担当 | 責務 |
 |------|------|
@@ -96,7 +98,7 @@ WASM 予算: **`bmxt_core_bg.wasm` ≤ 400 KiB**。
 
 **プレーン `-list` の実行経路:**
 
-| コマンド | プレーン | `<list> | browse` |
+| コマンド | プレーン | `<list> | picker` |
 |---------|----------|------------|
 | `tab -list` | `RUN_CMD` → `tabs_list` | UI（`handle-tabs-list.ts`） |
 | `dom -list` | `RUN_CMD` → `dom_list` | UI（`handle-dom.ts` → ピッカー列 + `dom-list` ジョブ） |
@@ -104,7 +106,7 @@ WASM 予算: **`bmxt_core_bg.wasm` ≤ 400 KiB**。
 | `session -list` | UI → `tryRunPlainListCommand` | UI インライン候補 |
 | `setting -list` | UI → `tryRunPlainListCommand` | UI 設定ピッカー列 |
 
-**パイプ:** `lib/features/command-line/pipe/run-pipe-chain.ts` が **`ListResult`** を取得し **`bmxtRule`**（`bmxtRuleStreamFromListResult`）に変換してセグメント間受け渡し。consumer は **`pipe/consumers/registry.ts`** に登録（**`browse`** / **`open`** / **`jump`** / **`move`** / **`new-window`** / **`back`** / **`forward`** / **`reload`** / **`close`** / **`tab -send`** / **`bookmark -remove`** / **`bookmark -move`** / **`bookmark -send`** / **`history -delete`**。種別互換チェック付き — ナビ／close／`move`／`new-window` は **`page.open`**；**`browse`** は producer の **`ListResult`** も必要；**`open`**／**`jump`**／タブ一括は CUI 同等化）。
+**パイプ:** `lib/features/command-line/pipe/run-pipe-chain.ts` が **`ListResult`** を取得し **`bmxtRule`**（`bmxtRuleStreamFromListResult`）に変換してセグメント間受け渡し。consumer は **`pipe/consumers/registry.ts`** に登録（**`picker`** / **`open`** / **`jump`** / **`move`** / **`new-window`** / **`back`** / **`forward`** / **`reload`** / **`close`** / **`tab -send`** / **`bookmark -remove`** / **`bookmark -move`** / **`bookmark -send`** / **`history -delete`**。種別互換チェック付き — ナビ／close／`move`／`new-window` は **`page.open`**；**`picker`** は producer の **`ListResult`** も必要；**`open`**／**`jump`**／タブ一括は CUI 同等化）。
 
 <a id="bmxt-rule-ja"></a>
 
@@ -146,7 +148,7 @@ WASM 予算: **`bmxt_core_bg.wasm` ≤ 400 KiB**。
 | **Command zones** | コマンド別 tier 結び付け（manifest 固定トークン + runtime provider） |
 | **Data sources** | コマンドが参照してよいブラウザ／UI 事実 |
 
-**複合・パイプ:** **リスト演算子**（`&&` / `||` / `;`）の直後は **active compound segment** が **第一 tier** にリセット（新行と同様）。セグメント内の **`|`** では **pipe stage 0** は通常のコマンド zone（例: `tab -list`）、**stage 1+** は **`registry.pipeConsumers`**（`browse` / `back` / `forward` / `reload` / `close` / `c` / `tab`）。演算子直後の空 tail で Tab を押すとメニューを開く（`scanCompoundSegmentSpans` + `resolveActiveCommandSegment`）。
+**複合・パイプ:** **リスト演算子**（`&&` / `||` / `;`）の直後は **active compound segment** が **第一 tier** にリセット（新行と同様）。セグメント内の **`|`** では **pipe stage 0** は通常のコマンド zone（例: `tab -list`）、**stage 1+** は **`registry.pipeConsumers`**（`picker` / `back` / `forward` / `reload` / `close` / `c` / `tab`）。演算子直後の空 tail で Tab を押すとメニューを開く（`scanCompoundSegmentSpans` + `resolveActiveCommandSegment`）。
 
 **ランタイム data source**（`commands[].zones` で宣言）:
 
@@ -163,7 +165,7 @@ WASM 予算: **`bmxt_core_bg.wasm` ≤ 400 KiB**。
 
 **合成規則:** カーソル tier に対し `commands[].zones` を `when` で絞り、各 **`sources[]`** の値を **順序保持で重複除去**し、メニュー表示中は profile の **filter** を毎キー入力で適用。
 
-**ランタイム:** 固定トークン（第一〜第三段）は WASM **`complete`**。**`resolveImeTokenPicker`** がホスト側フィルタ UX とライブオーバーレイ（browse producer、`dom -list` 残オプション、page-active）を載せる。**`manifest/bmxt-candidate.json`** と **`lib/features/bmxt-candidate/`** は **設計・検証用カタログ**と任意のライブ provider 差し込み口であり、固定トークンのランタイムエンジンではない。**`BMXT_CANDIDATE_PROVIDERS`** は将来 Chrome/UI 動的候補のみを供給しうる。
+**ランタイム:** 固定トークン（第一〜第三段）は WASM **`complete`**。**`resolveImeTokenPicker`** がホスト側フィルタ UX とライブオーバーレイ（picker producer、`dom -list` 残オプション、page-active）を載せる。**`manifest/bmxt-candidate.json`** と **`lib/features/bmxt-candidate/`** は **設計・検証用カタログ**と任意のライブ provider 差し込み口であり、固定トークンのランタイムエンジンではない。**`BMXT_CANDIDATE_PROVIDERS`** は将来 Chrome/UI 動的候補のみを供給しうる。
 
 **固定トークン候補の追加** — **`manifest/bmxt-codegen.json`** の `subcommands` を更新（codegen → WASM レジストリ + `command-subcommands.gen.ts` フォールバック）。zone / dataSource の文書化は **`manifest/bmxt-candidate.json`** を同期更新。
 
@@ -214,8 +216,8 @@ manifest やコマンド実装を変えたら **`pnpm run codegen`** のあと *
 
 | ジョブ種別 | 典型スコープ | 上書き方針 | 起動箇所 |
 |------------|--------------|------------|----------|
-| `search-list` | セッション id | cancel-previous | `bmxt-shell.tsx`（`search -list … | browse`） |
-| `dom-list` | セッション id | cancel-previous | `bmxt-shell.tsx`（`dom -list … | browse`） |
+| `search-list` | セッション id | cancel-previous | `bmxt-shell.tsx`（`search -list … | picker`） |
+| `dom-list` | セッション id | cancel-previous | `bmxt-shell.tsx`（`dom -list … | picker`） |
 | `run-cmd` | `__background__` | parallel | `entrypoints/background/index.ts` |
 | `tab-picker-refresh` | `__terminal__` | coalesce-latest | タブピッカー追従更新 |
 
@@ -253,8 +255,8 @@ manifest やコマンド実装を変えたら **`pnpm run codegen`** のあと *
   - **Effect:** `effects[]` → codegen → **`handlers/effects/<tsHandlerFile>.ts`**
   - **UiAction:** `uiActions[]` → codegen → **`crates/bmxt-core/src/generated/ui_action.rs`** / **`ui-action-types.ts`** + 手書き **`apply-ui-action.ts`**（`ir.rs` は生成 `UiAction` の re-export のみ。enum をそこに足さない）
   - **List / pipe kind:** `list-output/types.ts` + **`inter-command/vocabulary.ts`** + **`manifest/bmxt-rule.json`** + adapter / consumer
-- **検証:** **`verify:manifest`** / **`verify:host-blind`** / **`check:generated`** / **`check:cli-command-io`**（todo §15.4）/ **`cargo test -p bmxt-core`** / **`build:wasm`** / **`tsc`** / **`pnpm test`** / **`pnpm run build`**。
-- **BMXt POSIX Profile（todo §15）:** **`EXIT_*`** のみ · 成功→stdout / 診断→stderr · browse / ask は Interactive のみ · CLI は **`CommandIo`** · パイプは閉じた consumer + **`bmxtRule`**。Built-in Commands の Profile 節と [`new-command.checklist.md`](../../shared/manifest/templates/new-command.checklist.md) を参照。
+- **検証:** **`verify:manifest`** / **`verify:host-blind`** / **`check:generated`** / **`check:cli-command-io`**（todo §15.4）/ **`check:security-host-blind`**（todo §38.I）/ **`cargo test -p bmxt-core`** / **`build:wasm`** / **`tsc`** / **`pnpm test`** / **`pnpm run build`**。
+- **BMXt POSIX Profile（todo §15）:** **`EXIT_*`** のみ · 成功→stdout / 診断→stderr · picker / ask は Interactive のみ · CLI は **`CommandIo`** · パイプは閉じた consumer + **`bmxtRule`**。Built-in Commands の Profile 節と [`new-command.checklist.md`](../../shared/manifest/templates/new-command.checklist.md) を参照。
 - **compound / pipe:** 計画は WASM、実行ループは **`command-line/`**。パイプ段間は **bmxtRule のみ**（コマンド名直結禁止）。
 
 #### Manifest `commands[].subcommands`（第二／第三トークン）
@@ -281,7 +283,7 @@ manifest やコマンド実装を変えたら **`pnpm run codegen`** のあと *
 2. **`list-commands/registry.ts`** の **`LIST_COMMAND_MATCHERS`** と **`loadListCommandEntry`** に登録。
 3. SW が要る場合は Effect + **`runPlainListForCommandId`**。UI のみなら **`runtime: "ui"`** + **`tryRunPlainListCommand`**。
 4. 新 kind は **`ListRecordKind`** / vocabulary / **`bmxt-rule.json`** / adapter まで一式。
-5. manifest / Rust `cmd` / `<list> | browse` 経路 / i18n / **`_context/map_command.csv`** を更新。
+5. manifest / Rust `cmd` / `<list> | picker` 経路 / i18n / **`_context/map_command.csv`** を更新。
 
 **アーキテクチャ:** コマンド意味論・プロンプト意味（usage キー / `promptPrefix` / 不完全 `-setting`）は **Rust/WASM（`crates/bmxt-core`）**、描画ホスト・host Effect 執行（Chrome/Firefox アダプタ）は **TypeScript**。正本は **manifest + codegen**。詳細: **[プロンプト意味の正本（Rust）](#prompt-semantics-sot-ja)**。
 

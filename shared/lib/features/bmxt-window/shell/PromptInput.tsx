@@ -9,6 +9,7 @@ import { SessionListCandidatePanel, type SessionCandidatePanelVariant, type Sess
 import { renderPromptMirrorChipsOnly, renderPromptMirrorLine } from "./prompt-mirror-chips"
 import type { NavReloadTabChipMeta } from "../../nav/nav-reload-tab-token"
 import { PromptEffectsOverlay } from "../../prompt-effects"
+import { APPROVAL_PROMPT_SIGN } from "../../command-line/prompt-echo.ts"
 
 type PromptMirrorSegments = {
   before: string
@@ -28,6 +29,10 @@ type PromptInputProps = {
   navPageTyping: boolean
   navTypingMultiline: boolean
   sessionNameTyping: boolean
+  /** EN: Set while a dialogue text question is open (todo §37). */
+  dialoguePlaceholder: string | null
+  /** EN: Approval active — prompt sign `!!!>` instead of `>`. */
+  approvalActive: boolean
   showSearchListPatternPlaceholder: boolean
   /** EN: Command work in flight — prompt is input-locked (Ctrl+C only). */
   isCommandBusy: boolean
@@ -55,15 +60,6 @@ type PromptInputProps = {
   onCompositionStart: React.CompositionEventHandler<HTMLTextAreaElement>
   onCompositionUpdate: React.CompositionEventHandler<HTMLTextAreaElement>
   onCompositionEnd: React.CompositionEventHandler<HTMLTextAreaElement>
-  /** EN: Mobile host UI only — tap/click a token candidate (Enter-equivalent). */
-  onPickTokenIndex?: (index: number) => void
-  /** EN: Mobile host UI only — tap/click a session candidate (Enter-equivalent). */
-  onPickSessionIndex?: (index: number) => void
-  /**
-   * EN: Mobile host UI only — pointer outside the floating candidate menu → dismiss
-   *     (Esc-equivalent). Desktop omits this; close via Esc / ↑ at top.
-   */
-  onDismissOutside?: () => void
 }
 
 export function PromptInput({
@@ -76,6 +72,8 @@ export function PromptInput({
   navPageTyping,
   navTypingMultiline,
   sessionNameTyping,
+  dialoguePlaceholder,
+  approvalActive,
   showSearchListPatternPlaceholder,
   isCommandBusy,
   showCommandBusy,
@@ -100,10 +98,7 @@ export function PromptInput({
   onPaste,
   onCompositionStart,
   onCompositionUpdate,
-  onCompositionEnd,
-  onPickTokenIndex,
-  onPickSessionIndex,
-  onDismissOutside
+  onCompositionEnd
 }: PromptInputProps) {
   const { settings: uiSettings } = useUiSettings()
   const promptFireEnabled = uiSettings.promptFire === true
@@ -111,30 +106,6 @@ export function PromptInput({
   const showNavTypingPlaceholder = navPageTyping && line.trim() === "" && !isComposing
   const showSessionNameTypingPlaceholder = sessionNameTyping && !isComposing
   const [imeDomFocused, setImeDomFocused] = useState(false)
-
-  useEffect(() => {
-    if (!promptPickerOpen || !onDismissOutside) {
-      return
-    }
-    const onPointerDownCapture = (e: PointerEvent) => {
-      const host = subCmdPickerHostRef.current
-      if (!host) {
-        return
-      }
-      const target = e.target
-      if (!(target instanceof Node)) {
-        return
-      }
-      if (host.contains(target)) {
-        return
-      }
-      onDismissOutside()
-    }
-    document.addEventListener("pointerdown", onPointerDownCapture, true)
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDownCapture, true)
-    }
-  }, [promptPickerOpen, onDismissOutside, subCmdPickerHostRef])
 
   useEffect(() => {
     if (!promptPaneFocused) {
@@ -251,8 +222,12 @@ export function PromptInput({
 
   return (
     <div
-      className={`bmxt-prompt-line${navPageTyping ? " bmxt-prompt-line--nav-typing" : ""}${sessionNameTyping ? " bmxt-prompt-line--session-name-typing" : ""}`}>
-      <span className="bmxt-prompt-glyph">{mode === "isearch" ? "?" : ">"}</span>
+      className={`bmxt-prompt-line${navPageTyping ? " bmxt-prompt-line--nav-typing" : ""}${sessionNameTyping ? " bmxt-prompt-line--session-name-typing" : ""}${dialoguePlaceholder !== null ? " bmxt-prompt-line--dialogue" : ""}${approvalActive ? " bmxt-prompt-line--approval" : ""}`}>
+      <span
+        className="bmxt-prompt-glyph"
+        title={approvalActive ? tPrompt("prompt.glyph.approval", uiLocale) : undefined}>
+        {mode === "isearch" ? "?" : approvalActive ? APPROVAL_PROMPT_SIGN : ">"}
+      </span>
       <div ref={promptFieldRef} className="bmxt-prompt-field">
         <div ref={promptMirrorRef} className="bmxt-prompt-mirror" aria-hidden>
           {mirror.composition ? (
@@ -298,7 +273,9 @@ export function PromptInput({
               : tPrompt("prompt.commandLine.aria", uiLocale)
           }
           placeholder={
-            showNavTypingPlaceholder
+            dialoguePlaceholder !== null && line === "" && !isComposing
+              ? dialoguePlaceholder
+              : showNavTypingPlaceholder
               ? navTypingMultiline
                 ? tPrompt("prompt.navTypingMultiline", uiLocale)
                 : tPrompt("prompt.navTyping", uiLocale)
@@ -327,13 +304,12 @@ export function PromptInput({
             className="bmxt-subcmd-picker-host bmxt-subcmd-picker-host--positioned"
             {...{ [CSP_DYNAMIC_SCOPE_ATTR]: promptPickerScopeId ?? subCmdPickerScopeId }}>
             {subCmdPicker ? (
-              <TokenPickerPanel model={subCmdPicker} onPickIndex={onPickTokenIndex} />
+              <TokenPickerPanel model={subCmdPicker} />
             ) : sessionListPickerHi !== null ? (
               <SessionListCandidatePanel
                 rows={sessionListPickerRows}
                 hi={sessionListPickerHi}
                 variant={sessionPickerVariant ?? "list"}
-                onPickIndex={onPickSessionIndex}
               />
             ) : null}
           </div>

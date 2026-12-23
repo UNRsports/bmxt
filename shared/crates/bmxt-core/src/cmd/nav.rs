@@ -1,8 +1,10 @@
 use crate::cmd::helpers;
-use crate::ir::{effects, msg_key, msg_param, msgs, ui, HostEffect, DispatchBundle, UiAction};
+use crate::ir::{effects, msg_key, msg_param, msgs, ui, DispatchBundle, HostEffect, UiAction};
+use crate::line_parse::unquote_token;
 
 const USAGE_KEYS: &[&str] = &[
     "cmd.nav.usage.line1",
+    "cmd.nav.usage.lineRemote",
     "cmd.nav.usage.line2",
     "cmd.nav.usage.line3",
     "cmd.nav.usage.line4",
@@ -11,13 +13,14 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.nav.usage.controls",
 ];
 
-const MAX_DEVICE_ID_LEN: usize = 64;
-const MAX_PATH_LEN: usize = 512;
-const MAX_TEXT_LEN: usize = 8_000;
+const MAX_DEVICE_ID_BYTES: usize = 64;
+const MAX_PATH_BYTES: usize = 512;
+/// EN: Same as the wire limit `NAV_TEXT_MAX_BYTES`.
+const MAX_TEXT_BYTES: usize = 24_000;
 
 fn sanitize_device_id(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_LEN {
+    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_BYTES {
         return None;
     }
     if !trimmed
@@ -32,7 +35,7 @@ fn sanitize_device_id(raw: &str) -> Option<String> {
 /// EN: Dotted child-index path (`0.1.2`; segments may be negative for shadow/iframe markers).
 fn sanitize_path(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_PATH_LEN {
+    if trimmed.is_empty() || trimmed.len() > MAX_PATH_BYTES {
         return None;
     }
     let mut parts: Vec<&str> = Vec::new();
@@ -52,8 +55,9 @@ fn sanitize_path(raw: &str) -> Option<String> {
 }
 
 fn sanitize_text(raw: &str) -> Option<String> {
-    let t = raw.trim();
-    if t.is_empty() || t.len() > MAX_TEXT_LEN {
+    let value = unquote_token(raw);
+    let t = value.trim();
+    if t.is_empty() || t.len() > MAX_TEXT_BYTES {
         return None;
     }
     Some(t.to_string())
@@ -152,6 +156,46 @@ fn parse_path_action_args(args: &[String], require_text: bool) -> Result<PathAct
     })
 }
 
+/// EN: `nav -enter` (local) or `nav -enter --device <id> --tab <id>` (remote; both required).
+fn parse_enter_args(args: &[String]) -> Result<Option<(String, i64)>, ()> {
+    if args.len() == 2 {
+        return Ok(None);
+    }
+    let mut device_id: Option<String> = None;
+    let mut tab_id: Option<i64> = None;
+    let mut i = 2usize;
+    while i < args.len() {
+        let tok = args[i].as_str();
+        let Some(raw) = args.get(i + 1) else {
+            return Err(());
+        };
+        match tok {
+            "--device" => {
+                if device_id.is_some() {
+                    return Err(());
+                }
+                device_id = Some(sanitize_device_id(raw).ok_or(())?);
+            }
+            "--tab" => {
+                if tab_id.is_some() {
+                    return Err(());
+                }
+                let id = raw.parse::<i64>().map_err(|_| ())?;
+                if id < 0 || id > i64::from(i32::MAX) {
+                    return Err(());
+                }
+                tab_id = Some(id);
+            }
+            _ => return Err(()),
+        }
+        i += 2;
+    }
+    match (device_id, tab_id) {
+        (Some(device_id), Some(tab_id)) => Ok(Some((device_id, tab_id))),
+        _ => Err(()),
+    }
+}
+
 fn usage() -> DispatchBundle {
     let mut msgs_vec = Vec::new();
     for key in USAGE_KEYS {
@@ -167,7 +211,11 @@ pub fn run(args: &[String]) -> DispatchBundle {
     };
 
     match first_lc.as_str() {
-        "-enter" => ui(UiAction::NavArm),
+        "-enter" => match parse_enter_args(args) {
+            Ok(None) => ui(UiAction::NavArm),
+            Ok(Some((device_id, tab_id))) => ui(UiAction::NavArmRemote { device_id, tab_id }),
+            Err(()) => usage(),
+        },
         "-exit" => ui(UiAction::NavDisarm),
         "-windowclose" => {
             if args.iter().any(|a| a == "--confirmed") {
@@ -219,6 +267,45 @@ mod tests {
     use super::*;
     use crate::ir::DispatchBundle;
 
+    fn strs(args: &[&str]) -> Vec<String> {
+        args.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn enter_remote_requires_device_and_tab() {
+        match run(&strs(&[
+            "nav", "-enter", "--device", "dev-1", "--tab", "42",
+        ])) {
+            DispatchBundle::Ui {
+                action: UiAction::NavArmRemote { device_id, tab_id },
+                ..
+            } => {
+                assert_eq!(device_id, "dev-1");
+                assert_eq!(tab_id, 42);
+            }
+            other => panic!("unexpected bundle: {other:?}"),
+        }
+        assert!(matches!(
+            run(&strs(&["nav", "-enter"])),
+            DispatchBundle::Ui {
+                action: UiAction::NavArm,
+                ..
+            }
+        ));
+        for bad in [
+            vec!["nav", "-enter", "--device", "dev-1"],
+            vec!["nav", "-enter", "--tab", "3"],
+            vec!["nav", "-enter", "--device", "bad id", "--tab", "3"],
+            vec!["nav", "-enter", "--device", "d", "--tab", "-1"],
+            vec!["nav", "-enter", "--device", "d", "--tab", "3", "--tab", "4"],
+        ] {
+            assert!(
+                !matches!(run(&strs(&bad)), DispatchBundle::Ui { .. }),
+                "expected usage for {bad:?}"
+            );
+        }
+    }
+
     #[test]
     fn windowclose_emits_confirm_ui() {
         let bundle = run(&["nav".into(), "-windowclose".into()]);
@@ -233,11 +320,7 @@ mod tests {
 
     #[test]
     fn windowclose_confirmed_emits_effect() {
-        let bundle = run(&[
-            "nav".into(),
-            "-windowclose".into(),
-            "--confirmed".into(),
-        ]);
+        let bundle = run(&["nav".into(), "-windowclose".into(), "--confirmed".into()]);
         match bundle {
             DispatchBundle::Effects { effects, .. } => {
                 assert_eq!(effects.len(), 1);

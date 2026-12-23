@@ -65,6 +65,12 @@ pub fn should_run_after_operator(operator: &str, prior_exit_status: i32) -> bool
     }
 }
 
+/// EN: Outside quotes, `\'` `\"` `\\` are escapes (kept verbatim for the command tokenizer).
+/// JA: クォート外の `\'` `\"` `\\` はエスケープ（コマンドのトークナイザ用にそのまま残す）。
+fn is_quote_or_backslash(c: char) -> bool {
+    c == '\'' || c == '"' || c == '\\'
+}
+
 fn read_single_quoted(line: &str, start: usize) -> Option<usize> {
     let chars: Vec<char> = line.chars().collect();
     let mut i = start + 1;
@@ -155,6 +161,12 @@ pub fn parse_pipe_segments(line: &str) -> ParsePipeSegmentsResult {
             i += 2;
             continue;
         }
+        if ch == '\\' && i + 1 < n && is_quote_or_backslash(chars[i + 1]) {
+            current.push(ch);
+            current.push(chars[i + 1]);
+            i += 2;
+            continue;
+        }
         if ch == '|' {
             let stage = current.trim().to_string();
             if stage.is_empty() {
@@ -194,10 +206,7 @@ pub fn parse_pipe_segments(line: &str) -> ParsePipeSegmentsResult {
         };
     }
 
-    ParsePipeSegmentsResult::Ok {
-        ok: true,
-        segments,
-    }
+    ParsePipeSegmentsResult::Ok { ok: true, segments }
 }
 
 pub fn parse_compound_segments(line: &str) -> ParseCompoundSegmentsResult {
@@ -246,6 +255,12 @@ pub fn parse_compound_segments(line: &str) -> ParseCompoundSegmentsResult {
         }
         if ch == '\\' && i + 1 < n && chars[i + 1] == ';' {
             current.push(';');
+            i += 2;
+            continue;
+        }
+        if ch == '\\' && i + 1 < n && is_quote_or_backslash(chars[i + 1]) {
+            current.push(ch);
+            current.push(chars[i + 1]);
             i += 2;
             continue;
         }
@@ -301,10 +316,9 @@ pub fn parse_compound_segments(line: &str) -> ParseCompoundSegmentsResult {
 
 pub fn plan_compound_line(line: &str) -> CompoundPlanResult {
     match parse_compound_segments(line) {
-        ParseCompoundSegmentsResult::Err { error, .. } => CompoundPlanResult::Err {
-            ok: false,
-            error,
-        },
+        ParseCompoundSegmentsResult::Err { error, .. } => {
+            CompoundPlanResult::Err { ok: false, error }
+        }
         ParseCompoundSegmentsResult::Ok(parsed) => {
             let mut pipes: Vec<Vec<String>> = Vec::new();
             for segment in parsed.segments {
@@ -325,26 +339,97 @@ pub fn plan_compound_line(line: &str) -> CompoundPlanResult {
 }
 
 pub fn parse_pipe_segments_json(line: &str) -> String {
-    serde_json::to_string(&parse_pipe_segments(line)).unwrap_or_else(|e| {
-        format!(r#"{{"ok":false,"error":"serialize:{}"}}"#, e)
-    })
+    serde_json::to_string(&parse_pipe_segments(line))
+        .unwrap_or_else(|e| format!(r#"{{"ok":false,"error":"serialize:{}"}}"#, e))
 }
 
 pub fn parse_compound_segments_json(line: &str) -> String {
-    serde_json::to_string(&parse_compound_segments(line)).unwrap_or_else(|e| {
-        format!(r#"{{"ok":false,"error":"serialize:{}"}}"#, e)
-    })
+    serde_json::to_string(&parse_compound_segments(line))
+        .unwrap_or_else(|e| format!(r#"{{"ok":false,"error":"serialize:{}"}}"#, e))
 }
 
 pub fn plan_compound_line_json(line: &str) -> String {
-    serde_json::to_string(&plan_compound_line(line)).unwrap_or_else(|e| {
-        format!(r#"{{"ok":false,"error":"serialize:{}"}}"#, e)
-    })
+    serde_json::to_string(&plan_compound_line(line))
+        .unwrap_or_else(|e| format!(r#"{{"ok":false,"error":"serialize:{}"}}"#, e))
+}
+
+/// EN: Properties shared by the Kani proofs and the unit tests (todo §39.D).
+/// JA: Kani の証明と単体テストが共有する性質（todo §39.D）。
+#[cfg(any(kani, test))]
+fn assert_operator_properties(operator: &str, status: i32) {
+    let runs = should_run_after_operator(operator, status);
+    match operator {
+        "&&" => assert!(runs == (status == EXIT_SUCCESS)),
+        "||" => assert!(runs == (status != EXIT_SUCCESS)),
+        _ => assert!(runs),
+    }
+    assert!(compound_should_stop(status) == (status != EXIT_SUCCESS));
+}
+
+/// EN: Every character the compound parser treats specially. The parser is checked over all lines
+///     of up to 4 of these by `cargo test`, not by Kani: its String / Vec growth exhausts CBMC
+///     memory (8 GB) even at 2 characters.
+#[cfg(test)]
+const PARSER_PROOF_ALPHABET: [char; 8] = ['a', ' ', '&', '|', ';', '\'', '"', '\\'];
+
+#[cfg(test)]
+fn assert_compound_parse_properties(line: &str) {
+    if let ParseCompoundSegmentsResult::Ok(parsed) = parse_compound_segments(line) {
+        assert!(parsed.segments.len() == parsed.operators.len() + 1);
+        for segment in &parsed.segments {
+            assert!(!segment.trim().is_empty());
+        }
+    }
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    /// EN: The operator strings are at most 2 bytes, so `memcmp` needs at most 3 unwindings.
+    #[kani::proof]
+    #[kani::unwind(3)]
+    fn operators_follow_the_exit_status() {
+        let status: i32 = kani::any();
+        let pick: u8 = kani::any();
+        let operator = match pick % 4 {
+            0 => "&&",
+            1 => "||",
+            2 => ";",
+            _ => "?",
+        };
+        assert_operator_properties(operator, status);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kani_shared_properties_hold_exhaustively_on_short_lines() {
+        for status in [i32::MIN, -1, 0, 1, 2, 127, i32::MAX] {
+            for operator in ["&&", "||", ";", "?"] {
+                assert_operator_properties(operator, status);
+            }
+        }
+        let alphabet = PARSER_PROOF_ALPHABET;
+        let mut lines = vec![String::new()];
+        for _ in 0..4 {
+            let mut longer = Vec::new();
+            for line in &lines {
+                for ch in alphabet {
+                    let mut next = line.clone();
+                    next.push(ch);
+                    longer.push(next);
+                }
+            }
+            for line in &longer {
+                assert_compound_parse_properties(line);
+            }
+            lines = longer;
+        }
+    }
 
     #[test]
     fn parse_pipe_splits_outside_quotes() {
@@ -380,9 +465,28 @@ mod tests {
 
     #[test]
     fn parse_pipe_keeps_cjk_inside_double_quotes() {
-        match parse_pipe_segments(r#"echo "日本語" | browse"#) {
+        match parse_pipe_segments(r#"echo "日本語" | picker"#) {
             ParsePipeSegmentsResult::Ok { segments, .. } => {
-                assert_eq!(segments, vec![r#"echo "日本語""#, "browse"]);
+                assert_eq!(segments, vec![r#"echo "日本語""#, "picker"]);
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn parse_compound_accepts_shell_quote_escaped_apostrophe() {
+        match parse_compound_segments("group rename 5 'it'\\''s' && tab -list") {
+            ParseCompoundSegmentsResult::Ok(parsed) => {
+                assert_eq!(
+                    parsed.segments,
+                    vec!["group rename 5 'it'\\''s'", "tab -list"]
+                );
+            }
+            other => panic!("{other:?}"),
+        }
+        match parse_pipe_segments("#t:1 | group new --title 'it'\\''s'") {
+            ParsePipeSegmentsResult::Ok { segments, .. } => {
+                assert_eq!(segments, vec!["#t:1", "group new --title 'it'\\''s'"]);
             }
             other => panic!("{other:?}"),
         }
@@ -392,5 +496,113 @@ mod tests {
     fn should_run_after_and_only_on_success() {
         assert!(should_run_after_operator("&&", EXIT_SUCCESS));
         assert!(!should_run_after_operator("&&", EXIT_FAILURE));
+    }
+
+    /// EN: Property tests (todo §39.B1). JA: プロパティテスト（todo §39.B1）。
+    mod properties {
+        use proptest::prelude::*;
+
+        use super::super::*;
+
+        fn word() -> impl Strategy<Value = String> {
+            proptest::collection::vec(
+                prop_oneof![
+                    proptest::char::range('a', 'z'),
+                    proptest::char::range('0', '9'),
+                    Just('-')
+                ],
+                1..8,
+            )
+            .prop_map(|chars| chars.into_iter().collect::<String>())
+        }
+
+        fn segment() -> impl Strategy<Value = String> {
+            proptest::collection::vec(word(), 1..4).prop_map(|words| words.join(" "))
+        }
+
+        fn operator() -> impl Strategy<Value = &'static str> {
+            prop_oneof![Just("&&"), Just("||"), Just(";")]
+        }
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(512))]
+
+            #[test]
+            fn after_an_exit_status_exactly_one_of_and_or_runs(status in any::<i32>()) {
+                let and_runs = should_run_after_operator("&&", status);
+                let or_runs = should_run_after_operator("||", status);
+                prop_assert_eq!(and_runs, status == EXIT_SUCCESS);
+                prop_assert_eq!(or_runs, status != EXIT_SUCCESS);
+                prop_assert!(should_run_after_operator(";", status));
+                prop_assert_eq!(compound_should_stop(status), !and_runs);
+            }
+
+            #[test]
+            fn plain_segments_joined_by_operators_parse_back(
+                first in segment(),
+                rest in proptest::collection::vec((operator(), segment()), 0..5)
+            ) {
+                let mut line = first.clone();
+                let mut segments = vec![first];
+                let mut operators: Vec<String> = Vec::new();
+                for (op, seg) in rest {
+                    line.push(' ');
+                    line.push_str(op);
+                    line.push(' ');
+                    line.push_str(&seg);
+                    operators.push(op.to_string());
+                    segments.push(seg);
+                }
+                match parse_compound_segments(&line) {
+                    ParseCompoundSegmentsResult::Ok(parsed) => {
+                        prop_assert_eq!(parsed.segments, segments);
+                        prop_assert_eq!(parsed.operators, operators);
+                    }
+                    other => prop_assert!(false, "{line:?} → {other:?}"),
+                }
+            }
+
+            #[test]
+            fn operators_inside_single_quotes_never_split(
+                head in segment(),
+                inner_left in word(),
+                op in operator(),
+                inner_right in word()
+            ) {
+                let line = format!("{head} '{inner_left} {op} {inner_right}'");
+                match parse_compound_segments(&line) {
+                    ParseCompoundSegmentsResult::Ok(parsed) => {
+                        prop_assert_eq!(parsed.segments, vec![line.clone()]);
+                        prop_assert!(parsed.operators.is_empty());
+                    }
+                    other => prop_assert!(false, "{line:?} → {other:?}"),
+                }
+            }
+
+            #[test]
+            fn any_line_parses_to_a_consistent_plan_or_an_error(
+                chars in proptest::collection::vec(
+                    prop_oneof![
+                        3 => proptest::sample::select(vec![' ', '&', '|', ';', '\'', '"', '\\', 'a', 'b']),
+                        1 => any::<char>()
+                    ],
+                    0..60
+                )
+            ) {
+                let line: String = chars.into_iter().collect();
+                match parse_compound_segments(&line) {
+                    ParseCompoundSegmentsResult::Ok(parsed) => {
+                        prop_assert_eq!(parsed.segments.len(), parsed.operators.len() + 1);
+                        prop_assert!(parsed.segments.iter().all(|s| !s.trim().is_empty()));
+                        prop_assert!(parsed.segments.iter().all(|s| s.trim() == s));
+                        if let CompoundPlanResult::Ok(plan) = plan_compound_line(&line) {
+                            prop_assert_eq!(plan.pipes.len(), parsed.segments.len());
+                            prop_assert_eq!(plan.operators, parsed.operators);
+                        }
+                    }
+                    ParseCompoundSegmentsResult::Err { ok, .. } => prop_assert!(!ok),
+                }
+            }
+        }
     }
 }

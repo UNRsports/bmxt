@@ -5,7 +5,7 @@
 
 import type { PickerEntry } from "../side-picker/model/picker-entry"
 import { collectPageMatchesFromOpenTab } from "../page-extract/collect-tab-page-matches"
-import { MAX_MATCHES_PER_TAB, PAGE_SCAN_PREFIX_CHARS } from "./limits"
+import { MAX_MATCHES_PER_TAB, PAGE_SCAN_PREFIX_BYTES } from "./limits"
 import { resolveOpenTabForSearchEntry } from "./search-entry-open-tab"
 
 /**
@@ -33,7 +33,7 @@ export async function refreshSearchEntryPageMatches(
   }
   const collected = await collectPageMatchesFromOpenTab(tab, needle, {
     maxMatches: MAX_MATCHES_PER_TAB,
-    maxTextChars: PAGE_SCAN_PREFIX_CHARS
+    maxTextBytes: PAGE_SCAN_PREFIX_BYTES
   })
   if (collected === null) {
     return entry

@@ -103,6 +103,9 @@ export function remoteTabRowsToListRecords(
     if (typeof row.favIconUrl === "string" && row.favIconUrl.length > 0) {
       tabFields.favIconUrl = row.favIconUrl
     }
+    if (row.pinned === true) {
+      tabFields.pinned = true
+    }
     records.push({
       kind: "tabs.tab",
       fields: tabFields,

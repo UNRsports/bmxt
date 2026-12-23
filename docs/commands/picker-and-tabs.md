@@ -47,7 +47,7 @@ While a picker is open (or nav / translate assist is active), a **detail bar** a
 | **`Alt`** (tab / search / dom detail bar) | Toggle **`--auto` / `--manual`** page-active (persisted) |
 | **`Alt`** (nav detail bar) | Toggle nav overlay **ON** / **OFF** |
 | **`→`** (from a detail bar) | Enter the matching picker column (column moves left with animation) |
-| **`Ctrl+C`** (from a detail bar) | Close the matching browse column (**tab** / **search** / **dom** / **setting** / **bookmark** / **history**), or **disarm nav** when the **nav** detail bar is selected |
+| **`Ctrl+C`** (from a detail bar) | Close the matching picker column (**tab** / **search** / **dom** / **setting** / **bookmark** / **history**), or **disarm nav** when the **nav** detail bar is selected |
 
 While the nav overlay is **ON**, focus **stays on the nav detail bar** (typing mode is the temporary exception). Each bar shows mode-specific hints. **`useDetailBarKeyboard`** in **`lib/features/bmxt-window/use-detail-bar-keyboard.ts`** wires these keys.
 
@@ -67,25 +67,25 @@ While the nav overlay is **ON**, focus **stays on the nav detail bar** (typing m
 
 Service Worker **`run`** for `*-exit -list` prints usage hints only; the window UI performs the actual close.
 
-**How columns open (`<list> | browse` or picker-only flows)**
+**How columns open (`<list> | picker` or picker-only flows)**
 
 | Input | Behavior |
 |-------|----------|
-| `tab -list | browse` / `tab -list -url | browse` | Opens the tab picker column |
+| `tab -list | picker` / `tab -list -url | picker` | Opens the tab picker column |
 | `group new` (no tab ids) | Opens the tab picker in **group-new** variant |
 | `search -list` only (no trailing space) + **Enter** | Restores the prompt to **`search -list `** (continuation) |
-| `search -list … | browse` only + **Enter** | Restores **`search -list … | browse `** or shows scope menu (see **[`search`](search.md#search-command)**) |
-| `search -list … | browse` + **Enter** | Runs search in the **search** picker column |
-| `dom -list … | browse` only + **Enter** | Shows `--normal` / `--with` / `--html` / `--react` option menu when mode/flavor unset |
-| `dom -list … [--normal|--with] [--html|--react] … | browse` + **Enter** | Fetches DOM output, opens the dom column |
-| `setting -list | browse` + **Enter** | Opens the settings picker column (see **[`setting`](setting.md#setting)**) |
-| `bookmark -list … \| browse` + **Enter** | Opens the **bookmark** tree picker (folder tree; actions → typed CUI lines) |
-| `history -list … \| browse` + **Enter** | Opens the **history** tree picker (month → day → visit; actions → typed CUI lines) |
+| `search -list … | picker` only + **Enter** | Restores **`search -list … | picker `** or shows scope menu (see **[`search`](search.md#search-command)**) |
+| `search -list … | picker` + **Enter** | Runs search in the **search** picker column |
+| `dom -list … | picker` only + **Enter** | Shows `--normal` / `--with` / `--html` / `--react` option menu when mode/flavor unset |
+| `dom -list … [--normal|--with] [--html|--react] … | picker` + **Enter** | Fetches DOM output, opens the dom column |
+| `setting -list | picker` + **Enter** | Opens the settings picker column (see **[`setting`](setting.md#setting)**) |
+| `bookmark -list … \| picker` + **Enter** | Opens the **bookmark** tree picker (folder tree; actions → typed CUI lines) |
+| `history -list … \| picker` + **Enter** | Opens the **history** tree picker (month → day → visit; actions → typed CUI lines) |
 | `translate -on` + **Enter** | Enables translation assist (prompt stays focused) |
 
-**Plain `-list` (terminal log, no column)** — default for **`tab -list`**, **`dom -list`**, **`search -list`**, **`session -list`**, **`setting -list`**, **`bookmark -list`**, **`history -list`** (plain; use **`<list> | browse`** for the column). Output uses schema **`bmxt-list/1`**; see **[`-list` output registry](../architecture.md#list-commands-registry)**.
+**Plain `-list` (terminal log, no column)** — default for **`tab -list`**, **`dom -list`**, **`search -list`**, **`session -list`**, **`setting -list`**, **`bookmark -list`**, **`history -list`** (plain; use **`<list> | picker`** for the column). Output uses schema **`bmxt-list/1`**; see **[`-list` output registry](../architecture.md#list-commands-registry)**.
 
-**Tree pickers (`bookmark -list | browse` / `history -list | browse`)**
+**Tree pickers (`bookmark -list | picker` / `history -list | picker`)**
 
 Shared chrome: **`lib/features/side-picker/tree/`** (`TreePickerBody`, `useTreePickerKeyboard`, fold/search helpers). Actions always go through **`submitConstructedLine`** (same typed grammar as the prompt — no direct `chrome.bookmarks` / `chrome.history` calls from the picker).
 
@@ -99,7 +99,7 @@ Shared chrome: **`lib/features/side-picker/tree/`** (`TreePickerBody`, `useTreeP
 | **Esc** | Return to prompt (column stays open) | Same |
 | Close column | Detail bar **`Ctrl+C`** | Same |
 
-**Settings picker column (`setting -list | browse`)**
+**Settings picker column (`setting -list | picker`)**
 
 - Immediate commit on apply via one-shot **`setting …`** lines (`build-setting-command-line.ts`); preview mirrors committed settings — see **[`setting`](setting.md#setting)**.
 - **`Esc`** at the column top level returns to the **prompt** (column stays open); **`setting -exit -list`** closes it.
@@ -118,7 +118,7 @@ Shared chrome: **`lib/features/side-picker/tree/`** (`TreePickerBody`, `useTreeP
 
 Headline strings in the UI come from **`lib/features/side-picker/interaction/picker-headlines.ts`** (search/dom) and **`lib/features/bmxt-core/tabs-picker/headline.ts`** (tabs, mode-dependent). Keep this table aligned when changing shortcuts.
 
-| Key / gesture | search / dom lines | Tab picker (`tab -list | browse`) |
+| Key / gesture | search / dom lines | Tab picker (`tab -list | picker`) |
 |---------------|------------------|---------------------------|
 | `j` / `k`, `↑` / `↓` | Move highlight; search **`--auto`**: preview open-tab rows on move | **`↑` / `↓`** only — move highlight (`moveHi`); **`--auto`**: also activates tab in background window |
 | `Ctrl+↑` / `Ctrl+↓` | **search only:** jump among **open-tab** result/detail rows (animated scroll; **`--auto`** previews) | — |
@@ -157,7 +157,7 @@ Headline strings in the UI come from **`lib/features/side-picker/interaction/pic
 
 - `tab` alone prints available options and restores the prompt to `tab ` so users can continue with the next token.
 - `tab -list` / `tab -list -url`: plain tab tree in the log (**`RUN_CMD`**).
-- `tab -list | browse` / `tab -list -url | browse`: open tab picker column (`-url` includes URL rows).
+- `tab -list | picker` / `tab -list -url | picker`: open tab picker column (`-url` includes URL rows).
 - `tab -exit -list`: close tab picker column in this session.
 - `tab -setting -page-active --auto | --manual`: configure tab preview on highlight. **`--auto`** (default): moving highlight activates the tab in the background window. **`--manual`**: only **Alt+↑↓** (or holding **Alt**) activates; **Enter** still jumps to the highlighted tab and brings its window forward. Persisted in **`chrome.storage.local`**; a **tabs** status strip under the prompt shows the current mode while the tab picker is open.
 - `tab -nowurl`: print current tab URL.
@@ -166,7 +166,7 @@ Headline strings in the UI come from **`lib/features/side-picker/interaction/pic
 
 <a id="tabs-tab-picker"></a>
 
-### Tab Picker (`tab -list | browse` / `tab -list -url | browse`)
+### Tab Picker (`tab -list | picker` / `tab -list -url | picker`)
 
 **Tree layout**
 
@@ -198,7 +198,7 @@ Headline strings in the UI come from **`lib/features/side-picker/interaction/pic
 
 ### Tab picker `:edit` (window & tab group)
 
-`:edit` runs only inside the tab picker opened by **`tab -list | browse`** / **`tab -list -url | browse`**. Press **`:`**, type **`edit`**, then **`Enter`** (no short alias; `Tab` cycles completions including `edit` when the current target is a window or tab group row).
+`:edit` runs only inside the tab picker opened by **`tab -list | picker`** / **`tab -list -url | picker`**. Press **`:`**, type **`edit`**, then **`Enter`** (no short alias; `Tab` cycles completions including `edit` when the current target is a window or tab group row).
 
 **Valid targets**
 

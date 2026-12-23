@@ -3,6 +3,7 @@
 
 use std::io::{self, Read};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
@@ -12,8 +13,11 @@ use serde::Deserialize;
 
 use crate::door::DOOR_PORT;
 use crate::msgs::t_cli;
+use crate::security;
+use crate::security::exec_policy::door_policy_echo;
 
-const EXEC_TIMEOUT: Duration = Duration::from_secs(120);
+/// EN: Longer than a held change can take: hold TTL (60 s) + picker pause (300 s) + reply margin.
+const EXEC_TIMEOUT: Duration = Duration::from_secs(420);
 /// EN: Max grammar line UTF-8 bytes (CONTRACT §14). Shared with MCP facade.
 pub const MAX_LINE_BYTES: usize = 200_000;
 
@@ -23,6 +27,24 @@ struct ExecResponseBody {
     stdout: Vec<String>,
     stderr: Vec<String>,
     exit_status: i32,
+    /// EN: Echoed by residents that understand `readOnly`; absent on older builds.
+    #[serde(default)]
+    policy: Option<String>,
+}
+
+/// EN: Harmless line used to confirm the resident enforces the §35 door policy before real work.
+const POLICY_PROBE_LINE: &str = "help";
+
+/// EN: Set once the current resident proved it echoes the expected policy; cleared on any failure.
+static READ_ONLY_VERIFIED: AtomicBool = AtomicBool::new(false);
+static PEER_ONLY_VERIFIED: AtomicBool = AtomicBool::new(false);
+
+fn verified_flag(read_only: bool) -> &'static AtomicBool {
+    if read_only {
+        &READ_ONLY_VERIFIED
+    } else {
+        &PEER_ONLY_VERIFIED
+    }
 }
 
 /**
@@ -63,10 +85,64 @@ pub fn validate_exec_line(line: &str) -> Result<String> {
  *
  * Used by `bmxt exec` (then print + exit) and `bmxt mcp` (map to tool result).
  * Does not write to process stdout — safe for MCP stdio servers.
+ * `reason` is shown (as untrusted text) on the receiving browser's approval prompt.
  */
-pub async fn post_exec_line(line: &str) -> Result<CommandOutput> {
+pub async fn post_exec_line(
+    line: &str,
+    read_only: bool,
+    reason: Option<&str>,
+) -> Result<CommandOutput> {
+    // EN: An older resident ignores `readOnly` / runs local-scope writes from the door, so prove
+    //     it echoes the expected policy with a harmless probe before sending real work.
+    // JA: 古い常駐は `readOnly` や door からの local 書き換えを素通しするため、本命の前に
+    //     無害な行で期待どおりの policy を返すか確かめる。
+    let flag = verified_flag(read_only);
+    if !flag.load(Ordering::SeqCst) {
+        let probe = post_exec_raw(POLICY_PROBE_LINE, read_only, None).await;
+        match probe {
+            Ok((_, policy)) if is_expected_policy(read_only, policy.as_deref()) => {
+                flag.store(true, Ordering::SeqCst);
+            }
+            Ok(_) => return Err(resident_outdated()),
+            Err(err) => return Err(err),
+        }
+    }
+    match post_exec_raw(line, read_only, reason).await {
+        Ok((output, policy)) => {
+            if is_expected_policy(read_only, policy.as_deref()) {
+                Ok(output)
+            } else {
+                flag.store(false, Ordering::SeqCst);
+                Err(resident_outdated())
+            }
+        }
+        Err(err) => {
+            flag.store(false, Ordering::SeqCst);
+            Err(err)
+        }
+    }
+}
+
+fn is_expected_policy(read_only: bool, policy: Option<&str>) -> bool {
+    policy == Some(door_policy_echo(read_only))
+}
+
+fn resident_outdated() -> anyhow::Error {
+    anyhow::Error::new(DoorRejected {
+        message: t_cli("cmd.cli.exec.residentNoReadOnly", &[]),
+    })
+}
+
+async fn post_exec_raw(
+    line: &str,
+    read_only: bool,
+    reason: Option<&str>,
+) -> Result<(CommandOutput, Option<String>)> {
     let url = format!("http://127.0.0.1:{DOOR_PORT}/v1/exec");
-    let body = serde_json::json!({ "line": line });
+    let body = match reason {
+        Some(text) => serde_json::json!({ "line": line, "readOnly": read_only, "reason": text }),
+        None => serde_json::json!({ "line": line, "readOnly": read_only }),
+    };
     reqwest_like_post(&url, &body).await
 }
 
@@ -75,7 +151,7 @@ pub async fn post_exec_line(line: &str) -> Result<CommandOutput> {
  * JA: 常駐 `/v1/exec` を呼び、チャネルを印刷してプロセス exit を返す。
  */
 pub async fn run_exec(line: &str) -> Result<ExitCode> {
-    match post_exec_line(line).await {
+    match post_exec_line(line, false, None).await {
         Ok(output) => {
             emit_command_output(&output);
             Ok(exit_code_from_status(output.exit_status))
@@ -138,7 +214,10 @@ fn exit_code_from_status(status: i32) -> ExitCode {
  * EN: Minimal HTTP/1.1 JSON POST without adding reqwest (loopback only).
  * JA: reqwest を増やさず loopback 向け最小 HTTP/1.1 JSON POST。
  */
-async fn reqwest_like_post(_url: &str, body: &serde_json::Value) -> Result<CommandOutput> {
+async fn reqwest_like_post(
+    _url: &str,
+    body: &serde_json::Value,
+) -> Result<(CommandOutput, Option<String>)> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
 
@@ -148,7 +227,7 @@ async fn reqwest_like_post(_url: &str, body: &serde_json::Value) -> Result<Comma
         .map_err(|_| anyhow!("connect timeout to resident door"))?
         .context("connect to resident door")?;
 
-    let authorization = crate::door_auth::authorization_header_line();
+    let authorization = security::door_auth::authorization_header_line();
     let request = format!(
         "POST /v1/exec HTTP/1.1\r\nHost: 127.0.0.1:{DOOR_PORT}\r\n{authorization}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         payload.len()
@@ -182,13 +261,16 @@ async fn reqwest_like_post(_url: &str, body: &serde_json::Value) -> Result<Comma
         }
         return Err(anyhow!("{message}"));
     }
-    let parsed: ExecResponseBody = serde_json::from_str(header_body.trim())
-        .context("parse exec JSON response")?;
-    Ok(CommandOutput {
-        stdout: parsed.stdout,
-        stderr: parsed.stderr,
-        exit_status: parsed.exit_status,
-    })
+    let parsed: ExecResponseBody =
+        serde_json::from_str(header_body.trim()).context("parse exec JSON response")?;
+    Ok((
+        CommandOutput {
+            stdout: parsed.stdout,
+            stderr: parsed.stderr,
+            exit_status: parsed.exit_status,
+        },
+        parsed.policy,
+    ))
 }
 
 #[cfg(test)]
@@ -219,6 +301,24 @@ mod tests {
     #[test]
     fn resolve_rejects_blank_argv() {
         assert!(resolve_exec_line(&["".into(), "  ".into()]).is_err());
+    }
+
+    #[test]
+    fn policy_requires_exact_echo() {
+        assert!(is_expected_policy(true, Some("read_only")));
+        assert!(!is_expected_policy(true, Some("full")));
+        assert!(!is_expected_policy(true, None));
+        assert!(is_expected_policy(false, Some("peer_only")));
+        assert!(!is_expected_policy(false, Some("full")));
+        assert!(!is_expected_policy(false, Some("read_only")));
+        assert!(!is_expected_policy(false, None));
+    }
+
+    #[test]
+    fn response_without_policy_parses_as_none() {
+        let body: ExecResponseBody =
+            serde_json::from_str(r#"{"stdout":[],"stderr":[],"exitStatus":0}"#).unwrap();
+        assert!(body.policy.is_none());
     }
 
     #[test]

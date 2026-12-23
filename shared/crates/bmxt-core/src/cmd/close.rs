@@ -1,7 +1,7 @@
 use crate::cmd::helpers::normalize_token;
-use crate::ir::{effects, msgs, ui, HostEffect, DispatchBundle, Msg, UiAction};
+use crate::ir::{effects, msgs, ui, DispatchBundle, HostEffect, Msg, UiAction};
 
-const MAX_DEVICE_ID_LEN: usize = 64;
+const MAX_DEVICE_ID_BYTES: usize = 64;
 
 fn usage() -> DispatchBundle {
     msgs(vec![Msg {
@@ -12,7 +12,7 @@ fn usage() -> DispatchBundle {
 
 fn sanitize_device_id(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_LEN {
+    if trimmed.is_empty() || trimmed.len() > MAX_DEVICE_ID_BYTES {
         return None;
     }
     if !trimmed
@@ -337,12 +337,7 @@ mod tests {
 
     #[test]
     fn window_flag_emits_close_window() {
-        let bundle = run(&[
-            "close".into(),
-            "--window".into(),
-            "3".into(),
-            "7".into(),
-        ]);
+        let bundle = run(&["close".into(), "--window".into(), "3".into(), "7".into()]);
         match bundle {
             DispatchBundle::Effects { effects, .. } => match &effects[0] {
                 HostEffect::CloseWindow {

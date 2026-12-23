@@ -90,7 +90,7 @@ function resolvePageActiveModeOverlayResult(
   const second = tokensBefore[1]!.toLowerCase()
   const third = tokensBefore[2]!.toLowerCase()
   const prefix = line.slice(l, cursor)
-  const matchMode: CandidateMatchMode = "prefix"
+  const matchMode: CandidateMatchMode = "contains"
   if (canonical === "tab" && second === "-setting" && third === "-page-active") {
     const cands = matchCandidates(TABS_PAGE_ACTIVE_MODE_TOKENS, prefix, matchMode)
     if (cands.length === 0) {
@@ -180,7 +180,7 @@ function resolveDomListOverlayResult(
   const tokensBefore = left.trim() ? left.trim().split(/\s+/) : []
   const tokenIndex = tokensBefore.length
   const prefix = line.slice(l, cursor)
-  const matchMode: CandidateMatchMode = opts?.candidateMatch ?? "prefix"
+  const matchMode: CandidateMatchMode = opts?.candidateMatch ?? "contains"
 
   if (tokenIndex >= 1) {
     const canonical = resolveCanonical(tokensBefore[0]!)

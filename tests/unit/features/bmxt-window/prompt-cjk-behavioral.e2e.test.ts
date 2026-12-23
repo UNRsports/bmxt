@@ -8,7 +8,7 @@ import { before, describe, it } from "node:test"
 import { ensureBmxtCoreForTests } from "../../../../shared/lib/features/bmxt-core/test-ensure-wasm.ts"
 import { wasmComplete } from "../../../../shared/lib/features/bmxt-core/wasm-host.ts"
 
-const CJK_LINE = "search -list --all リスト | browse"
+const CJK_LINE = "search -list --all リスト | picker"
 
 before(() => {
   ensureBmxtCoreForTests()
@@ -39,7 +39,7 @@ describe("prompt CJK behavioral E2E (host complete)", () => {
       const raw = wasmComplete(CJK_LINE, cursor)
       assert.equal(typeof raw, "string")
       assert.ok(CJK_LINE.startsWith("search -list --all"))
-      assert.ok(CJK_LINE.includes("| browse"))
+      assert.ok(CJK_LINE.includes("| picker"))
     }
   })
 })

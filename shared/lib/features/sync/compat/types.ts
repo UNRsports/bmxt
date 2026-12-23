@@ -10,6 +10,11 @@ export type CompatAdvert = {
   productVersion: string | null
   /** EN: null when peer omitted features (legacy); else filtered allowlisted tokens. */
   features: string[] | null
+  /**
+   * EN: Runtime capabilities (BMXT-WIRE/2 feature `capabilities`); unlike features they may
+   *     change during a session (e.g. `sync -remote-nav --off`). Absent / null = unknown.
+   */
+  capabilities?: string[] | null
 }
 
 export type CompatVerdict = {

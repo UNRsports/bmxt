@@ -1,4 +1,4 @@
-use crate::ir::{effects, msgs, HostEffect, DispatchBundle, Msg};
+use crate::ir::{effects, msgs, DispatchBundle, HostEffect, Msg};
 
 pub fn run(args: &[String]) -> DispatchBundle {
     let second = args.get(1).map(String::as_str).unwrap_or("");

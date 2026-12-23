@@ -41,6 +41,16 @@ fn classify_bundle(bundle: &DispatchBundle) -> CompoundSegmentKind {
             action: UiAction::NavConfirmClose { .. },
             ..
         } => CompoundSegmentKind::Interactive,
+        DispatchBundle::Ui {
+            action: UiAction::PasswordOp { op, .. },
+            ..
+        } if crate::cmd::password::INTERACTIVE_OPS.contains(&op.as_str()) => {
+            CompoundSegmentKind::Interactive
+        }
+        DispatchBundle::Ui {
+            action: UiAction::SyncSetup | UiAction::SyncConnect { .. },
+            ..
+        } => CompoundSegmentKind::Interactive,
         _ => CompoundSegmentKind::Eligible,
     }
 }
@@ -60,9 +70,8 @@ pub fn classify_segment(segment: &str) -> CompoundSegmentEligibility {
 }
 
 pub fn classify_segment_json(segment: &str) -> String {
-    serde_json::to_string(&classify_segment(segment)).unwrap_or_else(|_| {
-        r#"{"kind":"eligible"}"#.to_string()
-    })
+    serde_json::to_string(&classify_segment(segment))
+        .unwrap_or_else(|_| r#"{"kind":"eligible"}"#.to_string())
 }
 
 #[cfg(test)]
@@ -104,6 +113,35 @@ mod tests {
         assert_eq!(
             classify_segment("session -switch").kind,
             CompoundSegmentKind::Interactive
+        );
+    }
+
+    #[test]
+    fn password_dialogues_are_interactive() {
+        for line in [
+            "password -set",
+            "password -unlock",
+            "password -change",
+            "password -session 5",
+            "password -join",
+            "password -purge-legacy",
+            "password -reset",
+            "sync -setup",
+            "sync -connect dev-1",
+        ] {
+            assert_eq!(
+                classify_segment(line).kind,
+                CompoundSegmentKind::Interactive,
+                "{line}"
+            );
+        }
+        assert_eq!(
+            classify_segment("password -status").kind,
+            CompoundSegmentKind::Eligible
+        );
+        assert_eq!(
+            classify_segment("password -lock").kind,
+            CompoundSegmentKind::Eligible
         );
     }
 

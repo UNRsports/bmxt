@@ -6,7 +6,7 @@ import { bmxtRuleProducer, bmxtRuleRecord } from "../../../../shared/lib/feature
 import { urlBatchesFromBmxtRuleStream } from "../../../../shared/lib/features/command-line/pipe/consumers/sync-open-batches.ts"
 import { parseTabSendPipeConsumer } from "../../../../shared/lib/features/command-line/pipe/consumers/tab-send-match.ts"
 import { tabIdsForOpenedUrls } from "../../../../shared/lib/features/sync/bus/close-local-after-open.ts"
-import { parseOpenPayload } from "../../../../shared/lib/features/sync/bus/parse-open-payload.ts"
+import { openSendPlan } from "../../../../shared/lib/features/sync/decide/send-payload-plan.ts"
 import { parsePickerCommand } from "../../../../shared/lib/features/tabs/parse-picker-command.ts"
 import { openBatchesFromSelectedLocalTabs } from "../../../../shared/lib/features/tabs/open-batches-from-selected-local-tabs.ts"
 import { resolveFamilySendDestination } from "../../../../shared/lib/features/tabs/resolve-family-send-dest.ts"
@@ -56,11 +56,12 @@ describe("parseTabSendPipeConsumer", () => {
   })
 })
 
-describe("parseOpenPayload", () => {
-  it("parses --group and --close", () => {
+describe("openSendPlan", () => {
+  it("parses --group and --close", async () => {
     assert.deepEqual(
-      parseOpenPayload("https://a.example/ --group Work --close https://b.example/"),
+      await openSendPlan("https://a.example/ --group Work --close https://b.example/"),
       {
+        kind: "send",
         urls: ["https://a.example/", "https://b.example/"],
         groupTitle: "Work",
         closeAfter: true

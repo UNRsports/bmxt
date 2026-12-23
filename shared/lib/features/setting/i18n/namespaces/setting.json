@@ -275,30 +275,6 @@
     "ja": "setting -list · search-legend（検索凡例） · ↑↓ · Enter/→ 選択 · ← 一覧",
     "en": "setting -list · search-legend · ↑↓ · Enter/→ select · ← list"
   },
-  "setting.picker.hostUiAuto": {
-    "ja": "auto — インストール時判定（Android はスマホ）",
-    "en": "auto — install-time detect (Android → mobile)"
-  },
-  "setting.picker.hostUiDesktop": {
-    "ja": "desktop — PC 表示（補助キーバーなし）",
-    "en": "desktop — PC layout (no soft key bar)"
-  },
-  "setting.picker.hostUiMobile": {
-    "ja": "mobile — スマホ表示（補助キーバーなど）",
-    "en": "mobile — phone layout (soft key bar, …)"
-  },
-  "setting.picker.hostUiStateAuto": {
-    "ja": "auto",
-    "en": "auto"
-  },
-  "setting.picker.hostUiStateDesktop": {
-    "ja": "desktop",
-    "en": "desktop"
-  },
-  "setting.picker.hostUiStateMobile": {
-    "ja": "mobile",
-    "en": "mobile"
-  },
   "setting.picker.editingHint": {
     "ja": "Enter で保存・反映 · Esc でキャンセル",
     "en": "Enter to save · Esc to cancel"
@@ -322,10 +298,6 @@
   "setting.picker.headline.editPicker": {
     "ja": "setting -list · edit-picker（ピッカー個別編集） · ↑↓ · Enter/→ 選択 · ← 一覧",
     "en": "setting -list · edit-picker · ↑↓ · Enter/→ select · ← list"
-  },
-  "setting.picker.headline.hostUi": {
-    "ja": "setting -list · host-ui（PC／スマホ表示） · ↑↓ · Enter/→ 選択 · ← 一覧",
-    "en": "setting -list · host-ui (PC / phone layout) · ↑↓ · Enter/→ select · ← list"
   },
   "setting.picker.headline.editing": {
     "ja": "setting -list · 編集中 — 入力欄に値を入力 · Enter で保存・反映 · Esc キャンセル",
@@ -518,10 +490,6 @@
   "setting.picker.main.editPicker": {
     "ja": "edit-picker（ピッカー個別編集）: {value}",
     "en": "edit-picker: {value}"
-  },
-  "setting.picker.main.hostUi": {
-    "ja": "host-ui（PC／スマホ表示）: {value}",
-    "en": "host-ui (PC / phone layout): {value}"
   },
   "setting.picker.main.export": {
     "ja": "export — settings.json + 背景画像を zip で保存",
@@ -888,8 +856,8 @@
     "en": "setting: settings column closed"
   },
   "setting.cui.pickerRequired": {
-    "ja": "setting: 設定列が開いていません（`setting -list | browse`）",
-    "en": "setting: settings column is not open (`setting -list | browse`)"
+    "ja": "setting: 設定列が開いていません（`setting -list | picker`）",
+    "en": "setting: settings column is not open (`setting -list | picker`)"
   },
   "setting.cui.setUnknown": {
     "ja": "setting: 未知または無効なキーです: {key}",
@@ -971,10 +939,6 @@
     "ja": "locale: {token}",
     "en": "locale: {token}"
   },
-  "setting.summary.hostUi": {
-    "ja": "host-ui: {value}",
-    "en": "host-ui: {value}"
-  },
   "setting.summary.none": {
     "ja": "（なし）",
     "en": "(none)"
@@ -995,7 +959,7 @@
     "ja": "⚠️現在の設定内容を一覧表示しています",
     "en": "⚠️ Showing the current settings (read-only list)"
   },
-  "setting.list.notice.useBrowse": {
+  "setting.list.notice.usePicker": {
     "ja": "設定の変更には下記コマンドを使用してください。",
     "en": "To change settings, use the command below."
   },

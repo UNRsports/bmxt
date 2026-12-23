@@ -19,18 +19,15 @@ pub enum StoreError {
     UnsupportedVersion(u32),
 }
 
-fn extra_keys_as_str(value: &Option<serde_json::Value>) -> Option<&str> {
-    value.as_ref().and_then(|v| v.as_str())
-}
-
 pub fn settings_from_file(file: SettingsFileV2) -> Result<UiSettings, StoreError> {
     if file.version != 1 && file.version != 2 {
         return Err(StoreError::UnsupportedVersion(file.version));
     }
+    // EN: Retired host_ui_mode / extra_keys_mode are accepted on parse and ignored.
+    let _retired_host_ui_mode = file.host_ui_mode.as_deref();
+    let _retired_extra_keys_mode = file.extra_keys_mode.as_ref();
     Ok(normalize_ui_settings(
         Some(file.locale.as_str()),
-        file.host_ui_mode.as_deref(),
-        extra_keys_as_str(&file.extra_keys_mode),
         file.ime_candidate_help,
         file.prompt_fire,
         file.sync_enabled,
@@ -45,7 +42,7 @@ pub fn settings_to_file(settings: &UiSettings) -> SettingsFileV2 {
         version: 2,
         exported_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
         locale: settings.locale.clone(),
-        host_ui_mode: Some(settings.host_ui_mode.clone()),
+        host_ui_mode: None,
         extra_keys_mode: None,
         ime_candidate_help: Some(settings.ime_candidate_help),
         prompt_fire: Some(settings.prompt_fire),
@@ -110,7 +107,6 @@ pub fn format_setting_list_lines(settings: &UiSettings) -> Vec<String> {
         format!("sync\t{sync}"),
         format!("sync-auto-reconnect\t{sync_auto_reconnect}"),
         format!("search-legend\t{}", settings.search_legend_mode),
-        format!("host-ui\t{}", settings.host_ui_mode),
     ]
 }
 
@@ -130,7 +126,30 @@ mod tests {
         save_ui_settings(&path, &settings).unwrap();
         let loaded = load_or_default(&path).unwrap();
         assert_eq!(loaded.locale, "en");
-        assert_eq!(loaded.host_ui_mode, "auto");
+    }
+
+    #[test]
+    fn leftover_host_ui_and_extra_keys_are_ignored_on_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let raw = r#"{
+  "version": 2,
+  "exportedAt": "2026-01-01T00:00:00.000Z",
+  "locale": "en",
+  "hostUiMode": "mobile",
+  "extraKeysMode": "on"
+}"#;
+        std::fs::write(&path, raw).unwrap();
+        let loaded = load_or_default(&path).unwrap();
+        assert_eq!(loaded.locale, "en");
+        let saved = settings_to_file(&loaded);
+        assert!(saved.host_ui_mode.is_none());
+        assert!(saved.extra_keys_mode.is_none());
+        let lines = format_setting_list_lines(&loaded);
+        assert!(
+            lines.iter().all(|l| !l.starts_with("host-ui\t")),
+            "expected no host-ui line in {lines:?}"
+        );
     }
 
     #[test]

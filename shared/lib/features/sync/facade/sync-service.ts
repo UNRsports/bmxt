@@ -5,10 +5,21 @@ import {
 import {
   buildInviteForLocalDevice,
   createFamilyMembership,
-  joinFamilyFromInvite,
   loadFamilyMembership
 } from "../device/family-membership"
-import { connectRoleForPeer, type SyncConnectRole } from "../bus/connect-role.ts"
+import type { SyncConnectRole } from "../bus/connect-role.ts"
+import {
+  connectTarget,
+  doorAnswer,
+  doorHello,
+  doorStart,
+  inboundHandshake,
+  peerGate,
+  reachableCandidates,
+  sessionTargets,
+  stageFailureGuidance,
+  vaultReaction
+} from "../decide/sync-decide.ts"
 import { clearReachableSyncPeersCache } from "../connect/reachable-peers-cache.ts"
 import {
   clearSyncConnectPending,
@@ -28,7 +39,6 @@ import { createDefaultSyncStabilizers } from "./default-stabilizers"
 import type { SyncStabilizers } from "../stabilizers"
 import type {
   SyncBookmarksOp,
-  SyncDiscoveryRecord,
   SyncNavControlOp,
   SyncRemoteSearchHit,
   SyncRemoteTabRow,
@@ -40,6 +50,8 @@ import type {
   TabsChangedSignal
 } from "../types"
 import type { FamilySignalFirstCommand } from "../bus/family-signal-first.ts"
+import type { SyncNavControlOutcome } from "../bus/nav-control-detail.ts"
+import type { SyncNavControlSendOptions } from "../stabilizers/command-bus.ts"
 import {
   sanitizeGroupColor,
   sanitizeGroupTitle,
@@ -48,7 +60,7 @@ import {
 import { ensurePeerDocument } from "../peer/ensure-peer-document"
 import { installLocalInventoryAnnounce } from "../bus/local-inventory-announce.ts"
 import { installAutoMesh, requestFamilyRemesh } from "../mesh/auto-mesh.ts"
-import { installPeerCompat } from "../compat/install-peer-compat.ts"
+import { installPeerCompat, reannouncePeerCompat } from "../compat/install-peer-compat.ts"
 import { evaluateCompat } from "../compat/evaluate-compat.ts"
 import { compatVerdictToLogTokens } from "../compat/format-compat-lines.ts"
 import { rememberPeerCompat } from "../compat/peer-compat-store.ts"
@@ -65,6 +77,17 @@ import {
   waitForSyncLinkConnected
 } from "../link/sync-link-bridge.ts"
 import { doorFetch } from "../handshake/localhost/door-fetch.ts"
+import {
+  loadPeerGrants,
+  loadVaultStatus,
+  peerGrantKindsToken,
+  securityGuidanceToken,
+  stagePendingJoin,
+  subscribeVaultChanges,
+  vaultGuidanceToken,
+  vaultStatusGuidanceCode,
+  type StageJoinResult
+} from "../../security/index.ts"
 
 export type SyncConnectSession = {
   kind: "handshake"
@@ -84,7 +107,11 @@ export type SyncConnectResult = {
 
 export type SyncService = {
   status(): Promise<SyncStatusSnapshot>
-  pair(rawInvite: string): Promise<{ ok: boolean; lines: string[] }>
+  /**
+   * EN: Empty → issue a `bmxt-inv2.` invite; otherwise stage the invite until the password is
+   *     entered in the vault panel (`pendingPassword`).
+   */
+  pair(rawInvite: string): Promise<{ ok: boolean; lines: string[]; pendingPassword?: boolean }>
   members(): Promise<{ ok: boolean; lines: string[] }>
   /** EN: Create offer code for the other browser to paste. */
   offer(): Promise<{ ok: boolean; lines: string[] }>
@@ -129,8 +156,9 @@ export type SyncService = {
   navControl(
     deviceId: string,
     tabId: number,
-    op: SyncNavControlOp
-  ): Promise<{ ok: boolean; detail: string | null }>
+    op: SyncNavControlOp,
+    options?: SyncNavControlSendOptions
+  ): Promise<SyncNavControlOutcome>
   /**
    * EN: Peer DOM inventory (`dom -list --device --tab` [+ `--scroll-scan`]).
    * JA: peer の DOM 一覧（`dom -list --device --tab`［+ `--scroll-scan`]）。
@@ -201,27 +229,59 @@ function line(text: string): string {
 }
 
 /**
- * EN: Inbound handshake code → plain, after v2 unseal and replay rejection. Error = i18n line token.
- * JA: 受信ハンドシェイクコードを v2 で復号し再送を拒否して plain を返す。失敗時は i18n 行トークン。
+ * EN: Inbound handshake code → plain. The host unseals (v2) and consults the replay guard; Rust
+ *     decides whether the code is acceptable for `expectedRole` and picks the refusal line.
+ * JA: 受信ハンドシェイクコードから plain を得る。復号（v2）と再送の確認はホスト、受け入れの可否と
+ *     断りの行は Rust が決める。
  */
-async function openInboundHandshake(
-  code: string,
+async function openInboundHandshake(args: {
+  code: string
+  expectedRole: "offer" | "answer"
   seedB64: string
-): Promise<{ ok: true; plain: RtcHandshakePlain } | { ok: false; errorLine: string }> {
-  const result = await parseRtcHandshakeCodeDetailed(code, seedB64)
-  if (result.ok === false) {
-    if (result.reason === "legacy") {
-      return { ok: false, errorLine: line("sync.rtc.legacyCode") }
-    }
-    if (result.reason === "expired") {
-      return { ok: false, errorLine: line("sync.rtc.expiredCode") }
-    }
-    return { ok: false, errorLine: line("sync.rtc.invalidCode") }
+  familyId: string
+  selfDeviceId: string
+  usePriorName: boolean
+}): Promise<
+  { ok: true; plain: RtcHandshakePlain; peerDisplayName: string } | { ok: false; errorLine: string }
+> {
+  const result = await parseRtcHandshakeCodeDetailed(args.code, args.seedB64)
+  const plain = result.ok ? result.parsed.plain : null
+  const replayed = result.ok
+    ? !inboundEnvelopeReplayGuard.checkAndRemember(result.parsed.envelope)
+    : false
+  const prior = args.usePriorName ? getSyncConnectPending() : null
+  const verdict = await inboundHandshake({
+    expectedRole: args.expectedRole,
+    openFailure: result.ok === false ? result.reason : null,
+    replayed,
+    plain:
+      plain === null
+        ? null
+        : {
+            role: plain.role,
+            familyId: plain.familyId,
+            toDeviceId: plain.toDeviceId ?? null,
+            fromDeviceId: plain.fromDeviceId,
+            fromDisplayName: plain.fromDisplayName
+          },
+    familyId: args.familyId,
+    selfDeviceId: args.selfDeviceId,
+    prior:
+      prior === null
+        ? null
+        : { peerDeviceId: prior.peerDeviceId, peerDisplayName: prior.peerDisplayName }
+  })
+  if (verdict.ok === false) {
+    return { ok: false, errorLine: line(verdict.line) }
   }
-  if (!inboundEnvelopeReplayGuard.checkAndRemember(result.parsed.envelope)) {
-    return { ok: false, errorLine: line("sync.rtc.replayedCode") }
+  if (plain === null) {
+    throw new Error("sync_decide inbound_handshake: accepted a code that did not open")
   }
-  return { ok: true, plain: result.parsed.plain }
+  return { ok: true, plain, peerDisplayName: verdict.peerDisplayName }
+}
+
+async function stageFailureLine(failure: Extract<StageJoinResult, { ok: false }>): Promise<string> {
+  return vaultGuidanceToken(await stageFailureGuidance(failure.error))
 }
 
 export function createSyncService(stabilizers: SyncStabilizers = createDefaultSyncStabilizers()): SyncService {
@@ -261,17 +321,49 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
     return { membership, device }
   }
 
+  /**
+   * EN: Why no Family is available: vault guidance (legacy / none / locked / newer) or no Family yet.
+   * JA: Family が使えない理由。金庫の案内（旧データ · 未設定 · ロック中 · 新しい世代）か Family 未作成。
+   */
+  async function familyBlockedLines(): Promise<string[]> {
+    const code = vaultStatusGuidanceCode(await loadVaultStatus())
+    if (code !== null) {
+      return [vaultGuidanceToken(code)]
+    }
+    return [line("sync.pair.noFamily")]
+  }
+
   async function refreshConnectionStates(selfDeviceId: string): Promise<void> {
     await ensurePeerDocument()
     await s.peerHost.ensureReady()
     s.commandBus.discardState("pending-offer")
-    const ids = new Set<string>([
-      ...s.peerHost.listBoundRemoteDeviceIds(),
-      ...s.commandBus.listStates().map((row) => row.deviceId)
-    ])
-    ids.delete(selfDeviceId)
-    ids.delete("pending-offer")
-    await Promise.all([...ids].map((remoteId) => s.commandBus.connect(remoteId)))
+    const targets = await currentSessionTargets(selfDeviceId)
+    await Promise.all(targets.refresh.map((remoteId) => s.commandBus.connect(remoteId)))
+  }
+
+  async function currentSessionTargets(selfDeviceId: string) {
+    return sessionTargets({
+      selfDeviceId,
+      bound: s.peerHost.listBoundRemoteDeviceIds(),
+      rows: s.commandBus.listStates()
+    })
+  }
+
+  /**
+   * EN: Bring the bus link to `deviceId` up and ask Rust whether a remote op may run.
+   * JA: `deviceId` へのバス接続を上げ、リモート操作を実行してよいかを Rust に聞く。
+   */
+  async function connectGate(
+    deviceId: string
+  ): Promise<{ ready: true; state: string } | { ready: false; state: string; detail: string }> {
+    await ensurePeerDocument()
+    await s.peerHost.ensureReady()
+    const state = await s.commandBus.connect(deviceId)
+    const gate = await peerGate(state)
+    if (gate.ready === false) {
+      return { ready: false, state, detail: gate.detail }
+    }
+    return { ready: true, state }
   }
 
   const api: SyncService = {
@@ -284,8 +376,8 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       if (roster) {
         members = roster.members
       }
-      const inviteDoc = await buildInviteForLocalDevice()
-      const invite = inviteDoc ? s.discovery.formatInvite(inviteDoc) : null
+      const invite = await buildInviteForLocalDevice()
+      const vaultCode = vaultStatusGuidanceCode(await loadVaultStatus())
       await s.commandBus.drainQueue()
       await refreshConnectionStates(device.deviceId)
       return {
@@ -293,7 +385,8 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
         family,
         members,
         connections: s.commandBus.listStates(),
-        invite
+        invite,
+        vaultGuidance: vaultCode === null ? null : vaultGuidanceToken(vaultCode)
       }
     },
 
@@ -301,11 +394,10 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       await ensureFamily()
       const trimmed = rawInvite.trim()
       if (trimmed.length === 0) {
-        const invite = await buildInviteForLocalDevice()
-        if (invite === null) {
-          return { ok: false, lines: [line("sync.pair.noFamily")] }
+        const token = await buildInviteForLocalDevice()
+        if (token === null) {
+          return { ok: false, lines: await familyBlockedLines() }
         }
-        const token = s.discovery.formatInvite(invite)
         setSyncConnectPending({
           kind: "invite",
           peerDeviceId: "*",
@@ -319,36 +411,14 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
           lines: [line("sync.pair.created"), line("sync.pair.useCopy")]
         }
       }
-      const parsed = s.discovery.parseInvite(trimmed)
-      if (parsed === null) {
-        return { ok: false, lines: [line("sync.pair.invalidInvite")] }
+      const staged = await stagePendingJoin(trimmed)
+      if (staged.ok === false) {
+        return { ok: false, lines: [await stageFailureLine(staged)] }
       }
-      if ((await joinFamilyFromInvite(parsed)) === null) {
-        return { ok: false, lines: [line("sync.pair.joinFailed")] }
-      }
-      const peer: SyncDiscoveryRecord = {
-        deviceId: parsed.fromDeviceId,
-        displayName: parsed.fromDisplayName,
-        familyId: parsed.familyId,
-        endpointHint: null,
-        discoveredAt: new Date().toISOString(),
-        source: "manual"
-      }
-      await s.discovery.rememberManual(peer)
-      await upsertLocalRosterMember({
-        deviceId: parsed.fromDeviceId,
-        displayName: parsed.fromDisplayName,
-        browser: "unknown",
-        familyId: parsed.familyId,
-        updatedAt: new Date().toISOString(),
-        endpointHint: null
-      })
       return {
         ok: true,
-        lines: [
-          line(`sync.pair.joined:${parsed.familyId}`),
-          line(`sync.pair.peer:${parsed.fromDisplayName}`)
-        ]
+        pendingPassword: true,
+        lines: [vaultGuidanceToken("passwordNeeded")]
       }
     },
 
@@ -357,10 +427,14 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       const roster = await loadLocalRoster()
       const known = await s.discovery.listKnown()
       const lines = [line("sync.members.header")]
+      const grants = await loadPeerGrants()
       if (roster) {
         for (const m of roster.members) {
+          const granted = peerGrantKindsToken(grants[m.deviceId])
           lines.push(
-            line(`sync.members.row:${m.displayName}|${m.deviceId}|${m.browser}|${m.updatedAt}`)
+            line(
+              `sync.members.row:${m.displayName}|${m.deviceId}|${m.browser}|${m.updatedAt}|${granted}`
+            )
           )
         }
       }
@@ -379,7 +453,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
     async offer() {
       const ctx = await requireFamily()
       if (ctx === null) {
-        return { ok: false, lines: [line("sync.pair.noFamily")] }
+        return { ok: false, lines: await familyBlockedLines() }
       }
       await ensurePeerDocument()
       await s.peerHost.ensureReady()
@@ -420,26 +494,20 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
     async answer(offerCode: string) {
       const ctx = await requireFamily()
       if (ctx === null) {
-        return { ok: false, lines: [line("sync.pair.noFamily")] }
+        return { ok: false, lines: await familyBlockedLines() }
       }
-      const opened = await openInboundHandshake(offerCode, ctx.membership.seedB64)
+      const opened = await openInboundHandshake({
+        code: offerCode,
+        expectedRole: "offer",
+        seedB64: ctx.membership.seedB64,
+        familyId: ctx.membership.familyId,
+        selfDeviceId: ctx.device.deviceId,
+        usePriorName: true
+      })
       if (opened.ok === false) {
         return { ok: false, lines: [opened.errorLine] }
       }
       const plain = opened.plain
-      if (plain.role !== "offer") {
-        return { ok: false, lines: [line("sync.rtc.invalidCode")] }
-      }
-      if (plain.familyId !== ctx.membership.familyId) {
-        return { ok: false, lines: [line("sync.rtc.familyMismatch")] }
-      }
-      if (
-        typeof plain.toDeviceId === "string" &&
-        plain.toDeviceId !== "*" &&
-        plain.toDeviceId !== ctx.device.deviceId
-      ) {
-        return { ok: false, lines: [line("sync.rtc.wrongAddressee")] }
-      }
       await ensurePeerDocument()
       await s.peerHost.ensureReady()
       let accepted: { sessionId: string; sdp: string; ice: string[]; remoteDeviceId: string }
@@ -488,14 +556,10 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       if (code === null) {
         return { ok: false, lines: [line("sync.rtc.encodeFailed")] }
       }
-      const prior = getSyncConnectPending()
       setSyncConnectPending({
         kind: "handshake",
         peerDeviceId: plain.fromDeviceId,
-        peerDisplayName:
-          prior?.peerDisplayName && prior.peerDeviceId === plain.fromDeviceId
-            ? prior.peerDisplayName
-            : plain.fromDisplayName,
+        peerDisplayName: opened.peerDisplayName,
         role: "answer",
         outboundCode: code,
         awaitingInbound: false
@@ -520,26 +584,20 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
     async accept(answerCode: string) {
       const ctx = await requireFamily()
       if (ctx === null) {
-        return { ok: false, lines: [line("sync.pair.noFamily")] }
+        return { ok: false, lines: await familyBlockedLines() }
       }
-      const opened = await openInboundHandshake(answerCode, ctx.membership.seedB64)
+      const opened = await openInboundHandshake({
+        code: answerCode,
+        expectedRole: "answer",
+        seedB64: ctx.membership.seedB64,
+        familyId: ctx.membership.familyId,
+        selfDeviceId: ctx.device.deviceId,
+        usePriorName: false
+      })
       if (opened.ok === false) {
         return { ok: false, lines: [opened.errorLine] }
       }
       const plain = opened.plain
-      if (plain.role !== "answer") {
-        return { ok: false, lines: [line("sync.rtc.invalidCode")] }
-      }
-      if (plain.familyId !== ctx.membership.familyId) {
-        return { ok: false, lines: [line("sync.rtc.familyMismatch")] }
-      }
-      if (
-        typeof plain.toDeviceId === "string" &&
-        plain.toDeviceId !== "*" &&
-        plain.toDeviceId !== ctx.device.deviceId
-      ) {
-        return { ok: false, lines: [line("sync.rtc.wrongAddressee")] }
-      }
       await ensurePeerDocument()
       await s.peerHost.ensureReady()
       markSyncLinkConnecting(plain.fromDisplayName)
@@ -580,7 +638,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
         line(`sync.rtc.connected:${plain.fromDisplayName}`),
         line(`sync.connect.ping:ok=${ping.ok};rtt=${ping.rttMs ?? "n/a"}`)
       ]
-      if (!ping.ok) {
+      if (ping.ok === false) {
         lines.push(line("sync.rtc.pingDeferred"))
       }
       clearSyncConnectPending()
@@ -592,25 +650,23 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
     async connect(deviceId: string): Promise<SyncConnectResult> {
       const ctx = await requireFamily()
       if (ctx === null) {
-        return { ok: false, lines: [line("sync.pair.noFamily")] }
-      }
-      const trimmed = deviceId.trim()
-      if (trimmed.length === 0 || trimmed === ctx.device.deviceId) {
-        return { ok: false, lines: [line("sync.connect.badDeviceId")] }
+        return { ok: false, lines: await familyBlockedLines() }
       }
       const roster = await loadLocalRoster()
-      const member = roster?.members.find((m) => m.deviceId === trimmed) ?? null
-      const discovered = (await s.discovery.listKnown()).find((d) => d.deviceId === trimmed)
-      if (member === null && discovered === undefined) {
-        return { ok: false, lines: [line("sync.connect.unknownMember")] }
+      const target = await connectTarget({
+        selfDeviceId: ctx.device.deviceId,
+        target: deviceId,
+        roster: roster?.members ?? [],
+        known: await s.discovery.listKnown()
+      })
+      if (target.kind === "refuse") {
+        return { ok: false, lines: [line(target.line)] }
       }
-      const peerDisplayName =
-        member?.displayName ?? discovered?.displayName ?? trimmed
+      const trimmed = target.deviceId
+      const peerDisplayName = target.displayName
 
-      await ensurePeerDocument()
-      await s.peerHost.ensureReady()
-      const state = await s.commandBus.connect(trimmed)
-      if (state === "connected") {
+      const gate = await connectGate(trimmed)
+      if (gate.ready) {
         clearSyncConnectPending()
         await refreshSyncLinkStatusFromBus()
         const ping = await s.commandBus.ping(trimmed)
@@ -628,8 +684,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       // JA: 明示的再接続。この peer の旧（失敗／ゾンビ）セッションだけ落とす。
       await s.peerHost.closeSession(trimmed)
 
-      const role = connectRoleForPeer(ctx.device.deviceId, trimmed)
-      if (role === "answer") {
+      if (target.role === "answer") {
         const session: SyncConnectSession = {
           kind: "handshake",
           peerDeviceId: trimmed,
@@ -707,50 +762,47 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       }
       const title = sanitizeGroupTitle(groupTitle)
       const color = sanitizeGroupColor(groupColor)
-      await ensurePeerDocument()
-      await s.peerHost.ensureReady()
-      const state = await s.commandBus.connect(deviceId)
-      if (state !== "connected") {
+      const gate = await connectGate(deviceId)
+      if (gate.ready === false) {
         return {
           ok: false,
-          lines: [line("sync.open.notConnected"), line(`sync.connect.state:${state}`)],
+          lines: [line("sync.open.notConnected"), line(`sync.connect.state:${gate.state}`)],
           openedUrls: []
         }
       }
       const result = await s.commandBus.openTabs(deviceId, safeUrls, title, windowId, color)
+      const openLines = [line(`sync.open.done:ok=${result.ok};detail=${result.detail ?? ""}`)]
+      const openGuidance = securityGuidanceToken(deviceId, result.detail)
+      if (openGuidance !== null) {
+        openLines.push(line(openGuidance))
+      }
       return {
         ok: result.ok,
-        lines: [line(`sync.open.done:ok=${result.ok};detail=${result.detail ?? ""}`)],
+        lines: openLines,
         openedUrls: result.openedUrls
       }
     },
 
     async listRemoteTabs(deviceId: string, showUrl: boolean) {
-      await ensurePeerDocument()
-      await s.peerHost.ensureReady()
-      const state = await s.commandBus.connect(deviceId)
-      if (state !== "connected") {
-        return { ok: false, detail: `not_connected:${state}`, rows: [] }
+      const gate = await connectGate(deviceId)
+      if (gate.ready === false) {
+        return { ok: false, detail: gate.detail, rows: [] }
       }
       return s.commandBus.listTabs(deviceId, showUrl)
     },
 
     async searchRemote(deviceId: string, dispatchLine: string) {
-      await ensurePeerDocument()
-      await s.peerHost.ensureReady()
-      const state = await s.commandBus.connect(deviceId)
-      if (state !== "connected") {
-        return { ok: false, detail: `not_connected:${state}`, hits: [] }
+      const gate = await connectGate(deviceId)
+      if (gate.ready === false) {
+        return { ok: false, detail: gate.detail, hits: [] }
       }
       return s.commandBus.searchQuery(deviceId, dispatchLine)
     },
 
     async tabsOps(deviceId: string, op: SyncTabsOp) {
-      await ensurePeerDocument()
-      await s.peerHost.ensureReady()
-      const state = await s.commandBus.connect(deviceId)
-      if (state !== "connected") {
-        return { ok: false, detail: `not_connected:${state}` }
+      const gate = await connectGate(deviceId)
+      if (gate.ready === false) {
+        return { ok: false, detail: gate.detail }
       }
       return s.commandBus.tabsOps(deviceId, op)
     },
@@ -760,64 +812,59 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       parentId: string | null,
       items: Array<{ url: string; title: string }>
     ) {
-      await ensurePeerDocument()
-      await s.peerHost.ensureReady()
-      const state = await s.commandBus.connect(deviceId)
-      if (state !== "connected") {
+      const gate = await connectGate(deviceId)
+      if (gate.ready === false) {
         return {
           ok: false,
-          lines: [line("sync.open.notConnected"), line(`sync.connect.state:${state}`)],
+          lines: [line("sync.open.notConnected"), line(`sync.connect.state:${gate.state}`)],
           created: 0
         }
       }
       const result = await s.commandBus.importBookmarks(deviceId, parentId, items)
+      const importLines = [
+        line(`sync.bookmarksImport.done:ok=${result.ok};created=${result.created};detail=${result.detail ?? ""}`)
+      ]
+      const importGuidance = securityGuidanceToken(deviceId, result.detail)
+      if (importGuidance !== null) {
+        importLines.push(line(importGuidance))
+      }
       return {
         ok: result.ok,
-        lines: [
-          line(`sync.bookmarksImport.done:ok=${result.ok};created=${result.created};detail=${result.detail ?? ""}`)
-        ],
+        lines: importLines,
         created: result.created
       }
     },
 
     async bookmarksOps(deviceId: string, op: SyncBookmarksOp) {
-      await ensurePeerDocument()
-      await s.peerHost.ensureReady()
-      const state = await s.commandBus.connect(deviceId)
-      if (state !== "connected") {
-        return { ok: false, detail: `not_connected:${state}` }
+      const gate = await connectGate(deviceId)
+      if (gate.ready === false) {
+        return { ok: false, detail: gate.detail }
       }
       return s.commandBus.bookmarksOps(deviceId, op)
     },
 
-    async navControl(deviceId: string, tabId: number, op: SyncNavControlOp) {
-      await ensurePeerDocument()
-      await s.peerHost.ensureReady()
-      const state = await s.commandBus.connect(deviceId)
-      if (state !== "connected") {
-        return { ok: false, detail: `not_connected:${state}` }
+    async navControl(deviceId: string, tabId: number, op: SyncNavControlOp, options) {
+      const gate = await connectGate(deviceId)
+      if (gate.ready === false) {
+        return { ok: false, detail: gate.detail, extra: null }
       }
-      return s.commandBus.navControl(deviceId, tabId, op)
+      return s.commandBus.navControl(deviceId, tabId, op, options)
     },
 
     async domList(deviceId, req) {
-      await ensurePeerDocument()
-      await s.peerHost.ensureReady()
-      const state = await s.commandBus.connect(deviceId)
-      if (state !== "connected") {
-        return { ok: false, detail: `not_connected:${state}`, lines: [] }
+      const gate = await connectGate(deviceId)
+      if (gate.ready === false) {
+        return { ok: false, detail: gate.detail, lines: [] }
       }
       return s.commandBus.domList(deviceId, req)
     },
 
     async tabCapture(deviceId, req) {
-      await ensurePeerDocument()
-      await s.peerHost.ensureReady()
-      const state = await s.commandBus.connect(deviceId)
-      if (state !== "connected") {
+      const gate = await connectGate(deviceId)
+      if (gate.ready === false) {
         return {
           ok: false,
-          detail: `not_connected:${state}`,
+          detail: gate.detail,
           mime: "",
           data: "",
           inventory: ""
@@ -846,15 +893,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
     async listConnectedPeerDeviceIds() {
       const device = await loadOrCreateDeviceIdentity()
       await refreshConnectionStates(device.deviceId)
-      return s.commandBus
-        .listStates()
-        .filter(
-          (row) =>
-            row.state === "connected" &&
-            row.deviceId !== device.deviceId &&
-            row.deviceId !== "pending-offer"
-        )
-        .map((row) => row.deviceId)
+      return (await currentSessionTargets(device.deviceId)).connected
     },
 
     async listReachablePeers() {
@@ -864,51 +903,32 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       }
       const device = await loadOrCreateDeviceIdentity()
       await refreshConnectionStates(device.deviceId)
-      const byId = new Map<string, string>()
       const roster = await loadLocalRoster()
-      if (roster !== null) {
-        for (const member of roster.members) {
-          if (member.deviceId !== device.deviceId) {
-            byId.set(member.deviceId, member.displayName)
-          }
-        }
-      }
-      for (const discovered of await s.discovery.listKnown()) {
-        if (discovered.deviceId === device.deviceId) {
-          continue
-        }
-        if (!byId.has(discovered.deviceId)) {
-          byId.set(discovered.deviceId, discovered.displayName)
-        }
-      }
-      for (const remoteId of s.peerHost.listBoundRemoteDeviceIds()) {
-        if (remoteId === device.deviceId) {
-          continue
-        }
-        if (!byId.has(remoteId)) {
-          byId.set(remoteId, remoteId)
-        }
-      }
+      const candidates = await reachableCandidates({
+        selfDeviceId: device.deviceId,
+        roster: roster?.members ?? [],
+        known: await s.discovery.listKnown(),
+        bound: s.peerHost.listBoundRemoteDeviceIds()
+      })
 
-      const reachable: Array<{
-        deviceId: string
-        displayName: string
-        rttMs: number | null
-      }> = []
-      for (const [deviceId, displayName] of byId) {
-        const state = await s.commandBus.connect(deviceId)
-        if (state !== "connected") {
-          continue
+      type ReachablePeerRow = { deviceId: string; displayName: string; rttMs: number | null }
+      // EN: Ping in parallel — one silent peer must not hold the others for its full timeout.
+      const probes = candidates.map(async ({ deviceId, displayName }): Promise<ReachablePeerRow | null> => {
+        const gate = await peerGate(await s.commandBus.connect(deviceId))
+        if (gate.ready === false) {
+          return null
         }
         const ping = await s.commandBus.ping(deviceId)
-        if (!ping.ok) {
-          continue
+        if (ping.ok === false) {
+          return null
         }
-        reachable.push({
-          deviceId,
-          displayName,
-          rttMs: ping.rttMs
-        })
+        return { deviceId, displayName, rttMs: ping.rttMs }
+      })
+      const reachable: ReachablePeerRow[] = []
+      for (const row of await Promise.all(probes)) {
+        if (row !== null) {
+          reachable.push(row)
+        }
       }
       return reachable
     },
@@ -925,25 +945,9 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       clearSyncConnectPending()
       clearSyncLinkConnecting()
       const localId = (await loadOrCreateDeviceIdentity()).deviceId
-      const ids = new Set<string>()
-      for (const row of s.commandBus.listStates()) {
-        if (
-          row.deviceId !== localId &&
-          row.deviceId !== "pending-offer" &&
-          (row.state === "connected" ||
-            row.state === "signaling" ||
-            row.state === "queued")
-        ) {
-          ids.add(row.deviceId)
-        }
-      }
-      for (const remoteId of s.peerHost.listBoundRemoteDeviceIds()) {
-        if (remoteId !== localId && remoteId !== "pending-offer") {
-          ids.add(remoteId)
-        }
-      }
+      const targets = await currentSessionTargets(localId)
       let closed = 0
-      for (const remoteId of ids) {
+      for (const remoteId of targets.disconnect) {
         try {
           await s.commandBus.disconnect(remoteId)
           closed += 1
@@ -957,10 +961,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
         }
       }
       // EN: Catch any leftover bound sessions the bus map did not list.
-      for (const remoteId of s.peerHost.listBoundRemoteDeviceIds()) {
-        if (remoteId === localId || remoteId === "pending-offer") {
-          continue
-        }
+      for (const remoteId of (await currentSessionTargets(localId)).sweep) {
         try {
           await s.peerHost.closeSession(remoteId)
         } catch {
@@ -974,12 +975,16 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
     },
 
     async tryLocalhostDoor(): Promise<{ ok: boolean; lines: string[]; skipped?: boolean }> {
-      if (!isSyncMasterEnabled()) {
-        return { ok: false, skipped: true, lines: [line("sync.door.syncOff")] }
-      }
       const membership = await loadFamilyMembership()
+      const start = await doorStart({
+        syncEnabled: isSyncMasterEnabled(),
+        hasFamily: membership !== null
+      })
+      if (start.kind === "refuse") {
+        return { ok: false, skipped: true, lines: [line(start.line)] }
+      }
       if (membership === null) {
-        return { ok: false, skipped: true, lines: [line("sync.door.noFamily")] }
+        throw new Error("sync_decide door_start: allowed without a Family")
       }
       const device = await loadOrCreateDeviceIdentity()
       let helloRes: Response
@@ -988,7 +993,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       } catch {
         return { ok: false, skipped: true, lines: [line("sync.door.unreachable")] }
       }
-      if (!helloRes.ok) {
+      if (helloRes.ok === false) {
         return { ok: false, skipped: true, lines: [line("sync.door.unreachable")] }
       }
       let helloJson: { envelope?: SyncSealedEnvelope }
@@ -997,22 +1002,31 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       } catch {
         return { ok: false, skipped: true, lines: [line("sync.door.badHello")] }
       }
-      if (helloJson.envelope === undefined) {
-        return { ok: false, skipped: true, lines: [line("sync.door.badHello")] }
+      const envelope = helloJson.envelope
+      const looked = await doorHello({
+        envelopePresent: envelope !== undefined,
+        envelopeVersion: envelope === undefined ? null : (envelope as { version?: unknown }).version,
+        opened: null,
+        selfDeviceId: device.deviceId
+      })
+      if (looked.kind === "refuse") {
+        return { ok: false, skipped: true, lines: [line(looked.line)] }
       }
-      if ((helloJson.envelope as { version?: unknown }).version === 1) {
-        return { ok: false, skipped: true, lines: [line("sync.door.legacy")] }
+      const hello =
+        envelope === undefined
+          ? null
+          : await unsealDoorHello(envelope, membership.seedB64, membership.familyId)
+      const verdict = await doorHello({
+        envelopePresent: envelope !== undefined,
+        envelopeVersion: envelope === undefined ? null : (envelope as { version?: unknown }).version,
+        opened: hello === null ? { ok: false } : { ok: true, deviceId: hello.deviceId },
+        selfDeviceId: device.deviceId
+      })
+      if (verdict.kind === "refuse") {
+        return { ok: false, skipped: true, lines: [line(verdict.line)] }
       }
-      const hello = await unsealDoorHello(
-        helloJson.envelope,
-        membership.seedB64,
-        membership.familyId
-      )
-      if (hello === null) {
-        return { ok: false, skipped: true, lines: [line("sync.door.ignored")] }
-      }
-      if (hello.deviceId === device.deviceId) {
-        return { ok: false, skipped: true, lines: [line("sync.door.self")] }
+      if (verdict.kind === "unseal" || hello === null) {
+        throw new Error("sync_decide door_hello: no verdict after unseal")
       }
       const doorAdvert = compatAdvertFromDoorHello(hello)
       rememberPeerCompat(hello.deviceId, doorAdvert)
@@ -1020,10 +1034,8 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
         evaluateCompat(doorAdvert),
         hello.displayName
       )
-      await ensurePeerDocument()
-      await s.peerHost.ensureReady()
-      const busState = await s.commandBus.connect(hello.deviceId)
-      if (busState === "connected") {
+      const doorGate = await connectGate(hello.deviceId)
+      if (doorGate.ready) {
         // EN: Door already up — still remesh so browser↔browser edges recover after CLI restart.
         // JA: door 済みでも remesh。CLI 再起動後のブラウザ同士辺を復旧する。
         requestFamilyRemesh("door-already")
@@ -1080,11 +1092,12 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
         clearSyncLinkConnecting()
         return { ok: false, lines: [line("sync.door.unreachable")] }
       }
-      if (answerRes.status === 401 || answerRes.status === 403) {
+      const answerStatus = await doorAnswer(answerRes.status)
+      if (answerStatus === "ignored") {
         clearSyncLinkConnecting()
         return { ok: false, skipped: true, lines: [line("sync.door.ignored")] }
       }
-      if (!answerRes.ok) {
+      if (answerStatus === "failed") {
         clearSyncLinkConnecting()
         return { ok: false, lines: [line("sync.door.handshakeFailed")] }
       }
@@ -1101,7 +1114,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
         return { ok: false, lines: [line("sync.door.handshakeFailed")] }
       }
       const accepted = await api.accept(sealedAnswer)
-      if (!accepted.ok) {
+      if (accepted.ok === false) {
         clearSyncLinkConnecting()
         return accepted
       }
@@ -1121,10 +1134,45 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       if (next === null) {
         return { ok: false, lines: [line("sync.name.invalid")] }
       }
+      // EN: Connected peers record the new name from peer_announce right away.
+      await reannouncePeerCompat()
       return { ok: true, lines: [line(`sync.name.ok:${next.displayName}`)] }
     }
   }
+  installVaultReaction(api)
   return api
+}
+
+/**
+ * EN: Lock → tear down peer sessions (no Family key while locked). Unlock / join → reconnect now
+ *     instead of waiting for the door retry interval.
+ * JA: ロック → peer 接続を切る（ロック中は Family 鍵が無い）。解錠 · 参加 → door の再試行間隔を待たずに再接続。
+ */
+function installVaultReaction(api: SyncService): void {
+  if (typeof chrome === "undefined" || chrome.storage?.onChanged === undefined) {
+    return
+  }
+  let lastUnlocked: boolean | null = null
+  subscribeVaultChanges(() => {
+    void (async () => {
+      const reaction = await vaultReaction({
+        last: lastUnlocked,
+        status: await loadVaultStatus(),
+        syncEnabled: isSyncMasterEnabled()
+      })
+      lastUnlocked = reaction.last
+      if (reaction.action === "disconnect") {
+        await api.disconnectAllPeers()
+        return
+      }
+      if (reaction.action === "reconnect") {
+        requestFamilyRemesh("vault-unlocked")
+        await api.tryLocalhostDoor()
+      }
+    })().catch(() => {
+      /* EN: Next door retry / remesh will try again. */
+    })
+  })
 }
 
 /** EN: Survive duplicate module graphs / HMR so status and --peers share one bus. */

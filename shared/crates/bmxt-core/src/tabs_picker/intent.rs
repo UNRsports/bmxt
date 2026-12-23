@@ -65,9 +65,8 @@ pub fn resolve_enter_intent(ctx: &EnterContext) -> EnterIntent {
 
 pub fn resolve_enter_intent_json(context_json: &str) -> String {
     match serde_json::from_str::<EnterContext>(context_json) {
-        Ok(ctx) => serde_json::to_string(&resolve_enter_intent(&ctx)).unwrap_or_else(|e| {
-            format!(r#"{{"error":"{}"}}"#, e)
-        }),
+        Ok(ctx) => serde_json::to_string(&resolve_enter_intent(&ctx))
+            .unwrap_or_else(|e| format!(r#"{{"error":"{}"}}"#, e)),
         Err(e) => format!(r#"{{"error":"{}"}}"#, e),
     }
 }

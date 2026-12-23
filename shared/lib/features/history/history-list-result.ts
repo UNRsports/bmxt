@@ -5,8 +5,8 @@ import { LIST_OUTPUT_SCHEMA } from "../command-line/list-output/types.ts"
 import type { HistoryPickerRow } from "./picker-rows.ts"
 
 /**
- * EN: Same-object handoff for `history -list | browse` — skip serialize→deserialize of 10k rows.
- * JA: 同一 ListResult 参照なら再構築を避け、browse 開時の往復コストを省く。
+ * EN: Same-object handoff for `history -list | picker` — skip serialize→deserialize of 10k rows.
+ * JA: 同一 ListResult 参照なら再構築を避け、picker 開時の往復コストを省く。
  */
 const rowsByListResult = new WeakMap<ListResult, readonly HistoryPickerRow[]>()
 

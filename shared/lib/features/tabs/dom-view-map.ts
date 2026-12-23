@@ -3,6 +3,7 @@
  * JA: `tab -shot` 用 DOM 模式図（captureVisibleTab 不使用）。
  */
 
+import { clipUtf8, exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import { isScriptablePageUrl } from "../url/is-scriptable-page-url.ts"
 import {
   bmxtDomViewMapInjected,
@@ -13,7 +14,7 @@ import {
 export const TAB_SHOT_DEFAULT_QUALITY = 60
 
 /** EN: Reject maps whose base64 payload exceeds this (wire / MCP budget). */
-export const TAB_SHOT_MAX_BASE64_CHARS = 1_500_000
+export const TAB_SHOT_MAX_BASE64_BYTES = 1_500_000
 
 export type TabShotTarget = DomViewMapTargetPayload
 
@@ -59,8 +60,8 @@ function sanitizeTargetLine(raw: string): string {
  * JA: MCP / CLI 用の 1 行 inventory（`tab-shot-target: …`）。
  */
 export function formatTabShotTargetLine(t: TabShotTarget): string {
-  const label = sanitizeTargetLine(t.label).slice(0, 80)
-  const href = sanitizeTargetLine(t.href).slice(0, 300)
+  const label = clipUtf8(sanitizeTargetLine(t.label), 240)
+  const href = clipUtf8(sanitizeTargetLine(t.href), 900)
   return [
     "tab-shot-target:",
     `i=${t.index}`,
@@ -131,7 +132,7 @@ export async function renderDomViewMapJpeg(
   if (data.length === 0) {
     return { ok: false, detail: "empty_capture" }
   }
-  if (data.length > TAB_SHOT_MAX_BASE64_CHARS) {
+  if (exceedsUtf8Bytes(data, TAB_SHOT_MAX_BASE64_BYTES)) {
     return { ok: false, detail: "capture_too_large" }
   }
 

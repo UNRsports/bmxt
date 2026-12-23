@@ -9,7 +9,7 @@
 | Input | Effect |
 |-------|--------|
 | Bare `translate` + **Enter** | Prints usage and restores **`translate `** (continuation). Tab completes **`-on`** / **`-off`** / **`-setting`** only — no short aliases. |
-| **`translate -on`** | Enables translation assist. Log line includes the current pair token (e.g. **`--ja-en`**). Nav typing shows a preview strip under the prompt. |
+| **`translate -on`** | Enables translation assist. Log line includes the current pair token (e.g. **`--ja-en`**). Nav typing shows a preview strip under the prompt. Requires the browser's built-in **Translator** (Chrome). Where it is missing (Firefox), `translate -on` explains instead of enabling; drive that browser from Chrome with **`nav -enter --device <id> --tab <id>`** so Chrome translates and sends the text into the page there. |
 | **`translate -off`** | Disables assist. |
 | **`translate -setting`** + **Enter** | Prints pair choices and restores **`translate -setting `** (continuation). Tab completes third tokens **`--ja-en`** / **`--en-ja`**. |
 | **`translate -setting --ja-en`** | Saves pair **`ja-en`** (source **JA** → target **EN**, back-translation to **JA**). Resets in-flight translation blocks. |

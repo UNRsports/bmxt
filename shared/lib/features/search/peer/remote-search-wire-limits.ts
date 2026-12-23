@@ -22,11 +22,11 @@ export const SEARCH_WIRE_CHUNK_TARGET_BYTES = 40_000
  */
 export const SEARCH_REMOTE_MAX_HITS_PER_PEER = 400
 
-/** EN: Title length on the wire. */
-export const SEARCH_REMOTE_TITLE_MAX_CHARS = 200
+/** EN: Title length on the wire (UTF-8 bytes). */
+export const SEARCH_REMOTE_TITLE_MAX_BYTES = 600
 
-/** EN: URL length on the wire. */
-export const SEARCH_REMOTE_URL_MAX_CHARS = 500
+/** EN: URL length on the wire (UTF-8 bytes). */
+export const SEARCH_REMOTE_URL_MAX_BYTES = 1500
 
 /** EN: Do not send when DataChannel bufferedAmount exceeds this. */
 export const SEARCH_WIRE_BUFFERED_AMOUNT_HIGH = 128_000

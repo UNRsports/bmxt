@@ -19,7 +19,7 @@ export {
   formatSessionListCandidateLabel,
   formatSessionSwitchCandidateLabel,
   lastCommandFromSessionLog,
-  MAX_SESSION_NAME_LEN,
+  MAX_SESSION_NAME_BYTES,
   resolveSessionDisplayName,
   resolveSessionRowByDisplayName,
   sanitizeSessionName,

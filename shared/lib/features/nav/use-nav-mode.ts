@@ -1,6 +1,8 @@
+import { clipUtf8 } from "../format/utf8-text.ts"
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -9,6 +11,7 @@ import {
 import type { PaneFocusTarget } from "../side-picker/panel/pane-focus-nav"
 import { useWindowKeydownCapture } from "../side-picker/hooks/use-window-keydown-capture"
 import { tNav } from "../setting/i18n/ns/nav"
+import { securityGuidanceText } from "../security/index.ts"
 import type { UiLocale } from "../setting/locale"
 import { setNavOverlayLabelsForRun } from "./nav-overlay-labels"
 import { NAV_ARROW_STEP_PX } from "./nav-config"
@@ -20,26 +23,17 @@ import {
   listNavLearnedKeysForOrigin,
   recordNavLearnedTarget
 } from "./nav-learned-targets"
+import { resolveActiveTargetTabId, type NavMenuInput, type NavPoint } from "./nav-tab-bridge"
+import { localNavTabDriver } from "./nav-tab-driver-local"
 import {
-  applyNavTypingOnTab,
-  clearNavTypingOnTab,
-  clickNavOverlayOnTab,
-  peekNavSelectionOnTab,
-  jumpQueryNavOverlayOnTab,
-  moveNavOverlayOnTab,
-  navMenuInputOnTab,
-  resolveActiveTargetTabId,
-  resolveTabDisplayTitle,
-  resyncNavSpatialOnTab,
-  revertNavTypingOnTab,
-  startNavOverlayOnTab,
-  stopNavOverlayOnTab,
-  textSelCancelOnTab,
-  textSelMarkOnTab,
-  toggleNavMenuOnTab,
-  type NavMenuInput,
-  type NavPoint
-} from "./nav-tab-bridge"
+  createRemoteNavTabDriver,
+  NAV_COMMIT_OUTCOME_UNKNOWN_REASON,
+  NAV_REMOTE_UNSUPPORTED_REASON,
+  type NavRemoteTarget,
+  type NavTabDriver
+} from "./nav-tab-driver"
+import { createDefaultRemoteNavTransport } from "./nav-remote-transport"
+import { IDEMPOTENCY_BUSY_DETAIL } from "../sync/bus/idempotency-cache.ts"
 
 export type NavPositionsByTab = Record<number, NavPoint>
 
@@ -74,11 +68,48 @@ export type UseNavModeOptions = {
    * JA: 設定時、Enter は overlay 直クリックではなく `nav -click --path …` を組み立てる。
    */
   submitConstructedLine?: (line: string) => void
+  /**
+   * EN: When set, drive a Family peer's tab over BMXT-WIRE/2 instead of a local tab.
+   * JA: 設定時、ローカルタブではなく Family ピアのタブを BMXT-WIRE/2 で操作する。
+   */
+  remoteTarget?: NavRemoteTarget | null
 }
 
-function overlayErrorLabel(reason: string | undefined, locale: UiLocale): string {
+function isRemoteDisconnectReason(reason: string): boolean {
+  return (
+    reason === "disconnected" ||
+    reason === "timeout" ||
+    reason === "not_connected" ||
+    reason.startsWith("not_connected:")
+  )
+}
+
+function overlayErrorLabel(
+  reason: string | undefined,
+  locale: UiLocale,
+  remoteDeviceId: string | null = null
+): string {
   if (!reason) {
     return tNav("nav.overlay.error.generic", locale)
+  }
+  const securityLine = securityGuidanceText(reason, remoteDeviceId ?? "?", locale)
+  if (securityLine !== null) {
+    return securityLine
+  }
+  if (reason === "remote_nav_disabled") {
+    return tNav("nav.overlay.error.remoteDisabled", locale)
+  }
+  if (reason === NAV_REMOTE_UNSUPPORTED_REASON) {
+    return tNav("nav.overlay.error.remoteUnsupported", locale)
+  }
+  if (reason === NAV_COMMIT_OUTCOME_UNKNOWN_REASON) {
+    return tNav("nav.overlay.error.commitOutcomeUnknown", locale)
+  }
+  if (reason === IDEMPOTENCY_BUSY_DETAIL) {
+    return tNav("nav.overlay.error.remoteBusy", locale)
+  }
+  if (isRemoteDisconnectReason(reason)) {
+    return tNav("nav.overlay.error.remoteDisconnected", locale)
   }
   if (reason === "permission-denied") {
     return tNav("nav.overlay.error.permissionDenied", locale)
@@ -257,7 +288,8 @@ export function useNavMode({
   translateAssistActive = false,
   uiLocale,
   hostTabId = null,
-  submitConstructedLine
+  submitConstructedLine,
+  remoteTarget = null
 }: UseNavModeOptions): {
   currentTabTitle: string | null
   overlayError: string | null
@@ -294,6 +326,29 @@ export function useNavMode({
   useEffect(() => {
     setNavOverlayLabelsForRun(uiLocale)
   }, [uiLocale])
+
+  const uiLocaleRef = useRef(uiLocale)
+  uiLocaleRef.current = uiLocale
+  const remoteDeviceId = remoteTarget?.deviceId ?? null
+  const remoteDeviceIdRef = useRef(remoteDeviceId)
+  remoteDeviceIdRef.current = remoteDeviceId
+  const remoteTabId = remoteTarget?.tabId ?? null
+  const driver = useMemo<NavTabDriver>(() => {
+    if (remoteDeviceId === null) {
+      return localNavTabDriver
+    }
+    return createRemoteNavTabDriver(
+      remoteDeviceId,
+      createDefaultRemoteNavTransport(() => uiLocaleRef.current)
+    )
+  }, [remoteDeviceId])
+  useEffect(() => {
+    return () => driver.dispose()
+  }, [driver])
+  const driverRef = useRef<NavTabDriver>(driver)
+  driverRef.current = driver
+  const remoteTabIdRef = useRef<number | null>(remoteTabId)
+  remoteTabIdRef.current = remoteTabId
   const [typingMode, setTypingMode] = useState(false)
   const [typingMultiline, setTypingMultiline] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -370,7 +425,7 @@ export function useNavMode({
     setTypingMode(false)
     setTypingMultiline(false)
     if (tabId !== null) {
-      void clearNavTypingOnTab(tabId)
+      void driverRef.current.clearTyping(tabId)
     }
     if (wasTyping) {
       dispatchExitTyping()
@@ -421,7 +476,7 @@ export function useNavMode({
       }
       const origin = pageOriginRef.current
       const learned = origin.length > 0 ? await listNavLearnedKeysForOrigin(origin) : []
-      const res = await jumpQueryNavOverlayOnTab(tabId, query, learned, cycleDelta, preview)
+      const res = await driverRef.current.jumpQuery(tabId, query, learned, cycleDelta, preview)
       applyNavInjectState(res, navUiSetters, navUiRefs)
       applyTargetFromResult(res)
       if (res.ok && res.jumpMatchCount === 0 && query.trim().length > 0 && !preview) {
@@ -448,6 +503,9 @@ export function useNavMode({
 
   const savePosition = useCallback(
     (tabId: number, point: NavPoint) => {
+      if (driverRef.current.kind === "remote") {
+        return
+      }
       positionsRef.current = { ...positionsRef.current, [tabId]: point }
     },
     [positionsRef]
@@ -470,12 +528,12 @@ export function useNavMode({
       if (prev !== null && prev !== tabId) {
         exitTypingMode(prev)
         resetNavUiState(navUiRefs, navUiSetters)
-        await stopNavOverlayOnTab(prev)
+        await driverRef.current.stop(prev)
       }
       if (!show || tabId === undefined) {
         if (prev !== null) {
           exitTypingMode(prev)
-          await stopNavOverlayOnTab(prev)
+          await driverRef.current.stop(prev)
         }
         lastOverlayTabRef.current = null
         setCurrentTabTitle(null)
@@ -486,7 +544,7 @@ export function useNavMode({
         return undefined
       }
       const pos = useCenter ? null : (positionsRef.current[tabId] ?? null)
-      const res = await startNavOverlayOnTab(tabId, pos, useCenter)
+      const res = await driverRef.current.start(tabId, pos, useCenter)
       if (res.ok) {
         savePosition(tabId, { x: res.x, y: res.y })
         setOverlayError(null)
@@ -494,11 +552,11 @@ export function useNavMode({
         applyTargetFromResult(res)
       } else {
         const reason = "reason" in res ? res.reason : undefined
-        setOverlayError(overlayErrorLabel(reason, uiLocale))
+        setOverlayError(overlayErrorLabel(reason, uiLocale, remoteDeviceIdRef.current))
         setTargetLabel(null)
       }
       lastOverlayTabRef.current = tabId
-      setCurrentTabTitle(await resolveTabDisplayTitle(tabId))
+      setCurrentTabTitle(await driverRef.current.tabTitle(tabId))
       return res.ok ? undefined : "reason" in res ? res.reason : undefined
     },
     [applyTargetFromResult, exitTypingMode, positionsRef, savePosition, uiLocale]
@@ -509,20 +567,26 @@ export function useNavMode({
     freeMovePendingRef.current = null
     freeMoveDirtyRef.current = false
     freeMoveNeedsResyncRef.current = false
-    const tabs = new Set<number>()
-    if (lastOverlayTabRef.current !== null) {
-      tabs.add(lastOverlayTabRef.current)
+    const activeDriver = driverRef.current
+    const overlayTab = lastOverlayTabRef.current
+    const localTabs = new Set<number>()
+    if (overlayTab !== null && activeDriver.kind === "local") {
+      localTabs.add(overlayTab)
     }
     for (const id of Object.keys(positionsRef.current)) {
-      tabs.add(Number(id))
+      localTabs.add(Number(id))
     }
-    exitTypingMode(lastOverlayTabRef.current)
+    exitTypingMode(overlayTab)
     clearJumpMode()
     setTargetLabel(null)
     setActivateError(null)
     pageOriginRef.current = ""
     resetNavUiState(navUiRefs, navUiSetters)
-    await Promise.all([...tabs].map((id) => stopNavOverlayOnTab(id)))
+    const stops = [...localTabs].map((id) => localNavTabDriver.stop(id))
+    if (overlayTab !== null && activeDriver.kind === "remote") {
+      stops.push(activeDriver.stop(overlayTab))
+    }
+    await Promise.all(stops)
     lastOverlayTabRef.current = null
     setCurrentTabTitle(null)
     setOverlayError(null)
@@ -533,7 +597,8 @@ export function useNavMode({
   hostTabIdRef.current = hostTabId
 
   const showOverlayOnActiveTab = useCallback(async () => {
-    const preferred = hostTabIdRef.current
+    const preferred =
+      driverRef.current.kind === "remote" ? remoteTabIdRef.current : hostTabIdRef.current
     const tabId =
       typeof preferred === "number" && Number.isInteger(preferred) && preferred >= 0
         ? preferred
@@ -603,7 +668,16 @@ export function useNavMode({
     try {
       const resolve = resolveTypingCommitTextRef.current
       const text = resolve ? await resolve() : getTypingBufferRef.current()
-      await applyNavTypingOnTab(tabId, text)
+      const res = await driverRef.current.applyTyping(tabId, text)
+      if (driverRef.current.kind === "remote" && res.ok !== true) {
+        // EN: Keep the buffer so the user can commit again once the peer is back (same key).
+        const reason = "reason" in res ? res.reason : undefined
+        setOverlayError(
+          overlayErrorLabel(reason, uiLocaleRef.current, remoteDeviceIdRef.current)
+        )
+        return
+      }
+      setOverlayError(null)
       exitTypingMode(tabId)
     } catch {
       /* EN: e.g. Translator commit failed — stay in typing mode. */
@@ -615,7 +689,7 @@ export function useNavMode({
     if (tabId === null || !typingModeRef.current) {
       return
     }
-    await revertNavTypingOnTab(tabId)
+    await driverRef.current.revertTyping(tabId)
     exitTypingMode(tabId)
   }, [exitTypingMode])
 
@@ -638,7 +712,7 @@ export function useNavMode({
     }
     void (async () => {
       if (submitConstructedLine) {
-        const peek = await peekNavSelectionOnTab(tabId)
+        const peek = await driverRef.current.peekSelection(tabId)
         if (peek.ok && peek.selectedPath && peek.selectedPath.length > 0) {
           const { buildNavClickCommandLine } = await import(
             "../picker/build-picker-command-line.ts"
@@ -651,7 +725,7 @@ export function useNavMode({
           }
         }
       }
-      const res = await clickNavOverlayOnTab(tabId)
+      const res = await driverRef.current.click(tabId)
       applyNavInjectState(res, navUiSetters, navUiRefs)
       applyTargetFromResult(res)
       void rememberActivation(res)
@@ -685,7 +759,7 @@ export function useNavMode({
 
   const onJumpQueryChange = useCallback(
     (value: string) => {
-      const next = value.length > 200 ? value.slice(0, 200) : value
+      const next = clipUtf8(value, 600)
       jumpQueryRef.current = next
       setJumpQuery(next)
       void runJumpQuery(next, 0, true)
@@ -753,6 +827,9 @@ export function useNavMode({
       return
     }
     const onActivated = (info: chrome.tabs.OnActivatedInfo) => {
+      if (driverRef.current.kind === "remote") {
+        return
+      }
       useCenterOnNextShowRef.current = false
       exitTypingMode(lastOverlayTabRef.current)
       clearJumpMode()
@@ -769,6 +846,9 @@ export function useNavMode({
       return
     }
     const onUpdated = (tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo) => {
+      if (driverRef.current.kind === "remote") {
+        return
+      }
       if (changeInfo.status === "complete") {
         const hostId = hostTabIdRef.current
         const overlayTab = lastOverlayTabRef.current
@@ -791,7 +871,7 @@ export function useNavMode({
         return
       }
       if (changeInfo.title !== undefined || changeInfo.status === "complete") {
-        void resolveTabDisplayTitle(tabId).then(setCurrentTabTitle)
+        void driverRef.current.tabTitle(tabId).then(setCurrentTabTitle)
       }
     }
     chrome.tabs.onUpdated.addListener(onUpdated)
@@ -824,7 +904,7 @@ export function useNavMode({
     (tabId: number) => {
       freeMoveDirtyRef.current = false
       freeMoveNeedsResyncRef.current = false
-      void resyncNavSpatialOnTab(tabId).then((res) => {
+      void driverRef.current.resyncSpatial(tabId).then((res) => {
         if (res.ok) {
           savePosition(tabId, { x: res.x, y: res.y })
         }
@@ -839,7 +919,7 @@ export function useNavMode({
       if (!freeMove) {
         freeMoveDirtyRef.current = false
         freeMoveNeedsResyncRef.current = false
-        void moveNavOverlayOnTab(tabId, dx, dy, false).then((res) => {
+        void driverRef.current.move(tabId, dx, dy, false).then((res) => {
           if (res.ok) {
             savePosition(tabId, { x: res.x, y: res.y })
           }
@@ -862,7 +942,7 @@ export function useNavMode({
       }
 
       freeMoveInFlightRef.current = true
-      void moveNavOverlayOnTab(tabId, dx, dy, true).then((res) => {
+      void driverRef.current.move(tabId, dx, dy, true).then((res) => {
         freeMoveInFlightRef.current = false
         if (res.ok) {
           savePosition(tabId, { x: res.x, y: res.y })
@@ -919,7 +999,7 @@ export function useNavMode({
       !menuSuspendedRef.current
     ) {
       menuSuspendedRef.current = true
-      void navMenuInputOnTab(tabId, "close").then((res) => {
+      void driverRef.current.menuInput(tabId, "close").then((res) => {
         applyNavInjectState(res, navUiSetters, navUiRefs)
         if (menuSuspendedRef.current && menuOpenRef.current) {
           setNavUiState(navUiRefs, navUiSetters, { menuOpen: true })
@@ -930,7 +1010,7 @@ export function useNavMode({
 
     if (menuSuspendedRef.current && navProcessFocused && menuOpen) {
       menuSuspendedRef.current = false
-      void toggleNavMenuOnTab(tabId).then(applyNavResult)
+      void driverRef.current.toggleMenu(tabId).then(applyNavResult)
     }
   }, [
     armed,
@@ -1060,21 +1140,21 @@ export function useNavMode({
         if (e.key === "Escape") {
           e.preventDefault()
           e.stopPropagation()
-          void textSelCancelOnTab(tabId).then(applyNavResult)
+          void driverRef.current.textSelCancel(tabId).then(applyNavResult)
           return
         }
         if (e.key === "Control") {
           e.preventDefault()
           e.stopPropagation()
           if (!e.repeat) {
-            void textSelCancelOnTab(tabId).then(applyNavResult)
+            void driverRef.current.textSelCancel(tabId).then(applyNavResult)
           }
           return
         }
         if (e.key === "Enter") {
           e.preventDefault()
           e.stopPropagation()
-          void textSelMarkOnTab(tabId).then(applyNavResult)
+          void driverRef.current.textSelMark(tabId).then(applyNavResult)
           return
         }
         const delta = arrowMoveDelta(e.key, e.shiftKey)
@@ -1090,7 +1170,7 @@ export function useNavMode({
         if (e.key === "Escape") {
           e.preventDefault()
           e.stopPropagation()
-          void textSelCancelOnTab(tabId).then(applyNavResult)
+          void driverRef.current.textSelCancel(tabId).then(applyNavResult)
           return
         }
       }
@@ -1100,7 +1180,7 @@ export function useNavMode({
           e.preventDefault()
           e.stopPropagation()
           setNavUiState(navUiRefs, navUiSetters, { menuOpen: false })
-          void navMenuInputOnTab(tabId, "close").then(applyNavResult)
+          void driverRef.current.menuInput(tabId, "close").then(applyNavResult)
           return
         }
         if (e.key === "Control") {
@@ -1108,7 +1188,7 @@ export function useNavMode({
           e.stopPropagation()
           if (!e.repeat) {
             setNavUiState(navUiRefs, navUiSetters, { menuOpen: false })
-            void toggleNavMenuOnTab(tabId).then(applyNavResult)
+            void driverRef.current.toggleMenu(tabId).then(applyNavResult)
           }
           return
         }
@@ -1116,7 +1196,7 @@ export function useNavMode({
           e.preventDefault()
           e.stopPropagation()
           setNavUiState(navUiRefs, navUiSetters, { menuOpen: false })
-          void navMenuInputOnTab(tabId, "activate").then((res) => {
+          void driverRef.current.menuInput(tabId, "activate").then((res) => {
             if (res.ok) {
               applyNavResult(res)
             } else {
@@ -1129,7 +1209,7 @@ export function useNavMode({
         if (menuInput) {
           e.preventDefault()
           e.stopPropagation()
-          void navMenuInputOnTab(tabId, menuInput).then(applyNavResult)
+          void driverRef.current.menuInput(tabId, menuInput).then(applyNavResult)
           return
         }
         return
@@ -1140,7 +1220,7 @@ export function useNavMode({
         e.stopPropagation()
         if (!e.repeat) {
           setNavUiState(navUiRefs, navUiSetters, { menuOpen: true })
-          void toggleNavMenuOnTab(tabId).then((res) => {
+          void driverRef.current.toggleMenu(tabId).then((res) => {
             if (res.ok) {
               applyNavResult(res)
             } else {
@@ -1183,7 +1263,7 @@ export function useNavMode({
       if (e.key === "Enter") {
         e.preventDefault()
         e.stopPropagation()
-        void clickNavOverlayOnTab(tabId).then((res) => {
+        void driverRef.current.click(tabId).then((res) => {
           applyNavResult(res)
           void rememberActivation(res)
           if (res.ok && res.editableFocused) {

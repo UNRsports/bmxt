@@ -1,3 +1,4 @@
+import { listMatchForUiAction } from "../../command-line/list-commands/list-line-match"
 import { buildHelpLines } from "../../bmxt-core/registry/help"
 import { clearCandidateMenuSuppressedUntilTab } from "../../command-line/candidate-menu-open-policy.ts"
 import {
@@ -16,20 +17,18 @@ import {
   saveDomPageActiveMode,
   settingTokenForDomPageActiveMode
 } from "../../dom/page-active-setting"
-import { parseBookmarkListLine } from "../../bookmark/bookmark-list-parse"
-import { parseDomListLine } from "../../dom/dom-list-parse"
 import { canScriptHttpHostPages } from "../../extension-permissions/http-host-access"
-import { parseHistoryListLine } from "../../history/history-list-parse"
 import { openPickerFromListResult } from "../../picker/open-from-list-result"
 import { saveSnapshotFromTab } from "../../snapshot/snapshot-save-tab"
 import { snapshotSaveLogLinesForResult } from "../../snapshot/snapshot-save-log-lines"
 import { resolveSessionRowByDisplayName } from "../../session"
 import { parseSnapshotSaveLine } from "../../snapshot/snapshot-save-input"
-import { parseSearchListLine } from "../../search/search-list-parse"
-import { parseTabsListLine } from "../../tabs/tabs-list-parse"
 import { tDom } from "../../setting/i18n/ns/dom"
-import { tCmd } from "../../setting/i18n/ns/cmd"
+import { isCmdMessageKey, tCmd, type CmdMessageKey } from "../../setting/i18n/ns/cmd"
+import { wasmUiActionRefusal } from "../../bmxt-core/wasm-host.ts"
 import { tError } from "../../setting/i18n/ns/error"
+import { tCompound } from "../../setting/i18n/ns/compound"
+import { passwordDialogueForOp } from "../../security/password-dialogue/password-runtime.ts"
 import { tGroup } from "../../setting/i18n/ns/group"
 import { tNav } from "../../setting/i18n/ns/nav"
 import { tSearch } from "../../setting/i18n/ns/search"
@@ -50,6 +49,7 @@ import {
   settingTokenForPageActiveMode
 } from "../../tabs/page-active-setting"
 import {
+  isBuiltInTranslatorSupported,
   pairIdFromSettingToken,
   saveTranslateEnabled,
   saveTranslatePair,
@@ -57,6 +57,20 @@ import {
   type TranslationPairId
 } from "../../translate"
 import type { UiActionIR } from "../../dispatch/ui-action-types"
+
+type SetModeAction = Extract<UiActionIR, { kind: "set_mode" }>
+type SetModeFeature = SetModeAction["feature_id"]
+type SetModeValue = SetModeAction["mode"]
+type BookmarkSendMode = Extract<UiActionIR, { kind: "sync_bookmark_send" }>["mode"]
+type PasswordOpName = Extract<UiActionIR, { kind: "password_op" }>["op"]
+type PeerGrantAction = Extract<UiActionIR, { kind: "sync_peer_grant" }>["action"]
+type NavConfirmCloseTarget = Extract<UiActionIR, { kind: "nav_confirm_close" }>["target"]
+import type { UiLocale } from "../../setting/locale"
+import type { NavRemoteTarget } from "../../nav/nav-tab-driver"
+import { checkRemoteNavTab } from "../../nav/nav-remote-tab-check"
+import { loadRemoteNavSettings, saveRemoteNavAccept } from "../../sync/bus/remote-nav-settings"
+import { reannouncePeerCompat } from "../../sync/compat/install-peer-compat"
+import { runAuditCommand, runPeerGrantCommand } from "../../security/index.ts"
 import {
   applySyncUiLog,
   runSyncAccept,
@@ -69,18 +83,17 @@ import {
   runSyncStatus,
   syncUiSegmentOutcome
 } from "../../sync/facade/apply-sync-ui"
-import { openSyncWizardConnect } from "../../sync/wizard/sync-wizard-controller.ts"
+import { syncDialogueFor } from "../../sync/dialogue/sync-dialogue-runtime.ts"
+import { bookmarkSendPlan } from "../../sync/decide/send-payload-plan.ts"
 import { activateModeToolbar, deactivateModeToolbar } from "../mode-toolbar-order"
 import { mountTabPickerLoadingColumn } from "./command-dispatch/open-tab-picker-column"
 import { beginNavConfirmClose } from "./command-dispatch/handle-nav-confirm-close"
-import { beginSyncSetup } from "./command-dispatch/handle-sync-setup"
 import {
   clearPrompt,
   recordCommandHistory,
   setContinuationPrompt,
   type CommandDispatchContext
 } from "./command-dispatch/types"
-import { parseNavConfirmCloseTarget } from "../../nav/nav-confirm-close"
 import { runJumpTargetAction } from "../../command-line/pipe/consumers/jump-from-stream"
 import {
   applySettingCancelCui,
@@ -110,7 +123,7 @@ import {
   exportHistoryBackup,
   restoreHistoryFromFile
 } from "../../backup/history-backup.ts"
-import { importRemoteBookmarks } from "../../sync/bus/remote-bookmarks-import.ts"
+import { importRemoteBookmarks } from "../../sync/bus/send-remote-bookmarks-import.ts"
 import { getSyncService } from "../../sync/facade/sync-service.ts"
 
 function finishCommand(ctx: CommandDispatchContext): void {
@@ -124,21 +137,25 @@ function isSyncMasterEnabled(ctx: CommandDispatchContext): boolean {
   return ctx.deps.uiSettings.sync !== false
 }
 
-/** EN: Refuse `sync -*` with guidance when Family sync master is off (§11.3c). */
-function refuseSyncOff(ctx: CommandDispatchContext): boolean {
+/** EN: Message key when Rust (`ui_gate`) refuses this UiAction here (e.g. sync OFF, §11.3c). */
+function uiActionRefusalKey(action: UiActionIR, ctx: CommandDispatchContext): CmdMessageKey | null {
+  const key = wasmUiActionRefusal(action.kind, isSyncMasterEnabled(ctx))
+  if (key === null) {
+    return null
+  }
+  if (!isCmdMessageKey(key)) {
+    throw new Error(`ui_action_refusal: unknown key ${key}`)
+  }
+  return key
+}
+
+function refuseUiAction(ctx: CommandDispatchContext, key: CmdMessageKey): boolean {
   finishCommand(ctx)
   void (async () => {
-    await ctx.deps.appendLogLines([
-      `> ${ctx.trimmed}`,
-      tCmd("cmd.sync.error.syncOff", ctx.locale)
-    ])
+    await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, tCmd(key, ctx.locale)])
     ctx.deps.focusPrompt()
   })()
   return true
-}
-
-function syncOffSegment(ctx: CommandDispatchContext): SegmentOutcome {
-  return segmentFailure("usage", [tCmd("cmd.sync.error.syncOff", ctx.locale)])
 }
 
 function recordOnly(ctx: CommandDispatchContext): void {
@@ -176,142 +193,25 @@ type ListMatchResult =
   | { ok: true; match: unknown }
   | { ok: false; errorLine: string }
 
-function buildPlainListMatch(listId: ListCommandId, line: string): ListMatchResult {
-  switch (listId) {
-    case "session":
-    case "setting":
-      return { ok: true, match: {} }
-    case "tabs": {
-      const parsed = parseTabsListLine(line)
-      if (parsed === null) {
-        return { ok: false, errorLine: line }
-      }
-      return { ok: true, match: { showUrl: parsed.showUrl, scope: parsed.scope } }
-    }
-    case "dom": {
-      const parsed = parseDomListLine(line)
-      if (parsed === null) {
-        return { ok: false, errorLine: line }
-      }
-      return {
-        ok: true,
-        match: {
-          flavor: parsed.flavor,
-          pickerMode: parsed.pickerMode,
-          showTag: parsed.showTag,
-          pattern: parsed.pattern
-        }
-      }
-    }
-    case "search": {
-      const parsed = parseSearchListLine(line)
-      if (parsed === null) {
-        return { ok: false, errorLine: line }
-      }
-      return {
-        ok: true,
-        match: {
-          dispatchLine: parsed.dispatchLine,
-          peerDispatchLine: parsed.peerDispatchLine,
-          scope: parsed.scope
-        }
-      }
-    }
-    case "bookmark": {
-      const parsed = parseBookmarkListLine(line)
-      if (parsed === null) {
-        return { ok: false, errorLine: line }
-      }
-      return { ok: true, match: { folderId: parsed.folderId, scope: parsed.scope } }
-    }
-    case "history": {
-      const parsed = parseHistoryListLine(line)
-      if (parsed === null) {
-        return { ok: false, errorLine: line }
-      }
-      return { ok: true, match: { pattern: parsed.pattern, scope: parsed.scope } }
-    }
-    default: {
-      const _exhaustive: never = listId
-      return { ok: false, errorLine: String(_exhaustive) }
-    }
-  }
-}
-
-function buildPickerListMatch(
+function buildListMatch(
   listId: ListCommandId,
   line: string,
-  showUrlRaw: string
+  mode: "plain" | "picker",
+  showUrl: boolean
 ): ListMatchResult {
-  switch (listId) {
-    case "session":
-    case "setting":
-      return { ok: true, match: {} }
-    case "tabs": {
-      const parsed = parseTabsListLine(line)
-      if (parsed !== null) {
-        return {
-          ok: true,
-          match: {
-            showUrl: showUrlRaw === "true" || parsed.showUrl,
-            scope: parsed.scope
-          }
-        }
-      }
-      return { ok: true, match: { showUrl: showUrlRaw === "true", scope: { kind: "local" } } }
-    }
-    case "dom": {
-      const parsed = parseDomListLine(line)
-      if (parsed === null) {
-        return { ok: false, errorLine: line }
-      }
-      return {
-        ok: true,
-        match: {
-          flavor: parsed.flavor,
-          pickerMode: parsed.pickerMode,
-          showTag: parsed.showTag,
-          pattern: parsed.pattern
-        }
-      }
-    }
-    case "search": {
-      const parsed = parseSearchListLine(line)
-      if (parsed === null) {
-        return { ok: false, errorLine: line }
-      }
-      return {
-        ok: true,
-        match: {
-          dispatchLine: parsed.dispatchLine,
-          peerDispatchLine: parsed.peerDispatchLine,
-          scope: parsed.scope
-        }
-      }
-    }
-    case "bookmark": {
-      const parsed = parseBookmarkListLine(line)
-      if (parsed === null) {
-        return { ok: false, errorLine: line }
-      }
-      return { ok: true, match: { folderId: parsed.folderId, scope: parsed.scope } }
-    }
-    case "history": {
-      const parsed = parseHistoryListLine(line)
-      if (parsed === null) {
-        return { ok: false, errorLine: line }
-      }
-      return { ok: true, match: { pattern: parsed.pattern, scope: parsed.scope } }
-    }
-    default: {
-      const _exhaustive: never = listId
-      return { ok: false, errorLine: String(_exhaustive) }
-    }
+  const match = listMatchForUiAction(listId, line, mode, showUrl)
+  if (match === null) {
+    return { ok: false, errorLine: line }
   }
+  return { ok: true, match }
 }
 
 /** Apply opaque UiActionIR from WASM. Returns true if handled. */
 export function applyUiAction(action: UiActionIR, ctx: CommandDispatchContext): boolean {
+  const refusal = uiActionRefusalKey(action, ctx)
+  if (refusal !== null) {
+    return refuseUiAction(ctx, refusal)
+  }
   switch (action.kind) {
     case "picker_pass":
       return false
@@ -319,6 +219,8 @@ export function applyUiAction(action: UiActionIR, ctx: CommandDispatchContext): 
       return applyShowHelp(ctx)
     case "nav_arm":
       return applyNavArm(ctx)
+    case "nav_arm_remote":
+      return applyNavArmRemote(ctx, action.device_id, action.tab_id)
     case "nav_disarm":
       return applyNavDisarm(ctx)
     case "nav_confirm_close":
@@ -342,54 +244,24 @@ export function applyUiAction(action: UiActionIR, ctx: CommandDispatchContext): 
     case "snapshot_save":
       return applySnapshotSave(ctx, action.line)
     case "sync_setup":
-      if (!isSyncMasterEnabled(ctx)) {
-        return refuseSyncOff(ctx)
-      }
       return applySyncSetup(ctx)
     case "sync_status":
-      if (!isSyncMasterEnabled(ctx)) {
-        return refuseSyncOff(ctx)
-      }
       return applySyncStatus(ctx)
     case "sync_pair":
-      if (!isSyncMasterEnabled(ctx)) {
-        return refuseSyncOff(ctx)
-      }
       return applySyncPair(ctx, action.invite)
     case "sync_members":
-      if (!isSyncMasterEnabled(ctx)) {
-        return refuseSyncOff(ctx)
-      }
       return applySyncMembers(ctx)
     case "sync_connect":
-      if (!isSyncMasterEnabled(ctx)) {
-        return refuseSyncOff(ctx)
-      }
       return applySyncConnect(ctx, action.device_id)
     case "sync_offer":
-      if (!isSyncMasterEnabled(ctx)) {
-        return refuseSyncOff(ctx)
-      }
       return applySyncOffer(ctx)
     case "sync_answer":
-      if (!isSyncMasterEnabled(ctx)) {
-        return refuseSyncOff(ctx)
-      }
       return applySyncAnswer(ctx, action.code)
     case "sync_accept":
-      if (!isSyncMasterEnabled(ctx)) {
-        return refuseSyncOff(ctx)
-      }
       return applySyncAccept(ctx, action.code)
     case "sync_open":
-      if (!isSyncMasterEnabled(ctx)) {
-        return refuseSyncOff(ctx)
-      }
       return applySyncOpen(ctx, action.device_id, action.payload)
     case "sync_ping":
-      if (!isSyncMasterEnabled(ctx)) {
-        return refuseSyncOff(ctx)
-      }
       return applySyncPing(ctx, action.device_id)
     case "jump_target":
       return applyJumpTarget(ctx, action)
@@ -420,14 +292,14 @@ export function applyUiAction(action: UiActionIR, ctx: CommandDispatchContext): 
     case "setting_snapshot_pick_dir":
       return applySettingSnapshotPickDir(ctx)
     case "sync_setname":
-      if (!isSyncMasterEnabled(ctx)) {
-        return refuseSyncOff(ctx)
-      }
       return applySyncSetname(ctx, action.name)
+    case "password_op":
+      return applyPasswordOp(ctx, action.op, action.minutes)
+    case "sync_peer_grant":
+      return applySyncPeerGrant(ctx, action.device_id, action.action, action.kinds)
+    case "sync_audit":
+      return applySyncAudit(ctx)
     case "sync_bookmark_send":
-      if (!isSyncMasterEnabled(ctx)) {
-        return refuseSyncOff(ctx)
-      }
       return applySyncBookmarkSend(ctx, action.device_id, action.mode, action.payload)
     case "bookmark_backup":
       return applyBookmarkBackup(ctx)
@@ -454,12 +326,18 @@ export async function applyUiActionForSegment(
   if (action.kind === "picker_pass") {
     return null
   }
+  const refusal = uiActionRefusalKey(action, ctx)
+  if (refusal !== null) {
+    return segmentFailure("usage", [tCmd(refusal, ctx.locale)])
+  }
 
   switch (action.kind) {
     case "show_help":
       return segmentSuccess(buildHelpLines(ctx.deps.uiSettings.locale))
     case "nav_arm":
       return applyNavArmSegment(ctx)
+    case "nav_arm_remote":
+      return applyNavArmRemoteSegment(ctx, action.device_id, action.tab_id)
     case "nav_disarm":
       return applyNavDisarmSegment(ctx)
     case "nav_confirm_close":
@@ -483,56 +361,26 @@ export async function applyUiActionForSegment(
     case "snapshot_save":
       return applySnapshotSaveSegment(ctx, action.line)
     case "sync_setup":
-      if (!isSyncMasterEnabled(ctx)) {
-        return syncOffSegment(ctx)
-      }
       return segmentFailure("interactive", [tCmd("cmd.sync.setup.compoundBlocked", ctx.locale)])
     case "sync_status":
-      if (!isSyncMasterEnabled(ctx)) {
-        return syncOffSegment(ctx)
-      }
       return segmentSuccess(await runSyncStatus(ctx.locale))
     case "sync_pair":
-      if (!isSyncMasterEnabled(ctx)) {
-        return syncOffSegment(ctx)
-      }
       return syncUiSegmentOutcome(ctx.locale, () => runSyncPair(action.invite))
     case "sync_members":
-      if (!isSyncMasterEnabled(ctx)) {
-        return syncOffSegment(ctx)
-      }
       return syncUiSegmentOutcome(ctx.locale, () => runSyncMembers())
     case "sync_connect":
-      if (!isSyncMasterEnabled(ctx)) {
-        return syncOffSegment(ctx)
-      }
       return segmentFailure("interactive", [tCmd("cmd.sync.connect.compoundBlocked", ctx.locale)])
     case "sync_offer":
-      if (!isSyncMasterEnabled(ctx)) {
-        return syncOffSegment(ctx)
-      }
       return syncUiSegmentOutcome(ctx.locale, () => runSyncOffer())
     case "sync_answer":
-      if (!isSyncMasterEnabled(ctx)) {
-        return syncOffSegment(ctx)
-      }
       return syncUiSegmentOutcome(ctx.locale, () => runSyncAnswer(action.code))
     case "sync_accept":
-      if (!isSyncMasterEnabled(ctx)) {
-        return syncOffSegment(ctx)
-      }
       return syncUiSegmentOutcome(ctx.locale, () => runSyncAccept(action.code))
     case "sync_open":
-      if (!isSyncMasterEnabled(ctx)) {
-        return syncOffSegment(ctx)
-      }
       return syncUiSegmentOutcome(ctx.locale, () =>
         runSyncOpen(action.device_id, action.payload)
       )
     case "sync_ping":
-      if (!isSyncMasterEnabled(ctx)) {
-        return syncOffSegment(ctx)
-      }
       return syncUiSegmentOutcome(ctx.locale, () => runSyncPing(action.device_id))
     case "jump_target":
       return runJumpTargetAction({
@@ -572,14 +420,16 @@ export async function applyUiActionForSegment(
     case "setting_snapshot_pick_dir":
       return applySettingSnapshotPickDirSegment(ctx)
     case "sync_setname":
-      if (!isSyncMasterEnabled(ctx)) {
-        return syncOffSegment(ctx)
-      }
       return applySyncSetnameSegment(ctx, action.name)
+    case "password_op":
+      return applyPasswordOpSegment(ctx, action.op, action.minutes)
+    case "sync_peer_grant":
+      return syncUiSegmentOutcome(ctx.locale, () =>
+        runPeerGrantCommand(action.device_id, action.action, action.kinds, ctx.locale)
+      )
+    case "sync_audit":
+      return syncUiSegmentOutcome(ctx.locale, () => runAuditCommand(ctx.locale))
     case "sync_bookmark_send":
-      if (!isSyncMasterEnabled(ctx)) {
-        return syncOffSegment(ctx)
-      }
       return applySyncBookmarkSendSegment(ctx, action.device_id, action.mode, action.payload)
     case "bookmark_backup":
       return applyBookmarkBackupSegment(ctx)
@@ -883,7 +733,7 @@ async function applySettingRestoreSetupSegment(
   return segmentSuccess(result.lines)
 }
 
-function applySettingStorage(ctx: CommandDispatchContext, mode: string): boolean {
+function applySettingStorage(ctx: CommandDispatchContext, mode: "internal" | "external"): boolean {
   finishCommand(ctx)
   void (async () => {
     const result = await runSettingStorageCui(
@@ -901,7 +751,7 @@ function applySettingStorage(ctx: CommandDispatchContext, mode: string): boolean
 
 async function applySettingStorageSegment(
   ctx: CommandDispatchContext,
-  mode: string
+  mode: "internal" | "external"
 ): Promise<SegmentOutcome> {
   const result = await runSettingStorageCui(
     ctx.deps.settingListPickerRef.current,
@@ -953,7 +803,7 @@ async function applySettingReloadSegment(ctx: CommandDispatchContext): Promise<S
   return segmentSuccess(result.lines)
 }
 
-function applySettingSnapshotStorage(ctx: CommandDispatchContext, mode: string): boolean {
+function applySettingSnapshotStorage(ctx: CommandDispatchContext, mode: "bundled" | "vault"): boolean {
   finishCommand(ctx)
   void (async () => {
     const result = await runSettingSnapshotStorageCui(
@@ -970,7 +820,7 @@ function applySettingSnapshotStorage(ctx: CommandDispatchContext, mode: string):
 
 async function applySettingSnapshotStorageSegment(
   ctx: CommandDispatchContext,
-  mode: string
+  mode: "bundled" | "vault"
 ): Promise<SegmentOutcome> {
   const result = await runSettingSnapshotStorageCui(
     ctx.deps.settingListPickerRef.current,
@@ -1019,6 +869,72 @@ async function applySyncSetnameSegment(
   return segmentSuccess(expandSyncLogLines(result.lines, ctx.locale))
 }
 
+/**
+ * EN: `password -…` (todo §37): start the dialogue; passwords are typed later in the secret field.
+ * JA: `password -…`（todo §37）。対話を始める。パスワードはこの後の秘密入力欄で入力する。
+ */
+function applyPasswordOp(ctx: CommandDispatchContext, op: PasswordOpName, minutes: string): boolean {
+  finishCommand(ctx)
+  const flow = passwordDialogueForOp(op, minutes, ctx.locale)
+  if (flow === null) {
+    void ctx.deps.appendLogLines([
+      `> ${ctx.trimmed}`,
+      tError("error.dispatchFailed", ctx.locale, { message: `invalid password op: ${op}` })
+    ])
+    ctx.deps.focusPrompt()
+    return true
+  }
+  void ctx.deps.appendLogLines([`> ${ctx.trimmed}`])
+  ctx.deps.startDialogue(flow)
+  return true
+}
+
+/** EN: In compound lines only `-status` / `-lock` run (one turn); every dialogue is refused. */
+async function applyPasswordOpSegment(
+  ctx: CommandDispatchContext,
+  op: PasswordOpName,
+  minutes: string
+): Promise<SegmentOutcome> {
+  if (op !== "status" && op !== "lock") {
+    return segmentFailure("interactive", [tCompound("compound.error.interactive", ctx.locale)])
+  }
+  const flow = passwordDialogueForOp(op, minutes, ctx.locale)
+  if (flow === null) {
+    return segmentFailure("runtime", [`invalid password op: ${op}`])
+  }
+  try {
+    const turn = await flow.start()
+    return turn.ok ? segmentSuccess(turn.lines) : segmentFailure("runtime", turn.lines)
+  } finally {
+    flow.dispose()
+  }
+}
+
+function applySyncAudit(ctx: CommandDispatchContext): boolean {
+  finishCommand(ctx)
+  void (async () => {
+    const result = await runAuditCommand(ctx.locale)
+    await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, ...result.lines])
+    ctx.deps.focusPrompt()
+  })()
+  return true
+}
+
+function applySyncPeerGrant(
+  ctx: CommandDispatchContext,
+  deviceId: string,
+  action: PeerGrantAction,
+  kinds: string
+): boolean {
+  finishCommand(ctx)
+  void (async () => {
+    const result = await runPeerGrantCommand(deviceId, action, kinds, ctx.locale)
+    await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, ...result.lines])
+    ctx.deps.focusPrompt()
+  })()
+  return true
+}
+
 function syncSink(ctx: CommandDispatchContext) {
   return {
     locale: ctx.locale,
@@ -1028,7 +944,9 @@ function syncSink(ctx: CommandDispatchContext) {
 }
 
 function applySyncSetup(ctx: CommandDispatchContext): boolean {
-  beginSyncSetup(ctx)
+  finishCommand(ctx)
+  void ctx.deps.appendLogLines([`> ${ctx.trimmed}`])
+  ctx.deps.startDialogue(syncDialogueFor({ kind: "setup" }, ctx.locale))
   return true
 }
 
@@ -1056,7 +974,8 @@ function applySyncMembers(ctx: CommandDispatchContext): boolean {
 
 function applySyncConnect(ctx: CommandDispatchContext, deviceId: string): boolean {
   finishCommand(ctx)
-  void openSyncWizardConnect(syncSink(ctx), ctx.trimmed, deviceId)
+  void ctx.deps.appendLogLines([`> ${ctx.trimmed}`])
+  ctx.deps.startDialogue(syncDialogueFor({ kind: "connect", deviceId }, ctx.locale))
   return true
 }
 
@@ -1106,8 +1025,65 @@ function applyShowHelp(ctx: CommandDispatchContext): boolean {
   return true
 }
 
+/** EN: Switching nav target (local ↔ remote, or remote peer) tears down the previous overlay. */
+async function switchNavTarget(
+  ctx: CommandDispatchContext,
+  target: NavRemoteTarget | null
+): Promise<void> {
+  const current = ctx.deps.navRemoteTargetRef.current
+  const same =
+    (current === null && target === null) ||
+    (current !== null &&
+      target !== null &&
+      current.deviceId === target.deviceId &&
+      current.tabId === target.tabId)
+  if (!same && ctx.deps.navArmedRef.current) {
+    await ctx.deps.teardownNav()
+  }
+  ctx.deps.setNavRemoteTarget(target)
+}
+
+function applyNavArmRemote(
+  ctx: CommandDispatchContext,
+  deviceId: string,
+  tabId: number
+): boolean {
+  finishCommand(ctx)
+  void (async () => {
+    await switchNavTarget(ctx, { deviceId, tabId })
+    ctx.deps.setNavArmed(true)
+    ctx.deps.setNavActive(false)
+    ctx.deps.setModeToolbarOrder((prev) => activateModeToolbar(prev, "nav"))
+    const tabLines = await checkRemoteNavTab(deviceId, tabId, ctx.locale)
+    await ctx.deps.appendLogLines([
+      `> ${ctx.trimmed}`,
+      tNav("nav.remote.armedLog", ctx.locale, { device: deviceId, tabId: String(tabId) }),
+      ...tabLines
+    ])
+    ctx.deps.focusPrompt()
+  })()
+  return true
+}
+
+async function applyNavArmRemoteSegment(
+  ctx: CommandDispatchContext,
+  deviceId: string,
+  tabId: number
+): Promise<SegmentOutcome> {
+  await switchNavTarget(ctx, { deviceId, tabId })
+  ctx.deps.setNavArmed(true)
+  ctx.deps.setNavActive(false)
+  ctx.deps.setModeToolbarOrder((prev) => activateModeToolbar(prev, "nav"))
+  const tabLines = await checkRemoteNavTab(deviceId, tabId, ctx.locale)
+  return segmentSuccess([
+    tNav("nav.remote.armedLog", ctx.locale, { device: deviceId, tabId: String(tabId) }),
+    ...tabLines
+  ])
+}
+
 function applyNavArm(ctx: CommandDispatchContext): boolean {
   finishCommand(ctx)
+  void switchNavTarget(ctx, null)
   ctx.deps.setNavArmed(true)
   ctx.deps.setNavActive(false)
   ctx.deps.setModeToolbarOrder((prev) => activateModeToolbar(prev, "nav"))
@@ -1124,6 +1100,7 @@ function applyNavArm(ctx: CommandDispatchContext): boolean {
 }
 
 async function applyNavArmSegment(ctx: CommandDispatchContext): Promise<SegmentOutcome> {
+  await switchNavTarget(ctx, null)
   ctx.deps.setNavArmed(true)
   ctx.deps.setNavActive(false)
   ctx.deps.setModeToolbarOrder((prev) => activateModeToolbar(prev, "nav"))
@@ -1146,6 +1123,7 @@ function applyNavDisarm(ctx: CommandDispatchContext): boolean {
     } else {
       await ctx.deps.teardownNav()
       ctx.deps.navPositionsRef.current = {}
+      ctx.deps.setNavRemoteTarget(null)
       ctx.deps.setNavArmed(false)
       ctx.deps.setNavActive(false)
       ctx.deps.setModeToolbarOrder((prev) => deactivateModeToolbar(prev, "nav"))
@@ -1166,22 +1144,19 @@ async function applyNavDisarmSegment(ctx: CommandDispatchContext): Promise<Segme
   }
   await ctx.deps.teardownNav()
   ctx.deps.navPositionsRef.current = {}
+  ctx.deps.setNavRemoteTarget(null)
   ctx.deps.setNavArmed(false)
   ctx.deps.setNavActive(false)
   ctx.deps.setModeToolbarOrder((prev) => deactivateModeToolbar(prev, "nav"))
   return segmentSuccess([tNav("nav.disarmed", ctx.locale)])
 }
 
-function applyNavConfirmClose(ctx: CommandDispatchContext, targetRaw: string): boolean {
-  const target = parseNavConfirmCloseTarget(targetRaw)
-  if (!target) {
-    return false
-  }
+function applyNavConfirmClose(ctx: CommandDispatchContext, target: NavConfirmCloseTarget): boolean {
   beginNavConfirmClose(ctx, target)
   return true
 }
 
-function applyTutorialMode(ctx: CommandDispatchContext, modeRaw: string): boolean {
+function applyTutorialMode(ctx: CommandDispatchContext, modeRaw: SetModeValue): boolean {
   if (modeRaw === "start") {
     finishCommand(ctx)
     ctx.deps.startTutorial()
@@ -1197,7 +1172,11 @@ function applyTutorialMode(ctx: CommandDispatchContext, modeRaw: string): boolea
   return false
 }
 
-function applySetMode(ctx: CommandDispatchContext, featureId: string, modeRaw: string): boolean {
+function applySetMode(
+  ctx: CommandDispatchContext,
+  featureId: SetModeFeature,
+  modeRaw: SetModeValue
+): boolean {
   switch (featureId) {
     case "tabs":
       return applyTabsSetting(ctx, modeRaw)
@@ -1216,15 +1195,68 @@ function applySetMode(ctx: CommandDispatchContext, featureId: string, modeRaw: s
       return false
     case "tutorial":
       return applyTutorialMode(ctx, modeRaw)
-    default:
-      return false
+    case "sync_remote_nav":
+      return applySyncRemoteNav(ctx, modeRaw)
+    default: {
+      const exhaustive: never = featureId
+      return exhaustive
+    }
   }
+}
+
+function syncRemoteNavMode(modeRaw: SetModeValue): "on" | "off" | "status" | null {
+  if (modeRaw === "on" || modeRaw === "off" || modeRaw === "status") {
+    return modeRaw
+  }
+  return null
+}
+
+/** EN: Persist (unless status) and return the log line; re-announces capabilities on change. */
+async function runSyncRemoteNav(
+  mode: "on" | "off" | "status",
+  locale: UiLocale
+): Promise<string> {
+  let accept: boolean
+  if (mode === "status") {
+    accept = (await loadRemoteNavSettings()).accept
+  } else {
+    accept = mode === "on"
+    await saveRemoteNavAccept(accept)
+    await reannouncePeerCompat()
+  }
+  return tCmd(accept ? "cmd.sync.remoteNav.on" : "cmd.sync.remoteNav.off", locale)
+}
+
+function applySyncRemoteNav(ctx: CommandDispatchContext, modeRaw: SetModeValue): boolean {
+  const mode = syncRemoteNavMode(modeRaw)
+  if (mode === null) {
+    return false
+  }
+  finishCommand(ctx)
+  ctx.deps.lineRef.current = ""
+  void (async () => {
+    const line = await runSyncRemoteNav(mode, ctx.locale)
+    await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, line])
+    ctx.deps.focusPrompt()
+  })()
+  return true
+}
+
+async function applySyncRemoteNavSegment(
+  ctx: CommandDispatchContext,
+  modeRaw: SetModeValue
+): Promise<SegmentOutcome> {
+  const mode = syncRemoteNavMode(modeRaw)
+  if (mode === null) {
+    return segmentFailure("usage", [tCmd("cmd.sync.error.remoteNavUsage", ctx.locale)])
+  }
+  return segmentSuccess([await runSyncRemoteNav(mode, ctx.locale)])
 }
 
 async function applySetModeSegment(
   ctx: CommandDispatchContext,
-  featureId: string,
-  modeRaw: string
+  featureId: SetModeFeature,
+  modeRaw: SetModeValue
 ): Promise<SegmentOutcome> {
   switch (featureId) {
     case "tabs":
@@ -1244,12 +1276,16 @@ async function applySetModeSegment(
       return segmentFailure("usage", [tError("error.generic", ctx.locale, { message: ctx.trimmed })])
     case "tutorial":
       return segmentFailure("usage", [tCmd("cmd.tutorial.usage.line1", ctx.locale)])
-    default:
-      return segmentFailure("usage", [tError("error.generic", ctx.locale, { message: ctx.trimmed })])
+    case "sync_remote_nav":
+      return applySyncRemoteNavSegment(ctx, modeRaw)
+    default: {
+      const exhaustive: never = featureId
+      return exhaustive
+    }
   }
 }
 
-function applyTabsSetting(ctx: CommandDispatchContext, modeRaw: string): boolean {
+function applyTabsSetting(ctx: CommandDispatchContext, modeRaw: SetModeValue): boolean {
   const mode = modeRaw === "manual" ? "manual" : modeRaw === "auto" ? "auto" : null
   if (mode === null) {
     return false
@@ -1269,7 +1305,7 @@ function applyTabsSetting(ctx: CommandDispatchContext, modeRaw: string): boolean
 
 async function applyTabsSettingSegment(
   ctx: CommandDispatchContext,
-  modeRaw: string
+  modeRaw: SetModeValue
 ): Promise<SegmentOutcome> {
   const mode = modeRaw === "manual" ? "manual" : modeRaw === "auto" ? "auto" : null
   if (mode === null) {
@@ -1282,7 +1318,7 @@ async function applyTabsSettingSegment(
   return segmentSuccess([tTabs("tabs.pageActive.set", ctx.locale, { token })])
 }
 
-function applyDomSetting(ctx: CommandDispatchContext, modeRaw: string): boolean {
+function applyDomSetting(ctx: CommandDispatchContext, modeRaw: SetModeValue): boolean {
   const mode = modeRaw === "manual" ? "manual" : modeRaw === "auto" ? "auto" : null
   if (mode === null) {
     return false
@@ -1302,7 +1338,7 @@ function applyDomSetting(ctx: CommandDispatchContext, modeRaw: string): boolean 
 
 async function applyDomSettingSegment(
   ctx: CommandDispatchContext,
-  modeRaw: string
+  modeRaw: SetModeValue
 ): Promise<SegmentOutcome> {
   const mode = modeRaw === "manual" ? "manual" : modeRaw === "auto" ? "auto" : null
   if (mode === null) {
@@ -1516,6 +1552,16 @@ async function applyGroupNewSegment(ctx: CommandDispatchContext): Promise<Segmen
 function applyTranslateOn(ctx: CommandDispatchContext): boolean {
   finishCommand(ctx)
   ctx.deps.lineRef.current = ""
+  if (!isBuiltInTranslatorSupported()) {
+    void (async () => {
+      await ctx.deps.appendLogLines([
+        `> ${ctx.trimmed}`,
+        tTranslate("translate.hostUnsupported", ctx.locale)
+      ])
+      ctx.deps.focusPrompt()
+    })()
+    return true
+  }
   void (async () => {
     await saveTranslateEnabled(true)
     ctx.deps.setTranslateEnabled(true)
@@ -1533,6 +1579,9 @@ function applyTranslateOn(ctx: CommandDispatchContext): boolean {
 }
 
 async function applyTranslateOnSegment(ctx: CommandDispatchContext): Promise<SegmentOutcome> {
+  if (!isBuiltInTranslatorSupported()) {
+    return segmentFailure("runtime", [tTranslate("translate.hostUnsupported", ctx.locale)])
+  }
   await saveTranslateEnabled(true)
   ctx.deps.setTranslateEnabled(true)
   ctx.deps.setModeToolbarOrder((prev) => activateModeToolbar(prev, "translate"))
@@ -1652,7 +1701,7 @@ function resolveOpenPlainListPlan(
   if (listId === null) {
     return null
   }
-  const matchResult = buildPlainListMatch(listId, action.line)
+  const matchResult = buildListMatch(listId, action.line, "plain", false)
   if (matchResult.ok === false) {
     return null
   }
@@ -1669,7 +1718,7 @@ function applyOpenPlainList(
 ): boolean {
   if (isBareDeviceScope(action.device_scope, action.device_id)) {
     finishCommand(ctx)
-    void ctx.deps.appendLogLines([tCmd("cmd.cli.device.needIdOrBrowse", ctx.locale)])
+    void ctx.deps.appendLogLines([tCmd("cmd.cli.device.needIdOrPicker", ctx.locale)])
     ctx.deps.focusPrompt()
     return true
   }
@@ -1711,7 +1760,7 @@ async function applyOpenPlainListSegment(
   action: Extract<UiActionIR, { kind: "open_plain_list" }>
 ): Promise<SegmentOutcome> {
   if (isBareDeviceScope(action.device_scope, action.device_id)) {
-    return segmentFailure("usage", [tCmd("cmd.cli.device.needIdOrBrowse", ctx.locale)])
+    return segmentFailure("usage", [tCmd("cmd.cli.device.needIdOrPicker", ctx.locale)])
   }
   const resolved = resolveOpenPlainListPlan(action)
   if (resolved === null) {
@@ -1751,7 +1800,7 @@ function resolveOpenPickerPlan(
   if (listId === null) {
     return null
   }
-  const matchResult = buildPickerListMatch(listId, action.line, action.show_url)
+  const matchResult = buildListMatch(listId, action.line, "picker", action.show_url === "true")
   if (matchResult.ok === false) {
     return null
   }
@@ -1768,7 +1817,7 @@ function applyOpenPicker(
 ): boolean {
   if (isBareDeviceScope(action.device_scope, action.device_id)) {
     finishCommand(ctx)
-    void ctx.deps.appendLogLines([tCmd("cmd.cli.device.needIdOrBrowse", ctx.locale)])
+    void ctx.deps.appendLogLines([tCmd("cmd.cli.device.needIdOrPicker", ctx.locale)])
     ctx.deps.focusPrompt()
     return true
   }
@@ -1828,7 +1877,7 @@ async function applyOpenPickerSegment(
   action: Extract<UiActionIR, { kind: "open_picker" }>
 ): Promise<SegmentOutcome> {
   if (isBareDeviceScope(action.device_scope, action.device_id)) {
-    return segmentFailure("usage", [tCmd("cmd.cli.device.needIdOrBrowse", ctx.locale)])
+    return segmentFailure("usage", [tCmd("cmd.cli.device.needIdOrPicker", ctx.locale)])
   }
   const resolved = resolveOpenPickerPlan(action)
   if (resolved === null) {
@@ -1943,36 +1992,10 @@ function applyContinuationPrompt(ctx: CommandDispatchContext, prefix: string): b
 
 // ---- bookmark-send ----
 
-function parseBookmarkSendPayload(payload: string): {
-  urls: string[]
-  groupTitle: string | null
-  parentId: string | null
-} {
-  const parts = payload.trim().split(/\s+/).filter((p) => p.length > 0)
-  let groupTitle: string | null = null
-  let parentId: string | null = null
-  const urls: string[] = []
-  for (let i = 0; i < parts.length; i += 1) {
-    const part = parts[i]!
-    if (part === "--group" && i + 1 < parts.length) {
-      groupTitle = parts[i + 1]!
-      i += 1
-      continue
-    }
-    if (part === "--parent" && i + 1 < parts.length) {
-      parentId = parts[i + 1]!
-      i += 1
-      continue
-    }
-    urls.push(part)
-  }
-  return { urls, groupTitle, parentId }
-}
-
 function applySyncBookmarkSend(
   ctx: CommandDispatchContext,
   deviceId: string,
-  mode: string,
+  mode: BookmarkSendMode,
   payload: string
 ): boolean {
   finishCommand(ctx)
@@ -1985,7 +2008,7 @@ function applySyncBookmarkSend(
 async function applySyncBookmarkSendSegment(
   ctx: CommandDispatchContext,
   deviceId: string,
-  mode: string,
+  mode: BookmarkSendMode,
   payload: string
 ): Promise<SegmentOutcome> {
   return syncUiSegmentOutcome(ctx.locale, () =>
@@ -1995,30 +2018,27 @@ async function applySyncBookmarkSendSegment(
 
 async function runSyncBookmarkSend(
   deviceId: string,
-  mode: string,
+  mode: BookmarkSendMode,
   payload: string
 ): Promise<{ ok: boolean; lines: string[] }> {
-  const { urls, groupTitle, parentId } = parseBookmarkSendPayload(payload)
-  if (urls.length === 0) {
-    return { ok: false, lines: ["sync.bookmarkSend.noUrls"] }
+  const plan = await bookmarkSendPlan(mode, payload)
+  if (plan.kind === "refuse") {
+    return { ok: false, lines: [plan.line] }
   }
-  const items = urls.map((url) => ({ url, title: url }))
-
-  const shouldOpen = mode === "open" || mode === "both"
-  const shouldSave = mode === "save" || mode === "both"
+  const items = plan.urls.map((url) => ({ url, title: url }))
 
   const lines: string[] = []
   let ok = true
 
-  if (shouldOpen) {
-    const result = await getSyncService().openRemote(deviceId, urls, groupTitle)
+  if (plan.open) {
+    const result = await getSyncService().openRemote(deviceId, plan.urls, plan.groupTitle)
     lines.push(...result.lines)
     if (!result.ok) {
       ok = false
     }
   }
-  if (shouldSave) {
-    const importResult = await importRemoteBookmarks(deviceId, parentId, items)
+  if (plan.save) {
+    const importResult = await importRemoteBookmarks(deviceId, plan.parentId, items)
     lines.push(...importResult.lines)
     if (!importResult.ok) {
       ok = false

@@ -1,0 +1,32 @@
+[package]
+name = "bmxt-vault"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.78"
+description = "BMXt password vault: key generation, Argon2id, sealed Family seed, invite v2, grant MAC, approval session (pure, no I/O)"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
+argon2 = { version = "0.5", default-features = false, features = ["alloc", "zeroize"] }
+bmxt-security = { path = "../bmxt-security" }
+bmxt-text = { path = "../bmxt-text" }
+base64 = { version = "0.22", default-features = false, features = ["alloc"] }
+hkdf = "0.12"
+hmac = "0.12"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+zeroize = { version = "1", features = ["alloc"] }
+
+[features]
+# EN: Cheap stand-in for Argon2id so tests and fuzz can drive the vault operations. Never enabled
+#     by the extension (bmxt-core) or the CLI.
+insecure-test-kdf = []
+
+[dev-dependencies]
+pretty_assertions = "1.4"
+
+[lints]
+workspace = true

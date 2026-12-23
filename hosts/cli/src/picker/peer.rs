@@ -18,7 +18,7 @@ pub fn pick_peer(peers: &[(String, String)]) -> Result<String> {
         .iter()
         .map(|(id, name)| {
             let label = if name.is_empty() {
-                format!("{id}")
+                id.to_string()
             } else {
                 format!("{name}  ({id})")
             };

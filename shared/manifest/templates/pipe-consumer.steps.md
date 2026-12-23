@@ -3,7 +3,7 @@
 See also: `new-command.checklist.md` → **extend-pipe-consumer**.
 
 Consumers read **`BmxtRuleStream`** (`bmxt-rule/1`), never command-specific structs.
-**UI consumers** (e.g. `| browse`) may also read the producer **`ListResult`** via `PipeConsumerRunContext` — still no producer command-name branching.
+**UI consumers** (e.g. `| picker`) may also read the producer **`ListResult`** via `PipeConsumerRunContext` — still no producer command-name branching.
 
 ## Steps
 
@@ -20,7 +20,7 @@ Consumers read **`BmxtRuleStream`** (`bmxt-rule/1`), never command-specific stru
 
 ## Candidate menu (producer stage)
 
-After a list-producer first command and **complete `-list`** (stage 0), the IME token menu lists **pipe continuations** from `PIPE_CONSUMER_COMPLETION_IDS` (display `| browse`, insert ` | browse`, …).
+After a list-producer first command and **complete `-list`** (stage 0), the IME token menu lists **pipe continuations** from `PIPE_CONSUMER_COMPLETION_IDS` (display `| picker`, insert ` | picker`, …).
 
 Offer zone (any of):
 
@@ -28,13 +28,13 @@ Offer zone (any of):
 - Cursor at EOL on the complete `-list` word with **no** trailing space (`setting -list`)
 - An existing third-tier hit for the same stage (e.g. `tab -list` option menu) — merge pipe tokens into it
 
-**Auto-open / Enter:** When the resolved menu includes `| …` continuations and the token prefix is empty, open the menu without Tab. Enter on a bare complete `-list` line opens that menu instead of submitting (second Enter / pick applies `| browse` and runs). Esc then Enter still runs the plain `-list`.
+**Auto-open / Enter:** When the resolved menu includes `| …` continuations and the token prefix is empty, open the menu without Tab. Enter on a bare complete `-list` line opens that menu instead of submitting (second Enter / pick applies `| picker` and runs). Esc then Enter still runs the plain `-list`.
 
 Do not maintain a second catalog — registering a consumer is enough for both the right-hand stage (after `|`) and these left-hand continuations.
 
 ## Candidate menu (consumer stage)
 
-On stage ≥ 1, first-token candidates come from `listPipeConsumerCompletionTokens()`. When the current word is already an **exact complete** consumer (e.g. `… | browse` or `… | browse `), the menu must **not** re-offer that same token (and must not reopen the full list after a trailing space). Partial prefixes (`bro`) still offer `browse`.
+On stage ≥ 1, first-token candidates come from `listPipeConsumerCompletionTokens()`. When the current word is already an **exact complete** consumer (e.g. `… | picker` or `… | picker `), the menu must **not** re-offer that same token (and must not reopen the full list after a trailing space). Partial prefixes (`bro`) still offer `picker`.
 
 ## Contract
 

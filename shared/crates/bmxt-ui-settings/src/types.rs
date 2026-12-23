@@ -4,10 +4,9 @@
 use serde::{Deserialize, Serialize};
 
 pub type UiLocale = String;
-pub type HostUiMode = String;
 pub type SearchLegendMode = String;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppearanceLayerFile {
     #[serde(default)]
@@ -22,19 +21,7 @@ pub struct AppearanceLayerFile {
     pub bg_image_file: Option<String>,
 }
 
-impl Default for AppearanceLayerFile {
-    fn default() -> Self {
-        Self {
-            fg: None,
-            bg_color: None,
-            font_size: None,
-            font_family: None,
-            bg_image_file: None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UiAppearanceFile {
     #[serde(flatten)]
@@ -53,27 +40,12 @@ pub struct UiAppearanceFile {
     pub picker: AppearanceLayerFile,
 }
 
-impl Default for UiAppearanceFile {
-    fn default() -> Self {
-        Self {
-            layer: AppearanceLayerFile::default(),
-            search_hit_highlight_bg: None,
-            search_jump_highlight_bg: None,
-            sync_link_bg: None,
-            sync_link_fg: None,
-            edit_picker: false,
-            picker: AppearanceLayerFile::default(),
-        }
-    }
-}
-
 /// EN: Committed / draft settings (host-agnostic).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UiSettings {
     pub locale: UiLocale,
     pub appearance: UiAppearanceFile,
-    pub host_ui_mode: HostUiMode,
     pub ime_candidate_help: bool,
     #[serde(default)]
     pub prompt_fire: bool,
@@ -93,8 +65,10 @@ pub struct SettingsFileV2 {
     pub version: u32,
     pub exported_at: String,
     pub locale: UiLocale,
+    /// EN: Retired host-ui field. Accepted on read; omitted on write.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host_ui_mode: Option<HostUiMode>,
+    pub host_ui_mode: Option<String>,
+    /// EN: Retired extra-keys field. Accepted on read; omitted on write.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extra_keys_mode: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -93,14 +93,7 @@ async fn cmd_list() -> Result<u8> {
                     &[
                         ("pid", &pid.to_string()),
                         ("port", &DOOR_PORT.to_string()),
-                        (
-                            "door",
-                            if door_up {
-                                "up"
-                            } else {
-                                "down"
-                            }
-                        ),
+                        ("door", if door_up { "up" } else { "down" }),
                     ]
                 )
             );
@@ -157,10 +150,7 @@ async fn cmd_close(pid: u32) -> Result<u8> {
     let Some(target) = related.iter().find(|p| p.pid == pid) else {
         eprintln!(
             "{}",
-            t_cli(
-                "cmd.cli.system.closeNotBmxt",
-                &[("pid", &pid.to_string())]
-            )
+            t_cli("cmd.cli.system.closeNotBmxt", &[("pid", &pid.to_string())])
         );
         return Ok(EXIT_MISUSE as u8);
     };
@@ -290,11 +280,7 @@ fn classify_bmxt_role(argv: &[String]) -> &'static str {
 }
 
 fn is_bmxt_executable_name(name: &str) -> bool {
-    let base = name
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(name)
-        .trim();
+    let base = name.rsplit(['/', '\\']).next().unwrap_or(name).trim();
     let lower = base.to_ascii_lowercase();
     lower == "bmxt" || lower == "bmxt.exe"
 }
@@ -319,11 +305,7 @@ fn list_related_bmxt_processes() -> Vec<RelatedBmxtProcess> {
         }
         let role = classify_bmxt_role(&argv);
         let cmdline = argv.join(" ");
-        out.push(RelatedBmxtProcess {
-            pid,
-            role,
-            cmdline,
-        });
+        out.push(RelatedBmxtProcess { pid, role, cmdline });
     }
     out
 }
@@ -405,10 +387,7 @@ fn list_bmxt_argv_unix_ps() -> Vec<(u32, Vec<String>)> {
         let Ok(pid) = pid_str.trim().parse::<u32>() else {
             continue;
         };
-        let argv: Vec<String> = args_str
-            .split_whitespace()
-            .map(|s| s.to_string())
-            .collect();
+        let argv: Vec<String> = args_str.split_whitespace().map(|s| s.to_string()).collect();
         if argv.is_empty() || !argv0_is_bmxt(&argv[0]) {
             continue;
         }
@@ -449,10 +428,7 @@ fn list_bmxt_argv_windows() -> Vec<(u32, Vec<String>)> {
                     out.push((pid, vec!["bmxt.exe".to_string()]));
                     continue;
                 }
-                let argv: Vec<String> = cmd
-                    .split_whitespace()
-                    .map(|s| s.to_string())
-                    .collect();
+                let argv: Vec<String> = cmd.split_whitespace().map(|s| s.to_string()).collect();
                 if argv.is_empty() || !argv0_is_bmxt(&argv[0]) {
                     continue;
                 }
@@ -510,10 +486,7 @@ mod tests {
 
     #[test]
     fn parse_list_and_close() {
-        assert_eq!(
-            parse_action(&["-list".into()]).unwrap(),
-            SystemAction::List
-        );
+        assert_eq!(parse_action(&["-list".into()]).unwrap(), SystemAction::List);
         assert_eq!(
             parse_action(&["close".into(), "42".into()]).unwrap(),
             SystemAction::Close { pid: 42 }

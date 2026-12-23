@@ -1,10 +1,15 @@
-import { describe, it } from "node:test"
+import { before, describe, it } from "node:test"
+import { ensureBmxtCoreForTests } from "../../../../shared/lib/features/bmxt-core/test-ensure-wasm.ts"
 import assert from "node:assert/strict"
 import type { TabPickerRow } from "../../../../shared/lib/features/tabs/picker-rows.ts"
 import {
   resolveBeforeTabIdOutsideMovers,
   resolveMoveInsertSlot
 } from "../../../../shared/lib/features/tabs/resolve-move-insert-slot.ts"
+
+before(() => {
+  ensureBmxtCoreForTests()
+})
 
 function windowRow(windowId: number): Extract<TabPickerRow, { kind: "window" }> {
   return {

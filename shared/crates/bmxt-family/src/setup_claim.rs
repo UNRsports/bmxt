@@ -128,7 +128,11 @@ impl SetupEphemeral {
      * EN: ECDH with the extension's public key, then derive SAS + result key over the transcript.
      * JA: 拡張の公開鍵と ECDH し、記録（transcript）に対して SAS と結果鍵を導出する。
      */
-    pub fn derive(&self, token_digest: &[u8; 32], ext_pub_b64: &str) -> Result<SetupKeys, FamilyError> {
+    pub fn derive(
+        &self,
+        token_digest: &[u8; 32],
+        ext_pub_b64: &str,
+    ) -> Result<SetupKeys, FamilyError> {
         let ext_pub_bytes = decode_p256_public(ext_pub_b64)?;
         let ext_public =
             PublicKey::from_sec1_bytes(&ext_pub_bytes).map_err(|_| FamilyError::InvalidEnvelope)?;
@@ -136,7 +140,7 @@ impl SetupEphemeral {
         let daemon_pub_bytes =
             base64url_to_bytes(&self.public_b64).ok_or(FamilyError::InvalidEnvelope)?;
         derive_setup_keys_from_shared(
-            shared.raw_secret_bytes().as_slice(),
+            &shared.raw_secret_bytes()[..],
             token_digest,
             &ext_pub_bytes,
             &daemon_pub_bytes,
@@ -156,7 +160,11 @@ fn decode_p256_public(raw_b64: &str) -> Result<Vec<u8>, FamilyError> {
  * EN: Transcript hash = SHA-256(tag || 0x00 || tokenDigest || extPub || daemonPub).
  * JA: 記録ハッシュ = SHA-256(タグ || 0x00 || 券ダイジェスト || 拡張公開鍵 || daemon 公開鍵)。
  */
-pub fn setup_transcript_hash(token_digest: &[u8; 32], ext_pub: &[u8], daemon_pub: &[u8]) -> [u8; 32] {
+pub fn setup_transcript_hash(
+    token_digest: &[u8; 32],
+    ext_pub: &[u8],
+    daemon_pub: &[u8],
+) -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update(TRANSCRIPT_TAG);
     hasher.update([0u8]);
@@ -203,10 +211,13 @@ pub struct SetupSealedResult {
 }
 
 /// EN: Plaintext delivered to the extension (Family secret + setup session).
+///     `keyGen` lets the extension refuse a seed of another key generation before storing it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SetupClaimResultPlain {
     pub v: u32,
+    #[serde(default = "crate::seal::legacy_key_gen")]
+    pub key_gen: u32,
     pub family_id: String,
     pub seed_b64: String,
     pub from_device_id: String,
@@ -222,7 +233,11 @@ fn result_aad(claim_id: &str) -> String {
 }
 
 impl SetupKeys {
-    pub fn seal_result(&self, claim_id: &str, plain: &SetupClaimResultPlain) -> Result<SetupSealedResult, FamilyError> {
+    pub fn seal_result(
+        &self,
+        claim_id: &str,
+        plain: &SetupClaimResultPlain,
+    ) -> Result<SetupSealedResult, FamilyError> {
         let cipher = Aes256Gcm::new_from_slice(&self.key).map_err(|_| FamilyError::Crypto)?;
         let mut iv = [0u8; IV_BYTES];
         OsRng.fill_bytes(&mut iv);
@@ -230,7 +245,7 @@ impl SetupKeys {
         let aad = result_aad(claim_id);
         let ciphertext = cipher
             .encrypt(
-                Nonce::from_slice(&iv),
+                &Nonce::from(iv),
                 Payload {
                     msg: body.as_ref(),
                     aad: aad.as_bytes(),
@@ -243,18 +258,23 @@ impl SetupKeys {
         })
     }
 
-    pub fn open_result(&self, claim_id: &str, sealed: &SetupSealedResult) -> Result<Value, FamilyError> {
+    pub fn open_result(
+        &self,
+        claim_id: &str,
+        sealed: &SetupSealedResult,
+    ) -> Result<Value, FamilyError> {
         let cipher = Aes256Gcm::new_from_slice(&self.key).map_err(|_| FamilyError::Crypto)?;
         let iv = base64url_to_bytes(&sealed.iv_b64).ok_or(FamilyError::InvalidEnvelope)?;
-        if iv.len() != IV_BYTES {
-            return Err(FamilyError::InvalidEnvelope);
-        }
+        let iv: [u8; IV_BYTES] = match iv.as_slice().try_into() {
+            Ok(bytes) => bytes,
+            Err(_) => return Err(FamilyError::InvalidEnvelope),
+        };
         let ciphertext =
             base64url_to_bytes(&sealed.ciphertext_b64).ok_or(FamilyError::InvalidEnvelope)?;
         let aad = result_aad(claim_id);
         let plain = cipher
             .decrypt(
-                Nonce::from_slice(&iv),
+                &Nonce::from(iv),
                 Payload {
                     msg: ciphertext.as_ref(),
                     aad: aad.as_bytes(),
@@ -302,7 +322,8 @@ mod tests {
         let digest = claim_token_digest(&v.token);
         assert_eq!(hex(&digest), v.token_digest_hex);
 
-        let daemon_secret = SecretKey::from_slice(&unhex(&v.daemon_private_hex)).expect("daemon key");
+        let daemon_secret =
+            SecretKey::from_slice(&unhex(&v.daemon_private_hex)).expect("daemon key");
         let ext_secret = SecretKey::from_slice(&unhex(&v.ext_private_hex)).expect("ext key");
         let ext_pub_bytes = base64url_to_bytes(&v.ext_public_b64).expect("ext pub");
         let daemon_pub_bytes = base64url_to_bytes(&v.daemon_public_b64).expect("daemon pub");
@@ -311,19 +332,23 @@ mod tests {
             ext_pub_bytes.as_slice()
         );
         assert_eq!(
-            daemon_secret.public_key().to_encoded_point(false).as_bytes(),
+            daemon_secret
+                .public_key()
+                .to_encoded_point(false)
+                .as_bytes(),
             daemon_pub_bytes.as_slice()
         );
 
         let ext_public = PublicKey::from_sec1_bytes(&ext_pub_bytes).expect("parse ext pub");
-        let shared = p256::ecdh::diffie_hellman(daemon_secret.to_nonzero_scalar(), ext_public.as_affine());
-        assert_eq!(hex(shared.raw_secret_bytes().as_slice()), v.shared_x_hex);
+        let shared =
+            p256::ecdh::diffie_hellman(daemon_secret.to_nonzero_scalar(), ext_public.as_affine());
+        assert_eq!(hex(&shared.raw_secret_bytes()[..]), v.shared_x_hex);
 
         let transcript = setup_transcript_hash(&digest, &ext_pub_bytes, &daemon_pub_bytes);
         assert_eq!(hex(&transcript), v.transcript_hex);
 
         let keys = derive_setup_keys_from_shared(
-            shared.raw_secret_bytes().as_slice(),
+            &shared.raw_secret_bytes()[..],
             &digest,
             &ext_pub_bytes,
             &daemon_pub_bytes,
@@ -349,18 +374,25 @@ mod tests {
         let digest = claim_token_digest(&token);
         let daemon = SetupEphemeral::generate();
         let ext = SetupEphemeral::generate();
-        let daemon_keys = daemon.derive(&digest, ext.public_b64()).expect("daemon derive");
+        let daemon_keys = daemon
+            .derive(&digest, ext.public_b64())
+            .expect("daemon derive");
         let ext_pub = base64url_to_bytes(ext.public_b64()).expect("ext pub");
         let daemon_pub = base64url_to_bytes(daemon.public_b64()).expect("daemon pub");
         let ext_public = PublicKey::from_sec1_bytes(&daemon_pub).expect("pub");
         let shared = ext.secret.diffie_hellman(&ext_public);
-        let ext_keys =
-            derive_setup_keys_from_shared(shared.raw_secret_bytes().as_slice(), &digest, &ext_pub, &daemon_pub)
-                .expect("ext derive");
+        let ext_keys = derive_setup_keys_from_shared(
+            &shared.raw_secret_bytes()[..],
+            &digest,
+            &ext_pub,
+            &daemon_pub,
+        )
+        .expect("ext derive");
         assert_eq!(daemon_keys.sas, ext_keys.sas);
 
         let plain = SetupClaimResultPlain {
             v: 1,
+            key_gen: bmxt_vault::FAMILY_KEY_GENERATION,
             family_id: "familyAAAA".into(),
             seed_b64: "seed".into(),
             from_device_id: "deviceAAAA".into(),

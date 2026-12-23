@@ -10,6 +10,7 @@ Templates for adding built-in commands against the **closed inter-command vocabu
 | [`command-reuse-ui-action.example.rs`](./command-reuse-ui-action.example.rs) | Rust `run` that returns existing `UiAction` only |
 | [`command-list-producer.steps.md`](./command-list-producer.steps.md) | New or extended `-list` producer → `ListResult` / bmxtRule |
 | [`pipe-consumer.steps.md`](./pipe-consumer.steps.md) | New pipe `|` consumer (`acceptsKinds`) |
+| [`picker-subprompt-adapter.steps.md`](./picker-subprompt-adapter.steps.md) | A picker column with its own prompt (sub-prompt frame + adapter) |
 
 Scaffold: `pnpm run new:command -- <module> <canonical_name> [aliases...]`
 

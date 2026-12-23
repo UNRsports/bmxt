@@ -15,6 +15,10 @@
     "ja": "error: パイプ入力にリロード対象のタブ（page.open）がありません",
     "en": "error: pipe input has no page.open tab records for reload"
   },
+  "pipe.tabPin.noTabs": {
+    "ja": "error: パイプ入力にピン留め対象のタブ（page.open）がありません",
+    "en": "error: pipe input has no page.open tab records for tab -pin-on / -pin-off"
+  },
   "pipe.error.kindMismatch": {
     "ja": "error: パイプ先 {stage} はレコード種別 [{kinds}] のみ受け付けます",
     "en": "error: pipe consumer {stage} accepts only record kinds [{kinds}]"
@@ -43,9 +47,9 @@
     "ja": "error: `--close` はローカルタブのみ対象です（リモート行を含めないでください）",
     "en": "error: `--close` applies to local tabs only (do not include remote rows)"
   },
-  "pipe.browse.noListResult": {
-    "ja": "error: browse には `-list` 列挙の ListResult が必要です（例: tab -list | browse）",
-    "en": "error: browse requires a `-list` ListResult (e.g. tab -list | browse)"
+  "pipe.picker.noListResult": {
+    "ja": "error: picker には `-list` 列挙の ListResult が必要です（例: tab -list | picker）",
+    "en": "error: picker requires a `-list` ListResult (e.g. tab -list | picker)"
   },
   "pipe.open.noUrls": {
     "ja": "error: パイプ入力に開ける URL がありません",

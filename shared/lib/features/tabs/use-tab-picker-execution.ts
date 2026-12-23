@@ -30,7 +30,10 @@ import {
   resolveBeforeTabIdOutsideMovers,
   resolveMoveInsertSlot
 } from "./resolve-move-insert-slot.ts"
-import { resolveFamilySendDestination } from "./resolve-family-send-dest.ts"
+import {
+  resolveFamilyPullDestination,
+  resolveFamilySendDestination
+} from "./resolve-family-send-dest.ts"
 import {
   buildCloseWindowsCommandLine,
   buildGroupNewCommandLine,
@@ -41,11 +44,14 @@ import {
   buildTabMoveCommandLine,
   buildTabNewBlankCommandLine,
   buildTabNewWindowCommandLine,
+  buildTabPinCommandLine,
+  buildTabPullCommandLine,
   buildTabReloadCommandLine,
   buildWindowFocusCommandLine
 } from "../picker/build-picker-command-line.ts"
 import { chromeTabGroupIdsFromMarkedGroupKeys } from "./tab-picker-keyboard"
 import { isMoveHeaderDestMode } from "./move-dest-navigable"
+import { pinActionTurnsOn, pinnedStatesForTabIds } from "./tab-picker-action-menu"
 
 export type TabPickerExecutionParams = {
   rows: TabPickerRow[]
@@ -291,7 +297,35 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
   ])
 
   const executeFamilySendAtDest = useCallback(
-    async (destHi: number, tabIds: number[], closeAfter: boolean): Promise<boolean> => {
+    async (
+      destHi: number,
+      tabIds: number[],
+      closeAfter: boolean,
+      headerDest: boolean
+    ): Promise<boolean> => {
+      const pull = resolveFamilyPullDestination(
+        rows,
+        visibleRowIndices,
+        destHi,
+        headerDest,
+        tabIds,
+        []
+      )
+      if (pull !== null) {
+        const line = buildTabPullCommandLine(pull.deviceId, pull.peerTabIds, {
+          windowId: pull.windowId,
+          beforeTabId: pull.beforeTabId,
+          groupId: pull.groupId,
+          ungroup: pull.ungroup,
+          close: closeAfter
+        })
+        if (line === null) {
+          await onAppendLog?.([tTabs("tabs.picker.error.executeFailed", locale)])
+          return true
+        }
+        submitLine(line)
+        return true
+      }
       const dest = resolveFamilySendDestination(rows, visibleRowIndices, destHi)
       if (dest === null) {
         return false
@@ -325,7 +359,13 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
     if (selectedTabIds.length === 0) {
       return
     }
-    const handled = await executeFamilySendAtDest(moveDestHi, selectedTabIds, moveCloseAfter)
+    const headerDestMode = isMoveHeaderDestMode(markedKind)
+    const handled = await executeFamilySendAtDest(
+      moveDestHi,
+      selectedTabIds,
+      moveCloseAfter,
+      headerDestMode
+    )
     if (handled) {
       clearMarkedViaReducer()
       await onRefreshRows?.()
@@ -334,7 +374,6 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
     if (visibleRowIndices.length === 0) {
       return
     }
-    const headerDestMode = isMoveHeaderDestMode(markedKind)
     const slot = resolveMoveInsertSlot(rows, visibleRowIndices, moveDestHi, {
       headerDestMode
     })
@@ -678,7 +717,8 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
         const familyHandled = await executeFamilySendAtDest(
           snapshot.moveDestHi,
           execTabIds,
-          moveCloseAfter
+          moveCloseAfter,
+          isMoveHeaderDestMode(snapshot.markedKind)
         )
         if (familyHandled) {
           clearMarkedViaReducer()
@@ -976,6 +1016,37 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
     ]
   )
 
+  /**
+   * EN: Action-menu pin/unpin → typed `tab -pin-on|-pin-off` line (local chips or `--device`).
+   *     Direction: any unpinned target → pin ON; all pinned → pin OFF.
+   * JA: 操作メニューのピン留め。未ピン留めが1つでもあれば ON、全てピン留め済みなら OFF。
+   */
+  const executePinForTabIds = useCallback(
+    async (tabIds: readonly number[]) => {
+      const pinned = pinActionTurnsOn(pinnedStatesForTabIds(rows, tabIds))
+      const classified = classifyPickerSelection(rows, tabIds, [])
+      let line: string | null = null
+      if (classified.kind === "mixed") {
+        await onAppendLog?.([tTabs("tabs.picker.remote.mixedDevices", locale)])
+        return
+      }
+      if (classified.kind === "remote") {
+        line = buildTabPinCommandLine(classified.peerTabIds, pinned, {
+          deviceId: classified.deviceId
+        })
+      } else if (classified.kind === "local") {
+        line = buildTabPinCommandLine(classified.tabIds, pinned)
+      }
+      if (line === null || !submitLine) {
+        await onAppendLog?.([`error: ${tTabs("tabs.picker.error.executeFailed", locale)}`])
+        return
+      }
+      clearMarkedViaReducer()
+      submitLine(line)
+    },
+    [clearMarkedViaReducer, locale, onAppendLog, rows, submitLine]
+  )
+
   const runExecutionIntent = useCallback(
     async (intent: ExecutionIntent) => {
       await runExecutionIntentForSnapshot(
@@ -1015,6 +1086,7 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
     executeCreateNewGroup,
     executeOpenNewTabFromUrl,
     runExecutionIntent,
-    runExecutionIntentForSnapshot
+    runExecutionIntentForSnapshot,
+    executePinForTabIds
   }
 }

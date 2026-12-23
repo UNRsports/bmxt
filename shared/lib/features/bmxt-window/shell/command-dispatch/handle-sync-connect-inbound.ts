@@ -11,7 +11,6 @@ import {
 } from "../../../sync/handshake/common/rtc-handshake-codec.ts"
 import { parseSyncSetupRtcPaste } from "../../../sync/handshake/clipboard/rtc-paste.ts"
 import { isSyncSetupCancel } from "../../../sync/setup/sync-setup-pending.ts"
-import { isSyncWizardOpen } from "../../../sync/wizard/sync-wizard-state.ts"
 import {
   clearPrompt,
   recordCommandHistory,
@@ -25,17 +24,15 @@ function looksLikeHandshakePaste(raw: string): boolean {
 }
 
 /**
- * EN: Fallback when the wizard is closed but a connect pending still awaits paste.
- *     Primary path is the sync wizard textarea.
- * JA: ウィザードが閉じているが connect pending が残っているときのフォールバック。
- *     本線は sync ウィザードの貼付欄。
+ * EN: Prompt-line paste for a connect pending left by the manual `sync -offer` / `-answer`
+ *     commands. While a `sync -setup` / `-connect` dialogue runs, `submitLine` routes the line to
+ *     the dialogue before this point.
+ * JA: 手動の `sync -offer` / `-answer` が残した connect pending へのプロンプト行の貼り付け。
+ *     `sync -setup` / `-connect` の対話中は、`submitLine` がここより前で対話に回す。
  */
 export function tryHandleSyncConnectInbound(
   ctx: CommandDispatchContext
 ): CommandDispatchResult {
-  if (isSyncWizardOpen()) {
-    return "not_handled"
-  }
   const pending = getSyncConnectPending()
   if (
     pending === null ||

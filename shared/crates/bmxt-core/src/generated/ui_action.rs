@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::host_effect::{Access, Scope};
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum UiAction {
@@ -40,6 +42,11 @@ pub enum UiAction {
     },
     #[serde(rename = "nav_arm")]
     NavArm,
+    #[serde(rename = "nav_arm_remote")]
+    NavArmRemote {
+    device_id: String,
+    tab_id: i64,
+    },
     #[serde(rename = "nav_confirm_close")]
     NavConfirmClose {
     target: String,
@@ -61,6 +68,11 @@ pub enum UiAction {
     line: String,
     list_id: String,
     show_url: String,
+    },
+    #[serde(rename = "password_op")]
+    PasswordOp {
+    minutes: String,
+    op: String,
     },
     #[serde(rename = "picker_pass")]
     PickerPass,
@@ -126,6 +138,8 @@ pub enum UiAction {
     SyncAnswer {
     code: String,
     },
+    #[serde(rename = "sync_audit")]
+    SyncAudit,
     #[serde(rename = "sync_bookmark_send")]
     SyncBookmarkSend {
     device_id: String,
@@ -149,6 +163,12 @@ pub enum UiAction {
     SyncPair {
     invite: String,
     },
+    #[serde(rename = "sync_peer_grant")]
+    SyncPeerGrant {
+    action: String,
+    device_id: String,
+    kinds: String,
+    },
     #[serde(rename = "sync_ping")]
     SyncPing {
     device_id: String,
@@ -166,4 +186,168 @@ pub enum UiAction {
     name: String,
     window_id: i64,
     },
+}
+
+impl UiAction {
+    /// EN: Declared access (`access` in the manifest); read-only exec refuses `Write`.
+    pub fn access(&self) -> Access {
+        match self {
+            Self::BookmarkBackup => Access::Write,
+            Self::BookmarkRestore { .. } => Access::Write,
+            Self::ClosePicker { .. } => Access::Write,
+            Self::ContinuationPrompt { .. } => Access::Read,
+            Self::GroupNewFromSelection => Access::Write,
+            Self::HistoryBackup => Access::Write,
+            Self::HistoryRestore { .. } => Access::Write,
+            Self::JumpTarget { .. } => Access::Write,
+            Self::NavArm => Access::Write,
+            Self::NavArmRemote { .. } => Access::Write,
+            Self::NavConfirmClose { .. } => Access::Write,
+            Self::NavDisarm => Access::Write,
+            Self::OpenPicker { .. } => Access::Write,
+            Self::OpenPlainList { .. } => Access::Read,
+            Self::PasswordOp { .. } => Access::Write,
+            Self::PickerPass => Access::Write,
+            Self::SessionSettingName { .. } => Access::Write,
+            Self::SessionSwitch { .. } => Access::Write,
+            Self::SetMode { .. } => Access::Write,
+            Self::SettingBgImport { .. } => Access::Write,
+            Self::SettingCancel => Access::Write,
+            Self::SettingExport => Access::Write,
+            Self::SettingImport => Access::Write,
+            Self::SettingPickDir => Access::Write,
+            Self::SettingReload => Access::Write,
+            Self::SettingResetDefault => Access::Write,
+            Self::SettingRestoreSetup => Access::Write,
+            Self::SettingSave => Access::Write,
+            Self::SettingSet { .. } => Access::Write,
+            Self::SettingSnapshotPickDir => Access::Write,
+            Self::SettingSnapshotStorage { .. } => Access::Write,
+            Self::SettingStorage { .. } => Access::Write,
+            Self::ShowHelp => Access::Read,
+            Self::SnapshotSave { .. } => Access::Write,
+            Self::SyncAccept { .. } => Access::Write,
+            Self::SyncAnswer { .. } => Access::Write,
+            Self::SyncAudit => Access::Read,
+            Self::SyncBookmarkSend { .. } => Access::Write,
+            Self::SyncConnect { .. } => Access::Write,
+            Self::SyncMembers => Access::Read,
+            Self::SyncOffer => Access::Write,
+            Self::SyncOpen { .. } => Access::Write,
+            Self::SyncPair { .. } => Access::Write,
+            Self::SyncPeerGrant { .. } => Access::Write,
+            Self::SyncPing { .. } => Access::Read,
+            Self::SyncSetname { .. } => Access::Write,
+            Self::SyncSetup => Access::Write,
+            Self::SyncStatus => Access::Read,
+            Self::WindowRename { .. } => Access::Write,
+        }
+    }
+
+    /// EN: Declared write scope (`scope` in the manifest); `None` for read entries.
+    pub fn scope(&self) -> Option<Scope> {
+        match self {
+            Self::BookmarkBackup => Some(Scope::Local),
+            Self::BookmarkRestore { .. } => Some(Scope::Peer),
+            Self::ClosePicker { .. } => Some(Scope::Local),
+            Self::ContinuationPrompt { .. } => None,
+            Self::GroupNewFromSelection => Some(Scope::Local),
+            Self::HistoryBackup => Some(Scope::Local),
+            Self::HistoryRestore { .. } => Some(Scope::Peer),
+            Self::JumpTarget { .. } => Some(Scope::Local),
+            Self::NavArm => Some(Scope::Local),
+            Self::NavArmRemote { .. } => Some(Scope::Peer),
+            Self::NavConfirmClose { .. } => Some(Scope::Peer),
+            Self::NavDisarm => Some(Scope::Local),
+            Self::OpenPicker { .. } => Some(Scope::Local),
+            Self::OpenPlainList { .. } => None,
+            Self::PasswordOp { .. } => Some(Scope::Local),
+            Self::PickerPass => Some(Scope::Local),
+            Self::SessionSettingName { .. } => Some(Scope::Local),
+            Self::SessionSwitch { .. } => Some(Scope::Local),
+            Self::SetMode { .. } => Some(Scope::Local),
+            Self::SettingBgImport { .. } => Some(Scope::Local),
+            Self::SettingCancel => Some(Scope::Local),
+            Self::SettingExport => Some(Scope::Local),
+            Self::SettingImport => Some(Scope::Local),
+            Self::SettingPickDir => Some(Scope::Local),
+            Self::SettingReload => Some(Scope::Local),
+            Self::SettingResetDefault => Some(Scope::Local),
+            Self::SettingRestoreSetup => Some(Scope::Local),
+            Self::SettingSave => Some(Scope::Local),
+            Self::SettingSet { .. } => Some(Scope::Local),
+            Self::SettingSnapshotPickDir => Some(Scope::Local),
+            Self::SettingSnapshotStorage { .. } => Some(Scope::Local),
+            Self::SettingStorage { .. } => Some(Scope::Local),
+            Self::ShowHelp => None,
+            Self::SnapshotSave { .. } => Some(Scope::Local),
+            Self::SyncAccept { .. } => Some(Scope::Local),
+            Self::SyncAnswer { .. } => Some(Scope::Local),
+            Self::SyncAudit => None,
+            Self::SyncBookmarkSend { .. } => Some(Scope::Peer),
+            Self::SyncConnect { .. } => Some(Scope::Local),
+            Self::SyncMembers => None,
+            Self::SyncOffer => Some(Scope::Local),
+            Self::SyncOpen { .. } => Some(Scope::Peer),
+            Self::SyncPair { .. } => Some(Scope::Local),
+            Self::SyncPeerGrant { .. } => Some(Scope::Local),
+            Self::SyncPing { .. } => None,
+            Self::SyncSetname { .. } => Some(Scope::Local),
+            Self::SyncSetup => Some(Scope::Local),
+            Self::SyncStatus => None,
+            Self::WindowRename { .. } => Some(Scope::Peer),
+        }
+    }
+}
+
+/// Closed-value fields (manifest `{ "enum": [...] }`): `Some("<kind>.<field>")` when a value is outside its list.
+pub fn ui_action_enum_violation(action: &UiAction) -> Option<&'static str> {
+    match action {
+        UiAction::NavConfirmClose { target, .. } => {
+            if !["tab", "window"].contains(&target.as_str()) {
+                return Some("nav_confirm_close.target");
+            }
+            None
+        }
+        UiAction::PasswordOp { op, .. } => {
+            if !["change", "join", "lock", "purge_legacy", "reset", "session", "set", "status", "unlock"].contains(&op.as_str()) {
+                return Some("password_op.op");
+            }
+            None
+        }
+        UiAction::SetMode { feature_id, mode, .. } => {
+            if !["dom", "sync_remote_nav", "tabs", "translate", "tutorial"].contains(&feature_id.as_str()) {
+                return Some("set_mode.feature_id");
+            }
+            if !["auto", "en-ja", "ja-en", "manual", "off", "on", "skip", "start", "status"].contains(&mode.as_str()) {
+                return Some("set_mode.mode");
+            }
+            None
+        }
+        UiAction::SettingSnapshotStorage { mode, .. } => {
+            if !["bundled", "vault"].contains(&mode.as_str()) {
+                return Some("setting_snapshot_storage.mode");
+            }
+            None
+        }
+        UiAction::SettingStorage { mode, .. } => {
+            if !["external", "internal"].contains(&mode.as_str()) {
+                return Some("setting_storage.mode");
+            }
+            None
+        }
+        UiAction::SyncBookmarkSend { mode, .. } => {
+            if !["both", "open", "save"].contains(&mode.as_str()) {
+                return Some("sync_bookmark_send.mode");
+            }
+            None
+        }
+        UiAction::SyncPeerGrant { action, .. } => {
+            if !["allow", "deny"].contains(&action.as_str()) {
+                return Some("sync_peer_grant.action");
+            }
+            None
+        }
+        _ => None,
+    }
 }

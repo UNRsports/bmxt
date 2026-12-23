@@ -1,6 +1,7 @@
 use crate::cmd::helpers::{self, normalize_token};
-use crate::ir::{effects, msg_key, msgs, ui, HostEffect, DispatchBundle, UiAction};
-use crate::line_parse::parse_http_url_candidate;
+use crate::ir::{effects, msg_key, msgs, ui, DispatchBundle, HostEffect, UiAction};
+use crate::line_parse::{parse_http_url_candidate, unquote_token};
+use crate::time_bound::parse_time_bound_ms;
 
 const USAGE_KEYS: &[&str] = &[
     "cmd.history.usage.line1",
@@ -9,8 +10,10 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.history.usage.line4",
 ];
 
-const MAX_URL_LEN: usize = 2048;
-const MAX_URLS_CSV: usize = 32_000;
+const MAX_URL_BYTES: usize = 6144;
+const MAX_URLS_CSV_BYTES: usize = 96_000;
+/** EN: URLs one `history -delete` removes (the host refuses more). */
+const MAX_DELETE_URLS: usize = 200;
 
 fn msgs_from_keys(keys: &[&str]) -> DispatchBundle {
     msgs(keys.iter().map(|k| msg_key(k)).collect())
@@ -21,8 +24,9 @@ fn usage() -> DispatchBundle {
 }
 
 fn sanitize_url(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_URL_LEN {
+    let value = unquote_token(raw);
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.len() > MAX_URL_BYTES {
         return None;
     }
     parse_http_url_candidate(trimmed)
@@ -30,27 +34,6 @@ fn sanitize_url(raw: &str) -> Option<String> {
 
 fn has_flag(args: &[String], flag: &str) -> bool {
     args.iter().any(|a| a == flag)
-}
-
-fn parse_iso_to_ms(raw: &str) -> Option<i64> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > 64 {
-        return None;
-    }
-    // Accept epoch millis digits or leave ISO for host parse (pass through as string).
-    if trimmed.chars().all(|c| c.is_ascii_digit()) {
-        return trimmed.parse::<i64>().ok().filter(|n| *n >= 0);
-    }
-    // Host will parse ISO-8601; Rust only length/charset-sanitizes.
-    if !trimmed
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || "-:.+TZ ".contains(c))
-    {
-        return None;
-    }
-    // Encode as negative sentinel-free marker: host receives the string via effect fields.
-    // We store the raw ISO in start_ms/end_ms strings from the caller.
-    Some(0)
 }
 
 fn run_list(args: &[String]) -> DispatchBundle {
@@ -72,8 +55,8 @@ fn run_list(args: &[String]) -> DispatchBundle {
             if device_scope != "local" {
                 return usage();
             }
-            // EN: Bare `--device` (no id) is a valid plan; host picks via `| browse` or misuse on plain.
-            // JA: ID なし `--device` は合法 plan。plain はホストが misuse、`| browse` で番号選択。
+            // EN: Bare `--device` (no id) is a valid plan; host picks via `| picker` or misuse on plain.
+            // JA: ID なし `--device` は合法 plan。plain はホストが misuse、`| picker` で番号選択。
             device_scope = "device".to_string();
             if let Some(id) =
                 helpers::optional_device_id_after_device_flag(args.get(i + 1).map(String::as_str))
@@ -145,48 +128,47 @@ fn run_delete(args: &[String]) -> DispatchBundle {
         let Some(url) = sanitize_url(token) else {
             return usage();
         };
+        if urls.len() >= MAX_DELETE_URLS {
+            return usage();
+        }
         urls.push(url);
     }
     let csv = urls.join("\n");
-    if csv.len() > MAX_URLS_CSV {
+    if csv.len() > MAX_URLS_CSV_BYTES {
         return usage();
     }
     effects(vec![HostEffect::HistoryDeleteUrl { urls: csv }])
 }
 
 fn run_delete_range(args: &[String]) -> DispatchBundle {
-    let mut from_raw: Option<String> = None;
-    let mut to_raw: Option<String> = None;
+    let mut from_ms: Option<u64> = None;
+    let mut to_ms: Option<u64> = None;
     let mut i = 2usize;
     while i < args.len() {
-        if args[i] == "--from" {
-            let Some(raw) = args.get(i + 1) else {
+        if args[i] == "--from" || args[i] == "--to" {
+            let Some(ms) = args.get(i + 1).and_then(|raw| parse_time_bound_ms(raw)) else {
                 return usage();
             };
-            if parse_iso_to_ms(raw).is_none() {
-                return usage();
+            if args[i] == "--from" {
+                from_ms = Some(ms);
+            } else {
+                to_ms = Some(ms);
             }
-            from_raw = Some(raw.trim().to_string());
-            i += 2;
-            continue;
-        }
-        if args[i] == "--to" {
-            let Some(raw) = args.get(i + 1) else {
-                return usage();
-            };
-            if parse_iso_to_ms(raw).is_none() {
-                return usage();
-            }
-            to_raw = Some(raw.trim().to_string());
             i += 2;
             continue;
         }
         return usage();
     }
-    let (Some(start_ms), Some(end_ms)) = (from_raw, to_raw) else {
+    let (Some(start), Some(end)) = (from_ms, to_ms) else {
         return usage();
     };
-    effects(vec![HostEffect::HistoryDeleteRange { start_ms, end_ms }])
+    if end < start {
+        return usage();
+    }
+    effects(vec![HostEffect::HistoryDeleteRange {
+        start_ms: start.to_string(),
+        end_ms: end.to_string(),
+    }])
 }
 
 pub fn run(args: &[String]) -> DispatchBundle {
@@ -230,12 +212,7 @@ mod tests {
         let bundle = run(&["history".into(), "-list".into(), "foo".into()]);
         match bundle {
             DispatchBundle::Ui {
-                action:
-                    UiAction::OpenPlainList {
-                        list_id,
-                        line,
-                        ..
-                    },
+                action: UiAction::OpenPlainList { list_id, line, .. },
                 ..
             } => {
                 assert_eq!(list_id, "history");
@@ -281,12 +258,56 @@ mod tests {
                 } => {
                     assert_eq!(device_scope, "device");
                     assert!(device_id.is_empty());
-                    assert!(dispatch_line.ends_with("--device") || dispatch_line.contains("--device "));
+                    assert!(
+                        dispatch_line.ends_with("--device") || dispatch_line.contains("--device ")
+                    );
                     assert!(!dispatch_line.contains("--device  "));
                 }
                 other => panic!("unexpected: {other:?}"),
             },
             other => panic!("unexpected: {other:?}"),
         }
+    }
+
+    fn range(from: &str, to: &str) -> DispatchBundle {
+        run(&[
+            "history".into(),
+            "-delete-range".into(),
+            "--from".into(),
+            from.into(),
+            "--to".into(),
+            to.into(),
+        ])
+    }
+
+    #[test]
+    fn delete_range_emits_epoch_ms_and_checks_order() {
+        match range("2026-11-20T00:00:00.000Z", "2026-11-20T23:59:59.999Z") {
+            DispatchBundle::Effects { effects, .. } => match &effects[0] {
+                HostEffect::HistoryDeleteRange { start_ms, end_ms } => {
+                    assert_eq!(start_ms, "1795132800000");
+                    assert_eq!(end_ms, "1795219199999");
+                }
+                other => panic!("unexpected: {other:?}"),
+            },
+            other => panic!("unexpected: {other:?}"),
+        }
+        assert!(matches!(
+            range("2026-11-21", "2026-11-20"),
+            DispatchBundle::Msgs { .. }
+        ));
+        assert!(matches!(
+            range("2026-11-20T09:00", "2026-11-20T10:00"),
+            DispatchBundle::Msgs { .. }
+        ));
+    }
+
+    #[test]
+    fn delete_refuses_more_than_200_urls() {
+        let mut args: Vec<String> = vec!["history".into(), "-delete".into()];
+        for i in 0..=MAX_DELETE_URLS {
+            args.push(format!("https://e{i}.example/"));
+        }
+        assert!(matches!(run(&args), DispatchBundle::Msgs { .. }));
     }
 }

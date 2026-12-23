@@ -46,18 +46,22 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
     { head: "-activate", trailingTokens: ["--device","--focus"] as const, tail: "rest" },
     { head: "-shot", trailingTokens: ["--device","--tab","--quality"] as const, tail: "rest" },
     { head: "-new", trailingTokens: ["--window","--device"] as const, tail: "rest" },
+    { head: "-pin-on", trailingTokens: ["--device"] as const, tail: "rest" },
+    { head: "-pin-off", trailingTokens: ["--device"] as const, tail: "rest" },
     { head: "-moveurl", trailingTokens: [] as const, tail: "rest_http_url" },
     { head: "-nowurl", trailingTokens: [] as const, tail: "none" },
     { head: "-send", trailingTokens: [] as const, tail: "rest" },
+    { head: "-pull", trailingTokens: ["--device","--tab","--window","--before","--group","--ungroup","--close"] as const, tail: "rest" },
     { head: "help", trailingTokens: [] as const, tail: "none" }
   ] as const,
   "nav": [
-    { head: "-enter", trailingTokens: [] as const, tail: "none" },
+    { head: "-enter", trailingTokens: ["--device","--tab"] as const, tail: "rest" },
     { head: "-exit", trailingTokens: [] as const, tail: "none" },
     { head: "-windowclose", trailingTokens: [] as const, tail: "none" },
     { head: "-click", trailingTokens: [] as const, tail: "rest" },
     { head: "-move", trailingTokens: [] as const, tail: "rest" },
-    { head: "-type", trailingTokens: [] as const, tail: "rest" }
+    { head: "-type", trailingTokens: [] as const, tail: "rest" },
+    { head: "help", trailingTokens: [] as const, tail: "none" }
   ] as const,
   "translate": [
     { head: "-on", trailingTokens: [] as const, tail: "none" },
@@ -80,7 +84,7 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
   "snapshot": [
     { head: "-save", trailingTokens: [] as const, tail: "rest" }
   ] as const,
-  "browse": [] as const,
+  "picker": [] as const,
   "setting": [
     { head: "-list", trailingTokens: [] as const, tail: "none" },
     { head: "-set", trailingTokens: [] as const, tail: "rest" },
@@ -105,6 +109,18 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
     { head: "-skip", trailingTokens: [] as const, tail: "none" },
     { head: "help", trailingTokens: [] as const, tail: "none" }
   ] as const,
+  "password": [
+    { head: "-status", trailingTokens: [] as const, tail: "none" },
+    { head: "-set", trailingTokens: [] as const, tail: "none" },
+    { head: "-unlock", trailingTokens: [] as const, tail: "none" },
+    { head: "-lock", trailingTokens: [] as const, tail: "none" },
+    { head: "-change", trailingTokens: [] as const, tail: "none" },
+    { head: "-session", trailingTokens: [] as const, tail: "rest" },
+    { head: "-join", trailingTokens: [] as const, tail: "none" },
+    { head: "-purge-legacy", trailingTokens: [] as const, tail: "none" },
+    { head: "-reset", trailingTokens: [] as const, tail: "none" },
+    { head: "help", trailingTokens: [] as const, tail: "none" }
+  ] as const,
   "sync": [
     { head: "-setup", trailingTokens: [] as const, tail: "none" },
     { head: "-status", trailingTokens: [] as const, tail: "none" },
@@ -116,6 +132,10 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
     { head: "-answer", trailingTokens: [] as const, tail: "rest" },
     { head: "-accept", trailingTokens: [] as const, tail: "rest" },
     { head: "-ping", trailingTokens: [] as const, tail: "rest" },
+    { head: "-remote-nav", trailingTokens: ["--on","--off"] as const, tail: "none" },
+    { head: "-allow", trailingTokens: ["--dom","--capture","--all"] as const, tail: "rest" },
+    { head: "-deny", trailingTokens: ["--dom","--capture","--all"] as const, tail: "rest" },
+    { head: "-audit", trailingTokens: [] as const, tail: "none" },
     { head: "help", trailingTokens: [] as const, tail: "none" }
   ] as const,
   "bookmark": [
@@ -156,7 +176,7 @@ export function getSubcommandBranches(canonicalName: string): readonly CommandSu
   return COMMAND_SUBCOMMAND_BRANCHES[canonicalName] ?? EMPTY_BRANCHES
 }
 
-/** Tab completion: second token after `canonicalName ` (prefix filter, canonical spelling). */
+/** Tab completion: second token after `canonicalName ` (substring filter, canonical spelling). */
 export function listSecondTokenCandidatesByCommand(
   canonicalName: string,
   prefix: string
@@ -164,7 +184,7 @@ export function listSecondTokenCandidatesByCommand(
   const branches = getSubcommandBranches(canonicalName)
   if (branches.length === 0) return []
   const p = prefix.toLowerCase()
-  return branches.map((b) => b.head).filter((h) => h.toLowerCase().startsWith(p))
+  return branches.map((b) => b.head).filter((h) => h.toLowerCase().includes(p))
 }
 
 /** Optional third fixed tokens after `secondTokenLower` (e.g. `-u` after `tab -list`). */
@@ -177,7 +197,7 @@ export function listThirdTokenCandidates(
   const br = branches.find((b) => b.head.toLowerCase() === secondTokenLower)
   if (!br?.trailingTokens?.length) return []
   const p = prefix.toLowerCase()
-  return [...br.trailingTokens].filter((t) => t.toLowerCase().startsWith(p))
+  return [...br.trailingTokens].filter((t) => t.toLowerCase().includes(p))
 }
 
 /** Enter with a single first token: restore `name ` when manifest declares subcommands. */
@@ -226,11 +246,11 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
       return false
     case "tab": {
       const lower = token.toLowerCase()
-      return lower === "-list" || lower === "-exit" || lower === "-setting" || lower === "-activate" || lower === "-shot" || lower === "-new" || lower === "-moveurl" || lower === "-nowurl" || lower === "-send" || lower === "help"
+      return lower === "-list" || lower === "-exit" || lower === "-setting" || lower === "-activate" || lower === "-shot" || lower === "-new" || lower === "-pin-on" || lower === "-pin-off" || lower === "-moveurl" || lower === "-nowurl" || lower === "-send" || lower === "-pull" || lower === "help"
     }
     case "nav": {
       const lower = token.toLowerCase()
-      return lower === "-enter" || lower === "-exit" || lower === "-windowclose" || lower === "-click" || lower === "-move" || lower === "-type"
+      return lower === "-enter" || lower === "-exit" || lower === "-windowclose" || lower === "-click" || lower === "-move" || lower === "-type" || lower === "help"
     }
     case "translate": {
       const lower = token.toLowerCase()
@@ -248,7 +268,7 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
       const lower = token.toLowerCase()
       return lower === "-save"
     }
-    case "browse":
+    case "picker":
       return false
     case "setting": {
       const lower = token.toLowerCase()
@@ -258,9 +278,13 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
       const lower = token.toLowerCase()
       return lower === "-start" || lower === "-skip" || lower === "help"
     }
+    case "password": {
+      const lower = token.toLowerCase()
+      return lower === "-status" || lower === "-set" || lower === "-unlock" || lower === "-lock" || lower === "-change" || lower === "-session" || lower === "-join" || lower === "-purge-legacy" || lower === "-reset" || lower === "help"
+    }
     case "sync": {
       const lower = token.toLowerCase()
-      return lower === "-setup" || lower === "-status" || lower === "-pair" || lower === "-members" || lower === "-connect" || lower === "-setname" || lower === "-offer" || lower === "-answer" || lower === "-accept" || lower === "-ping" || lower === "help"
+      return lower === "-setup" || lower === "-status" || lower === "-pair" || lower === "-members" || lower === "-connect" || lower === "-setname" || lower === "-offer" || lower === "-answer" || lower === "-accept" || lower === "-ping" || lower === "-remote-nav" || lower === "-allow" || lower === "-deny" || lower === "-audit" || lower === "help"
     }
     case "bookmark": {
       const lower = token.toLowerCase()

@@ -483,6 +483,37 @@
     "expect": {
       "effects": [
         {
+          "device_id": "",
+          "kind": "tab_pin",
+          "pinned": "true",
+          "tab_ids": []
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "tab -pin-on"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
+          "device_id": "peer_a",
+          "kind": "tab_pin",
+          "pinned": "false",
+          "tab_ids": [
+            12,
+            34
+          ]
+        }
+      ],
+      "ty": "effects"
+    },
+    "line": "tab -pin-off 12 34 --device peer_a"
+  },
+  {
+    "expect": {
+      "effects": [
+        {
           "dup_mode": "force",
           "entries": "https://example.com\tEx",
           "folder_parent_id": "",

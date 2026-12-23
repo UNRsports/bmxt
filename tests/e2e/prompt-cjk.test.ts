@@ -18,8 +18,8 @@ import {
   type BmxtSession
 } from "./harness.ts"
 
-const CJK_COMMAND = "search -list --all リスト | browse"
-const ASCII_COMMAND = "search -list --all test | browse"
+const CJK_COMMAND = "search -list --all リスト | picker"
+const ASCII_COMMAND = "search -list --all test | picker"
 
 describe("prompt CJK caret stability", () => {
   let session: BmxtSession
@@ -58,7 +58,7 @@ describe("prompt CJK caret stability", () => {
     await pressPromptKey(driver, Key.DELETE)
     const value = await promptValue(driver)
     assert.equal(value.includes("search -list --all"), true)
-    assert.equal(value.includes("| browse"), true)
+    assert.equal(value.includes("| picker"), true)
     assert.notEqual(value, "")
     assert.equal(value.length, CJK_COMMAND.length - 1)
   })
