@@ -2,20 +2,40 @@
   "0.4.5": {
     "extension": "0.97.0",
     "ja": [
+      "【重要・互換性のない変更】Family の鍵を、自分だけが知るパスワードで暗号化して保存するように変更。以前の暗号化されていない Family 情報は、端末で確認したうえで破棄されるため、Family に参加し直す必要があります。拡張機能 0.97.0 と同時に更新してください",
       "`tab -pin-on` / `tab -pin-off` を追加。接続中ブラウザのタブをピン留め／解除できる（`tab -pin-on <tabId>… --device <id>`、または `tab -list --device <id> | tab -pin-on` のようにパイプで指定）",
       "REPL の候補メニューを前方一致から部分一致に変更（1 文字から絞り込み、前方一致する候補を上位に表示）",
       "グループ名・表示名・URL などの引数でクォート（`'…'` / `\"…\"`）とエスケープを解釈するように。タブグループ名に余計な記号が付く不具合を修正",
       "スマホ版サポートの廃止に伴い、設定 `host-ui` を削除（以前の設定ファイルはそのまま読み込める）",
-      "接続した端末間の通信を BMXt-wire 規格（BMXT-WIRE/1）に準拠させ、送信元が一致しないメッセージを破棄するように",
-      "ファジングテストで見つかった、不正な有効期限を含む Family メッセージの受信時に異常終了する問題を修正"
+      "接続した端末間の通信を BMXt-wire 規格に準拠させ、送信元が一致しないメッセージを破棄するように",
+      "ファジングテストで見つかった、不正な有効期限を含む Family メッセージの受信時に異常終了する問題を修正",
+      "`bmxt`・`bmxt setup`・`bmxt daemon -start`・`sync -pair` は、端末でパスワードを尋ねるように（入力は画面に表示されず、引数・環境変数・MCP からは受け付けない）",
+      "ログイン時の自動起動ではロックを解除しないため、自動起動した daemon は案内を表示して終了する。端末で `bmxt daemon -start` を実行すること",
+      "MCP や `bmxt exec` からブラウザを変更する操作は、受け取ったブラウザで人が承認するまで保留されるように。理由（`reason`）を添えると承認画面に表示される。`bmxt mcp --allow-mutations` は廃止（指定しても無視される）",
+      "CLI 自身の設定を変える行（`setting -set`・`sync -setname` など）は、MCP や `bmxt exec` からは実行できないように。REPL で実行すること",
+      "【互換性のない変更】一覧を選択画面で開くパイプ `| browse` を `| picker` に名称変更",
+      "端末間でやり取りする文字の長さを UTF-8 のバイト数で数えるように統一し、通信規格を BMXt-wire 第 2 版に更新",
+      "`nav -enter` で接続中ブラウザのタブを操作するとき、接続が途切れた後に遅れて届いた操作が実行されないように",
+      "制御文字を含む URL を拒否するように",
+      "`nav help` で nav コマンドの使い方を表示できるように"
     ],
     "en": [
+      "[Important / breaking] The Family key is now stored encrypted with a password that only you know. Earlier unencrypted Family data is discarded after you confirm on the terminal, so you need to join the Family again. Update together with extension 0.97.0",
       "Added `tab -pin-on` / `tab -pin-off` to pin or unpin tabs in a connected browser (`tab -pin-on <tabId>… --device <id>`, or via a pipe such as `tab -list --device <id> | tab -pin-on`)",
       "REPL candidate menu now uses substring matching instead of prefix matching (filters from the first character; prefix matches are listed first)",
       "Arguments such as group names, display names, and URLs now honor quotes (`'…'` / `\"…\"`) and escapes; fixed extra symbols being added to tab group names",
       "Removed the `host-ui` setting following the end of smartphone support (existing settings files still load)",
-      "Traffic between connected devices now follows the BMXt-wire specification (BMXT-WIRE/1); messages whose sender does not match the connection are dropped",
-      "Fixed a crash, found by fuzz testing, when receiving a Family message with a malformed expiry time"
+      "Traffic between connected devices now follows the BMXt-wire specification; messages whose sender does not match the connection are dropped",
+      "Fixed a crash, found by fuzz testing, when receiving a Family message with a malformed expiry time",
+      "`bmxt`, `bmxt setup`, `bmxt daemon -start`, and `sync -pair` now ask for the password on the terminal (input is not shown, and is never taken from arguments, environment variables, or MCP)",
+      "Login autostart does not unlock, so an autostarted daemon shows guidance and exits; run `bmxt daemon -start` in a terminal",
+      "Changes to a browser requested through MCP or `bmxt exec` are now held until a person approves them in that browser. A `reason` you pass is shown in the approval view. `bmxt mcp --allow-mutations` was removed (it is accepted and ignored)",
+      "Lines that change the CLI itself (`setting -set`, `sync -setname`, and so on) can no longer be run through MCP or `bmxt exec`; run them in the REPL",
+      "[Breaking] The pipe that opens a list in a selection view was renamed from `| browse` to `| picker`",
+      "Text lengths exchanged between devices are now counted in UTF-8 bytes, and the communication spec was updated to BMXt-wire version 2",
+      "When `nav -enter` drives a tab in a connected browser, operations that arrive late after the connection dropped are no longer run",
+      "URLs that contain control characters are now refused",
+      "`nav help` now shows how to use the nav command"
     ]
   }
 }

@@ -12,7 +12,7 @@ When that happens, try classic command-line style operation.
 
 ・Use the prompt to list, search, group, move, reload, and close tabs, and more
 ・Search history, bookmarks, open page text, and other browser data
-・Optional local sync between profiles you connect on the same PC
+・Optional local sync between profiles you connect on the same PC (changes from other devices are protected by your password and need a person's approval)
 ・Japanese / English UI locale and appearance settings
 
 The above is only part of what this extension can do.
@@ -33,11 +33,15 @@ This program is under active development and may contain bugs. UNRsports (the de
 Launch with the `launch-bmxt` shortcut (default Shift+Alt+C), then try `tutorial` or `tab -list | picker`.
 
 ◆Version history
-0.96.6:
-- Added support for the BMXt CLI setup wizard (`bmxt setup`): open the setup page shown in the terminal, approve the 6-digit code, and this browser joins your Family
-- During setup, this browser can take in the CLI's UI settings once (previous settings are backed up; restore them with `setting -restore-setup`)
-- Added the `setup` command to the prompt (`setup help` explains the wizard)
-- [Breaking] Stronger encryption between connected devices (Family). Update the CLI to 0.4.0 or later at the same time
-- Fixed an issue where opening BMXt after a browser restart could bring an unrelated window to the front
+0.97.0:
+- [Important / breaking] The key shared between connected devices (Family) is now protected by a password that only you know. Earlier Family data is not carried over: after you confirm, it is discarded and every device must join again. Update the CLI to 0.4.5 or later at the same time
+- Added the `password` command to manage your password. The password is typed only in a dedicated password field and is never stored or shown
+- Changes requested by other devices, the CLI, or MCP now run only after a person approves them in this browser. Reading page content from other devices is also refused by default (allow per device with `sync -allow`)
+- Introduced BMXt-gate, which decides on and records every request from other devices (review the records with `sync -audit`)
+- Added `tab -pull` to bring in tabs from another device, remote nav to drive another device's tab (`nav -enter --device … --tab …`), and tab pinning (`tab -pin-on` / `tab -pin-off`)
+- [Breaking] The pipe `| browse` was renamed to `| picker`
+- The candidate menu now filters by substring, and arguments honor quotes ('…' / "…")
+- Defined the communication spec between devices (BMXt-wire) and updated it to version 2
+- Ended support for phone / mobile browsers
 
 Older releases: https://github.com/UNRsports/bmxt

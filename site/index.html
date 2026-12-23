@@ -114,7 +114,7 @@
         <div>
           <h1>BMXt — Privacy Policy &amp; Disclaimer</h1>
           <p class="muted">Privacy policy &amp; disclaimer · プライバシーポリシーと免責事項</p>
-          <p class="muted">Last updated: December 11, 2026</p>
+          <p class="muted">Last updated: December 23, 2026</p>
         </div>
       </header>
 
@@ -371,6 +371,30 @@
             integrity check (MAC) made with a password-derived key. Older versions kept the Family key as
             plaintext (<code>bmxt_sync_family_v1</code>); after you confirm, that data is deleted, not migrated.
           </li>
+          <li>
+            <strong>Security grants and audit log</strong> — which Family devices you allowed to read pages in
+            this browser (<code>bmxt_security_peer_grants_v1</code> in <code>chrome.storage.local</code>), the
+            time-limited approvals you gave (<code>bmxt_security_window_grants_v1</code> in
+            <code>chrome.storage.session</code>, cleared when the browser closes), and an audit log of decisions on
+            requests from other devices (<code>bmxt_security_audit_v1</code>; time, device id, request type,
+            decision, whether approval was open, and a short reason code only—no URLs, typed text, or page content; at most 500 records and
+            30 days). View the log with <code>sync -audit</code>. While you join with an invite, the invite code
+            waits for your password in <code>chrome.storage.session</code>
+            (<code>bmxt_security_pending_join_v1</code>), and a warning that stored grants failed their integrity
+            check is kept there until you dismiss it (<code>bmxt_security_grant_alert_v1</code>); both are cleared
+            when the browser closes.
+          </li>
+          <li>
+            <strong>Shortcut fallback (Firefox)</strong> — the launch / reset shortcut keys currently assigned to
+            BMXt (<code>bmxt_shortcut_fallback_v1</code>), so the page helper described in section 4.5 can recognize
+            them.
+          </li>
+          <li>
+            <strong>Remote nav</strong> — whether this browser accepts remote nav from Family devices
+            (<code>sync -remote-nav</code>; <code>bmxt_sync_remote_nav_v1</code>), and, on the controlling browser,
+            the last URL seen for each peer tab you drove (<code>bmxt_nav_remote_tab_urls_v1</code>) so BMXt can
+            warn when that tab now shows a different page.
+          </li>
         </ul>
         <p>
           When you close the BMXt window or run <code>exit</code> on the last terminal session, in-memory
@@ -378,7 +402,7 @@
           audit log in the UI) is discarded; legacy process keys may be cleaned from storage. Command history,
           UI settings, translation assist preferences, picker page-active settings (tabs / search / DOM),
           token-candidate MRU, nav learned targets, custom window display names, snapshot storage preferences,
-          external folder handles, tutorial progress, Family sync identity/roster keys, and version-tracking
+          external folder handles, tutorial progress, Family sync identity/roster keys, the password vault, read grants, the security audit log, remote nav settings, and version-tracking
           keys remain until you clear them (for example the <code>reset-bmxt</code> shortcut for command
           command history, or uninstalling the Extension). The search metadata cache is
           separate: it lives only in service-worker memory and is not a durable <code>chrome.storage</code>
@@ -445,7 +469,12 @@
           section 4.7. A lightweight content script is registered for https pages so those helpers can run
           without requiring a page reload after install or update. Callers use that content script and/or
           <code>chrome.scripting.executeScript</code> (page-text extract may prefer <code>executeScript</code>;
-          nav prefers the content script first). That processing is intended to occur
+          nav prefers the content script first). In <strong>Firefox</strong> only, that content script also
+          watches key presses for the BMXt launch / reset shortcuts, because a page <code>accesskey</code> using the
+          same keys (for example on Wikipedia) would otherwise take them first. It reacts only to a press that matches
+          one of those shortcuts on a page that has a matching <code>accesskey</code> attribute, and then only asks the
+          Extension to open or reset the BMXt window; other key presses are ignored, and no keys or page content are
+          recorded or sent. That processing is intended to occur
           <strong>on your device</strong>; the Extension is not designed to add new persistent stores for those
           command results (beyond user-initiated snapshots you choose to save) or to upload page content to
           UNRsports servers as part of these commands.
@@ -495,8 +524,8 @@
             participating devices; BMXt does not upload that material or the password to UNRsports servers.
           </li>
           <li>
-            Use the system <strong>clipboard</strong> (or file tickets) when you choose COPY in the sync
-            wizard (or related UI) so you can paste connection codes (<code>bmxt-inv2.…</code> /
+            Use the system <strong>clipboard</strong> (or file tickets) when you choose copy (<code>c</code>) or save
+            (<code>s</code>) in the <code>sync -setup</code> / <code>sync -connect</code> prompt dialogue so you can paste connection codes (<code>bmxt-inv2.…</code> /
             <code>bmxt-rtc1.…</code>) into another BMXt profile you control. Clipboard / file remain full
             fallbacks when the localhost HTTP listener is unused or unavailable.
           </li>
@@ -536,7 +565,7 @@
             Exchange <strong>command-bus payloads you initiate</strong> over that channel—for example ping,
             remote tab/search/bookmark/history/dom list results, optional remote <code>tab -shot</code> /
             <code>tab_capture</code> responses (DOM schematic JPEG plus path inventory for MCP / agent visual
-            ops), discrete remote <code>nav</code> / <code>dom</code> control, tab open/send, bookmark send
+            ops), discrete remote <code>nav</code> / <code>dom</code> control, tab open/send/pull, bookmark send
             (<code>bookmark -send</code> with <code>--open</code> / <code>--save</code> /
             <code>--both</code>, which may open tabs and/or run <code>bookmarks_import</code> on the peer),
             picker ops on remote rows, and lightweight <strong>version / capability compatibility</strong>
@@ -546,6 +575,15 @@
             to each peer’s extension instance.
             Traffic is peer-to-peer between the profiles you connect; BMXt does not operate a UNRsports sync
             relay for this feature.
+          </li>
+          <li>
+            Hold every <strong>state-changing request</strong> that arrives from another device, the BMXt CLI,
+            or MCP (for example opening, closing, or moving tabs, or typing into a page) until a person approves
+            it in this browser's approval picker, and refuse page reads (<code>dom -list</code>,
+            <code>tab -shot</code>) from other devices unless you allowed them with <code>sync -allow</code>.
+            Approving requires the BMXt password. With <strong>remote nav</strong>
+            (<code>nav -enter --device … --tab …</code>), the text you commit is sent to the peer browser and typed
+            into its page.
           </li>
         </ul>
         <p>
@@ -911,6 +949,27 @@
             （MAC）を付ける。以前の版は Family 鍵を平文（<code>bmxt_sync_family_v1</code>）で保持していたが、確認のうえ
             移行せずに削除する。
           </li>
+          <li>
+            <strong>セキュリティの許可と監査記録</strong> — このブラウザのページの読み取りを許可した Family の端末
+            （<code>chrome.storage.local</code> の <code>bmxt_security_peer_grants_v1</code>）、与えた期限付き許可
+            （<code>chrome.storage.session</code> の <code>bmxt_security_window_grants_v1</code>。ブラウザを閉じると消える）、
+            他の端末からの要求に対する判定の監査記録（<code>bmxt_security_audit_v1</code>。時刻・端末 ID・要求の種類・
+            判定・承認が開いていたか・短い理由の記号のみで、URL・入力した文字・ページの内容は含まない。最大 500 件・30 日）。記録は
+            <code>sync -audit</code> で確認できる。招待で参加する間は、招待コードがパスワード入力を待つあいだ
+            <code>chrome.storage.session</code>（<code>bmxt_security_pending_join_v1</code>）に置かれ、保存された許可の
+            改ざん検知の警告は閉じるまで同じ領域（<code>bmxt_security_grant_alert_v1</code>）に置かれる。いずれも
+            ブラウザを閉じると消える。
+          </li>
+          <li>
+            <strong>ショートカットの補助（Firefox）</strong> — BMXt に割り当て中の起動／リセットのショートカットキー
+            （<code>bmxt_shortcut_fallback_v1</code>）。4.5 節のページ内ヘルパーがそのキーを判別するために使う。
+          </li>
+          <li>
+            <strong>リモート nav</strong> — Family の端末からのリモート nav を受け入れるかどうか
+            （<code>sync -remote-nav</code>。<code>bmxt_sync_remote_nav_v1</code>）、および操作する側のブラウザで、
+            操作した相手のタブごとに最後に見た URL（<code>bmxt_nav_remote_tab_urls_v1</code>。そのタブが別のページに
+            変わっていたときに警告するため）。
+          </li>
         </ul>
         <p>
           BMXt ウィンドウを閉じる、または最後のターミナルセッションで <code>exit</code> すると、プロセススコープの
@@ -918,7 +977,7 @@
           旧プロセス用キーは storage から掃除されることがあります。コマンド履歴、UI 設定、翻訳アシスト設定、
           ピッカー page-active 設定（タブ／search／DOM）、トークン候補 MRU、nav 学習ターゲット、ウィンドウ表示名、
           snapshot 保存先設定、外部フォルダハンドル、チュートリアル進捗、Family 同期の identity／名簿キー、
-          バージョン追跡キーは、<code>reset-bmxt</code> ショートカット（コマンド履歴の
+          パスワード金庫、読み取り許可、セキュリティの監査記録、リモート nav の設定、バージョン追跡キーは、<code>reset-bmxt</code> ショートカット（コマンド履歴の
           クリア）または拡張機能のアンインストール等で消すまで保持されます。検索メタデータキャッシュは別枠で、
           サービスワーカーのメモリのみにあり、耐久的な <code>chrome.storage</code> ではありません。
         </p>
@@ -980,6 +1039,11 @@
           コンテンツスクリプトを登録し、インストール／更新後もページ再読み込みなしでヘルパーを動かせるようにしており、
           呼び出し側はコンテンツスクリプトおよび／または <code>chrome.scripting.executeScript</code> を用います
           （ページ本文の抽出は <code>executeScript</code> を優先する場合があり、nav はコンテンツスクリプトを優先します）。
+          <strong>Firefox</strong> に限り、このコンテンツスクリプトは BMXt の起動／リセットのショートカットのキー入力も
+          監視します。ページ側の <code>accesskey</code>（例: ウィキペディア）が同じキーを先に取ってしまうためです。
+          反応するのは、そのショートカットに一致するキー入力が、同じキーの <code>accesskey</code> 属性を持つページで
+          行われた場合だけで、そのときも拡張機能に BMXt ウィンドウの起動／リセットを依頼するだけです。それ以外のキー入力は
+          無視し、キー入力やページの内容を記録・送信することはありません。
           これらは <strong>端末上</strong>で行う想定であり、ユーザーが意図して保存する snapshot を除き、当該コマンド結果を
           新たな永続ストアに蓄えたり、ページ内容を UNRsports のサーバーに送信したりする設計にはしていません。
         </p>
@@ -1024,7 +1088,7 @@
             アップロードしません。
           </li>
           <li>
-            同期ウィザード等でユーザーが COPY を選んだとき、システム <strong>クリップボード</strong>（または
+            <code>sync -setup</code> / <code>sync -connect</code> のプロンプト上の対話でユーザーがコピー（<code>c</code>）または保存（<code>s</code>）を選んだとき、システム <strong>クリップボード</strong>（または
             ファイル）に接続コード（<code>bmxt-inv2.…</code> / <code>bmxt-rtc1.…</code>）を載せ、別の
             BMXt プロファイルへ貼り付けられるようにする。localhost HTTP 待ち受けを使わない／使えない場合の
             フォールバックとしても、コピペ／ファイルは存続します。
@@ -1066,7 +1130,7 @@
             tab／search／bookmark／history／dom 一覧、任意の遠隔 <code>tab -shot</code>／
             <code>tab_capture</code> 応答（DOM 模式図 JPEG と path 一覧。MCP／エージェントの視覚操作向け）、
             離散的な遠隔 <code>nav</code>／<code>dom</code> 制御、
-            タブ送信、<code>bookmark -send</code>
+            タブ送信・取り込み、<code>bookmark -send</code>
             （<code>--open</code> / <code>--save</code> / <code>--both</code>。ピア側でタブ open および／または
             <code>bookmarks_import</code>）、リモート行への picker 操作、ピア間の軽量な
             <strong>バージョン／能力互換</strong>広告（製品バージョンと wire-protocol 機能。不一致の警告用で、
@@ -1074,6 +1138,13 @@
             拡張機能が既に扱えるタブ／ブックマークのタイトル・URL、任意の可搬ファビコン URL、依頼した模式図画像バイト等の
             メタデータが含まれることがあります。通信は接続したプロファイル同士のピアツーピアであり、UNRsports の同期リレーは
             運用しません。
+          </li>
+          <li>
+            他の端末・BMXt CLI・MCP から届いた<strong>状態を変える要求</strong>（タブを開く・閉じる・移動する、ページに
+            文字を入力するなど）は、このブラウザの承認 picker で人が承認するまで保留し、他の端末からのページの読み取り
+            （<code>dom -list</code>・<code>tab -shot</code>）は <code>sync -allow</code> で許可していない限り拒否する。
+            承認には BMXt のパスワードが必要。<strong>リモート nav</strong>（<code>nav -enter --device … --tab …</code>）
+            では、確定した文字が相手のブラウザへ送られ、そのページに入力される。
           </li>
         </ul>
         <p>
