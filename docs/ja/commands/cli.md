@@ -132,14 +132,13 @@ echo $?   # Profile exit: 0 成功 · 1 失敗 · 2 misuse · 127 不明コマ�
 
 端末 peer **`bmxt`** を GitHub で配布・検証するための公開マニュアル（メンテ／利用者共通）。バイナリは **git にコミットしない**。[GitHub Releases](https://github.com/UNRsports/bmxt/releases) のアセットとしてだけ公開する。ワークフロー: [`.github/workflows/release-cli.yml`](../../../.github/workflows/release-cli.yml)。
 
-**OS ごとネイティブ:** `bmxt` は Rust ネイティブバイナリ（ELF / Mach-O / PE）。Linux 向けビルドを macOS / Windows では実行できない。OS と CPU に合うアセットを選ぶこと。
+**OS ごとネイティブ:** `bmxt` は Rust ネイティブバイナリ（ELF / PE）。Linux 向けビルドを Windows では実行できない。OS と CPU に合うアセットを選ぶこと。macOS 向けバイナリは公開しない（メンテナが Mac で動作確認できないため）。
 
 ##### リリースアセット
 
 | アセット | 対象 |
 |----------|------|
 | `bmxt-linux-x86_64` | Linux x86_64（glibc） |
-| `bmxt-macos-aarch64` | macOS Apple Silicon |
 | `bmxt-windows-x86_64.exe` | Windows x86_64 |
 | `SHA256SUMS.txt` | 上記バイナリの SHA-256 ダイジェスト一覧 |
 
@@ -147,7 +146,7 @@ echo $?   # Profile exit: 0 成功 · 1 失敗 · 2 misuse · 127 不明コマ�
 
 `https://github.com/UNRsports/bmxt/releases/download/cli-v0.1.0/bmxt-linux-x86_64`
 
-名前付きアセット向けの「常に最新」固定 URL はない。Releases ページかバージョン付き URL を使う。初回スコープ外: Linux aarch64、macOS Intel（Rosetta で足りる想定）、コード署名 / notarization。
+名前付きアセット向けの「常に最新」固定 URL はない。Releases ページかバージョン付き URL を使う。現時点のスコープ外: Linux aarch64、macOS、コード署名。
 
 ##### ダウンロードと配置（利用者）
 
@@ -156,7 +155,7 @@ echo $?   # Profile exit: 0 成功 · 1 失敗 · 2 misuse · 127 不明コマ�
 3. 次節でチェックサムを照合したうえで、実行権限を付け必要なら `PATH` へ置く:
 
 ```bash
-# Linux / macOS（例）
+# Linux（例）
 chmod +x bmxt-linux-x86_64
 mv bmxt-linux-x86_64 ~/.local/bin/bmxt   # または PATH 上の任意の場所
 bmxt --help
@@ -164,7 +163,7 @@ bmxt --help
 
 Windows では `bmxt-windows-x86_64.exe` を `bmxt.exe` にリネームしてもよい。`PATH` 上に置く。
 
-**未署名:** Apple notarize / Authenticode 署名はしていない。初回実行で macOS Gatekeeper や Windows SmartScreen が警告することがある。本リポジトリの Releases から取得し、チェックサムが一致する場合にのみ許可すること。
+**未署名:** Authenticode 署名はしていない。初回実行で Windows SmartScreen が警告することがある。本リポジトリの Releases から取得し、チェックサムが一致する場合にのみ許可すること。
 
 ##### チェックサム（概念と理由）
 
@@ -179,14 +178,6 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 # または 1 ファイルだけ:
 sha256sum bmxt-linux-x86_64
 # 表示されたダイジェストを SHA256SUMS.txt の該当行と照合
-```
-
-**検証（macOS）:**
-
-```bash
-shasum -a 256 -c SHA256SUMS.txt --ignore-missing
-# または:
-shasum -a 256 bmxt-macos-aarch64
 ```
 
 **検証（Windows · PowerShell）:**
@@ -211,7 +202,7 @@ git tag -a cli-v0.3.0 -m "BMXtCLI 0.3.0"
 git push origin cli-v0.3.0
 ```
 
-6. GitHub Actions の **Release BMXtCLI** が `ubuntu-latest` / `macos-latest` / `windows-latest` でビルドし、そのタグの Release に 3 バイナリ + `SHA256SUMS.txt` + `release-notes.json` 由来の EN+JA 本文を載せる。
+6. GitHub Actions の **Release BMXtCLI** が `ubuntu-latest` / `windows-latest` でビルドし、そのタグの Release に 2 バイナリ + `SHA256SUMS.txt` + `release-notes.json` 由来の EN+JA 本文を載せる。
 7. Release ページでアセット名・`SHA256SUMS.txt`・日英リリースノート・少なくとも 1 OS で `bmxt --help` / スモークを確認する。
 
 `target/release/bmxt`（や OS 別コピー）をリポジトリへコミットしない。このワークフローにストア認証（`SUBMIT_KEYS`）や署名鍵を載せない。ノートは **バイナリに埋め込まない**（GitHub Release 本文のみ）。

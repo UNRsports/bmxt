@@ -132,14 +132,13 @@ Typed tool string args must be **single tokens** (no whitespace / `|`). For pipe
 
 Public maintainer / user manual for shipping and verifying the **`bmxt`** terminal peer. Binaries are **not** committed to git; they are attached only to [GitHub Releases](https://github.com/UNRsports/bmxt/releases). Workflow: [`.github/workflows/release-cli.yml`](../../.github/workflows/release-cli.yml).
 
-**Native per OS:** `bmxt` is a Rust native binary (ELF / Mach-O / PE). A Linux build does **not** run on macOS or Windows. Pick the asset that matches your OS and CPU.
+**Native per OS:** `bmxt` is a Rust native binary (ELF / PE). A Linux build does **not** run on Windows. Pick the asset that matches your OS and CPU. No macOS binary is published (the maintainer cannot test on a Mac).
 
 ##### Release assets
 
 | Asset | Platform |
 |-------|----------|
 | `bmxt-linux-x86_64` | Linux x86_64 (glibc) |
-| `bmxt-macos-aarch64` | macOS Apple Silicon |
 | `bmxt-windows-x86_64.exe` | Windows x86_64 |
 | `SHA256SUMS.txt` | SHA-256 digests for every binary asset above |
 
@@ -147,7 +146,7 @@ Example download URL (replace the version):
 
 `https://github.com/UNRsports/bmxt/releases/download/cli-v0.1.0/bmxt-linux-x86_64`
 
-There is no stable “latest binary” URL for a named asset; use the Releases page or a versioned URL. Out of scope for now: Linux aarch64, macOS Intel (Rosetta covers many Intel Macs), code signing / notarization.
+There is no stable “latest binary” URL for a named asset; use the Releases page or a versioned URL. Out of scope for now: Linux aarch64, macOS, code signing.
 
 ##### Download and install (users)
 
@@ -156,7 +155,7 @@ There is no stable “latest binary” URL for a named asset; use the Releases p
 3. Verify the checksum (next subsection), then make the file executable and put it on `PATH` if you want:
 
 ```bash
-# Linux / macOS (example)
+# Linux (example)
 chmod +x bmxt-linux-x86_64
 mv bmxt-linux-x86_64 ~/.local/bin/bmxt   # or any directory on PATH
 bmxt --help
@@ -164,7 +163,7 @@ bmxt --help
 
 On Windows, rename `bmxt-windows-x86_64.exe` to `bmxt.exe` if you prefer, and place it on `PATH`.
 
-**Unsigned binaries:** builds are not Apple-notarized or Authenticode-signed. macOS Gatekeeper or Windows SmartScreen may warn on first run; allow the file only if you obtained it from this repository’s Releases and the checksum matches.
+**Unsigned binaries:** builds are not Authenticode-signed. Windows SmartScreen may warn on first run; allow the file only if you obtained it from this repository’s Releases and the checksum matches.
 
 ##### Checksums (what and why)
 
@@ -179,14 +178,6 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 # or check one file:
 sha256sum bmxt-linux-x86_64
 # compare the printed digest to the matching line in SHA256SUMS.txt
-```
-
-**Verify (macOS):**
-
-```bash
-shasum -a 256 -c SHA256SUMS.txt --ignore-missing
-# or:
-shasum -a 256 bmxt-macos-aarch64
 ```
 
 **Verify (Windows, PowerShell):**
@@ -211,7 +202,7 @@ git tag -a cli-v0.3.0 -m "BMXtCLI 0.3.0"
 git push origin cli-v0.3.0
 ```
 
-6. GitHub Actions workflow **Release BMXtCLI** builds on `ubuntu-latest`, `macos-latest`, and `windows-latest`, then publishes / updates a Release for that tag with the three binaries, `SHA256SUMS.txt`, and the EN+JA body from `release-notes.json`.
+6. GitHub Actions workflow **Release BMXtCLI** builds on `ubuntu-latest` and `windows-latest`, then publishes / updates a Release for that tag with the two binaries, `SHA256SUMS.txt`, and the EN+JA body from `release-notes.json`.
 7. Spot-check the Release page: asset names, `SHA256SUMS.txt` lines, bilingual release-note bullets, and a quick `bmxt --help` / smoke on at least one OS.
 
 Do **not** commit `target/release/bmxt` (or platform copies) into the repository. Do **not** put store credentials (`SUBMIT_KEYS`) or signing secrets into this workflow. Notes are **not** embedded in the binary — only the GitHub Release body.

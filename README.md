@@ -64,8 +64,8 @@ Allow them only when the file came from this repository’s Releases and the che
   5. Running with no arguments starts the interactive REPL. Join the same Family as the extension (`sync -setup` / `sync -pair`) to control the browser from the terminal. For first-time use, `bmxt setup` does this for you — see [First-time setup](#first-time-setup-bmxt-setup).
 
 - **macOS**
-  - Coming soon\
-    ※The author does not currently own a Mac; a build was produced and WebRTC connectivity was verified on an acquaintance’s machine.
+  - Not provided\
+    ※The author does not own a Mac and cannot test on one, so no prebuilt binary is published.
 
 - **Linux (x86_64)**
   1. From the latest `cli-v*` release, download `bmxt-linux-x86_64` and `SHA256SUMS.txt`. → [GitHub Releases](https://github.com/UNRsports/bmxt/releases)

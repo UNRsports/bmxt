@@ -1,6 +1,6 @@
-# EN: Build bmxt on Linux / macOS / Windows and attach assets to a GitHub Release
+# EN: Build bmxt on Linux / Windows and attach assets to a GitHub Release
 #     when a cli-v* tag is pushed. Binaries are never committed to the repo.
-# JA: cli-v* タグ push 時に Linux / macOS / Windows で bmxt をビルドし
+# JA: cli-v* タグ push 時に Linux / Windows で bmxt をビルドし
 #     GitHub Release に添付する。バイナリはリポジトリにコミットしない。
 name: Release BMXtCLI
 
@@ -33,9 +33,6 @@ jobs:
         include:
           - os: ubuntu-latest
             asset: bmxt-linux-x86_64
-            bin_name: bmxt
-          - os: macos-latest
-            asset: bmxt-macos-aarch64
             bin_name: bmxt
           - os: windows-latest
             asset: bmxt-windows-x86_64.exe
@@ -151,7 +148,7 @@ jobs:
         shell: bash
         run: |
           ls -la
-          sha256sum bmxt-linux-x86_64 bmxt-macos-aarch64 bmxt-windows-x86_64.exe > SHA256SUMS.txt
+          sha256sum bmxt-linux-x86_64 bmxt-windows-x86_64.exe > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Build Release body from hosts/cli/release-notes.json
@@ -239,7 +236,7 @@ jobs:
           lines.append("")
           lines.append(
               "Prebuilt **`bmxt`** binaries for this tag "
-              "(Linux x86_64, macOS aarch64, Windows x86_64)."
+              "(Linux x86_64, Windows x86_64)."
           )
           lines.append("")
           lines.append(
@@ -247,7 +244,7 @@ jobs:
               "(see README **BMXtCLI GitHub Releases**)."
           )
           lines.append(
-              "Binaries are unsigned; Gatekeeper / SmartScreen may warn on first run."
+              "Binaries are unsigned; SmartScreen may warn on first run."
           )
           lines.append("")
 
@@ -264,7 +261,6 @@ jobs:
           body_path: release-body.md
           files: |
             dist/bmxt-linux-x86_64
-            dist/bmxt-macos-aarch64
             dist/bmxt-windows-x86_64.exe
             dist/SHA256SUMS.txt
           fail_on_unmatched_files: true

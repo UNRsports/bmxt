@@ -63,7 +63,7 @@ GitHub Releases tags **`cli-v*`** + `SHA256SUMS.txt` (unsigned builds; allow onl
 
 - **Windows x86_64:** download `bmxt-windows-x86_64.exe`; install [VC++ Redistributable x64](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist); `Unblock-File` if needed; `--help`.
 - **Linux x86_64:** `chmod +x bmxt-linux-x86_64`; optional PATH; `sha256sum -c SHA256SUMS.txt --ignore-missing`.
-- **macOS:** coming soon (connectivity verified on a non-author machine).
+- **macOS:** not provided (no prebuilt binary; the author cannot test on a Mac).
 
 First run (CLI 0.4.0+ / extension 0.96.6+): **`bmxt setup`** wizard does Family + browser link + optional settings push in one pass (see §7). Manually: join the **same Family** as the extension (`sync -setup` / `sync -pair`), then prefer **`bmxt daemon -start`**.
 

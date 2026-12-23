@@ -64,8 +64,8 @@ Chrome ウェブストア経由の Chromium 系、および Mozilla アドオン
   5. 引数なしで起動すると対話 REPL が始まります。拡張機能と同じ Family に参加（`sync -setup` / `sync -pair`）すると、ターミナルからブラウザを操作できます。初回は `bmxt setup` でまとめて設定できます（[初回セットアップ](#初回セットアップbmxt-setup)）。
 
 - **macOS**
-  - 近日公開\
-    ※開発者自身が現在Macを持っていないため、ビルドを行い知人のマシンでWebRTC接続までは確認しています。
+  - 提供なし\
+    ※開発者が Mac を持っておらず動作確認ができないため、ビルド済みバイナリは公開していません。
 
 - **Linux（x86_64）**
   1. 最新の `cli-v*` リリースから `bmxt-linux-x86_64` と `SHA256SUMS.txt` をダウンロードします。→ [GitHub Releases](https://github.com/UNRsports/bmxt/releases)
