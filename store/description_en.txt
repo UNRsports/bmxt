@@ -33,7 +33,7 @@ This program is under active development and may contain bugs. UNRsports (the de
 Launch with the `launch-bmxt` shortcut (default Shift+Alt+C), then try `tutorial` or `tab -list | picker`.
 
 ◆Version history
-0.97.0:
+0.97.1:
 - [Important / breaking] The key shared between connected devices (Family) is now protected by a password that only you know. Earlier Family data is not carried over: after you confirm, it is discarded and every device must join again. Update the CLI to 0.4.6 or later at the same time
 - Changes requested by other devices, the CLI, or MCP now run only after a person approves them in this browser. Reading page content from other devices is also refused by default (allow per device with `sync -allow`)
 - Introduced BMXt-gate, which decides on and records every request from other devices (review the records with `sync -audit`)

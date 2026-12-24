@@ -3,7 +3,7 @@
     "heroImage": "welcome/BMXt_image.jpg",
     "heroImageMaxWidth": 840,
     "additionalImages": [],
-    "version": "0.97.0",
+    "version": "0.97.1",
     "en": [
       "[Important / breaking] The key shared between connected devices (Family) is now protected by a password that only you know. Earlier Family data is not carried over: after you confirm, it is discarded and every device must join the Family again. Update the extension and the CLI (0.4.6 or later) at the same time",
       "Added the `password` command to manage your password (`password -set`, `-unlock`, `-lock`, `-change`, and more). The password is typed only in a dedicated password field, never on the prompt line, and is never stored or shown",

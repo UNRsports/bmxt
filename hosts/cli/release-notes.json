@@ -1,8 +1,8 @@
 {
   "0.4.6": {
-    "extension": "0.97.0",
+    "extension": "0.97.1",
     "ja": [
-      "【重要・互換性のない変更】Family の鍵を、自分だけが知るパスワードで暗号化して保存するように変更。以前の暗号化されていない Family 情報は、端末で確認したうえで破棄されるため、Family に参加し直す必要があります。拡張機能 0.97.0 と同時に更新してください",
+      "【重要・互換性のない変更】Family の鍵を、自分だけが知るパスワードで暗号化して保存するように変更。以前の暗号化されていない Family 情報は、端末で確認したうえで破棄されるため、Family に参加し直す必要があります。拡張機能 0.97.1 と同時に更新してください",
       "`tab -pin-on` / `tab -pin-off` を追加。接続中ブラウザのタブをピン留め／解除できる（`tab -pin-on <tabId>… --device <id>`、または `tab -list --device <id> | tab -pin-on` のようにパイプで指定）",
       "REPL の候補メニューを前方一致から部分一致に変更（1 文字から絞り込み、前方一致する候補を上位に表示）",
       "グループ名・表示名・URL などの引数でクォート（`'…'` / `\"…\"`）とエスケープを解釈するように。タブグループ名に余計な記号が付く不具合を修正",
@@ -20,7 +20,7 @@
       "`nav help` で nav コマンドの使い方を表示できるように"
     ],
     "en": [
-      "[Important / breaking] The Family key is now stored encrypted with a password that only you know. Earlier unencrypted Family data is discarded after you confirm on the terminal, so you need to join the Family again. Update together with extension 0.97.0",
+      "[Important / breaking] The Family key is now stored encrypted with a password that only you know. Earlier unencrypted Family data is discarded after you confirm on the terminal, so you need to join the Family again. Update together with extension 0.97.1",
       "Added `tab -pin-on` / `tab -pin-off` to pin or unpin tabs in a connected browser (`tab -pin-on <tabId>… --device <id>`, or via a pipe such as `tab -list --device <id> | tab -pin-on`)",
       "REPL candidate menu now uses substring matching instead of prefix matching (filters from the first character; prefix matches are listed first)",
       "Arguments such as group names, display names, and URLs now honor quotes (`'…'` / `\"…\"`) and escapes; fixed extra symbols being added to tab group names",

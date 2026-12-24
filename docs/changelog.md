@@ -21,9 +21,9 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 
 | CLI | Extension | Notes |
 |-----|------------|-------|
-| **0.4.6** | **0.97.0** | Password protection (old Family data is discarded and every device re-joins), every change from another device needs a person's approval (BMXt-gate), `| browse` → `| picker`, BMXT-WIRE/2 (`wireProtocol` 2). Update both together |
-| 0.4.5 | 0.97.0 | *(release build failed; shipped as CLI 0.4.6)* |
-| 0.4.1 | 0.96.7 | *(not released; shipped as CLI 0.4.6 / extension 0.97.0)* |
+| **0.4.6** | **0.97.1** | Password protection (old Family data is discarded and every device re-joins), every change from another device needs a person's approval (BMXt-gate), `| browse` → `| picker`, BMXT-WIRE/2 (`wireProtocol` 2). Update both together |
+| 0.4.5 | 0.97.0 | *(release build failed; shipped as CLI 0.4.6 / extension 0.97.1)* |
+| 0.4.1 | 0.96.7 | *(not released; shipped as CLI 0.4.6 / extension 0.97.1)* |
 | 0.4.0 | 0.96.6 | `bmxt setup` wizard; Family envelopes v2 only — update both together |
 | 0.3.6 | 0.96.4 | Security fix for the localhost door; no extension update needed |
 | 0.3.5 | 0.96.4 | Recorded in `hosts/cli/release-notes.json` → `extension` |
@@ -31,9 +31,9 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 
 ## Extension
 
-### 0.97.0
+### 0.97.1
 
-**Breaking — back up first, then update the extension and CLI 0.4.6 together** (see [sync → Password protection](commands/sync.md#sync-password)). 0.96.7 was not released; its changes are included here.
+**Breaking — back up first, then update the extension and CLI 0.4.6 together** (see [sync → Password protection](commands/sync.md#sync-password)). 0.96.7 and 0.97.0 were not released (the 0.97.0 AMO submission could not be redone under the same version); their changes are included here.
 
 - [Important / breaking] The key shared between connected devices (Family) is now protected by a password that only you know. Earlier Family data is not carried over: after you confirm, it is discarded and every device must join the Family again. Update the extension and the CLI (0.4.6 or later) at the same time
 - Added the `password` command to manage your password (`password -set`, `-unlock`, `-lock`, `-change`, and more). The password is typed only in a dedicated password field, never on the prompt line, and is never stored or shown
@@ -312,11 +312,11 @@ GitHub Releases: tags `cli-v*` · [releases](https://github.com/UNRsports/bmxt/r
 
 ### 0.4.6
 
-Paired extension: **0.97.0**
+Paired extension: **0.97.1**
 
-**Breaking — update together with extension 0.97.0.** 0.4.1 was not released and the 0.4.5 release build failed; their changes are included here.
+**Breaking — update together with extension 0.97.1.** 0.4.1 was not released and the 0.4.5 release build failed; their changes are included here.
 
-- [Important / breaking] The Family key is now stored encrypted with a password that only you know. Earlier unencrypted Family data is discarded after you confirm on the terminal, so you need to join the Family again. Update together with extension 0.97.0
+- [Important / breaking] The Family key is now stored encrypted with a password that only you know. Earlier unencrypted Family data is discarded after you confirm on the terminal, so you need to join the Family again. Update together with extension 0.97.1
 - Added `tab -pin-on` / `tab -pin-off` to pin or unpin tabs in a connected browser (`tab -pin-on <tabId>… --device <id>`, or via a pipe such as `tab -list --device <id> | tab -pin-on`)
 - REPL candidate menu now uses substring matching instead of prefix matching (filters from the first character; prefix matches are listed first)
 - Arguments such as group names, display names, and URLs now honor quotes (`'…'` / `"…"`) and escapes; fixed extra symbols being added to tab group names

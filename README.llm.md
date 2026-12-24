@@ -4,7 +4,7 @@
 
 **Language:** English (canonical for agents). Japanese human mirrors: `README.ja.md`, `docs/ja/*`.
 
-**License:** Apache-2.0 · **Current pairing:** CLI **0.4.6** ↔ extension **0.97.0** (semvers independent; runtime compat = `wireProtocol` + `features` via `sync -status`).
+**License:** Apache-2.0 · **Current pairing:** CLI **0.4.6** ↔ extension **0.97.1** (semvers independent; runtime compat = `wireProtocol` + `features` via `sync -status`).
 
 ---
 
@@ -344,20 +344,20 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 | B2 | 2026-05 | Keyboard surface: nav, dom, side-panel pickers, IME, welcome, translate (~0.3.5–0.4.x) |
 | B3 | 2026-05→06 | setting, search, i18n; Plasmo→WXT, npm→pnpm; welcome externalized; drop sqlite/WASM (0.5–0.6.9) |
 | B4 | 2026-06→07 | snapshot, `&&`, float prompt; bmxt-core WASM SoT; tab/nav/browse (0.7.5–**0.8.0**) |
-| B5 | 2026-09→10 | Mobile UI (retired 0.97.0), caret UTF fix, host_permissions, https-only in-page, Firefox/e2e (0.8.2–0.8.5) |
+| B5 | 2026-09→10 | Mobile UI (retired 0.97.1), caret UTF fix, host_permissions, https-only in-page, Firefox/e2e (0.8.2–0.8.5) |
 | B6 | 2026-11 early | WebRTC Family / sync (0.9.0+); tutorial / candidate help |
 | B7 | 2026-11 late | BMXtCLI, daemon, MCP (`cli-v0.1`–`0.3.3`); pickers/system check on extension |
 | B8 | 2026-12 | Command normalization, multi-peer, mesh harden, `tab -shot` / MCP visual loop, `bmxt setup` wizard (0.96.3–0.96.6 / CLI 0.3.4–0.4.0) |
-| B9 | 2026-12 mid–late | BMXT-WIRE/2 (manifest → generated TS/Rust, conformance fixtures, UTF-8 byte lengths), remote nav, password vault, human approval for every peer change, BMXt-gate + audit log, fuzzing / Kani / TLA+, desktop-only, tab pin / pull, quoted args, `| picker` (**0.97.0** / CLI **0.4.6**) |
+| B9 | 2026-12 mid–late | BMXT-WIRE/2 (manifest → generated TS/Rust, conformance fixtures, UTF-8 byte lengths), remote nav, password vault, human approval for every peer change, BMXt-gate + audit log, fuzzing / Kani / TLA+, desktop-only, tab pin / pull, quoted args, `| picker` (**0.97.1** / CLI **0.4.6**) |
 
 ### C — Themes
 
 - **C1 Core:** TS↔Rust/WASM command meaning (trial → drop → restore → shared SoT with CLI).
-- **C2 Pickers / pipes:** list columns; `| picker` consumer (was `| browse` until 0.97.0); bookmark/history reuse; approval picker with its own prompt.
+- **C2 Pickers / pipes:** list columns; `| picker` consumer (was `| browse` until 0.97.1); bookmark/history reuse; approval picker with its own prompt.
 - **C3 In-page:** nav / dom / search --page / snapshot / tab -shot; https + host_permissions.
 - **C4 Settings / i18n / welcome / release notes.**
 - **C5 Build / verify / multi-browser.**
-- **C6 Family / WebRTC / sync** (reconnect, mesh, banner; BMXT-WIRE/2 normative spec since 0.97.0).
+- **C6 Family / WebRTC / sync** (reconnect, mesh, banner; BMXT-WIRE/2 normative spec since 0.97.1).
 - **C7 CLI / daemon / MCP.**
 - **C8 Desktop-only UI.** Phone / mobile browsers are unsupported. The old `host-ui` switch and mobile chrome were retired; leftover `hostUiMode` / `extraKeysMode` values are ignored on import.
 - **C9 Security:** password vault for the Family key; every change from another device, the CLI, or MCP held until a person approves in the receiving browser; page reads refused by default (`sync -allow`); one Rust gatekeeper (BMXt-gate) with an audit log (`sync -audit`).
@@ -366,7 +366,7 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 
 **Extension**
 
-- **0.97.0** — **breaking:** Family key in a password vault (old plain-text Family discarded, every device re-joins; `password` command); every peer / CLI / MCP change held for human approval in the approval picker; page reads denied by default (`sync -allow` / `-deny`); BMXt-gate + `sync -audit`; `sync -setup` / `-connect` as prompt dialogues; `tab -pull`; `tab -pin-on` / `-pin-off`; `| browse` → `| picker`; substring candidate matching; quoted / escaped arguments (tab-group-name fix); BMXT-WIRE/2 (strict frames, `from` must equal the DataChannel peer, idempotency keys, `capabilities`, UTF-8 byte lengths; `wireProtocol` 2); remote nav `nav -enter --device --tab` + `sync -remote-nav` (with lease for late ops); control-character URLs refused; `nav help`; phone / mobile support ended (`host-ui` removed); Firefox `translate -on` guidance and launch-shortcut fallback. Planned as 0.96.7.
+- **0.97.1** — **breaking:** Family key in a password vault (old plain-text Family discarded, every device re-joins; `password` command); every peer / CLI / MCP change held for human approval in the approval picker; page reads denied by default (`sync -allow` / `-deny`); BMXt-gate + `sync -audit`; `sync -setup` / `-connect` as prompt dialogues; `tab -pull`; `tab -pin-on` / `-pin-off`; `| browse` → `| picker`; substring candidate matching; quoted / escaped arguments (tab-group-name fix); BMXT-WIRE/2 (strict frames, `from` must equal the DataChannel peer, idempotency keys, `capabilities`, UTF-8 byte lengths; `wireProtocol` 2); remote nav `nav -enter --device --tab` + `sync -remote-nav` (with lease for late ops); control-character URLs refused; `nav help`; phone / mobile support ended (`host-ui` removed); Firefox `translate -on` guidance and launch-shortcut fallback. Planned as 0.96.7; 0.97.0 was not released.
 - **0.96.6** — `bmxt setup` claim page script + one-time settings receiver; `setting -restore-setup`; `setup` command (guidance + `setup help`); envelope v2 only; Firefox door permission; window-focus fix after restart.
 - **0.96.4** — `tab -shot` schematic + paths (incl. Family peers) for agent loops.
 - **0.96.3** — hub auto-reconnect, sync ON/OFF, command SoT, multi-peer close, delayed/infinite-scroll dom, peer ops from extension, version checks, mesh recovery, connection banner.
@@ -375,7 +375,7 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 - **0.8.7** — candidate descriptions; tutorial.
 - **0.8.5** — host_permissions; https-only page ops; RUN_CMD/NAV_CONTROL sender lock-down.
 - **0.8.3–0.8.4** — CJK caret / search picker.
-- **0.8.2** — mobile host-ui (retired in 0.97.0).
+- **0.8.2** — mobile host-ui (retired in 0.97.1).
 - **0.8.0** — float prompt; browse; WASM core; tab/nav split; TS6.
 - **0.7.5** — snapshot; dom `--with`; `&&`; setting export targets.
 - **0.6.9** — WXT/pnpm; external welcome; drop sqlite/WASM.
@@ -384,7 +384,7 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 
 **CLI**
 
-- **0.4.6** — **breaking:** password vault (asked on the terminal; login autostart stays locked); MCP / `bmxt exec` changes held for approval in the browser (`--allow-mutations` removed; CLI-changing lines refused from the door); `tab -pin-on` / `-pin-off` (`--device`, pipes); substring REPL candidates; quoted arguments; `host-ui` removed; `| picker`; BMXT-WIRE/2; nav lease; control-character URLs refused; fuzz-found crash fix on malformed Family expiry (pairs with extension 0.97.0; 0.4.1 was not released and the 0.4.5 release build failed).
+- **0.4.6** — **breaking:** password vault (asked on the terminal; login autostart stays locked); MCP / `bmxt exec` changes held for approval in the browser (`--allow-mutations` removed; CLI-changing lines refused from the door); `tab -pin-on` / `-pin-off` (`--device`, pipes); substring REPL candidates; quoted arguments; `host-ui` removed; `| picker`; BMXT-WIRE/2; nav lease; control-character URLs refused; fuzz-found crash fix on malformed Family expiry (pairs with extension 0.97.1; 0.4.1 was not released and the 0.4.5 release build failed).
 - **0.4.0** — `bmxt setup` wizard (also `setup` in the REPL); envelope v2 only (pairs with extension 0.96.6).
 - **0.3.6** — security fix: door token for CLI routes, CORS limited to extension origins, loopback `Host` only (extension 0.96.4 unchanged).
 - **0.3.5** — MCP `tab_shot` (+ extension 0.96.4).

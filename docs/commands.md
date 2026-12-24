@@ -55,7 +55,7 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `tab -send <deviceId> <url…> [--group <title>] [--close]` | Send URLs to a connected Family peer (command bus); `--close` closes successful local sources |
 | `tab -exit -list` | Close tab picker column in this session (including `group new` picker) |
 | `tab -setting -page-active --auto \| --manual` | Tab picker: toggle whether moving the highlight auto-activates the tab (`--auto` default; `--manual` uses Alt+↑↓); saved in `chrome.storage.local` |
-| `tab -pin-on` / `tab -pin-off [<tabId>…] [--device <id>]` | Pin / unpin tabs (no id = operation-target tab); also a pipe consumer (`tab -list \| tab -pin-on`). Tab picker action menu offers the same (**since 0.97.0**) |
+| `tab -pin-on` / `tab -pin-off [<tabId>…] [--device <id>]` | Pin / unpin tabs (no id = operation-target tab); also a pipe consumer (`tab -list \| tab -pin-on`). Tab picker action menu offers the same (**since 0.97.1**) |
 | `tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>\|--ungroup] [--close]` | Open a Family peer's tabs on this browser at the given spot (http(s) only, background tabs). The peer tabs stay open unless `--close` is typed; then only the tabs that opened here are closed, as a separate request held for approval on the peer (BMXT-WIRE §9.1). Tab picker `move` from a peer onto a local row builds this line. Browser window only (the CLI refuses it) |
 | `tab -moveurl <url>` | Focus matching URL tab or open new tab (http/https) |
 | `tab -nowurl` | Print current tab URL |
@@ -77,7 +77,7 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `history -backup` / `-restore [--as-bookmarks]` | ZIP export; restore cannot rewrite Chrome history DB — loads list or creates bookmarks |
 | `nav` | Print usage and restore the prompt to `nav ` (trailing space) for `-enter`, `-exit`, `-windowclose`, or path ops |
 | `nav -enter` | Arm **Interactive** nav mode / HUD (see **[Nav mode](commands/nav.md#nav-mode)**); does not show the page overlay until you press **Alt** |
-| `nav -enter --device <id> --tab <tabId>` | **Remote nav** on a Family peer's tab over [BMXT-WIRE/2](spec/bmxt-wire.md); typing stays in this prompt and only committed text is sent (**since 0.97.0**; see **[Nav mode](commands/nav.md#nav-mode)**) |
+| `nav -enter --device <id> --tab <tabId>` | **Remote nav** on a Family peer's tab over [BMXT-WIRE/2](spec/bmxt-wire.md); typing stays in this prompt and only committed text is sent (**since 0.97.1**; see **[Nav mode](commands/nav.md#nav-mode)**) |
 | `nav -click\|-move\|-type --tab <id> --path <dotted> [--device <id>]` | **Discrete** path ops (no HUD). `-type` needs `--text`. MCP / NonInteractive use these — not `nav -enter` |
 | `nav -exit` | Disarm nav mode (turn Alt overlay **off** first) |
 | `back` | History back on the **target** active tab (immediate). Batch: `tab -list \| back` |
@@ -114,7 +114,7 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `sync -members` | List Family roster + discovered devices |
 | `sync -offer` / `sync -answer <code>` / `sync -accept <code>` | Advanced CLI handshake (`bmxt-rtc1.`); prefer the `sync -setup` / `-connect` dialogue |
 | `sync -ping <deviceId>` | Ping a connected peer over the DataChannel |
-| `sync -remote-nav [--on\|--off]` | Allow / refuse remote nav from Family peers (default **on**; no flag prints the current state) (**since 0.97.0**) |
+| `sync -remote-nav [--on\|--off]` | Allow / refuse remote nav from Family peers (default **on**; no flag prints the current state) (**since 0.97.1**) |
 | `sync -audit` | BMXt-gate audit log: newest 50 inbound verdicts, approvals and refusals (tokens only; see **[audit log](commands/sync.md#sync-audit)**) |
 | `password -status` / `-set` / `-unlock` / `-lock` / `-change` / `-session 5\|15` / `-join` / `-purge-legacy` / `-reset` | Password vault (todo §37). Never takes the password as an argument: a dedicated password field appears instead (see **[`password`](commands/sync.md#password)**) |
 | `close` / `c <tabId>` | Close tab by id (no confirm) |

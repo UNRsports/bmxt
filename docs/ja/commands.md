@@ -55,7 +55,7 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `tab -send <deviceId> <url…> [--group <title>] [--close]` | 接続 Family ピアへ URL 送信。`--close` は成功したローカル元を閉じる |
 | `tab -exit -list` | 当該セッションのタブピッカー列を閉じる（`group new` 含む） |
 | `tab -setting -page-active --auto \| --manual` | タブピッカー：ハイライト移動時のタブ自動アクティブ化を切替（`--auto` 既定、`--manual` は Alt+↑↓）。`chrome.storage.local` に保存 |
-| `tab -pin-on` / `tab -pin-off [<tabId>…] [--device <id>]` | タブをピン留め／解除（ID 省略時は操作先タブ）。パイプの受け手にもなる（`tab -list \| tab -pin-on`）。タブピッカーの操作メニューからも可（**0.97.0 以降**） |
+| `tab -pin-on` / `tab -pin-off [<tabId>…] [--device <id>]` | タブをピン留め／解除（ID 省略時は操作先タブ）。パイプの受け手にもなる（`tab -list \| tab -pin-on`）。タブピッカーの操作メニューからも可（**0.97.1 以降**） |
 | `tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>\|--ungroup] [--close]` | Family peer のタブをこのブラウザの指定位置に開く（http(s) のみ · 背面タブ）。`--close` を入力しない限り peer 側のタブは残す。`--close` のときは、ここで開けたタブだけを別の要求で閉じ、peer 側で承認待ちになる（BMXT-WIRE §9.1）。タブピッカーで peer のタブをローカルの行へ `move` すると、この行を組み立てる。ブラウザの窓のみ（CLI は断る） |
 | `tab -moveurl <url>` | 指定 URL タブがあれば前面化、なければ新規タブを開く（http/https）。 |
 | `tab -nowurl` | 現在タブの URL を表示。 |
@@ -77,7 +77,7 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `history -backup` / `-restore [--as-bookmarks]` | ZIP エクスポート。復元は Chrome 履歴 DB を書き換えられない — 一覧読込またはブックマーク作成 |
 | `nav` | 利用案内を表示し、続けて `nav `（末尾スペース付き）へ入力復元（`-enter` / `-exit` / `-windowclose` / path ops 用） |
 | `nav -enter` | **Interactive** nav モード / HUD を武装（**[Nav モード](commands/nav.md#nav-mode-ja)**）。ページ上のオーバーレイは **Alt** を押すまで表示しない |
-| `nav -enter --device <id> --tab <tabId>` | Family ピアのタブに対する **リモート nav**（[BMXT-WIRE/2](spec/bmxt-wire.md)）。入力はこのプロンプトに留まり、確定したテキストだけを送る（**0.97.0 以降**。**[Nav モード](commands/nav.md#nav-mode-ja)** 参照） |
+| `nav -enter --device <id> --tab <tabId>` | Family ピアのタブに対する **リモート nav**（[BMXT-WIRE/2](spec/bmxt-wire.md)）。入力はこのプロンプトに留まり、確定したテキストだけを送る（**0.97.1 以降**。**[Nav モード](commands/nav.md#nav-mode-ja)** 参照） |
 | `nav -click\|-move\|-type --tab <id> --path <dotted> [--device <id>]` | **離散** path 操作（HUD なし）。`-type` は `--text` 必須。MCP / NonInteractive はこちら — `nav -enter` ではない |
 | `nav -exit` | nav モードを終了（先に Alt でオーバーレイ **OFF**） |
 | `back` | 操作先アクティブタブの履歴バック（即時）。一括: `tab -list \| back` |
@@ -113,7 +113,7 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `sync -members` | Family 名簿と発見済みデバイス |
 | `sync -offer` / `sync -answer <code>` / `sync -accept <code>` | 上級向け CLI 握手（`bmxt-rtc1.`）。通常は `sync -setup` / `-connect` の対話 |
 | `sync -ping <deviceId>` | 接続済みピアへ DataChannel ping |
-| `sync -remote-nav [--on\|--off]` | Family ピアからのリモート nav を許可／拒否（既定 **on**。フラグなしで現在の状態を表示）（**0.97.0 以降**） |
+| `sync -remote-nav [--on\|--off]` | Family ピアからのリモート nav を許可／拒否（既定 **on**。フラグなしで現在の状態を表示）（**0.97.1 以降**） |
 | `sync -audit` | BMXt-gate の監査記録。受信の判定 · 承認 · 却下を新しい順に 50 件（記号のみ。**[監査記録](commands/sync.md#sync-audit-ja)**） |
 | `password -status` / `-set` / `-unlock` / `-lock` / `-change` / `-session 5\|15` / `-join` / `-purge-legacy` / `-reset` | パスワード金庫（todo §37）。パスワードは引数で受け取らず、専用のパスワード欄で尋ねる（**[`password`](commands/sync.md#password)** を参照） |
 | `session <n>` | ターミナルセッション番号 **n**（1 始まり）へ切り替え |
