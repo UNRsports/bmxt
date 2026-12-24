@@ -115,6 +115,6 @@ The same `shared/` tree may contain Chrome-oriented APIs (Translator, File Syste
 
 ## Source archive for reviewers
 
-`pnpm run package:firefox` writes **`.output/bmxt-<version>-firefox-sources.tar.gz`** (full repo inputs needed to reproduce the build; excludes `node_modules`, `.output`, built wasm/js copies under `shared/public/`, etc.). Attach that archive on AMO together with **`bmxt-<version>-firefox.zip`**, and point reviewers at **this file**.
+`pnpm run package:firefox` writes **`.output/bmxt-<version>-firefox-sources.tar.gz`** (full repo inputs needed to reproduce the build). Members are taken from git (tracked + untracked files that are not ignored), so `node_modules`, `.output`, built wasm/js copies under `shared/public/`, fuzz corpus / logs and local caches never enter it. Only regular files are packed: AMO rejects archives that contain symbolic / hard links or device files, and the script stops with the offending paths instead. Attach that archive on AMO together with **`bmxt-<version>-firefox.zip`**, and point reviewers at **this file**.
 
 Do not use any `bmxt-*-sources.zip` left from older WXT defaults — that archive was incomplete for this monorepo layout.

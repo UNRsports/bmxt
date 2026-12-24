@@ -45,7 +45,6 @@ pnpm run dev
 | **[`hosts/firefox/AMO_SOURCE.md`](../../hosts/firefox/AMO_SOURCE.md)** | Firefox AMO ソースキット |
 | **[`scripts/fixtures/dispatch/README.md`](../../scripts/fixtures/dispatch/README.md)** | WASM `run` 向け Effect の golden 契約（`effects.json`） |
 | **[`shared/manifest/templates/README.md`](../../shared/manifest/templates/README.md)** | コマンド追加テンプレート（閉じた語彙） |
-| **[`shared/public/assets/wasm/bmxt-gaze/README.md`](../../shared/public/assets/wasm/bmxt-gaze/README.md)** | 任意の gaze WASM モジュール（ビルド手順） |
 
 <a id="testing-how-to-run-ja"></a>
 

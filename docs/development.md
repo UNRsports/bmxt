@@ -46,7 +46,6 @@ If you change **`shared/manifest/bmxt-codegen.json`**, run **`pnpm run codegen`*
 | **[`hosts/firefox/AMO_SOURCE.md`](../hosts/firefox/AMO_SOURCE.md)** | Firefox AMO source kit |
 | **[`scripts/fixtures/dispatch/README.md`](../scripts/fixtures/dispatch/README.md)** | Golden Effect contracts (`effects.json`) for WASM `run` |
 | **[`shared/manifest/templates/README.md`](../shared/manifest/templates/README.md)** | Command-add templates (closed vocabulary) |
-| **[`shared/public/assets/wasm/bmxt-gaze/README.md`](../shared/public/assets/wasm/bmxt-gaze/README.md)** | Optional gaze WASM module (build notes) |
 
 <a id="testing-how-to-run"></a>
 

@@ -2,20 +2,113 @@
 /**
  * EN: Pack a source archive for AMO reviewers (reproducible Firefox build inputs).
  *     Invoked from `pnpm run package:firefox` / `package` (not a separate npm script).
+ *     Members come from git (tracked + untracked-but-not-ignored), so local outputs
+ *     (fuzz corpus / logs, caches, build products) never enter the archive. AMO rejects
+ *     archives with symlinks / hard links / device files, so only regular files are packed.
  * JA: AMO レビュア向けソースアーカイブ。`package:firefox` から呼ばれる（独立スクリプト廃止）。
+ *     収録対象は git の一覧（追跡中 + 無視されていない未追跡）。fuzz の corpus / logs や
+ *     キャッシュ等のローカル出力は入らない。AMO はシンボリックリンク等を拒否するため通常ファイルのみ。
  *
  * Artifact: `.output/bmxt-<version>-firefox-sources.tar.gz`
  */
 
 import { spawnSync } from "node:child_process"
-import { mkdirSync, existsSync, unlinkSync } from "node:fs"
+import { existsSync, lstatSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { readFileSync } from "node:fs"
 
 const scriptDir = dirname(fileURLToPath(import.meta.url))
 const repoRoot = join(scriptDir, "../../..")
 const outDir = join(repoRoot, ".output")
+
+/**
+ * EN: Path prefixes kept out of the archive even when git lists them.
+ * JA: git が列挙しても収録しないパス接頭辞。
+ */
+const EXCLUDED_PREFIXES = [".cursor/", "tests/test-results/", "playwright-report/"]
+
+/**
+ * EN: Generated outputs kept out even if a .gitignore rule is missing.
+ * JA: .gitignore の指定漏れがあっても収録しない生成物。
+ */
+const EXCLUDED_PATHS = [
+  "shared/public/background-services.js",
+  "shared/public/background-services.mjs",
+  "shared/public/bmxt_core_bg.wasm"
+]
+const EXCLUDED_DIR_PREFIXES = ["shared/lib/wasm/bmxt-core/"]
+
+/**
+ * @param {string} relPath
+ * @returns {boolean}
+ */
+function isExcluded(relPath) {
+  for (const prefix of EXCLUDED_PREFIXES) {
+    if (relPath.startsWith(prefix)) {
+      return true
+    }
+  }
+  for (const prefix of EXCLUDED_DIR_PREFIXES) {
+    if (relPath.startsWith(prefix)) {
+      return true
+    }
+  }
+  if (EXCLUDED_PATHS.includes(relPath)) {
+    return true
+  }
+  if (relPath.endsWith(".lcov")) {
+    return true
+  }
+  return false
+}
+
+/**
+ * @returns {string[]} Repository-relative regular files to pack
+ */
+function listSourceFiles() {
+  const result = spawnSync(
+    "git",
+    ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    { cwd: repoRoot, encoding: "buffer", maxBuffer: 64 * 1024 * 1024 }
+  )
+  if (result.error !== undefined) {
+    throw new Error(`package-amo-source: git is required (${result.error.message})`)
+  }
+  if (result.status !== 0) {
+    throw new Error("package-amo-source: git ls-files failed (run inside the git checkout)")
+  }
+
+  const entries = result.stdout.toString("utf8").split("\0")
+  const files = []
+  const specialFiles = []
+  for (const relPath of entries) {
+    if (relPath.length === 0) {
+      continue
+    }
+    if (isExcluded(relPath)) {
+      continue
+    }
+    const absPath = join(repoRoot, relPath)
+    if (!existsSync(absPath)) {
+      // EN: Tracked but deleted in the working tree. JA: 追跡中だが作業ツリーで削除済み。
+      continue
+    }
+    const stat = lstatSync(absPath)
+    if (stat.isFile() && stat.nlink === 1) {
+      files.push(relPath)
+    } else {
+      specialFiles.push(relPath)
+    }
+  }
+
+  if (specialFiles.length > 0) {
+    throw new Error(
+      "package-amo-source: AMO rejects symbolic / hard links and device files; remove or exclude:\n  " +
+        specialFiles.join("\n  ")
+    )
+  }
+  return files
+}
 
 /**
  * @returns {string} Absolute path of the created archive
@@ -35,33 +128,21 @@ export function packageFirefoxAmoSources() {
     unlinkSync(legacyWxtSourcesZip)
   }
 
-  const excludes = [
-    "--exclude=.git",
-    "--exclude=node_modules",
-    "--exclude=.output",
-    "--exclude=.wxt",
-    "--exclude=hosts/chrome/.wxt",
-    "--exclude=hosts/firefox/.wxt",
-    "--exclude=target",
-    "--exclude=.pnpm-store",
-    "--exclude=tests/test-results",
-    "--exclude=playwright-report",
-    "--exclude=*.lcov",
-    "--exclude=.cursor",
-    "--exclude=shared/public/background-services.js",
-    "--exclude=shared/public/background-services.mjs",
-    "--exclude=shared/public/bmxt_core_bg.wasm",
-    "--exclude=shared/lib/wasm/bmxt-core"
-  ]
+  const files = listSourceFiles()
+  const listPath = join(outDir, "amo-source-files.lst")
+  writeFileSync(listPath, files.join("\0") + "\0")
 
-  const result = spawnSync(
-    "tar",
-    ["-czf", archivePath, "-C", repoRoot, ...excludes, "."],
-    { cwd: repoRoot, stdio: "inherit" }
-  )
-
-  if (result.status !== 0) {
-    throw new Error("package-amo-source: tar failed")
+  try {
+    const result = spawnSync(
+      "tar",
+      ["-czf", archivePath, "-C", repoRoot, "--no-recursion", "--null", "-T", listPath],
+      { cwd: repoRoot, stdio: "inherit" }
+    )
+    if (result.status !== 0) {
+      throw new Error("package-amo-source: tar failed")
+    }
+  } finally {
+    unlinkSync(listPath)
   }
 
   if (!existsSync(archivePath)) {
