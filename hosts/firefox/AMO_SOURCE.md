@@ -53,8 +53,8 @@ Firefox MV3 treats `host_permissions` as Origin Controls (optional). A clean tem
 
 BMXt’s Firefox host adapter sets:
 
-- `granted_host_permissions: true` — auto-grant on temporary install (AMO permanent installs force this off at parse time)
-- `optional_host_permissions` — same https / localhost origins so `permissions.request` can run after Reload
+- `granted_host_permissions: true` — auto-grant on temporary install (AMO permanent installs force this off at parse time). **Only in `build:firefox` / `dev:firefox`**: `package:firefox` sets `BMXT_FIREFOX_STORE_PACKAGE=1` and the AMO zip omits the key (AMO's linter warns that it is privileged-only)
+- `optional_host_permissions` — same https / localhost origins so `permissions.request` can run after Reload (in every build)
 
 After Reload, open BMXt with the toolbar button or **Alt+Shift+C** (user gesture), or run **`aboutbmxt -system`**, so the extension can re-request https host access.
 
@@ -97,13 +97,15 @@ AMO paste (English body): **`store/amo-privacy-en.txt`** (current-spec text; no 
 |---------|--------|
 | Icon size mismatch | Fixed — sized `icon-16/32/48/128.png` match manifest keys |
 | `windows.onBoundsChanged` | Fixed — removed; popup page `resize`/`pagehide` persists bounds |
-| Unsafe `innerHTML` in UI chunk | **Expected** — comes from **react-dom** (not extension-authored DOM injection). BMXt UI does not use `dangerouslySetInnerHTML` or assign `innerHTML` in app code. AMO treats this as a warning for trusted frameworks; submission notes may cite this section. |
+| `granted_host_permissions` ignored for non-privileged add-ons | Fixed — omitted from the `package:firefox` zip (kept only for temporary installs) |
+| `strict_min_version` vs Firefox for Android 142 (`data_collection_permissions`) | Fixed — `gecko.strict_min_version` is 142.0 (the linter checks Android against it when `gecko_android` is absent) |
+| Unsafe `innerHTML` in `vendor-react` chunk | **Expected** — react-dom's internal `setInnerHTML`, reached only through `dangerouslySetInnerHTML` (not extension-authored DOM injection). BMXt UI does not use `dangerouslySetInnerHTML` or assign `innerHTML` in app code. AMO treats this as a warning for trusted frameworks; submission notes may cite this section. |
 
 ## Minimum Firefox version
 
 | Key | Value | Reason |
 |-----|-------|--------|
-| `gecko.strict_min_version` | **140.0** | Required with `data_collection_permissions` (desktop consent UI); also covers tabGroups |
+| `gecko.strict_min_version` | **142.0** | `data_collection_permissions` needs desktop 140 / Android 142; without `gecko_android` the AMO linter applies this value to Android too. Also covers tabGroups |
 
 AMO compatibility is **Firefox desktop only**. Do not add `gecko_android`. After upload, confirm the listed version has no Android range.
 

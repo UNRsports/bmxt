@@ -23,12 +23,12 @@ import { packageFirefoxAmoSources } from "../hosts/firefox/scripts/package-amo-s
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const target = process.argv[2]
 
-function run(command, args) {
+function run(command, args, extraEnv = {}) {
   console.log(`\n==> ${[command, ...args].join(" ")}`)
   const result = spawnSync(command, args, {
     cwd: root,
     stdio: "inherit",
-    env: process.env,
+    env: { ...process.env, ...extraEnv },
     shell: false
   })
   if (result.status !== 0) {
@@ -62,7 +62,11 @@ if (target === "firefox" || target === "all") {
     "-b",
     "firefox",
     "--mv3"
-  ])
+  ], {
+    // EN: AMO zip only — drops `granted_host_permissions` (see hosts/manifest-base.ts).
+    // JA: AMO 提出用 zip のみ。granted_host_permissions を外す（hosts/manifest-base.ts 参照）。
+    BMXT_FIREFOX_STORE_PACKAGE: "1"
+  })
   console.log("\n==> package Firefox AMO sources")
   try {
     const archivePath = packageFirefoxAmoSources()

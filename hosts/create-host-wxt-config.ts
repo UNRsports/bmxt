@@ -10,6 +10,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import {
   FIREFOX_GECKO_ID,
+  FIREFOX_STORE_PACKAGE_ENV,
   FIREFOX_STRICT_MIN_VERSION,
   firefoxHostPermissionManifestExtras,
   HOST_ORIGIN_PERMISSIONS,
@@ -125,6 +126,7 @@ function readExtensionVersion(): string {
 
 export function createHostWxtConfig(browser: HostBrowser) {
   const extensionVersion = readExtensionVersion()
+  const firefoxStorePackage = process.env[FIREFOX_STORE_PACKAGE_ENV] === "1"
   // EN: AMO requires gecko.data_collection_permissions for new extensions
   //     (Nov 2025+). BMXt keeps data local (storage / UI memory) and does not
   //     transmit outside the extension — declare required: ["none"].
@@ -142,7 +144,7 @@ export function createHostWxtConfig(browser: HostBrowser) {
               }
             }
           },
-          ...firefoxHostPermissionManifestExtras()
+          ...firefoxHostPermissionManifestExtras(firefoxStorePackage)
         }
       : {}
 

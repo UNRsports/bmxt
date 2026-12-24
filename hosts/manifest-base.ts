@@ -44,18 +44,34 @@ export function hostPermissionsList(browser: HostBrowser): string[] {
  *       ADDON_INSTALL (permanent AMO installs force this false at parse time).
  *     - `optional_host_permissions`: allows `permissions.request` after Reload when
  *       Origin Controls dropped the install-time grant.
+ *     The AMO package (`storePackage`) omits `granted_host_permissions`: AMO's linter
+ *     warns that it is privileged-only, and permanent installs ignore it anyway.
  * JA: Firefox MV3 Origin Controls 向け。一時アドオンの INSTALL 時自動付与と、
  *     Reload 後の permissions.request 再取得用 optional_host_permissions。
+ *     AMO 提出用（`storePackage`）では granted_host_permissions を出さない
+ *     （AMO の linter が特権専用と警告し、通常インストールでは無視されるため）。
  */
-export function firefoxHostPermissionManifestExtras(): {
-  granted_host_permissions: true
+export function firefoxHostPermissionManifestExtras(storePackage: boolean): {
+  granted_host_permissions?: true
   optional_host_permissions: string[]
 } {
+  const optionalHostPermissions = [...HOST_ORIGIN_PERMISSIONS]
+  if (storePackage) {
+    return {
+      optional_host_permissions: optionalHostPermissions
+    }
+  }
   return {
     granted_host_permissions: true,
-    optional_host_permissions: [...HOST_ORIGIN_PERMISSIONS]
+    optional_host_permissions: optionalHostPermissions
   }
 }
+
+/**
+ * EN: Set by `scripts/package-extension.mjs` for the AMO zip only (`wxt build` / dev leave it unset).
+ * JA: AMO 提出用 zip の生成時だけ `scripts/package-extension.mjs` が設定する（build / dev では未設定）。
+ */
+export const FIREFOX_STORE_PACKAGE_ENV = "BMXT_FIREFOX_STORE_PACKAGE"
 
 export function hostCommands(browser: HostBrowser) {
   // Chrome accepts `Shift+Alt+…`. Firefox MDN requires primary modifier first:
@@ -126,8 +142,10 @@ export const hostIcons = {
 export const FIREFOX_GECKO_ID = "bmxt@unrsports"
 
 /**
- * EN: Desktop min must be ≥140 when declaring gecko.data_collection_permissions
- *     (AMO warning otherwise). tabGroups also needs a recent Gecko; 140 covers both.
- * JA: data_collection_permissions 宣言時は desktop ≥140 が必要（AMO 警告回避）。
+ * EN: gecko.data_collection_permissions needs Firefox 140 on desktop and 142 on Android.
+ *     Without `gecko_android` (BMXt is desktop-only), AMO's linter checks Android against
+ *     this same value, so it must be ≥142 to avoid the warning. Also covers tabGroups.
+ * JA: data_collection_permissions は desktop 140 · Android 142 から。`gecko_android` を
+ *     持たない（デスクトップ専用）ため AMO の linter は Android もこの値で判定する → 142 以上。
  */
-export const FIREFOX_STRICT_MIN_VERSION = "140.0"
+export const FIREFOX_STRICT_MIN_VERSION = "142.0"
