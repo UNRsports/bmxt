@@ -332,6 +332,7 @@ Paired extension: **0.97.0**
 - When `nav -enter` drives a tab in a connected browser, operations that arrive late after the connection dropped are no longer run
 - URLs that contain control characters are now refused
 - `nav help` now shows how to use the nav command
+- Prebuilt macOS binaries are no longer published (the maintainer cannot test on a Mac); Releases attach only Linux x86_64 and Windows x86_64 builds
 
 #### Wire and nav (§40)
 

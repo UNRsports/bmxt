@@ -220,7 +220,7 @@ Tags `cli-v*`. See GitHub Releases.
 
 #### 0.4.6 (paired extension 0.97.0)
 
-- **Note:** CLI counterpart to extension 0.97.0 (0.4.1 was not released and the 0.4.5 release build failed; their changes are included). The Family key lives in a password vault and the password is asked on the terminal (login autostart stays locked); changes sent through MCP or `bmxt exec` wait for a person's approval in the browser, `--allow-mutations` is gone, and lines that change the CLI itself are refused from the door. Also `tab -pin-on` / `-pin-off` for tabs in a connected browser, substring REPL candidates, quoted arguments, `host-ui` removed, `| picker`, BMXT-WIRE/2, a nav lease for `nav -enter`, and a fuzz-found crash fix on a malformed Family expiry. Update the extension together.
+- **Note:** CLI counterpart to extension 0.97.0 (0.4.1 was not released and the 0.4.5 release build failed; their changes are included). The Family key lives in a password vault and the password is asked on the terminal (login autostart stays locked); changes sent through MCP or `bmxt exec` wait for a person's approval in the browser, `--allow-mutations` is gone, and lines that change the CLI itself are refused from the door. Also `tab -pin-on` / `-pin-off` for tabs in a connected browser, substring REPL candidates, quoted arguments, `host-ui` removed, `| picker`, BMXT-WIRE/2, a nav lease for `nav -enter`, and a fuzz-found crash fix on a malformed Family expiry. Prebuilt binaries are now Linux x86_64 and Windows x86_64 only (no macOS). Update the extension together.
 
 #### 0.4.0 (paired extension 0.96.6)
 
