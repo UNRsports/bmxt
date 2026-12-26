@@ -3233,6 +3233,7 @@ URL キーはタブ URL を正規化した `origin + pathname + search + hash` �
 - 仮想化ページで DOM から外れた過去ログは、ユーザーがスクロールして再び載るまで復元しない
 - 載っているテキストは見た目の位置順で取る。走査が前の発言へ戻っても、統合は会話順を保つ
 - 検索の正本は内部ストア。ディスクミラーが遅れたとき、`setting -reload` は新しい内部 `savedAt` を古い写しで上書きしない
+- CLI bridge のディスク書き込みは、Family DataChannel を持つプロンプト窓へ背景から中継する。背景は door を別に開かない
 - 開始時に全文可否を証明できないページは、証明できるまで `viewport-stitch` になる
 - 会話 URL が変われば再登録が必要
 - タブが閉じている間、休止中、script 不可のページは記録しない
@@ -3248,6 +3249,7 @@ URL キーはタブ URL を正規化した `origin + pathname + search + hash` �
 - [ ] 途中から見て上へ戻っても、重なりで 1 ファイルの順序が保たれる
 - [ ] `snapshot -unwatch` で title が戻り、統合ファイルと断片キャッシュは残る
 - [ ] 検索ヒットした内部 snapshot を `--open-file --store internal` で開ける。ディスク写しが古いときは、内部の新しい本文が正本
+- [ ] プロンプト窓が CLI に接続しているとき、`snapshot -watch` の統合ファイルが `~/.config/bmxt/bridge/<browser>/bmxt-ui-settings/snapshots/` に書かれる
 - [ ] 途中の発言のあとで会話先頭へ戻る走査があっても、統合ファイルは会話順を保ち、同じ発言を繰り返さない
 - [ ] `snapshot -watch-list` と tab picker 行に取得手法が出る
 - [ ] 既存の `snapshot -save` は従来どおり毎回新しいファイルを作る

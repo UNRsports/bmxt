@@ -73,6 +73,10 @@ import {
   stopLocalhostDoorReconnect
 } from "../sync/handshake/localhost/start-localhost-door-reconnect.ts"
 import { setSyncMasterEnabled } from "../sync/sync-master-gate.ts"
+import {
+  startLocalhostCliTunnelHost,
+  stopLocalhostCliTunnelHost
+} from "../sync/localhost-cli-tunnel-relay-host.ts"
 import { SyncLinkStatusBar } from "../sync/link/sync-link-status-bar"
 import { VaultStatusBar, WindowGrantBar, useApprovalActive } from "../security/ui/index.ts"
 import { useHoldPickerAutoOpen } from "../security/hold-picker/use-hold-picker-auto-open"
@@ -310,6 +314,7 @@ export function BmxtShell({
   // EN: Prompt window owns the Family sync tunnel — wire SyncService + keep-alive hold.
   // JA: プロンプト窓が Family sync トンネルの宿主。SyncService 配線とキープアライブ。
   useEffect(() => {
+    startLocalhostCliTunnelHost()
     getSyncService()
     stopSyncTunnelHold()
     startSyncTunnelHold(async () => {
@@ -325,6 +330,7 @@ export function BmxtShell({
     //     Loop continues after success until the prompt window closes (§11.3b).
     startLocalhostDoorReconnect(uiSettings.cliDoorRetryMs)
     return () => {
+      stopLocalhostCliTunnelHost()
       stopSyncTunnelHold()
       stopLocalhostDoorReconnect()
     }

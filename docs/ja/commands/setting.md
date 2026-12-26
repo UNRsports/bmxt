@@ -55,7 +55,7 @@ UI 表示言語と **ターミナル＋ピッカー列の外観**は、専用の
 |--------|------|
 | **拡張機能内**（既定） | 設定は **`bmxt_ui_settings_v1`** のみ。File System Access API は使わない。 |
 | **外部フォルダ** | ユーザーが親フォルダを一度選択。適用のたびに内部へ書き、そのあと親フォルダ下の**設定バンドル**へミラー（下記）。起動時にディスクを優先しない。**`setting -reload`** でバンドルを内部へ読み戻す。File System Access API が無い環境（Firefox）では使えない。 |
-| **CLI bridge** | 適用のたびに内部へ書き、同一 PC の BMXt-CLI が Family DataChannel（feature **`storage_bridge`**）経由で **`~/.config/bmxt/bridge/<chrome\|brave\|firefox>/bmxt-ui-settings/`** へ書く。FSA は不要。CLI 未接続ならモード切替は失敗し、内部のまま。ミラーだけ失敗したときは内部保存を残し、書き込み失敗を案内する。 |
+| **CLI bridge** | 適用のたびに内部へ書き、同一 PC の BMXt-CLI が Family DataChannel（feature **`storage_bridge`**）経由で **`~/.config/bmxt/bridge/<chrome\|brave\|firefox>/bmxt-ui-settings/`** へ書く。FSA は不要。DataChannel は開いている BMXt プロンプト窓が持ち、背景のコマンドはその窓へ書き込みを依頼する。CLI 未接続ならモード切替は失敗し、内部のまま。ミラーだけ失敗したときは内部保存を残し、書き込み失敗を案内する。 |
 
 **ピッカー行（storage）:** **storage** — 内部 / 外部（FSA 利用可能時のみ） / bridge；外部時は **storage-pick-dir**；ディスク保存先が有効なとき **storage-reload**。保存先の切り替えは即時確定。**manifest 権限の追加なし** — FSA のフォルダアクセスはブラウザのピッカーでランタイム許可。CLI bridge は localhost CLI への既存 Family 接続を使う。
 

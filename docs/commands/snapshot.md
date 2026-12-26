@@ -28,6 +28,8 @@ You can also start a save from the **tabs picker** action menu (`:snapshot`).
 
 Every save writes **`bmxt_snapshots_v1`**. Disk destinations are mirrors. **`setting -reload`** overlays disk Markdown back onto the internal store (internal-only files are kept, and a newer internal `savedAt` is not replaced by an older disk copy). Local **`search -list --snapshot`** reads the internal store and, when the localhost CLI is connected, that browser's CLI bridge snapshots. **`search -list --peers`** asks the CLI with **`search_query`**; the CLI searches every browser's bridge snapshots.
 
+CLI bridge writes, including watch scans that run in the background, use the Family connection owned by the open BMXt prompt window. The background asks that window to write. If the prompt window is closed, the internal save still succeeds and the disk mirror reports a write failure.
+
 | Mode | Location |
 |------|----------|
 | **Bundled with settings** (default) | Follows settings storage: internal only, FSA **`bmxt-ui-settings/snapshots/`**, or CLI **`~/.config/bmxt/bridge/<browser>/bmxt-ui-settings/snapshots/`** |

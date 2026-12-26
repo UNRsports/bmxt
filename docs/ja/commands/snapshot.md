@@ -28,6 +28,8 @@ snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元
 
 保存のたびに **`bmxt_snapshots_v1`** へ書く。ディスク側はミラー。**`setting -reload`** はディスク上の Markdown を内部へ重ねる（内部だけにあるファイルは残し、内部の `savedAt` が新しいときは古いディスク写しで置き換えない）。ローカルの **`search -list --snapshot`** は内部ストアに加え、localhost CLI がつながっているときはそのブラウザの CLI bridge snapshot も読む。**`search -list --peers`** は CLI へ **`search_query`** を送り、CLI は各ブラウザの bridge snapshot を検索する。
 
+CLI bridge への書き込み（背景で動く監視走査を含む）は、開いている BMXt プロンプト窓が持つ Family 接続を使う。背景はその窓へ書き込みを依頼する。プロンプト窓が閉じているときは内部保存だけが成功し、ディスクミラーは書き込み失敗を返す。
+
 | モード | 場所 |
 |--------|------|
 | **設定と同梱**（既定） | 設定の保存先に追従。内部のみ、FSA の **`bmxt-ui-settings/snapshots/`**、または CLI の **`~/.config/bmxt/bridge/<browser>/bmxt-ui-settings/snapshots/`** |

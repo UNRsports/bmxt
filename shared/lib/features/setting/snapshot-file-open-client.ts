@@ -14,6 +14,11 @@ import {
   SETTINGS_APPLY_MAX_CHUNKS
 } from "../sync/wire/wire.gen.ts"
 import type { SnapshotOpenStore } from "../snapshot/snapshot-open-path.ts"
+import {
+  enqueueLocalhostCliTunnelOp,
+  isLocalhostCliTunnelHost
+} from "../sync/localhost-cli-tunnel-host.ts"
+import { sendSnapshotFileOpenRelay } from "./snapshot-file-open-relay.ts"
 
 const SNAPSHOT_FILE_OPEN_FEATURE = "snapshot_file_open"
 const SNAPSHOT_FILE_OPEN_TIMEOUT_MS = 60_000
@@ -48,7 +53,7 @@ function splitEncodedChunks(encoded: string): string[] {
   return chunks
 }
 
-export async function resolveSnapshotFileOpenPeer(): Promise<SnapshotFileOpenPeerResult> {
+async function resolveSnapshotFileOpenPeerLocal(): Promise<SnapshotFileOpenPeerResult> {
   const service = getSyncService()
   await service.tryLocalhostDoor()
   const deviceId = getRememberedLocalhostCliDeviceId()
@@ -69,6 +74,23 @@ export async function resolveSnapshotFileOpenPeer(): Promise<SnapshotFileOpenPee
     return { ok: false, reason: "unknown_browser" }
   }
   return { ok: true, peer: { deviceId, browser: identity.browser } }
+}
+
+export async function resolveSnapshotFileOpenPeer(): Promise<SnapshotFileOpenPeerResult> {
+  if (!isLocalhostCliTunnelHost()) {
+    const relayed = await sendSnapshotFileOpenRelay({
+      channel: "bmxt.snapshotFileOpen",
+      op: "resolve"
+    })
+    if (relayed.ok === false) {
+      return { ok: false, reason: relayed.reason ?? "needs_cli" }
+    }
+    if (relayed.peer === undefined) {
+      return { ok: false, reason: "needs_cli" }
+    }
+    return { ok: true, peer: relayed.peer }
+  }
+  return enqueueLocalhostCliTunnelOp(() => resolveSnapshotFileOpenPeerLocal())
 }
 
 async function waitForReply(
@@ -99,7 +121,7 @@ async function waitForReply(
   })
 }
 
-export async function snapshotFileStageOnCli(
+export async function snapshotFileStageOnCliLocal(
   peer: SnapshotFileOpenPeer,
   fileName: string,
   bytes: Uint8Array
@@ -147,7 +169,29 @@ export async function snapshotFileStageOnCli(
   return { ok: true }
 }
 
-export async function snapshotFileOpenOnCli(
+export async function snapshotFileStageOnCli(
+  peer: SnapshotFileOpenPeer,
+  fileName: string,
+  bytes: Uint8Array
+): Promise<{ ok: true } | { ok: false; detail: string }> {
+  if (!isLocalhostCliTunnelHost()) {
+    const relayed = await sendSnapshotFileOpenRelay({
+      channel: "bmxt.snapshotFileOpen",
+      op: "stage",
+      deviceId: peer.deviceId,
+      browser: peer.browser,
+      fileName,
+      data: bytesToBase64Url(bytes)
+    })
+    if (relayed.ok === false) {
+      return { ok: false, detail: relayed.detail ?? relayed.message ?? "stage_failed" }
+    }
+    return { ok: true }
+  }
+  return enqueueLocalhostCliTunnelOp(() => snapshotFileStageOnCliLocal(peer, fileName, bytes))
+}
+
+export async function snapshotFileOpenOnCliLocal(
   peer: SnapshotFileOpenPeer,
   store: SnapshotOpenStore,
   path: string
@@ -183,4 +227,30 @@ export async function snapshotFileOpenOnCli(
     return { ok: false, detail: "open_failed" }
   }
   return { ok: true, openedPath }
+}
+
+export async function snapshotFileOpenOnCli(
+  peer: SnapshotFileOpenPeer,
+  store: SnapshotOpenStore,
+  path: string
+): Promise<{ ok: true; openedPath: string } | { ok: false; detail: string }> {
+  if (!isLocalhostCliTunnelHost()) {
+    const relayed = await sendSnapshotFileOpenRelay({
+      channel: "bmxt.snapshotFileOpen",
+      op: "open",
+      deviceId: peer.deviceId,
+      browser: peer.browser,
+      store,
+      path
+    })
+    if (relayed.ok === false) {
+      return { ok: false, detail: relayed.detail ?? relayed.message ?? "open_failed" }
+    }
+    const openedPath = relayed.openedPath?.trim() ?? ""
+    if (openedPath.length === 0) {
+      return { ok: false, detail: "open_failed" }
+    }
+    return { ok: true, openedPath }
+  }
+  return enqueueLocalhostCliTunnelOp(() => snapshotFileOpenOnCliLocal(peer, store, path))
 }

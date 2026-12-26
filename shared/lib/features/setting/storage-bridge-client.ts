@@ -8,6 +8,11 @@ import {
   SETTINGS_APPLY_CHUNK_BYTES,
   SETTINGS_APPLY_MAX_CHUNKS
 } from "../sync/wire/wire.gen.ts"
+import {
+  enqueueLocalhostCliTunnelOp,
+  isLocalhostCliTunnelHost
+} from "../sync/localhost-cli-tunnel-host.ts"
+import { sendStorageBridgeRelay } from "./storage-bridge-relay.ts"
 
 const STORAGE_BRIDGE_FEATURE = "storage_bridge"
 const STORAGE_BRIDGE_TIMEOUT_MS = 60_000
@@ -37,7 +42,7 @@ function splitEncodedChunks(encoded: string): string[] {
   return chunks
 }
 
-export async function resolveStorageBridgePeer(): Promise<
+async function resolveStorageBridgePeerLocal(): Promise<
   { ok: true; peer: StorageBridgePeer } | { ok: false; message: string }
 > {
   const service = getSyncService()
@@ -60,6 +65,25 @@ export async function resolveStorageBridgePeer(): Promise<
     return { ok: false, message: "browser kind is unknown" }
   }
   return { ok: true, peer: { deviceId, browser: identity.browser } }
+}
+
+export async function resolveStorageBridgePeer(): Promise<
+  { ok: true; peer: StorageBridgePeer } | { ok: false; message: string }
+> {
+  if (!isLocalhostCliTunnelHost()) {
+    const relayed = await sendStorageBridgeRelay({
+      channel: "bmxt.storageBridge",
+      op: "resolve"
+    })
+    if (relayed.ok === false || relayed.peer === undefined) {
+      return {
+        ok: false,
+        message: relayed.ok === false ? relayed.message : "localhost CLI peer is not connected"
+      }
+    }
+    return { ok: true, peer: relayed.peer }
+  }
+  return enqueueLocalhostCliTunnelOp(() => resolveStorageBridgePeerLocal())
 }
 
 async function waitForReply(
@@ -90,7 +114,7 @@ async function waitForReply(
   })
 }
 
-export async function storageBridgePutFile(
+export async function storageBridgePutFileLocal(
   peer: StorageBridgePeer,
   relPath: string,
   bytes: Uint8Array
@@ -132,7 +156,29 @@ export async function storageBridgePutFile(
   }
 }
 
-export async function storageBridgeGetFile(
+export async function storageBridgePutFile(
+  peer: StorageBridgePeer,
+  relPath: string,
+  bytes: Uint8Array
+): Promise<void> {
+  if (!isLocalhostCliTunnelHost()) {
+    const relayed = await sendStorageBridgeRelay({
+      channel: "bmxt.storageBridge",
+      op: "put",
+      deviceId: peer.deviceId,
+      browser: peer.browser,
+      relPath,
+      data: bytesToBase64Url(bytes)
+    })
+    if (relayed.ok === false) {
+      throw new Error(relayed.message)
+    }
+    return
+  }
+  await enqueueLocalhostCliTunnelOp(() => storageBridgePutFileLocal(peer, relPath, bytes))
+}
+
+export async function storageBridgeGetFileLocal(
   peer: StorageBridgePeer,
   relPath: string
 ): Promise<Uint8Array | null> {
@@ -218,7 +264,37 @@ export async function storageBridgeGetFile(
   return assembled
 }
 
-export async function storageBridgeListFiles(peer: StorageBridgePeer): Promise<string[]> {
+export async function storageBridgeGetFile(
+  peer: StorageBridgePeer,
+  relPath: string
+): Promise<Uint8Array | null> {
+  if (!isLocalhostCliTunnelHost()) {
+    const relayed = await sendStorageBridgeRelay({
+      channel: "bmxt.storageBridge",
+      op: "get",
+      deviceId: peer.deviceId,
+      browser: peer.browser,
+      relPath
+    })
+    if (relayed.ok === false) {
+      throw new Error(relayed.message)
+    }
+    if (relayed.data === null || relayed.data === undefined) {
+      return null
+    }
+    if (relayed.data.length === 0) {
+      return new Uint8Array()
+    }
+    const decoded = base64UrlToBytes(relayed.data)
+    if (decoded === null) {
+      throw new Error("storage bridge read failed")
+    }
+    return decoded
+  }
+  return enqueueLocalhostCliTunnelOp(() => storageBridgeGetFileLocal(peer, relPath))
+}
+
+export async function storageBridgeListFilesLocal(peer: StorageBridgePeer): Promise<string[]> {
   const { peerHost } = getActiveSyncStabilizers()
   const identity = await loadOrCreateDeviceIdentity()
   const id = newId()
@@ -239,4 +315,20 @@ export async function storageBridgeListFiles(peer: StorageBridgePeer): Promise<s
     throw new Error(detail ?? "storage bridge list failed")
   }
   return reply.files
+}
+
+export async function storageBridgeListFiles(peer: StorageBridgePeer): Promise<string[]> {
+  if (!isLocalhostCliTunnelHost()) {
+    const relayed = await sendStorageBridgeRelay({
+      channel: "bmxt.storageBridge",
+      op: "list",
+      deviceId: peer.deviceId,
+      browser: peer.browser
+    })
+    if (relayed.ok === false || relayed.files === undefined) {
+      throw new Error(relayed.ok === false ? relayed.message : "storage bridge list failed")
+    }
+    return relayed.files
+  }
+  return enqueueLocalhostCliTunnelOp(() => storageBridgeListFilesLocal(peer))
 }
