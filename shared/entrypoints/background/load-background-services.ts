@@ -43,14 +43,31 @@ function hasBackgroundServicesGlobal(): boolean {
   return !!mod && typeof mod === "object"
 }
 
+/**
+ * EN: Chrome MV3 service workers expose `importScripts`. WXT 0.21's generated
+ *     tsconfig uses DOM libs, which do not declare that worker global, so read
+ *     it from `globalThis` instead of the unbound name.
+ * JA: Chrome MV3 の Service Worker は `importScripts` を持つ。WXT 0.21 の生成
+ *     tsconfig は DOM lib のためその worker global を宣言しない。未束縛の名前
+ *     ではなく `globalThis` から読む。
+ */
+function readImportScripts(): ((...urls: string[]) => void) | undefined {
+  const candidate = (globalThis as { importScripts?: unknown }).importScripts
+  if (typeof candidate === "function") {
+    return candidate as (...urls: string[]) => void
+  }
+  return undefined
+}
+
 async function loadBackgroundServicesScript(): Promise<void> {
   if (hasBackgroundServicesGlobal()) {
     return
   }
 
-  if (typeof importScripts === "function") {
+  const importScriptsFn = readImportScripts()
+  if (importScriptsFn !== undefined) {
     const iifeUrl = chrome.runtime.getURL("background-services.js")
-    importScripts(iifeUrl)
+    importScriptsFn(iifeUrl)
     return
   }
 
