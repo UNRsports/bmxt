@@ -11,6 +11,7 @@ const SEARCH_DISPATCH_LINE_MAX_BYTES: usize = 6000;
 const SEARCH_REMOTE_MAX_HITS: usize = 400;
 const SEARCH_REMOTE_TITLE_MAX_BYTES: usize = 600;
 const SEARCH_REMOTE_URL_MAX_BYTES: usize = 1500;
+const SEARCH_REMOTE_PATH_MAX_BYTES: usize = 192;
 
 pub struct BridgeSearchAnswer {
     pub ok: bool,
@@ -199,9 +200,14 @@ fn count_snapshot_hits(markdown: &str, path: &str, pattern: &str) -> Option<i64>
 }
 
 fn clip_hit(hit: SyncRemoteSearchHit) -> SyncRemoteSearchHit {
+    let path = hit
+        .path
+        .as_ref()
+        .map(|value| clip_utf8(value, SEARCH_REMOTE_PATH_MAX_BYTES).to_string());
     SyncRemoteSearchHit {
         title: clip_utf8_with_ellipsis(&hit.title, SEARCH_REMOTE_TITLE_MAX_BYTES),
         url: clip_utf8(&hit.url, SEARCH_REMOTE_URL_MAX_BYTES).to_string(),
+        path,
         ..hit
     }
 }
@@ -266,6 +272,8 @@ pub fn search_bridge_snapshots(config_dir: &Path, dispatch_line: &str) -> Bridge
                 window_id: None,
                 bookmark_id: None,
                 parent_id: None,
+                path: Some(format!("bridge/{browser}/{rel}")),
+                store: Some("bridge".to_string()),
             }));
         }
         if truncated {
@@ -314,6 +322,11 @@ mod tests {
         assert_eq!(hit.hits.len(), 1);
         assert_eq!(hit.hits[0].source, "snapshot");
         assert!(hit.hits[0].title.contains("Gemini"));
+        assert_eq!(
+            hit.hits[0].path.as_deref(),
+            Some("bridge/firefox/snapshots/gemini.md")
+        );
+        assert_eq!(hit.hits[0].store.as_deref(), Some("bridge"));
 
         let page_only = search_bridge_snapshots(&dir, "search -list --page 著者フォロー");
         assert!(page_only.ok);

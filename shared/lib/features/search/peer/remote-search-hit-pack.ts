@@ -1,6 +1,7 @@
 import type { SyncRemoteSearchHit } from "../../sync/types.ts"
 import { clipUtf8, clipUtf8WithEllipsis, utf8ByteLength } from "../../format/utf8-text.ts"
 import {
+  SEARCH_REMOTE_PATH_MAX_BYTES,
   SEARCH_REMOTE_TITLE_MAX_BYTES,
   SEARCH_REMOTE_URL_MAX_BYTES,
   SEARCH_WIRE_CHUNK_TARGET_BYTES,
@@ -12,10 +13,15 @@ export { utf8ByteLength }
 export function clipRemoteSearchHitFields(hit: SyncRemoteSearchHit): SyncRemoteSearchHit {
   const title = clipUtf8WithEllipsis(hit.title, SEARCH_REMOTE_TITLE_MAX_BYTES)
   const url = clipUtf8(hit.url, SEARCH_REMOTE_URL_MAX_BYTES)
+  const path =
+    typeof hit.path === "string" && hit.path.length > 0
+      ? clipUtf8(hit.path, SEARCH_REMOTE_PATH_MAX_BYTES)
+      : hit.path
   return {
     ...hit,
     title,
-    url
+    url,
+    path
   }
 }
 

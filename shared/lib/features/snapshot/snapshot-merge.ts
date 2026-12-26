@@ -45,12 +45,11 @@ export function mergeSnapshotStoreFromDocuments(
  * EN: Union internal snapshot documents with CLI bridge copies. Same fileName keeps the internal copy.
  * JA: 内部 snapshot と CLI bridge の写しを合わせる。同じ fileName は内部を残す。
  */
-export function mergeSnapshotDocumentsForSearch(
-  internal: Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }>,
-  bridge: Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }>
-): Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }> {
+export function mergeSnapshotDocumentsForSearch<
+  T extends { meta: SnapshotEntryMeta; markdown: string; path: string }
+>(internal: T[], bridge: T[]): T[] {
   const seen = new Set<string>()
-  const out: Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }> = []
+  const out: T[] = []
   for (const doc of internal) {
     if (seen.has(doc.meta.fileName)) {
       continue

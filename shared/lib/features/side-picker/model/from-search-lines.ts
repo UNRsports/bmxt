@@ -106,6 +106,7 @@ export function pickerEntriesFromSearchLines(lines: string[]): PickerEntry[] {
     let dateAdded = ""
     let lastVisitTime = ""
     let visitCount = ""
+    let store = ""
     let tabId: number | undefined
     let windowId: number | undefined
     const pageMatches: SearchPageMatch[] = []
@@ -119,6 +120,8 @@ export function pickerEntriesFromSearchLines(lines: string[]): PickerEntry[] {
           url = field.value
         } else if (field.key === "path") {
           fieldPath = field.value
+        } else if (field.key === "store") {
+          store = field.value.trim()
         } else if (field.key === "bookmarkid") {
           bookmarkId = field.value.trim()
         } else if (field.key === "parentid") {
@@ -168,6 +171,9 @@ export function pickerEntriesFromSearchLines(lines: string[]): PickerEntry[] {
     const meta: Record<string, string> = {}
     if (scope === "snapshot" && fieldPath) {
       meta.path = fieldPath
+    }
+    if (scope === "snapshot" && (store === "internal" || store === "bridge")) {
+      meta.store = store
     }
     if (bookmarkId.length > 0) {
       meta.bookmarkId = bookmarkId
@@ -248,6 +254,15 @@ function mergeEntriesByUrl(entries: PickerEntry[]): PickerEntry[] {
   const byUrl = new Map<string, PickerEntry>()
 
   for (const entry of entries) {
+    // EN: A snapshot is a saved file, not the live page. Keep it as its own row even when the URL matches.
+    // JA: snapshot は保存ファイルであり、開いているページそのものではない。URL が同じでも別行にする。
+    if (entry.source === "snapshot" || entrySearchSources(entry).includes("snapshot")) {
+      order.push({
+        ...entry,
+        sources: entrySearchSources(entry)
+      })
+      continue
+    }
     const key = normalizeUrlForSearchDedup(entry.url)
     const prev = byUrl.get(key)
     if (!prev) {

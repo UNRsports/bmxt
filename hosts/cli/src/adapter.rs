@@ -11,7 +11,8 @@ use bmxt_core::ir::{DispatchBundle, HostEffect, UiAction};
 use bmxt_core::pipe_consumer::{classify_pipe_consumer, PipeConsumerClass};
 use bmxt_core::run_line;
 use bmxt_sync_wire::{
-    BookmarkImportItem, SyncBookmarksOp, SyncNavControlOp, SyncRemoteTabRow, SyncTabsOp,
+    BookmarkImportItem, SyncBookmarksOp, SyncNavControlOp, SyncRemoteSearchHit, SyncRemoteTabRow,
+    SyncTabsOp,
 };
 
 use bmxt_ui_settings::UiSettings;
@@ -1549,9 +1550,15 @@ impl<'a> CliHostAdapter<'a> {
             } else {
                 tagged.peer_display_name.as_str()
             };
+            let location = search_hit_location_cli(hit);
+            let loc_part = if location.is_empty() {
+                String::new()
+            } else {
+                format!(" · {location}")
+            };
             self.out(format!(
-                "[{}@{}] {} — {}{}",
-                hit.source, peer, hit.title, hit.url, id_part
+                "[{}@{}] {} — {}{}{}",
+                hit.source, peer, hit.title, hit.url, id_part, loc_part
             ));
         }
         self.out(format!("({} hits)", hits.len()));
@@ -2809,6 +2816,46 @@ fn effect_is_bare_device(effect: &HostEffect) -> bool {
         } => device_scope == "device" && device_id.trim().is_empty(),
         _ => false,
     }
+}
+
+fn search_hit_location_cli(hit: &SyncRemoteSearchHit) -> String {
+    let sources: Vec<&str> = hit
+        .source
+        .split(',')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .collect();
+    if sources.contains(&"snapshot") {
+        let path = hit
+            .path
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| t_cli("search.hit.location.noPath", &[]));
+        return match hit.store.as_deref() {
+            Some("bridge") => t_cli("search.hit.location.snapshotBridge", &[("path", &path)]),
+            Some("internal") => t_cli("search.hit.location.snapshotInternal", &[("path", &path)]),
+            _ => t_cli("search.hit.location.snapshot", &[("path", &path)]),
+        };
+    }
+
+    let mut parts: Vec<String> = Vec::new();
+    if sources.contains(&"page") {
+        if let Some(tab_id) = hit.tab_id {
+            let tab = tab_id.to_string();
+            parts.push(t_cli("search.hit.location.page", &[("tabId", &tab)]));
+        } else {
+            parts.push(t_cli("search.hit.location.pageUnknownTab", &[]));
+        }
+    }
+    if sources.contains(&"bookmark") {
+        parts.push(t_cli("search.hit.location.bookmark", &[]));
+    }
+    if sources.contains(&"history") {
+        parts.push(t_cli("search.hit.location.history", &[]));
+    }
+    parts.join(" · ")
 }
 
 fn ui_kind(action: &UiAction) -> &'static str {

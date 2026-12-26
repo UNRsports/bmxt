@@ -3092,6 +3092,8 @@ door HTTP と native messaging は使わない。握手後の Family DataChannel
 
 **追記（2026-12-26）:** 拡張の `search` は CLI が管轄する bridge snapshot も検索する。新しいメッセージ型は足さない。ローカル検索は既存の `storage_bridge_list` / `storage_bridge_get`（feature `storage_bridge`）でこのブラウザの写しを読み、`--peers` / `--device` は既存の `search_query`（policyClass `read`）で CLI が全ブラウザ分の bridge snapshot を検索する。`wireProtocol` は上げない。
 
+**追記（2026-12-26 · 所在）:** page ヒットと snapshot ヒットは同じ URL でも別行にする。ピッカーとプレーン行は所在を示す（開いているタブ · 内部 snapshot · CLI bridge · 履歴 · ブックマーク、`--peers` では端末名）。`SyncRemoteSearchHit` に任意の `path` / `store` を足す。`wireProtocol` は上げない。
+
 **参照:** `shared/lib/features/setting/settings.ts` · `shared/lib/features/setting/ui-settings-bootstrap.ts` · `shared/lib/features/snapshot/snapshot-storage.ts` · `shared/crates/bmxt-core/src/cmd/setting.rs` · `shared/manifest/bmxt-codegen.json` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/bus.rs` · `shared/crates/bmxt-ui-settings/src/paths.rs` · `docs/commands/setting.md` · `docs/commands/snapshot.md` · `_context/cli-peer/CONTRACT.md`
 
 ---

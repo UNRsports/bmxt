@@ -81,6 +81,7 @@ export async function searchSnapshotLines(
         ...linesForSearchElement("snapshot", {
           title: doc.meta.title || "(no title)",
           path: doc.path,
+          store: doc.store,
           url: doc.meta.url || "(no url)"
         })
       )
@@ -104,6 +105,7 @@ export async function searchSnapshotLines(
       const fields: Record<string, string> = {
         title: doc.meta.title || "(no title)",
         path: doc.path,
+        store: doc.store,
         url: doc.meta.url || "(no url)"
       }
       const block = linesForSearchElement("snapshot", fields)
@@ -120,6 +122,7 @@ export async function searchSnapshotLines(
     const fields: Record<string, string> = {
       title: doc.meta.title || "(no title)",
       path: doc.path,
+      store: doc.store,
       url: doc.meta.url || "(no url)"
     }
     const block = linesForSearchElement("snapshot", fields)

@@ -61,4 +61,34 @@ describe("pickerEntriesFromSearchListResult", () => {
     assert.equal(restored.entries[0]!.tabId, 3)
     assert.equal(restored.entries[0]!.pageMatches, undefined)
   })
+
+  it("restores snapshot path, store, and device name", () => {
+    const listResult: ListResult = {
+      schema: LIST_OUTPUT_SCHEMA,
+      command: "search",
+      subcommand: "-list",
+      records: [
+        {
+          kind: "search.hit",
+          fields: {
+            index: 1,
+            source: "snapshot",
+            title: "Saved",
+            url: "https://example.com/saved",
+            tabId: null,
+            hitCount: 1,
+            pattern: "saved",
+            path: "snapshots/saved.md",
+            store: "bridge",
+            deviceName: "firefox@peer"
+          }
+        }
+      ]
+    }
+    const restored = pickerEntriesFromSearchListResult(listResult)
+    assert.equal(restored.entries[0]!.source, "snapshot")
+    assert.equal(restored.entries[0]!.meta?.path, "snapshots/saved.md")
+    assert.equal(restored.entries[0]!.meta?.store, "bridge")
+    assert.equal(restored.entries[0]!.meta?.deviceName, "firefox@peer")
+  })
 })

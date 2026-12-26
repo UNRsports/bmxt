@@ -28,5 +28,8 @@ export const SEARCH_REMOTE_TITLE_MAX_BYTES = 600
 /** EN: URL length on the wire (UTF-8 bytes). */
 export const SEARCH_REMOTE_URL_MAX_BYTES = 1500
 
+/** EN: Snapshot path length on the wire (UTF-8 bytes). */
+export const SEARCH_REMOTE_PATH_MAX_BYTES = 192
+
 /** EN: Do not send when DataChannel bufferedAmount exceeds this. */
 export const SEARCH_WIRE_BUFFERED_AMOUNT_HIGH = 128_000

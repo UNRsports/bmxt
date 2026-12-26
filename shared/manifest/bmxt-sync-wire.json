@@ -78,7 +78,9 @@
         { "name": "pattern", "type": "string" },
         { "name": "windowId", "type": "i64", "nullable": true },
         { "name": "bookmarkId", "type": "string", "nullable": true, "optional": true, "doc": "Present when source is bookmark (peer remove/move)." },
-        { "name": "parentId", "type": "string", "nullable": true, "optional": true }
+        { "name": "parentId", "type": "string", "nullable": true, "optional": true },
+        { "name": "path", "type": "string", "nullable": true, "optional": true, "maxBytes": 192, "doc": "Snapshot file path when source is snapshot." },
+        { "name": "store", "type": "string", "nullable": true, "optional": true, "maxBytes": 16, "doc": "Snapshot store: internal or bridge." }
       ]
     },
     {

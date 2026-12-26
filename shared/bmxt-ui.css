@@ -2329,6 +2329,14 @@ html[data-bmxt-unified-bg] .bmxt-picker-rail {
   margin-bottom: 2px;
 }
 
+.bmxt-search-picker-location {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #8b949e;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .bmxt-search-picker-title,
 .bmxt-search-picker-text {
   font-size: 13px;

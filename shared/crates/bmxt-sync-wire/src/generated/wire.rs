@@ -191,10 +191,19 @@ pub struct SyncRemoteSearchHit {
     pub bookmark_id: Option<String>,
     #[serde(rename = "parentId", default, skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<String>,
+    /// EN: Snapshot file path when source is snapshot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// EN: Snapshot store: internal or bridge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub store: Option<String>,
 }
 
 impl SyncRemoteSearchHit {
     pub fn validate(&self) -> Result<(), WireError> {
+        let SyncRemoteSearchHit { path, store, .. } = self;
+        if let Some(value) = path { if value.len() > 192 { return Err(WireError::TooLarge); } }
+        if let Some(value) = store { if value.len() > 16 { return Err(WireError::TooLarge); } }
         Ok(())
     }
 }

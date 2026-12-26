@@ -156,6 +156,10 @@ export type SyncRemoteSearchHit = {
   /** EN: Present when source is bookmark (peer remove/move). */
   bookmarkId?: string | null
   parentId?: string | null
+  /** EN: Snapshot file path when source is snapshot. */
+  path?: string | null
+  /** EN: Snapshot store: internal or bridge. */
+  store?: string | null
 }
 
 export type MeshPeerEntry = {
@@ -896,7 +900,9 @@ export function readSyncRemoteSearchHit(v: unknown, p: string): SyncRemoteSearch
     pattern: wireReq(o, "pattern", p, wireStr()),
     windowId: wireNul(o, "windowId", p, wireI64),
     bookmarkId: wireOptNul(o, "bookmarkId", p, wireStr()),
-    parentId: wireOptNul(o, "parentId", p, wireStr())
+    parentId: wireOptNul(o, "parentId", p, wireStr()),
+    path: wireOptNul(o, "path", p, wireStr({ maxBytes: 192 })),
+    store: wireOptNul(o, "store", p, wireStr({ maxBytes: 16 }))
   }
 }
 

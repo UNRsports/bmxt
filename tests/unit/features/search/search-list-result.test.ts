@@ -86,5 +86,25 @@ describe("buildSearchListResult", () => {
     assert.equal(typeof result.records[0]!.fields.pageMatchesJson, "string")
     assert.match(String(result.records[0]!.fields.pageMatchesJson), /hello needle here/)
   })
+
+  it("keeps snapshot path and store on the list record", () => {
+    const entries: PickerEntry[] = [
+      {
+        id: "snapshot-1",
+        source: "snapshot",
+        title: "BMXt - Google Gemini",
+        url: "https://gemini.google.com/app/c1",
+        meta: {
+          path: "2026-12-26-bmxt-google-gemini.md",
+          store: "internal"
+        }
+      }
+    ]
+    const result = buildSearchListResult(entries, "著者フォロー")
+    assert.equal(result.records[0]!.fields.source, "snapshot")
+    assert.equal(result.records[0]!.fields.path, "2026-12-26-bmxt-google-gemini.md")
+    assert.equal(result.records[0]!.fields.store, "internal")
+    assert.match(result.records[0]!.display?.label ?? "", /^\[snapshot\]/)
+  })
 })
 

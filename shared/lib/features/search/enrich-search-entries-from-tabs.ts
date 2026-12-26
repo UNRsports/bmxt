@@ -79,6 +79,11 @@ export async function enrichSearchPickerEntriesFromOpenTabs(
   const out: PickerEntry[] = []
   let enrichedCount = 0
   for (const entry of entries) {
+    const sources = entry.sources ?? [entry.source]
+    if (entry.source === "snapshot" || sources.includes("snapshot")) {
+      out.push(entry)
+      continue
+    }
     const key = normalizeUrlForSearchDedup(entry.url)
     const tab = tabByKey.get(key)
     if (!tab || tab.id === undefined) {

@@ -82,6 +82,31 @@ describe("pickerEntriesFromSearchLines", () => {
     assert.equal(entries[0]!.pageMatches?.length, 1)
   })
 
+  it("keeps snapshot and page rows separate when the URL matches", () => {
+    const entries = pickerEntriesFromSearchLines([
+      "[page]",
+      "tabId: 4",
+      "windowId: 1",
+      "title: BMXt - Google Gemini",
+      "url: https://gemini.google.com/app/c1",
+      "match: L3: 著者フォロー",
+      "",
+      "[snapshot]",
+      "title: BMXt - Google Gemini",
+      "path: 2026-12-26-bmxt-google-gemini.md",
+      "store: internal",
+      "url: https://gemini.google.com/app/c1",
+      "match: L8: 著者フォロー",
+      ""
+    ])
+    assert.equal(entries.length, 2)
+    const page = entries.find((entry) => entry.source === "page")
+    const snapshot = entries.find((entry) => entry.source === "snapshot")
+    assert.equal(page?.tabId, 4)
+    assert.equal(snapshot?.meta?.path, "2026-12-26-bmxt-google-gemini.md")
+    assert.equal(snapshot?.meta?.store, "internal")
+  })
+
   it("groups page matches per tab with tabId", () => {
     const entries = pickerEntriesFromSearchLines([
       "[page]",

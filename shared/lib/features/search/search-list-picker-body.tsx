@@ -29,6 +29,8 @@ import {
 } from "../side-picker/plain/plain-text-picker-virtual"
 import type { SearchLegendMode } from "../setting/search-legend-mode"
 import { searchPickerSourceLabel, type PickerEntry } from "../side-picker/model/picker-entry"
+import { searchHitWhereText } from "./search-hit-location"
+import type { UiLocale } from "../setting/locale"
 import { useSearchPickerAltPreviewKit } from "./use-search-picker-alt-preview-kit"
 import { useSearchPickerResultsOpenTabNav } from "./use-search-picker-results-open-tab-nav"
 import { excerptAroundNeedleWithHighlight, SEARCH_PICKER_TEXT_CONTEXT_BYTES } from "./search-picker-excerpt"
@@ -48,7 +50,7 @@ import type { SearchPickerListScrollHint } from "./use-search-picker-alt-preview
 const ROW_ID_PREFIX = "bmxt-search-row"
 
 /** EN: Estimated row height until the hidden probe row is measured. */
-const SEARCH_PICKER_ROW_HEIGHT_FALLBACK = 64
+const SEARCH_PICKER_ROW_HEIGHT_FALLBACK = 88
 
 /** EN: Detail hit rows are shorter than full result rows. */
 const SEARCH_PICKER_DETAIL_ROW_HEIGHT_FALLBACK = 40
@@ -168,7 +170,8 @@ function SearchListPickerRow({
   pattern,
   highlightNeedle,
   matchHi,
-  legendMode
+  legendMode,
+  locale
 }: {
   index: number
   entry: PickerEntry
@@ -177,6 +180,7 @@ function SearchListPickerRow({
   highlightNeedle: string
   matchHi: number
   legendMode: SearchLegendMode
+  locale: UiLocale
 }): ReactNode {
   const hiRow = index === hi
   const pageMatch = pickPageMatchForDisplay(entry.pageMatches, hiRow ? matchHi : 0)
@@ -196,6 +200,7 @@ function SearchListPickerRow({
   const textNeedle = highlightNeedle.trim() !== "" ? highlightNeedle : pattern
   const titleHighlightOccurrence = hiRow && titleNeedle.trim() !== "" ? 0 : undefined
   const textHighlightOccurrence = hiRow && textNeedle.trim() !== "" ? textExcerpt.highlightOccurrence : undefined
+  const whereText = searchHitWhereText(entry, locale)
 
   return (
     <div
@@ -206,6 +211,14 @@ function SearchListPickerRow({
       <div className="bmxt-search-picker-scope">
         {searchPickerSourceLabel(entry, legendMode)}
       </div>
+      {whereText.length > 0 ? (
+        <div className="bmxt-search-picker-field">
+          <div className="bmxt-search-picker-field-label">
+            {tSearch("search.hit.location.label", locale)}
+          </div>
+          <div className="bmxt-search-picker-location">{whereText}</div>
+        </div>
+      ) : null}
       <div className="bmxt-search-picker-field">
         <div className="bmxt-search-picker-field-label">title:</div>
         <div className="bmxt-search-picker-title">
@@ -680,6 +693,7 @@ export function SearchListPickerBody({
           highlightNeedle={rowHighlightNeedle}
           matchHi={matchHi}
           legendMode={legendMode}
+          locale={locale}
         />
       )
     }
@@ -833,6 +847,12 @@ export function SearchListPickerBody({
             className="bmxt-search-picker-row bmxt-search-picker-measure-row"
             aria-hidden>
             <div className="bmxt-search-picker-scope">[history]</div>
+            <div className="bmxt-search-picker-field">
+              <div className="bmxt-search-picker-field-label">
+                {tSearch("search.hit.location.label", locale)}
+              </div>
+              <div className="bmxt-search-picker-location">{"\u00a0"}</div>
+            </div>
             <div className="bmxt-search-picker-field">
               <div className="bmxt-search-picker-field-label">title:</div>
               <div className="bmxt-search-picker-title">

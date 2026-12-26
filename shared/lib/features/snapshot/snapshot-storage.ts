@@ -117,15 +117,34 @@ async function mirrorSnapshotOutward(
 
 export async function listSnapshotDocumentsForSearch(options?: {
   includeCliBridge?: boolean
-}): Promise<Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }>> {
+}): Promise<
+  Array<{
+    meta: SnapshotEntryMeta
+    markdown: string
+    path: string
+    store: "internal" | "bridge"
+  }>
+> {
   const store = await loadSnapshotsInternalStore()
-  const internal = listInternalSnapshotDocuments(store)
+  type SearchSnapshotDoc = {
+    meta: SnapshotEntryMeta
+    markdown: string
+    path: string
+    store: "internal" | "bridge"
+  }
+  const internal: SearchSnapshotDoc[] = listInternalSnapshotDocuments(store).map((doc) => ({
+    ...doc,
+    store: "internal"
+  }))
   if (options?.includeCliBridge !== true) {
     return internal
   }
   try {
     const { listBridgeSnapshotDocuments } = await import("./snapshot-bridge-store")
-    const bridge = await listBridgeSnapshotDocuments()
+    const bridge: SearchSnapshotDoc[] = (await listBridgeSnapshotDocuments()).map((doc) => ({
+      ...doc,
+      store: "bridge"
+    }))
     return mergeSnapshotDocumentsForSearch(internal, bridge)
   } catch {
     return internal

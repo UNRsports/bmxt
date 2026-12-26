@@ -27,6 +27,8 @@ import { normalizeSearchPattern } from "./search-format.ts"
 import { searchPageProgressLabel } from "./sources/page-progress.ts"
 import type { SearchPageProgress } from "./sources/page-progress.ts"
 import { pickerEntriesFromSearchLines } from "../side-picker/model/from-search-lines.ts"
+import { pickerEntriesFromSearchListResult } from "../picker/from-list-result/search-entries.ts"
+import { searchHitLocationText } from "./search-hit-location.ts"
 
 export type SearchListFetchOptions = {
   dispatchLine: string
@@ -273,9 +275,28 @@ export function formatSearchListPlainLines(result: ListResult, locale: UiLocale)
       ...footer
     ]
   }
-  const body = formatListPlainLines({
+  const restored = pickerEntriesFromSearchListResult({
     ...result,
     records: hitRecords
+  })
+  const labeledHits = hitRecords.map((record, index) => {
+    const entry = restored.entries[index]
+    const location = entry ? searchHitLocationText(entry, locale) : ""
+    const label = record.display?.label ?? String(record.fields.title ?? "")
+    if (location.length === 0 || record.display === undefined) {
+      return record
+    }
+    return {
+      ...record,
+      display: {
+        ...record.display,
+        label: `${label} · ${location}`
+      }
+    }
+  })
+  const body = formatListPlainLines({
+    ...result,
+    records: labeledHits
   })
   return [
     ...noticeLabels,

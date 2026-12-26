@@ -75,6 +75,11 @@ export async function applyRemoteSearchQuery(options: {
         typeof bookmarkIdRaw === "string" && bookmarkIdRaw.trim().length > 0
           ? bookmarkIdRaw.trim()
           : null
+      const pathRaw = record.fields.path
+      const path =
+        typeof pathRaw === "string" && pathRaw.trim().length > 0 ? pathRaw.trim() : null
+      const storeRaw = record.fields.store
+      const store = storeRaw === "internal" || storeRaw === "bridge" ? storeRaw : null
       const parentIdRaw = record.fields.parentId
       const parentId =
         typeof parentIdRaw === "string" && parentIdRaw.trim().length > 0
@@ -92,7 +97,9 @@ export async function applyRemoteSearchQuery(options: {
           pattern: String(record.fields.pattern ?? ""),
           windowId,
           bookmarkId,
-          parentId
+          parentId,
+          path,
+          store
         })
       )
     }

@@ -145,6 +145,12 @@ export function remoteSearchHitsToListRecords(
     if (hit.windowId !== null) {
       fields.windowId = hit.windowId
     }
+    if (typeof hit.path === "string" && hit.path.trim().length > 0) {
+      fields.path = hit.path.trim()
+    }
+    if (hit.store === "internal" || hit.store === "bridge") {
+      fields.store = hit.store
+    }
     return {
       kind: "search.hit" as const,
       fields,

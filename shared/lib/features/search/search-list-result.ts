@@ -103,6 +103,15 @@ export function buildSearchListResult(
     }
     const meta = entry.meta
     if (meta) {
+      if (typeof meta.path === "string" && meta.path.length > 0) {
+        fields.path = meta.path
+      }
+      if (meta.store === "internal" || meta.store === "bridge") {
+        fields.store = meta.store
+      }
+      if (typeof meta.deviceName === "string" && meta.deviceName.length > 0) {
+        fields.deviceName = meta.deviceName
+      }
       if (typeof meta.bookmarkId === "string" && meta.bookmarkId.length > 0) {
         fields.bookmarkId = meta.bookmarkId
       }

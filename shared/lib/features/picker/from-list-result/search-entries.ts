@@ -72,6 +72,19 @@ export function pickerEntriesFromSearchListResult(listResult: ListResult): {
     const windowId = parsePositiveId(fields.windowId)
     const pageMatches = parseSearchPageMatchesField(fields[SEARCH_HIT_PAGE_MATCHES_FIELD])
 
+    const meta: Record<string, string> = {}
+    if (typeof fields.path === "string" && fields.path.trim().length > 0) {
+      meta.path = fields.path.trim()
+    }
+    if (fields.store === "internal" || fields.store === "bridge") {
+      meta.store = fields.store
+    }
+    if (typeof fields.deviceName === "string" && fields.deviceName.trim().length > 0) {
+      meta.deviceName = fields.deviceName.trim()
+    }
+    if (typeof fields.remoteTabId === "number" && Number.isFinite(fields.remoteTabId)) {
+      meta.remoteTabId = String(fields.remoteTabId)
+    }
     const entry: PickerEntry = {
       id: `search-${String(fields.index ?? entries.length + 1)}-${String(fields.url)}`,
       source: primary,
@@ -80,7 +93,8 @@ export function pickerEntriesFromSearchListResult(listResult: ListResult): {
       url: String(fields.url ?? ""),
       tabId,
       windowId,
-      pageMatches
+      pageMatches,
+      meta: Object.keys(meta).length > 0 ? meta : undefined
     }
     entries.push(entry)
   }

@@ -52,6 +52,42 @@
     "ja": "スナップショット",
     "en": "snapshots"
   },
+  "search.hit.location.page": {
+    "ja": "開いているタブ {tabId}",
+    "en": "open tab {tabId}"
+  },
+  "search.hit.location.pageUnknownTab": {
+    "ja": "開いているページ",
+    "en": "open page"
+  },
+  "search.hit.location.snapshot": {
+    "ja": "snapshot · {path}",
+    "en": "snapshot · {path}"
+  },
+  "search.hit.location.snapshotInternal": {
+    "ja": "内部 snapshot · {path}",
+    "en": "internal snapshot · {path}"
+  },
+  "search.hit.location.snapshotBridge": {
+    "ja": "CLI bridge · {path}",
+    "en": "CLI bridge · {path}"
+  },
+  "search.hit.location.history": {
+    "ja": "閲覧履歴",
+    "en": "history"
+  },
+  "search.hit.location.bookmark": {
+    "ja": "ブックマーク",
+    "en": "bookmark"
+  },
+  "search.hit.location.noPath": {
+    "ja": "（パスなし）",
+    "en": "(no path)"
+  },
+  "search.hit.location.label": {
+    "ja": "所在:",
+    "en": "where:"
+  },
   "search.openDestination.fallbackFailed": {
     "ja": "フォールバック: {reason}",
     "en": "fallback: {reason}"
