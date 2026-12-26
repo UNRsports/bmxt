@@ -34,7 +34,7 @@ Every save writes **`bmxt_snapshots_v1`**. Disk destinations are mirrors. **`set
 
 - **Uninstall:** Internal snapshots live in **`chrome.storage.local`** and are **removed when the extension is uninstalled**. Files mirrored to an **external settings bundle**, **CLI bridge directory**, or **Obsidian vault** remain on disk.
 - **No in-app edit/delete yet.** To edit Markdown, use a filesystem destination and manage the files outside BMXt, then **`setting -reload`**.
-- **`--peers` hits whose `--path` is `bridge/<other-browser>/…`:** the extension can open that browser's file only from the CLI host, which reads every `bridge/<browser>/` directory. The extension host reads this browser's internal store and this browser's bridge copies.
+- **`--peers` hits whose `--path` is `bridge/<other-browser>/…`:** `snapshot --open-file` on the extension asks the same-PC CLI, which can open every `bridge/<browser>/` directory. Search on the extension host still reads this browser's internal store and this browser's bridge copies.
 
 Saved snapshots are searchable with **`search -list --snapshot`** (included in **`--all`**). In the search picker, **`→`** on a snapshot row opens the action list: origin page (`snapshot --open-url …`) or snapshot file (`snapshot --open-file …`).
 

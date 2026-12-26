@@ -100,6 +100,11 @@ BMXt のターミナル画面に入力します。\
 | `tab -list \| picker` | 開いているタブを直感的な一覧表示と操作可能な GUI で表示します。 |
 | `search -list --history` | 閲覧履歴をテキストとして検索します。 |
 | `search -list --bookmark` | 同じプロンプトからブックマークをパターン検索します。 |
+| `search -list --snapshot` | 保存済み Markdown snapshot を検索します。同じ URL でも page / history / bookmark / snapshot は別行になり、各行に所在が出ます。 |
+| `snapshot --open-url --store <internal\|bridge> --path <path>` | snapshot の元ページを新しいタブで開きます。 |
+| `snapshot --open-file --store <internal\|bridge> --path <path>` | 同じ PC の BMXt-CLI に snapshot の Markdown を開かせます。CLI が無い、または古いときは、その旨をプロンプトに出します。 |
+
+ヒットの同一性は、事実の **絶対パス**、次に **チャンネル**（`page` / `history` / `bookmark` / `snapshot`）、次に **インスタンス鍵**（タブ id、訪問時刻、ブックマーク id と名前・登録日、snapshot の store+path）です。snapshot の絶対パスは `snapshot://store/path` であり、元ページの `https` URL ではありません。search ピッカーでは `[snapshot]` 行の **`→`** で、元ページか snapshot ファイルかを選びます。ファイルを開くには、同じ PC で BMXt-CLI を起動し、同じ Family に参加している必要があります。詳細: [`docs/ja/commands/search.md`](docs/ja/commands/search.md)、[`docs/ja/commands/snapshot.md`](docs/ja/commands/snapshot.md)。
 
 ### CLI
 
@@ -146,6 +151,7 @@ BMXt は Family 鍵を本人だけが知るパスワードで暗号化して保�
 | `bmxt daemon -start` | Family 参加後の推奨常駐（door + WebRTC）。確認は `bmxt system -list`、停止は `bmxt daemon -close`。 |
 | `bmxt` / `bmxt repl` | 対話 peer。daemon 起動中はコントローラとして attach し、端末からブラウザを操作できます。 |
 | `tab -list --peers` | 接続 peer のタブを一覧します（REPL 内。`\| picker` でピッカーも可）。 |
+| `snapshot --open-file --store bridge --path <path>` | CLI が管轄する snapshot Markdown を OS の既定アプリで開きます（Linux では `xdg-open`）。拡張の `--open-file` も、同じ PC のこの CLI が実行します。 |
 | `bmxt exec -- 'tab -list --peers'` | 非対話ワンショット（スクリプト / LLM）。常駐 door へ `POST /v1/exec` します。 |
 | `bmxt mcp` | stdio MCP ファサード。Cursor などから同じ常駐へ接続します。 |
 

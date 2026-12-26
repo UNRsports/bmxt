@@ -65,7 +65,7 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `dom -list … | picker` | DOM 読み取り専用ピッカー列（`search -list … | picker` と同系 UI）。mode **`--normal`**／**`--with`**、flavor **`--html`**／**`--react`** |
 | `dom -exit -list` | 当該セッションの DOM ピッカー列を閉じる |
 | `search` | 利用案内を表示し、続けて `search ` へ入力復元（`-list`） |
-| `search -list [--all\|--history\|--bookmark\|--page\|--snapshot] [--device <id>\|--peers] [<pattern>]` | 検索結果のプレーン一覧（スコープ無し時は **`--all`** 相当）。`--peers` は接続ピア横断。部分一致（v1 正規表現なし） |
+| `search -list [--all\|--history\|--bookmark\|--page\|--snapshot] [--device <id>\|--peers] [<pattern>]` | 検索結果のプレーン一覧（スコープ無し時は **`--all`** 相当）。`--peers` は接続ピア横断。部分一致（v1 正規表現なし）。ヒットは絶対パス + チャンネル + インスタンス鍵ごとに別行で、所在を表示する |
 | `search -list … | picker` | 検索ピッカー列。走査進捗はピッカー内表示。**→** で詳細一覧、**`[history]` / `[bookmark]`** 開き先ツリー、または **`[snapshot]`** の元ページ / ファイル |
 | `search -exit -list` | 当該セッションの search ピッカー列を閉じる（走査中ならセッション job runner 経由で **`search-list`** をキャンセル） |
 | `bookmark -list [--folder <id>] [--device <id>\|--peers]` | ローカル: フォルダツリー一覧（`open_plain_list`）。`| picker` で bookmark picker。ピア: `search -list --bookmark` 経路 |

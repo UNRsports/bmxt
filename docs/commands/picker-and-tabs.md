@@ -75,7 +75,7 @@ Service Worker **`run`** for `*-exit -list` prints usage hints only; the window 
 | `group new` (no tab ids) | Opens the tab picker in **group-new** variant |
 | `search -list` only (no trailing space) + **Enter** | Restores the prompt to **`search -list `** (continuation) |
 | `search -list … | picker` only + **Enter** | Restores **`search -list … | picker `** or shows scope menu (see **[`search`](search.md#search-command)**) |
-| `search -list … | picker` + **Enter** | Runs search in the **search** picker column |
+| `search -list … | picker` + **Enter** | Runs search in the **search** picker column. **`→`** on a **`[snapshot]`** row opens origin page / snapshot file; **Enter** submits `snapshot --open-url` or `snapshot --open-file` (see **[`search`](search.md#search-command)**) |
 | `dom -list … | picker` only + **Enter** | Shows `--normal` / `--with` / `--html` / `--react` option menu when mode/flavor unset |
 | `dom -list … [--normal|--with] [--html|--react] … | picker` + **Enter** | Fetches DOM output, opens the dom column |
 | `setting -list | picker` + **Enter** | Opens the settings picker column (see **[`setting`](setting.md#setting)**) |

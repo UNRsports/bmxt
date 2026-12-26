@@ -100,6 +100,11 @@ Press Tab in the terminal to open a command-candidate menu with help—use it as
 | `tab -list \| picker` | Show open tabs in an intuitive list UI you can browse and operate. |
 | `search -list --history` | Search browsing history as text. |
 | `search -list --bookmark` | Find bookmarks by pattern from the same prompt. |
+| `search -list --snapshot` | Search saved Markdown snapshots. The same URL can appear once for a page, history, bookmark, or snapshot; each row shows where that hit lives. |
+| `snapshot --open-url --store <internal\|bridge> --path <path>` | Open a snapshot's origin page in a new tab. |
+| `snapshot --open-file --store <internal\|bridge> --path <path>` | Ask the same-PC BMXt-CLI to open the snapshot Markdown. If the CLI is missing or too old, the prompt says so. |
+
+A hit's identity is its factual **absolute path**, then **channel** (`page` / `history` / `bookmark` / `snapshot`), then an **instance key** (tab id, visit time, bookmark id and name/date, snapshot store+path). A snapshot's absolute path is `snapshot://store/path`, not the origin `https` URL. In the search picker, **`→`** on a `[snapshot]` row chooses origin page or snapshot file. Opening the file needs BMXt-CLI on this PC, joined to the same Family. Details: [`docs/commands/search.md`](docs/commands/search.md), [`docs/commands/snapshot.md`](docs/commands/snapshot.md).
 
 ### CLI
 
@@ -146,6 +151,7 @@ BMXt keeps the Family key encrypted under a password that only you know, and ask
 | `bmxt daemon -start` | Preferred resident after Family join (door + WebRTC). Check with `bmxt system -list`; stop with `bmxt daemon -close`. |
 | `bmxt` / `bmxt repl` | Interactive peer. While the daemon is running, attaches as a controller and drives the browser from the terminal. |
 | `tab -list --peers` | List tabs on connected peers (in the REPL; `| picker` opens a picker). |
+| `snapshot --open-file --store bridge --path <path>` | Open a CLI-managed snapshot Markdown with the OS default app (`xdg-open` on Linux). The extension's `--open-file` is carried out by this same-PC CLI. |
 | `bmxt exec -- 'tab -list --peers'` | Non-interactive oneshot (scripts / LLMs). `POST /v1/exec` to the resident door. |
 | `bmxt mcp` | stdio MCP facade. Connect from Cursor and similar tools to the same resident. |
 

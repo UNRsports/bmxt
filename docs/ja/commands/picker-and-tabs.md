@@ -74,7 +74,7 @@ Service Worker の **`run`** は `*-exit -list` で案内行を返すだけで�
 | `tab -list | picker` / `tab -list -url | picker` | タブピッカー列を開く |
 | `group new`（タブ ID なし） | **group-new** variant のタブピッカー列 |
 | `search -list` のみ（末尾スペースなし）+ **Enter** | **`search -list `** に復帰（continuation） |
-| `search -list … | picker` + **Enter** | **search** ピッカー列で検索実行 |
+| `search -list … | picker` + **Enter** | **search** ピッカー列で検索実行。**`[snapshot]`** 行の **`→`** は元ページ / snapshot ファイルの選択へ進み、**Enter** は `snapshot --open-url` または `snapshot --open-file` を送る（**[`search`](search.md#search-command-ja)** 参照） |
 | `dom -list … | picker` のみ + **Enter** | mode／flavor 未確定時は `--normal` / `--with` / `--html` / `--react` のオプションメニュー |
 | `dom -list … [--normal|--with] [--html|--react] … | picker` + **Enter** | DOM 取得後、dom 列を開く |
 | `setting -list | picker` + **Enter** | 設定ピッカー列を開く（**[`setting`](setting.md#setting-ja)** 参照） |

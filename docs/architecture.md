@@ -198,7 +198,7 @@ Canonical catalog: **`manifest/bmxt-rule.json`** (and **`LIST_KIND_TO_BMXT_RULE_
 - **`lib/features/side-picker/`** — shared side-column picker UI (panel host, `PickerListShell`, `usePlainPickerKeyboard`, interaction kernel, wrappers)
 - **`lib/features/extension-storage/`** — `chrome.storage.local` keys and log/history caps
 - **`lib/features/page-dom/`** — injected DOM helpers and formatters (`dom -list`)
-- **`lib/features/snapshot/`** — Markdown snapshots (`snapshot -save`), vault/bundled storage, **`search -list --snapshot`**
+- **`lib/features/snapshot/`** — Markdown snapshots (`snapshot -save`, `snapshot --open-url` / `--open-file`), vault/bundled/CLI-bridge storage, **`search -list --snapshot`**. `--open-file` on the extension is executed by the same-PC CLI
 - **`lib/features/bmxt-rule/`** — **bmxtRule** stream (`bmxt-rule/1`, validate, serialize, adapters)
 - **`manifest/bmxt-rule.json`** — bmxtRule kind catalog (extensible entry arrays)
 - **`lib/features/bmxt-candidate/`** — **bmxtCandidate** prompt menu spec (catalog loader, validate, provider registry)
