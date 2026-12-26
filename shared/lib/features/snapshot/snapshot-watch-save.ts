@@ -17,7 +17,13 @@ import { stripSnapshotWatchTitleMark } from "./snapshot-watch-title-mark.ts"
 import type { SnapshotEntryMeta } from "./snapshot-types"
 
 export type SnapshotWatchSaveResult =
-  | { ok: true; fileName: string; mirrorWriteFailed: boolean; capped: boolean }
+  | {
+      ok: true
+      fileName: string
+      mirrorWriteFailed: boolean
+      mirrorError: string | null
+      capped: boolean
+    }
   | { ok: false; reason: "capped" | "save_failed"; message: string }
 
 function newSnapshotId(): string {
@@ -99,16 +105,19 @@ export async function saveSnapshotWatchDocument(input: {
     }
   }
   let mirrorWriteFailed = false
+  let mirrorError: string | null = null
   try {
     await mirrorWatchSnapshot(input.fileName, markdown, meta)
-  } catch {
+  } catch (first) {
     try {
       await mirrorWatchSnapshot(input.fileName, markdown, meta)
-    } catch {
+    } catch (second) {
       mirrorWriteFailed = true
+      const chosen = second instanceof Error ? second : first
+      mirrorError = chosen instanceof Error ? chosen.message : String(chosen)
     }
   }
-  return { ok: true, fileName: input.fileName, mirrorWriteFailed, capped: false }
+  return { ok: true, fileName: input.fileName, mirrorWriteFailed, mirrorError, capped: false }
 }
 
 /** EN: Push the canonical internal watch Markdown to the disk mirror again. */

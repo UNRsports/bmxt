@@ -80,6 +80,10 @@ pub async fn handle_put(
 ) {
     let announced = hub.peer_browser(via_remote).await;
     if !browser_matches_announce(announced.as_deref(), &browser) {
+        crate::repl_log::line(&format!(
+            "storage_bridge put rejected: browser_mismatch announced={:?} requested={}",
+            announced, browser
+        ));
         hub.reply_storage_bridge_put(
             via_remote,
             id,
@@ -99,6 +103,7 @@ pub async fn handle_put(
         || !is_allowed_bridge_rel_path(&rel_path)
     {
         assemblers().lock().await.remove(&from);
+        crate::repl_log::line("storage_bridge put rejected: invalid_chunk");
         hub.reply_storage_bridge_put(via_remote, id, false, Some("invalid_chunk".into()), false)
             .await;
         return;
@@ -131,6 +136,7 @@ pub async fn handle_put(
         }
         let Some(state) = guard.get_mut(&from) else {
             drop(guard);
+            crate::repl_log::line("storage_bridge put rejected: out_of_order");
             hub.reply_storage_bridge_put(via_remote, id, false, Some("out_of_order".into()), false)
                 .await;
             return;
@@ -143,6 +149,7 @@ pub async fn handle_put(
         {
             guard.remove(&from);
             drop(guard);
+            crate::repl_log::line("storage_bridge put rejected: out_of_order");
             hub.reply_storage_bridge_put(via_remote, id, false, Some("out_of_order".into()), false)
                 .await;
             return;
@@ -202,6 +209,10 @@ pub async fn handle_put(
                         .await;
                 }
                 Err(err) => {
+                    crate::repl_log::line(&format!(
+                        "storage_bridge put failed for {}: {err}",
+                        finished.rel_path
+                    ));
                     hub.reply_storage_bridge_put(
                         via_remote,
                         id,

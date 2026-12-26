@@ -240,7 +240,14 @@ async function applyScan(tabId: number, urlRaw: string, textRaw: string, facts: 
 }
 
 export async function startSnapshotWatchForTab(tabId: number): Promise<
-  | { ok: true; url: string; capture: SnapshotWatchCaptureMode; fileName: string; mirrorWriteFailed: boolean }
+  | {
+      ok: true
+      url: string
+      capture: SnapshotWatchCaptureMode
+      fileName: string
+      mirrorWriteFailed: boolean
+      mirrorError: string | null
+    }
   | { ok: false; reason: string }
 > {
   let tab: chrome.tabs.Tab
@@ -312,7 +319,8 @@ export async function startSnapshotWatchForTab(tabId: number): Promise<
     url,
     capture,
     fileName,
-    mirrorWriteFailed: saved.mirrorWriteFailed
+    mirrorWriteFailed: saved.mirrorWriteFailed,
+    mirrorError: saved.mirrorError
   }
 }
 

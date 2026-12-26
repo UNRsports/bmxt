@@ -92,7 +92,12 @@ export async function applySnapshotWatchEffect(
     })
   ]
   if (started.mirrorWriteFailed) {
-    lines.push(effectT(ctx, "effect.snapshotWatch.mirrorFailed", {}))
+    const detail = started.mirrorError?.trim() ?? ""
+    if (detail.length > 0) {
+      lines.push(effectT(ctx, "effect.snapshotWatch.mirrorFailedDetail", { detail }))
+    } else {
+      lines.push(effectT(ctx, "effect.snapshotWatch.mirrorFailed", {}))
+    }
   }
   return lines
 }

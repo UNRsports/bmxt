@@ -239,6 +239,10 @@
     "ja": "snapshot watch: 拡張機能内には保存しましたが、ディスク側への書き込みに失敗しました",
     "en": "snapshot watch: saved internally but failed to write the disk mirror"
   },
+  "effect.snapshotWatch.mirrorFailedDetail": {
+    "ja": "snapshot watch: 拡張機能内には保存しましたが、ディスク側への書き込みに失敗しました ({detail})",
+    "en": "snapshot watch: saved internally but failed to write the disk mirror ({detail})"
+  },
   "effect.openUrlNewWindow.opened": {
     "ja": "新しいウィンドウ {windowId} を開きました: {url}",
     "en": "opened new window {windowId}: {url}"

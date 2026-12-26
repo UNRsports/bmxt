@@ -162,6 +162,19 @@ export function parseSnapshotFileOpenRelayResponse(raw: unknown): SnapshotFileOp
   return response
 }
 
+function sendRuntimeMessage(message: unknown): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage(message, (response: unknown) => {
+      const err = chrome.runtime.lastError
+      if (err) {
+        reject(new Error(err.message))
+        return
+      }
+      resolve(response)
+    })
+  })
+}
+
 export async function sendSnapshotFileOpenRelay(
   request: SnapshotFileOpenRelayRequest
 ): Promise<SnapshotFileOpenRelayResponse> {
@@ -169,13 +182,14 @@ export async function sendSnapshotFileOpenRelay(
     return { ok: false, reason: "needs_cli", message: "localhost CLI peer is not connected" }
   }
   try {
-    const raw: unknown = await chrome.runtime.sendMessage(request)
+    const raw: unknown = await sendRuntimeMessage(request)
     const parsed = parseSnapshotFileOpenRelayResponse(raw)
     if (parsed === null) {
-      return { ok: false, reason: "needs_cli", message: "localhost CLI peer is not connected" }
+      return { ok: false, reason: "needs_cli", message: "snapshot file relay returned no response" }
     }
     return parsed
-  } catch {
-    return { ok: false, reason: "needs_cli", message: "localhost CLI peer is not connected" }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "localhost CLI peer is not connected"
+    return { ok: false, reason: "needs_cli", detail: message, message }
   }
 }

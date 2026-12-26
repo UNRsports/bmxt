@@ -173,15 +173,54 @@ export function parseStorageBridgeRelayResponse(raw: unknown): StorageBridgeRela
   return response
 }
 
-/** EN: Relay sender must be this extension's background, not a content script or page. */
+function extensionPageHostname(): string {
+  try {
+    return new URL(chrome.runtime.getURL("/")).hostname
+  } catch {
+    return chrome.runtime.id
+  }
+}
+
+function isSameExtensionSender(sender: chrome.runtime.MessageSender): boolean {
+  if (typeof sender.id === "string" && sender.id.length > 0 && sender.id !== chrome.runtime.id) {
+    return false
+  }
+  const url = sender.url
+  if (typeof url !== "string" || url.length === 0) {
+    return sender.tab === undefined
+  }
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol !== "chrome-extension:" && parsed.protocol !== "moz-extension:") {
+      return false
+    }
+    return parsed.hostname === chrome.runtime.id || parsed.hostname === extensionPageHostname()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * EN: Relay sender must be this extension's background or another extension page.
+ *     Firefox background senders may omit `id` or carry a tab; content-script pages stay rejected.
+ * JA: 中継の送信元は同一拡張の背景または拡張ページ。Firefox の背景は `id` 欠落や tab 付きがありうる。
+ *     コンテンツスクリプトのページは拒否する。
+ */
 export function isStorageBridgeRelaySender(sender: chrome.runtime.MessageSender): boolean {
-  if (sender.id !== chrome.runtime.id) {
-    return false
-  }
-  if (sender.tab !== undefined) {
-    return false
-  }
-  return true
+  return isSameExtensionSender(sender)
+}
+
+function sendRuntimeMessage(message: unknown): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage(message, (response: unknown) => {
+      const err = chrome.runtime.lastError
+      if (err) {
+        reject(new Error(err.message))
+        return
+      }
+      resolve(response)
+    })
+  })
 }
 
 export async function sendStorageBridgeRelay(
@@ -191,13 +230,14 @@ export async function sendStorageBridgeRelay(
     return { ok: false, message: "localhost CLI peer is not connected" }
   }
   try {
-    const raw: unknown = await chrome.runtime.sendMessage(request)
+    const raw: unknown = await sendRuntimeMessage(request)
     const parsed = parseStorageBridgeRelayResponse(raw)
     if (parsed === null) {
-      return { ok: false, message: "localhost CLI peer is not connected" }
+      return { ok: false, message: "storage bridge relay returned no response" }
     }
     return parsed
-  } catch {
-    return { ok: false, message: "localhost CLI peer is not connected" }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "localhost CLI peer is not connected"
+    return { ok: false, message }
   }
 }

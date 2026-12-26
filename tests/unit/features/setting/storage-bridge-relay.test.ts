@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
+  isStorageBridgeRelaySender,
   parseStorageBridgeRelayRequest,
   parseStorageBridgeRelayResponse
 } from "../../../../shared/lib/features/setting/storage-bridge-relay.ts"
@@ -54,6 +55,41 @@ describe("storage bridge relay", () => {
       ok: false,
       message: "send failed"
     })
+  })
+
+  it("accepts a Firefox background sender and rejects a content-script page", () => {
+    const runtime = {
+      id: "bmxt@unrsports",
+      getURL: (path: string) => `moz-extension://28d479bf-b167-4e1b-bf33-f28c8971ed6d${path}`
+    }
+    const previous = (globalThis as { chrome?: unknown }).chrome
+    ;(globalThis as { chrome?: unknown }).chrome = { runtime }
+    try {
+      assert.equal(
+        isStorageBridgeRelaySender({
+          id: "bmxt@unrsports",
+          url: "moz-extension://28d479bf-b167-4e1b-bf33-f28c8971ed6d/_generated_background_page.html"
+        }),
+        true
+      )
+      assert.equal(
+        isStorageBridgeRelaySender({
+          url: "moz-extension://28d479bf-b167-4e1b-bf33-f28c8971ed6d/_generated_background_page.html",
+          tab: { id: 4 } as chrome.tabs.Tab
+        }),
+        true
+      )
+      assert.equal(
+        isStorageBridgeRelaySender({
+          id: "bmxt@unrsports",
+          url: "https://gemini.google.com/app",
+          tab: { id: 4 } as chrome.tabs.Tab
+        }),
+        false
+      )
+    } finally {
+      ;(globalThis as { chrome?: unknown }).chrome = previous
+    }
   })
 
   it("accepts a snapshot file stage only for a markdown name", () => {
