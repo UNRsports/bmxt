@@ -2979,6 +2979,116 @@ TS に残す（ホストの事実による防御）: `close-current-window` の 
 
 **参照:** `shared/lib/features/format/utf8-text.ts` · `shared/crates/bmxt-text/` · `shared/manifest/bmxt-sync-wire.json` · `scripts/codegen/sync-wire.mjs` · `shared/lib/features/sync/wire/stringify-bus-command.ts` · `docs/spec/bmxt-wire.md` §3 · §5.1
 
+### 41. 設定 · snapshot の保存先 3 通り（内蔵 / FSA / CLI bridge）
+
+**前提:** Firefox は File System Access API（`showDirectoryPicker`）を持たないため、現行の外部フォルダ保存と Obsidian Vault は Chromium 向け。拡張は native messaging を使わず、door HTTP も握手専用。CLI へディスク書き込みを頼む経路は、握手後の Family DataChannel に新設する。
+
+**目標:** ブラウザに関係なく、設定と snapshot の保存先として **内蔵 storage** / **FSA**（Firefox 不可） / **bridge**（BMXt-CLI が固定ディレクトリへ書く）の 3 通りを選べるようにする。正本は常に拡張内 `chrome.storage.local`。
+
+**現行との差分**
+
+| 項目 | 現行 | 本節 |
+|------|------|------|
+| 設定の正本 | FSA 外部モードは起動時にディスクのバンドルを優先（`loadUiSettings` · `ui-settings-bootstrap.ts`） | 起動時は内部だけ読む。ディスクからの読み戻しは `setting -reload` など明示操作だけ |
+| snapshot | 内蔵 · FSA バンドル · Vault のどれか一つ。外部へ移すと `bmxt_snapshots_v1` を消す | 常に `bmxt_snapshots_v1` へ書く。FSA / Vault / bridge はミラー。検索も内部を読む |
+| 保存先モード | 設定 `internal` \| `external`。snapshot `bundled` \| `vault` | 設定に `bridge` を追加。snapshot は未指定なら設定に追従し、独立指定もできる |
+| CLI inbound | browser RPC は `cli has no browser host` で拒否 | `storage_bridge` の書き込み / 読み戻しだけ受ける |
+
+**決定済み（2026-12-26、利用者の選択）**
+
+| 項目 | 決定 |
+|------|------|
+| 正本 | 設定は `bmxt_ui_settings_v1`、snapshot は `bmxt_snapshots_v1`。保存先モードも拡張内キーにだけ置く |
+| 保存 | 毎回内部へ書き、FSA / bridge はそのミラー |
+| 読み込み | 起動時は内部。ディスクは `setting -reload` でだけ読み戻す |
+| 3 通り | 内蔵 / FSA（Firefox 不可） / bridge。ブラウザ共通 |
+| bridge の書き先 | ユーザーは選ばない。CLI 固定パス。Chrome / Brave / Firefox はサブディレクトリを分ける |
+| snapshot | 未指定なら設定の保存先に追従。Obsidian 用に Vault は独立指定として残す（FSA、Firefox 不可） |
+
+**保存先モデル**
+
+設定 `bmxt_ui_settings_storage_v1`:
+
+- `mode`: `internal` \| `external` \| `bridge`（現行 `external` は FSA のまま）
+- `directoryName`: FSA 時の表示名。bridge / internal では `null`
+
+snapshot `bmxt_snapshot_storage_v1`:
+
+- `destination`: `bundled`（設定に追従） \| `vault`（Obsidian、FSA） \| `internal` \| `external` \| `bridge`（独立指定）
+- 未知値は `bundled` に正規化。既存の `bundled` / `vault` はそのまま読める
+
+解決後の実保存先:
+
+| 指定 | 実体 |
+|------|------|
+| 設定 `internal` | 内部のみ |
+| 設定 `external` | 内部 + FSA バンドル |
+| 設定 `bridge` | 内部 + CLI ミラー |
+| snapshot `bundled` | 設定モードに従う。内部 snapshot は常に残す。ディスク側は `snapshots/` へミラー |
+| snapshot `vault` | 内部 + Vault の `BMXt/snapshots/`（FSA） |
+
+コマンド（Rust が正本。picker は行を組み立てるだけ）:
+
+- `setting -storage internal|external|bridge`
+- `setting -snapshot-storage bundled|vault|internal|external|bridge`
+- `setting -reload` は FSA または bridge のディスクから内部へ読み戻す。Vault の Markdown も対象
+- `setting -pick-dir` / `setting -snapshot-pick-dir` は FSA 専用のまま
+
+Firefox / FSA 不可環境で `external` または `vault` を選んだら、現行どおり FSA 不可の案内で止める。`bridge` は FSA を要求しない。CLI peer が未接続ならモード切替は失敗し、内部のままにする。
+
+**CLI 固定ディレクトリ**
+
+CLI 自身の UI 設定 `bmxt-cli-ui-settings/` とは分ける。
+
+```
+~/.config/bmxt/bridge/chrome/bmxt-ui-settings/
+~/.config/bmxt/bridge/brave/bmxt-ui-settings/
+~/.config/bmxt/bridge/firefox/bmxt-ui-settings/
+  settings.json
+  background-image.*
+  picker-background-image.*
+  snapshots/
+    index.json
+    *.md
+```
+
+ブラウザ種別は送信元の `peer_announce.browser`（`chrome` / `brave` / `firefox`）。欠落や未知は拒否する。パスは CLI が組み立て、拡張から任意パスは受け取らない。`..` や絶対パス、バンドル外ファイル名は拒否する。書き込みは既存 CLI 設定と同じく一時ファイル + rename。
+
+**転送経路**
+
+door HTTP と native messaging は使わない。握手後の Family DataChannel に新しい request を足す。
+
+```
+適用 → chrome.storage（正本） → FSA バンドル（external 時）
+                              → Family DataChannel → CLI bridge ディレクトリ（bridge 時）
+```
+
+- 機能トークン `storage_bridge` を `shared/manifest/bmxt-sync-wire.json` に追加。古い CLI には送らない。任意の新タイプだけでは `wireProtocol` は上げない
+- 書き込み: 拡張 → CLI。設定バンドルと snapshot ファイルをチャンク転送（`settings_apply` と同程度の上限）
+- 読み戻し: `setting -reload` のとき CLI → 拡張
+- 宛先は同一 PC の localhost door でつながった CLI peer のみ。他ブラウザ peer へは送らない
+- CLI の inbound はいま browser RPC を拒否している（`hosts/cli/src/bus.rs`）。bridge 用ハンドラだけ新規に受ける
+- ポリシー: CLI に承認 picker が無いので、Family 認証済み · `from == via` · localhost CLI · パス jail · サイズ上限で受ける。拡張側の門番は「CLI がブラウザを変える」向きのまま
+- 内部保存が成功しミラーだけ失敗したら、現行の `externalWriteFailed` と同様に案内する。モードは落とさない
+
+**工程（チェックリスト）**
+
+- [ ] **41.1 保存先モデル:** `bmxt_ui_settings_storage_v1` に `bridge`、`bmxt_snapshot_storage_v1` に独立指定を足し、正規化と後方互換を入れる。`loadUiSettings` / `ui-settings-bootstrap.ts` は内部を読む。FSA 欠落の recovery で内部をディスク内容で上書きしない
+- [ ] **41.2 コマンドと picker:** `shared/manifest/bmxt-codegen.json` の `setting_storage` / `setting_snapshot_storage` enum を拡張し `pnpm run codegen`。`shared/crates/bmxt-core/src/cmd/setting.rs` の閉集合を更新。picker は `setting-picker-rows.ts` と `build-setting-command-line.ts` で行を組み立てるだけ。FSA 行は FSA 利用可能時のみ。i18n EN+JA
+- [ ] **41.3 snapshot の正本:** `snapshot-storage.ts` は常に `bmxt_snapshots_v1` へ書く。FSA / Vault / bridge 切替で内部コピーを消さない。`listSnapshotDocumentsForSearch` も内部を読む。ミラー失敗でも内部保存は成功
+- [ ] **41.4 wire と CLI bridge:** `storage_bridge` とチャンク転送を追加。CLI が `bridge/<browser>/bmxt-ui-settings/` へ jail して書く。読み戻しは `setting -reload`。パス解決は `bmxt-ui-settings` crate か CLI ホスト。inbound は `hosts/cli/src/bus.rs`
+- [ ] **41.5 reload · 文書 · テスト:** `setting -reload` を FSA / bridge / Vault に広げる。失敗時案内。`docs/commands/setting.md` / `snapshot.md` と JA 対訳、wire 仕様、CLI CONTRACT、privacy 文を更新。unit（モード正規化 · 内部正本 · reload だけがディスクを読む · snapshot が内部に残る · パス jail）、`cargo test -p bmxt-cli` と `bmxt-core` / `bmxt-sync-wire`、codegen / `check:generated` / `tsc`
+
+**検証（手元）**
+
+- [ ] Firefox で `setting -storage bridge` → 設定変更 → `~/.config/bmxt/bridge/firefox/bmxt-ui-settings/settings.json`
+- [ ] `snapshot -save` で同じディレクトリの `snapshots/` に Markdown が出る。内部 `bmxt_snapshots_v1` にも残る
+- [ ] Chrome と Firefox を同時に bridge にしてもディレクトリが分かれる
+- [ ] CLI 停止中は内部保存が続き、ミラー失敗を表示する
+- [ ] `setting -reload` 以外では、ディスク上の手編集が起動時に内部を上書きしない
+
+**参照:** `shared/lib/features/setting/settings.ts` · `shared/lib/features/setting/ui-settings-bootstrap.ts` · `shared/lib/features/snapshot/snapshot-storage.ts` · `shared/crates/bmxt-core/src/cmd/setting.rs` · `shared/manifest/bmxt-codegen.json` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/bus.rs` · `shared/crates/bmxt-ui-settings/src/paths.rs` · `docs/commands/setting.md` · `docs/commands/snapshot.md` · `_context/cli-peer/CONTRACT.md`
+
 ---
 
 ## Archive（ポインタのみ）
