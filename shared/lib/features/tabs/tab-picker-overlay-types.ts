@@ -19,6 +19,7 @@ export type ActionMenuItemId =
   | "reload"
   | "pin"
   | "snapshot"
+  | "snapshotWatch"
   | "bookmark"
 
 import type { NewGroupPaletteColor } from "./tab-picker-overlay-constants"

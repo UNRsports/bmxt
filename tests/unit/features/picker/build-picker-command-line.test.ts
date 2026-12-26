@@ -19,6 +19,7 @@ import {
   buildTabMoveCommandLine,
   buildTabNewWindowCommandLine,
   buildTabPinCommandLine,
+  buildSnapshotWatchToggleCommandLine,
   buildTabReloadCommandLine,
   buildWindowRenameCommandLine
 } from "../../../../shared/lib/features/picker/build-picker-command-line.ts"
@@ -33,6 +34,17 @@ describe("build-picker-command-line tab/window/group wizard lines", () => {
     )
     assert.equal(buildTabPinCommandLine([9], false, { deviceId: "bad id" }), null)
     assert.equal(buildTabPinCommandLine([], true), null)
+  })
+
+  it("builds snapshot watch / unwatch lines", () => {
+    assert.equal(buildSnapshotWatchToggleCommandLine([12], true), "snapshot -watch 12")
+    assert.equal(buildSnapshotWatchToggleCommandLine([12], false), "snapshot -unwatch 12")
+    assert.equal(
+      buildSnapshotWatchToggleCommandLine([12, 13], true),
+      "snapshot -watch 12 ; snapshot -watch 13"
+    )
+    assert.equal(buildSnapshotWatchToggleCommandLine([0, -1], true), null)
+    assert.equal(buildSnapshotWatchToggleCommandLine([], false), null)
   })
 
   it("builds close / reload pipe lines", () => {

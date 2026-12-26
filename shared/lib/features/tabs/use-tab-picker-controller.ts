@@ -479,7 +479,8 @@ export function useTabPickerController({
     executeOpenNewTabFromUrl,
     runExecutionIntent,
     runExecutionIntentForSnapshot,
-    executePinForTabIds
+    executePinForTabIds,
+    executeSnapshotWatchForTabIds
   } = useTabPickerExecution({
     rows,
     visibleRowIndices,
@@ -580,6 +581,7 @@ export function useTabPickerController({
     openEditFromPicker,
     openBookmarkPanelForTargets,
     runSnapshotSaveForTabIds: saveSnapshotsForPickerTabIds,
+    runSnapshotWatchForTabIds: executeSnapshotWatchForTabIds,
     runPinForTabIds: executePinForTabIds,
     runExecutionIntentForSnapshot
   })

@@ -59,6 +59,14 @@
     "ja": "スナップショット",
     "en": "Snapshot"
   },
+  "tabs.picker.actionMenu.snapshotWatchOn": {
+    "ja": "スナップショット監視を開始",
+    "en": "Start snapshot watch"
+  },
+  "tabs.picker.actionMenu.snapshotWatchOff": {
+    "ja": "スナップショット監視を停止",
+    "en": "Stop snapshot watch"
+  },
   "tabs.picker.actionMenuTitle": {
     "ja": "操作メニュー",
     "en": "Action menu"

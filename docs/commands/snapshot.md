@@ -22,7 +22,7 @@ A snapshot's factual absolute path is **`snapshot://store/path`**, not the origi
 
 You can also start a save from the **tabs picker** action menu (`:snapshot`).
 
-**Watch (opt-in):** Default off. BMXt does not auto-scroll. **`full-document`** saves the in-DOM text and does not wait for scrolling. **`viewport-stitch`** records only the visible range after the user scrolls (or visible text changes), stores fragments internally, and stitches them into the URL's file by line overlap. Unseen virtualized history is not recovered. The tabs picker shows the capture mode on watched rows. CLI / `bmxt exec` cannot run watch commands.
+**Watch (opt-in):** Default off. BMXt does not auto-scroll. **`full-document`** saves the in-DOM text and does not wait for scrolling. **`viewport-stitch`** records only the visible range after the user scrolls (or visible text changes), stores fragments internally, and stitches them into the URL's file by line overlap. Unseen virtualized history is not recovered. The tabs picker shows the capture mode on watched rows. On a tab action menu, **Start snapshot watch** / **Stop snapshot watch** submits `snapshot -watch <tabId>` or `snapshot -unwatch <tabId>`. Mixed selections start watch; watch stops only when every selected URL is already watched. CLI / `bmxt exec` cannot run watch commands.
 
 **Storage destination** (configured in **`setting -list`**, not draft-only):
 

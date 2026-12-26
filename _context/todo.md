@@ -3221,7 +3221,7 @@ URL キーはタブ URL を正規化した `origin + pathname + search + hash` �
 - [x] **42.4 標示:** ウォッチ中タブの `document.title` 先頭マーク、再付与、復元、保存時除去。`tab` picker 行に手法を出す。`-watch-list` と frontmatter にも書く
 - [x] **42.5 文書 · テスト:** i18n EN+JA、`docs/commands/snapshot.md` と JA、`docs/commands.md`、README、`_context/map_command.csv`、`store/amo-privacy-en.txt`。unit（判定表 · URL 完全一致 · viewport 外除外 · スクロール閾値 · 縫合 · title マーク · 非監視 URL の無視 · Rust パース）。`pnpm run codegen` · `build:wasm` · `verify:manifest` · `cargo test -p bmxt-core` · `tsc` · unit
 
-**GUI 例外:** `tab` picker のウォッチ中タブ行に取得手法を出すのは、ライブ行の表示という GUI 制約。監視の開始・停止は picker が自分で実行しない。操作を足す場合も `snapshot -watch <tabId>` 等の行を組み立てて送るだけ。
+**GUI 例外:** `tab` picker のウォッチ中タブ行に取得手法を出すこと、およびタブ操作一覧で監視の開始／停止ラベルを切り替えることは、ライブ行の表示という GUI 制約。監視の開始・停止は picker が自分で実行しない。操作一覧は `snapshot -watch <tabId>` / `snapshot -unwatch <tabId>` の行を組み立てて送るだけ。
 
 **既知の限界（第一実装で受け入れる）**
 

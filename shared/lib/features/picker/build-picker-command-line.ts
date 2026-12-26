@@ -325,6 +325,32 @@ export function buildTabPinCommandLine(
 }
 
 /**
+ * EN: `snapshot -watch <tabId>` or `snapshot -unwatch <tabId>` lines for the tab picker.
+ *     Multiple tabs become a `;` compound. The picker only submits these lines.
+ * JA: タブピッカー用の `snapshot -watch <tabId>` / `snapshot -unwatch <tabId>`。
+ *     複数タブは `;` の複合行にする。picker はこの行を送るだけ。
+ */
+export function buildSnapshotWatchToggleCommandLine(
+  tabIds: readonly number[],
+  enable: boolean
+): string | null {
+  const ids: number[] = []
+  for (const id of tabIds) {
+    if (!Number.isInteger(id) || id <= 0) {
+      continue
+    }
+    if (!ids.includes(id)) {
+      ids.push(id)
+    }
+  }
+  if (ids.length === 0) {
+    return null
+  }
+  const head = enable ? "snapshot -watch" : "snapshot -unwatch"
+  return ids.map((id) => `${head} ${id}`).join(" ; ")
+}
+
+/**
  * EN: `open --into-window <id> <url>` for new-tab URL panel.
  * Returns null when URL is empty or not http(s) — caller keeps Chrome create fallback.
  */

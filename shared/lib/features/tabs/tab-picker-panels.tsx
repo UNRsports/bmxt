@@ -2,7 +2,15 @@ import { Fragment, type KeyboardEvent, type RefObject } from "react"
 import { tTabs, type TabsMessageKey } from "../setting/i18n/ns/tabs"
 import { useUiSettings } from "../setting/use-ui-settings"
 import { displayTitle } from "./picker-rows"
-import { actionMenuTargetDividerColor, pinActionTurnsOn } from "./tab-picker-action-menu"
+import {
+  actionMenuTargetDividerColor,
+  pinActionTurnsOn,
+  snapshotWatchActionTurnsOn
+} from "./tab-picker-action-menu"
+import {
+  snapshotWatchModeForUrl,
+  useSnapshotWatchModes
+} from "../snapshot/use-snapshot-watch-modes"
 import { NEW_GROUP_COLORS } from "./tab-picker-overlay-constants"
 import { groupEditMenuItems, actionMenuItemsForKind } from "./tab-picker-overlay-constants"
 import {
@@ -27,6 +35,16 @@ export function TabPickerActionMenuPanel({
   useTabPickerLiveFieldsRevision()
   const items = actionMenuItemsForKind(actionMenuPanel.targetKind)
   const pinTurnsOn = pinActionTurnsOn(actionMenuPanel.tabTargets.map((target) => target.pinned))
+  // EN: GUI constraint — the action menu label must show the current watch ON/OFF
+  //     for the live target URLs. Confirming the item only submits a command line.
+  // JA: GUI 制約 — 操作メニューは対象 URL の現在の監視 ON/OFF を出す。確定時はコマンド行を送るだけ。
+  const watchModes = useSnapshotWatchModes()
+  const watchTurnsOn = snapshotWatchActionTurnsOn(
+    actionMenuPanel.tabTargets.map((target) => {
+      const liveUrl = resolveLiveTabUrl(target.tabId, target.url)
+      return snapshotWatchModeForUrl(watchModes, liveUrl) !== null
+    })
+  )
   return (
     <div
       ref={panelRef}
@@ -89,7 +107,9 @@ export function TabPickerActionMenuPanel({
             }`}>
             {item.id === "pin" && !pinTurnsOn
               ? tTabs("tabs.picker.actionMenu.unpin", uiSettings.locale)
-              : tTabs(item.messageKey as TabsMessageKey, uiSettings.locale)}
+              : item.id === "snapshotWatch" && !watchTurnsOn
+                ? tTabs("tabs.picker.actionMenu.snapshotWatchOff", uiSettings.locale)
+                : tTabs(item.messageKey as TabsMessageKey, uiSettings.locale)}
           </div>
         ))}
       </div>

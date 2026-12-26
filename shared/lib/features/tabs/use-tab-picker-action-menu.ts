@@ -107,6 +107,8 @@ export type TabPickerActionMenuParams = {
   /** EN: Enter the bookmark add flow for the menu's resolved tab targets. */
   openBookmarkPanelForTargets: (targets: readonly ActionMenuTabTarget[]) => void
   runSnapshotSaveForTabIds: (tabIds: readonly number[]) => Promise<void>
+  /** EN: Watch ON unless every target URL is already watched (then watch OFF). */
+  runSnapshotWatchForTabIds: (tabIds: readonly number[]) => Promise<void>
   /** EN: Pin ON unless every target is already pinned (then pin OFF). */
   runPinForTabIds: (tabIds: readonly number[]) => Promise<void>
   runExecutionIntentForSnapshot: (
@@ -135,6 +137,7 @@ export function useTabPickerActionMenu(p: TabPickerActionMenuParams) {
     openEditFromPicker,
     openBookmarkPanelForTargets,
     runSnapshotSaveForTabIds,
+    runSnapshotWatchForTabIds,
     runPinForTabIds,
     runExecutionIntentForSnapshot
   } = p
@@ -324,6 +327,25 @@ export function useTabPickerActionMenu(p: TabPickerActionMenuParams) {
       return
     }
 
+    if (actionId === "snapshotWatch") {
+      dispatch({
+        type: "update",
+        updater: (prev) => ({
+          ...prev,
+          actionMenuPanel: null,
+          hi: markedSlice.hi,
+          moveDestHi: markedSlice.moveDestHi,
+          markedKind: markedSlice.markedKind,
+          markedTabIds: markedSlice.markedTabIds,
+          markedWindowIds: markedSlice.markedWindowIds,
+          markedGroupKeys: markedSlice.markedGroupKeys,
+          bulkSubMode: null
+        })
+      })
+      await runSnapshotWatchForTabIds(selectedTabIds)
+      return
+    }
+
     if (actionId === "pin") {
       dispatch({
         type: "update",
@@ -383,6 +405,7 @@ export function useTabPickerActionMenu(p: TabPickerActionMenuParams) {
     openBookmarkPanelForTargets,
     openEditFromPicker,
     runSnapshotSaveForTabIds,
+    runSnapshotWatchForTabIds,
     runPinForTabIds,
     runExecutionIntentForSnapshot,
     setNewTabUrl,

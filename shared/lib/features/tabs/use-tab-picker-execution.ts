@@ -47,11 +47,19 @@ import {
   buildTabPinCommandLine,
   buildTabPullCommandLine,
   buildTabReloadCommandLine,
-  buildWindowFocusCommandLine
+  buildWindowFocusCommandLine,
+  buildSnapshotWatchToggleCommandLine
 } from "../picker/build-picker-command-line.ts"
 import { chromeTabGroupIdsFromMarkedGroupKeys } from "./tab-picker-keyboard"
 import { isMoveHeaderDestMode } from "./move-dest-navigable"
-import { pinActionTurnsOn, pinnedStatesForTabIds } from "./tab-picker-action-menu"
+import {
+  pinActionTurnsOn,
+  pinnedStatesForTabIds,
+  snapshotWatchActionTurnsOn,
+  snapshotWatchStatesForTabIds,
+  snapshotWatchTabIdsUniqueByUrl
+} from "./tab-picker-action-menu"
+import { loadSnapshotWatchStore } from "../snapshot/snapshot-watch-store.ts"
 
 export type TabPickerExecutionParams = {
   rows: TabPickerRow[]
@@ -1047,6 +1055,41 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
     [clearMarkedViaReducer, locale, onAppendLog, rows, submitLine]
   )
 
+  const executeSnapshotWatchForTabIds = useCallback(
+    async (tabIds: readonly number[]) => {
+      // EN: GUI constraint — the menu must choose watch ON vs OFF from the current
+      //     registry. The picker only builds `snapshot -watch|-unwatch <tabId>` lines.
+      // JA: GUI 制約 — メニューは現在の登録から開始/停止を選ぶ。picker は行を組み立てて送るだけ。
+      const classified = classifyPickerSelection(rows, tabIds, [])
+      if (classified.kind === "mixed") {
+        await onAppendLog?.([tTabs("tabs.picker.remote.mixedDevices", locale)])
+        return
+      }
+      if (classified.kind === "remote") {
+        await onAppendLog?.([tTabs("tabs.picker.remote.opUnsupported", locale)])
+        return
+      }
+      if (classified.kind !== "local") {
+        await onAppendLog?.([`error: ${tTabs("tabs.picker.error.executeFailed", locale)}`])
+        return
+      }
+      const store = await loadSnapshotWatchStore()
+      const watchedUrls = new Set(store.entries.map((entry) => entry.url))
+      const enable = snapshotWatchActionTurnsOn(
+        snapshotWatchStatesForTabIds(rows, classified.tabIds, watchedUrls)
+      )
+      const uniqueTabIds = snapshotWatchTabIdsUniqueByUrl(rows, classified.tabIds)
+      const line = buildSnapshotWatchToggleCommandLine(uniqueTabIds, enable)
+      if (line === null || !submitLine) {
+        await onAppendLog?.([`error: ${tTabs("tabs.picker.error.executeFailed", locale)}`])
+        return
+      }
+      clearMarkedViaReducer()
+      submitLine(line)
+    },
+    [clearMarkedViaReducer, locale, onAppendLog, rows, submitLine]
+  )
+
   const runExecutionIntent = useCallback(
     async (intent: ExecutionIntent) => {
       await runExecutionIntentForSnapshot(
@@ -1087,6 +1130,7 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
     executeOpenNewTabFromUrl,
     runExecutionIntent,
     runExecutionIntentForSnapshot,
-    executePinForTabIds
+    executePinForTabIds,
+    executeSnapshotWatchForTabIds
   }
 }
