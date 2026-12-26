@@ -179,6 +179,62 @@
     "ja": "snapshot ファイルを開くには、同じ PC の BMXt-CLI を新しい版に更新して再接続してください。今つながっている CLI はこの操作に対応していません。",
     "en": "To open a snapshot file, update BMXt-CLI on this PC and reconnect. The connected CLI does not support this operation."
   },
+  "effect.snapshotWatch.watching": {
+    "ja": "snapshot watch: {url} を {capture} で監視します → {path}",
+    "en": "snapshot watch: watching {url} as {capture} → {path}"
+  },
+  "effect.snapshotWatch.unwatched": {
+    "ja": "snapshot watch: {url} の監視を解除しました。統合ファイルは残します。",
+    "en": "snapshot watch: stopped watching {url}. The merged file is kept."
+  },
+  "effect.snapshotWatch.listEmpty": {
+    "ja": "snapshot watch: 監視中の URL はありません",
+    "en": "snapshot watch: no watched URLs"
+  },
+  "effect.snapshotWatch.listRow": {
+    "ja": "{url}  {capture}  {path}",
+    "en": "{url}  {capture}  {path}"
+  },
+  "effect.snapshotWatch.listRowCapped": {
+    "ja": "{url}  {capture}  {path}  （本文上限のため追記停止）",
+    "en": "{url}  {capture}  {path}  (append stopped: archive size cap)"
+  },
+  "effect.snapshotWatch.noTab": {
+    "ja": "error: snapshot watch の対象タブが見つかりません",
+    "en": "error: snapshot watch target tab not found"
+  },
+  "effect.snapshotWatch.notScriptable": {
+    "ja": "error: snapshot watch は scriptable な https ページだけが対象です ({url})",
+    "en": "error: snapshot watch requires a scriptable https page ({url})"
+  },
+  "effect.snapshotWatch.notWatching": {
+    "ja": "error: その URL は監視していません: {url}",
+    "en": "error: that URL is not being watched: {url}"
+  },
+  "effect.snapshotWatch.badUrl": {
+    "ja": "error: snapshot watch の URL が不正です: {url}",
+    "en": "error: snapshot watch URL is invalid: {url}"
+  },
+  "effect.snapshotWatch.limit": {
+    "ja": "error: snapshot watch の登録上限に達しています",
+    "en": "error: snapshot watch entry limit reached"
+  },
+  "effect.snapshotWatch.capped": {
+    "ja": "error: snapshot watch の本文上限に達したため追記を止めました",
+    "en": "error: snapshot watch stopped appending because the archive reached its size cap"
+  },
+  "effect.snapshotWatch.failed": {
+    "ja": "error: snapshot watch を開始できませんでした ({reason})",
+    "en": "error: could not start snapshot watch ({reason})"
+  },
+  "effect.snapshotWatch.rejected": {
+    "ja": "error: snapshot watch の操作が不正です",
+    "en": "error: snapshot watch operation is invalid"
+  },
+  "effect.snapshotWatch.mirrorFailed": {
+    "ja": "snapshot watch: 拡張機能内には保存しましたが、ディスク側への書き込みに失敗しました",
+    "en": "snapshot watch: saved internally but failed to write the disk mirror"
+  },
   "effect.openUrlNewWindow.opened": {
     "ja": "新しいウィンドウ {windowId} を開きました: {url}",
     "en": "opened new window {windowId}: {url}"

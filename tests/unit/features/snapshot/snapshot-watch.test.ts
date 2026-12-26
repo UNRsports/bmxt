@@ -1,0 +1,195 @@
+import assert from "node:assert/strict"
+import { describe, it } from "node:test"
+import { buildSnapshotWatchFileName, isSnapshotWatchFileName } from "../../../../shared/lib/features/snapshot/snapshot-watch-filename.ts"
+import { buildSnapshotWatchMarkdown, snapshotWatchMarkdownBody } from "../../../../shared/lib/features/snapshot/snapshot-watch-markdown.ts"
+import {
+  snapshotWatchScrollMovedEnough,
+  snapshotWatchTextFingerprint
+} from "../../../../shared/lib/features/snapshot/snapshot-watch-scroll.ts"
+import {
+  SNAPSHOT_WATCH_GAP_LINE,
+  snapshotWatchLinesDisappeared,
+  stitchSnapshotWatchText
+} from "../../../../shared/lib/features/snapshot/snapshot-watch-stitch.ts"
+import {
+  applySnapshotWatchTitleMark,
+  stripSnapshotWatchTitleMark
+} from "../../../../shared/lib/features/snapshot/snapshot-watch-title-mark.ts"
+import {
+  normalizeSnapshotWatchUrl,
+  snapshotWatchUrlsEqual
+} from "../../../../shared/lib/features/snapshot/snapshot-watch-url.ts"
+import {
+  buildSnapshotWatchFragmentFileName,
+  buildSnapshotWatchFragmentMarkdown,
+  isSnapshotWatchFragmentFileName
+} from "../../../../shared/lib/features/snapshot/snapshot-watch-fragments.ts"
+import {
+  isSnapshotWatchHelloRequest,
+  isSnapshotWatchScanRequest
+} from "../../../../shared/lib/features/snapshot/snapshot-watch-message.ts"
+import { snapshotWatchRectInVisibleRange } from "../../../../shared/lib/features/snapshot/snapshot-watch-viewport.ts"
+
+describe("normalizeSnapshotWatchUrl", () => {
+  it("keeps origin path search and hash", () => {
+    assert.equal(
+      normalizeSnapshotWatchUrl("https://Example.com/chat/1?x=1#tail"),
+      "https://example.com/chat/1?x=1#tail"
+    )
+  })
+
+  it("rejects non-https and different paths", () => {
+    assert.equal(normalizeSnapshotWatchUrl("http://example.com/a"), null)
+    assert.equal(
+      snapshotWatchUrlsEqual("https://example.com/a", "https://example.com/b"),
+      false
+    )
+    assert.equal(
+      snapshotWatchUrlsEqual("https://example.com/a", "https://example.com/a"),
+      true
+    )
+  })
+})
+
+describe("snapshot watch title marks", () => {
+  it("applies, strips, and restores", () => {
+    const marked = applySnapshotWatchTitleMark("Chat", "viewport-stitch")
+    assert.equal(marked, "[BMXt view] Chat")
+    assert.equal(stripSnapshotWatchTitleMark(marked), "Chat")
+    assert.equal(applySnapshotWatchTitleMark(marked, "full-document"), "[BMXt full] Chat")
+  })
+})
+
+describe("snapshot watch stitch", () => {
+  it("appends only the overlapping suffix", () => {
+    const merged = stitchSnapshotWatchText("alpha\nbravo\ncharlie", "bravo\ncharlie\ndelta")
+    assert.equal(merged, "alpha\nbravo\ncharlie\ndelta")
+  })
+
+  it("prepends when the user scrolls upward", () => {
+    const merged = stitchSnapshotWatchText("charlie\ndelta", "alpha\nbravo\ncharlie")
+    assert.equal(merged, "alpha\nbravo\ncharlie\ndelta")
+  })
+
+  it("does not duplicate a contained fragment", () => {
+    const merged = stitchSnapshotWatchText("alpha\nbravo\ncharlie", "bravo\ncharlie")
+    assert.equal(merged, "alpha\nbravo\ncharlie")
+  })
+
+  it("inserts a gap when there is no overlap", () => {
+    const merged = stitchSnapshotWatchText("alpha\nbravo", "zulu\nyankee")
+    assert.equal(merged, `alpha\nbravo\n${SNAPSHOT_WATCH_GAP_LINE}\nzulu\nyankee`)
+  })
+
+  it("detects disappeared full-document lines", () => {
+    const previous = "message one from the log\nmessage two from the log\nmessage three from the log\nmessage four from the log"
+    const next = "sidebar only"
+    assert.equal(snapshotWatchLinesDisappeared(previous, next), true)
+    assert.equal(snapshotWatchLinesDisappeared(previous, previous), false)
+  })
+})
+
+describe("snapshot watch scroll threshold", () => {
+  it("requires about half a viewport", () => {
+    assert.equal(snapshotWatchScrollMovedEnough(0, 100, 400), false)
+    assert.equal(snapshotWatchScrollMovedEnough(0, 200, 400), true)
+  })
+
+  it("fingerprints collapsed whitespace", () => {
+    assert.equal(snapshotWatchTextFingerprint("a   b\n"), "a b")
+  })
+})
+
+describe("snapshot watch file and markdown", () => {
+  it("builds a stable watch file name", () => {
+    const name = buildSnapshotWatchFileName("https://chatgpt.com/c/abc")
+    assert.equal(isSnapshotWatchFileName(name), true)
+    assert.equal(name, buildSnapshotWatchFileName("https://chatgpt.com/c/abc"))
+  })
+
+  it("writes watch frontmatter without a title mark", () => {
+    const markdown = buildSnapshotWatchMarkdown({
+      title: "[BMXt full] Notes",
+      url: "https://example.com/notes",
+      savedAt: "2026-12-26T00:00:00.000Z",
+      capture: "full-document",
+      bodyText: "hello"
+    })
+    assert.match(markdown, /watch: exact-url/)
+    assert.match(markdown, /capture: full-document/)
+    assert.match(markdown, /title: "Notes"/)
+    assert.equal(snapshotWatchMarkdownBody(markdown), "hello")
+  })
+})
+
+describe("snapshot watch viewport range", () => {
+  it("keeps a box that intersects the viewport and scroller", () => {
+    const visible = snapshotWatchRectInVisibleRange(
+      { top: 10, right: 80, bottom: 40, left: 10, width: 70, height: 30 },
+      400,
+      300,
+      { top: 0, right: 400, bottom: 300, left: 0, width: 400, height: 300 }
+    )
+    assert.equal(visible, true)
+  })
+
+  it("drops a box outside the viewport", () => {
+    const visible = snapshotWatchRectInVisibleRange(
+      { top: 400, right: 80, bottom: 440, left: 10, width: 70, height: 40 },
+      400,
+      300,
+      null
+    )
+    assert.equal(visible, false)
+  })
+
+  it("drops a box outside the inner scroller", () => {
+    const visible = snapshotWatchRectInVisibleRange(
+      { top: 10, right: 80, bottom: 40, left: 10, width: 70, height: 30 },
+      400,
+      300,
+      { top: 80, right: 200, bottom: 220, left: 40, width: 160, height: 140 }
+    )
+    assert.equal(visible, false)
+  })
+})
+
+describe("snapshot watch messages and fragments", () => {
+  it("ignores a scan without measured facts", () => {
+    assert.equal(
+      isSnapshotWatchScanRequest({
+        channel: "bmxt-snapshot-watch",
+        op: "scan",
+        url: "https://example.com/a",
+        mode: "viewport-stitch",
+        text: "hello"
+      }),
+      false
+    )
+  })
+
+  it("accepts a hello URL without reading a body", () => {
+    assert.equal(
+      isSnapshotWatchHelloRequest({
+        channel: "bmxt-snapshot-watch",
+        op: "hello",
+        url: "https://example.com/a"
+      }),
+      true
+    )
+  })
+
+  it("keeps fragment files out of the merged watch name", () => {
+    const name = buildSnapshotWatchFragmentFileName("https://example.com/a", "2026-12-26T00:00:00.000Z")
+    assert.equal(isSnapshotWatchFragmentFileName(name), true)
+    assert.equal(isSnapshotWatchFileName(name), false)
+    const markdown = buildSnapshotWatchFragmentMarkdown({
+      url: "https://example.com/a",
+      capturedAt: "2026-12-26T00:00:00.000Z",
+      scrollTop: 120,
+      text: "visible line"
+    })
+    assert.match(markdown, /source: bmxt-watch-fragment/)
+    assert.match(markdown, /visible line/)
+  })
+})

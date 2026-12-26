@@ -579,6 +579,26 @@
     "ja": "       snapshot --open-file --store <internal|bridge> --path <path>  — snapshot ファイルを CLI で開く。CLI が無いときは理由を表示する。保存先は setting に従い、内部 storage が正本です。",
     "en": "       snapshot --open-file --store <internal|bridge> --path <path>  — open the snapshot file via the CLI. Prints why if the CLI is missing. Storage follows setting; internal storage is canonical."
   },
+  "cmd.snapshot.usage.line4": {
+    "ja": "       snapshot -watch [<tabId>]  — 絶対 URL を監視し、全文または表示範囲を 1 ファイルへ保存する",
+    "en": "       snapshot -watch [<tabId>]  — watch an absolute URL and keep one Markdown file"
+  },
+  "cmd.snapshot.usage.line5": {
+    "ja": "       snapshot -unwatch [<tabId>] | snapshot -unwatch --url <https-url> | snapshot -watch-list",
+    "en": "       snapshot -unwatch [<tabId>] | snapshot -unwatch --url <https-url> | snapshot -watch-list"
+  },
+  "cmd.snapshot.error.badTabId": {
+    "ja": "error: snapshot の tabId が不正です: {tabId}",
+    "en": "error: snapshot tabId is invalid: {tabId}"
+  },
+  "cmd.snapshot.error.badWatchUrl": {
+    "ja": "error: snapshot の監視 URL は https の絶対 URL です: {url}",
+    "en": "error: snapshot watch URL must be an absolute https URL: {url}"
+  },
+  "cmd.snapshot.watch.needsBrowser": {
+    "ja": "error: snapshot -watch / -unwatch / -watch-list はブラウザの拡張から実行してください。",
+    "en": "error: snapshot -watch / -unwatch / -watch-list needs the browser extension host."
+  },
   "cmd.snapshot.error.missingStore": {
     "ja": "error: snapshot には --store <internal|bridge> が必要です",
     "en": "error: snapshot requires --store <internal|bridge>"

@@ -97,6 +97,9 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `setting -set <key> <value>` | Save one setting immediately (closed key set: locale / toggles / appearance scalars / highlight colors / sync timing; image **clear** via `-set`, image **import** via `setting -bg-import`) |
 | `setting -export` / `-import` / `-bg-import` / `-reset-default` / `-restore-setup` / `-storage` / `-pick-dir` / `-reload` / `-snapshot-storage` / `-snapshot-pick-dir` / `-sync-guide` | One-shot setting ops (same path as picker applies; see **[`setting`](commands/setting.md#setting)**) |
 | `snapshot -save [<tabId>]` | Save the active tab (or given tab) as a Markdown snapshot with YAML frontmatter (Obsidian-compatible); storage destination follows **setting** snapshot storage |
+| `snapshot -watch [<tabId>]` | Watch the tab's exact absolute URL and keep one Markdown file; capture mode is `full-document` or `viewport-stitch` |
+| `snapshot -unwatch [<tabId>]` / `snapshot -unwatch --url <https-url>` | Stop watching; the merged file is kept |
+| `snapshot -watch-list` | List watched URLs, capture mode, and file name |
 | `snapshot --open-url --store <internal\|bridge> --path <path>` | Open the snapshot's origin page URL |
 | `snapshot --open-file --store <internal\|bridge> --path <path>` | Open the snapshot Markdown file via the same-PC CLI (prompt explains if the CLI is missing) |
 | `setting -exit -list` | Close the settings picker column in this session |

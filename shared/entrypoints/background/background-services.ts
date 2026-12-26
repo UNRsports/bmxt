@@ -30,6 +30,7 @@ import { getJobRunner } from "../../lib/features/job/job-runner"
 import { runNavControlOnTab } from "../../lib/features/nav/run-nav-inject"
 import type { NavInjectAction } from "../../lib/features/nav/nav-overlay-inject-fn"
 import { ensureSearchCacheBackgroundListeners } from "../../lib/features/search/cache/background-listeners"
+import { registerSnapshotWatchRuntime } from "../../lib/features/snapshot/snapshot-watch-runtime"
 import {
   clearBmxtWindowIdInMemory,
   hydrateBmxtWindowIdFromStorage,
@@ -466,6 +467,7 @@ export function registerBackgroundServices(): void {
 
   hydrateLastWindowFromStorage()
   void hydrateBmxtWindowIdFromStorage()
+  registerSnapshotWatchRuntime()
 }
 
 ;(globalThis as Record<string, unknown>).BmxtBackgroundServices = {

@@ -180,7 +180,7 @@ WASM 予算: **`bmxt_core_bg.wasm` ≤ 2048 KiB（2 MiB）**。
 - **`lib/features/side-picker/`** — 横並びピッカー列の共有 UI（パネルホスト、`PickerListShell`、`usePlainPickerKeyboard`、interaction kernel、ラッパ）
 - **`lib/features/extension-storage/`** — ストレージキーと上限
 - **`lib/features/page-dom/`** — DOM 注入ヘルパー（`dom -list`）
-- **`lib/features/snapshot/`** — Markdown snapshot（`snapshot -save`、`snapshot --open-url` / `--open-file`）、vault／同梱／CLI bridge 保存、**`search -list --snapshot`**。拡張の `--open-file` は同じ PC の CLI が実行する
+- **`lib/features/snapshot/`** — Markdown snapshot（`snapshot -save`、`snapshot -watch`、`snapshot --open-url` / `--open-file`）、vault／同梱／CLI bridge 保存、**`search -list --snapshot`**。拡張の `--open-file` は同じ PC の CLI が実行する
 - **`lib/features/bmxt-rule/`** — **bmxtRule** ストリーム（`bmxt-rule/1`、検証、serialize、adapter）
 - **`manifest/bmxt-rule.json`** — bmxtRule kind カタログ
 - **`lib/features/bmxt-candidate/`** — **bmxtCandidate** 規格（catalog、validate、provider registry）

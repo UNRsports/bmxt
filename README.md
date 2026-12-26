@@ -103,6 +103,7 @@ Press Tab in the terminal to open a command-candidate menu with help—use it as
 | `search -list --snapshot` | Search saved Markdown snapshots. The same URL can appear once for a page, history, bookmark, or snapshot; each row shows where that hit lives. |
 | `snapshot --open-url --store <internal\|bridge> --path <path>` | Open a snapshot's origin page in a new tab. |
 | `snapshot --open-file --store <internal\|bridge> --path <path>` | Ask the same-PC BMXt-CLI to open the snapshot Markdown. If the CLI is missing or too old, the prompt says so. |
+| `snapshot -watch [<tabId>]` | Watch the tab's exact absolute URL and keep one Markdown file. The tab title shows the capture mode while watching. |
 
 A hit's identity is its factual **absolute path**, then **channel** (`page` / `history` / `bookmark` / `snapshot`), then an **instance key** (tab id, visit time, bookmark id and name/date, snapshot store+path). A snapshot's absolute path is `snapshot://store/path`, not the origin `https` URL. In the search picker, **`→`** on a `[snapshot]` row chooses origin page or snapshot file. Opening the file needs BMXt-CLI on this PC, joined to the same Family. Details: [`docs/commands/search.md`](docs/commands/search.md), [`docs/commands/snapshot.md`](docs/commands/snapshot.md).
 

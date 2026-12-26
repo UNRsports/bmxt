@@ -10,8 +10,11 @@ function trimStore(store: SnapshotsInternalStore): SnapshotsInternalStore {
   if (store.entries.length <= MAX_INTERNAL_SNAPSHOT_FILES) {
     return store
   }
-  const sorted = [...store.entries].sort((a, b) => b.savedAt.localeCompare(a.savedAt))
-  const kept = sorted.slice(0, MAX_INTERNAL_SNAPSHOT_FILES)
+  const pinned = store.entries.filter((entry) => entry.fileName.startsWith("watch-"))
+  const rest = store.entries.filter((entry) => !entry.fileName.startsWith("watch-"))
+  const sorted = [...rest].sort((a, b) => b.savedAt.localeCompare(a.savedAt))
+  const room = Math.max(0, MAX_INTERNAL_SNAPSHOT_FILES - pinned.length)
+  const kept = [...pinned, ...sorted.slice(0, room)]
   const keptNames = new Set(kept.map((e) => e.fileName))
   const files: Record<string, string> = {}
   for (const name of keptNames) {

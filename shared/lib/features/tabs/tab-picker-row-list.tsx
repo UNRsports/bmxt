@@ -8,6 +8,11 @@ import {
 import { displayTitle, type TabPickerRow } from "./picker-rows"
 import { resolveLiveTabFaviconSrc } from "./tab-picker-live-display"
 import { resolveLiveTabTitle, resolveLiveTabUrl } from "./tab-picker-live-tab-fields"
+import {
+  snapshotWatchModeForUrl,
+  useSnapshotWatchModes
+} from "../snapshot/use-snapshot-watch-modes"
+import { stripSnapshotWatchTitleMark } from "../snapshot/snapshot-watch-title-mark"
 import { formatWindowPickerLabel } from "./tab-picker-window-label"
 import { groupRowKey } from "./tab-picker-keyboard"
 import type { BulkSubMode, SelectKind } from "./tab-picker-overlay-types"
@@ -107,6 +112,10 @@ export function TabPickerRowList({
 }: TabPickerRowListProps) {
   const { settings: uiSettings } = useUiSettings()
   useTabPickerLiveFieldsRevision()
+  // EN: GUI constraint — live tab rows must show the current watch capture mode.
+  //     The picker does not start or stop watching; commands remain the source of truth.
+  // JA: GUI 制約 — ライブ行に現在の取得手法を出す。監視の開始停止は picker が行わない。
+  const watchModes = useSnapshotWatchModes()
 
   const headerDestMode = isMoveHeaderDestMode(markedKind)
   const insertSlot: MoveInsertSlot | null =
@@ -226,7 +235,8 @@ export function TabPickerRowList({
         }`
         const liveTitle = resolveLiveTabTitle(row.tabId, row.title)
         const liveUrl = resolveLiveTabUrl(row.tabId, row.url)
-        const titleShown = displayTitle(liveTitle)
+        const titleShown = displayTitle(stripSnapshotWatchTitleMark(liveTitle))
+        const watchMode = snapshotWatchModeForUrl(watchModes, liveUrl)
         const faviconSrc = resolveLiveTabFaviconSrc(row.tabId, row.faviconSrc, liveUrl)
         const activeMarker = activeTabId === row.tabId
         return (
@@ -263,6 +273,13 @@ export function TabPickerRowList({
                 <span className="bmxt-tab-picker-tab-title-text">
                   {byUrl ? titleShown : renderHighlighted(titleShown, needle, `t-${i}`)}
                 </span>
+                {watchMode ? (
+                  <span className="bmxt-tab-picker-tab-watch">
+                    {watchMode === "full-document"
+                      ? tTabs("tabs.picker.snapshotWatch.full", uiSettings.locale)
+                      : tTabs("tabs.picker.snapshotWatch.view", uiSettings.locale)}
+                  </span>
+                ) : null}
               </div>
               {showUrl ? (
                 <div className="bmxt-tab-picker-tab-url">

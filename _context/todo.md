@@ -3104,6 +3104,146 @@ door HTTP と native messaging は使わない。握手後の Family DataChannel
 
 **参照:** `shared/lib/features/setting/settings.ts` · `shared/lib/features/setting/ui-settings-bootstrap.ts` · `shared/lib/features/snapshot/snapshot-storage.ts` · `shared/crates/bmxt-core/src/cmd/setting.rs` · `shared/manifest/bmxt-codegen.json` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/bus.rs` · `shared/crates/bmxt-ui-settings/src/paths.rs` · `docs/commands/setting.md` · `docs/commands/snapshot.md` · `_context/cli-peer/CONTRACT.md`
 
+### 42. 明示 URL の特性判定 snapshot（全文取得 / ビューポート縫合）
+
+**前提:** 現行の `snapshot -save` は、コマンド時点の https タブ全体 `innerText` を都度新しい Markdown として保存する手動機能。監視・差分・URL キー上書きは無い。本節は既定オフのオプション。既存の `-save` は変えない。BMXt は判定のためにも記録のためにもページを自動スクロールしない（peer の `dom -list --scroll-scan` とは別）。
+
+**目標:** ユーザーが明示した絶対 URL のページだけを監視し、ページ特性から取得手法を機械判定する。最終成果物は **絶対 URL 1 つにつき Markdown 1 ファイル**。ウォッチ中は取得手法を常時標示し、手違いを防ぐ。
+
+**現行との差分**
+
+| 項目 | 現行 | 本節 |
+|------|------|------|
+| 起動 | `snapshot -save` の明示操作だけ | 登録 URL に限り、`-watch` 後はタブが開いている間に自動取得 |
+| 対象 | 解決した 1 タブのその時点の全文 | 正規化した絶対 URL の完全一致タブだけ |
+| 同一性 | 保存のたびに新しい日付付きファイル | URL から決まる安定名の 1 ファイル |
+| 抽出 | `document.body.innerText` 全体 | `full-document` は DOM 上の全体テキスト。`viewport-stitch` は見えた範囲だけ |
+| 保存 | 毎回新規。本文は 600_000 バイトで打ち切り | 同じファイルを更新。一度書いた文字は残す。監視ファイルは別上限。超えたら追記を止めて理由を出す |
+| 表示 | 保存結果のログ | タブ title 先頭マーク · tab picker 行 · `-watch-list` · frontmatter |
+
+**決定済み（2026-12-26、利用者の選択）**
+
+| 項目 | 決定 |
+|------|------|
+| 指定粒度 | 完全一致 URL。会話ごとにパスが変わるチャットは、その会話 URL を都度登録する |
+| 最終成果物 | 絶対 URL 1 ページに 1 ファイル |
+| 取得手法 | サイト名では分けない。ページから測れる事実だけで `full-document` または `viewport-stitch` を選ぶ |
+| 全文が取れるページ | スクロールを待たず全体を残す。長い記事でも末尾までの操作は不要 |
+| 全文が取れないページ | ビューポートスキャン。見えた範囲の断片を残し、前後の重なりで 1 ファイルへ縫合する。表示していない過去ログは対象外 |
+| 不明時 | 開始時点で全文可否を証明できなければ、いったん `viewport-stitch`。欠けた全文を「全部取れた」と書かない |
+| 抽出素材 | テキスト。現行 snapshot と同じ系統。サイト専用アダプタは第一実装では作らない |
+| 標示 | ブラウザのタブ帯へ拡張専用アイコンを足す API は無い。ウォッチ中だけ `document.title` 先頭へ手法マークを付け、tab picker 行にも同じ手法を出す |
+| 既存 save | `snapshot -save` の毎回新規ファイルは残す |
+
+**コマンド（正本は Rust）**
+
+短い別名は付けない。`-save` と違い、引数は Rust で検証する。実行は UiAction ではなく HostEffect `snapshot_watch`。監視は BMXt 窓が閉じていても service worker で続ける。CLI / `bmxt exec` はブラウザホスト無しとして拒否する。Family / MCP からの遠隔開始は範囲外。
+
+- `snapshot -watch [<tabId>]` — 対象タブの現在の絶対 URL を登録し、計測結果から取得手法を決めて最初の保存を行う。タブ省略時の解決は現行 `-save` と同じ
+- `snapshot -unwatch [<tabId>]` — 解除し、タイトルマークを外す。統合済みの 1 ファイルは残す
+- `snapshot -unwatch --url <https-url>` — タブが無くても URL で解除
+- `snapshot -watch-list` — 登録 URL、取得手法、統合ファイル名を出す
+
+URL キーはタブ URL を正規化した `origin + pathname + search + hash` の文字列完全一致。同じ URL のタブが複数ある場合は、その URL の 1 ファイルへ直列に書く。
+
+取得手法の閉集合は Rust が持つ。
+
+- `full-document` — 対象文書のテキストが DOM 上で一通り取れる
+- `viewport-stitch` — いま見えている範囲だけを断片化し、重なりで 1 ファイルへ縫合する
+
+ページ側は数値と真偽の計測だけを返す。どの手法にするかは Rust の判定表が決める。ホスト層は計測と、決まった手法の実行だけを行う。
+
+**ページ特性による機械判定**
+
+ウォッチ開始時に登録タブだけを測る。測る事実の例: 主スクローラが `window` か内側の `overflow` か、`scrollHeight` と表示高、スクローラ全体の `innerText` と viewport 交差部分のテキスト量、全体テキストが viewport テキストを実質的に含むか、仮想リストの兆候（大きな `scrollHeight` に対して子ノード数が頭打ち、行が `position: absolute` や `transform` で使い回されている、など）。
+
+- 全体テキストが取れ、仮想化の兆候が無い → `full-document`
+- 内側スクローラがあり、見えている行しか DOM に残らない、または全体テキストが見えている範囲しか含まない → `viewport-stitch`。LLM の長いチャットログはここに入りやすい
+- 開始時点で証明できない → `viewport-stitch`
+
+監視中の再判定:
+
+- `full-document` 中に、一度取った行が全体 `innerText` から消えた → `viewport-stitch` へ切り替え、タイトルマークと picker 表示を更新する。既に保存した文字は残す
+- `viewport-stitch` から `full-document` へ戻すのは、全体テキストが再び一通り取れ、かつ以後のスクロールでも行が消えないと確認できたときだけ
+
+「通常サイトは見た範囲だけ」は `viewport-stitch` のときの規則とする。
+
+**full-document の取得**
+
+- 対象スクローラ（または文書）の全体テキストを取る
+- スクロールは記録条件にしない
+- 本文の変化は debounce して取り直し、同じ URL の 1 ファイルを更新する。ファイルは縮めない。一度書いた文字は残し、新しい全体テキストにだけある行を重なり位置へ足す
+- 断片ファイルは必須にしない。完成物の 1 ファイルを直接更新してよい
+
+**viewport-stitch の取得**
+
+スキャン対象は見えた範囲だけ。ユーザーが動かしたスクローラを対象にする。スクローラ表示域と viewport の交差に入るテキストを文書順に集める。判定は `isElementVisibleInViewport` と同系。画面外、およびその時点で DOM に無い過去ログは取らない。`-watch` 直後の現在表示も 1 断片取る。
+
+スクロール粒度: 停止を待つ（目安 300–500ms）。前回から表示高のおよそ半分以上動いたときだけ再スキャンする。同じ可視テキストなら断片を増やさない。チャットの自動スクロールも同じ経路。画面内の文字だけが伸びた場合は、settle 後の可視変化でも 1 回スキャンする。
+
+断片と統合:
+
+1. スキャン 1 回ごとに個別 Markdown を監視用内部領域へ残す。`search -list --snapshot` の対象にはしない
+2. 行の重なりで前後関係を判定し、絶対 URL ごとの 1 ファイルへ書き直す。取得時刻順の単純追記にはしない。途中から見て上へ戻っても正しい位置へ差し込む
+3. 重なりが取れない飛びは、見ていない区間を捏造せず区切りを入れる
+4. 統合ファイルは縮めない
+
+`chrome.tabs.onUpdated` で URL が登録値から外れたら監視とタイトルマークを止める。同じ絶対 URL に戻れば再開する。休止タブは起こせない。
+
+**取得手法の常時標示**
+
+手法が決まった時点から解除まで出し続ける。
+
+- ウォッチ中の一致タブだけ、`document.title` 先頭に短いマークを付ける。`full-document` と `viewport-stitch` でマークを分ける
+- ページが title を書き換えたら付け直す
+- `-unwatch`、URL 不一致、タブ終了で元の title に戻す
+- snapshot の frontmatter `title` とファイル名にはマークを入れない。保存時に剥がす
+- 履歴やブックマークにマーク付き title が残る可能性はある。ウォッチ中のタブに限る
+- 統合 Markdown の frontmatter に `watch: exact-url` と `capture: full-document|viewport-stitch` を書く
+- `snapshot -watch-list` と `-watch` 実行時のログにも手法を出す
+
+**保存**
+
+安定ファイル名は URL から決める（例: `watch-<host>-<urlhash>.md`）。正本は `bmxt_snapshots_v1`。ディスクは現行ミラー（bundled / internal / external / bridge / vault）。監視中の統合ファイルは内部 500 件の古い順削除から外す。FSA ミラーは service worker から権限再要求できないことがある。内部保存は常に行い、ミラー失敗は現行 `-save` と同じ扱いにする。新規キーは `bmxt_snapshot_watch_v1`。登録上限は少数（例: 20）。未登録ページでは本文を読まない・保存しない・title を触らない。新しい manifest 権限は足さない。
+
+**実装の置き場**
+
+- 監視登録・判定入力の受け渡し・断片・縫合・安定ファイル名: `shared/lib/features/snapshot/`
+- 判定表: `shared/crates/bmxt-core/`
+- 計測・可視抽出・スクロール検知・title マーク: 登録 URL のときだけ `shared/entrypoints/bmxt-nav-overlay.content`
+- SW: `shared/entrypoints/background/index.ts`
+
+**工程（チェックリスト）**
+
+- [x] **42.1 コマンドと判定表:** `shared/manifest/bmxt-codegen.json` と `shared/crates/bmxt-core/src/cmd/snapshot.rs` に `-watch` / `-unwatch` / `-watch-list` を足す。取得手法の閉集合と判定表を Rust に置く。HostEffect `snapshot_watch`。`pnpm run codegen`。CLI はブラウザホスト無しとして拒否
+- [x] **42.2 計測と取得:** 登録タブだけページ事実を測る。`full-document` は全体テキストを取り、変化を debounce して同じファイルを更新する。`viewport-stitch` は可視範囲をスキャンし断片を残す。未登録 URL は読まない
+- [x] **42.3 縫合と保存:** 断片の行重なりで 1 ファイルへ統合する。安定ファイル名。`bmxt_snapshot_watch_v1`。正本は `bmxt_snapshots_v1`、ディスクは現行ミラー。監視ファイルは 500 件削除から外す。上限超過は追記停止
+- [x] **42.4 標示:** ウォッチ中タブの `document.title` 先頭マーク、再付与、復元、保存時除去。`tab` picker 行に手法を出す。`-watch-list` と frontmatter にも書く
+- [x] **42.5 文書 · テスト:** i18n EN+JA、`docs/commands/snapshot.md` と JA、`docs/commands.md`、README、`_context/map_command.csv`、`store/amo-privacy-en.txt`。unit（判定表 · URL 完全一致 · viewport 外除外 · スクロール閾値 · 縫合 · title マーク · 非監視 URL の無視 · Rust パース）。`pnpm run codegen` · `build:wasm` · `verify:manifest` · `cargo test -p bmxt-core` · `tsc` · unit
+
+**GUI 例外:** `tab` picker のウォッチ中タブ行に取得手法を出すのは、ライブ行の表示という GUI 制約。監視の開始・停止は picker が自分で実行しない。操作を足す場合も `snapshot -watch <tabId>` 等の行を組み立てて送るだけ。
+
+**既知の限界（第一実装で受け入れる）**
+
+- テキストにはサイドバーやボタン文字が混ざりうる
+- 仮想化ページで表示していない過去ログは復元しない
+- 開始時に全文可否を証明できないページは、証明できるまで `viewport-stitch` になる
+- 会話 URL が変われば再登録が必要
+- タブが閉じている間、休止中、script 不可のページは記録しない
+- サイトが title を強く管理する場合、マークの付け直しが遅れることがある
+
+**検証（手元）**
+
+- [ ] 未登録の https タブでは本文を保存せず、title も変わらない
+- [ ] 全文が DOM にある記事で `snapshot -watch` すると、スクロールせず 1 ファイルができ、title に全文マークが付く
+- [ ] 仮想化チャットで `snapshot -watch` すると範囲マークが付き、スクロールして見えた範囲だけが 1 ファイルへ縫合される
+- [ ] 途中から見て上へ戻っても、重なりで 1 ファイルの順序が保たれる
+- [ ] `snapshot -unwatch` で title が戻り、統合ファイルは残る
+- [ ] `snapshot -watch-list` と tab picker 行に取得手法が出る
+- [ ] 既存の `snapshot -save` は従来どおり毎回新しいファイルを作る
+
+**参照:** `shared/lib/features/snapshot/snapshot-save-tab.ts` · `shared/lib/features/snapshot/snapshot-storage.ts` · `shared/crates/bmxt-core/src/cmd/snapshot.rs` · `shared/manifest/bmxt-codegen.json` · `shared/lib/features/page-dom/injected-dom-viewport-visible.ts` · `shared/entrypoints/bmxt-nav-overlay.content/index.ts` · `shared/entrypoints/background/index.ts` · `shared/lib/features/tabs/tab-picker-row-list.tsx` · `docs/commands/snapshot.md` · `store/amo-privacy-en.txt`
+
 ---
 
 ## Archive（ポインタのみ）

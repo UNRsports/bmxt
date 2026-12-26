@@ -378,11 +378,24 @@
       "module": "snapshot",
       "canonicalName": "snapshot",
       "aliases": [],
-      "usagePrimary": "snapshot -save [<tabId>] | snapshot --open-url --store <internal|bridge> --path <path> | snapshot --open-file --store <internal|bridge> --path <path>",
+      "usagePrimary": "snapshot -save [<tabId>] | snapshot -watch [<tabId>] | snapshot -unwatch [<tabId>] | snapshot -unwatch --url <https-url> | snapshot -watch-list | snapshot --open-url --store <internal|bridge> --path <path> | snapshot --open-file --store <internal|bridge> --path <path>",
       "subcommands": [
         {
           "head": "-save",
           "tail": "rest"
+        },
+        {
+          "head": "-watch",
+          "tail": "rest"
+        },
+        {
+          "head": "-unwatch",
+          "tail": "rest",
+          "trailingTokens": ["--url"]
+        },
+        {
+          "head": "-watch-list",
+          "tail": "none"
         },
         {
           "head": "--open-url",
@@ -930,6 +943,20 @@
       },
       "tsHandlerFile": "snapshot-open",
       "tsHandlerExport": "applySnapshotOpenEffect"
+    },
+    {
+      "kind": "snapshot_watch",
+      "rustVariant": "SnapshotWatch",
+      "access": "write",
+      "scope": "local",
+      "shape": "record",
+      "fields": {
+        "op": "string",
+        "tab_id": "i32",
+        "url": "string"
+      },
+      "tsHandlerFile": "snapshot-watch",
+      "tsHandlerExport": "applySnapshotWatchEffect"
     },
     {
       "kind": "group_new",

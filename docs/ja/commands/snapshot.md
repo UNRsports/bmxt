@@ -4,19 +4,25 @@
 
 ### `snapshot`
 
-scriptable な **https** タブを **YAML frontmatter** 付き **Markdown snapshot**（`title` / `url` / `savedAt` / `source: bmxt`）として保存し、**Obsidian** 等と連携できる形式にします。保存済み snapshot は store + path で開けます。**`snapshot -save`** は UI 処理です。**`snapshot --open-url`** / **`--open-file`** は HostEffect **`snapshot_open`** です。
+scriptable な **https** タブを **YAML frontmatter** 付き **Markdown snapshot**（`title` / `url` / `savedAt` / `source: bmxt`）として保存し、**Obsidian** 等と連携できる形式にします。保存済み snapshot は store + path で開けます。**`snapshot -save`** は UI 処理です。**`snapshot -watch`** / **`-unwatch`** / **`-watch-list`** は HostEffect **`snapshot_watch`** です。**`snapshot --open-url`** / **`--open-file`** は HostEffect **`snapshot_open`** です。
 
 snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元ページの `https` URL ではありません。元 URL は **`--open-url`** が使う参照です。
 
 | 入力 | 動作 |
 |------|------|
-| 裸の **`snapshot`** + **Enter** | 利用案内を表示し **`snapshot `** に復帰（continuation）。Tab で **`-save`** · **`--open-url`** · **`--open-file`** を補完。 |
+| 裸の **`snapshot`** + **Enter** | 利用案内を表示し **`snapshot `** に復帰（continuation）。Tab で **`-save`** · **`-watch`** · **`-unwatch`** · **`-watch-list`** · **`--open-url`** · **`--open-file`** を補完。 |
 | **`snapshot -save`** + **Enter** | **直前にフォーカスした通常ウィンドウのアクティブタブ**を保存（タブ解決は **`dom -list`** と同系）。 |
 | **`snapshot -save <tabId>`** + **Enter** | 指定 tabId を保存。 |
+| **`snapshot -watch [<tabId>]`** | タブの **絶対 URL 完全一致** を監視する。ページ事実を測り **`full-document`** か **`viewport-stitch`** を選ぶ。URL ごとに **Markdown 1 ファイル**。監視中はタブ title 先頭に `[BMXt full]` または `[BMXt view]` を付ける。 |
+| **`snapshot -unwatch [<tabId>]`** | タブの現在 URL の監視を止め、title を戻す。統合ファイルは残す。 |
+| **`snapshot -unwatch --url <https-url>`** | タブが閉じていても、その絶対 URL の監視を止める。 |
+| **`snapshot -watch-list`** | 監視中の URL、取得手法、ファイル名を出す。 |
 | **`snapshot --open-url --store <internal\|bridge> --path <path>`** | snapshot の元ページ URL を新しいタブで開く。 |
 | **`snapshot --open-file --store <internal\|bridge> --path <path>`** | 同じ PC の CLI に、OS の既定アプリで snapshot Markdown を開かせる。拡張ホストだけではファイルを開けない。BMXt-CLI が起動していない、または未接続なら、その旨をプロンプトに出す。つながっている CLI が feature `snapshot_file_open` に未対応なら更新を求める。ディスク上に既にある bridge ファイル（他ブラウザの `bridge/<browser>/…` を含む）はその場所で開く。内部だけの snapshot と、CLI にまだ無いファイルは `~/.config/bmxt/open-cache/<browser>/snapshots/` へ写してから開く。CLI の REPL も既存の bridge ファイルを同様に開く。NonInteractive の `bmxt exec` は Markdown を表示する。 |
 
 **tabs ピッカー**のアクションメニュー（`:snapshot`）からも起動できます。
+
+**監視（任意・既定オフ）:** BMXt は自動スクロールしない。**`full-document`** は DOM 上の本文を保存し、スクロールを待たない。**`viewport-stitch`** はユーザーのスクロール（または表示中テキストの変化）のあと、見えた範囲だけを断片として残し、行の重なりでその URL の 1 ファイルへ縫合する。表示していない仮想化ログは復元しない。tabs ピッカーは監視中の行に取得手法を出す。CLI / `bmxt exec` では watch コマンドを実行できない。
 
 **保存先**（**`setting -list`** で設定。draft 待ちではない）:
 
@@ -38,5 +44,5 @@ snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元
 
 保存済み snapshot は **`search -list --snapshot`**（**`--all`** に含む）で検索できます。search ピッカーでは snapshot 行の **`→`** で開き方（元ページ `snapshot --open-url …` / ファイル `snapshot --open-file …`）を選べます。
 
-**実装:** **`lib/features/snapshot/`**（`snapshot-save-tab.ts`、`snapshot-markdown.ts`、`snapshot-storage.ts`、`snapshot-vault-store.ts`）、search 用 Effect **`search_snapshot`**、設定キー **`bmxt_snapshot_storage_v1`**。
+**実装:** **`lib/features/snapshot/`**（`snapshot-save-tab.ts`、`snapshot-markdown.ts`、`snapshot-storage.ts`、`snapshot-vault-store.ts`、`snapshot-watch-*.ts`）、Effect **`search_snapshot`** と **`snapshot_watch`**、設定キー **`bmxt_snapshot_storage_v1`**、**`bmxt_snapshot_watch_v1`**、**`bmxt_snapshot_watch_fragments_v1`**。断片 Markdown は監視専用ストアに置き、**`search -list --snapshot`** には出さない。
 

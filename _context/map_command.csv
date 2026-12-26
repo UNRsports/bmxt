@@ -107,6 +107,9 @@ setting,-cancel,,none,,setting -cancel,UiAction `setting_cancel`。互換: 設�
 setting,-exit,-list,none,,setting -exit -list,UiAction `setting_exit_list`。,
 snapshot,,,,,snapshot …,単独 `snapshot` + Enter: msgs + promptPrefix `snapshot `。,
 snapshot,-save,,rest,,snapshot -save [<tabId>],UiAction `snapshot_save`。,
+snapshot,-watch,,rest,,snapshot -watch [<tabId>],Effect `snapshot_watch` op=watch。絶対 URL を監視する。,§42
+snapshot,-unwatch,,rest,--url,snapshot -unwatch [<tabId>] \| snapshot -unwatch --url <https-url>,Effect `snapshot_watch` op=unwatch。,§42
+snapshot,-watch-list,,none,,snapshot -watch-list,Effect `snapshot_watch` op=list。,§42
 snapshot,--open-url,,rest,--store --path,snapshot --open-url --store <internal\|bridge> --path <path>,Effect `snapshot_open` mode=url。元ページ URL を開く。,
 snapshot,--open-file,,rest,--store --path,snapshot --open-file --store <internal\|bridge> --path <path>,Effect `snapshot_open` mode=file。snapshot Markdown を開く。,
 aboutbmxt,,,,,aboutbmxt | aboutbmxt -system,Effect: open_welcome_page / probe_capabilities。install/update 後プロンプトで能力レポート。,0.96.1: `-system` システムチェック

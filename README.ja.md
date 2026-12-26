@@ -103,6 +103,7 @@ BMXt のターミナル画面に入力します。\
 | `search -list --snapshot` | 保存済み Markdown snapshot を検索します。同じ URL でも page / history / bookmark / snapshot は別行になり、各行に所在が出ます。 |
 | `snapshot --open-url --store <internal\|bridge> --path <path>` | snapshot の元ページを新しいタブで開きます。 |
 | `snapshot --open-file --store <internal\|bridge> --path <path>` | 同じ PC の BMXt-CLI に snapshot の Markdown を開かせます。CLI が無い、または古いときは、その旨をプロンプトに出します。 |
+| `snapshot -watch [<tabId>]` | タブの絶対 URL を監視し、Markdown 1 ファイルを更新します。監視中はタブ title に取得手法を出します。 |
 
 ヒットの同一性は、事実の **絶対パス**、次に **チャンネル**（`page` / `history` / `bookmark` / `snapshot`）、次に **インスタンス鍵**（タブ id、訪問時刻、ブックマーク id と名前・登録日、snapshot の store+path）です。snapshot の絶対パスは `snapshot://store/path` であり、元ページの `https` URL ではありません。search ピッカーでは `[snapshot]` 行の **`→`** で、元ページか snapshot ファイルかを選びます。ファイルを開くには、同じ PC で BMXt-CLI を起動し、同じ Family に参加している必要があります。詳細: [`docs/ja/commands/search.md`](docs/ja/commands/search.md)、[`docs/ja/commands/snapshot.md`](docs/ja/commands/snapshot.md)。
 

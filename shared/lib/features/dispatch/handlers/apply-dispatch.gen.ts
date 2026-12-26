@@ -44,6 +44,7 @@ import { applySessionNewEffect } from "./effects/session-new"
 import { applySessionNextEffect } from "./effects/session-next"
 import { applySessionPrevEffect } from "./effects/session-prev"
 import { applySnapshotOpenEffect } from "./effects/snapshot-open"
+import { applySnapshotWatchEffect } from "./effects/snapshot-watch"
 import { applyTabGoBackEffect } from "./effects/tab-go-back"
 import { applyTabGoForwardEffect } from "./effects/tab-go-forward"
 import { applyTabPinEffect } from "./effects/tab-pin"
@@ -142,6 +143,8 @@ export async function applyOne(
       return applySessionPrevEffect(ctx, e)
     case "snapshot_open":
       return applySnapshotOpenEffect(ctx, e)
+    case "snapshot_watch":
+      return applySnapshotWatchEffect(ctx, e)
     case "tab_go_back":
       return applyTabGoBackEffect(ctx, e)
     case "tab_go_forward":

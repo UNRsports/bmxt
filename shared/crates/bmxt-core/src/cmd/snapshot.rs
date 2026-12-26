@@ -6,9 +6,12 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.snapshot.usage.line1",
     "cmd.snapshot.usage.line2",
     "cmd.snapshot.usage.line3",
+    "cmd.snapshot.usage.line4",
+    "cmd.snapshot.usage.line5",
 ];
 
 const MAX_PATH_BYTES: usize = 192;
+const MAX_WATCH_URL_BYTES: usize = 2048;
 
 fn usage_error(key: &str, param: &str, value: &str) -> DispatchBundle {
     let mut msgs_vec = vec![msg_param(key, param, value)];
@@ -92,6 +95,61 @@ fn parse_open_args(args: &[String]) -> Result<(String, String), DispatchBundle> 
     Ok((store_value, path_value))
 }
 
+fn parse_optional_tab_id(args: &[String]) -> Result<i64, DispatchBundle> {
+    if args.len() <= 2 {
+        return Ok(0);
+    }
+    if args.len() > 3 {
+        return Err(usage());
+    }
+    let raw = unquote_token(&args[2]).trim().to_string();
+    if raw.is_empty() || !raw.chars().all(|c| c.is_ascii_digit()) {
+        return Err(usage_error("cmd.snapshot.error.badTabId", "tabId", &raw));
+    }
+    match raw.parse::<i64>() {
+        Ok(id) if id > 0 => Ok(id),
+        _ => Err(usage_error("cmd.snapshot.error.badTabId", "tabId", &raw)),
+    }
+}
+
+fn is_https_watch_url(url: &str) -> bool {
+    if url.len() < 9 || url.len() > MAX_WATCH_URL_BYTES {
+        return false;
+    }
+    if url.chars().any(|c| c.is_whitespace()) {
+        return false;
+    }
+    url.get(..8)
+        .map(|prefix| prefix.eq_ignore_ascii_case("https://"))
+        .unwrap_or(false)
+}
+
+fn parse_unwatch_args(args: &[String]) -> Result<(i64, String), DispatchBundle> {
+    if args.len() <= 2 {
+        return Ok((0, String::new()));
+    }
+    if args.get(2).map(String::as_str) == Some("--url") {
+        if args.len() != 4 {
+            return Err(usage());
+        }
+        let url = unquote_token(&args[3]).trim().to_string();
+        if !is_https_watch_url(&url) {
+            return Err(usage_error("cmd.snapshot.error.badWatchUrl", "url", &url));
+        }
+        return Ok((0, url));
+    }
+    let tab_id = parse_optional_tab_id(args)?;
+    Ok((tab_id, String::new()))
+}
+
+fn watch_effect(op: &str, tab_id: i64, url: String) -> DispatchBundle {
+    effects(vec![HostEffect::SnapshotWatch {
+        op: op.to_string(),
+        tab_id,
+        url,
+    }])
+}
+
 pub fn run(args: &[String]) -> DispatchBundle {
     let first_lc = match helpers::require_second_token("snapshot", args, USAGE_KEYS) {
         Ok(v) => v,
@@ -101,6 +159,27 @@ pub fn run(args: &[String]) -> DispatchBundle {
     if first_lc == "-save" {
         let line = args.iter().skip(2).cloned().collect::<Vec<_>>().join(" ");
         return ui(UiAction::SnapshotSave { line });
+    }
+
+    if first_lc == "-watch" {
+        return match parse_optional_tab_id(args) {
+            Ok(tab_id) => watch_effect("watch", tab_id, String::new()),
+            Err(bundle) => bundle,
+        };
+    }
+
+    if first_lc == "-unwatch" {
+        return match parse_unwatch_args(args) {
+            Ok((tab_id, url)) => watch_effect("unwatch", tab_id, url),
+            Err(bundle) => bundle,
+        };
+    }
+
+    if first_lc == "-watch-list" {
+        if args.len() > 2 {
+            return usage();
+        }
+        return watch_effect("list", 0, String::new());
     }
 
     if first_lc == "--open-url" || first_lc == "--open-file" {
@@ -166,6 +245,54 @@ mod tests {
             "--path",
             "../secret.md",
         ]));
+        match bundle {
+            DispatchBundle::Msgs { exit_status, .. } => {
+                assert_eq!(exit_status, 2);
+            }
+            other => panic!("unexpected bundle {other:?}"),
+        }
+    }
+
+    #[test]
+    fn watch_emits_snapshot_watch() {
+        let bundle = run(&args(&["snapshot", "-watch", "42"]));
+        match bundle {
+            DispatchBundle::Effects { effects, .. } => match &effects[0] {
+                HostEffect::SnapshotWatch { op, tab_id, url } => {
+                    assert_eq!(op, "watch");
+                    assert_eq!(*tab_id, 42);
+                    assert_eq!(url, "");
+                }
+                other => panic!("unexpected effect {other:?}"),
+            },
+            other => panic!("unexpected bundle {other:?}"),
+        }
+    }
+
+    #[test]
+    fn unwatch_url_emits_snapshot_watch() {
+        let bundle = run(&args(&[
+            "snapshot",
+            "-unwatch",
+            "--url",
+            "https://example.com/chat/1",
+        ]));
+        match bundle {
+            DispatchBundle::Effects { effects, .. } => match &effects[0] {
+                HostEffect::SnapshotWatch { op, tab_id, url } => {
+                    assert_eq!(op, "unwatch");
+                    assert_eq!(*tab_id, 0);
+                    assert_eq!(url, "https://example.com/chat/1");
+                }
+                other => panic!("unexpected effect {other:?}"),
+            },
+            other => panic!("unexpected bundle {other:?}"),
+        }
+    }
+
+    #[test]
+    fn watch_list_rejects_extra_args() {
+        let bundle = run(&args(&["snapshot", "-watch-list", "now"]));
         match bundle {
             DispatchBundle::Msgs { exit_status, .. } => {
                 assert_eq!(exit_status, 2);

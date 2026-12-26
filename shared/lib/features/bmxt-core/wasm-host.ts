@@ -28,6 +28,7 @@ import init, {
   security_vault_state,
   send_payload_plan,
   setting_set_patch,
+  snapshot_watch_classify,
   list_match,
   settings_import,
   ui_action_refusal,
@@ -468,6 +469,12 @@ export function wasmUiActionRefusal(kind: string, syncEnabled: boolean): string 
   assertReady()
   const key = ui_action_refusal(kind, syncEnabled)
   return key === "" ? null : key
+}
+
+/** EN: Capture-mode JSON for `snapshot -watch` (Rust `snapshot_watch`). */
+export function wasmSnapshotWatchClassify(factsJson: string): string {
+  assertReady()
+  return snapshot_watch_classify(factsJson)
 }
 
 /** EN: `setting -set` patch JSON (Rust `setting_set`), `"null"` when refused. */

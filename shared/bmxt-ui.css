@@ -2133,6 +2133,13 @@ html[data-bmxt-unified-bg] .bmxt-picker-rail {
   white-space: nowrap;
 }
 
+.bmxt-tab-picker-tab-watch {
+  flex: 0 0 auto;
+  margin-left: 0.4em;
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+
 .bmxt-tab-picker-tab-glyph {
   display: inline-block;
   width: 1ch;

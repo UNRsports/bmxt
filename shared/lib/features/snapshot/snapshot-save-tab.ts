@@ -4,6 +4,7 @@ import { isScriptablePageUrl } from "../url/is-scriptable-page-url"
 import { resolveSnapshotTargetTab, type SnapshotTabResolveContext } from "./snapshot-resolve-tab"
 import { saveSnapshot } from "./snapshot-storage"
 import type { SnapshotSaveResult } from "./snapshot-types"
+import { stripSnapshotWatchTitleMark } from "./snapshot-watch-title-mark"
 
 export type SnapshotSaveTabErrorCode =
   | "no_tab"
@@ -38,7 +39,7 @@ export async function saveSnapshotFromTab(
   if (bodyText === null || bodyText.trim().length === 0) {
     return { ok: false, code: "empty_body", message: "could not read page text", url }
   }
-  const title = tab.title ?? ""
+  const title = stripSnapshotWatchTitleMark(tab.title ?? "")
   try {
     const result = await saveSnapshot({ title, url, bodyText })
     return { ok: true, result }

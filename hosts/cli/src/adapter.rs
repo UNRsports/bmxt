@@ -1149,6 +1149,9 @@ impl<'a> CliHostAdapter<'a> {
             HostEffect::SnapshotOpen { mode, store, path } => {
                 self.apply_snapshot_open(&mode, &store, &path).await
             }
+            HostEffect::SnapshotWatch { .. } => {
+                Err(anyhow!(t_cli("cmd.snapshot.watch.needsBrowser", &[])))
+            }
             other => Err(anyhow!(
                 "host effect not supported on CLI: {}",
                 effect_kind(&other)
@@ -2813,6 +2816,7 @@ fn effect_kind(effect: &HostEffect) -> &'static str {
         HostEffect::SearchPage { .. } => "search_page",
         HostEffect::SearchSnapshot { .. } => "search_snapshot",
         HostEffect::SnapshotOpen { .. } => "snapshot_open",
+        HostEffect::SnapshotWatch { .. } => "snapshot_watch",
         HostEffect::SessionNew { .. } => "session_new",
         HostEffect::SessionNext => "session_next",
         HostEffect::SessionPrev => "session_prev",

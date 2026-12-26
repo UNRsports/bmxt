@@ -93,7 +93,7 @@ pub const COMMANDS: &[CmdMeta] = &[
     CmdMeta {
         name: "snapshot",
         aliases: &[],
-        usage_primary: "snapshot -save [<tabId>] | snapshot --open-url --store <internal|bridge> --path <path> | snapshot --open-file --store <internal|bridge> --path <path>",
+        usage_primary: "snapshot -save [<tabId>] | snapshot -watch [<tabId>] | snapshot -unwatch [<tabId>] | snapshot -unwatch --url <https-url> | snapshot -watch-list | snapshot --open-url --store <internal|bridge> --path <path> | snapshot --open-file --store <internal|bridge> --path <path>",
     },
     CmdMeta {
         name: "picker",
@@ -361,6 +361,18 @@ static BRANCHES_SESSION: &[SubcommandBranch] = &[
 static BRANCHES_SNAPSHOT: &[SubcommandBranch] = &[
     SubcommandBranch {
         head: "-save",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-watch",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-unwatch",
+        trailing_tokens: &["--url"],
+    },
+    SubcommandBranch {
+        head: "-watch-list",
         trailing_tokens: &[],
     },
     SubcommandBranch {
@@ -694,7 +706,7 @@ pub fn is_second_token(canonical: &str, token: &str) -> bool {
         "translate" => matches!(lower.as_str(), "-on" | "-off" | "-setting" | "help"),
         "aboutbmxt" => matches!(lower.as_str(), "-system"),
         "session" => matches!(lower.as_str(), "-new" | "-list" | "-switch" | "-next" | "-prev" | "-setting-name" | "help"),
-        "snapshot" => matches!(lower.as_str(), "-save" | "--open-url" | "--open-file"),
+        "snapshot" => matches!(lower.as_str(), "-save" | "-watch" | "-unwatch" | "-watch-list" | "--open-url" | "--open-file"),
         "picker" => false,
         "setting" => matches!(lower.as_str(), "-list" | "-set" | "-export" | "-import" | "-bg-import" | "-reset-default" | "-restore-setup" | "-storage" | "-pick-dir" | "-reload" | "-snapshot-storage" | "-snapshot-pick-dir" | "-sync-guide" | "-save" | "-cancel" | "-exit" | "help"),
         "tutorial" => matches!(lower.as_str(), "-start" | "-skip" | "help"),

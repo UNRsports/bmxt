@@ -35,6 +35,10 @@ import {
   isBmxtCsPingRequest
 } from "../../lib/features/page-scripting/cs-ping-message"
 import { installShortcutAccessKeyFallback } from "../../lib/features/launch/install-shortcut-accesskey-fallback"
+import {
+  handleSnapshotWatchContentMessage,
+  helloSnapshotWatchContent
+} from "../../lib/features/snapshot/snapshot-watch-content"
 
 const CS_GUARD_KEY = "__BMXT_NAV_OVERLAY_CS__"
 
@@ -92,6 +96,9 @@ export default defineContentScript({
 
       if (isBmxtCsPingRequest(raw)) {
         sendResponse(buildBmxtCsPingResponse())
+        return true
+      }
+      if (handleSnapshotWatchContentMessage(raw, sendResponse)) {
         return true
       }
       if (isPageExtractRequest(raw)) {
@@ -203,5 +210,6 @@ export default defineContentScript({
       disposeShortcutFallback
     }
     chrome.runtime.onMessage.addListener(onMessage)
+    helloSnapshotWatchContent()
   }
 })
