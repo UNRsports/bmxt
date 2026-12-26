@@ -7,6 +7,8 @@ import {
   stopSnapshotWatch
 } from "../../../snapshot/snapshot-watch-runtime.ts"
 import { normalizeSnapshotWatchUrl } from "../../../snapshot/snapshot-watch-url.ts"
+import { httpHostDeniedLines } from "../../../setting/i18n"
+import { getRunLocale } from "../../../setting/i18n/run-locale"
 import { effectT } from "../effect-i18n"
 
 type E = Extract<HostEffect, { kind: "snapshot_watch" }>
@@ -73,6 +75,9 @@ export async function applySnapshotWatchEffect(
   }
   const started = await startSnapshotWatchForTab(tab.id)
   if (started.ok === false) {
+    if (started.reason === "host_denied") {
+      return httpHostDeniedLines(ctx.uiLocale ?? getRunLocale())
+    }
     if (started.reason === "not_scriptable") {
       return [effectT(ctx, "effect.snapshotWatch.notScriptable", { url: tab.url ?? "" })]
     }

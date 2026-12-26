@@ -3,6 +3,10 @@ import { lineHasCompoundOperator, runCompoundLine } from "../../command-line/com
 import { parseTabChipProducerSegment } from "../../command-line/pipe/producers/tab-chip-producer"
 import { ensureBmxtCore } from "../../bmxt-core/wasm-host"
 import { runDispatch } from "../../bmxt-core/dispatch"
+import {
+  beginFirefoxHttpsHostGrantFromGesture,
+  ensureFirefoxHttpsHostGrant
+} from "../../extension-permissions/ensure-firefox-https-host-grant"
 import { effectiveCommandLocale } from "../../setting/effective-command-locale"
 import { tError } from "../../setting/i18n/ns/error"
 import { applyUiAction } from "./apply-ui-action"
@@ -84,6 +88,12 @@ export function useCommandDispatch(deps: CommandDispatchDeps) {
       return
     }
 
+    // EN: Prompt Enter is still on the call stack here. Start the Firefox host request
+    //     before the async command path awaits wasm or the capability probe.
+    // JA: ここはまだプロンプト Enter の呼び出し中。wasm や能力検査の await より前に
+    //     Firefox の host 要求を始める。
+    beginFirefoxHttpsHostGrantFromGesture()
+
     const commandLocale = effectiveCommandLocale(
       deps.uiSettings,
       deps.settingListPickerRef.current
@@ -113,6 +123,10 @@ export function useCommandDispatch(deps: CommandDispatchDeps) {
     }
 
     void (async () => {
+      // EN: Wait for the request started above. `snapshot -watch` runs in the background,
+      //     which cannot ask for host access itself.
+      // JA: 上で始めた要求の完了を待つ。`snapshot -watch` は背景で動くため、背景自身は host を要求できない。
+      await ensureFirefoxHttpsHostGrant()
       try {
         await ensureBmxtCore()
       } catch (e) {

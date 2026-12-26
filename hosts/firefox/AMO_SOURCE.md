@@ -56,7 +56,7 @@ BMXt’s Firefox host adapter sets:
 - `granted_host_permissions: true` — auto-grant on temporary install (AMO permanent installs force this off at parse time). **Only in `build:firefox` / `dev:firefox`**: `package:firefox` sets `BMXT_FIREFOX_STORE_PACKAGE=1` and the AMO zip omits the key (AMO's linter warns that it is privileged-only)
 - `optional_host_permissions` — same https / localhost origins so `permissions.request` can run after Reload (in every build)
 
-After Reload, open BMXt with the toolbar button or **Alt+Shift+C** (user gesture), or run **`aboutbmxt -system`**, so the extension can re-request https host access.
+After Reload, click the toolbar button or press **Alt+Shift+C**. Those are Firefox user actions, and the extension starts `permissions.request` before any `await`. A temporary add-on has no about:addons site-access switch. **`aboutbmxt -system`** reports the result; it can request access only when that Enter is still a live user action. If the host row stays NG, use the toolbar button or shortcut, accept the prompt, and run the check again.
 
 ## Extension id
 

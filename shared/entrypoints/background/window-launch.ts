@@ -8,7 +8,10 @@ import {
   markLaunchPhase,
   resetLaunchPerf
 } from "../../lib/features/launch/launch-perf"
-import { ensureFirefoxHttpsHostGrant } from "../../lib/features/extension-permissions/ensure-firefox-https-host-grant"
+import {
+  beginFirefoxHttpsHostGrantFromGesture,
+  ensureFirefoxHttpsHostGrant
+} from "../../lib/features/extension-permissions/ensure-firefox-https-host-grant"
 import { broadcastSessionClearToUi } from "../../lib/features/bmxt-window/terminal-sessions/session-runtime-notify"
 import { closeApprovalSession } from "../../lib/features/security/vault/vault-actions"
 import {
@@ -189,11 +192,17 @@ export function setupWindowLaunch(): void {
   })
 
   chrome.action.onClicked.addListener(() => {
+    // EN: Firefox accepts permissions.request only before this handler awaits.
+    // JA: Firefox は、このハンドラが await する前の permissions.request だけを受け付ける。
+    beginFirefoxHttpsHostGrantFromGesture()
     openOrFocusBmxtWindow()
   })
 
   chrome.commands.onCommand.addListener((command) => {
     if (isShortcutCommandName(command)) {
+      // EN: Extension shortcuts are a Firefox user action; start the host request first.
+      // JA: 拡張ショートカットは Firefox のユーザー操作。host 要求を先に始める。
+      beginFirefoxHttpsHostGrantFromGesture()
       runShortcutCommand(command, true)
     }
     if (import.meta.env.FIREFOX) {

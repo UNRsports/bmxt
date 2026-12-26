@@ -1,10 +1,10 @@
 {
   "httpHost.deniedError": {
-    "ja": "error: https のサイトアクセスが無効です（chrome://extensions でオフになっている可能性があります）。",
-    "en": "error: https site access is disabled (it may be turned off under chrome://extensions)."
+    "ja": "error: https のサイトアクセスが無効です。",
+    "en": "error: https site access is disabled."
   },
   "httpHost.deniedHint": {
-    "ja": "chrome://extensions の BMXt 詳細で「サイトへのアクセス」をオンにしてから再度実行してください。",
-    "en": "Enable site access for BMXt under chrome://extensions → Details, then try again."
+    "ja": "Firefox の一時アドオンでは about:addons からサイトアクセスを変更できません。BMXt のツールバーボタンを押すか、Firefox にフォーカスして Alt+Shift+C を押し、表示された確認でサイトアクセスを許可してください。そのあと `aboutbmxt -system` で scripting + https host が ok になったことを確認し、再度実行してください。正式に入れた Firefox では about:addons、Chrome では chrome://extensions でも変更できます。",
+    "en": "A temporary Firefox add-on has no site-access switch in about:addons. Click the BMXt toolbar button, or focus Firefox and press Alt+Shift+C, then accept the site-access prompt. After that, run `aboutbmxt -system` and confirm scripting + https host is ok, then try again. A normally installed Firefox add-on can also change this in about:addons, and Chrome can change it in chrome://extensions."
   }
 }

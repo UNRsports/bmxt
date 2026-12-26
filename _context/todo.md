@@ -3227,6 +3227,8 @@ URL キーはタブ URL を正規化した `origin + pathname + search + hash` �
 
 **GUI 例外:** `tab` picker のウォッチ中タブ行に取得手法を出すこと、およびタブ操作一覧で監視の開始／停止ラベルを切り替えることは、ライブ行の表示という GUI 制約。監視の開始・停止は picker が自分で実行しない。操作一覧は `snapshot -watch <tabId>` / `snapshot -unwatch <tabId>` の行を組み立てて送るだけ。
 
+**GUI 例外:** Firefox の https サイトアクセス再許可（`permissions.request`）は、ツールバー・拡張ショートカット・プロンプト Enter のハンドラが await する前に始めなければならない。一時アドオンは about:addons に切替が無い。`aboutbmxt -system` は、その要求の結果を待ってから能力を表示する。背景の watch 本体はページを読めるかだけを見て、読めないときは `probe_failed` ではなくサイトアクセス不足を返す。
+
 **既知の限界（第一実装で受け入れる）**
 
 - テキストにはサイドバーやボタン文字が混ざりうる
@@ -3237,6 +3239,7 @@ URL キーはタブ URL を正規化した `origin + pathname + search + hash` �
 - 開始時に全文可否を証明できないページは、証明できるまで `viewport-stitch` になる
 - 会話 URL が変われば再登録が必要
 - タブが閉じている間、休止中、script 不可のページは記録しない
+- Firefox で https サイトアクセスが外れていると、監視開始時のページ計測は失敗する
 - サイトが title を強く管理する場合、マークの付け直しが遅れることがある
 
 **検証（手元）**

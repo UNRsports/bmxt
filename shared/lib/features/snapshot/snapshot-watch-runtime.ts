@@ -1,4 +1,5 @@
 import { MAX_PAGE_TEXT_BYTES } from "../search/limits"
+import { canScriptHttpHostPages } from "../extension-permissions/http-host-access"
 import { ensurePageContentScript } from "../page-scripting/ensure-content-script"
 import { isScriptablePageUrl } from "../url/is-scriptable-page-url"
 import { classifySnapshotWatchCapture } from "./snapshot-watch-classify.ts"
@@ -264,6 +265,13 @@ export async function startSnapshotWatchForTab(tabId: number): Promise<
   const existing = findSnapshotWatchEntry(store, url)
   if (!existing && store.entries.length >= MAX_SNAPSHOT_WATCH_ENTRIES) {
     return { ok: false, reason: "limit" }
+  }
+  // EN: Firefox Origin Controls can drop https access after reload/reinstall.
+  //     Probe then fails for every tab; report the missing grant instead of probe_failed.
+  // JA: Firefox の Origin Controls は再読み込み／入れ直し後に https 許可を外すことがある。
+  //     その場合 probe は必ず失敗するので、probe_failed ではなく許可不足として返す。
+  if (!(await canScriptHttpHostPages())) {
+    return { ok: false, reason: "host_denied" }
   }
   const facts = await probeTab(tabId)
   if (!facts || !facts.probeOk) {

@@ -9,7 +9,7 @@
 | 入力 | 動作 |
 |------|------|
 | **`aboutbmxt`** | **`https://unrsports.github.io/bmxt/welcome.html`** を **`open_welcome_page`** 経由で開く（Service Worker → **`openWelcomePageTab`** / **`chrome.tabs.create`**）。クエリ **`lang`**（設定の UI ロケール）と **`v`**（インストール済み manifest 版）を付与。ターミナルには短い確認行が出る。 |
-| **`aboutbmxt -system`** | 使用可能なブラウザ API（tabs / windows / tabGroups / bookmarks / history / scripting+host / WebRTC / FSA / Translator）を検査し、ターミナルに OK/NG 行を出す。**install/update** 後は同じレポートを予約し、次にプロンプト窓を開いたときに一度表示する。 |
+| **`aboutbmxt -system`** | 使用可能なブラウザ API（tabs / windows / tabGroups / bookmarks / history / scripting+host / WebRTC / FSA / Translator）を検査し、ターミナルに OK/NG 行を出す。Firefox では、この Enter 操作の直後に、外れている https / door の host 許可を `permissions.request` で求め、その結果をレポートに出す。許可画面が出ない、または NG のままなら、BMXt のツールバーボタンか Alt+Shift+C を押して許可し、再度このコマンドで確認する。一時アドオンでは about:addons から変更できない。**install/update** 後は同じレポートを予約し、次にプロンプト窓を開いたときに一度表示する。 |
 
 **ページ内容**はリポジトリの **`site/`**（GitHub Pages）のみが正本です。**`site/welcome-content.json`** を編集します（バージョン履歴、任意の **`heroImage`** / **`heroImageMaxWidth`** / **`additionalImages`**；画像は **`site/welcome/`**）。拡張機能はこの JSON を同梱せず、ホストされた **`welcome.html`** の URL を開きます。
 

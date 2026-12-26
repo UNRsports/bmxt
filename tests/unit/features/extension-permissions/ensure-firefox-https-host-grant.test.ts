@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { afterEach, describe, it } from "node:test"
 import {
   DOOR_HOST_ORIGINS,
+  beginFirefoxHttpsHostGrantFromGesture,
   ensureFirefoxHttpsHostGrant
 } from "../../../../shared/lib/features/extension-permissions/ensure-firefox-https-host-grant.ts"
 
@@ -36,24 +37,47 @@ describe("ensureFirefoxHttpsHostGrant", () => {
     delete g.chrome
   })
 
-  it("requests the local door origins when only https is granted (setup page detection)", async () => {
-    const requests: string[][] = []
-    installGeckoPermissionsMock(new Set(["https://*/*"]), requests)
-    assert.equal(await ensureFirefoxHttpsHostGrant(), true)
-    assert.deepEqual(requests, [[...DOOR_HOST_ORIGINS]])
-  })
-
-  it("requests https and door origins together after a temporary Reload", async () => {
+  it("starts the host request synchronously from the user-action handler", async () => {
     const requests: string[][] = []
     installGeckoPermissionsMock(new Set(), requests)
-    assert.equal(await ensureFirefoxHttpsHostGrant(), true)
+    beginFirefoxHttpsHostGrantFromGesture()
     assert.deepEqual(requests, [["https://*/*", ...DOOR_HOST_ORIGINS]])
+    assert.equal(await ensureFirefoxHttpsHostGrant(), true)
   })
 
-  it("does not prompt when every origin is already granted", async () => {
+  it("does not open a second prompt while the first gesture request is open", async () => {
+    const requests: string[][] = []
+    installGeckoPermissionsMock(new Set(), requests)
+    beginFirefoxHttpsHostGrantFromGesture()
+    beginFirefoxHttpsHostGrantFromGesture()
+    assert.equal(requests.length, 1)
+    assert.equal(await ensureFirefoxHttpsHostGrant(), true)
+  })
+
+  it("reports the current grant when no gesture request was started", async () => {
     const requests: string[][] = []
     installGeckoPermissionsMock(new Set(["https://*/*", ...DOOR_HOST_ORIGINS]), requests)
     assert.equal(await ensureFirefoxHttpsHostGrant(), true)
     assert.deepEqual(requests, [])
+  })
+
+  it("reports missing hosts when the gesture request was refused", async () => {
+    const requests: string[][] = []
+    const g = globalThis as typeof globalThis & { chrome?: unknown }
+    g.chrome = {
+      runtime: {
+        getManifest: () => ({ browser_specific_settings: { gecko: {} } })
+      },
+      permissions: {
+        contains: async (): Promise<boolean> => false,
+        request: async (query: PermissionQuery): Promise<boolean> => {
+          requests.push(query.origins ?? [])
+          return false
+        }
+      }
+    }
+    beginFirefoxHttpsHostGrantFromGesture()
+    assert.equal(await ensureFirefoxHttpsHostGrant(), false)
+    assert.equal(requests.length, 1)
   })
 })

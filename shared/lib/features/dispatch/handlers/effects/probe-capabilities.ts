@@ -14,8 +14,10 @@ export async function applyProbeCapabilitiesEffect(
   ctx: DispatchHostContext,
   _e: E
 ): Promise<string[]> {
-  // EN: `aboutbmxt -system` runs under a keypress gesture — restore Firefox hosts first.
-  // JA: aboutbmxt -system はキー入力ジェスチャ下。先に Firefox host を戻してから検査する。
+  // EN: The prompt Enter handler starts the Firefox host request before this effect runs.
+  //     This wait only collects that result, then the report shows the restored state.
+  // JA: プロンプト Enter のハンドラが、この effect より前に Firefox host 要求を始める。
+  //     ここではその結果を待ち、戻った状態をレポートに出す。
   await ensureFirefoxHttpsHostGrant()
   const lines = await runCapabilityReportLines(ctx.uiLocale)
   return [...lines, effectT(ctx, "effect.probeCapabilities.done")]
