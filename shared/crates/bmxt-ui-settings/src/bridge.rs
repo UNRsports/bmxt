@@ -106,6 +106,9 @@ pub fn is_allowed_bridge_rel_path(rel_path: &str) -> bool {
     if rel_path == "snapshots/index.json" {
         return true;
     }
+    if is_snapshot_watch_cache_rel_path(rel_path) {
+        return true;
+    }
     if let Some(name) = rel_path.strip_prefix("snapshots/") {
         if name.contains('/') {
             return false;
@@ -113,6 +116,27 @@ pub fn is_allowed_bridge_rel_path(rel_path: &str) -> bool {
         return is_snapshot_md_name(name);
     }
     false
+}
+
+/// EN: `snapshots/watch-cache/<8 hex>/<safe>.md` — watch fragments, not search targets.
+fn is_snapshot_watch_cache_rel_path(rel_path: &str) -> bool {
+    let Some(rest) = rel_path.strip_prefix("snapshots/watch-cache/") else {
+        return false;
+    };
+    let Some((hash, name)) = rest.split_once('/') else {
+        return false;
+    };
+    if hash.len() != 8
+        || !hash
+            .chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+    {
+        return false;
+    }
+    if name.contains('/') {
+        return false;
+    }
+    is_snapshot_md_name(name)
 }
 
 pub fn max_bytes_for_rel_path(rel_path: &str) -> Option<usize> {
@@ -259,6 +283,16 @@ mod tests {
         assert!(!is_allowed_bridge_rel_path("notes.txt"));
         assert!(is_allowed_bridge_rel_path("settings.json"));
         assert!(is_allowed_bridge_rel_path("snapshots/2026-01-01-page.md"));
+        assert!(is_allowed_bridge_rel_path(
+            "snapshots/watch-cache/9cbd6af2/watchfrag-9cbd6af2-20261226121012348.md"
+        ));
+        assert!(!is_allowed_bridge_rel_path(
+            "snapshots/watch-cache/../settings.json"
+        ));
+        assert!(!is_allowed_bridge_rel_path(
+            "snapshots/watch-cache/9cbd6af2/../note.md"
+        ));
+        assert!(!is_allowed_bridge_rel_path("snapshots/other/note.md"));
     }
 
     #[test]

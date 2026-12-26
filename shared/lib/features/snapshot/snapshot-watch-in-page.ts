@@ -4,6 +4,7 @@
  * JA: snapshot watch のページ内計測とテキスト抽出。CS から import する。
  */
 
+import { snapshotWatchMountedCaptureText } from "./snapshot-watch-capture.ts"
 import {
   snapshotWatchRectInVisibleRange,
   type SnapshotWatchRect
@@ -255,8 +256,6 @@ export function bmxtSnapshotWatchExtractInPage(
   maxBytes: number
 ): { text: string; facts: SnapshotWatchPageFacts } {
   const facts = bmxtSnapshotWatchProbeInPage(maxBytes)
-  if (mode === "full-document") {
-    return { text: facts.fullText, facts }
-  }
-  return { text: facts.viewportText, facts }
+  void mode
+  return { text: snapshotWatchMountedCaptureText(facts), facts }
 }

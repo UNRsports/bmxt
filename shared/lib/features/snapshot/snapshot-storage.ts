@@ -27,6 +27,7 @@ import {
 } from "./snapshot-vault-store"
 import { getSnapshotVaultDirectoryHandle } from "./snapshot-vault-persistence"
 import { mirrorSnapshotToBridge, mirrorAllSnapshotsToBridge } from "./snapshot-bridge-store"
+import { isSnapshotWatchSearchExcludedPath } from "./snapshot-watch-cache-path.ts"
 import type {
   SnapshotMigrationResult,
   SnapshotSaveInput,
@@ -132,19 +133,23 @@ export async function listSnapshotDocumentsForSearch(options?: {
     path: string
     store: "internal" | "bridge"
   }
-  const internal: SearchSnapshotDoc[] = listInternalSnapshotDocuments(store).map((doc) => ({
-    ...doc,
-    store: "internal"
-  }))
+  const internal: SearchSnapshotDoc[] = listInternalSnapshotDocuments(store)
+    .filter((doc) => !isSnapshotWatchSearchExcludedPath(doc.path, doc.meta.fileName))
+    .map((doc) => ({
+      ...doc,
+      store: "internal"
+    }))
   if (options?.includeCliBridge !== true) {
     return internal
   }
   try {
     const { listBridgeSnapshotDocuments } = await import("./snapshot-bridge-store")
-    const bridge: SearchSnapshotDoc[] = (await listBridgeSnapshotDocuments()).map((doc) => ({
-      ...doc,
-      store: "bridge"
-    }))
+    const bridge: SearchSnapshotDoc[] = (await listBridgeSnapshotDocuments())
+      .filter((doc) => !isSnapshotWatchSearchExcludedPath(doc.path, doc.meta.fileName))
+      .map((doc) => ({
+        ...doc,
+        store: "bridge"
+      }))
     return mergeSnapshotDocumentsForSearch(internal, bridge)
   } catch {
     return internal
@@ -238,8 +243,9 @@ export async function reloadSnapshotsFromResolvedDestination(): Promise<
     if (docs === null) {
       return { ok: false, message: "snapshot disk destination is unavailable" }
     }
-    await mergeInternalSnapshotsFromDocuments(docs)
-    return { ok: true, count: docs.length }
+    const kept = docs.filter((doc) => !isSnapshotWatchSearchExcludedPath(doc.path, doc.meta.fileName))
+    await mergeInternalSnapshotsFromDocuments(kept)
+    return { ok: true, count: kept.length }
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : String(e) }
   }

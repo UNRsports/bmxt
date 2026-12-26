@@ -6,8 +6,14 @@ import {
   snapshotWatchScrollMovedEnough,
   snapshotWatchTextFingerprint
 } from "../../../../shared/lib/features/snapshot/snapshot-watch-scroll.ts"
+import { snapshotWatchMountedCaptureText } from "../../../../shared/lib/features/snapshot/snapshot-watch-capture.ts"
+import {
+  buildSnapshotWatchFragmentRelPath,
+  isSnapshotWatchSearchExcludedPath
+} from "../../../../shared/lib/features/snapshot/snapshot-watch-cache-path.ts"
 import {
   SNAPSHOT_WATCH_GAP_LINE,
+  collapseSnapshotWatchDuplicateBlocks,
   snapshotWatchLinesDisappeared,
   stitchSnapshotWatchText
 } from "../../../../shared/lib/features/snapshot/snapshot-watch-stitch.ts"
@@ -79,6 +85,45 @@ describe("snapshot watch stitch", () => {
   it("inserts a gap when there is no overlap", () => {
     const merged = stitchSnapshotWatchText("alpha\nbravo", "zulu\nyankee")
     assert.equal(merged, `alpha\nbravo\n${SNAPSHOT_WATCH_GAP_LINE}\nzulu\nyankee`)
+  })
+
+  it("does not re-append a later scan of the same conversation", () => {
+    const first =
+      "user asked about snapshot watch and local markdown logs. Gemini replied that the design keeps chats as local files. composer draft one"
+    const second =
+      "user asked about snapshot watch and local markdown logs. Gemini replied that the design keeps chats as local files. composer draft two is longer"
+    const merged = stitchSnapshotWatchText(first, second)
+    assert.equal(merged, second)
+    assert.equal(merged.includes("composer draft one"), false)
+  })
+
+  it("joins a later viewport that starts inside the archive", () => {
+    const archive =
+      "first user message about snapshot watch. first assistant answer about local markdown logs and search."
+    const later =
+      "first assistant answer about local markdown logs and search. second user message about watchMode."
+    const merged = stitchSnapshotWatchText(archive, later)
+    assert.equal(merged.includes("first user message about snapshot watch."), true)
+    assert.equal(merged.includes("second user message about watchMode."), true)
+    assert.equal(merged.includes(SNAPSHOT_WATCH_GAP_LINE), false)
+    const firstIndex = merged.indexOf("first assistant answer about local markdown logs and search.")
+    const secondIndex = merged.indexOf(
+      "first assistant answer about local markdown logs and search.",
+      firstIndex + 1
+    )
+    assert.equal(secondIndex, -1)
+  })
+
+  it("collapses gap-separated repeats of the same conversation", () => {
+    const block =
+      "user asked about snapshot watch and local markdown logs. Gemini replied that the design keeps chats as local files."
+    const duplicated = `${block}\n${SNAPSHOT_WATCH_GAP_LINE}\n${block} plus a later user line`
+    const collapsed = collapseSnapshotWatchDuplicateBlocks(duplicated)
+    assert.equal(collapsed.includes(SNAPSHOT_WATCH_GAP_LINE), false)
+    assert.equal(collapsed.includes("plus a later user line"), true)
+    const firstIndex = collapsed.indexOf("user asked about snapshot watch")
+    const secondIndex = collapsed.indexOf("user asked about snapshot watch", firstIndex + 1)
+    assert.equal(secondIndex, -1)
   })
 
   it("detects disappeared full-document lines", () => {
@@ -191,5 +236,33 @@ describe("snapshot watch messages and fragments", () => {
     })
     assert.match(markdown, /source: bmxt-watch-fragment/)
     assert.match(markdown, /visible line/)
+  })
+})
+
+describe("snapshot watch mounted capture and cache path", () => {
+  it("prefers mounted document text over the viewport slice", () => {
+    const text = snapshotWatchMountedCaptureText({
+      fullText: "offscreen history\nvisible line",
+      viewportText: "visible line"
+    })
+    assert.equal(text, "offscreen history\nvisible line")
+  })
+
+  it("falls back to viewport text when mounted text is empty", () => {
+    const text = snapshotWatchMountedCaptureText({
+      fullText: "   ",
+      viewportText: "visible line"
+    })
+    assert.equal(text, "visible line")
+  })
+
+  it("keeps cache files under watch-cache and out of search names", () => {
+    const rel = buildSnapshotWatchFragmentRelPath(
+      "https://gemini.google.com/app/c1d7e76d43be0841",
+      "watchfrag-9cbd6af2-20261226121012348.md"
+    )
+    assert.match(rel, /^watch-cache\/[0-9a-f]{8}\/watchfrag-/)
+    assert.equal(isSnapshotWatchSearchExcludedPath(rel, "watchfrag-9cbd6af2-20261226121012348.md"), true)
+    assert.equal(isSnapshotWatchSearchExcludedPath("watch-gemini-google-com-9cbd6af2.md", "watch-gemini-google-com-9cbd6af2.md"), false)
   })
 })

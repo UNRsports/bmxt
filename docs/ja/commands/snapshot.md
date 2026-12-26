@@ -22,7 +22,7 @@ snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元
 
 **tabs ピッカー**のアクションメニュー（`:snapshot`）からも起動できます。
 
-**監視（任意・既定オフ）:** BMXt は自動スクロールしない。**`full-document`** は DOM 上の本文を保存し、スクロールを待たない。**`viewport-stitch`** はユーザーのスクロール（または表示中テキストの変化）のあと、見えた範囲だけを断片として残し、行の重なりでその URL の 1 ファイルへ縫合する。表示していない仮想化ログは復元しない。tabs ピッカーは監視中の行に取得手法を出す。タブの操作一覧では **スナップショット監視を開始** / **スナップショット監視を停止** が `snapshot -watch <tabId>` または `snapshot -unwatch <tabId>` を送る。混在選択は監視を開始し、選択 URL がすべて監視中のときだけ停止する。CLI / `bmxt exec` では watch コマンドを実行できない。
+**監視（任意・既定オフ）:** BMXt は自動スクロールしない。各走査は、対象スクローラまたは文書にいま載っているテキストを取る。画面外でも DOM に残っていれば含む。**`full-document`** は、その載っているテキストがページ全体だと証明できた状態。**`viewport-stitch`** は全文可否を証明できない状態（仮想リストなど）で、取得自体は viewport に限らない。ユーザーがスクロールして新たに載った文字を足す。断片は snapshot ディレクトリの **`watch-cache/<urlhash>/`** に置き、**`search -list --snapshot`** には出さない。統合ファイルは包含 · 共通接頭 · 重なりで更新し、同じ会話を再追記しない。DOM に無い仮想化ログは復元しない。tabs ピッカーは監視中の行に取得手法を出す。タブの操作一覧では **スナップショット監視を開始** / **スナップショット監視を停止** が `snapshot -watch <tabId>` または `snapshot -unwatch <tabId>` を送る。混在選択は監視を開始し、選択 URL がすべて監視中のときだけ停止する。CLI / `bmxt exec` では watch コマンドを実行できない。
 
 **保存先**（**`setting -list`** で設定。draft 待ちではない）:
 
@@ -44,5 +44,5 @@ snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元
 
 保存済み snapshot は **`search -list --snapshot`**（**`--all`** に含む）で検索できます。search ピッカーでは snapshot 行の **`→`** で開き方（元ページ `snapshot --open-url …` / ファイル `snapshot --open-file …`）を選べます。
 
-**実装:** **`lib/features/snapshot/`**（`snapshot-save-tab.ts`、`snapshot-markdown.ts`、`snapshot-storage.ts`、`snapshot-vault-store.ts`、`snapshot-watch-*.ts`）、Effect **`search_snapshot`** と **`snapshot_watch`**、設定キー **`bmxt_snapshot_storage_v1`**、**`bmxt_snapshot_watch_v1`**、**`bmxt_snapshot_watch_fragments_v1`**。断片 Markdown は監視専用ストアに置き、**`search -list --snapshot`** には出さない。
+**実装:** **`lib/features/snapshot/`**（`snapshot-save-tab.ts`、`snapshot-markdown.ts`、`snapshot-storage.ts`、`snapshot-vault-store.ts`、`snapshot-watch-*.ts`）、Effect **`search_snapshot`** と **`snapshot_watch`**、設定キー **`bmxt_snapshot_storage_v1`**、**`bmxt_snapshot_watch_v1`**、**`bmxt_snapshot_watch_fragments_v1`**。断片 Markdown は **`bmxt_snapshot_watch_fragments_v1`** に置き、ディスクミラーがあるときは snapshot ディレクトリの **`watch-cache/`** にも書く。どちらも **`search -list --snapshot`** には出さない。
 

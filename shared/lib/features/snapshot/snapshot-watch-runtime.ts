@@ -4,9 +4,11 @@ import { isScriptablePageUrl } from "../url/is-scriptable-page-url"
 import { classifySnapshotWatchCapture } from "./snapshot-watch-classify.ts"
 import { buildSnapshotWatchFileName } from "./snapshot-watch-filename.ts"
 import type { SnapshotWatchPageFacts } from "./snapshot-watch-in-page.ts"
+import { snapshotWatchMountedCaptureText } from "./snapshot-watch-capture.ts"
 import {
   appendSnapshotWatchFragmentFile,
-  clearSnapshotWatchFragmentFiles
+  clearSnapshotWatchFragmentFiles,
+  listSnapshotWatchFragmentTexts
 } from "./snapshot-watch-fragments.ts"
 import {
   SNAPSHOT_WATCH_CHANNEL,
@@ -17,6 +19,8 @@ import {
 } from "./snapshot-watch-message.ts"
 import { saveSnapshotWatchDocument } from "./snapshot-watch-save.ts"
 import {
+  collapseSnapshotWatchDuplicateBlocks,
+  snapshotWatchArchiveHasGap,
   snapshotWatchLinesDisappeared,
   stitchSnapshotWatchText
 } from "./snapshot-watch-stitch.ts"
@@ -107,38 +111,60 @@ async function disarmUrl(url: string): Promise<void> {
   }
 }
 
+async function mergeWatchArchive(url: string, archiveText: string, latestText: string): Promise<string> {
+  let bodyText = collapseSnapshotWatchDuplicateBlocks(archiveText)
+  if (snapshotWatchArchiveHasGap(archiveText)) {
+    const cached = await listSnapshotWatchFragmentTexts(url)
+    for (const fragment of cached) {
+      bodyText = stitchSnapshotWatchText(bodyText, fragment)
+    }
+  }
+  if (latestText.trim().length > 0) {
+    bodyText = stitchSnapshotWatchText(bodyText, latestText)
+  }
+  return bodyText
+}
+
 async function persistCapture(entry: SnapshotWatchEntry, text: string, facts: SnapshotWatchPageFacts): Promise<SnapshotWatchEntry> {
   if (entry.capped) {
     return entry
   }
   const fingerprint = snapshotWatchTextFingerprint(text)
   if (fingerprint.length === 0 || fingerprint === entry.lastFingerprint) {
+    const healed = collapseSnapshotWatchDuplicateBlocks(entry.bodyText)
     const same: SnapshotWatchEntry = {
       ...entry,
+      bodyText: healed,
       lastFullText: facts.fullText
+    }
+    if (healed !== entry.bodyText) {
+      await saveSnapshotWatchDocument({
+        fileName: same.fileName,
+        title: same.title,
+        url: same.url,
+        capture: same.capture,
+        bodyText: same.bodyText
+      })
     }
     await saveSnapshotWatchStore(upsertSnapshotWatchEntry(await loadSnapshotWatchStore(), same))
     return same
   }
   const capturedAt = new Date().toISOString()
-  let bodyText = stitchSnapshotWatchText(entry.bodyText, text)
-  let fragments = entry.fragments
-  if (entry.capture === "viewport-stitch") {
-    fragments = [
-      ...entry.fragments,
-      {
-        capturedAt,
-        text,
-        scrollTop: facts.scrollTop
-      }
-    ]
-    await appendSnapshotWatchFragmentFile({
-      url: entry.url,
+  await appendSnapshotWatchFragmentFile({
+    url: entry.url,
+    capturedAt,
+    scrollTop: facts.scrollTop,
+    text
+  })
+  const bodyText = await mergeWatchArchive(entry.url, entry.bodyText, text)
+  const fragments = [
+    ...entry.fragments,
+    {
       capturedAt,
-      scrollTop: facts.scrollTop,
-      text
-    })
-  }
+      text,
+      scrollTop: facts.scrollTop
+    }
+  ]
   const title = stripSnapshotWatchTitleMark(facts.title || entry.title)
   const next: SnapshotWatchEntry = {
     ...entry,
@@ -174,7 +200,9 @@ async function applyScan(tabId: number, urlRaw: string, textRaw: string, facts: 
   if (!url) {
     return
   }
-  const text = textRaw.length > SCAN_TEXT_MAX ? textRaw.slice(0, SCAN_TEXT_MAX) : textRaw
+  const mounted = snapshotWatchMountedCaptureText(facts)
+  const chosen = mounted.trim().length > 0 ? mounted : textRaw
+  const text = chosen.length > SCAN_TEXT_MAX ? chosen.slice(0, SCAN_TEXT_MAX) : chosen
   await enqueueUrlWrite(url, async () => {
     const store = await loadSnapshotWatchStore()
     const entry = findSnapshotWatchEntry(store, url)
@@ -228,13 +256,22 @@ export async function startSnapshotWatchForTab(tabId: number): Promise<
     return { ok: false, reason: "probe_failed" }
   }
   const capture = await classifySnapshotWatchCapture({ facts })
-  const text = capture === "full-document" ? facts.fullText : facts.viewportText
+  const text = snapshotWatchMountedCaptureText(facts)
   if (text.trim().length === 0) {
     return { ok: false, reason: "empty_body" }
   }
   const fileName = existing?.fileName ?? buildSnapshotWatchFileName(url)
   const title = stripSnapshotWatchTitleMark(facts.title || tab.title || "")
-  const bodyText = existing ? stitchSnapshotWatchText(existing.bodyText, text) : text
+  const capturedAt = new Date().toISOString()
+  await appendSnapshotWatchFragmentFile({
+    url,
+    capturedAt,
+    scrollTop: facts.scrollTop,
+    text
+  })
+  const bodyText = existing
+    ? await mergeWatchArchive(url, existing.bodyText, text)
+    : text
   const entry: SnapshotWatchEntry = {
     url,
     fileName,
@@ -243,14 +280,11 @@ export async function startSnapshotWatchForTab(tabId: number): Promise<
     bodyText,
     lastFullText: facts.fullText,
     lastFingerprint: snapshotWatchTextFingerprint(text),
-    updatedAt: new Date().toISOString(),
-    fragments:
-      capture === "viewport-stitch"
-        ? [
-            ...(existing?.fragments ?? []),
-            { capturedAt: new Date().toISOString(), text, scrollTop: facts.scrollTop }
-          ]
-        : existing?.fragments ?? [],
+    updatedAt: capturedAt,
+    fragments: [
+      ...(existing?.fragments ?? []),
+      { capturedAt, text, scrollTop: facts.scrollTop }
+    ],
     fullConfirmCount: 0,
     capped: false
   }
@@ -263,17 +297,6 @@ export async function startSnapshotWatchForTab(tabId: number): Promise<
   })
   if (saved.ok === false) {
     return { ok: false, reason: saved.reason }
-  }
-  if (capture === "viewport-stitch") {
-    const fragment = entry.fragments[entry.fragments.length - 1]
-    if (fragment) {
-      await appendSnapshotWatchFragmentFile({
-        url,
-        capturedAt: fragment.capturedAt,
-        scrollTop: fragment.scrollTop,
-        text: fragment.text
-      })
-    }
   }
   await saveSnapshotWatchStore(upsertSnapshotWatchEntry(await loadSnapshotWatchStore(), entry))
   await armMatchingTabs(url, capture)

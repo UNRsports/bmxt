@@ -82,10 +82,10 @@ export const SNAPSHOTS_STORAGE_KEY = "bmxt_snapshots_v1"
 /** Snapshot destination: bundled with UI settings vs separate Obsidian vault folder. */
 export const SNAPSHOT_STORAGE_CONFIG_KEY = "bmxt_snapshot_storage_v1"
 
-/** Exact-URL snapshot watch registry, capture mode, and viewport fragments. */
+/** Exact-URL snapshot watch registry, capture mode, and recent scan fragments. */
 export const SNAPSHOT_WATCH_STORAGE_KEY = "bmxt_snapshot_watch_v1"
 
-/** Internal-only viewport-stitch fragment Markdown. Not listed by search -list --snapshot. */
+/** Watch fragment cache Markdown, keyed by absolute URL. Not listed by search -list --snapshot. */
 export const SNAPSHOT_WATCH_FRAGMENTS_KEY = "bmxt_snapshot_watch_fragments_v1"
 
 /** Max watched absolute URLs. */
@@ -94,7 +94,7 @@ export const MAX_SNAPSHOT_WATCH_ENTRIES = 20
 /** Max UTF-8 bytes for one watched Markdown archive. */
 export const MAX_SNAPSHOT_WATCH_BODY_BYTES = 2_000_000
 
-/** Max stored viewport fragments per watched URL. */
+/** Max stored watch-cache fragments per watched URL. */
 export const MAX_SNAPSHOT_WATCH_FRAGMENTS = 48
 
 /** Max Markdown body characters per snapshot (internal storage). */

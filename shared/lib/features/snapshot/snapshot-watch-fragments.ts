@@ -1,9 +1,12 @@
 import { MAX_SNAPSHOT_WATCH_FRAGMENTS, SNAPSHOT_WATCH_FRAGMENTS_KEY } from "../extension-storage/keys.ts"
+import { buildSnapshotWatchFragmentRelPath } from "./snapshot-watch-cache-path.ts"
 import { snapshotWatchUrlHash } from "./snapshot-watch-filename.ts"
+import { snapshotWatchTextFingerprint } from "./snapshot-watch-scroll.ts"
 import { normalizeSnapshotWatchUrl } from "./snapshot-watch-url.ts"
 
 export type SnapshotWatchFragmentFile = {
   fileName: string
+  relPath: string
   capturedAt: string
   markdown: string
 }
@@ -44,7 +47,15 @@ export function buildSnapshotWatchFragmentMarkdown(input: {
   ].join("\n")
 }
 
-function parseFragmentFile(raw: unknown): SnapshotWatchFragmentFile | null {
+export function snapshotWatchFragmentBody(markdown: string): string {
+  const match = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(markdown)
+  if (!match) {
+    return markdown.trim()
+  }
+  return markdown.slice(match[0].length).replace(/^\n+/, "").trim()
+}
+
+function parseFragmentFile(url: string, raw: unknown): SnapshotWatchFragmentFile | null {
   if (!raw || typeof raw !== "object") {
     return null
   }
@@ -55,7 +66,11 @@ function parseFragmentFile(raw: unknown): SnapshotWatchFragmentFile | null {
   if (!isSnapshotWatchFragmentFileName(o.fileName)) {
     return null
   }
-  return { fileName: o.fileName, capturedAt: o.capturedAt, markdown: o.markdown }
+  const relPath =
+    typeof o.relPath === "string" && o.relPath.length > 0
+      ? o.relPath
+      : buildSnapshotWatchFragmentRelPath(url, o.fileName)
+  return { fileName: o.fileName, relPath, capturedAt: o.capturedAt, markdown: o.markdown }
 }
 
 function parseStore(raw: unknown): FragmentStore {
@@ -74,7 +89,7 @@ function parseStore(raw: unknown): FragmentStore {
     }
     const kept: SnapshotWatchFragmentFile[] = []
     for (const item of files) {
-      const parsed = parseFragmentFile(item)
+      const parsed = parseFragmentFile(normalized, item)
       if (parsed) {
         kept.push(parsed)
       }
@@ -93,6 +108,24 @@ async function saveStore(store: FragmentStore): Promise<void> {
   await chrome.storage.local.set({ [SNAPSHOT_WATCH_FRAGMENTS_KEY]: store })
 }
 
+async function mirrorFragment(file: SnapshotWatchFragmentFile): Promise<void> {
+  try {
+    const disk = await import("./snapshot-watch-cache-disk.ts")
+    await disk.mirrorSnapshotWatchCacheFile(file.relPath, file.markdown)
+  } catch {
+    /* disk mirror is best-effort; internal cache remains canonical */
+  }
+}
+
+async function deleteMirroredFragment(file: SnapshotWatchFragmentFile): Promise<void> {
+  try {
+    const disk = await import("./snapshot-watch-cache-disk.ts")
+    await disk.deleteSnapshotWatchCacheFile(file.relPath)
+  } catch {
+    /* ignore missing disk copies */
+  }
+}
+
 export async function appendSnapshotWatchFragmentFile(input: {
   url: string
   capturedAt: string
@@ -105,8 +138,18 @@ export async function appendSnapshotWatchFragmentFile(input: {
   }
   const store = await loadStore()
   const current = store.byUrl[url] ?? []
+  const nextFingerprint = snapshotWatchTextFingerprint(input.text)
+  const last = current[current.length - 1]
+  if (last) {
+    const lastBody = snapshotWatchFragmentBody(last.markdown)
+    if (snapshotWatchTextFingerprint(lastBody) === nextFingerprint) {
+      return
+    }
+  }
+  const fileName = buildSnapshotWatchFragmentFileName(url, input.capturedAt)
   const file: SnapshotWatchFragmentFile = {
-    fileName: buildSnapshotWatchFragmentFileName(url, input.capturedAt),
+    fileName,
+    relPath: buildSnapshotWatchFragmentRelPath(url, fileName),
     capturedAt: input.capturedAt,
     markdown: buildSnapshotWatchFragmentMarkdown({
       url,
@@ -115,13 +158,27 @@ export async function appendSnapshotWatchFragmentFile(input: {
       text: input.text
     })
   }
-  const next = [...current.filter((item) => item.fileName !== file.fileName), file].slice(
-    -MAX_SNAPSHOT_WATCH_FRAGMENTS
-  )
+  const kept = [...current.filter((item) => item.fileName !== file.fileName), file]
+  const dropped = kept.slice(0, Math.max(0, kept.length - MAX_SNAPSHOT_WATCH_FRAGMENTS))
+  const next = kept.slice(-MAX_SNAPSHOT_WATCH_FRAGMENTS)
   await saveStore({
     version: 1,
     byUrl: { ...store.byUrl, [url]: next }
   })
+  await mirrorFragment(file)
+  for (const old of dropped) {
+    await deleteMirroredFragment(old)
+  }
+}
+
+export async function listSnapshotWatchFragmentTexts(urlRaw: string): Promise<string[]> {
+  const url = normalizeSnapshotWatchUrl(urlRaw)
+  if (!url) {
+    return []
+  }
+  const store = await loadStore()
+  const files = store.byUrl[url] ?? []
+  return files.map((file) => snapshotWatchFragmentBody(file.markdown))
 }
 
 export async function clearSnapshotWatchFragmentFiles(urlRaw: string): Promise<void> {
@@ -130,10 +187,14 @@ export async function clearSnapshotWatchFragmentFiles(urlRaw: string): Promise<v
     return
   }
   const store = await loadStore()
-  if (store.byUrl[url] === undefined) {
+  const current = store.byUrl[url]
+  if (current === undefined) {
     return
   }
   const byUrl = { ...store.byUrl }
   delete byUrl[url]
   await saveStore({ version: 1, byUrl })
+  for (const file of current) {
+    await deleteMirroredFragment(file)
+  }
 }

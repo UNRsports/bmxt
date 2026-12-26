@@ -1,3 +1,4 @@
+import { snapshotWatchMountedCaptureText } from "./snapshot-watch-capture.ts"
 import {
   bmxtSnapshotWatchExtractInPage,
   bmxtSnapshotWatchProbeInPage
@@ -112,7 +113,7 @@ function scheduleScan(state: WatchState, delayMs: number, requireScroll: boolean
     if (requireScroll && live.mode === "viewport-stitch") {
       const probe = bmxtSnapshotWatchProbeInPage(1_500_000)
       if (!snapshotWatchScrollMovedEnough(live.lastScrollTop, probe.scrollTop, live.lastClientHeight)) {
-        const fingerprint = snapshotWatchTextFingerprint(probe.viewportText)
+        const fingerprint = snapshotWatchTextFingerprint(snapshotWatchMountedCaptureText(probe))
         if (fingerprint === live.lastFingerprint) {
           return
         }

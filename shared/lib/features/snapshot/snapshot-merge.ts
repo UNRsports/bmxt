@@ -36,6 +36,9 @@ export function mergeSnapshotStoreFromDocuments(
     byName.set(meta.fileName, meta)
   }
   for (const doc of docs) {
+    if (doc.meta.fileName.includes("/") || doc.meta.fileName.startsWith("watchfrag-")) {
+      continue
+    }
     files[doc.meta.fileName] = doc.markdown
     byName.set(doc.meta.fileName, doc.meta)
   }
@@ -76,6 +79,9 @@ export function replaceSnapshotStoreFromDocuments(
   const files: Record<string, string> = {}
   const entries: SnapshotEntryMeta[] = []
   for (const doc of docs) {
+    if (doc.meta.fileName.includes("/") || doc.meta.fileName.startsWith("watchfrag-")) {
+      continue
+    }
     files[doc.meta.fileName] = doc.markdown
     entries.push(doc.meta)
   }

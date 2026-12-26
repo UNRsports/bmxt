@@ -15,10 +15,13 @@ struct SnapshotWatchFacts {
     #[serde(default)]
     viewport_text_bytes: u32,
     #[serde(default)]
+    #[allow(dead_code)]
     scroll_height: u32,
     #[serde(default)]
+    #[allow(dead_code)]
     client_height: u32,
     #[serde(default)]
+    #[allow(dead_code)]
     inner_scroller: bool,
     #[serde(default)]
     virtualized_hint: bool,
@@ -32,10 +35,6 @@ struct SnapshotWatchFacts {
     restore_full_ready: bool,
 }
 
-fn page_fits_viewport(facts: &SnapshotWatchFacts) -> bool {
-    facts.scroll_height <= facts.client_height.saturating_add(8)
-}
-
 fn classify_fresh(facts: &SnapshotWatchFacts) -> &'static str {
     if !facts.probe_ok || facts.full_text_bytes == 0 || facts.viewport_text_bytes == 0 {
         return CAPTURE_VIEWPORT_STITCH;
@@ -44,9 +43,6 @@ fn classify_fresh(facts: &SnapshotWatchFacts) -> &'static str {
         return CAPTURE_VIEWPORT_STITCH;
     }
     if !facts.full_contains_viewport {
-        return CAPTURE_VIEWPORT_STITCH;
-    }
-    if facts.inner_scroller && !page_fits_viewport(facts) {
         return CAPTURE_VIEWPORT_STITCH;
     }
     CAPTURE_FULL_DOCUMENT
@@ -132,7 +128,7 @@ mod tests {
     }
 
     #[test]
-    fn inner_scroller_without_proof_is_viewport() {
+    fn inner_scroller_with_mounted_full_text_is_full_document() {
         let mode = mode_of(
             r#"{
               "probe_ok": true,
@@ -145,7 +141,7 @@ mod tests {
               "full_contains_viewport": true
             }"#,
         );
-        assert_eq!(mode, CAPTURE_VIEWPORT_STITCH);
+        assert_eq!(mode, CAPTURE_FULL_DOCUMENT);
     }
 
     #[test]

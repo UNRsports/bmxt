@@ -242,6 +242,9 @@ pub fn search_bridge_snapshots(config_dir: &Path, dispatch_line: &str) -> Bridge
             if !rel.starts_with("snapshots/") || !rel.ends_with(".md") {
                 continue;
             }
+            if rel.contains("/watch-cache/") {
+                continue;
+            }
             let bytes = match read_bridge_file(config_dir, browser, &rel) {
                 Ok(Some(bytes)) => bytes,
                 Ok(None) | Err(_) => continue,
