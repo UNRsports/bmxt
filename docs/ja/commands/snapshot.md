@@ -14,7 +14,7 @@ snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元
 | **`snapshot -save`** + **Enter** | **直前にフォーカスした通常ウィンドウのアクティブタブ**を保存（タブ解決は **`dom -list`** と同系）。 |
 | **`snapshot -save <tabId>`** + **Enter** | 指定 tabId を保存。 |
 | **`snapshot -watch [<tabId>]`** | タブの **絶対 URL 完全一致** を監視する。ページ事実を測り **`full-document`** か **`viewport-stitch`** を選ぶ。URL ごとに **Markdown 1 ファイル**。監視中はタブ title 先頭に `[BMXt full]` または `[BMXt view]` を付ける。 |
-| **`snapshot -unwatch [<tabId>]`** | タブの現在 URL の監視を止め、title を戻す。統合ファイルは残す。 |
+| **`snapshot -unwatch [<tabId>]`** | タブの現在 URL の監視を止め、title を戻す。統合ファイルと断片キャッシュは残す。 |
 | **`snapshot -unwatch --url <https-url>`** | タブが閉じていても、その絶対 URL の監視を止める。 |
 | **`snapshot -watch-list`** | 監視中の URL、取得手法、ファイル名を出す。 |
 | **`snapshot --open-url --store <internal\|bridge> --path <path>`** | snapshot の元ページ URL を新しいタブで開く。 |
@@ -22,11 +22,11 @@ snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元
 
 **tabs ピッカー**のアクションメニュー（`:snapshot`）からも起動できます。
 
-**監視（任意・既定オフ）:** BMXt は自動スクロールしない。各走査は、対象スクローラまたは文書にいま載っているテキストを取る。画面外でも DOM に残っていれば含む。**`full-document`** は、その載っているテキストがページ全体だと証明できた状態。**`viewport-stitch`** は全文可否を証明できない状態（仮想リストなど）で、取得自体は viewport に限らない。ユーザーがスクロールして新たに載った文字を足す。断片は snapshot ディレクトリの **`watch-cache/<urlhash>/`** に置き、**`search -list --snapshot`** には出さない。統合ファイルは包含 · 共通接頭 · 重なりで更新し、同じ会話を再追記しない。DOM に無い仮想化ログは復元しない。tabs ピッカーは監視中の行に取得手法を出す。タブの操作一覧では **スナップショット監視を開始** / **スナップショット監視を停止** が `snapshot -watch <tabId>` または `snapshot -unwatch <tabId>` を送る。混在選択は監視を開始し、選択 URL がすべて監視中のときだけ停止する。CLI / `bmxt exec` では watch コマンドを実行できない。
+**監視（任意・既定オフ）:** BMXt は自動スクロールしない。各走査は、対象スクローラまたは文書にいま載っているテキストを取る。画面外でも DOM に残っていれば含む。**`full-document`** は、その載っているテキストがページ全体だと証明できた状態。**`viewport-stitch`** は全文可否を証明できない状態（仮想リストなど）で、取得自体は viewport に限らない。ユーザーがスクロールして新たに載った文字を足す。断片は snapshot ディレクトリの **`watch-cache/<urlhash>/`** に置き、**`search -list --snapshot`** には出さない。統合ファイルは包含 · 共通接頭 · 重なりで更新し、同じ会話を再追記しない。載っているテキストは見た目の順でつなぎ、前の発言へ戻る走査は分割してから統合する。断片は **`-unwatch`** のあとも残す。DOM に無い仮想化ログは復元しない。tabs ピッカーは監視中の行に取得手法を出す。タブの操作一覧では **スナップショット監視を開始** / **スナップショット監視を停止** が `snapshot -watch <tabId>` または `snapshot -unwatch <tabId>` を送る。混在選択は監視を開始し、選択 URL がすべて監視中のときだけ停止する。CLI / `bmxt exec` では watch コマンドを実行できない。
 
 **保存先**（**`setting -list`** で設定。draft 待ちではない）:
 
-保存のたびに **`bmxt_snapshots_v1`** へ書く。ディスク側はミラー。**`setting -reload`** はディスク上の Markdown を内部へ重ねる（内部だけにあるファイルは残す）。ローカルの **`search -list --snapshot`** は内部ストアに加え、localhost CLI がつながっているときはそのブラウザの CLI bridge snapshot も読む。**`search -list --peers`** は CLI へ **`search_query`** を送り、CLI は各ブラウザの bridge snapshot を検索する。
+保存のたびに **`bmxt_snapshots_v1`** へ書く。ディスク側はミラー。**`setting -reload`** はディスク上の Markdown を内部へ重ねる（内部だけにあるファイルは残し、内部の `savedAt` が新しいときは古いディスク写しで置き換えない）。ローカルの **`search -list --snapshot`** は内部ストアに加え、localhost CLI がつながっているときはそのブラウザの CLI bridge snapshot も読む。**`search -list --peers`** は CLI へ **`search_query`** を送り、CLI は各ブラウザの bridge snapshot を検索する。
 
 | モード | 場所 |
 |--------|------|

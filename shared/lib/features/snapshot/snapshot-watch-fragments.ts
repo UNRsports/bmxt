@@ -171,14 +171,50 @@ export async function appendSnapshotWatchFragmentFile(input: {
   }
 }
 
-export async function listSnapshotWatchFragmentTexts(urlRaw: string): Promise<string[]> {
+export type SnapshotWatchFragmentSlice = {
+  capturedAt: string
+  scrollTop: number
+  text: string
+}
+
+function fragmentScrollTop(markdown: string): number {
+  const match = /^scrollTop:\s*(-?\d+)\s*$/m.exec(markdown)
+  if (!match) {
+    return 0
+  }
+  const value = Number(match[1])
+  if (!Number.isFinite(value)) {
+    return 0
+  }
+  return Math.max(0, Math.floor(value))
+}
+
+export async function listSnapshotWatchFragmentSlices(
+  urlRaw: string
+): Promise<SnapshotWatchFragmentSlice[]> {
   const url = normalizeSnapshotWatchUrl(urlRaw)
   if (!url) {
     return []
   }
   const store = await loadStore()
-  const files = store.byUrl[url] ?? []
-  return files.map((file) => snapshotWatchFragmentBody(file.markdown))
+  const files = [...(store.byUrl[url] ?? [])]
+  files.sort((left, right) => {
+    const scroll = fragmentScrollTop(left.markdown) - fragmentScrollTop(right.markdown)
+    if (scroll !== 0) {
+      return scroll
+    }
+    return left.capturedAt.localeCompare(right.capturedAt)
+  })
+  return files.map((file) => ({
+    capturedAt: file.capturedAt,
+    scrollTop: fragmentScrollTop(file.markdown),
+    text: snapshotWatchFragmentBody(file.markdown)
+  }))
+}
+
+export async function listSnapshotWatchFragmentTexts(urlRaw: string): Promise<string[]> {
+  const slices = await listSnapshotWatchFragmentSlices(urlRaw)
+  return slices.map((slice) => slice.text)
 }
 
 export async function clearSnapshotWatchFragmentFiles(urlRaw: string): Promise<void> {

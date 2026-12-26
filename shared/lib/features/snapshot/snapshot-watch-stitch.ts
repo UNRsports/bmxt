@@ -436,6 +436,52 @@ export function collapseSnapshotWatchDuplicateBlocks(text: string): string {
   return merged
 }
 
+/**
+ * EN: Split a capture that later restarts its own opening prefix.
+ *     A virtualized scan can emit later turns and then jump back to an earlier turn.
+ * JA: 自分の先頭接頭辞を後から再開する取得を分割する。
+ *     仮想化走査は、後の発言のあとで前の発言へ戻ることがある。
+ */
+export function splitSnapshotWatchRestartedRuns(text: string, openingText = text): string[] {
+  const normalized = text.replace(/\r\n/g, "\n").trim()
+  if (normalized.length === 0) {
+    return []
+  }
+  const mapped = compactWithMap(normalized)
+  const opening = compactSnapshotWatchText(openingText)
+  const seedLen = Math.min(OVERLAP_SEED_CHARS, opening.length)
+  if (seedLen < MIN_SHARED_PREFIX_CHARS) {
+    return [normalized]
+  }
+  const seed = opening.slice(0, seedLen)
+  const cuts: number[] = [0]
+  let from = openingText === text ? seedLen : 0
+  while (from <= mapped.compact.length - seedLen) {
+    const at = mapped.compact.indexOf(seed, from)
+    if (at < 0) {
+      break
+    }
+    const original = mapped.indexMap[at]
+    if (original !== undefined && original > cuts[cuts.length - 1]!) {
+      cuts.push(original)
+    }
+    from = at + seedLen
+  }
+  if (cuts.length === 1) {
+    return [normalized]
+  }
+  const runs: string[] = []
+  for (let i = 0; i < cuts.length; i += 1) {
+    const start = cuts[i] ?? 0
+    const end = i + 1 < cuts.length ? (cuts[i + 1] ?? normalized.length) : normalized.length
+    const part = normalized.slice(start, end).trim()
+    if (part.length > 0) {
+      runs.push(part)
+    }
+  }
+  return runs.length > 0 ? runs : [normalized]
+}
+
 function mergeSnapshotWatchTextRaw(archiveText: string, fragmentText: string): string {
   const archive = archiveText.replace(/\r\n/g, "\n").trim()
   const fragment = fragmentText.replace(/\r\n/g, "\n").trim()
@@ -492,7 +538,21 @@ export function stitchSnapshotWatchLines(
 
 export function stitchSnapshotWatchText(archiveText: string, fragmentText: string): string {
   const archive = collapseSnapshotWatchDuplicateBlocks(archiveText)
-  return mergeSnapshotWatchTextRaw(archive, fragmentText)
+  const runs = splitSnapshotWatchRestartedRuns(fragmentText, archive)
+  let merged = archive
+  if (runs.length <= 1) {
+    merged = mergeSnapshotWatchTextRaw(merged, fragmentText)
+    return collapseSnapshotWatchDuplicateBlocks(merged)
+  }
+  const leading = runs[0] ?? ""
+  const leadingIsOpening = compactSnapshotWatchText(leading).startsWith(
+    compactSnapshotWatchText(archive).slice(0, MIN_SHARED_PREFIX_CHARS)
+  )
+  const ordered = leadingIsOpening ? runs : [...runs.slice(1), leading]
+  for (const run of ordered) {
+    merged = mergeSnapshotWatchTextRaw(merged, run)
+  }
+  return collapseSnapshotWatchDuplicateBlocks(merged)
 }
 
 export function snapshotWatchLinesDisappeared(

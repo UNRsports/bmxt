@@ -7,8 +7,7 @@ import type { SnapshotWatchPageFacts } from "./snapshot-watch-in-page.ts"
 import { snapshotWatchMountedCaptureText } from "./snapshot-watch-capture.ts"
 import {
   appendSnapshotWatchFragmentFile,
-  clearSnapshotWatchFragmentFiles,
-  listSnapshotWatchFragmentTexts
+  listSnapshotWatchFragmentSlices
 } from "./snapshot-watch-fragments.ts"
 import {
   SNAPSHOT_WATCH_CHANNEL,
@@ -17,10 +16,13 @@ import {
   type SnapshotWatchArmMessage,
   type SnapshotWatchDisarmMessage
 } from "./snapshot-watch-message.ts"
-import { saveSnapshotWatchDocument } from "./snapshot-watch-save.ts"
+import {
+  remirrorSnapshotWatchFile,
+  saveSnapshotWatchDocument
+} from "./snapshot-watch-save.ts"
 import {
   collapseSnapshotWatchDuplicateBlocks,
-  snapshotWatchArchiveHasGap,
+  compactSnapshotWatchText,
   snapshotWatchLinesDisappeared,
   stitchSnapshotWatchText
 } from "./snapshot-watch-stitch.ts"
@@ -113,16 +115,21 @@ async function disarmUrl(url: string): Promise<void> {
 
 async function mergeWatchArchive(url: string, archiveText: string, latestText: string): Promise<string> {
   let bodyText = collapseSnapshotWatchDuplicateBlocks(archiveText)
-  if (snapshotWatchArchiveHasGap(archiveText)) {
-    const cached = await listSnapshotWatchFragmentTexts(url)
-    for (const fragment of cached) {
-      bodyText = stitchSnapshotWatchText(bodyText, fragment)
+  const cached = await listSnapshotWatchFragmentSlices(url)
+  for (const fragment of cached) {
+    const fragmentCompact = compactSnapshotWatchText(fragment.text)
+    if (fragmentCompact.length === 0) {
+      continue
     }
+    if (compactSnapshotWatchText(bodyText).includes(fragmentCompact)) {
+      continue
+    }
+    bodyText = stitchSnapshotWatchText(bodyText, fragment.text)
   }
   if (latestText.trim().length > 0) {
     bodyText = stitchSnapshotWatchText(bodyText, latestText)
   }
-  return bodyText
+  return collapseSnapshotWatchDuplicateBlocks(bodyText)
 }
 
 async function persistCapture(entry: SnapshotWatchEntry, text: string, facts: SnapshotWatchPageFacts): Promise<SnapshotWatchEntry> {
@@ -326,11 +333,12 @@ export async function stopSnapshotWatch(options: {
     return { ok: false, reason: "bad_url" }
   }
   const store = await loadSnapshotWatchStore()
-  if (!findSnapshotWatchEntry(store, url)) {
+  const entry = findSnapshotWatchEntry(store, url)
+  if (!entry) {
     return { ok: false, reason: "not_watching" }
   }
+  await remirrorSnapshotWatchFile(entry.fileName)
   await saveSnapshotWatchStore(removeSnapshotWatchEntry(store, url))
-  await clearSnapshotWatchFragmentFiles(url)
   await disarmUrl(url)
   return { ok: true, url }
 }

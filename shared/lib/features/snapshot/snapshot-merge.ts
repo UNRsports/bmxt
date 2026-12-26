@@ -39,6 +39,10 @@ export function mergeSnapshotStoreFromDocuments(
     if (doc.meta.fileName.includes("/") || doc.meta.fileName.startsWith("watchfrag-")) {
       continue
     }
+    const existing = byName.get(doc.meta.fileName)
+    if (existing && existing.savedAt > doc.meta.savedAt) {
+      continue
+    }
     files[doc.meta.fileName] = doc.markdown
     byName.set(doc.meta.fileName, doc.meta)
   }

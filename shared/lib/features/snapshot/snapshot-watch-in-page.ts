@@ -4,7 +4,11 @@
  * JA: snapshot watch のページ内計測とテキスト抽出。CS から import する。
  */
 
-import { snapshotWatchMountedCaptureText } from "./snapshot-watch-capture.ts"
+import {
+  joinSnapshotWatchTextRuns,
+  snapshotWatchMountedCaptureText,
+  type SnapshotWatchTextRun
+} from "./snapshot-watch-capture.ts"
 import {
   snapshotWatchRectInVisibleRange,
   type SnapshotWatchRect
@@ -180,7 +184,39 @@ function collectVisibleText(maxBytes: number, scroller: HTMLElement | null): str
   return clipUtf8(lines.join("\n"), maxBytes)
 }
 
+function collectMountedTextRuns(root: HTMLElement, scrollTop: number): SnapshotWatchTextRun[] {
+  const runs: SnapshotWatchTextRun[] = []
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  let index = 0
+  let node = walker.nextNode()
+  while (node) {
+    const parent = node.parentElement
+    const value = (node.textContent ?? "").replace(/\s+/g, " ").trim()
+    if (parent && value.length > 0) {
+      const rect = parent.getBoundingClientRect()
+      runs.push({
+        top: rect.top + scrollTop,
+        left: rect.left,
+        index,
+        text: value
+      })
+    }
+    index += 1
+    node = walker.nextNode()
+  }
+  return runs
+}
+
 function fullTextOf(scroller: HTMLElement | null, maxBytes: number): string {
+  const root = scroller ?? document.body
+  if (!root) {
+    return ""
+  }
+  const scrollTop = scroller ? scroller.scrollTop : window.scrollY
+  const ordered = joinSnapshotWatchTextRuns(collectMountedTextRuns(root, scrollTop))
+  if (ordered.trim().length > 0) {
+    return clipUtf8(ordered, maxBytes)
+  }
   if (scroller) {
     return clipUtf8(scroller.innerText ?? "", maxBytes)
   }

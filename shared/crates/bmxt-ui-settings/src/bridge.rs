@@ -12,7 +12,9 @@ pub const BRIDGE_BROWSERS: &[&str] = &["chrome", "brave", "firefox"];
 
 pub const SETTINGS_JSON_MAX_BYTES: usize = 600_000;
 pub const IMAGE_MAX_BYTES: usize = 4 * 1024 * 1024;
-pub const SNAPSHOT_MD_MAX_BYTES: usize = 700_000;
+/// EN: Same ceiling as the watch archive (`MAX_SNAPSHOT_WATCH_BODY_BYTES`).
+/// JA: 監視アーカイブ（`MAX_SNAPSHOT_WATCH_BODY_BYTES`）と同じ上限。
+pub const SNAPSHOT_MD_MAX_BYTES: usize = 2_000_000;
 pub const INDEX_JSON_MAX_BYTES: usize = 600_000;
 pub const LIST_MAX_FILES: usize = 520;
 

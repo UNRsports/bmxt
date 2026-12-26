@@ -6,7 +6,10 @@ import {
   snapshotWatchScrollMovedEnough,
   snapshotWatchTextFingerprint
 } from "../../../../shared/lib/features/snapshot/snapshot-watch-scroll.ts"
-import { snapshotWatchMountedCaptureText } from "../../../../shared/lib/features/snapshot/snapshot-watch-capture.ts"
+import {
+  joinSnapshotWatchTextRuns,
+  snapshotWatchMountedCaptureText
+} from "../../../../shared/lib/features/snapshot/snapshot-watch-capture.ts"
 import {
   buildSnapshotWatchFragmentRelPath,
   isSnapshotWatchSearchExcludedPath
@@ -15,8 +18,10 @@ import {
   SNAPSHOT_WATCH_GAP_LINE,
   collapseSnapshotWatchDuplicateBlocks,
   snapshotWatchLinesDisappeared,
+  splitSnapshotWatchRestartedRuns,
   stitchSnapshotWatchText
 } from "../../../../shared/lib/features/snapshot/snapshot-watch-stitch.ts"
+import { mergeSnapshotStoreFromDocuments } from "../../../../shared/lib/features/snapshot/snapshot-merge.ts"
 import {
   applySnapshotWatchTitleMark,
   stripSnapshotWatchTitleMark
@@ -124,6 +129,62 @@ describe("snapshot watch stitch", () => {
     const firstIndex = collapsed.indexOf("user asked about snapshot watch")
     const secondIndex = collapsed.indexOf("user asked about snapshot watch", firstIndex + 1)
     assert.equal(secondIndex, -1)
+  })
+
+  it("splits a capture that jumps back to its opening turn", () => {
+    const opening = "first user message about snapshot watch and local markdown logs"
+    const later = "later user message about pnpm run verify and the published article"
+    const jumped = `${later}\n${opening}`
+    const runs = splitSnapshotWatchRestartedRuns(jumped, opening)
+    assert.equal(runs.length, 2)
+    const merged = stitchSnapshotWatchText(opening, jumped)
+    assert.equal(merged.indexOf(opening) < merged.indexOf(later), true)
+    assert.equal(merged.indexOf(opening, merged.indexOf(opening) + 1), -1)
+  })
+
+  it("orders mounted text runs by visual position", () => {
+    const text = joinSnapshotWatchTextRuns([
+      { top: 80, left: 0, index: 1, text: "later turn" },
+      { top: 10, left: 0, index: 0, text: "earlier turn" }
+    ])
+    assert.equal(text, "earlier turn\nlater turn")
+  })
+
+  it("keeps a newer internal snapshot when disk reload is older", () => {
+    const merged = mergeSnapshotStoreFromDocuments(
+      {
+        version: 1,
+        entries: [
+          {
+            id: "watch-1",
+            fileName: "watch-gemini-google-com-9cbd6af2.md",
+            title: "BMXt",
+            url: "https://gemini.google.com/app/c1d7e76d43be0841",
+            savedAt: "2026-12-26T14:12:33.642Z"
+          }
+        ],
+        files: {
+          "watch-gemini-google-com-9cbd6af2.md": "newer internal body with later phrase"
+        }
+      },
+      [
+        {
+          meta: {
+            id: "watch-1",
+            fileName: "watch-gemini-google-com-9cbd6af2.md",
+            title: "BMXt",
+            url: "https://gemini.google.com/app/c1d7e76d43be0841",
+            savedAt: "2026-12-26T14:09:31.554Z"
+          },
+          markdown: "older disk body"
+        }
+      ]
+    )
+    assert.equal(
+      merged.files["watch-gemini-google-com-9cbd6af2.md"],
+      "newer internal body with later phrase"
+    )
+    assert.equal(merged.entries[0]?.savedAt, "2026-12-26T14:12:33.642Z")
   })
 
   it("detects disappeared full-document lines", () => {

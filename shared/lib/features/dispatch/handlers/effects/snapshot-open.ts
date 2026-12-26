@@ -43,7 +43,12 @@ async function applySnapshotOpenFile(
         return [effectT(ctx, "effect.snapshotOpen.fileOpened", { path: opened.openedPath })]
       }
       if (opened.detail !== "not_found") {
-        return [effectT(ctx, "effect.snapshotOpen.fileFailed", { path })]
+        return [
+          effectT(ctx, "effect.snapshotOpen.fileFailedDetail", {
+            path,
+            detail: opened.detail
+          })
+        ]
       }
     }
 
@@ -61,17 +66,37 @@ async function applySnapshotOpenFile(
     if (fileName === null) {
       return [effectT(ctx, "effect.snapshotOpen.rejected", { path })]
     }
-    const staged = await snapshotFileStageOnCli(
+    let staged = await snapshotFileStageOnCli(
       resolved.peer,
       fileName,
       encodeUtf8(doc.markdown)
     )
     if (staged.ok === false) {
-      return [effectT(ctx, "effect.snapshotOpen.fileFailed", { path: doc.path })]
+      staged = await snapshotFileStageOnCli(
+        resolved.peer,
+        fileName,
+        encodeUtf8(doc.markdown)
+      )
     }
-    const opened = await snapshotFileOpenOnCli(resolved.peer, "internal", fileName)
+    if (staged.ok === false) {
+      return [
+        effectT(ctx, "effect.snapshotOpen.fileFailedDetail", {
+          path: doc.path,
+          detail: staged.detail
+        })
+      ]
+    }
+    let opened = await snapshotFileOpenOnCli(resolved.peer, "internal", fileName)
     if (opened.ok === false) {
-      return [effectT(ctx, "effect.snapshotOpen.fileFailed", { path: doc.path })]
+      opened = await snapshotFileOpenOnCli(resolved.peer, "internal", fileName)
+    }
+    if (opened.ok === false) {
+      return [
+        effectT(ctx, "effect.snapshotOpen.fileFailedDetail", {
+          path: doc.path,
+          detail: opened.detail
+        })
+      ]
     }
     return [effectT(ctx, "effect.snapshotOpen.fileOpened", { path: opened.openedPath })]
   } catch {

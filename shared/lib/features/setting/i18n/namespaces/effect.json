@@ -171,6 +171,10 @@
     "ja": "error: snapshot ファイルを開けませんでした: {path}",
     "en": "error: could not open snapshot file: {path}"
   },
+  "effect.snapshotOpen.fileFailedDetail": {
+    "ja": "error: snapshot ファイルを開けませんでした: {path} ({detail})",
+    "en": "error: could not open snapshot file: {path} ({detail})"
+  },
   "effect.snapshotOpen.needsCli": {
     "ja": "snapshot ファイルを開くには、同じ PC の BMXt-CLI を起動し、Family 接続してください。拡張機能だけではファイルを開けません。",
     "en": "To open a snapshot file, start BMXt-CLI on this PC and join Family. The extension cannot open the file by itself."

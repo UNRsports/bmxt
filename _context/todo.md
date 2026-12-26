@@ -3141,7 +3141,7 @@ door HTTP と native messaging は使わない。握手後の Family DataChannel
 短い別名は付けない。`-save` と違い、引数は Rust で検証する。実行は UiAction ではなく HostEffect `snapshot_watch`。監視は BMXt 窓が閉じていても service worker で続ける。CLI / `bmxt exec` はブラウザホスト無しとして拒否する。Family / MCP からの遠隔開始は範囲外。
 
 - `snapshot -watch [<tabId>]` — 対象タブの現在の絶対 URL を登録し、計測結果から取得手法を決めて最初の保存を行う。タブ省略時の解決は現行 `-save` と同じ
-- `snapshot -unwatch [<tabId>]` — 解除し、タイトルマークを外す。統合済みの 1 ファイルは残す
+- `snapshot -unwatch [<tabId>]` — 解除し、タイトルマークを外す。統合済みの 1 ファイルと断片キャッシュは残す
 - `snapshot -unwatch --url <https-url>` — タブが無くても URL で解除
 - `snapshot -watch-list` — 登録 URL、取得手法、統合ファイル名を出す
 
@@ -3190,6 +3190,7 @@ URL キーはタブ URL を正規化した `origin + pathname + search + hash` �
 3. 同じ会話の再スキャンや入力途中の揺れで、全文を再追記しない
 4. 重なりが取れない飛びは、見ていない区間を捏造せず区切りを入れる。区切りで重複した塊は落とす
 5. 統合ファイルは縮めない
+6. 断片は scrollTop 順に畳み、統合ファイルに無い断片テキストを足す。`-unwatch` でも断片キャッシュは残す
 
 `chrome.tabs.onUpdated` で URL が登録値から外れたら監視とタイトルマークを止める。同じ絶対 URL に戻れば再開する。休止タブは起こせない。
 
@@ -3230,6 +3231,8 @@ URL キーはタブ URL を正規化した `origin + pathname + search + hash` �
 
 - テキストにはサイドバーやボタン文字が混ざりうる
 - 仮想化ページで DOM から外れた過去ログは、ユーザーがスクロールして再び載るまで復元しない
+- 載っているテキストは見た目の位置順で取る。走査が前の発言へ戻っても、統合は会話順を保つ
+- 検索の正本は内部ストア。ディスクミラーが遅れたとき、`setting -reload` は新しい内部 `savedAt` を古い写しで上書きしない
 - 開始時に全文可否を証明できないページは、証明できるまで `viewport-stitch` になる
 - 会話 URL が変われば再登録が必要
 - タブが閉じている間、休止中、script 不可のページは記録しない
@@ -3243,7 +3246,9 @@ URL キーはタブ URL を正規化した `origin + pathname + search + hash` �
 - [ ] 同じ会話を再スキャンしても、統合ファイルに同じ語句が繰り返されない
 - [ ] 断片は `watch-cache/` に残り、`search -list --snapshot` には出ない
 - [ ] 途中から見て上へ戻っても、重なりで 1 ファイルの順序が保たれる
-- [ ] `snapshot -unwatch` で title が戻り、統合ファイルは残る
+- [ ] `snapshot -unwatch` で title が戻り、統合ファイルと断片キャッシュは残る
+- [ ] 検索ヒットした内部 snapshot を `--open-file --store internal` で開ける。ディスク写しが古いときは、内部の新しい本文が正本
+- [ ] 途中の発言のあとで会話先頭へ戻る走査があっても、統合ファイルは会話順を保ち、同じ発言を繰り返さない
 - [ ] `snapshot -watch-list` と tab picker 行に取得手法が出る
 - [ ] 既存の `snapshot -save` は従来どおり毎回新しいファイルを作る
 

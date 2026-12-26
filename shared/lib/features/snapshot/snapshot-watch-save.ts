@@ -1,7 +1,10 @@
 import { clipUtf8, exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import { MAX_SNAPSHOT_WATCH_BODY_BYTES } from "../extension-storage/keys"
 import { loadUiSettingsStorageConfig } from "../setting/settings-storage-config"
-import { writeSnapshotToInternalStore } from "./snapshot-internal-store"
+import {
+  loadSnapshotsInternalStore,
+  writeSnapshotToInternalStore
+} from "./snapshot-internal-store"
 import { getExternalBundleHandleForSnapshots, writeSnapshotToExternalDir } from "./snapshot-external-store"
 import { loadSnapshotStorageConfig } from "./snapshot-storage-config"
 import { resolveSnapshotDestination } from "./snapshot-destination"
@@ -99,7 +102,30 @@ export async function saveSnapshotWatchDocument(input: {
   try {
     await mirrorWatchSnapshot(input.fileName, markdown, meta)
   } catch {
-    mirrorWriteFailed = true
+    try {
+      await mirrorWatchSnapshot(input.fileName, markdown, meta)
+    } catch {
+      mirrorWriteFailed = true
+    }
   }
   return { ok: true, fileName: input.fileName, mirrorWriteFailed, capped: false }
+}
+
+/** EN: Push the canonical internal watch Markdown to the disk mirror again. */
+export async function remirrorSnapshotWatchFile(fileName: string): Promise<void> {
+  const store = await loadSnapshotsInternalStore()
+  const markdown = store.files[fileName]
+  const meta = store.entries.find((entry) => entry.fileName === fileName)
+  if (typeof markdown !== "string" || !meta) {
+    return
+  }
+  try {
+    await mirrorWatchSnapshot(fileName, markdown, meta)
+  } catch {
+    try {
+      await mirrorWatchSnapshot(fileName, markdown, meta)
+    } catch {
+      /* mirror stays best-effort; internal store remains canonical */
+    }
+  }
 }
