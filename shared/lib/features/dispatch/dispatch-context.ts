@@ -22,6 +22,15 @@ export type DispatchHostContext = {
   onDomListCapture?: (capture: DomListCapture) => void
   /** EN: When true, `search_page` reads full innerText ( `--unlimit` ). */
   searchPageUnlimit?: boolean
+  /**
+   * EN: Local UI snapshot search also reads this browser's CLI bridge copies via `storage_bridge`.
+   *     Remote `search_query` answers stay on the internal store so a peer inventory is not mixed
+   *     with CLI files (those are answered by the CLI itself).
+   * JA: ローカル UI の snapshot 検索は、このブラウザの CLI bridge 写しも `storage_bridge` で読む。
+   *     遠隔の `search_query` 応答は内部ストアのままにし、ピア在庫へ CLI ファイルを混ぜない
+   *     （CLI ファイルは CLI 自身が答える）。
+   */
+  searchIncludeCliBridgeSnapshots?: boolean
   /** EN: Throttled progress while `search_page` scans open tabs. */
   onSearchPageProgress?: (message: string) => Promise<void>
   /**

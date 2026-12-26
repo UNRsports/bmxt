@@ -636,9 +636,9 @@
       "policyClass": "setup",
       "doc": "Chunked write of one allowed file into the localhost CLI bridge bundle (todo §41). CLI-only inbound; browsers refuse.",
       "fields": [
-        { "name": "browser", "type": "string", "maxBytes": 16, "doc": "Sender browser kind (`chrome` | `brave` | `firefox`). Must match peer_announce.browser." },
-        { "name": "transferId", "type": "string", "maxBytes": 192 },
-        { "name": "relPath", "type": "string", "maxBytes": 192, "doc": "Allowlisted relative path inside the bridge bundle." },
+        { "name": "browser", "type": "string", "maxBytes": 16, "enum": ["chrome", "brave", "firefox"], "doc": "Sender browser kind (`chrome` | `brave` | `firefox`). Must match peer_announce.browser." },
+        { "name": "transferId", "type": "string", "maxBytes": 192, "nonEmpty": true },
+        { "name": "relPath", "type": "string", "maxBytes": 192, "nonEmpty": true, "doc": "Allowlisted relative path inside the bridge bundle." },
         { "name": "seq", "type": "u32" },
         { "name": "total", "type": "u32" },
         { "name": "data", "type": "string", "maxBytes": 120000, "doc": "base64url chunk of the file bytes." }
@@ -660,8 +660,8 @@
       "policyClass": "setup",
       "doc": "Read one allowed file from the localhost CLI bridge bundle (todo §41). CLI replies with storage_bridge_get_result then chunks when present.",
       "fields": [
-        { "name": "browser", "type": "string", "maxBytes": 16 },
-        { "name": "relPath", "type": "string", "maxBytes": 192 }
+        { "name": "browser", "type": "string", "maxBytes": 16, "enum": ["chrome", "brave", "firefox"] },
+        { "name": "relPath", "type": "string", "maxBytes": 192, "nonEmpty": true }
       ]
     },
     {
@@ -690,14 +690,14 @@
       "idempotent": true,
       "policyClass": "setup",
       "doc": "List allowlisted files currently in the localhost CLI bridge bundle (todo §41).",
-      "fields": [{ "name": "browser", "type": "string", "maxBytes": 16 }]
+      "fields": [{ "name": "browser", "type": "string", "maxBytes": 16, "enum": ["chrome", "brave", "firefox"] }]
     },
     {
       "type": "storage_bridge_list_result",
       "rust": "StorageBridgeListResult",
       "role": "response",
       "fields": [
-        { "name": "files", "type": "string", "array": true, "maxItems": 520 }
+        { "name": "files", "type": "string", "array": true, "maxItems": 520, "maxBytes": 192, "nonEmpty": true }
       ]
     },
     {

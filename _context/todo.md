@@ -2990,9 +2990,9 @@ TS に残す（ホストの事実による防御）: `close-current-window` の 
 | 項目 | 現行 | 本節 |
 |------|------|------|
 | 設定の正本 | FSA 外部モードは起動時にディスクのバンドルを優先（`loadUiSettings` · `ui-settings-bootstrap.ts`） | 起動時は内部だけ読む。ディスクからの読み戻しは `setting -reload` など明示操作だけ |
-| snapshot | 内蔵 · FSA バンドル · Vault のどれか一つ。外部へ移すと `bmxt_snapshots_v1` を消す | 常に `bmxt_snapshots_v1` へ書く。FSA / Vault / bridge はミラー。検索も内部を読む |
+| snapshot | 内蔵 · FSA バンドル · Vault のどれか一つ。外部へ移すと `bmxt_snapshots_v1` を消す | 常に `bmxt_snapshots_v1` へ書く。FSA / Vault / bridge はミラー。ローカル検索は内部に加え、接続中の CLI bridge snapshot も読む |
 | 保存先モード | 設定 `internal` \| `external`。snapshot `bundled` \| `vault` | 設定に `bridge` を追加。snapshot は未指定なら設定に追従し、独立指定もできる |
-| CLI inbound | browser RPC は `cli has no browser host` で拒否 | `storage_bridge` の書き込み / 読み戻しだけ受ける |
+| CLI inbound | browser RPC は `cli has no browser host` で拒否 | `storage_bridge` の書き込み / 読み戻しを受ける。`search_query` は bridge snapshot を検索して答える |
 
 **決定済み（2026-12-26、利用者の選択）**
 
@@ -3075,7 +3075,7 @@ door HTTP と native messaging は使わない。握手後の Family DataChannel
 
 - [x] **41.1 保存先モデル:** `bmxt_ui_settings_storage_v1` に `bridge`、`bmxt_snapshot_storage_v1` に独立指定を足し、正規化と後方互換を入れる。`loadUiSettings` / `ui-settings-bootstrap.ts` は内部を読む。FSA 欠落の recovery で内部をディスク内容で上書きしない
 - [x] **41.2 コマンドと picker:** `shared/manifest/bmxt-codegen.json` の `setting_storage` / `setting_snapshot_storage` enum を拡張し `pnpm run codegen`。`shared/crates/bmxt-core/src/cmd/setting.rs` の閉集合を更新。picker は `setting-picker-rows.ts` と `build-setting-command-line.ts` で行を組み立てるだけ。FSA 行は FSA 利用可能時のみ。i18n EN+JA
-- [x] **41.3 snapshot の正本:** `snapshot-storage.ts` は常に `bmxt_snapshots_v1` へ書く。FSA / Vault / bridge 切替で内部コピーを消さない。`listSnapshotDocumentsForSearch` も内部を読む。ミラー失敗でも内部保存は成功
+- [x] **41.3 snapshot の正本:** `snapshot-storage.ts` は常に `bmxt_snapshots_v1` へ書く。FSA / Vault / bridge 切替で内部コピーを消さない。ミラー失敗でも内部保存は成功。ローカル検索は内部に加え、接続中 CLI の bridge snapshot を `storage_bridge` で読む
 - [x] **41.4 wire と CLI bridge:** `storage_bridge` とチャンク転送を追加。CLI が `bridge/<browser>/bmxt-ui-settings/` へ jail して書く。読み戻しは `setting -reload`。パス解決は `bmxt-ui-settings` crate か CLI ホスト。inbound は `hosts/cli/src/bus.rs`
 - [x] **41.5 reload · 文書 · テスト:** `setting -reload` を FSA / bridge / Vault に広げる。失敗時案内。`docs/commands/setting.md` / `snapshot.md` と JA 対訳、wire 仕様、CLI CONTRACT、privacy 文を更新。unit（モード正規化 · 内部正本 · reload だけがディスクを読む · snapshot が内部に残る · パス jail）、`cargo test -p bmxt-cli` と `bmxt-core` / `bmxt-sync-wire`、codegen / `check:generated` / `tsc`
 
@@ -3088,6 +3088,9 @@ door HTTP と native messaging は使わない。握手後の Family DataChannel
 - [ ] Chrome と Firefox を同時に bridge にしてもディレクトリが分かれる
 - [ ] CLI 停止中は内部保存が続き、ミラー失敗を表示する
 - [ ] `setting -reload` 以外では、ディスク上の手編集が起動時に内部を上書きしない
+- [ ] Firefox の `search -list --snapshot` / `--peers` が CLI bridge 上の snapshot にヒットし、`--peers` が `cli has no browser host` で終わらない
+
+**追記（2026-12-26）:** 拡張の `search` は CLI が管轄する bridge snapshot も検索する。新しいメッセージ型は足さない。ローカル検索は既存の `storage_bridge_list` / `storage_bridge_get`（feature `storage_bridge`）でこのブラウザの写しを読み、`--peers` / `--device` は既存の `search_query`（policyClass `read`）で CLI が全ブラウザ分の bridge snapshot を検索する。`wireProtocol` は上げない。
 
 **参照:** `shared/lib/features/setting/settings.ts` · `shared/lib/features/setting/ui-settings-bootstrap.ts` · `shared/lib/features/snapshot/snapshot-storage.ts` · `shared/crates/bmxt-core/src/cmd/setting.rs` · `shared/manifest/bmxt-codegen.json` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/bus.rs` · `shared/crates/bmxt-ui-settings/src/paths.rs` · `docs/commands/setting.md` · `docs/commands/snapshot.md` · `_context/cli-peer/CONTRACT.md`
 

@@ -16,7 +16,7 @@ You can also start a save from the **tabs picker** action menu (`:snapshot`).
 
 **Storage destination** (configured in **`setting -list`**, not draft-only):
 
-Every save writes **`bmxt_snapshots_v1`**. Search reads that internal store. Disk destinations are mirrors. **`setting -reload`** overlays disk Markdown back onto the internal store (internal-only files are kept).
+Every save writes **`bmxt_snapshots_v1`**. Disk destinations are mirrors. **`setting -reload`** overlays disk Markdown back onto the internal store (internal-only files are kept). Local **`search -list --snapshot`** reads the internal store and, when the localhost CLI is connected, that browser's CLI bridge snapshots. **`search -list --peers`** asks the CLI with **`search_query`**; the CLI searches every browser's bridge snapshots.
 
 | Mode | Location |
 |------|----------|

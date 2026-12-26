@@ -43,15 +43,18 @@ async function buildSnapshotMatches(
   return matches
 }
 
-/** EN: Search saved Markdown snapshots (internal or external per settings storage mode). */
+/** EN: Search saved Markdown snapshots. Local UI search also reads CLI bridge copies. */
 export async function searchSnapshotLines(
   pattern: string,
-  shouldCancel?: SearchShouldCancel
+  shouldCancel?: SearchShouldCancel,
+  options?: { includeCliBridge?: boolean }
 ): Promise<string[]> {
   if (shouldCancel?.()) {
     return []
   }
-  const docs = await listSnapshotDocumentsForSearch()
+  const docs = await listSnapshotDocumentsForSearch({
+    includeCliBridge: options?.includeCliBridge === true
+  })
   if (shouldCancel?.()) {
     return []
   }

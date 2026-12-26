@@ -96,7 +96,8 @@ function buildEffectCtx(
     onSearchPageProgress: options.onProgress ?? options.ctx.onSearchPageProgress,
     onSearchPageProgressInfo,
     searchPageProgressLabel:
-      options.ctx.searchPageProgressLabel ?? searchPageProgressLabel(options.dispatchLine)
+      options.ctx.searchPageProgressLabel ?? searchPageProgressLabel(options.dispatchLine),
+    searchIncludeCliBridgeSnapshots: options.forRemoteWire !== true
   }
 }
 

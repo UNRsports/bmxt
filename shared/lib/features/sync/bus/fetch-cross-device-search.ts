@@ -8,6 +8,7 @@ import { searchListPatternFromLine } from "../../search/search-list-picker-parse
 import { normalizeSearchPattern } from "../../search/search-format.ts"
 import type { UiLocale } from "../../setting/locale.ts"
 import { loadOrCreateDeviceIdentity } from "../device/device-identity.ts"
+import { getRememberedLocalhostCliDeviceId } from "../localhost-cli-peer.ts"
 import { getSyncService } from "../facade/sync-service.ts"
 import type { DeviceListScope } from "./device-list-scope"
 import { stripDeviceScopeFromSearchDispatchLine } from "./device-list-scope"
@@ -70,6 +71,54 @@ function raceSearchRemote(
       clearTimeout(timer)
       resolve(remote)
     })
+  })
+}
+
+function snapshotHitKey(record: { fields: { source?: unknown; url?: unknown; title?: unknown } }): string {
+  const source = String(record.fields.source ?? "")
+  const sources = source.split(",").map((part) => part.trim())
+  if (!sources.includes("snapshot")) {
+    return ""
+  }
+  const url = String(record.fields.url ?? "").trim()
+  if (url.length > 0) {
+    return `url:${url}`
+  }
+  const title = String(record.fields.title ?? "").trim()
+  if (title.length === 0) {
+    return ""
+  }
+  return `title:${title}`
+}
+
+/**
+ * EN: Local snapshot search already includes this browser's CLI bridge copies.
+ *     Drop the same snapshot URLs when the localhost CLI answers `--peers`.
+ * JA: ローカル snapshot 検索は、このブラウザの CLI bridge 写しを既に含む。
+ *     localhost CLI が `--peers` に答えた同じ snapshot URL は重ねない。
+ */
+function dropCliSnapshotsAlreadyFoundLocally(
+  remoteId: string,
+  records: ListResult["records"],
+  localRecords: ListResult["records"]
+): ListResult["records"] {
+  const cliId = getRememberedLocalhostCliDeviceId()
+  if (cliId === null || remoteId !== cliId) {
+    return records
+  }
+  const localKeys = new Set<string>()
+  for (const record of localRecords) {
+    const key = snapshotHitKey(record)
+    if (key.length > 0) {
+      localKeys.add(key)
+    }
+  }
+  return records.filter((record) => {
+    const key = snapshotHitKey(record)
+    if (key.length === 0) {
+      return true
+    }
+    return !localKeys.has(key)
   })
 }
 
@@ -231,18 +280,20 @@ export async function fetchCrossDeviceSearchList(
     const name = memberNameById.get(remoteId) ?? remoteId
     const pattern = normalizeSearchPattern(searchListPatternFromLine(peerLine))
     const remoteNotices = remoteSearchNoticeRecords(remote.detail, pattern)
+    const remoteRecords = dropCliSnapshotsAlreadyFoundLocally(
+      remoteId,
+      remoteSearchHitsToListRecords(remote.hits, {
+        deviceId: remoteId,
+        deviceName: name,
+        remote: true
+      }),
+      local.records
+    )
     parts.push({
       schema: LIST_OUTPUT_SCHEMA,
       command: "search",
       subcommand: "-list",
-      records: [
-        ...remoteNotices,
-        ...remoteSearchHitsToListRecords(remote.hits, {
-          deviceId: remoteId,
-          deviceName: name,
-          remote: true
-        })
-      ]
+      records: [...remoteNotices, ...remoteRecords]
     })
   }
 

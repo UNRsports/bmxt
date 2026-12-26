@@ -11,11 +11,15 @@ import {
 
 const STORAGE_BRIDGE_FEATURE = "storage_bridge"
 const STORAGE_BRIDGE_TIMEOUT_MS = 60_000
-const KNOWN_BROWSERS = new Set(["chrome", "brave", "firefox"])
+function isStorageBridgeBrowser(value: string): value is StorageBridgeBrowser {
+  return value === "chrome" || value === "brave" || value === "firefox"
+}
+
+export type StorageBridgeBrowser = "chrome" | "brave" | "firefox"
 
 export type StorageBridgePeer = {
   deviceId: string
-  browser: string
+  browser: StorageBridgeBrowser
 }
 
 function newId(): string {
@@ -52,7 +56,7 @@ export async function resolveStorageBridgePeer(): Promise<
     return { ok: false, message: "localhost CLI does not offer storage_bridge" }
   }
   const identity = await loadOrCreateDeviceIdentity()
-  if (!KNOWN_BROWSERS.has(identity.browser)) {
+  if (!isStorageBridgeBrowser(identity.browser)) {
     return { ok: false, message: "browser kind is unknown" }
   }
   return { ok: true, peer: { deviceId, browser: identity.browser } }

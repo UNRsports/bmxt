@@ -92,21 +92,77 @@ impl SyncBusCommand {
     /// EN: Manifest structural checks plus message-specific invariants not expressible in the manifest.
     pub fn validate(&self) -> Result<(), WireError> {
         self.validate_structure()?;
-        if let SyncBusCommand::SettingsApply {
-            setup_session_id,
-            transfer_id,
-            seq,
-            total,
-            data,
-            ..
-        } = self
-        {
-            if setup_session_id.is_empty() || transfer_id.is_empty() {
-                return Err(WireError::Invalid);
+        match self {
+            SyncBusCommand::SettingsApply {
+                setup_session_id,
+                transfer_id,
+                seq,
+                total,
+                data,
+                ..
+            } => {
+                if setup_session_id.is_empty() || transfer_id.is_empty() {
+                    return Err(WireError::Invalid);
+                }
+                settings_apply_chunk_check(*seq, *total, data.len())?;
             }
-            settings_apply_chunk_check(*seq, *total, data.len())?;
+            SyncBusCommand::StorageBridgePut {
+                browser,
+                transfer_id,
+                rel_path,
+                seq,
+                total,
+                data,
+                ..
+            } => {
+                storage_bridge_browser_check(browser)?;
+                if transfer_id.is_empty() || rel_path.is_empty() {
+                    return Err(WireError::Invalid);
+                }
+                settings_apply_chunk_check(*seq, *total, data.len())?;
+            }
+            SyncBusCommand::StorageBridgeGet {
+                browser, rel_path, ..
+            } => {
+                storage_bridge_browser_check(browser)?;
+                if rel_path.is_empty() {
+                    return Err(WireError::Invalid);
+                }
+            }
+            SyncBusCommand::StorageBridgeList { browser, .. } => {
+                storage_bridge_browser_check(browser)?;
+            }
+            SyncBusCommand::StorageBridgeGetResult { total, .. } => {
+                if *total > SETTINGS_APPLY_MAX_CHUNKS {
+                    return Err(WireError::Invalid);
+                }
+            }
+            SyncBusCommand::StorageBridgeGetChunk { seq, data, .. } => {
+                if *seq >= SETTINGS_APPLY_MAX_CHUNKS {
+                    return Err(WireError::Invalid);
+                }
+                if data.len() > SETTINGS_APPLY_CHUNK_BYTES {
+                    return Err(WireError::TooLarge);
+                }
+            }
+            SyncBusCommand::StorageBridgeListResult { files, .. } => {
+                for file in files {
+                    if file.is_empty() || file.len() > 192 {
+                        return Err(WireError::Invalid);
+                    }
+                }
+            }
+            _ => {}
         }
         Ok(())
+    }
+}
+
+fn storage_bridge_browser_check(browser: &str) -> Result<(), WireError> {
+    if browser == "chrome" || browser == "brave" || browser == "firefox" {
+        Ok(())
+    } else {
+        Err(WireError::Invalid)
     }
 }
 

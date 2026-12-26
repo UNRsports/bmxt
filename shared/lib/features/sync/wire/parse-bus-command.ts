@@ -4,6 +4,7 @@
  */
 
 import { exceedsUtf8Bytes } from "../../format/utf8-text.ts"
+import { utf8ByteLength } from "../../format/utf8-text.ts"
 import {
   INBOUND_MESSAGE_MAX_BYTES,
   readSyncBusCommand,
@@ -28,22 +29,77 @@ export type SyncWireParseResult =
  * EN: Cross-field rules the per-field schema cannot express (mirror of Rust `validate()`).
  * JA: フィールド単位スキーマで表せない横断規則（Rust `validate()` と同一）。
  */
+const STORAGE_BRIDGE_BROWSERS = new Set(["chrome", "brave", "firefox"])
+
 function crossFieldError(command: SyncBusCommand): SyncWireParseResult | null {
-  if (command.type !== "settings_apply") {
+  if (command.type === "settings_apply") {
+    if (command.setupSessionId.length === 0 || command.transferId.length === 0) {
+      return { ok: false, code: "invalid", path: "$", unknownType: null }
+    }
+    if (
+      command.total === 0 ||
+      command.total > SETTINGS_APPLY_MAX_CHUNKS ||
+      command.seq >= command.total
+    ) {
+      return { ok: false, code: "out_of_range", path: "$.seq", unknownType: null }
+    }
+    if (exceedsUtf8Bytes(command.data, SETTINGS_APPLY_CHUNK_BYTES)) {
+      return { ok: false, code: "too_large", path: "$.data", unknownType: null }
+    }
     return null
   }
-  if (command.setupSessionId.length === 0 || command.transferId.length === 0) {
-    return { ok: false, code: "invalid", path: "$", unknownType: null }
+  if (command.type === "storage_bridge_put") {
+    if (command.transferId.length === 0 || command.relPath.length === 0) {
+      return { ok: false, code: "invalid", path: "$", unknownType: null }
+    }
+    if (!STORAGE_BRIDGE_BROWSERS.has(command.browser)) {
+      return { ok: false, code: "invalid", path: "$.browser", unknownType: null }
+    }
+    if (
+      command.total === 0 ||
+      command.total > SETTINGS_APPLY_MAX_CHUNKS ||
+      command.seq >= command.total
+    ) {
+      return { ok: false, code: "out_of_range", path: "$.seq", unknownType: null }
+    }
+    if (exceedsUtf8Bytes(command.data, SETTINGS_APPLY_CHUNK_BYTES)) {
+      return { ok: false, code: "too_large", path: "$.data", unknownType: null }
+    }
+    return null
   }
-  if (
-    command.total === 0 ||
-    command.total > SETTINGS_APPLY_MAX_CHUNKS ||
-    command.seq >= command.total
-  ) {
-    return { ok: false, code: "out_of_range", path: "$.seq", unknownType: null }
+  if (command.type === "storage_bridge_get") {
+    if (command.relPath.length === 0 || !STORAGE_BRIDGE_BROWSERS.has(command.browser)) {
+      return { ok: false, code: "invalid", path: "$", unknownType: null }
+    }
+    return null
   }
-  if (exceedsUtf8Bytes(command.data, SETTINGS_APPLY_CHUNK_BYTES)) {
-    return { ok: false, code: "too_large", path: "$.data", unknownType: null }
+  if (command.type === "storage_bridge_list") {
+    if (!STORAGE_BRIDGE_BROWSERS.has(command.browser)) {
+      return { ok: false, code: "invalid", path: "$.browser", unknownType: null }
+    }
+    return null
+  }
+  if (command.type === "storage_bridge_get_result") {
+    if (command.total > SETTINGS_APPLY_MAX_CHUNKS) {
+      return { ok: false, code: "out_of_range", path: "$.total", unknownType: null }
+    }
+    return null
+  }
+  if (command.type === "storage_bridge_get_chunk") {
+    if (command.seq >= SETTINGS_APPLY_MAX_CHUNKS) {
+      return { ok: false, code: "out_of_range", path: "$.seq", unknownType: null }
+    }
+    if (exceedsUtf8Bytes(command.data, SETTINGS_APPLY_CHUNK_BYTES)) {
+      return { ok: false, code: "too_large", path: "$.data", unknownType: null }
+    }
+    return null
+  }
+  if (command.type === "storage_bridge_list_result") {
+    for (const file of command.files) {
+      if (file.length === 0 || utf8ByteLength(file) > 192) {
+        return { ok: false, code: "invalid", path: "$.files", unknownType: null }
+      }
+    }
   }
   return null
 }

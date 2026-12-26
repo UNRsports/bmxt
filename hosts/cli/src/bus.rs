@@ -1993,8 +1993,15 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
         SyncBusCommand::NavControl { id, .. } => {
             reply_fail_nav_control(inner, via_remote, id).await;
         }
-        SyncBusCommand::SearchQuery { id, .. } => {
-            reply_fail_search(inner, via_remote, id).await;
+        SyncBusCommand::SearchQuery {
+            id, dispatch_line, ..
+        } => {
+            // EN: CLI has no browser inventory. `search_query` searches CLI-managed
+            //     bridge snapshots (BMXT-WIRE/2 L5). Other scopes return empty success
+            //     so extension `--peers` is not reported as a failed browser.
+            // JA: CLI にブラウザ在庫は無い。`search_query` は CLI 管轄の bridge snapshot を検索する。
+            //     他スコープは空の成功を返し、拡張の `--peers` を失敗扱いにしない。
+            reply_bridge_search(inner, via_remote, id, dispatch_line).await;
         }
         SyncBusCommand::StorageBridgePut {
             id,
@@ -2279,7 +2286,12 @@ async fn reply_fail_nav_control(inner: Arc<Mutex<HubInner>>, via_remote: &str, i
     let _ = session.send_command(&reply).await;
 }
 
-async fn reply_fail_search(inner: Arc<Mutex<HubInner>>, via_remote: &str, id: String) {
+async fn reply_bridge_search(
+    inner: Arc<Mutex<HubInner>>,
+    via_remote: &str,
+    id: String,
+    dispatch_line: String,
+) {
     let (self_id, session) = {
         let guard = inner.lock().await;
         (
@@ -2290,15 +2302,50 @@ async fn reply_fail_search(inner: Arc<Mutex<HubInner>>, via_remote: &str, id: St
     let Some(session) = session else {
         return;
     };
-    let reply = SyncBusCommand::SearchQueryResult {
-        id: new_id("search-r"),
-        reply_to: id,
-        from: self_id,
-        ok: false,
-        detail: Some(CLI_NO_BROWSER.into()),
-        hits: Vec::new(),
+    let answer = match crate::config::CliConfig::config_dir() {
+        Ok(config_dir) => crate::bridge_search::search_bridge_snapshots(&config_dir, &dispatch_line),
+        Err(_) => crate::bridge_search::BridgeSearchAnswer {
+            ok: false,
+            detail: "no_config_dir".to_string(),
+            hits: Vec::new(),
+        },
     };
-    let _ = session.send_command(&reply).await;
+    // EN: Tiny hit sets use one result. Larger sets stream `search_query_chunk` (eof closes).
+    // JA: 少ないヒットは単発結果。多いときは `search_query_chunk` で送り、eof で閉じる。
+    if answer.hits.len() <= 50 {
+        let reply = SyncBusCommand::SearchQueryResult {
+            id: new_id("search-r"),
+            reply_to: id,
+            from: self_id,
+            ok: answer.ok,
+            detail: Some(answer.detail),
+            hits: answer.hits,
+        };
+        let _ = session.send_command(&reply).await;
+        return;
+    }
+    let chunk_size = 25;
+    let total = answer.hits.len().div_ceil(chunk_size);
+    for (seq, chunk) in answer.hits.chunks(chunk_size).enumerate() {
+        let eof = seq + 1 == total;
+        let reply = SyncBusCommand::SearchQueryChunk {
+            id: new_id("search-c"),
+            reply_to: id.clone(),
+            from: self_id.clone(),
+            ok: answer.ok,
+            detail: Some(format!(
+                "{};chunk={}/{};hits={}",
+                answer.detail,
+                seq + 1,
+                total,
+                answer.hits.len()
+            )),
+            seq: seq as u32,
+            eof,
+            hits: chunk.to_vec(),
+        };
+        let _ = session.send_command(&reply).await;
+    }
 }
 
 fn busy_set(guard: &mut HubInner) -> HashSet<String> {

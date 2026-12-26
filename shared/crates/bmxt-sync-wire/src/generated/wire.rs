@@ -1284,7 +1284,10 @@ impl SyncBusCommand {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
                 if browser.len() > 16 { return Err(WireError::TooLarge); }
+                if !["chrome", "brave", "firefox"].contains(&browser.as_str()) { return Err(WireError::Invalid); }
+                if transfer_id.is_empty() { return Err(WireError::Invalid); }
                 if transfer_id.len() > 192 { return Err(WireError::TooLarge); }
+                if rel_path.is_empty() { return Err(WireError::Invalid); }
                 if rel_path.len() > 192 { return Err(WireError::TooLarge); }
                 if data.len() > 120000 { return Err(WireError::TooLarge); }
                 if let Some(value) = idempotency_key { if value.len() > 192 { return Err(WireError::TooLarge); } }
@@ -1297,6 +1300,8 @@ impl SyncBusCommand {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
                 if browser.len() > 16 { return Err(WireError::TooLarge); }
+                if !["chrome", "brave", "firefox"].contains(&browser.as_str()) { return Err(WireError::Invalid); }
+                if rel_path.is_empty() { return Err(WireError::Invalid); }
                 if rel_path.len() > 192 { return Err(WireError::TooLarge); }
             }
             SyncBusCommand::StorageBridgeGetResult { id, from, .. } => {
@@ -1312,11 +1317,13 @@ impl SyncBusCommand {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
                 if browser.len() > 16 { return Err(WireError::TooLarge); }
+                if !["chrome", "brave", "firefox"].contains(&browser.as_str()) { return Err(WireError::Invalid); }
             }
             SyncBusCommand::StorageBridgeListResult { id, from, files, .. } => {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
                 if files.len() > 520 { return Err(WireError::TooLarge); }
+                for item in files.iter() { if item.is_empty() { return Err(WireError::Invalid); } if item.len() > 192 { return Err(WireError::TooLarge); } }
             }
             SyncBusCommand::PeerAnnounce { id, from, capabilities, browser, display_name, .. } => {
                 if id.is_empty() { return Err(WireError::Invalid); }

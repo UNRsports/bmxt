@@ -102,6 +102,34 @@
       "message": { "type": "tabs_changed", "id": "x11", "from": "dev-a", "at": 5, "reason": "open_tabs", "first": null }
     },
     {
+      "name": "storage_bridge_put seq >= total",
+      "message": {
+        "type": "storage_bridge_put",
+        "id": "xsb1",
+        "from": "dev-a",
+        "browser": "firefox",
+        "transferId": "tr-bridge",
+        "relPath": "settings.json",
+        "seq": 1,
+        "total": 1,
+        "data": "e30="
+      }
+    },
+    {
+      "name": "storage_bridge_put unknown browser",
+      "message": {
+        "type": "storage_bridge_put",
+        "id": "xsb2",
+        "from": "dev-a",
+        "browser": "edge",
+        "transferId": "tr-bridge",
+        "relPath": "settings.json",
+        "seq": 0,
+        "total": 1,
+        "data": "e30="
+      }
+    },
+    {
       "name": "settings_apply seq >= total",
       "message": {
         "type": "settings_apply",

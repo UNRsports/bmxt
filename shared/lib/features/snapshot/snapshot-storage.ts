@@ -10,6 +10,7 @@ import {
   writeSnapshotToInternalStore
 } from "./snapshot-internal-store"
 import {
+  mergeSnapshotDocumentsForSearch,
   mergeSnapshotStoreFromDocuments,
   replaceSnapshotStoreFromDocuments
 } from "./snapshot-merge"
@@ -114,11 +115,21 @@ async function mirrorSnapshotOutward(
   await mirrorSnapshotToBridge(fileName, markdown, meta)
 }
 
-export async function listSnapshotDocumentsForSearch(): Promise<
-  Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }>
-> {
+export async function listSnapshotDocumentsForSearch(options?: {
+  includeCliBridge?: boolean
+}): Promise<Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }>> {
   const store = await loadSnapshotsInternalStore()
-  return listInternalSnapshotDocuments(store)
+  const internal = listInternalSnapshotDocuments(store)
+  if (options?.includeCliBridge !== true) {
+    return internal
+  }
+  try {
+    const { listBridgeSnapshotDocuments } = await import("./snapshot-bridge-store")
+    const bridge = await listBridgeSnapshotDocuments()
+    return mergeSnapshotDocumentsForSearch(internal, bridge)
+  } catch {
+    return internal
+  }
 }
 
 async function internalSnapshotPayload(): Promise<

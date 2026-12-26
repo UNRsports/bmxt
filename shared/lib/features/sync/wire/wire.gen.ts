@@ -700,7 +700,7 @@ export type SyncBusCommand =
       id: string
       from: string
       /** EN: Sender browser kind (`chrome` | `brave` | `firefox`). Must match peer_announce.browser. */
-      browser: string
+      browser: "chrome" | "brave" | "firefox"
       transferId: string
       /** EN: Allowlisted relative path inside the bridge bundle. */
       relPath: string
@@ -725,7 +725,7 @@ export type SyncBusCommand =
       type: "storage_bridge_get"
       id: string
       from: string
-      browser: string
+      browser: "chrome" | "brave" | "firefox"
       relPath: string
     }
   | {
@@ -754,7 +754,7 @@ export type SyncBusCommand =
       type: "storage_bridge_list"
       id: string
       from: string
-      browser: string
+      browser: "chrome" | "brave" | "firefox"
     }
   | {
       type: "storage_bridge_list_result"
@@ -1477,9 +1477,9 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         type: "storage_bridge_put",
         id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
         from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
-        browser: wireReq(o, "browser", p, wireStr({ maxBytes: 16 })),
-        transferId: wireReq(o, "transferId", p, wireStr({ maxBytes: 192 })),
-        relPath: wireReq(o, "relPath", p, wireStr({ maxBytes: 192 })),
+        browser: wireReq(o, "browser", p, wireStrEnum(["chrome", "brave", "firefox"] as const)),
+        transferId: wireReq(o, "transferId", p, wireStr({ maxBytes: 192, nonEmpty: true })),
+        relPath: wireReq(o, "relPath", p, wireStr({ maxBytes: 192, nonEmpty: true })),
         seq: wireReq(o, "seq", p, wireU32()),
         total: wireReq(o, "total", p, wireU32()),
         data: wireReq(o, "data", p, wireStr({ maxBytes: 120000 })),
@@ -1500,8 +1500,8 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         type: "storage_bridge_get",
         id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
         from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
-        browser: wireReq(o, "browser", p, wireStr({ maxBytes: 16 })),
-        relPath: wireReq(o, "relPath", p, wireStr({ maxBytes: 192 }))
+        browser: wireReq(o, "browser", p, wireStrEnum(["chrome", "brave", "firefox"] as const)),
+        relPath: wireReq(o, "relPath", p, wireStr({ maxBytes: 192, nonEmpty: true }))
       }
     case "storage_bridge_get_result":
       return {
@@ -1530,7 +1530,7 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         type: "storage_bridge_list",
         id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
         from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
-        browser: wireReq(o, "browser", p, wireStr({ maxBytes: 16 }))
+        browser: wireReq(o, "browser", p, wireStrEnum(["chrome", "brave", "firefox"] as const))
       }
     case "storage_bridge_list_result":
       return {
@@ -1540,7 +1540,7 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
         ok: wireReq(o, "ok", p, wireBool),
         detail: wireNul(o, "detail", p, wireStr()),
-        files: wireReq(o, "files", p, wireArr(wireStr(), 520))
+        files: wireReq(o, "files", p, wireArr(wireStr({ maxBytes: 192, nonEmpty: true }), 520))
       }
     case "peer_announce":
       return {

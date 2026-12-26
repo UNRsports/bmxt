@@ -147,6 +147,16 @@
       }
     },
     {
+      "name": "storage_bridge_get",
+      "message": {
+        "type": "storage_bridge_get",
+        "id": "sb3",
+        "from": "dev-a",
+        "browser": "firefox",
+        "relPath": "snapshots/index.json"
+      }
+    },
+    {
       "name": "storage_bridge_list",
       "message": {
         "type": "storage_bridge_list",

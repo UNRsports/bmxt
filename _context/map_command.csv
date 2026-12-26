@@ -24,7 +24,7 @@ dom,-setting,-page-active,none,,dom -setting -page-active --auto | --manual,不�
 dom,-setting,-page-active,--auto,none,,（同上）,第四 `--auto`（既定）。mode=auto。,
 dom,-setting,-page-active,--manual,none,,（同上）,第四 `--manual`。mode=manual。,
 search,,,,,search …,単独 `search` + Enter: msgs + promptPrefix `search `。第二候補に `help`。,
-search,-list,,rest,,search -list [--all|--history|--bookmark|--page|--snapshot] [--device <id>|--peers] [<pattern>] | search -exit -list,**プレーン:** Effect `search_list` → `search.hit`。`--device`/`--peers` は DataChannel RPC 横断。ピッカーは `search -list … | picker`。パイプ時 search.hit→bmxtRule（bookmark/history/page.open/markdown.file へ正規化可）。,語彙: inter-command map。0.9.0: `--device`/`--peers`。0.9.1: 検索結果表示（ハイライト／ジャンプ）を修正・調整。0.96.1: 処理改善
+search,-list,,rest,,search -list [--all|--history|--bookmark|--page|--snapshot] [--device <id>|--peers] [<pattern>] | search -exit -list,**プレーン:** Effect `search_list` → `search.hit`。`--device`/`--peers` は DataChannel RPC 横断。`--snapshot` は内部に加え、接続中 CLI の bridge snapshot も読む。CLI への `--peers` は `search_query` で bridge snapshot を検索する。ピッカーは `search -list … | picker`。パイプ時 search.hit→bmxtRule（bookmark/history/page.open/markdown.file へ正規化可）。,語彙: inter-command map。0.9.0: `--device`/`--peers`。0.9.1: 検索結果表示（ハイライト／ジャンプ）を修正・調整。0.96.1: 処理改善
 search,-list,--all,rest,,（同上）,scope `--all`。,
 search,-list,--history,rest,,（同上）,scope `--history`。,
 search,-list,--bookmark,rest,,（同上）,scope `--bookmark`。,

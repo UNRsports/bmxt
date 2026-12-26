@@ -41,6 +41,33 @@ export function mergeSnapshotStoreFromDocuments(
   return trimStore({ version: 1, entries, files })
 }
 
+/**
+ * EN: Union internal snapshot documents with CLI bridge copies. Same fileName keeps the internal copy.
+ * JA: 内部 snapshot と CLI bridge の写しを合わせる。同じ fileName は内部を残す。
+ */
+export function mergeSnapshotDocumentsForSearch(
+  internal: Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }>,
+  bridge: Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }>
+): Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }> {
+  const seen = new Set<string>()
+  const out: Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }> = []
+  for (const doc of internal) {
+    if (seen.has(doc.meta.fileName)) {
+      continue
+    }
+    seen.add(doc.meta.fileName)
+    out.push(doc)
+  }
+  for (const doc of bridge) {
+    if (seen.has(doc.meta.fileName)) {
+      continue
+    }
+    seen.add(doc.meta.fileName)
+    out.push(doc)
+  }
+  return out
+}
+
 export function replaceSnapshotStoreFromDocuments(
   docs: Array<{ meta: SnapshotEntryMeta; markdown: string }>
 ): SnapshotsInternalStore {

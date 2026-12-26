@@ -16,7 +16,7 @@ scriptable な **https** タブを **YAML frontmatter** 付き **Markdown snapsh
 
 **保存先**（**`setting -list`** で設定。draft 待ちではない）:
 
-保存のたびに **`bmxt_snapshots_v1`** へ書く。検索もこの内部ストアを読む。ディスク側はミラー。**`setting -reload`** はディスク上の Markdown を内部へ重ねる（内部だけにあるファイルは残す）。
+保存のたびに **`bmxt_snapshots_v1`** へ書く。ディスク側はミラー。**`setting -reload`** はディスク上の Markdown を内部へ重ねる（内部だけにあるファイルは残す）。ローカルの **`search -list --snapshot`** は内部ストアに加え、localhost CLI がつながっているときはそのブラウザの CLI bridge snapshot も読む。**`search -list --peers`** は CLI へ **`search_query`** を送り、CLI は各ブラウザの bridge snapshot を検索する。
 
 | モード | 場所 |
 |--------|------|
