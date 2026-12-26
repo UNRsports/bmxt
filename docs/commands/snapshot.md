@@ -14,7 +14,7 @@ A snapshot's factual absolute path is **`snapshot://store/path`**, not the origi
 | **`snapshot -save`** + **Enter** | Saves the **active tab of the last-focused normal browser window** (same target resolution as **`dom -list`**). |
 | **`snapshot -save <tabId>`** + **Enter** | Saves the given tab id. |
 | **`snapshot --open-url --store <internal\|bridge> --path <path>`** | Opens the snapshot's origin page URL in a new tab. |
-| **`snapshot --open-file --store <internal\|bridge> --path <path>`** | Opens the snapshot Markdown itself (extension: new tab with the file text; CLI: prints the Markdown). |
+| **`snapshot --open-file --store <internal\|bridge> --path <path>`** | Asks the same-PC CLI to open the snapshot Markdown with the OS default app. The extension host cannot open the file by itself. If BMXt-CLI is not running or not connected, the prompt says so. If the connected CLI is too old for feature `snapshot_file_open`, the prompt asks for an update. Bridge files that already exist on disk, including another browser's `bridge/<browser>/…` path, are opened in place. Internal-only snapshots, and files the CLI does not already have, are copied to `~/.config/bmxt/open-cache/<browser>/snapshots/` and then opened. The CLI REPL opens an existing bridge file the same way; NonInteractive `bmxt exec` still prints the Markdown. |
 
 You can also start a save from the **tabs picker** action menu (`:snapshot`).
 

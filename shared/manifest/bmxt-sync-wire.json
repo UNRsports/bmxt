@@ -50,7 +50,8 @@
     "nav_result_typing",
     "capabilities",
     "security_grants",
-    "storage_bridge"
+    "storage_bridge",
+    "snapshot_file_open"
   ],
   "capabilities": [
     { "token": "translator:ja-en", "doc": "Peer can translate ja→en locally (Chrome Translator API)." },
@@ -704,6 +705,51 @@
       "role": "response",
       "fields": [
         { "name": "files", "type": "string", "array": true, "maxItems": 520, "maxBytes": 192, "nonEmpty": true }
+      ]
+    },
+    {
+      "type": "snapshot_file_stage",
+      "rust": "SnapshotFileStage",
+      "role": "request",
+      "reply": "snapshot_file_stage_result",
+      "idempotent": false,
+      "policyClass": "setup",
+      "doc": "Chunked write of one snapshot Markdown into the localhost CLI open-cache (todo §41). CLI-only inbound; browsers refuse.",
+      "fields": [
+        { "name": "browser", "type": "string", "maxBytes": 16, "enum": ["chrome", "brave", "firefox"], "doc": "Sender browser kind. Must match peer_announce.browser." },
+        { "name": "transferId", "type": "string", "maxBytes": 192, "nonEmpty": true },
+        { "name": "fileName", "type": "string", "maxBytes": 184, "nonEmpty": true, "doc": "Snapshot Markdown file name only (`*.md`, no slashes)." },
+        { "name": "seq", "type": "u32" },
+        { "name": "total", "type": "u32" },
+        { "name": "data", "type": "string", "maxBytes": 120000, "doc": "base64url chunk of the file bytes." }
+      ]
+    },
+    {
+      "type": "snapshot_file_stage_result",
+      "rust": "SnapshotFileStageResult",
+      "role": "response",
+      "fields": [{ "name": "written", "type": "bool", "default": false }]
+    },
+    {
+      "type": "snapshot_file_open",
+      "rust": "SnapshotFileOpen",
+      "role": "request",
+      "reply": "snapshot_file_open_result",
+      "idempotent": false,
+      "policyClass": "setup",
+      "doc": "Ask the localhost CLI to open a jailed snapshot Markdown file with the OS default app. CLI-only inbound; browsers refuse.",
+      "fields": [
+        { "name": "browser", "type": "string", "maxBytes": 16, "enum": ["chrome", "brave", "firefox"] },
+        { "name": "store", "type": "string", "maxBytes": 16, "enum": ["internal", "bridge"] },
+        { "name": "path", "type": "string", "maxBytes": 192, "nonEmpty": true }
+      ]
+    },
+    {
+      "type": "snapshot_file_open_result",
+      "rust": "SnapshotFileOpenResult",
+      "role": "response",
+      "fields": [
+        { "name": "openedPath", "type": "string", "optional": true, "maxBytes": 1024, "doc": "Absolute path the CLI opened, when ok." }
       ]
     },
     {

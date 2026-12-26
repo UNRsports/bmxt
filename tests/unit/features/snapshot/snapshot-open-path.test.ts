@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
   isSafeSnapshotPath,
+  snapshotMarkdownFileName,
   snapshotPathsMatch
 } from "../../../../shared/lib/features/snapshot/snapshot-open-path.ts"
 import { buildSnapshotOpenCommandLine } from "../../../../shared/lib/features/picker/build-picker-command-line.ts"
@@ -21,6 +22,17 @@ describe("snapshot open path", () => {
       true
     )
     assert.equal(snapshotPathsMatch("internal", "note.md", "note.md"), true)
+  })
+
+  it("extracts a snapshot Markdown file name from store paths", () => {
+    assert.equal(snapshotMarkdownFileName("note.md"), "note.md")
+    assert.equal(snapshotMarkdownFileName("snapshots/note.md"), "note.md")
+    assert.equal(
+      snapshotMarkdownFileName("bridge/firefox/snapshots/note.md"),
+      "note.md"
+    )
+    assert.equal(snapshotMarkdownFileName("snapshots/index.json"), null)
+    assert.equal(snapshotMarkdownFileName("../note.md"), null)
   })
 })
 

@@ -55,6 +55,27 @@ export function snapshotPathCandidates(store: SnapshotOpenStore, path: string): 
   return out
 }
 
+/** EN: Last path segment when it is a snapshot Markdown file name. */
+export function snapshotMarkdownFileName(path: string): string | null {
+  const trimmed = path.trim()
+  if (trimmed.includes("..") || trimmed.includes("\\")) {
+    return null
+  }
+  const slash = trimmed.lastIndexOf("/")
+  const name = slash >= 0 ? trimmed.slice(slash + 1) : trimmed
+  if (name.length < 4 || name.length > 184 || !name.endsWith(".md")) {
+    return null
+  }
+  const stem = name.slice(0, name.length - 3)
+  if (stem.length === 0) {
+    return null
+  }
+  if (!/^[A-Za-z0-9._-]+$/.test(stem)) {
+    return null
+  }
+  return name
+}
+
 export function snapshotPathsMatch(
   store: SnapshotOpenStore,
   requested: string,

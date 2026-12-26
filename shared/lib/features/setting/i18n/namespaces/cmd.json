@@ -576,8 +576,8 @@
     "en": "       snapshot --open-url --store <internal|bridge> --path <path>   — open the origin page"
   },
   "cmd.snapshot.usage.line3": {
-    "ja": "       snapshot --open-file --store <internal|bridge> --path <path>  — snapshot ファイルを開く。保存先は setting に従い、内部 storage が正本です。",
-    "en": "       snapshot --open-file --store <internal|bridge> --path <path>  — open the snapshot file. Storage follows setting; internal storage is canonical."
+    "ja": "       snapshot --open-file --store <internal|bridge> --path <path>  — snapshot ファイルを CLI で開く。CLI が無いときは理由を表示する。保存先は setting に従い、内部 storage が正本です。",
+    "en": "       snapshot --open-file --store <internal|bridge> --path <path>  — open the snapshot file via the CLI. Prints why if the CLI is missing. Storage follows setting; internal storage is canonical."
   },
   "cmd.snapshot.error.missingStore": {
     "ja": "error: snapshot には --store <internal|bridge> が必要です",
@@ -610,6 +610,10 @@
   "cmd.snapshot.open.rejected": {
     "ja": "error: snapshot を開けません: {path}",
     "en": "error: cannot open snapshot: {path}"
+  },
+  "cmd.snapshot.open.fileOpened": {
+    "ja": "snapshot ファイルを開きました: {path}",
+    "en": "opened snapshot file: {path}"
   },
   "cmd.tabs.error.exitListUsage": {
     "ja": "error: usage: tab -exit -list",

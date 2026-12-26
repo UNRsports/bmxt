@@ -34,6 +34,8 @@ pub const REQUEST_POLICY_TABLE: &[(&str, PolicyClass)] = &[
     ("storage_bridge_put", PolicyClass::Setup),
     ("storage_bridge_get", PolicyClass::Setup),
     ("storage_bridge_list", PolicyClass::Setup),
+    ("snapshot_file_stage", PolicyClass::Setup),
+    ("snapshot_file_open", PolicyClass::Setup),
 ];
 
 /// EN: Mutate-class (request type, op tag) pairs that only steer an overlay and commit nothing.
@@ -78,6 +80,8 @@ pub const PASS_THROUGH_TYPES: &[&str] = &[
     "storage_bridge_get_result",
     "storage_bridge_get_chunk",
     "storage_bridge_list_result",
+    "snapshot_file_stage_result",
+    "snapshot_file_open_result",
     "peer_announce",
     "hold_notice",
 ];

@@ -624,6 +624,64 @@ impl BusClient {
         let _ = session.send_command(&reply).await;
     }
 
+    pub async fn reply_snapshot_file_stage(
+        &self,
+        via_remote: &str,
+        reply_to: String,
+        ok: bool,
+        detail: Option<String>,
+        written: bool,
+    ) {
+        let (self_id, session) = {
+            let guard = self.inner.lock().await;
+            (
+                guard.self_id.clone(),
+                guard.by_remote.get(via_remote).cloned(),
+            )
+        };
+        let Some(session) = session else {
+            return;
+        };
+        let reply = SyncBusCommand::SnapshotFileStageResult {
+            id: new_id("sfs-r"),
+            reply_to,
+            from: self_id,
+            ok,
+            detail,
+            written,
+        };
+        let _ = session.send_command(&reply).await;
+    }
+
+    pub async fn reply_snapshot_file_open(
+        &self,
+        via_remote: &str,
+        reply_to: String,
+        ok: bool,
+        detail: Option<String>,
+        opened_path: Option<String>,
+    ) {
+        let (self_id, session) = {
+            let guard = self.inner.lock().await;
+            (
+                guard.self_id.clone(),
+                guard.by_remote.get(via_remote).cloned(),
+            )
+        };
+        let Some(session) = session else {
+            return;
+        };
+        let reply = SyncBusCommand::SnapshotFileOpenResult {
+            id: new_id("sfo-r"),
+            reply_to,
+            from: self_id,
+            ok,
+            detail,
+            opened_path,
+        };
+        let _ = session.send_command(&reply).await;
+    }
+
     pub async fn list_connected(&self) -> Vec<(String, String)> {
         if self.is_daemon_proxy() {
             return hub_rpc::list_connected().await.unwrap_or_default();
@@ -2062,6 +2120,57 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
                 daemon_proxy: None,
             };
             crate::storage_bridge::handle_list(&hub, via_remote, id, browser).await;
+        }
+        SyncBusCommand::SnapshotFileStage {
+            id,
+            from,
+            browser,
+            transfer_id,
+            file_name,
+            seq,
+            total,
+            data,
+            ..
+        } => {
+            let hub = BusClient {
+                inner: Arc::clone(&inner),
+                tabs_changed_tx: {
+                    let guard = inner.lock().await;
+                    guard.tabs_changed_tx.clone()
+                },
+                daemon_proxy: None,
+            };
+            crate::snapshot_file_open::handle_stage(
+                &hub,
+                via_remote,
+                id,
+                from,
+                browser,
+                transfer_id,
+                file_name,
+                seq,
+                total,
+                data,
+            )
+            .await;
+        }
+        SyncBusCommand::SnapshotFileOpen {
+            id,
+            browser,
+            store,
+            path,
+            ..
+        } => {
+            let hub = BusClient {
+                inner: Arc::clone(&inner),
+                tabs_changed_tx: {
+                    let guard = inner.lock().await;
+                    guard.tabs_changed_tx.clone()
+                },
+                daemon_proxy: None,
+            };
+            crate::snapshot_file_open::handle_open(&hub, via_remote, id, browser, store, path)
+                .await;
         }
         SyncBusCommand::MeshPeers { peers, from, .. } => {
             handle_mesh_peers(inner, via_remote, from, peers).await;

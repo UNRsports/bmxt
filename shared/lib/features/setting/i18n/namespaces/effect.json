@@ -164,12 +164,20 @@
     "en": "opened snapshot origin page in tab {tabId}: {url}"
   },
   "effect.snapshotOpen.fileOpened": {
-    "ja": "snapshot ファイルをタブ {tabId} で開きました: {path}",
-    "en": "opened snapshot file in tab {tabId}: {path}"
+    "ja": "snapshot ファイルを CLI で開きました: {path}",
+    "en": "opened snapshot file via CLI: {path}"
   },
   "effect.snapshotOpen.fileFailed": {
     "ja": "error: snapshot ファイルを開けませんでした: {path}",
     "en": "error: could not open snapshot file: {path}"
+  },
+  "effect.snapshotOpen.needsCli": {
+    "ja": "snapshot ファイルを開くには、同じ PC の BMXt-CLI を起動し、Family 接続してください。拡張機能だけではファイルを開けません。",
+    "en": "To open a snapshot file, start BMXt-CLI on this PC and join Family. The extension cannot open the file by itself."
+  },
+  "effect.snapshotOpen.updateCli": {
+    "ja": "snapshot ファイルを開くには、同じ PC の BMXt-CLI を新しい版に更新して再接続してください。今つながっている CLI はこの操作に対応していません。",
+    "en": "To open a snapshot file, update BMXt-CLI on this PC and reconnect. The connected CLI does not support this operation."
   },
   "effect.openUrlNewWindow.opened": {
     "ja": "新しいウィンドウ {windowId} を開きました: {url}",

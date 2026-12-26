@@ -14,7 +14,7 @@ snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元
 | **`snapshot -save`** + **Enter** | **直前にフォーカスした通常ウィンドウのアクティブタブ**を保存（タブ解決は **`dom -list`** と同系）。 |
 | **`snapshot -save <tabId>`** + **Enter** | 指定 tabId を保存。 |
 | **`snapshot --open-url --store <internal\|bridge> --path <path>`** | snapshot の元ページ URL を新しいタブで開く。 |
-| **`snapshot --open-file --store <internal\|bridge> --path <path>`** | snapshot の Markdown 自体を開く（拡張は新しいタブに本文、CLI は Markdown を表示）。 |
+| **`snapshot --open-file --store <internal\|bridge> --path <path>`** | 同じ PC の CLI に、OS の既定アプリで snapshot Markdown を開かせる。拡張ホストだけではファイルを開けない。BMXt-CLI が起動していない、または未接続なら、その旨をプロンプトに出す。つながっている CLI が feature `snapshot_file_open` に未対応なら更新を求める。ディスク上に既にある bridge ファイル（他ブラウザの `bridge/<browser>/…` を含む）はその場所で開く。内部だけの snapshot と、CLI にまだ無いファイルは `~/.config/bmxt/open-cache/<browser>/snapshots/` へ写してから開く。CLI の REPL も既存の bridge ファイルを同様に開く。NonInteractive の `bmxt exec` は Markdown を表示する。 |
 
 **tabs ピッカー**のアクションメニュー（`:snapshot`）からも起動できます。
 

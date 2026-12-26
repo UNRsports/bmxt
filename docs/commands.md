@@ -98,7 +98,7 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `setting -export` / `-import` / `-bg-import` / `-reset-default` / `-restore-setup` / `-storage` / `-pick-dir` / `-reload` / `-snapshot-storage` / `-snapshot-pick-dir` / `-sync-guide` | One-shot setting ops (same path as picker applies; see **[`setting`](commands/setting.md#setting)**) |
 | `snapshot -save [<tabId>]` | Save the active tab (or given tab) as a Markdown snapshot with YAML frontmatter (Obsidian-compatible); storage destination follows **setting** snapshot storage |
 | `snapshot --open-url --store <internal\|bridge> --path <path>` | Open the snapshot's origin page URL |
-| `snapshot --open-file --store <internal\|bridge> --path <path>` | Open the snapshot Markdown file (CLI prints the Markdown) |
+| `snapshot --open-file --store <internal\|bridge> --path <path>` | Open the snapshot Markdown file via the same-PC CLI (prompt explains if the CLI is missing) |
 | `setting -exit -list` | Close the settings picker column in this session |
 | `session` | Print usage and restore the prompt to `session ` for second tokens (see **[`session`](commands/session.md#session)**) |
 | `session -new [name]` | Create a new **terminal session** and switch to it; optional display name |

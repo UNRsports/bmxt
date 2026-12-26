@@ -845,6 +845,31 @@ export function createWebrtcCommandBusStabilizer(
                 files: []
               }
       await replyTo(command.from, reply)
+    } else if (
+      command.type === "snapshot_file_stage" ||
+      command.type === "snapshot_file_open"
+    ) {
+      const device = await loadOrCreateDeviceIdentity()
+      const reply: SyncBusCommand =
+        command.type === "snapshot_file_stage"
+          ? {
+              type: "snapshot_file_stage_result",
+              id: bytesToBase64Url(randomBytes(8)),
+              replyTo: command.id,
+              from: device.deviceId,
+              ok: false,
+              detail: "cli_only",
+              written: false
+            }
+          : {
+              type: "snapshot_file_open_result",
+              id: bytesToBase64Url(randomBytes(8)),
+              replyTo: command.id,
+              from: device.deviceId,
+              ok: false,
+              detail: "cli_only"
+            }
+      await replyTo(command.from, reply)
     } else if (command.type === "settings_apply") {
       const result = await applyRemoteSettingsChunk(command.from, command.setupSessionId, {
         transferId: command.transferId,

@@ -79,6 +79,37 @@ function crossFieldError(command: SyncBusCommand): SyncWireParseResult | null {
     }
     return null
   }
+  if (command.type === "snapshot_file_stage") {
+    if (command.transferId.length === 0 || command.fileName.length === 0 || command.fileName.includes("/")) {
+      return { ok: false, code: "invalid", path: "$", unknownType: null }
+    }
+    if (!STORAGE_BRIDGE_BROWSERS.has(command.browser)) {
+      return { ok: false, code: "invalid", path: "$.browser", unknownType: null }
+    }
+    if (
+      command.total === 0 ||
+      command.total > SETTINGS_APPLY_MAX_CHUNKS ||
+      command.seq >= command.total
+    ) {
+      return { ok: false, code: "out_of_range", path: "$.seq", unknownType: null }
+    }
+    if (exceedsUtf8Bytes(command.data, SETTINGS_APPLY_CHUNK_BYTES)) {
+      return { ok: false, code: "too_large", path: "$.data", unknownType: null }
+    }
+    return null
+  }
+  if (command.type === "snapshot_file_open") {
+    if (!STORAGE_BRIDGE_BROWSERS.has(command.browser)) {
+      return { ok: false, code: "invalid", path: "$.browser", unknownType: null }
+    }
+    if (command.store !== "internal" && command.store !== "bridge") {
+      return { ok: false, code: "invalid", path: "$.store", unknownType: null }
+    }
+    if (command.path.length === 0) {
+      return { ok: false, code: "invalid", path: "$.path", unknownType: null }
+    }
+    return null
+  }
   if (command.type === "storage_bridge_get_result") {
     if (command.total > SETTINGS_APPLY_MAX_CHUNKS) {
       return { ok: false, code: "out_of_range", path: "$.total", unknownType: null }

@@ -1,14 +1,82 @@
 import type { HostEffect } from "../../effect-types"
 import type { DispatchHostContext } from "../../dispatch-context"
 import { loadSnapshotDocument } from "../../../snapshot/snapshot-load-document"
-import { isSafeSnapshotPath, parseSnapshotOpenStore } from "../../../snapshot/snapshot-open-path"
+import {
+  isSafeSnapshotPath,
+  parseSnapshotOpenStore,
+  snapshotMarkdownFileName
+} from "../../../snapshot/snapshot-open-path"
+import {
+  resolveSnapshotFileOpenPeer,
+  snapshotFileOpenOnCli,
+  snapshotFileStageOnCli
+} from "../../../setting/snapshot-file-open-client"
 import { createTabInNormalBrowserWindow, parseHttpUrlForEffect } from "../shared"
 import { effectT } from "../effect-i18n"
 
 type E = Extract<HostEffect, { kind: "snapshot_open" }>
 
-function markdownDataUrl(markdown: string): string {
-  return `data:text/plain;charset=utf-8,${encodeURIComponent(markdown)}`
+function encodeUtf8(text: string): Uint8Array {
+  return new TextEncoder().encode(text)
+}
+
+async function applySnapshotOpenFile(
+  ctx: DispatchHostContext,
+  store: "internal" | "bridge",
+  path: string
+): Promise<string[]> {
+  try {
+    const resolved = await resolveSnapshotFileOpenPeer()
+    if (resolved.ok === false) {
+      if (resolved.reason === "update_cli") {
+        return [effectT(ctx, "effect.snapshotOpen.updateCli", {})]
+      }
+      if (resolved.reason === "unknown_browser") {
+        return [effectT(ctx, "effect.snapshotOpen.fileFailed", { path })]
+      }
+      return [effectT(ctx, "effect.snapshotOpen.needsCli", {})]
+    }
+
+    if (store === "bridge") {
+      const opened = await snapshotFileOpenOnCli(resolved.peer, "bridge", path)
+      if (opened.ok === true) {
+        return [effectT(ctx, "effect.snapshotOpen.fileOpened", { path: opened.openedPath })]
+      }
+      if (opened.detail !== "not_found") {
+        return [effectT(ctx, "effect.snapshotOpen.fileFailed", { path })]
+      }
+    }
+
+    const doc = await loadSnapshotDocument(store, path, {
+      includeCliBridge: ctx.searchIncludeCliBridgeSnapshots === true || store === "bridge"
+    })
+    if (doc === null) {
+      if (store === "bridge" && /^bridge\/(chrome|brave|firefox)\//.test(path)) {
+        return [effectT(ctx, "effect.snapshotOpen.otherBrowser", { path })]
+      }
+      return [effectT(ctx, "effect.snapshotOpen.notFound", { store, path })]
+    }
+    const fileName =
+      snapshotMarkdownFileName(doc.path) ?? snapshotMarkdownFileName(path)
+    if (fileName === null) {
+      return [effectT(ctx, "effect.snapshotOpen.rejected", { path })]
+    }
+    const staged = await snapshotFileStageOnCli(
+      resolved.peer,
+      fileName,
+      encodeUtf8(doc.markdown)
+    )
+    if (staged.ok === false) {
+      return [effectT(ctx, "effect.snapshotOpen.fileFailed", { path: doc.path })]
+    }
+    const opened = await snapshotFileOpenOnCli(resolved.peer, "internal", fileName)
+    if (opened.ok === false) {
+      return [effectT(ctx, "effect.snapshotOpen.fileFailed", { path: doc.path })]
+    }
+    return [effectT(ctx, "effect.snapshotOpen.fileOpened", { path: opened.openedPath })]
+  } catch {
+    return [effectT(ctx, "effect.snapshotOpen.fileFailed", { path })]
+  }
 }
 
 export async function applySnapshotOpenEffect(
@@ -26,6 +94,9 @@ export async function applySnapshotOpenEffect(
   ) {
     return [effectT(ctx, "effect.snapshotOpen.rejected", { path: e.path })]
   }
+  if (mode === "file") {
+    return await applySnapshotOpenFile(ctx, store, path)
+  }
   const doc = await loadSnapshotDocument(store, path, {
     includeCliBridge: ctx.searchIncludeCliBridgeSnapshots === true || store === "bridge"
   })
@@ -35,30 +106,18 @@ export async function applySnapshotOpenEffect(
     }
     return [effectT(ctx, "effect.snapshotOpen.notFound", { store, path })]
   }
-  if (mode === "url") {
-    const url = parseHttpUrlForEffect(doc.url)
-    if (!url) {
-      return [effectT(ctx, "effect.snapshotOpen.noUrl", { path: doc.path })]
-    }
-    const tab = await createTabInNormalBrowserWindow(url)
-    if (!tab) {
-      return [effectT(ctx, "effect.openUrlNewTab.failed", { url })]
-    }
-    return [
-      effectT(ctx, "effect.snapshotOpen.urlOpened", {
-        tabId: String(tab.id),
-        url
-      })
-    ]
+  const url = parseHttpUrlForEffect(doc.url)
+  if (!url) {
+    return [effectT(ctx, "effect.snapshotOpen.noUrl", { path: doc.path })]
   }
-  const tab = await createTabInNormalBrowserWindow(markdownDataUrl(doc.markdown))
+  const tab = await createTabInNormalBrowserWindow(url)
   if (!tab) {
-    return [effectT(ctx, "effect.snapshotOpen.fileFailed", { path: doc.path })]
+    return [effectT(ctx, "effect.openUrlNewTab.failed", { url })]
   }
   return [
-    effectT(ctx, "effect.snapshotOpen.fileOpened", {
+    effectT(ctx, "effect.snapshotOpen.urlOpened", {
       tabId: String(tab.id),
-      path: doc.path
+      url
     })
   ]
 }

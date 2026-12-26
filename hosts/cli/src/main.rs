@@ -30,6 +30,7 @@ mod setup_push;
 mod setup_session;
 mod setup_wizard;
 mod shell;
+mod snapshot_file_open;
 mod snapshot_open;
 mod storage_bridge;
 mod system_cmd;

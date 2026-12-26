@@ -86,6 +86,7 @@ pub const BMXT_COMPAT_FEATURES: &[&str] = &[
     "capabilities",
     "security_grants",
     "storage_bridge",
+    "snapshot_file_open",
 ];
 
 /// EN: Closed capability vocabulary (peer_announce.capabilities).
@@ -134,6 +135,10 @@ pub const SYNC_BUS_MESSAGE_TYPES: &[&str] = &[
     "storage_bridge_get_chunk",
     "storage_bridge_list",
     "storage_bridge_list_result",
+    "snapshot_file_stage",
+    "snapshot_file_stage_result",
+    "snapshot_file_open",
+    "snapshot_file_open_result",
     "peer_announce",
     "hold_notice",
 ];
@@ -1110,6 +1115,61 @@ pub enum SyncBusCommand {
         detail: Option<String>,
         files: Vec<String>,
     },
+    /// EN: Chunked write of one snapshot Markdown into the localhost CLI open-cache (todo §41). CLI-only inbound; browsers refuse.
+    #[serde(rename = "snapshot_file_stage")]
+    SnapshotFileStage {
+        id: String,
+        from: String,
+        /// EN: Sender browser kind. Must match peer_announce.browser.
+        browser: String,
+        #[serde(rename = "transferId")]
+        transfer_id: String,
+        /// EN: Snapshot Markdown file name only (`*.md`, no slashes).
+        #[serde(rename = "fileName")]
+        file_name: String,
+        seq: u32,
+        total: u32,
+        /// EN: base64url chunk of the file bytes.
+        data: String,
+        /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
+        #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
+        idempotency_key: Option<String>,
+    },
+    #[serde(rename = "snapshot_file_stage_result")]
+    SnapshotFileStageResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        #[serde(default)]
+        written: bool,
+    },
+    /// EN: Ask the localhost CLI to open a jailed snapshot Markdown file with the OS default app. CLI-only inbound; browsers refuse.
+    #[serde(rename = "snapshot_file_open")]
+    SnapshotFileOpen {
+        id: String,
+        from: String,
+        browser: String,
+        store: String,
+        path: String,
+        /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
+        #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
+        idempotency_key: Option<String>,
+    },
+    #[serde(rename = "snapshot_file_open_result")]
+    SnapshotFileOpenResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        /// EN: Absolute path the CLI opened, when ok.
+        #[serde(rename = "openedPath", default, skip_serializing_if = "Option::is_none")]
+        opened_path: Option<String>,
+    },
     /// EN: Advertise wire protocol + feature set (+ optional capabilities).
     #[serde(rename = "peer_announce")]
     PeerAnnounce {
@@ -1346,6 +1406,38 @@ impl SyncBusCommand {
                 if files.len() > 520 { return Err(WireError::TooLarge); }
                 for item in files.iter() { if item.is_empty() { return Err(WireError::Invalid); } if item.len() > 192 { return Err(WireError::TooLarge); } }
             }
+            SyncBusCommand::SnapshotFileStage { id, from, browser, transfer_id, file_name, data, idempotency_key, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if browser.len() > 16 { return Err(WireError::TooLarge); }
+                if !["chrome", "brave", "firefox"].contains(&browser.as_str()) { return Err(WireError::Invalid); }
+                if transfer_id.is_empty() { return Err(WireError::Invalid); }
+                if transfer_id.len() > 192 { return Err(WireError::TooLarge); }
+                if file_name.is_empty() { return Err(WireError::Invalid); }
+                if file_name.len() > 184 { return Err(WireError::TooLarge); }
+                if data.len() > 120000 { return Err(WireError::TooLarge); }
+                if let Some(value) = idempotency_key { if value.len() > 192 { return Err(WireError::TooLarge); } }
+            }
+            SyncBusCommand::SnapshotFileStageResult { id, from, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+            }
+            SyncBusCommand::SnapshotFileOpen { id, from, browser, store, path, idempotency_key, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if browser.len() > 16 { return Err(WireError::TooLarge); }
+                if !["chrome", "brave", "firefox"].contains(&browser.as_str()) { return Err(WireError::Invalid); }
+                if store.len() > 16 { return Err(WireError::TooLarge); }
+                if !["internal", "bridge"].contains(&store.as_str()) { return Err(WireError::Invalid); }
+                if path.is_empty() { return Err(WireError::Invalid); }
+                if path.len() > 192 { return Err(WireError::TooLarge); }
+                if let Some(value) = idempotency_key { if value.len() > 192 { return Err(WireError::TooLarge); } }
+            }
+            SyncBusCommand::SnapshotFileOpenResult { id, from, opened_path, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if let Some(value) = opened_path { if value.len() > 1024 { return Err(WireError::TooLarge); } }
+            }
             SyncBusCommand::PeerAnnounce { id, from, capabilities, browser, display_name, .. } => {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
@@ -1404,6 +1496,10 @@ impl SyncBusCommand {
             SyncBusCommand::StorageBridgeGetChunk { id, .. } => id,
             SyncBusCommand::StorageBridgeList { id, .. } => id,
             SyncBusCommand::StorageBridgeListResult { id, .. } => id,
+            SyncBusCommand::SnapshotFileStage { id, .. } => id,
+            SyncBusCommand::SnapshotFileStageResult { id, .. } => id,
+            SyncBusCommand::SnapshotFileOpen { id, .. } => id,
+            SyncBusCommand::SnapshotFileOpenResult { id, .. } => id,
             SyncBusCommand::PeerAnnounce { id, .. } => id,
             SyncBusCommand::HoldNotice { id, .. } => id,
         }
@@ -1448,6 +1544,10 @@ impl SyncBusCommand {
             SyncBusCommand::StorageBridgeGetChunk { from, .. } => from,
             SyncBusCommand::StorageBridgeList { from, .. } => from,
             SyncBusCommand::StorageBridgeListResult { from, .. } => from,
+            SyncBusCommand::SnapshotFileStage { from, .. } => from,
+            SyncBusCommand::SnapshotFileStageResult { from, .. } => from,
+            SyncBusCommand::SnapshotFileOpen { from, .. } => from,
+            SyncBusCommand::SnapshotFileOpenResult { from, .. } => from,
             SyncBusCommand::PeerAnnounce { from, .. } => from,
             SyncBusCommand::HoldNotice { from, .. } => from,
         }
@@ -1492,6 +1592,10 @@ impl SyncBusCommand {
             SyncBusCommand::StorageBridgeGetChunk { .. } => "storage_bridge_get_chunk",
             SyncBusCommand::StorageBridgeList { .. } => "storage_bridge_list",
             SyncBusCommand::StorageBridgeListResult { .. } => "storage_bridge_list_result",
+            SyncBusCommand::SnapshotFileStage { .. } => "snapshot_file_stage",
+            SyncBusCommand::SnapshotFileStageResult { .. } => "snapshot_file_stage_result",
+            SyncBusCommand::SnapshotFileOpen { .. } => "snapshot_file_open",
+            SyncBusCommand::SnapshotFileOpenResult { .. } => "snapshot_file_open_result",
             SyncBusCommand::PeerAnnounce { .. } => "peer_announce",
             SyncBusCommand::HoldNotice { .. } => "hold_notice",
         }
@@ -1536,6 +1640,10 @@ impl SyncBusCommand {
             SyncBusCommand::StorageBridgeGetChunk { reply_to, .. } => Some(reply_to.as_str()),
             SyncBusCommand::StorageBridgeList { .. } => None,
             SyncBusCommand::StorageBridgeListResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::SnapshotFileStage { .. } => None,
+            SyncBusCommand::SnapshotFileStageResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::SnapshotFileOpen { .. } => None,
+            SyncBusCommand::SnapshotFileOpenResult { reply_to, .. } => Some(reply_to.as_str()),
             SyncBusCommand::PeerAnnounce { .. } => None,
             SyncBusCommand::HoldNotice { .. } => None,
         }
@@ -1580,6 +1688,10 @@ impl SyncBusCommand {
             SyncBusCommand::StorageBridgeGetChunk { .. } => None,
             SyncBusCommand::StorageBridgeList { .. } => None,
             SyncBusCommand::StorageBridgeListResult { .. } => None,
+            SyncBusCommand::SnapshotFileStage { idempotency_key, .. } => idempotency_key.as_deref(),
+            SyncBusCommand::SnapshotFileStageResult { .. } => None,
+            SyncBusCommand::SnapshotFileOpen { idempotency_key, .. } => idempotency_key.as_deref(),
+            SyncBusCommand::SnapshotFileOpenResult { .. } => None,
             SyncBusCommand::PeerAnnounce { .. } => None,
             SyncBusCommand::HoldNotice { .. } => None,
         }
@@ -1625,6 +1737,10 @@ impl SyncBusCommand {
             SyncBusCommand::StorageBridgeGetChunk { .. } => None,
             SyncBusCommand::StorageBridgeList { .. } => Some("setup"),
             SyncBusCommand::StorageBridgeListResult { .. } => None,
+            SyncBusCommand::SnapshotFileStage { .. } => Some("setup"),
+            SyncBusCommand::SnapshotFileStageResult { .. } => None,
+            SyncBusCommand::SnapshotFileOpen { .. } => Some("setup"),
+            SyncBusCommand::SnapshotFileOpenResult { .. } => None,
             SyncBusCommand::PeerAnnounce { .. } => None,
             SyncBusCommand::HoldNotice { .. } => None,
         }
@@ -1670,6 +1786,10 @@ impl SyncBusCommand {
             SyncBusCommand::StorageBridgeGetChunk { .. } => {}
             SyncBusCommand::StorageBridgeList { .. } => {}
             SyncBusCommand::StorageBridgeListResult { .. } => {}
+            SyncBusCommand::SnapshotFileStage { .. } => {}
+            SyncBusCommand::SnapshotFileStageResult { .. } => {}
+            SyncBusCommand::SnapshotFileOpen { .. } => {}
+            SyncBusCommand::SnapshotFileOpenResult { .. } => {}
             SyncBusCommand::PeerAnnounce { .. } => {}
             SyncBusCommand::HoldNotice { .. } => {}
         }
@@ -1715,6 +1835,10 @@ impl SyncBusCommand {
             SyncBusCommand::StorageBridgeGetChunk { .. } => false,
             SyncBusCommand::StorageBridgeList { .. } => false,
             SyncBusCommand::StorageBridgeListResult { .. } => false,
+            SyncBusCommand::SnapshotFileStage { .. } => false,
+            SyncBusCommand::SnapshotFileStageResult { .. } => false,
+            SyncBusCommand::SnapshotFileOpen { .. } => false,
+            SyncBusCommand::SnapshotFileOpenResult { .. } => false,
             SyncBusCommand::PeerAnnounce { .. } => false,
             SyncBusCommand::HoldNotice { .. } => false,
         }

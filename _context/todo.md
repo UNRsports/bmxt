@@ -3100,6 +3100,8 @@ door HTTP と native messaging は使わない。握手後の Family DataChannel
 
 **GUI 例外:** search ピッカーで snapshot 行の `→` が動作選択列を開くのは、キー操作と列レイアウトの GUI 制約。Enter は `snapshot --open-url|--open-file --store … --path …` を組み立てて送るだけ。
 
+**追記（2026-12-26 · `--open-file` は CLI）:** 拡張の `snapshot --open-file` は同じ PC の CLI にファイルを開かせる。コマンド行は変わらない。feature `snapshot_file_open`。`snapshot_file_stage` は open-cache へチャンク書き、`snapshot_file_open` は jail 済み Markdown を `xdg-open`。CLI 未接続・未対応はプロンプトに EN+JA で理由を出す。`data:` URL へは戻さない。`--open-url` は拡張のまま。`wireProtocol` は上げない。
+
 **参照:** `shared/lib/features/setting/settings.ts` · `shared/lib/features/setting/ui-settings-bootstrap.ts` · `shared/lib/features/snapshot/snapshot-storage.ts` · `shared/crates/bmxt-core/src/cmd/setting.rs` · `shared/manifest/bmxt-codegen.json` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/bus.rs` · `shared/crates/bmxt-ui-settings/src/paths.rs` · `docs/commands/setting.md` · `docs/commands/snapshot.md` · `_context/cli-peer/CONTRACT.md`
 
 ---

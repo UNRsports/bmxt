@@ -166,6 +166,31 @@
       }
     },
     {
+      "name": "snapshot_file_stage",
+      "message": {
+        "type": "snapshot_file_stage",
+        "id": "sfs1",
+        "from": "dev-a",
+        "browser": "firefox",
+        "transferId": "tr-snap",
+        "fileName": "note.md",
+        "seq": 0,
+        "total": 1,
+        "data": "IyBOb3Rl"
+      }
+    },
+    {
+      "name": "snapshot_file_open",
+      "message": {
+        "type": "snapshot_file_open",
+        "id": "sfo1",
+        "from": "dev-a",
+        "browser": "chrome",
+        "store": "bridge",
+        "path": "snapshots/note.md"
+      }
+    },
+    {
       "name": "settings_apply at bounds",
       "message": {
         "type": "settings_apply",

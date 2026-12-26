@@ -132,6 +132,35 @@ impl SyncBusCommand {
             SyncBusCommand::StorageBridgeList { browser, .. } => {
                 storage_bridge_browser_check(browser)?;
             }
+            SyncBusCommand::SnapshotFileStage {
+                browser,
+                transfer_id,
+                file_name,
+                seq,
+                total,
+                data,
+                ..
+            } => {
+                storage_bridge_browser_check(browser)?;
+                if transfer_id.is_empty() || file_name.is_empty() || file_name.contains('/') {
+                    return Err(WireError::Invalid);
+                }
+                settings_apply_chunk_check(*seq, *total, data.len())?;
+            }
+            SyncBusCommand::SnapshotFileOpen {
+                browser,
+                store,
+                path,
+                ..
+            } => {
+                storage_bridge_browser_check(browser)?;
+                if store != "internal" && store != "bridge" {
+                    return Err(WireError::Invalid);
+                }
+                if path.is_empty() {
+                    return Err(WireError::Invalid);
+                }
+            }
             SyncBusCommand::StorageBridgeGetResult { total, .. } => {
                 if *total > SETTINGS_APPLY_MAX_CHUNKS {
                     return Err(WireError::Invalid);

@@ -1171,6 +1171,19 @@ impl<'a> CliHostAdapter<'a> {
             }
         };
         if mode == "file" {
+            if self.mode.allows_interactive_ui() {
+                if let Ok(abs) =
+                    crate::snapshot_open::resolve_cli_bridge_snapshot_path(&config_dir, store, path)
+                {
+                    if crate::snapshot_open::xdg_open_path(&abs).is_ok() {
+                        self.out(t_cli(
+                            "cmd.snapshot.open.fileOpened",
+                            &[("path", &abs.to_string_lossy())],
+                        ));
+                        return Ok(());
+                    }
+                }
+            }
             for line in doc.markdown.lines() {
                 self.out(line.to_string());
             }

@@ -98,7 +98,7 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `setting -export` / `-import` / `-bg-import` / `-reset-default` / `-restore-setup` / `-storage` / `-pick-dir` / `-reload` / `-snapshot-storage` / `-snapshot-pick-dir` / `-sync-guide` | 設定ワンショット操作（ピッカー適用と同じ経路。**[`setting`](commands/setting.md#setting-ja)** 参照） |
 | `snapshot -save [<tabId>]` | アクティブタブ（または指定 tabId）を YAML frontmatter 付き Markdown snapshot として保存（Obsidian 連携向け）。保存先は **setting** の snapshot 保存先設定に従う |
 | `snapshot --open-url --store <internal\|bridge> --path <path>` | snapshot の元ページ URL を開く |
-| `snapshot --open-file --store <internal\|bridge> --path <path>` | snapshot の Markdown ファイルを開く（CLI は Markdown を表示） |
+| `snapshot --open-file --store <internal\|bridge> --path <path>` | 同じ PC の CLI で snapshot の Markdown ファイルを開く（CLI が無いときはその旨を表示） |
 | `setting -exit -list` | 当該セッションの設定ピッカー列を閉じる |
 | `session` | 利用案内を表示し、続けて `session ` へ入力復元（第二トークン用。**[`session`](commands/session.md#session-ja)** 参照） |
 | `session -new [name]` | 新しい **ターミナルセッション** を作成して切り替え。表示名は任意 |

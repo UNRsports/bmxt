@@ -61,7 +61,7 @@ fn is_bundle_image_name(name: &str) -> bool {
     false
 }
 
-fn is_snapshot_md_name(name: &str) -> bool {
+pub fn is_snapshot_md_name(name: &str) -> bool {
     if name.len() < 4 || name.len() > 184 {
         return false;
     }

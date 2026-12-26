@@ -116,6 +116,31 @@
       }
     },
     {
+      "name": "snapshot_file_stage slash in fileName",
+      "message": {
+        "type": "snapshot_file_stage",
+        "id": "xsfs1",
+        "from": "dev-a",
+        "browser": "firefox",
+        "transferId": "tr-snap",
+        "fileName": "snapshots/note.md",
+        "seq": 0,
+        "total": 1,
+        "data": "IyBOb3Rl"
+      }
+    },
+    {
+      "name": "snapshot_file_open bad store",
+      "message": {
+        "type": "snapshot_file_open",
+        "id": "xsfo1",
+        "from": "dev-a",
+        "browser": "chrome",
+        "store": "vault",
+        "path": "note.md"
+      }
+    },
+    {
       "name": "storage_bridge_put unknown browser",
       "message": {
         "type": "storage_bridge_put",
