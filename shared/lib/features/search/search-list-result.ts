@@ -9,6 +9,7 @@ import {
   pickerEntrySearchSources,
   searchPickerSummaryLine
 } from "../side-picker/model/picker-entry.ts"
+import { organizeSearchHits, searchHitAbsolutePath } from "./search-hit-identity.ts"
 import {
   SEARCH_HIT_PAGE_MATCHES_FIELD,
   serializeSearchPageMatchesField
@@ -79,16 +80,20 @@ export function buildSearchListResult(
   }
 
   const noticeRecords = noticeRecordsFromAdapterLines(leadingNotices, pattern)
-  const records: ListRecord[] = entries.map((entry, index) => {
+  const organized = organizeSearchHits(entries)
+  const records: ListRecord[] = organized.map((entry, index) => {
     const sources = pickerEntrySearchSources(entry)
     const sourceLabel = sources.length > 0 ? sources.join(",") : entry.source
     const hitCount = entry.pageMatches?.length ?? 0
     const summary = searchPickerSummaryLine(entry, legendMode)
     const pageMatchesJson = serializeSearchPageMatchesField(entry.pageMatches)
     const displayIndex = noticeRecords.length + index + 1
+    const absolutePath = searchHitAbsolutePath(entry)
     const fields: ListRecord["fields"] = {
       index: displayIndex,
       source: sourceLabel,
+      channel: sourceLabel,
+      absolutePath,
       title: entry.title,
       url: entry.url,
       tabId: entry.tabId ?? null,
@@ -142,7 +147,7 @@ export function buildSearchListResult(
       fields,
       display: {
         label: summary,
-        detail: entry.url
+        detail: absolutePath
       },
       pipeLine: [
         "search.hit",

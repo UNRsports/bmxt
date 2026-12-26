@@ -85,6 +85,24 @@ export async function applyRemoteSearchQuery(options: {
         typeof parentIdRaw === "string" && parentIdRaw.trim().length > 0
           ? parentIdRaw.trim()
           : null
+      const absolutePathRaw = record.fields.absolutePath
+      const absolutePath =
+        typeof absolutePathRaw === "string" && absolutePathRaw.trim().length > 0
+          ? absolutePathRaw.trim()
+          : null
+      const dateAdded =
+        typeof record.fields.dateAdded === "number" && Number.isFinite(record.fields.dateAdded)
+          ? Math.trunc(record.fields.dateAdded)
+          : null
+      const lastVisitTime =
+        typeof record.fields.lastVisitTime === "number" &&
+        Number.isFinite(record.fields.lastVisitTime)
+          ? Math.trunc(record.fields.lastVisitTime)
+          : null
+      const visitCount =
+        typeof record.fields.visitCount === "number" && Number.isFinite(record.fields.visitCount)
+          ? Math.trunc(record.fields.visitCount)
+          : null
       hits.push(
         clipRemoteSearchHitFields({
           index: hits.length + 1,
@@ -99,7 +117,11 @@ export async function applyRemoteSearchQuery(options: {
           bookmarkId,
           parentId,
           path,
-          store
+          store,
+          absolutePath,
+          dateAdded,
+          lastVisitTime,
+          visitCount
         })
       )
     }

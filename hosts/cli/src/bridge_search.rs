@@ -274,6 +274,10 @@ pub fn search_bridge_snapshots(config_dir: &Path, dispatch_line: &str) -> Bridge
                 parent_id: None,
                 path: Some(format!("bridge/{browser}/{rel}")),
                 store: Some("bridge".to_string()),
+                absolute_path: Some(format!("snapshot://bridge/bridge/{browser}/{rel}")),
+                date_added: None,
+                last_visit_time: None,
+                visit_count: None,
             }));
         }
         if truncated {

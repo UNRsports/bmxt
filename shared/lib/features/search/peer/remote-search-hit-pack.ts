@@ -17,11 +17,16 @@ export function clipRemoteSearchHitFields(hit: SyncRemoteSearchHit): SyncRemoteS
     typeof hit.path === "string" && hit.path.length > 0
       ? clipUtf8(hit.path, SEARCH_REMOTE_PATH_MAX_BYTES)
       : hit.path
+  const absolutePath =
+    typeof hit.absolutePath === "string" && hit.absolutePath.length > 0
+      ? clipUtf8(hit.absolutePath, SEARCH_REMOTE_URL_MAX_BYTES)
+      : hit.absolutePath
   return {
     ...hit,
     title,
     url,
-    path
+    path,
+    absolutePath
   }
 }
 

@@ -1,17 +1,6 @@
 import { clipUtf8 } from "../../format/utf8-text.ts"
+import { organizeSearchHits } from "../../search/search-hit-identity.ts"
 import type { PickerEntry, PickerSource, SearchPageMatch } from "./picker-entry"
-
-const SEARCH_MERGE_SOURCES: PickerSource[] = ["history", "bookmark", "page", "snapshot"]
-
-function entrySearchSources(entry: PickerEntry): PickerSource[] {
-  if (entry.sources && entry.sources.length > 0) {
-    return SEARCH_MERGE_SOURCES.filter((s) => entry.sources!.includes(s))
-  }
-  if (SEARCH_MERGE_SOURCES.includes(entry.source)) {
-    return [entry.source]
-  }
-  return []
-}
 
 const SCOPE_RE = /^\[(history|bookmark|page|snapshot)\]$/i
 const MATCH_LINE_RE = /^L(\d+):\s*(.*)$/s
@@ -152,7 +141,8 @@ export function pickerEntriesFromSearchLines(lines: string[]): PickerEntry[] {
       i++
     }
     const trimmedUrl = url.trim()
-    if (!isOpenableUrl(trimmedUrl)) {
+    const snapshotHasPath = scope === "snapshot" && fieldPath.trim().length > 0
+    if (!snapshotHasPath && !isOpenableUrl(trimmedUrl)) {
       i++
       continue
     }
@@ -166,8 +156,10 @@ export function pickerEntriesFromSearchLines(lines: string[]): PickerEntry[] {
         : scope === "bookmark" && bookmarkId.length > 0
           ? `bookmark-${bookmarkId}`
           : scope === "snapshot"
-            ? `snapshot-${entries.length}-${trimmedUrl}`
-            : `${scope}-${entries.length}-${trimmedUrl}`
+            ? `snapshot-${store || "unknown"}-${fieldPath || trimmedUrl}`
+            : scope === "history" && lastVisitTime.length > 0
+              ? `history-${lastVisitTime}-${trimmedUrl}`
+              : `${scope}-${entries.length}-${trimmedUrl}`
     const meta: Record<string, string> = {}
     if (scope === "snapshot" && fieldPath) {
       meta.path = fieldPath
@@ -194,8 +186,8 @@ export function pickerEntriesFromSearchLines(lines: string[]): PickerEntry[] {
       id: entryId,
       source: scope,
       sources: [scope],
-      title: title.trim() || trimmedUrl,
-      url: trimmedUrl,
+      title: title.trim() || trimmedUrl || fieldPath,
+      url: isOpenableUrl(trimmedUrl) ? trimmedUrl : "",
       tabId: scope === "page" ? tabId : undefined,
       windowId: scope === "page" ? windowId : undefined,
       pageMatches: normalizedMatches,
@@ -203,95 +195,7 @@ export function pickerEntriesFromSearchLines(lines: string[]): PickerEntry[] {
     })
     i++
   }
-  return mergeEntriesByUrl(mergePageEntriesByTab(entries))
-}
-
-function normalizeUrlForSearchDedup(url: string): string {
-  try {
-    const u = new URL(url.trim())
-    let host = u.hostname.toLowerCase()
-    if (host.startsWith("www.")) {
-      host = host.slice(4)
-    }
-    let path = u.pathname
-    if (path.length > 1 && path.endsWith("/")) {
-      path = path.slice(0, -1)
-    }
-    return `${host}${path}`
-  } catch {
-    return url.trim().toLowerCase()
-  }
-}
-
-function primarySearchSource(entry: PickerEntry): PickerSource {
-  const sources = entrySearchSources(entry)
-  if (sources.includes("page") && entry.pageMatches && entry.pageMatches.length > 0) {
-    return "page"
-  }
-  return sources[0] ?? entry.source
-}
-
-function mergeSearchSources(a: PickerEntry, b: PickerEntry): PickerSource[] {
-  const merged = new Set<PickerSource>([...entrySearchSources(a), ...entrySearchSources(b)])
-  return SEARCH_MERGE_SOURCES.filter((s) => merged.has(s))
-}
-
-function preferSearchTitle(current: string, currentUrl: string, next: string): string {
-  const cur = current.trim()
-  const nxt = next.trim()
-  if (!nxt || nxt === "(no title)") {
-    return cur
-  }
-  if (!cur || cur === "(no title)" || cur === currentUrl) {
-    return nxt
-  }
-  return cur
-}
-
-/** EN: One picker row per URL; union history / bookmark / page scope labels. */
-function mergeEntriesByUrl(entries: PickerEntry[]): PickerEntry[] {
-  const order: PickerEntry[] = []
-  const byUrl = new Map<string, PickerEntry>()
-
-  for (const entry of entries) {
-    // EN: A snapshot is a saved file, not the live page. Keep it as its own row even when the URL matches.
-    // JA: snapshot は保存ファイルであり、開いているページそのものではない。URL が同じでも別行にする。
-    if (entry.source === "snapshot" || entrySearchSources(entry).includes("snapshot")) {
-      order.push({
-        ...entry,
-        sources: entrySearchSources(entry)
-      })
-      continue
-    }
-    const key = normalizeUrlForSearchDedup(entry.url)
-    const prev = byUrl.get(key)
-    if (!prev) {
-      const row: PickerEntry = {
-        ...entry,
-        sources: entrySearchSources(entry)
-      }
-      byUrl.set(key, row)
-      order.push(row)
-      continue
-    }
-
-    prev.sources = mergeSearchSources(prev, entry)
-    if (entry.pageMatches && entry.pageMatches.length > 0) {
-      const combined = [...(prev.pageMatches ?? []), ...entry.pageMatches]
-      prev.pageMatches = assignSnippetOccurrences(combined)
-    }
-    if (entry.tabId != null) {
-      prev.tabId = entry.tabId
-    }
-    if (entry.windowId != null) {
-      prev.windowId = entry.windowId
-    }
-    prev.title = preferSearchTitle(prev.title, prev.url, entry.title)
-    prev.source = primarySearchSource(prev)
-    prev.id = prev.tabId != null ? `page-tab-${prev.tabId}` : `search-${key}`
-  }
-
-  return order
+  return organizeSearchHits(mergePageEntriesByTab(entries))
 }
 
 /** EN: Legacy logs used one block per line hit; merge into one row per tab. */

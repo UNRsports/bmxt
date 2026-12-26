@@ -1,7 +1,5 @@
 import type { PickerEntry } from "../side-picker/model/picker-entry"
-import { isHttpUrl } from "../url/is-http-url"
 import { isScriptablePageUrl } from "../url/is-scriptable-page-url"
-import { normalizeUrlForSearchDedup } from "./search-url-dedup"
 
 export type OpenTabResolution = { tabId: number; windowId: number }
 
@@ -10,14 +8,11 @@ export async function listOpenTabsByNormalizedUrl(): Promise<Map<string, OpenTab
   const byUrl = new Map<string, OpenTabResolution>()
   const tabs = await chrome.tabs.query({})
   for (const tab of tabs) {
-    if (tab.discarded || tab.id == null || tab.windowId == null || !isHttpUrl(tab.url)) {
+    if (tab.discarded || tab.id == null || tab.windowId == null || !isScriptablePageUrl(tab.url)) {
       continue
     }
-    if (!isScriptablePageUrl(tab.url)) {
-      continue
-    }
-    const key = normalizeUrlForSearchDedup(tab.url)
-    if (!byUrl.has(key)) {
+    const key = tab.url ?? ""
+    if (key.length > 0 && !byUrl.has(key)) {
       byUrl.set(key, { tabId: tab.id, windowId: tab.windowId })
     }
   }
@@ -41,36 +36,23 @@ async function resolveStoredTabId(tabId: number): Promise<OpenTabResolution | nu
   return null
 }
 
-/** EN: Resolve an open http(s) tab for this entry (stored tabId or URL match). */
+/**
+ * EN: Resolve the open tab only for a page-channel hit, using its tabId.
+ *     History, bookmark, and snapshot rows are not rewritten as open tabs by URL.
+ * JA: page チャンネルのヒットだけ、その tabId で開タブを解決する。
+ *     履歴・ブックマーク・snapshot を URL 一致で開タブ扱いしない。
+ */
 export async function resolveOpenTabForSearchEntry(
   entry: PickerEntry,
-  openTabsByUrl?: ReadonlyMap<string, OpenTabResolution>
+  _openTabsByUrl?: ReadonlyMap<string, OpenTabResolution>
 ): Promise<OpenTabResolution | null> {
-  if (entry.tabId != null) {
-    const stored = await resolveStoredTabId(entry.tabId)
-    if (stored) {
-      return stored
-    }
+  if (entry.source !== "page" || entry.tabId == null) {
+    return null
   }
-
-  const targetKey = normalizeUrlForSearchDedup(entry.url)
-  if (openTabsByUrl) {
-    return openTabsByUrl.get(targetKey) ?? null
-  }
-
-  const tabs = await chrome.tabs.query({})
-  for (const tab of tabs) {
-    if (tab.discarded || tab.id == null || tab.windowId == null || !isHttpUrl(tab.url)) {
-      continue
-    }
-    if (normalizeUrlForSearchDedup(tab.url) === targetKey && isScriptablePageUrl(tab.url)) {
-      return { tabId: tab.id, windowId: tab.windowId }
-    }
-  }
-  return null
+  return resolveStoredTabId(entry.tabId)
 }
 
-/** EN: True when the entry URL is open in a non-discarded scriptable https tab. */
+/** EN: True when this page-channel hit still refers to an open tab. */
 export async function searchEntryHasOpenTab(entry: PickerEntry): Promise<boolean> {
   return (await resolveOpenTabForSearchEntry(entry)) !== null
 }

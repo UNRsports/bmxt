@@ -1,16 +1,7 @@
-import type { PickerEntry, PickerSource, SearchPageMatch } from "../side-picker/model/picker-entry"
+import type { PickerEntry, SearchPageMatch } from "../side-picker/model/picker-entry"
 import { collectPageMatchesFromOpenTab } from "../page-extract/collect-tab-page-matches"
 import { MAX_ENRICH_OPEN_TAB_ENTRIES, MAX_MATCHES_PER_TAB, PAGE_SCAN_PREFIX_BYTES } from "./limits.ts"
 import { isScriptablePageUrl } from "../url/is-scriptable-page-url"
-import { normalizeUrlForSearchDedup } from "./search-url-dedup"
-
-const SEARCH_SOURCES: PickerSource[] = ["history", "bookmark", "page"]
-
-function mergeSources(entry: PickerEntry): PickerSource[] {
-  const merged = new Set<PickerSource>(entry.sources ?? [entry.source])
-  merged.add("page")
-  return SEARCH_SOURCES.filter((s) => merged.has(s))
-}
 
 function assignSnippetOccurrences(matches: SearchPageMatch[]): SearchPageMatch[] {
   const counts = new Map<string, number>()
@@ -38,10 +29,8 @@ function preferRicherMatches(
 }
 
 /**
- * EN: Attach page body hits to history/bookmark rows when the same URL is open in a tab.
- *     Uses in-tab match collection (compact rows) — not a full innerText transfer.
- * JA: 履歴／ブックマーク行に、同一 URL の開タブ本文ヒットを後付けする。
- *     本文全文ではなくタブ内マッチ収集を使う。
+ * EN: Refresh body hits on page-channel rows by tabId. Other channels keep their identity.
+ * JA: page チャンネルの行だけ、tabId で本文ヒットを更新する。他チャンネルの同一性は変えない。
  */
 export async function enrichSearchPickerEntriesFromOpenTabs(
   entries: PickerEntry[],
@@ -54,18 +43,15 @@ export async function enrichSearchPickerEntriesFromOpenTabs(
   }
 
   const tabs = await chrome.tabs.query({})
-  const tabByKey = new Map<string, chrome.tabs.Tab>()
+  const tabById = new Map<number, chrome.tabs.Tab>()
   for (const tab of tabs) {
     if (tab.discarded || typeof tab.id !== "number" || !isScriptablePageUrl(tab.url)) {
       continue
     }
-    const key = normalizeUrlForSearchDedup(tab.url)
-    if (!tabByKey.has(key)) {
-      tabByKey.set(key, tab)
-    }
+    tabById.set(tab.id, tab)
   }
 
-  if (tabByKey.size === 0) {
+  if (tabById.size === 0) {
     return entries
   }
 
@@ -79,13 +65,11 @@ export async function enrichSearchPickerEntriesFromOpenTabs(
   const out: PickerEntry[] = []
   let enrichedCount = 0
   for (const entry of entries) {
-    const sources = entry.sources ?? [entry.source]
-    if (entry.source === "snapshot" || sources.includes("snapshot")) {
+    if (entry.source !== "page" || entry.tabId == null) {
       out.push(entry)
       continue
     }
-    const key = normalizeUrlForSearchDedup(entry.url)
-    const tab = tabByKey.get(key)
+    const tab = tabById.get(entry.tabId)
     if (!tab || tab.id === undefined) {
       out.push(entry)
       continue
@@ -111,12 +95,12 @@ export async function enrichSearchPickerEntriesFromOpenTabs(
       continue
     }
 
-    const windowId = typeof tab.windowId === "number" ? tab.windowId : undefined
+    const windowId = typeof tab.windowId === "number" ? tab.windowId : entry.windowId
     enrichedCount += 1
     out.push({
       ...entry,
-      sources: mergeSources(entry),
       source: "page",
+      sources: ["page"],
       tabId: tab.id,
       windowId,
       pageMatches: preferRicherMatches(entry.pageMatches, collected.matches),

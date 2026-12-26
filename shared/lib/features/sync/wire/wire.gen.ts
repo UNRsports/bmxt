@@ -160,6 +160,13 @@ export type SyncRemoteSearchHit = {
   path?: string | null
   /** EN: Snapshot store: internal or bridge. */
   store?: string | null
+  /** EN: Factual absolute path of the hit. Web channels use the URL; snapshot uses snapshot://store/path. */
+  absolutePath?: string | null
+  /** EN: Bookmark registration time in epoch milliseconds. */
+  dateAdded?: number | null
+  /** EN: History last visit time in epoch milliseconds. */
+  lastVisitTime?: number | null
+  visitCount?: number | null
 }
 
 export type MeshPeerEntry = {
@@ -902,7 +909,11 @@ export function readSyncRemoteSearchHit(v: unknown, p: string): SyncRemoteSearch
     bookmarkId: wireOptNul(o, "bookmarkId", p, wireStr()),
     parentId: wireOptNul(o, "parentId", p, wireStr()),
     path: wireOptNul(o, "path", p, wireStr({ maxBytes: 192 })),
-    store: wireOptNul(o, "store", p, wireStr({ maxBytes: 16 }))
+    store: wireOptNul(o, "store", p, wireStr({ maxBytes: 16 })),
+    absolutePath: wireOptNul(o, "absolutePath", p, wireStr({ maxBytes: 1500 })),
+    dateAdded: wireOptNul(o, "dateAdded", p, wireI64),
+    lastVisitTime: wireOptNul(o, "lastVisitTime", p, wireI64),
+    visitCount: wireOptNul(o, "visitCount", p, wireI64)
   }
 }
 

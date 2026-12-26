@@ -2833,14 +2833,33 @@ fn search_hit_location_cli(hit: &SyncRemoteSearchHit) -> String {
             .filter(|value| !value.is_empty())
             .map(str::to_string)
             .unwrap_or_else(|| t_cli("search.hit.location.noPath", &[]));
-        return match hit.store.as_deref() {
+        let channel = match hit.store.as_deref() {
             Some("bridge") => t_cli("search.hit.location.snapshotBridge", &[("path", &path)]),
             Some("internal") => t_cli("search.hit.location.snapshotInternal", &[("path", &path)]),
             _ => t_cli("search.hit.location.snapshot", &[("path", &path)]),
         };
+        if let Some(absolute) = hit
+            .absolute_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            return format!("{absolute} · {channel}");
+        }
+        return channel;
     }
 
     let mut parts: Vec<String> = Vec::new();
+    if let Some(absolute) = hit
+        .absolute_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        parts.push(absolute.to_string());
+    } else if !hit.url.trim().is_empty() {
+        parts.push(hit.url.trim().to_string());
+    }
     if sources.contains(&"page") {
         if let Some(tab_id) = hit.tab_id {
             let tab = tab_id.to_string();

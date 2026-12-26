@@ -80,7 +80,11 @@
         { "name": "bookmarkId", "type": "string", "nullable": true, "optional": true, "doc": "Present when source is bookmark (peer remove/move)." },
         { "name": "parentId", "type": "string", "nullable": true, "optional": true },
         { "name": "path", "type": "string", "nullable": true, "optional": true, "maxBytes": 192, "doc": "Snapshot file path when source is snapshot." },
-        { "name": "store", "type": "string", "nullable": true, "optional": true, "maxBytes": 16, "doc": "Snapshot store: internal or bridge." }
+        { "name": "store", "type": "string", "nullable": true, "optional": true, "maxBytes": 16, "doc": "Snapshot store: internal or bridge." },
+        { "name": "absolutePath", "type": "string", "nullable": true, "optional": true, "maxBytes": 1500, "doc": "Factual absolute path of the hit. Web channels use the URL; snapshot uses snapshot://store/path." },
+        { "name": "dateAdded", "type": "i64", "nullable": true, "optional": true, "doc": "Bookmark registration time in epoch milliseconds." },
+        { "name": "lastVisitTime", "type": "i64", "nullable": true, "optional": true, "doc": "History last visit time in epoch milliseconds." },
+        { "name": "visitCount", "type": "i64", "nullable": true, "optional": true }
       ]
     },
     {

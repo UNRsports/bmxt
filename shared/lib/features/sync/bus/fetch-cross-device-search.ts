@@ -74,28 +74,40 @@ function raceSearchRemote(
   })
 }
 
-function snapshotHitKey(record: { fields: { source?: unknown; url?: unknown; title?: unknown } }): string {
+function snapshotFileName(path: string): string {
+  const trimmed = path.trim()
+  if (trimmed.length === 0) {
+    return ""
+  }
+  const parts = trimmed.split("/")
+  return parts[parts.length - 1] ?? trimmed
+}
+
+function snapshotHitKey(record: {
+  fields: { source?: unknown; path?: unknown; absolutePath?: unknown }
+}): string {
   const source = String(record.fields.source ?? "")
   const sources = source.split(",").map((part) => part.trim())
   if (!sources.includes("snapshot")) {
     return ""
   }
-  const url = String(record.fields.url ?? "").trim()
-  if (url.length > 0) {
-    return `url:${url}`
+  const path = String(record.fields.path ?? "").trim()
+  const fileName = snapshotFileName(path)
+  if (fileName.length > 0) {
+    return `file:${fileName}`
   }
-  const title = String(record.fields.title ?? "").trim()
-  if (title.length === 0) {
-    return ""
+  const absolutePath = String(record.fields.absolutePath ?? "").trim()
+  if (absolutePath.length > 0) {
+    return `path:${absolutePath}`
   }
-  return `title:${title}`
+  return ""
 }
 
 /**
  * EN: Local snapshot search already includes this browser's CLI bridge copies.
- *     Drop the same snapshot URLs when the localhost CLI answers `--peers`.
+ *     Drop the same snapshot files when the localhost CLI answers `--peers`.
  * JA: ローカル snapshot 検索は、このブラウザの CLI bridge 写しを既に含む。
- *     localhost CLI が `--peers` に答えた同じ snapshot URL は重ねない。
+ *     localhost CLI が `--peers` に答えた同じ snapshot ファイルは重ねない。
  */
 function dropCliSnapshotsAlreadyFoundLocally(
   remoteId: string,
@@ -306,6 +318,22 @@ export async function fetchCrossDeviceSearchList(
     devicesFailed: devicesFailed.join(","),
     syncNotices: notices.length > 0 ? notices.join("\n") : undefined
   })
+  const noticesFirst = merged.records.filter((record) => record.fields.source === "notice")
+  const hits = merged.records.filter((record) => record.fields.source !== "notice")
+  hits.sort((a, b) => {
+    const pathA = String(a.fields.absolutePath ?? a.fields.url ?? "")
+    const pathB = String(b.fields.absolutePath ?? b.fields.url ?? "")
+    const pathCmp = pathA.localeCompare(pathB)
+    if (pathCmp !== 0) {
+      return pathCmp
+    }
+    const channelCmp = String(a.fields.source ?? "").localeCompare(String(b.fields.source ?? ""))
+    if (channelCmp !== 0) {
+      return channelCmp
+    }
+    return String(a.fields.deviceId ?? "").localeCompare(String(b.fields.deviceId ?? ""))
+  })
+  merged.records = [...noticesFirst, ...hits]
   const trimmed = trimAggregatedResult(merged)
   if (trimmed.truncated) {
     notices.push(`sync.list.aggregatedTruncated:${MAX_AGGREGATED_SEARCH_ENTRIES}`)

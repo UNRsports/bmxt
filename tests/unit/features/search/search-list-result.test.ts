@@ -104,6 +104,10 @@ describe("buildSearchListResult", () => {
     assert.equal(result.records[0]!.fields.source, "snapshot")
     assert.equal(result.records[0]!.fields.path, "2026-12-26-bmxt-google-gemini.md")
     assert.equal(result.records[0]!.fields.store, "internal")
+    assert.equal(
+      result.records[0]!.fields.absolutePath,
+      "snapshot://internal/2026-12-26-bmxt-google-gemini.md"
+    )
     assert.match(result.records[0]!.display?.label ?? "", /^\[snapshot\]/)
   })
 })

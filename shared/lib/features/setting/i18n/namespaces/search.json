@@ -76,9 +76,21 @@
     "ja": "閲覧履歴",
     "en": "history"
   },
+  "search.hit.location.historyVisited": {
+    "ja": "閲覧履歴 · {visited}",
+    "en": "history · {visited}"
+  },
   "search.hit.location.bookmark": {
     "ja": "ブックマーク",
     "en": "bookmark"
+  },
+  "search.hit.location.bookmarkDetail": {
+    "ja": "ブックマーク · {name} · {added}",
+    "en": "bookmark · {name} · {added}"
+  },
+  "search.hit.location.snapshotRef": {
+    "ja": "参照 URL · {url}",
+    "en": "ref URL · {url}"
   },
   "search.hit.location.noPath": {
     "ja": "（パスなし）",

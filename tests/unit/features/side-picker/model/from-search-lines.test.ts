@@ -25,24 +25,28 @@ describe("pickerEntriesFromSearchLines", () => {
     assert.equal(entries.length, 0)
   })
 
-  it("merges history and bookmark rows with the same URL", () => {
+  it("keeps history and bookmark rows separate when the URL matches", () => {
     const entries = pickerEntriesFromSearchLines([
       "[history]",
       "title: Example",
       "url: https://example.com/",
+      "lastVisitTime: 100",
       "",
       "[bookmark]",
       "title: Example bookmark",
       "url: https://example.com",
+      "bookmarkId: 7",
+      "dateAdded: 50",
       ""
     ])
-    assert.equal(entries.length, 1)
-    assert.deepEqual(entries[0]!.sources, ["history", "bookmark"])
-    assert.equal(entries[0]!.url, "https://example.com/")
-    assert.equal(entries[0]!.title, "Example")
+    assert.equal(entries.length, 2)
+    assert.equal(entries[0]!.source, "history")
+    assert.equal(entries[1]!.source, "bookmark")
+    assert.equal(entries[1]!.meta?.bookmarkId, "7")
+    assert.equal(entries[1]!.title, "Example bookmark")
   })
 
-  it("labels merged row with history, bookmark, and page scopes", () => {
+  it("keeps history and page rows separate for the same URL", () => {
     const entries = pickerEntriesFromSearchLines([
       "[history]",
       "title: Docs",
@@ -56,14 +60,14 @@ describe("pickerEntriesFromSearchLines", () => {
       "match: L3: search term",
       ""
     ])
-    assert.equal(entries.length, 1)
-    assert.deepEqual(entries[0]!.sources, ["history", "page"])
+    assert.equal(entries.length, 2)
+    assert.equal(entries[0]!.source, "page")
     assert.equal(entries[0]!.tabId, 9)
     assert.equal(entries[0]!.pageMatches?.length, 1)
-    assert.equal(entries[0]!.source, "page")
+    assert.equal(entries[1]!.source, "history")
   })
 
-  it("merges page row when history URL differs only by query string", () => {
+  it("keeps query strings as distinct web absolute paths", () => {
     const entries = pickerEntriesFromSearchLines([
       "[history]",
       "title: Article",
@@ -77,9 +81,9 @@ describe("pickerEntriesFromSearchLines", () => {
       "match: L0: Article headline with ベンチ",
       ""
     ])
-    assert.equal(entries.length, 1)
-    assert.deepEqual(entries[0]!.sources, ["history", "page"])
-    assert.equal(entries[0]!.pageMatches?.length, 1)
+    assert.equal(entries.length, 2)
+    assert.equal(entries[0]!.meta?.absolutePath, "https://example.com/news/1")
+    assert.equal(entries[1]!.meta?.absolutePath, "https://example.com/news/1?utm_source=foo")
   })
 
   it("keeps snapshot and page rows separate when the URL matches", () => {

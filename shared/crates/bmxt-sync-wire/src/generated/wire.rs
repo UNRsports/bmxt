@@ -197,13 +197,25 @@ pub struct SyncRemoteSearchHit {
     /// EN: Snapshot store: internal or bridge.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub store: Option<String>,
+    /// EN: Factual absolute path of the hit. Web channels use the URL; snapshot uses snapshot://store/path.
+    #[serde(rename = "absolutePath", default, skip_serializing_if = "Option::is_none")]
+    pub absolute_path: Option<String>,
+    /// EN: Bookmark registration time in epoch milliseconds.
+    #[serde(rename = "dateAdded", default, skip_serializing_if = "Option::is_none")]
+    pub date_added: Option<i64>,
+    /// EN: History last visit time in epoch milliseconds.
+    #[serde(rename = "lastVisitTime", default, skip_serializing_if = "Option::is_none")]
+    pub last_visit_time: Option<i64>,
+    #[serde(rename = "visitCount", default, skip_serializing_if = "Option::is_none")]
+    pub visit_count: Option<i64>,
 }
 
 impl SyncRemoteSearchHit {
     pub fn validate(&self) -> Result<(), WireError> {
-        let SyncRemoteSearchHit { path, store, .. } = self;
+        let SyncRemoteSearchHit { path, store, absolute_path, .. } = self;
         if let Some(value) = path { if value.len() > 192 { return Err(WireError::TooLarge); } }
         if let Some(value) = store { if value.len() > 16 { return Err(WireError::TooLarge); } }
+        if let Some(value) = absolute_path { if value.len() > 1500 { return Err(WireError::TooLarge); } }
         Ok(())
     }
 }

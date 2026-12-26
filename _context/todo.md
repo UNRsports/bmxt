@@ -3094,6 +3094,8 @@ door HTTP と native messaging は使わない。握手後の Family DataChannel
 
 **追記（2026-12-26 · 所在）:** page ヒットと snapshot ヒットは同じ URL でも別行にする。ピッカーとプレーン行は所在を示す（開いているタブ · 内部 snapshot · CLI bridge · 履歴 · ブックマーク、`--peers` では端末名）。`SyncRemoteSearchHit` に任意の `path` / `store` を足す。`wireProtocol` は上げない。
 
+**追記（2026-12-26 · 絶対パス）:** search ヒットの正本は事実の絶対パス。`history` / `bookmark` / `page` はそのパスのチャンネル。同じパスでもチャンネルとインスタンス鍵で別行にする。snapshot の絶対パスはファイル（`snapshot://store/path`）。URL 結合と、開タブによるチャンネル書き換えはしない。任意 wire 項目 `absolutePath` / `dateAdded` / `lastVisitTime` / `visitCount`。`wireProtocol` は上げない。
+
 **参照:** `shared/lib/features/setting/settings.ts` · `shared/lib/features/setting/ui-settings-bootstrap.ts` · `shared/lib/features/snapshot/snapshot-storage.ts` · `shared/crates/bmxt-core/src/cmd/setting.rs` · `shared/manifest/bmxt-codegen.json` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/bus.rs` · `shared/crates/bmxt-ui-settings/src/paths.rs` · `docs/commands/setting.md` · `docs/commands/snapshot.md` · `_context/cli-peer/CONTRACT.md`
 
 ---
