@@ -1,5 +1,6 @@
 mod adapter;
 mod bookmark_send_payload;
+mod bridge_search;
 mod bus;
 mod command_io;
 mod config;
@@ -29,7 +30,6 @@ mod setup_push;
 mod setup_session;
 mod setup_wizard;
 mod shell;
-mod bridge_search;
 mod storage_bridge;
 mod system_cmd;
 mod tui;

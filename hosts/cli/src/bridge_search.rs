@@ -58,7 +58,10 @@ fn parse_search_list_line(dispatch_line: &str) -> Result<ParsedSearchLine, &'sta
             continue;
         }
         if is_scope_or_modifier(&lower) {
-            if lower == "--all" || lower == "--history" || lower == "--bookmark" || lower == "--page"
+            if lower == "--all"
+                || lower == "--history"
+                || lower == "--bookmark"
+                || lower == "--page"
                 || lower == "--snapshot"
             {
                 if !saw_scope {
@@ -125,7 +128,11 @@ fn snapshot_body(markdown: &str) -> &str {
     if !markdown.starts_with("---\n") && !markdown.starts_with("---\r\n") {
         return markdown;
     }
-    let after_open = if markdown.starts_with("---\r\n") { 5 } else { 4 };
+    let after_open = if markdown.starts_with("---\r\n") {
+        5
+    } else {
+        4
+    };
     let rest = &markdown[after_open..];
     if let Some(end) = rest.find("\n---\n") {
         return &rest[end + 5..];
@@ -199,10 +206,7 @@ fn clip_hit(hit: SyncRemoteSearchHit) -> SyncRemoteSearchHit {
     }
 }
 
-pub fn search_bridge_snapshots(
-    config_dir: &Path,
-    dispatch_line: &str,
-) -> BridgeSearchAnswer {
+pub fn search_bridge_snapshots(config_dir: &Path, dispatch_line: &str) -> BridgeSearchAnswer {
     let parsed = match parse_search_list_line(dispatch_line) {
         Ok(parsed) => parsed,
         Err(detail) => {
@@ -288,16 +292,18 @@ mod tests {
     use std::fs;
 
     fn write_snapshot(config_dir: &Path, browser: &str, name: &str, markdown: &str) {
-        write_bridge_file(config_dir, browser, &format!("snapshots/{name}"), markdown.as_bytes())
-            .expect("write snapshot");
+        write_bridge_file(
+            config_dir,
+            browser,
+            &format!("snapshots/{name}"),
+            markdown.as_bytes(),
+        )
+        .expect("write snapshot");
     }
 
     #[test]
     fn snapshot_scope_finds_bridge_markdown() {
-        let dir = std::env::temp_dir().join(format!(
-            "bmxt-bridge-search-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("bmxt-bridge-search-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("temp config");
         let markdown = "---\ntitle: \"BMXt - Google Gemini\"\nurl: \"https://gemini.google.com/\"\nsavedAt: \"2026-12-26T00:00:00.000Z\"\nsource: bmxt\n---\n\n# BMXt - Google Gemini\n\n著者フォローといった SNS\n";

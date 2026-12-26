@@ -2303,7 +2303,9 @@ async fn reply_bridge_search(
         return;
     };
     let answer = match crate::config::CliConfig::config_dir() {
-        Ok(config_dir) => crate::bridge_search::search_bridge_snapshots(&config_dir, &dispatch_line),
+        Ok(config_dir) => {
+            crate::bridge_search::search_bridge_snapshots(&config_dir, &dispatch_line)
+        }
         Err(_) => crate::bridge_search::BridgeSearchAnswer {
             ok: false,
             detail: "no_config_dir".to_string(),
