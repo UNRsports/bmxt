@@ -144,7 +144,7 @@ fn snapshot_body(markdown: &str) -> &str {
     markdown
 }
 
-fn frontmatter_value(markdown: &str, key: &str) -> String {
+pub(crate) fn frontmatter_value(markdown: &str, key: &str) -> String {
     let body_start = markdown;
     let Some(rest) = body_start
         .strip_prefix("---\n")

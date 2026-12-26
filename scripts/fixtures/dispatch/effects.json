@@ -619,5 +619,33 @@
         }
       ]
     }
+  },
+  {
+    "line": "snapshot --open-file --store internal --path note.md",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "snapshot_open",
+          "mode": "file",
+          "path": "note.md",
+          "store": "internal"
+        }
+      ]
+    }
+  },
+  {
+    "line": "snapshot --open-url --store bridge --path snapshots/note.md",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "snapshot_open",
+          "mode": "url",
+          "path": "snapshots/note.md",
+          "store": "bridge"
+        }
+      ]
+    }
   }
 ]

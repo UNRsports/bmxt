@@ -2,15 +2,19 @@
 
 <a id="snapshot"></a>
 
-### `snapshot` (`snapshot -save`)
+### `snapshot`
 
-Save a scriptable **https** tab as a **Markdown snapshot** with **YAML frontmatter** (`title`, `url`, `savedAt`, `source: bmxt`) for **Obsidian** and similar tools. The Service Worker **`run`** for **`snapshot`** prints usage only; **`snapshot -save`** is **UI-handled** in **`bmxt-shell.tsx`**.
+Save a scriptable **https** tab as a **Markdown snapshot** with **YAML frontmatter** (`title`, `url`, `savedAt`, `source: bmxt`) for **Obsidian** and similar tools, and open a saved snapshot by store + path. **`snapshot -save`** is **UI-handled**. **`snapshot --open-url`** / **`--open-file`** emit HostEffect **`snapshot_open`**.
+
+A snapshot's factual absolute path is **`snapshot://store/path`**, not the origin `https` URL. The origin URL is a reference used by **`--open-url`**.
 
 | Input | Effect |
 |-------|--------|
-| Bare **`snapshot`** + **Enter** | Prints usage and restores **`snapshot `** (continuation). Tab completes **`-save`**. |
+| Bare **`snapshot`** + **Enter** | Prints usage and restores **`snapshot `** (continuation). Tab completes **`-save`**, **`--open-url`**, **`--open-file`**. |
 | **`snapshot -save`** + **Enter** | Saves the **active tab of the last-focused normal browser window** (same target resolution as **`dom -list`**). |
 | **`snapshot -save <tabId>`** + **Enter** | Saves the given tab id. |
+| **`snapshot --open-url --store <internal\|bridge> --path <path>`** | Opens the snapshot's origin page URL in a new tab. |
+| **`snapshot --open-file --store <internal\|bridge> --path <path>`** | Opens the snapshot Markdown itself (extension: new tab with the file text; CLI: prints the Markdown). |
 
 You can also start a save from the **tabs picker** action menu (`:snapshot`).
 
@@ -29,9 +33,10 @@ Every save writes **`bmxt_snapshots_v1`**. Disk destinations are mirrors. **`set
 **Notes:**
 
 - **Uninstall:** Internal snapshots live in **`chrome.storage.local`** and are **removed when the extension is uninstalled**. Files mirrored to an **external settings bundle**, **CLI bridge directory**, or **Obsidian vault** remain on disk.
-- **No in-app management yet:** The command is **`snapshot -save`** only (no edit/delete). **`search -list --snapshot`** can find saved files but does not manage them. To edit Markdown, use a filesystem destination and manage the files outside BMXt, then **`setting -reload`**.
+- **No in-app edit/delete yet.** To edit Markdown, use a filesystem destination and manage the files outside BMXt, then **`setting -reload`**.
+- **`--peers` hits whose `--path` is `bridge/<other-browser>/…`:** the extension can open that browser's file only from the CLI host, which reads every `bridge/<browser>/` directory. The extension host reads this browser's internal store and this browser's bridge copies.
 
-Saved snapshots are searchable with **`search -list --snapshot`** (included in **`--all`**).
+Saved snapshots are searchable with **`search -list --snapshot`** (included in **`--all`**). In the search picker, **`→`** on a snapshot row opens the action list: origin page (`snapshot --open-url …`) or snapshot file (`snapshot --open-file …`).
 
 **Implementation:** **`lib/features/snapshot/`** (`snapshot-save-tab.ts`, `snapshot-markdown.ts`, `snapshot-storage.ts`, `snapshot-vault-store.ts`), effect **`search_snapshot`** for the search picker, config key **`bmxt_snapshot_storage_v1`**.
 

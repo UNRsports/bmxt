@@ -38,6 +38,28 @@ export function buildSessionSwitchSubmitLine(
   return buildSessionSwitchCommandLine(row, allRows)
 }
 
+export type SnapshotOpenMode = "url" | "file"
+
+/**
+ * EN: `snapshot --open-url|--open-file --store <store> --path <path>` from a snapshot hit.
+ * JA: snapshot ヒットから開く行。picker は store/path を載せるだけ。
+ */
+export function buildSnapshotOpenCommandLine(
+  entry: PickerEntry,
+  mode: SnapshotOpenMode
+): string | null {
+  if (entry.source !== "snapshot") {
+    return null
+  }
+  const store = entry.meta?.store?.trim() ?? ""
+  const path = entry.meta?.path?.trim() ?? ""
+  if ((store !== "internal" && store !== "bridge") || path.length === 0) {
+    return null
+  }
+  const flag = mode === "file" ? "--open-file" : "--open-url"
+  return `snapshot ${flag} --store ${store} --path ${shellQuote(path)}`
+}
+
 /** EN: Open a search hit URL (window / group / new-window flags). */
 export function buildSearchOpenCommandLine(
   entry: PickerEntry,

@@ -66,7 +66,7 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `dom -exit -list` | Close DOM list picker column in this session |
 | `search` | Print usage and restore the prompt to `search ` for `-list` |
 | `search -list [--all\|--history\|--bookmark\|--page\|--snapshot] [--device <id>\|--peers] [<pattern>]` | Plain search hit list (default scopes = **`--all`** when no scope token). `--peers` merges connected Family peers. Case-insensitive substring (no regex in v1) |
-| `search -list … | picker` | Open a search picker column with in-picker progress, detail view (**→**), and **`[history]` / `[bookmark]`** open-target tree. **`--all`** (default when you run **`search -list `** with no scope token) searches history, bookmarks, open **https** tab text, and saved snapshots in parallel |
+| `search -list … | picker` | Open a search picker column with in-picker progress, detail view (**→**), **`[history]` / `[bookmark]`** open-target tree, and **`[snapshot]`** → origin page / snapshot file. **`--all`** (default when you run **`search -list `** with no scope token) searches history, bookmarks, open **https** tab text, and saved snapshots in parallel |
 | `search -exit -list` | Close search list picker column in this session (cancels an in-flight **`search-list`** job via the session job runner) |
 | `bookmark -list [--folder <id>] [--device <id>\|--peers]` | Local: folder-tree list (`open_plain_list`); `| picker` opens bookmark picker. Peers: `search -list --bookmark` path |
 | `bookmark -add` / `-folder` / `-remove` / `-move` | Create URL or folder; remove/move by bookmark id (pipe: `… \| bookmark -remove` / `… \| bookmark -move --parent <id>`) |
@@ -97,6 +97,8 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `setting -set <key> <value>` | Save one setting immediately (closed key set: locale / toggles / appearance scalars / highlight colors / sync timing; image **clear** via `-set`, image **import** via `setting -bg-import`) |
 | `setting -export` / `-import` / `-bg-import` / `-reset-default` / `-restore-setup` / `-storage` / `-pick-dir` / `-reload` / `-snapshot-storage` / `-snapshot-pick-dir` / `-sync-guide` | One-shot setting ops (same path as picker applies; see **[`setting`](commands/setting.md#setting)**) |
 | `snapshot -save [<tabId>]` | Save the active tab (or given tab) as a Markdown snapshot with YAML frontmatter (Obsidian-compatible); storage destination follows **setting** snapshot storage |
+| `snapshot --open-url --store <internal\|bridge> --path <path>` | Open the snapshot's origin page URL |
+| `snapshot --open-file --store <internal\|bridge> --path <path>` | Open the snapshot Markdown file (CLI prints the Markdown) |
 | `setting -exit -list` | Close the settings picker column in this session |
 | `session` | Print usage and restore the prompt to `session ` for second tokens (see **[`session`](commands/session.md#session)**) |
 | `session -new [name]` | Create a new **terminal session** and switch to it; optional display name |

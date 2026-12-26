@@ -378,11 +378,21 @@
       "module": "snapshot",
       "canonicalName": "snapshot",
       "aliases": [],
-      "usagePrimary": "snapshot -save [<tabId>]",
+      "usagePrimary": "snapshot -save [<tabId>] | snapshot --open-url --store <internal|bridge> --path <path> | snapshot --open-file --store <internal|bridge> --path <path>",
       "subcommands": [
         {
           "head": "-save",
           "tail": "rest"
+        },
+        {
+          "head": "--open-url",
+          "tail": "rest",
+          "trailingTokens": ["--store", "--path"]
+        },
+        {
+          "head": "--open-file",
+          "tail": "rest",
+          "trailingTokens": ["--store", "--path"]
         }
       ]
     },
@@ -906,6 +916,20 @@
       },
       "tsHandlerFile": "search-snapshot",
       "tsHandlerExport": "applySearchSnapshotEffect"
+    },
+    {
+      "kind": "snapshot_open",
+      "rustVariant": "SnapshotOpen",
+      "access": "write",
+      "scope": "peer",
+      "shape": "record",
+      "fields": {
+        "mode": "string",
+        "store": "string",
+        "path": "string"
+      },
+      "tsHandlerFile": "snapshot-open",
+      "tsHandlerExport": "applySnapshotOpenEffect"
     },
     {
       "kind": "group_new",

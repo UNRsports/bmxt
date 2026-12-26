@@ -110,6 +110,8 @@ export function buildSearchListResult(
     if (meta) {
       if (typeof meta.path === "string" && meta.path.length > 0) {
         fields.path = meta.path
+        const slash = meta.path.lastIndexOf("/")
+        fields.fileName = slash >= 0 ? meta.path.slice(slash + 1) : meta.path
       }
       if (meta.store === "internal" || meta.store === "bridge") {
         fields.store = meta.store

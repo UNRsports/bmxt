@@ -3,11 +3,25 @@ import { describe, it } from "node:test"
 import { resolveSearchArrowRightTarget } from "../../../../shared/lib/features/search/search-arrow-right-target.ts"
 
 describe("resolveSearchArrowRightTarget", () => {
+  it("routes snapshot rows to the snapshot action chooser", () => {
+    assert.equal(
+      resolveSearchArrowRightTarget({
+        tabOpen: false,
+        offersDestination: false,
+        offersSnapshotActions: true,
+        hasDetailHits: true,
+        fromDetailView: false
+      }),
+      "snapshot-action"
+    )
+  })
+
   it("routes closed-tab history rows to destination even with detail hits", () => {
     assert.equal(
       resolveSearchArrowRightTarget({
         tabOpen: false,
         offersDestination: true,
+        offersSnapshotActions: false,
         hasDetailHits: true,
         fromDetailView: false
       }),
@@ -20,6 +34,7 @@ describe("resolveSearchArrowRightTarget", () => {
       resolveSearchArrowRightTarget({
         tabOpen: true,
         offersDestination: true,
+        offersSnapshotActions: false,
         hasDetailHits: true,
         fromDetailView: false
       }),
@@ -32,6 +47,7 @@ describe("resolveSearchArrowRightTarget", () => {
       resolveSearchArrowRightTarget({
         tabOpen: false,
         offersDestination: false,
+        offersSnapshotActions: false,
         hasDetailHits: true,
         fromDetailView: false
       }),
@@ -44,6 +60,7 @@ describe("resolveSearchArrowRightTarget", () => {
       resolveSearchArrowRightTarget({
         tabOpen: false,
         offersDestination: false,
+        offersSnapshotActions: false,
         hasDetailHits: false,
         fromDetailView: false
       }),
@@ -56,6 +73,7 @@ describe("resolveSearchArrowRightTarget", () => {
       resolveSearchArrowRightTarget({
         tabOpen: true,
         offersDestination: true,
+        offersSnapshotActions: false,
         hasDetailHits: true,
         fromDetailView: true
       }),
@@ -68,6 +86,7 @@ describe("resolveSearchArrowRightTarget", () => {
       resolveSearchArrowRightTarget({
         tabOpen: false,
         offersDestination: true,
+        offersSnapshotActions: false,
         hasDetailHits: true,
         fromDetailView: true
       }),

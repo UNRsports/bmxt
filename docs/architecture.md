@@ -134,15 +134,17 @@ Each record uses an **extensible entry array** — attributes are `[key, value]`
 }
 ```
 
+Resource identity is factual **absolute path**, then **channel** (`page` / `history` / `bookmark` / `snapshot`), then **instance key** (`tabId`, `lastVisitTime`, `bookmarkId` + name/date, snapshot `store`+`path`). The same URL can appear once per channel. **`url`** is a reference for URL actions (`open`, send); it is not snapshot identity. A snapshot absolute path is `snapshot://store/path`.
+
 | Kind | Domain | Typical keys |
 |------|--------|----------------|
-| **`page.open`** | Open http(s) tab | `url`, `pageTitle`, `tabId`, `windowId`, `groupId`, `active`, `favicon` |
+| **`page.open`** | Open http(s) tab (channel `page`) | `url`, `pageTitle`, `tabId`, `absolutePath`, `channel`, … |
 | **`page.window`** / **`page.group`** | Tab tree containers | `windowId`, `focused`, `label`, … |
-| **`bookmark`** | Bookmark | `url`, `pageTitle`, `bookmarkId`, `parentId`, `dateAdded`, … |
+| **`bookmark`** | Bookmark (channel `bookmark`) | `url`, `pageTitle`, `bookmarkId`, `parentId`, `dateAdded`, `absolutePath`, `channel`, … |
 | **`bookmark.folder`** | Bookmark folder | `pageTitle`, `bookmarkId`, `parentId`, … |
-| **`history`** | History visit | `url`, `pageTitle`, `lastVisitTime`, `visitCount`, … |
-| **`markdown.file`** | Saved snapshot | `url`, `pageTitle`, `fileName`, `savedAt`, … |
-| **`search.hit`** | Search hit (may remap by source) | `url`, `pageTitle`, `source`, … |
+| **`history`** | History visit (channel `history`) | `url`, `pageTitle`, `lastVisitTime`, `visitCount`, `absolutePath`, `channel`, … |
+| **`markdown.file`** | Saved snapshot (channel `snapshot`) | `absolutePath`, `pageTitle`, `path`, `store`, `fileName`; `url` is the origin page reference |
+| **`search.hit`** | Search hit (remaps by exact channel) | `url`, `pageTitle`, `source`, `channel`, `absolutePath`, … |
 | **`dom.node`** / **`dom.notice`** | DOM list rows | tag/path/notice fields, … |
 | **`session.row`** | Terminal session | session id / display name, … |
 | **`setting.field`** | UI settings row | field id / value, … |

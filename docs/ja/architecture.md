@@ -116,15 +116,17 @@ WASM 予算: **`bmxt_core_bg.wasm` ≤ 2048 KiB（2 MiB）**。
 
 各レコードは **拡張可能な entry 配列**（`[key, value]` の列）を持ち、kind ごとに属性の増減があっても古い consumer を壊しにくくします。
 
+資源の同一性は、事実の **絶対パス**、次に **チャンネル**（`page` / `history` / `bookmark` / `snapshot`）、次に **インスタンス鍵**（`tabId`、`lastVisitTime`、`bookmarkId` と登録名・登録日、snapshot の `store`+`path`）です。同じ URL でもチャンネルごとに別行です。**`url`** は `open` や送信など URL 操作の参照であり、snapshot の同一性ではありません。snapshot の絶対パスは `snapshot://store/path` です。
+
 | kind | ドメイン | 主なキー |
 |------|----------|----------|
-| **`page.open`** | 開いている http(s) タブ | `url`, `pageTitle`, `tabId`, `windowId`, `groupId`, `active`, `favicon` |
+| **`page.open`** | 開いている http(s) タブ（チャンネル `page`） | `url`, `pageTitle`, `tabId`, `absolutePath`, `channel`, … |
 | **`page.window`** / **`page.group`** | タブツリー容器 | `windowId`, `focused`, `label`, … |
-| **`bookmark`** | ブックマーク | `url`, `pageTitle`, `bookmarkId`, `parentId`, `dateAdded`, … |
+| **`bookmark`** | ブックマーク（チャンネル `bookmark`） | `url`, `pageTitle`, `bookmarkId`, `parentId`, `dateAdded`, `absolutePath`, `channel`, … |
 | **`bookmark.folder`** | ブックマークフォルダ | `pageTitle`, `bookmarkId`, `parentId`, … |
-| **`history`** | 履歴 | `url`, `pageTitle`, `lastVisitTime`, `visitCount`, … |
-| **`markdown.file`** | 保存済み snapshot | `url`, `pageTitle`, `fileName`, `savedAt`, … |
-| **`search.hit`** | 検索ヒット（source で remap あり） | `url`, `pageTitle`, `source`, … |
+| **`history`** | 履歴（チャンネル `history`） | `url`, `pageTitle`, `lastVisitTime`, `visitCount`, `absolutePath`, `channel`, … |
+| **`markdown.file`** | 保存済み snapshot（チャンネル `snapshot`） | `absolutePath`, `pageTitle`, `path`, `store`, `fileName`。`url` は元ページの参照 |
+| **`search.hit`** | 検索ヒット（正確なチャンネルで remap） | `url`, `pageTitle`, `source`, `channel`, `absolutePath`, … |
 | **`dom.node`** / **`dom.notice`** | DOM 一覧行 | tag / path / notice など |
 | **`session.row`** | ターミナルセッション | session id / 表示名など |
 | **`setting.field`** | UI 設定行 | field id / value など |

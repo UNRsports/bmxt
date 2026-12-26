@@ -82,7 +82,9 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
     { head: "help", trailingTokens: [] as const, tail: "none" }
   ] as const,
   "snapshot": [
-    { head: "-save", trailingTokens: [] as const, tail: "rest" }
+    { head: "-save", trailingTokens: [] as const, tail: "rest" },
+    { head: "--open-url", trailingTokens: ["--store","--path"] as const, tail: "rest" },
+    { head: "--open-file", trailingTokens: ["--store","--path"] as const, tail: "rest" }
   ] as const,
   "picker": [] as const,
   "setting": [
@@ -266,7 +268,7 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
     }
     case "snapshot": {
       const lower = token.toLowerCase()
-      return lower === "-save"
+      return lower === "-save" || lower === "--open-url" || lower === "--open-file"
     }
     case "picker":
       return false

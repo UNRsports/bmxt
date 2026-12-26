@@ -3,32 +3,19 @@
  * JA: 検索ヒットの同一性。事実の絶対パス、次にチャンネル、次にインスタンス鍵。
  */
 
+import {
+  snapshotAbsolutePath,
+  webAbsolutePath
+} from "../command-line/inter-command/resource-identity.ts"
 import type { PickerEntry, PickerSource } from "../side-picker/model/picker-entry.ts"
+
+export { snapshotAbsolutePath, webAbsolutePath }
 
 const CHANNEL_ORDER: readonly PickerSource[] = ["page", "history", "bookmark", "snapshot"]
 
 function metaText(entry: PickerEntry, key: string): string {
   const value = entry.meta?.[key]
   return typeof value === "string" ? value.trim() : ""
-}
-
-/** EN: Canonical web absolute path. Keeps query; drops hash; lowercases the host. */
-export function webAbsolutePath(url: string): string {
-  try {
-    const parsed = new URL(url.trim())
-    parsed.hash = ""
-    parsed.hostname = parsed.hostname.toLowerCase()
-    return parsed.href
-  } catch {
-    return url.trim()
-  }
-}
-
-/** EN: Snapshot absolute path. This is a file locus, not the origin https URL. */
-export function snapshotAbsolutePath(store: string, path: string): string {
-  const storePart = store === "internal" || store === "bridge" ? store : "unknown"
-  const pathPart = path.trim().length > 0 ? path.trim() : "(no path)"
-  return `snapshot://${storePart}/${pathPart}`
 }
 
 export function searchHitChannel(entry: PickerEntry): PickerSource {

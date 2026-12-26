@@ -143,6 +143,34 @@
     "ja": "新しいタブ {tabId} を開きました: {url}",
     "en": "opened new tab {tabId}: {url}"
   },
+  "effect.snapshotOpen.rejected": {
+    "ja": "error: snapshot を開けません: {path}",
+    "en": "error: cannot open snapshot: {path}"
+  },
+  "effect.snapshotOpen.notFound": {
+    "ja": "error: snapshot が見つかりません: {store} {path}",
+    "en": "error: snapshot not found: {store} {path}"
+  },
+  "effect.snapshotOpen.otherBrowser": {
+    "ja": "error: 別ブラウザの bridge snapshot はこの拡張からは開けません: {path}",
+    "en": "error: this extension cannot open another browser's bridge snapshot: {path}"
+  },
+  "effect.snapshotOpen.noUrl": {
+    "ja": "error: snapshot に開ける元ページ URL がありません: {path}",
+    "en": "error: snapshot has no openable origin URL: {path}"
+  },
+  "effect.snapshotOpen.urlOpened": {
+    "ja": "snapshot の元ページをタブ {tabId} で開きました: {url}",
+    "en": "opened snapshot origin page in tab {tabId}: {url}"
+  },
+  "effect.snapshotOpen.fileOpened": {
+    "ja": "snapshot ファイルをタブ {tabId} で開きました: {path}",
+    "en": "opened snapshot file in tab {tabId}: {path}"
+  },
+  "effect.snapshotOpen.fileFailed": {
+    "ja": "error: snapshot ファイルを開けませんでした: {path}",
+    "en": "error: could not open snapshot file: {path}"
+  },
   "effect.openUrlNewWindow.opened": {
     "ja": "新しいウィンドウ {windowId} を開きました: {url}",
     "en": "opened new window {windowId}: {url}"

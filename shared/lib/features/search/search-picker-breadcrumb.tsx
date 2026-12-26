@@ -18,6 +18,7 @@ export function SearchPickerBreadcrumb({
   const onResults = view === "results"
   const onDetail = view === "detail"
   const onDestination = view === "destination"
+  const onSnapshotAction = view === "snapshot-action"
   const locale = uiSettings.locale
   return (
     <div
@@ -53,6 +54,16 @@ export function SearchPickerBreadcrumb({
           </span>
           <span className="bmxt-search-picker-crumb-segment bmxt-search-picker-crumb-segment--active">
             {tSearch("search.picker.breadcrumb.destination", locale)}
+          </span>
+        </>
+      ) : null}
+      {onSnapshotAction ? (
+        <>
+          <span className="bmxt-search-picker-crumb-sep" aria-hidden="true">
+            &gt;
+          </span>
+          <span className="bmxt-search-picker-crumb-segment bmxt-search-picker-crumb-segment--active">
+            {tSearch("search.picker.breadcrumb.snapshotAction", locale)}
           </span>
         </>
       ) : null}

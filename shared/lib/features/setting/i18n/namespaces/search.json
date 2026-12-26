@@ -180,6 +180,26 @@
     "ja": "検索ピッカーナビゲーション",
     "en": "Search picker navigation"
   },
+  "search.snapshotAction.openUrl": {
+    "ja": "元ページを開く（snapshot --open-url）",
+    "en": "Open origin page (snapshot --open-url)"
+  },
+  "search.snapshotAction.openFile": {
+    "ja": "snapshot ファイルを開く（snapshot --open-file）",
+    "en": "Open snapshot file (snapshot --open-file)"
+  },
+  "search.picker.breadcrumb.snapshotAction": {
+    "ja": "snapshot の開き方",
+    "en": "Snapshot open action"
+  },
+  "search.picker.headline.snapshotAction": {
+    "ja": "search -list · snapshot の開き方 · ↑↓ · j/k · ← 戻る · Enter 実行 · Esc → 戻る · Esc×2 → prompt",
+    "en": "search -list · snapshot open action · ↑↓ · j/k · ← back · Enter run · Esc → back · Esc×2 → prompt"
+  },
+  "search.picker.listAria.snapshotAction": {
+    "ja": "snapshot の開き方",
+    "en": "Snapshot open actions"
+  },
   "search.picker.breadcrumb.destination": {
     "ja": "開き先",
     "en": "Open target"

@@ -2,6 +2,7 @@
 
 import type { ListRecord, ListResult } from "../command-line/list-output/types.ts"
 import { LIST_OUTPUT_SCHEMA } from "../command-line/list-output/types.ts"
+import { webChannelAbsolutePath } from "../command-line/inter-command/resource-identity.ts"
 import type { BookmarkPickerRow } from "./picker-rows.ts"
 
 export function bookmarkPickerRowsToListResult(rows: readonly BookmarkPickerRow[]): ListResult {
@@ -33,7 +34,9 @@ export function bookmarkPickerRowsToListResult(rows: readonly BookmarkPickerRow[
         url: row.url,
         pageTitle: row.title,
         dateAdded: row.dateAdded,
-        depth: row.depth
+        depth: row.depth,
+        channel: "bookmark",
+        absolutePath: webChannelAbsolutePath(row.url)
       },
       display: {
         indent: row.depth,

@@ -572,8 +572,44 @@
     "en": "usage: snapshot -save [<tabId>]   — save page as a Markdown snapshot"
   },
   "cmd.snapshot.usage.line2": {
-    "ja": "       保存先は setting の snapshot 保存先（同梱 / Vault / 内部 / 外部 / bridge）に従います。内部 storage が正本です。",
-    "en": "       Storage follows setting snapshot destination (bundled / vault / internal / external / bridge). Internal storage is canonical."
+    "ja": "       snapshot --open-url --store <internal|bridge> --path <path>   — 元ページを開く",
+    "en": "       snapshot --open-url --store <internal|bridge> --path <path>   — open the origin page"
+  },
+  "cmd.snapshot.usage.line3": {
+    "ja": "       snapshot --open-file --store <internal|bridge> --path <path>  — snapshot ファイルを開く。保存先は setting に従い、内部 storage が正本です。",
+    "en": "       snapshot --open-file --store <internal|bridge> --path <path>  — open the snapshot file. Storage follows setting; internal storage is canonical."
+  },
+  "cmd.snapshot.error.missingStore": {
+    "ja": "error: snapshot には --store <internal|bridge> が必要です",
+    "en": "error: snapshot requires --store <internal|bridge>"
+  },
+  "cmd.snapshot.error.missingPath": {
+    "ja": "error: snapshot には --path <path> が必要です",
+    "en": "error: snapshot requires --path <path>"
+  },
+  "cmd.snapshot.error.badStore": {
+    "ja": "error: snapshot の --store は internal または bridge です: {store}",
+    "en": "error: snapshot --store must be internal or bridge: {store}"
+  },
+  "cmd.snapshot.error.badPath": {
+    "ja": "error: snapshot の --path が不正です: {path}",
+    "en": "error: snapshot --path is invalid: {path}"
+  },
+  "cmd.snapshot.open.cliInternal": {
+    "ja": "error: CLI には内部 snapshot がありません。--store bridge を使うか、拡張の BMXt から実行してください。",
+    "en": "error: the CLI has no internal snapshot store. Use --store bridge, or run this from the extension BMXt prompt."
+  },
+  "cmd.snapshot.open.notFound": {
+    "ja": "error: snapshot が見つかりません: {store} {path}",
+    "en": "error: snapshot not found: {store} {path}"
+  },
+  "cmd.snapshot.open.noUrl": {
+    "ja": "error: snapshot に開ける元ページ URL がありません: {path}",
+    "en": "error: snapshot has no openable origin URL: {path}"
+  },
+  "cmd.snapshot.open.rejected": {
+    "ja": "error: snapshot を開けません: {path}",
+    "en": "error: cannot open snapshot: {path}"
   },
   "cmd.tabs.error.exitListUsage": {
     "ja": "error: usage: tab -exit -list",

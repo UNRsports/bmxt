@@ -1,0 +1,71 @@
+/**
+ * EN: Validate and normalize snapshot store/path tokens for `--open-url` / `--open-file`.
+ * JA: `--open-url` / `--open-file` 用の snapshot store/path を検証・正規化する。
+ */
+
+export type SnapshotOpenStore = "internal" | "bridge"
+
+export type SnapshotOpenTarget = {
+  store: SnapshotOpenStore
+  path: string
+}
+
+const MAX_PATH_BYTES = 192
+
+export function isSafeSnapshotPath(path: string): boolean {
+  if (path.length === 0 || path.length > MAX_PATH_BYTES) {
+    return false
+  }
+  if (path.startsWith("/") || path.includes("\\") || path.includes("..")) {
+    return false
+  }
+  return /^[A-Za-z0-9._/-]+$/.test(path)
+}
+
+export function parseSnapshotOpenStore(raw: string): SnapshotOpenStore | null {
+  const store = raw.trim().toLowerCase()
+  if (store === "internal" || store === "bridge") {
+    return store
+  }
+  return null
+}
+
+/** EN: Candidate relative paths that may identify the same snapshot document. */
+export function snapshotPathCandidates(store: SnapshotOpenStore, path: string): string[] {
+  const trimmed = path.trim()
+  const out: string[] = []
+  const push = (value: string) => {
+    if (value.length > 0 && !out.includes(value)) {
+      out.push(value)
+    }
+  }
+  push(trimmed)
+  if (store === "bridge") {
+    const bridgePrefix = /^bridge\/(chrome|brave|firefox)\//.exec(trimmed)
+    if (bridgePrefix) {
+      push(trimmed.slice(bridgePrefix[0].length))
+    }
+    if (!trimmed.startsWith("snapshots/") && !trimmed.includes("/")) {
+      push(`snapshots/${trimmed}`)
+    }
+  }
+  if (store === "internal" && trimmed.startsWith("snapshots/")) {
+    push(trimmed.slice("snapshots/".length))
+  }
+  return out
+}
+
+export function snapshotPathsMatch(
+  store: SnapshotOpenStore,
+  requested: string,
+  actual: string
+): boolean {
+  const wanted = snapshotPathCandidates(store, requested)
+  const have = snapshotPathCandidates(store, actual)
+  for (const left of wanted) {
+    if (have.includes(left)) {
+      return true
+    }
+  }
+  return false
+}

@@ -204,6 +204,12 @@ pub enum HostEffect {
     SessionNext,
     #[serde(rename = "session_prev")]
     SessionPrev,
+    #[serde(rename = "snapshot_open")]
+    SnapshotOpen {
+    mode: String,
+    path: String,
+    store: String,
+    },
     #[serde(rename = "tab_go_back")]
     TabGoBack {
     tab_ids: Vec<i64>,
@@ -327,6 +333,7 @@ impl HostEffect {
             Self::SessionNew { .. } => Access::Write,
             Self::SessionNext => Access::Write,
             Self::SessionPrev => Access::Write,
+            Self::SnapshotOpen { .. } => Access::Write,
             Self::TabGoBack { .. } => Access::Write,
             Self::TabGoForward { .. } => Access::Write,
             Self::TabPin { .. } => Access::Write,
@@ -385,6 +392,7 @@ impl HostEffect {
             Self::SessionNew { .. } => Some(Scope::Local),
             Self::SessionNext => Some(Scope::Local),
             Self::SessionPrev => Some(Scope::Local),
+            Self::SnapshotOpen { .. } => Some(Scope::Peer),
             Self::TabGoBack { .. } => Some(Scope::Peer),
             Self::TabGoForward { .. } => Some(Scope::Peer),
             Self::TabPin { .. } => Some(Scope::Peer),

@@ -2,15 +2,19 @@
 
 <a id="snapshot-ja"></a>
 
-### `snapshot`（`snapshot -save`）
+### `snapshot`
 
-scriptable な **https** タブを **YAML frontmatter** 付き **Markdown snapshot**（`title` / `url` / `savedAt` / `source: bmxt`）として保存し、**Obsidian** 等と連携できる形式にします。Service Worker の **`run`** は usage のみ；**`snapshot -save`** は **`bmxt-shell.tsx`** が UI 処理します。
+scriptable な **https** タブを **YAML frontmatter** 付き **Markdown snapshot**（`title` / `url` / `savedAt` / `source: bmxt`）として保存し、**Obsidian** 等と連携できる形式にします。保存済み snapshot は store + path で開けます。**`snapshot -save`** は UI 処理です。**`snapshot --open-url`** / **`--open-file`** は HostEffect **`snapshot_open`** です。
+
+snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元ページの `https` URL ではありません。元 URL は **`--open-url`** が使う参照です。
 
 | 入力 | 動作 |
 |------|------|
-| 裸の **`snapshot`** + **Enter** | 利用案内を表示し **`snapshot `** に復帰（continuation）。Tab で **`-save`** を補完。 |
+| 裸の **`snapshot`** + **Enter** | 利用案内を表示し **`snapshot `** に復帰（continuation）。Tab で **`-save`** · **`--open-url`** · **`--open-file`** を補完。 |
 | **`snapshot -save`** + **Enter** | **直前にフォーカスした通常ウィンドウのアクティブタブ**を保存（タブ解決は **`dom -list`** と同系）。 |
 | **`snapshot -save <tabId>`** + **Enter** | 指定 tabId を保存。 |
+| **`snapshot --open-url --store <internal\|bridge> --path <path>`** | snapshot の元ページ URL を新しいタブで開く。 |
+| **`snapshot --open-file --store <internal\|bridge> --path <path>`** | snapshot の Markdown 自体を開く（拡張は新しいタブに本文、CLI は Markdown を表示）。 |
 
 **tabs ピッカー**のアクションメニュー（`:snapshot`）からも起動できます。
 
@@ -29,9 +33,10 @@ scriptable な **https** タブを **YAML frontmatter** 付き **Markdown snapsh
 **注意:**
 
 - **アンインストール:** 内部 snapshot は **`chrome.storage.local`** にあり、**拡張機能をアンインストールすると消える**。**外部設定バンドル** · **CLI bridge ディレクトリ** · **Obsidian Vault** へミラーしたものはディスク上に残る。
-- **アプリ内の管理機能は未実装:** コマンドは **`snapshot -save`** のみ（編集・削除なし）。**`search -list --snapshot`** は検索のみで管理はしない。Markdown を直したいときはファイル保存先を使い、BMXt 外で編集してから **`setting -reload`** する。
+- **アプリ内の編集・削除は未実装。** Markdown を直したいときはファイル保存先を使い、BMXt 外で編集してから **`setting -reload`** する。
+- **`--peers` で `--path` が `bridge/<他ブラウザ>/…` のヒット:** 拡張ホストはそのブラウザのファイルを開けない。CLI ホストは `bridge/<browser>/` をすべて読める。拡張は内部ストアと、このブラウザの bridge 写しを読む。
 
-保存済み snapshot は **`search -list --snapshot`**（**`--all`** に含む）で検索できます。
+保存済み snapshot は **`search -list --snapshot`**（**`--all`** に含む）で検索できます。search ピッカーでは snapshot 行の **`→`** で開き方（元ページ `snapshot --open-url …` / ファイル `snapshot --open-file …`）を選べます。
 
 **実装:** **`lib/features/snapshot/`**（`snapshot-save-tab.ts`、`snapshot-markdown.ts`、`snapshot-storage.ts`、`snapshot-vault-store.ts`）、search 用 Effect **`search_snapshot`**、設定キー **`bmxt_snapshot_storage_v1`**。
 

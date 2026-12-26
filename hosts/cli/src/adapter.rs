@@ -1146,11 +1146,55 @@ impl<'a> CliHostAdapter<'a> {
                 self.out(format!("tab-shot-data:{data}"));
                 Ok(())
             }
+            HostEffect::SnapshotOpen { mode, store, path } => {
+                self.apply_snapshot_open(&mode, &store, &path).await
+            }
             other => Err(anyhow!(
                 "host effect not supported on CLI: {}",
                 effect_kind(&other)
             )),
         }
+    }
+
+    async fn apply_snapshot_open(&mut self, mode: &str, store: &str, path: &str) -> Result<()> {
+        let config_dir = crate::config::CliConfig::config_dir()?;
+        let doc = match crate::snapshot_open::load_cli_bridge_snapshot(&config_dir, store, path) {
+            Ok(doc) => doc,
+            Err(reason) if reason == "internal" => {
+                return Err(anyhow!(t_cli("cmd.snapshot.open.cliInternal", &[])));
+            }
+            Err(_) => {
+                return Err(anyhow!(t_cli(
+                    "cmd.snapshot.open.notFound",
+                    &[("store", store), ("path", path)]
+                )));
+            }
+        };
+        if mode == "file" {
+            for line in doc.markdown.lines() {
+                self.out(line.to_string());
+            }
+            return Ok(());
+        }
+        if mode != "url" {
+            return Err(anyhow!(t_cli(
+                "cmd.snapshot.open.rejected",
+                &[("path", path)]
+            )));
+        }
+        let url = doc.url.trim();
+        if url.is_empty() {
+            return Err(anyhow!(t_cli(
+                "cmd.snapshot.open.noUrl",
+                &[("path", &doc.path)]
+            )));
+        }
+        let opened = self
+            .require_client()?
+            .open_tabs(&self.cfg.device_id, vec![url.to_string()], None)
+            .await?;
+        self.out(format!("opened: {opened:?}"));
+        Ok(())
     }
 
     async fn run_cli_dom_wizard(&mut self) -> Result<RunOutcome> {
@@ -2755,6 +2799,7 @@ fn effect_kind(effect: &HostEffect) -> &'static str {
         HostEffect::SearchList { .. } => "search_list",
         HostEffect::SearchPage { .. } => "search_page",
         HostEffect::SearchSnapshot { .. } => "search_snapshot",
+        HostEffect::SnapshotOpen { .. } => "snapshot_open",
         HostEffect::SessionNew { .. } => "session_new",
         HostEffect::SessionNext => "session_next",
         HostEffect::SessionPrev => "session_prev",

@@ -8,3 +8,11 @@ export {
   type DispatchBundleChannel,
   type StaticListKind
 } from "./vocabulary.ts"
+export {
+  fileNameFromSnapshotPath,
+  snapshotAbsolutePath,
+  webAbsolutePath,
+  webChannelAbsolutePath,
+  isResourceChannel,
+  type ResourceChannel
+} from "./resource-identity.ts"

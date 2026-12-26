@@ -3096,6 +3096,10 @@ door HTTP と native messaging は使わない。握手後の Family DataChannel
 
 **追記（2026-12-26 · 絶対パス）:** search ヒットの正本は事実の絶対パス。`history` / `bookmark` / `page` はそのパスのチャンネル。同じパスでもチャンネルとインスタンス鍵で別行にする。snapshot の絶対パスはファイル（`snapshot://store/path`）。URL 結合と、開タブによるチャンネル書き換えはしない。任意 wire 項目 `absolutePath` / `dateAdded` / `lastVisitTime` / `visitCount`。`wireProtocol` は上げない。
 
+**追記（2026-12-26 · 共通同一性と snapshot を開く）:** bmxtRule でも絶対パス + チャンネル + インスタンス鍵を共通規則とする。`url` は URL 操作の参照。`markdown.file` の core は `absolutePath`。`search.hit` の remap は単一チャンネルの完全一致。`snapshot --open-url` / `--open-file` を追加。search ピッカーの snapshot 行は `→` でこの 2 動作を選ぶ。
+
+**GUI 例外:** search ピッカーで snapshot 行の `→` が動作選択列を開くのは、キー操作と列レイアウトの GUI 制約。Enter は `snapshot --open-url|--open-file --store … --path …` を組み立てて送るだけ。
+
 **参照:** `shared/lib/features/setting/settings.ts` · `shared/lib/features/setting/ui-settings-bootstrap.ts` · `shared/lib/features/snapshot/snapshot-storage.ts` · `shared/crates/bmxt-core/src/cmd/setting.rs` · `shared/manifest/bmxt-codegen.json` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/bus.rs` · `shared/crates/bmxt-ui-settings/src/paths.rs` · `docs/commands/setting.md` · `docs/commands/snapshot.md` · `_context/cli-peer/CONTRACT.md`
 
 ---

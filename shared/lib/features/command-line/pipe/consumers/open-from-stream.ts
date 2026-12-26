@@ -20,6 +20,10 @@ import type { PipeConsumerEntry } from "./types.ts"
 
 export { isOpenPipeConsumer, OPEN_ACCEPTS_BMXT_RULE_KINDS } from "./open-match.ts"
 
+/**
+ * EN: `open` acts on the record's reference `url`. Identity stays on `absolutePath` + `channel`.
+ * JA: `open` はレコードの参照 `url` に対する操作。同一性は `absolutePath` + `channel` に残す。
+ */
 function urlsFromBmxtRuleStream(stream: BmxtRuleStream): string[] {
   const out: string[] = []
   const seen = new Set<string>()

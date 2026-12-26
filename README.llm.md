@@ -186,7 +186,7 @@ Prefer reuse of existing Effect / UiAction / ListRecordKind / pipe `acceptsKinds
 | `back` / `forward` / `reload` / `close` | Tab ops; pipe batch from `tab -list` |
 | `translate` | `-on`/`-off`/`-setting --ja-en|--en-ja` |
 | `setting` | `-list` [`\| picker`], `-set`, export/import/storage/snapshot-storage/sync-guide, `-reset-default`, `-restore-setup` (undo the last `bmxt setup` push), … |
-| `snapshot -save` | Markdown snapshot (Obsidian-compatible frontmatter) |
+| `snapshot` | `-save` Markdown snapshot (Obsidian-compatible frontmatter); `--open-url` / `--open-file --store --path` |
 | `session` | `-new`/`-list`/`-switch`/`-next`/`-prev`/`-setting-name` |
 | `sync` | Family: `-setup`/`-pair`/`-status`/`-members`/`-connect`/`-offer`/`-accept`/`-ping`, `-remote-nav [--on\|--off]` (accept peer remote nav; default on), … |
 | `setup` | Setup wizard (extension 0.96.6+ / CLI 0.4.0+): runs only as `bmxt setup` or `setup` in the interactive REPL; extension prompt / `bmxt exec` print guidance (exit 1). `setup --answers <file>`, `setup help` |

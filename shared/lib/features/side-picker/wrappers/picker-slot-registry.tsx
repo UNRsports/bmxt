@@ -126,6 +126,7 @@ const PICKER_SLOT_RENDERERS: Record<PickerSlotId, SlotRenderer> = {
           onOpenEntry={(entry, matchIndex, destination) =>
             ctx.onOpenSearchEntry(entry, matchIndex, destination)
           }
+          submitConstructedLine={ctx.submitConstructedLine}
           keyboardActive={ctx.searchPickerKeyboardActive}
           pickerInputRef={ctx.searchPickerInputRef}
           sessionId={ctx.sessionId}
