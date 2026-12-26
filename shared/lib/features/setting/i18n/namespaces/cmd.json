@@ -464,12 +464,12 @@
     "en": "       setting -bg-import [--picker] | setting -reset-default — background image / restore appearance defaults"
   },
   "cmd.setting.usage.line6": {
-    "ja": "       setting -storage internal|external | -pick-dir | -reload — UI 設定の保存先",
-    "en": "       setting -storage internal|external | -pick-dir | -reload — UI settings storage"
+    "ja": "       setting -storage internal|external|bridge | -pick-dir | -reload — UI 設定の保存先",
+    "en": "       setting -storage internal|external|bridge | -pick-dir | -reload — UI settings storage"
   },
   "cmd.setting.usage.line7": {
-    "ja": "       setting -snapshot-storage bundled|vault | -snapshot-pick-dir | -sync-guide",
-    "en": "       setting -snapshot-storage bundled|vault | -snapshot-pick-dir | -sync-guide"
+    "ja": "       setting -snapshot-storage bundled|vault|internal|external|bridge | -snapshot-pick-dir | -sync-guide",
+    "en": "       setting -snapshot-storage bundled|vault|internal|external|bridge | -snapshot-pick-dir | -sync-guide"
   },
   "cmd.setting.usage.line8": {
     "ja": "       setting -save | -cancel | -exit -list — 設定列を閉じる",
@@ -492,12 +492,12 @@
     "en": "error: usage: setting -bg-import [--picker]"
   },
   "cmd.setting.error.storageUsage": {
-    "ja": "error: usage: setting -storage internal|external",
-    "en": "error: usage: setting -storage internal|external"
+    "ja": "error: usage: setting -storage internal|external|bridge",
+    "en": "error: usage: setting -storage internal|external|bridge"
   },
   "cmd.setting.error.snapshotStorageUsage": {
-    "ja": "error: usage: setting -snapshot-storage bundled|vault",
-    "en": "error: usage: setting -snapshot-storage bundled|vault"
+    "ja": "error: usage: setting -snapshot-storage bundled|vault|internal|external|bridge",
+    "en": "error: usage: setting -snapshot-storage bundled|vault|internal|external|bridge"
   },
   "cmd.setting.cui.exportDone": {
     "ja": "setting: exported {filename}",
@@ -547,6 +547,10 @@
     "ja": "snapshot saved: {path} — {title}",
     "en": "snapshot saved: {path} — {title}"
   },
+  "cmd.snapshot.save.mirrorFailed": {
+    "ja": "snapshot: 拡張機能内には保存しましたが、ディスク側への書き込みに失敗しました",
+    "en": "snapshot: saved internally but failed to write the disk mirror"
+  },
   "cmd.snapshot.save.failed": {
     "ja": "snapshot save failed: {message}",
     "en": "snapshot save failed: {message}"
@@ -568,8 +572,8 @@
     "en": "usage: snapshot -save [<tabId>]   — save page as a Markdown snapshot"
   },
   "cmd.snapshot.usage.line2": {
-    "ja": "       保存先は setting の snapshot 保存先（設定と同梱 / Obsidian Vault）に従います。",
-    "en": "       Storage follows setting snapshot destination (bundled with settings / Obsidian vault)."
+    "ja": "       保存先は setting の snapshot 保存先（同梱 / Vault / 内部 / 外部 / bridge）に従います。内部 storage が正本です。",
+    "en": "       Storage follows setting snapshot destination (bundled / vault / internal / external / bridge). Internal storage is canonical."
   },
   "cmd.tabs.error.exitListUsage": {
     "ja": "error: usage: tab -exit -list",

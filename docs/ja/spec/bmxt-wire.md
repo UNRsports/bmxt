@@ -33,7 +33,7 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 | **L2 Frame** | DataChannel テキスト 1 件 = UTF-8 JSON 1 オブジェクト。サイズ上限・厳格スキーマ・送信元照合 |
 | **L3 RPC** | 要求 / 応答の対応付け・タイムアウト・ストリーム・冪等性・切断時の扱い |
 | **L4 Negotiation** | `peer_announce`（と door hello）による `wireProtocol` / `features` / `capabilities` |
-| **L5 Operations** | `open_tabs`・`tabs_ops`・`nav_control`・`search_query`・`dom_list`・`tab_capture`・`settings_apply` など |
+| **L5 Operations** | `open_tabs`・`tabs_ops`・`nav_control`・`search_query`・`dom_list`・`tab_capture`・`settings_apply`・`storage_bridge_*` など |
 
 ## 3. L2 Frame
 
@@ -184,6 +184,7 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 | メッセージ | 規則 |
 |------------|------|
 | `settings_apply` | `setupSessionId`・`transferId` は空でない。`0 < total ≤ 100`。`seq < total`。`data` ≤ `SETTINGS_APPLY_CHUNK_BYTES`（UTF-8 で 120 000 バイト、§3）。送信側はコードポイントの境目で分割し、各フレームは `WIRE_SOFT_CAP_BYTES` にも収まる |
+| `storage_bridge_put` | feature `storage_bridge`。`transferId` と `relPath` は空でない。`browser` は `chrome` \| `brave` \| `firefox` で、送り手の `peer_announce.browser` と一致しなければならない。`0 < total ≤ 100`。`seq < total`。`data` ≤ `SETTINGS_APPLY_CHUNK_BYTES`。`relPath` は `~/.config/bmxt/bridge/<browser>/bmxt-ui-settings/` 内の許可済み相対パス。inbound は CLI のみ。ブラウザは `cli_only` を返す。`settings.json` 以外の完了 put で空の `data` はそのファイルを削除する |
 
 ## 9. セキュリティ許可（§35、feature `security_grants`）
 
@@ -197,7 +198,7 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 | `hold_notice` | 受信側 → 送信側: `{ holdFor, requestType, state: held \| approved \| denied \| expired \| rejected \| paused, waitMs? }`。最終結果は通常の `*_result` で届く。送信側は要求先の peer からのものだけ受理 |
 | `waitExtends` / `paused` | `mutate` 要求に任意で付く `waitExtends: true` は「送信側は `paused` で応答待ちを延ばす」という意味。受信側の承認 picker で利用者がその要求に答えている間（承認を開く · パスワード · 確認用の符号 · 許可の選択）、受信側は保留の時計を止めて `paused` と `waitMs`（≤ `SECURITY_HOLD_NOTICE_WAIT_MAX_MS` 360 000）を送り、送信側は `waitMs` + 30 000 待つ。止めた時間は要求ごとに合計 `SECURITY_HOLD_PAUSE_MAX_MS`（300 000）まで。対話が終われば止めた時点の残り時間で再開する。`waitExtends` の無い要求は通常の TTL のまま |
 | `dom` / `capture` | 受信側の peer ごとの永続許可（既定拒否）。無ければ結果 `detail: "peer_grant_denied:dom"` / `"peer_grant_denied:capture"` |
-| `setup` | ゲートは通過。`settings_apply` の処理側で、人が承認した有効なセットアップセッション（`setupSessionId`）を引き続き要求 |
+| `setup` | ゲートは通過。`settings_apply` は人が承認した有効なセットアップセッション（`setupSessionId`）を引き続き要求する。`storage_bridge_*` は localhost CLI にだけ送り、CLI は Family 認証済みかつ jail 済みパスの要求を受ける。ブラウザは inbound の `storage_bridge_*` を `cli_only` で拒否する |
 | Passive / リモート nav | オーバーレイのみの nav 操作（マニフェストの `policyPassive`）は保留しない。`sync -remote-nav` オフ時の `nav_control` は保留前に拒否 |
 | 非推移性 | 許可は **直接の** 送信元（DataChannel に束縛された `from`）に紐づく。転送・中継された要求は元の要求者の許可を引き継がない |
 | 送信側タイムアウト | `security_grants` を告知する peer には `SECURITY_MUTATE_REPLY_TIMEOUT_MS`（90 000）。未対応 peer への変更は送信側で拒否 |

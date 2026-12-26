@@ -18,9 +18,9 @@ UI locale and **terminal + picker appearance** are edited in a dedicated **setti
 | **`setting -bg-import [--picker]`** | Background image file picker (optional **`--picker`** layer). |
 | **`setting -reset-default`** | Reset appearance to defaults and save. |
 | **`setting -restore-setup`** | Restore the UI settings saved right before the last `bmxt setup` push overwrote them, then delete that backup (extension only). If setup switched storage to internal because the external folder could not be written, run `setting -storage external` to switch back. |
-| **`setting -storage internal\|external`** | Switch UI settings storage mode. |
-| **`setting -pick-dir`** / **`-reload`** | (External mode) re-pick parent folder / reload bundle and save. |
-| **`setting -snapshot-storage bundled\|vault`** / **`-snapshot-pick-dir`** | Snapshot destination; vault re-pick when vault mode is on. |
+| **`setting -storage internal\|external\|bridge`** | Switch UI settings storage mode. **`internal`** is always the canonical copy. **`external`** mirrors to a picked folder (File System Access API; not available in Firefox). **`bridge`** mirrors to the same-PC BMXt-CLI. |
+| **`setting -pick-dir`** / **`-reload`** | Re-pick the FSA parent folder (`-pick-dir`, FSA only). **`-reload`** reads settings and snapshots from disk (FSA, CLI bridge, or Vault) back into internal storage. |
+| **`setting -snapshot-storage bundled\|vault\|internal\|external\|bridge`** / **`-snapshot-pick-dir`** | Snapshot destination. **`bundled`** follows the settings mode. Independent destinations keep **`bmxt_snapshots_v1`** and add a disk mirror. Vault re-pick when vault mode is on. |
 | **`setting -sync-guide`** | Print Family sync setup guide lines (msgs only). |
 | **`setting -save`** / **`setting -cancel`** | Compat aliases: close the settings column only (nothing left to discard). |
 | **`setting -exit -list`** + **Enter** | Closes the setting picker column in this session. |
@@ -42,19 +42,22 @@ Values for `setting -set` and imported `settings.json` bundles (zip, external fo
 
 **Immediate commit**
 
-- Each validated apply (picker choice, Enter on edit, image import/clear, reset, zip import, storage-reload) writes **`bmxt_ui_settings_v1`** and, in external mode, the **settings bundle**, then updates the live UI.
+- Each validated apply (picker choice, Enter on edit, image import/clear, reset, zip import, storage-reload) writes **`bmxt_ui_settings_v1`** first, then mirrors to the FSA bundle or CLI bridge when those modes are on, then updates the live UI. Startup always reads the internal copy; disk is read back only by **`setting -reload`**.
 - Inline color/font typing buffers in **`editDraft`** until Enter validates; partial hex is preview-only and is not written on every keystroke.
 - The **Preview** panel shows the current (committed) appearance, plus in-progress edit preview while typing.
 - **`prompt-fire: on`** paints typing/delete FX across the BMXt window canvas (not only the prompt caret). On **Firefox / Gecko**, when a prompt **candidate menu** is open, painting switches to a caret-local **menu-lite** path (`shared/lib/features/prompt-effects/`) so the menu stays responsive; Chromium keeps full quality with the menu open.
 
-**Storage (internal vs external)**
+**Storage (internal / FSA / CLI bridge)**
+
+The canonical copy is always **`bmxt_ui_settings_v1`**. Mode is stored only in **`bmxt_ui_settings_storage_v1`**.
 
 | Mode | Behavior |
 |------|----------|
 | **Extension internal** (default) | Settings live only in **`bmxt_ui_settings_v1`**. No File System Access API. |
-| **External folder** | User picks a parent directory once. BMXt reads/writes a **settings bundle** under that parent (see below). **`bmxt_ui_settings_v1`** is still updated on every apply (cache + background locale). On startup, load prefers the external bundle when readable; otherwise falls back to internal storage. |
+| **External folder** | User picks a parent directory once. Every apply writes the internal copy, then the **settings bundle** under that parent (see below). Disk is **not** preferred on startup. **`setting -reload`** reads the bundle back into internal storage. Unavailable when the browser has no File System Access API (Firefox). |
+| **CLI bridge** | Every apply writes the internal copy, then the same-PC BMXt-CLI writes **`~/.config/bmxt/bridge/<chrome\|brave\|firefox>/bmxt-ui-settings/`** over the Family DataChannel (feature **`storage_bridge`**). No File System Access API. If the CLI is disconnected, switching to bridge fails and the mode stays internal. Mirror-only failures keep the internal save and report the write error. |
 
-**Picker rows (storage):** **storage** — choose internal or external; when external is active, **storage-pick-dir** (change folder) and **storage-reload** (load bundle and save). Switching storage mode commits immediately. **No new manifest permission** — folder access is granted at runtime via the browser picker.
+**Picker rows (storage):** **storage** — choose internal, external (shown only when FSA is available), or bridge; **storage-pick-dir** when external; **storage-reload** when a disk destination is active. Switching storage mode commits immediately. **No new manifest permission** — FSA folder access is granted at runtime via the browser picker. CLI bridge uses the existing Family connection to the localhost CLI.
 
 **Backup bundle format (zip export/import and external directory)**
 
@@ -92,10 +95,10 @@ When changing UI settings shape or on-disk format in a release:
 | **fg**, **bg-color**, **size**, **font**, **bg-image** | Global appearance (terminal **and** picker when `edit-picker` is **off**) |
 | **fg (picker)**, … | Shown only when **`edit-picker: on`**; override picker column theme (unset fields inherit global) |
 | **reset-default** | Confirm, then reset appearance to defaults and save |
-| **storage** | **Internal** (default) or **external folder** (File System Access API); see **Storage** above |
+| **storage** | **Internal** (default), **external folder** (File System Access API), or **CLI bridge**; see **Storage** above |
 | **storage-pick-dir** | (External mode) Re-pick the parent folder for the bundle |
-| **storage-reload** | (External mode) Load bundle (`settings.json` + images) and save |
-| **snapshot storage** | **Bundled with settings** (default) or **Obsidian vault** (File System Access API); **snapshot-vault-pick-dir** re-picks the vault when vault mode is active |
+| **storage-reload** | Read settings and snapshots from disk (FSA, CLI bridge, or Vault) back into internal storage |
+| **snapshot storage** | **Bundled with settings** (default), **internal only**, **external folder**, **CLI bridge**, or **Obsidian vault** (FSA); **snapshot-vault-pick-dir** re-picks the vault when vault mode is active |
 | **export** | Download zip (`settings.json` v2 + `background-image.*`; optional `picker-background-image.*` when set) |
 | **import** | Load zip and save immediately |
 

@@ -1,5 +1,4 @@
 import { loadUiSettingsDirectoryHandle } from "../setting/settings-handle-db"
-import { loadUiSettingsStorageConfig } from "../setting/settings-storage-config"
 import {
   SNAPSHOTS_BUNDLE_DIR,
   SNAPSHOTS_INDEX_JSON_NAME
@@ -131,10 +130,6 @@ export async function writeSnapshotToExternalDir(
 export async function listExternalSnapshotDocuments(): Promise<
   Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }> | null
 > {
-  const config = await loadUiSettingsStorageConfig()
-  if (config.mode !== "external") {
-    return null
-  }
   const bundle = await loadUiSettingsDirectoryHandle()
   if (!bundle) {
     return null
@@ -166,10 +161,6 @@ export async function listExternalSnapshotDocuments(): Promise<
 }
 
 export async function getExternalBundleHandleForSnapshots(): Promise<FileSystemDirectoryHandle | null> {
-  const config = await loadUiSettingsStorageConfig()
-  if (config.mode !== "external") {
-    return null
-  }
   return loadUiSettingsDirectoryHandle()
 }
 

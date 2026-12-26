@@ -802,6 +802,49 @@ export function createWebrtcCommandBusStabilizer(
           rttMs: Math.max(0, Date.now() - waiter.at)
         })
       }
+    } else if (
+      command.type === "storage_bridge_put" ||
+      command.type === "storage_bridge_get" ||
+      command.type === "storage_bridge_list"
+    ) {
+      const device = await loadOrCreateDeviceIdentity()
+      const replyType =
+        command.type === "storage_bridge_put"
+          ? "storage_bridge_put_result"
+          : command.type === "storage_bridge_get"
+            ? "storage_bridge_get_result"
+            : "storage_bridge_list_result"
+      const reply: SyncBusCommand =
+        replyType === "storage_bridge_put_result"
+          ? {
+              type: "storage_bridge_put_result",
+              id: bytesToBase64Url(randomBytes(8)),
+              replyTo: command.id,
+              from: device.deviceId,
+              ok: false,
+              detail: "cli_only",
+              written: false
+            }
+          : replyType === "storage_bridge_get_result"
+            ? {
+                type: "storage_bridge_get_result",
+                id: bytesToBase64Url(randomBytes(8)),
+                replyTo: command.id,
+                from: device.deviceId,
+                ok: false,
+                detail: "cli_only",
+                total: 0
+              }
+            : {
+                type: "storage_bridge_list_result",
+                id: bytesToBase64Url(randomBytes(8)),
+                replyTo: command.id,
+                from: device.deviceId,
+                ok: false,
+                detail: "cli_only",
+                files: []
+              }
+      await replyTo(command.from, reply)
     } else if (command.type === "settings_apply") {
       const result = await applyRemoteSettingsChunk(command.from, command.setupSessionId, {
         transferId: command.transferId,

@@ -18,9 +18,9 @@ UI 表示言語と **ターミナル＋ピッカー列の外観**は、専用の
 | **`setting -bg-import [--picker]`** | 背景画像ファイルピッカー（任意 **`--picker`** レイヤ）。 |
 | **`setting -reset-default`** | 外観を既定に戻して保存。 |
 | **`setting -restore-setup`** | 直近の `bmxt setup` の設定送信で上書きされる前に退避した UI 設定を復元し、退避を削除する（拡張機能のみ）。外部フォルダへ書けずに setup が保存先を内部へ切り替えた場合、戻すには `setting -storage external` を実行する。 |
-| **`setting -storage internal\|external`** | UI 設定の保存先モード切替。 |
-| **`setting -pick-dir`** / **`-reload`** | （外部モード）親フォルダ再選択／バンドル再読込して保存。 |
-| **`setting -snapshot-storage bundled\|vault`** / **`-snapshot-pick-dir`** | snapshot 保存先；vault モード時の Vault 再選択。 |
+| **`setting -storage internal\|external\|bridge`** | UI 設定の保存先モード切替。正本は常に **`internal`**。**`external`** は選択フォルダへミラー（File System Access API。Firefox 不可）。**`bridge`** は同一 PC の BMXt-CLI へミラー。 |
+| **`setting -pick-dir`** / **`-reload`** | FSA の親フォルダ再選択（`-pick-dir`、FSA 専用）。**`-reload`** はディスク（FSA · CLI bridge · Vault）から設定と snapshot を内部へ読み戻す。 |
+| **`setting -snapshot-storage bundled\|vault\|internal\|external\|bridge`** / **`-snapshot-pick-dir`** | snapshot 保存先。**`bundled`** は設定モードに追従。独立指定も **`bmxt_snapshots_v1`** を残し、ディスクはミラー。vault モード時の Vault 再選択。 |
 | **`setting -sync-guide`** | Family sync セットアップ案内行を表示（msgs のみ）。 |
 | **`setting -save`** / **`setting -cancel`** | 互換エイリアス: 設定列を閉じるのみ（破棄する下書きなし）。 |
 | **`setting -exit -list`** + **Enter** | 当該セッションの設定ピッカー列を閉じる。 |
@@ -42,19 +42,22 @@ UI 表示言語と **ターミナル＋ピッカー列の外観**は、専用の
 
 **即時確定**
 
-- 検証済み適用（ピッカー選択、編集 Enter、画像取込／削除、reset、zip import、storage-reload）のたびに **`bmxt_ui_settings_v1`**（外部モード時は設定バンドルも）へ書き込み、ライブ UI を更新する。
+- 検証済み適用（ピッカー選択、編集 Enter、画像取込／削除、reset、zip import、storage-reload）のたびに、まず **`bmxt_ui_settings_v1`** へ書き、外部 / bridge モードでは FSA バンドルまたは CLI bridge へミラーしてからライブ UI を更新する。起動時は内部だけを読む。ディスクの読み戻しは **`setting -reload`** だけ。
 - 色／フォントのインライン入力は **`editDraft`** にバッファし、Enter で検証してから保存。途中の hex はプレビューのみで、キー入力ごとに書かない。
 - 下部 **Preview** は現在の（committed）外観と、編集中のプレビューを表示。
 - **`prompt-fire: on`** の打鍵／削除エフェクトは BMXt ウィンドウ全体のキャンバスに描画する（プロンプトキャレット付近のみではない）。**Firefox / Gecko** では、プロンプトの **候補メニュー** が開いているときキャレット近傍の **menu-lite** 経路（`shared/lib/features/prompt-effects/`）に切り替わり、メニューの応答性を保つ。Chromium はメニュー開でもフル品質のまま。
 
-**保存先（拡張機能内／外部）**
+**保存先（拡張機能内／FSA／CLI bridge）**
+
+正本は常に **`bmxt_ui_settings_v1`**。モードは **`bmxt_ui_settings_storage_v1`** にだけ置く。
 
 | モード | 動作 |
 |--------|------|
 | **拡張機能内**（既定） | 設定は **`bmxt_ui_settings_v1`** のみ。File System Access API は使わない。 |
-| **外部フォルダ** | ユーザーが親フォルダを一度選択。BMXt はその下の**設定バンドル**を読み書き（下記）。**`bmxt_ui_settings_v1`** も適用のたびに更新（キャッシュ＋バックグラウンドの locale）。起動時は外部バンドルを優先読み込み；読めないときは内部にフォールバック。 |
+| **外部フォルダ** | ユーザーが親フォルダを一度選択。適用のたびに内部へ書き、そのあと親フォルダ下の**設定バンドル**へミラー（下記）。起動時にディスクを優先しない。**`setting -reload`** でバンドルを内部へ読み戻す。File System Access API が無い環境（Firefox）では使えない。 |
+| **CLI bridge** | 適用のたびに内部へ書き、同一 PC の BMXt-CLI が Family DataChannel（feature **`storage_bridge`**）経由で **`~/.config/bmxt/bridge/<chrome\|brave\|firefox>/bmxt-ui-settings/`** へ書く。FSA は不要。CLI 未接続ならモード切替は失敗し、内部のまま。ミラーだけ失敗したときは内部保存を残し、書き込み失敗を案内する。 |
 
-**ピッカー行（storage）:** **storage** — 拡張機能内／外部を選択；外部有効時は **storage-pick-dir**（フォルダ選び直し）、**storage-reload**（バンドルを読み込み保存）。保存先の切り替えは即時確定。**manifest 権限の追加なし** — フォルダアクセスはブラウザのピッカーでランタイム許可。
+**ピッカー行（storage）:** **storage** — 内部 / 外部（FSA 利用可能時のみ） / bridge；外部時は **storage-pick-dir**；ディスク保存先が有効なとき **storage-reload**。保存先の切り替えは即時確定。**manifest 権限の追加なし** — FSA のフォルダアクセスはブラウザのピッカーでランタイム許可。CLI bridge は localhost CLI への既存 Family 接続を使う。
 
 **バックアップバンドル形式（zip export/import と外部ディレクトリ共通）**
 
@@ -92,10 +95,10 @@ bmxt-ui-settings/          ← 選んだ親フォルダの下（既に settings.
 | **fg**, **bg-color**, **size**, **font**, **bg-image** | 全体外観（`edit-picker` **off** 時はターミナル＋ピッカー共通） |
 | **fg (picker)** など | **`edit-picker: on`** のみ表示；ピッカー列の上書き（未設定は全体を継承） |
 | **reset-default** | 確認後、外観を既定に戻して保存 |
-| **storage** | **拡張機能内**（既定）または**外部フォルダ**（File System Access API）；**保存先** 参照 |
+| **storage** | **拡張機能内**（既定）、**外部フォルダ**（File System Access API）、または **CLI bridge**；**保存先** 参照 |
 | **storage-pick-dir** | （外部モード）バンドル用の親フォルダを選び直す |
-| **storage-reload** | （外部モード）バンドル（`settings.json` + 画像）を読み込み保存 |
-| **snapshot 保存先** | **設定と同梱**（既定）または **Obsidian Vault**（File System Access API）；Vault モード時は **snapshot-vault-pick-dir** で Vault を選び直す |
+| **storage-reload** | ディスク（FSA · CLI bridge · Vault）から設定と snapshot を内部へ読み戻す |
+| **snapshot 保存先** | **設定と同梱**（既定）、**拡張機能内のみ**、**外部フォルダ**、**CLI bridge**、または **Obsidian Vault**（FSA）；Vault モード時は **snapshot-vault-pick-dir** で Vault を選び直す |
 | **export** | zip ダウンロード（`settings.json` v2 + `background-image.*`；設定時は `picker-background-image.*` も） |
 | **import** | zip を読み込み即保存 |
 

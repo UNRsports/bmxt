@@ -29,6 +29,7 @@ mod setup_push;
 mod setup_session;
 mod setup_wizard;
 mod shell;
+mod storage_bridge;
 mod system_cmd;
 mod tui;
 mod ui_settings_host;

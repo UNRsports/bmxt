@@ -133,6 +133,29 @@
       }
     },
     {
+      "name": "storage_bridge_put settings.json",
+      "message": {
+        "type": "storage_bridge_put",
+        "id": "sb1",
+        "from": "dev-a",
+        "browser": "firefox",
+        "transferId": "tr-bridge",
+        "relPath": "settings.json",
+        "seq": 0,
+        "total": 1,
+        "data": "e30="
+      }
+    },
+    {
+      "name": "storage_bridge_list",
+      "message": {
+        "type": "storage_bridge_list",
+        "id": "sb2",
+        "from": "dev-a",
+        "browser": "chrome"
+      }
+    },
+    {
       "name": "settings_apply at bounds",
       "message": {
         "type": "settings_apply",

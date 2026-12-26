@@ -31,6 +31,9 @@ pub const REQUEST_POLICY_TABLE: &[(&str, PolicyClass)] = &[
     ("dom_list", PolicyClass::Dom),
     ("tab_capture", PolicyClass::Capture),
     ("nav_control", PolicyClass::Mutate),
+    ("storage_bridge_put", PolicyClass::Setup),
+    ("storage_bridge_get", PolicyClass::Setup),
+    ("storage_bridge_list", PolicyClass::Setup),
 ];
 
 /// EN: Mutate-class (request type, op tag) pairs that only steer an overlay and commit nothing.
@@ -71,6 +74,10 @@ pub const PASS_THROUGH_TYPES: &[&str] = &[
     "nav_control_result",
     "mesh_peers",
     "mesh_signal",
+    "storage_bridge_put_result",
+    "storage_bridge_get_result",
+    "storage_bridge_get_chunk",
+    "storage_bridge_list_result",
     "peer_announce",
     "hold_notice",
 ];

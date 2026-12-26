@@ -419,6 +419,10 @@ describe("ui settings storage config", () => {
       mode: "internal",
       directoryName: null
     })
+    assert.deepEqual(
+      normalizeUiSettingsStorageConfig({ mode: "bridge", directoryName: "ignored" }),
+      { mode: "bridge", directoryName: null } satisfies UiSettingsStorageConfig
+    )
   })
 })
 

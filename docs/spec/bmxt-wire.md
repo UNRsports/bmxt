@@ -33,7 +33,7 @@ Do not hand-edit generated files; `pnpm run check:generated` fails on drift.
 | **L2 Frame** | One UTF-8 JSON object per DataChannel text message; size cap; strict schema; sender binding |
 | **L3 RPC** | Request / response correlation, timeouts, streams, idempotency, disconnect handling |
 | **L4 Negotiation** | `wireProtocol`, `features`, `capabilities` via `peer_announce` (and door hello) |
-| **L5 Operations** | `open_tabs`, `tabs_ops`, `nav_control`, `search_query`, `dom_list`, `tab_capture`, `settings_apply`, … |
+| **L5 Operations** | `open_tabs`, `tabs_ops`, `nav_control`, `search_query`, `dom_list`, `tab_capture`, `settings_apply`, `storage_bridge_*`, … |
 
 ## 3. L2 Frame
 
@@ -188,6 +188,7 @@ Receiver policy: `sync -remote-nav --on|--off` (default **on**, so existing CLI 
 | Message | Rule |
 |---------|------|
 | `settings_apply` | `setupSessionId`, `transferId` non-empty; `0 < total ≤ 100`; `seq < total`; `data` ≤ `SETTINGS_APPLY_CHUNK_BYTES` (120 000 UTF-8 bytes, §3). Senders split between code points, so each frame also stays within `WIRE_SOFT_CAP_BYTES` |
+| `storage_bridge_put` | Feature `storage_bridge`. `transferId` and `relPath` non-empty; `browser` is `chrome` \| `brave` \| `firefox` and MUST match the sender's `peer_announce.browser`; `0 < total ≤ 100`; `seq < total`; `data` ≤ `SETTINGS_APPLY_CHUNK_BYTES`. `relPath` is an allowlisted relative path inside `~/.config/bmxt/bridge/<browser>/bmxt-ui-settings/`. CLI-only inbound; browsers reply `cli_only`. Empty `data` on a completed put of a non-`settings.json` path deletes that file |
 
 ## 9. Security grants (§35, feature `security_grants`)
 
@@ -201,7 +202,7 @@ Policy lives in `shared/crates/bmxt-security`, and the receiver state machine th
 | `hold_notice` | Receiver → sender: `{ holdFor, requestType, state: held \| approved \| denied \| expired \| rejected \| paused, waitMs? }`. The final outcome still arrives as the normal `*_result`. Senders accept it only from the peer the request went to |
 | `waitExtends` / `paused` | Optional `waitExtends: true` on a `mutate` request means the sender extends its reply wait on `paused`. While the user answers that request in the receiver's approval picker (opening approval, password, confirmation code, grant choice), the receiver stops its hold clock and sends `paused` with `waitMs` (≤ `SECURITY_HOLD_NOTICE_WAIT_MAX_MS` 360 000); the sender then waits `waitMs` + 30 000. Stopped time is capped at `SECURITY_HOLD_PAUSE_MAX_MS` (300 000) per request; the clock restarts with the time that was left when the dialogue ends. Requests without `waitExtends` keep the plain TTL |
 | `dom` / `capture` | Persistent per-peer grant on the receiver (default deny). Missing → result `detail: "peer_grant_denied:dom"` / `"peer_grant_denied:capture"` |
-| `setup` | Passes the gate; the `settings_apply` handler still requires the active, human-approved setup session (`setupSessionId`) |
+| `setup` | Passes the gate. `settings_apply` still requires the active, human-approved setup session (`setupSessionId`). `storage_bridge_*` is sent only to the localhost CLI; the CLI accepts Family-authenticated requests with a jailed path. Browsers refuse inbound `storage_bridge_*` with `cli_only` |
 | Passive / remote nav | Overlay-only nav ops (`policyPassive` in the manifest) never hold. `nav_control` while `sync -remote-nav` is off is denied before any hold |
 | Non-transitivity | A grant is keyed by the **direct** sender (`from` bound to the DataChannel). Forwarded or relayed requests never inherit the original requester's grants |
 | Sender timeout | `SECURITY_MUTATE_REPLY_TIMEOUT_MS` (90 000) for peers announcing `security_grants`; senders refuse mutations to peers without the feature |

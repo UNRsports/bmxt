@@ -103,7 +103,7 @@ pub fn run(args: &[String]) -> DispatchBundle {
                 .get(2)
                 .map(|s| s.as_str().trim().to_ascii_lowercase())
                 .unwrap_or_default();
-            if args.len() != 3 || (mode != "internal" && mode != "external") {
+            if args.len() != 3 || (mode != "internal" && mode != "external" && mode != "bridge") {
                 return msgs(vec![msg_key("cmd.setting.error.storageUsage")]);
             }
             ui(UiAction::SettingStorage { mode })
@@ -125,7 +125,13 @@ pub fn run(args: &[String]) -> DispatchBundle {
                 .get(2)
                 .map(|s| s.as_str().trim().to_ascii_lowercase())
                 .unwrap_or_default();
-            if args.len() != 3 || (mode != "bundled" && mode != "vault") {
+            if args.len() != 3
+                || (mode != "bundled"
+                    && mode != "vault"
+                    && mode != "internal"
+                    && mode != "external"
+                    && mode != "bridge")
+            {
                 return msgs(vec![msg_key("cmd.setting.error.snapshotStorageUsage")]);
             }
             ui(UiAction::SettingSnapshotStorage { mode })

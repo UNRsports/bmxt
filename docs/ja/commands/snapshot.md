@@ -16,15 +16,20 @@ scriptable な **https** タブを **YAML frontmatter** 付き **Markdown snapsh
 
 **保存先**（**`setting -list`** で設定。draft 待ちではない）:
 
+保存のたびに **`bmxt_snapshots_v1`** へ書く。検索もこの内部ストアを読む。ディスク側はミラー。**`setting -reload`** はディスク上の Markdown を内部へ重ねる（内部だけにあるファイルは残す）。
+
 | モード | 場所 |
 |--------|------|
-| **設定と同梱**（既定） | 設定が内部のとき **`chrome.storage.local`**（`bmxt_snapshots_v1`）；外部モードのとき外部設定バンドル内 **`bmxt-ui-settings/snapshots/`** |
-| **Obsidian Vault** | ユーザー指定 Vault → Vault 内 **`BMXt/snapshots/`**（設定バンドルとは独立） |
+| **設定と同梱**（既定） | 設定の保存先に追従。内部のみ、FSA の **`bmxt-ui-settings/snapshots/`**、または CLI の **`~/.config/bmxt/bridge/<browser>/bmxt-ui-settings/snapshots/`** |
+| **拡張機能内のみ** | **`bmxt_snapshots_v1`** のみ。ディスクへは書かない |
+| **外部フォルダ**（独立） | 内部コピーに加え FSA の **`bmxt-ui-settings/snapshots/`**（Firefox 不可） |
+| **CLI bridge**（独立） | 内部コピーに加え CLI bridge の **`snapshots/`** |
+| **Obsidian Vault** | 内部コピーに加えユーザー指定 Vault 内 **`BMXt/snapshots/`**（FSA。設定バンドルとは独立） |
 
 **注意:**
 
-- **アンインストール:** 既定（設定と同梱＋設定が内部）では snapshot は **`chrome.storage.local`** のみにあり、**拡張機能をアンインストールすると消える**。**設定の外部モード**や **Obsidian Vault** へ書いたものはディスク上に残る。
-- **アプリ内の管理機能は未実装:** コマンドは **`snapshot -save`** のみ（編集・削除なし）。**`search -list --snapshot`** は検索のみで管理はしない。編集・削除したい場合は **Obsidian Vault** または **設定の外部モード**（`bmxt-ui-settings/snapshots/`）などファイルとして触れる保存先にし、BMXt 外で Markdown を管理する。
+- **アンインストール:** 内部 snapshot は **`chrome.storage.local`** にあり、**拡張機能をアンインストールすると消える**。**外部設定バンドル** · **CLI bridge ディレクトリ** · **Obsidian Vault** へミラーしたものはディスク上に残る。
+- **アプリ内の管理機能は未実装:** コマンドは **`snapshot -save`** のみ（編集・削除なし）。**`search -list --snapshot`** は検索のみで管理はしない。Markdown を直したいときはファイル保存先を使い、BMXt 外で編集してから **`setting -reload`** する。
 
 保存済み snapshot は **`search -list --snapshot`**（**`--all`** に含む）で検索できます。
 

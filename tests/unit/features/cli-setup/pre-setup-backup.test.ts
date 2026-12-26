@@ -23,6 +23,12 @@ describe("parsePreSetupBackup", () => {
     assert.equal(parsed.storageMode, "internal")
   })
 
+  it("accepts bridge storageMode", () => {
+    const parsed = parsePreSetupBackup({ ...base, storageMode: "bridge" })
+    assert.ok(parsed !== null)
+    assert.equal(parsed.storageMode, "bridge")
+  })
+
   it("rejects malformed records", () => {
     assert.equal(parsePreSetupBackup(null), null)
     assert.equal(parsePreSetupBackup([]), null)

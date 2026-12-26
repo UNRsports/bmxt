@@ -8,15 +8,19 @@ export function snapshotSaveLogLinesForResult(
   result: SnapshotSaveFromTabResult
 ): string[] {
   if (result.ok === true) {
-    return expandDispatchMsgs(
-      [
-        {
-          key: "cmd.snapshot.save.done",
-          params: { path: result.result.path, title: result.result.title }
-        }
-      ],
-      locale
-    )
+    const msgs = [
+      {
+        key: "cmd.snapshot.save.done",
+        params: { path: result.result.path, title: result.result.title }
+      }
+    ]
+    if (result.result.mirrorWriteFailed === true) {
+      return expandDispatchMsgs(
+        [...msgs, { key: "cmd.snapshot.save.mirrorFailed" }],
+        locale
+      )
+    }
+    return expandDispatchMsgs(msgs, locale)
   }
   if (result.code === "not_scriptable") {
     return expandDispatchMsgs(

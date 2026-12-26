@@ -29,6 +29,7 @@ export type SnapshotSaveResult = {
   path: string
   title: string
   url: string
+  mirrorWriteFailed?: boolean
 }
 
 export type SnapshotMigrationResult =

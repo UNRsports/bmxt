@@ -11,7 +11,7 @@ import type { UiSettings } from "../setting/settings"
 export type PreSetupBackup = {
   savedAt: string
   fromDeviceId: string
-  storageMode: "internal" | "external"
+  storageMode: "internal" | "external" | "bridge"
   settings: UiSettings
 }
 
@@ -43,9 +43,11 @@ export function parsePreSetupBackup(raw: unknown): PreSetupBackup | null {
   if (settings === null || typeof settings !== "object" || Array.isArray(settings)) {
     return null
   }
-  let storageMode: "internal" | "external" = "internal"
+  let storageMode: "internal" | "external" | "bridge" = "internal"
   if (record.storageMode === "external") {
     storageMode = "external"
+  } else if (record.storageMode === "bridge") {
+    storageMode = "bridge"
   }
   return {
     savedAt,

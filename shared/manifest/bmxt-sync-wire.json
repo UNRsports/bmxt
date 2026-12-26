@@ -49,7 +49,8 @@
     "nav_lease_ctl",
     "nav_result_typing",
     "capabilities",
-    "security_grants"
+    "security_grants",
+    "storage_bridge"
   ],
   "capabilities": [
     { "token": "translator:ja-en", "doc": "Peer can translate ja→en locally (Chrome Translator API)." },
@@ -624,6 +625,79 @@
         { "name": "sessionId", "type": "string" },
         { "name": "sdp", "type": "string" },
         { "name": "ice", "type": "string", "array": true }
+      ]
+    },
+    {
+      "type": "storage_bridge_put",
+      "rust": "StorageBridgePut",
+      "role": "request",
+      "reply": "storage_bridge_put_result",
+      "idempotent": false,
+      "policyClass": "setup",
+      "doc": "Chunked write of one allowed file into the localhost CLI bridge bundle (todo §41). CLI-only inbound; browsers refuse.",
+      "fields": [
+        { "name": "browser", "type": "string", "maxBytes": 16, "doc": "Sender browser kind (`chrome` | `brave` | `firefox`). Must match peer_announce.browser." },
+        { "name": "transferId", "type": "string", "maxBytes": 192 },
+        { "name": "relPath", "type": "string", "maxBytes": 192, "doc": "Allowlisted relative path inside the bridge bundle." },
+        { "name": "seq", "type": "u32" },
+        { "name": "total", "type": "u32" },
+        { "name": "data", "type": "string", "maxBytes": 120000, "doc": "base64url chunk of the file bytes." }
+      ]
+    },
+    {
+      "type": "storage_bridge_put_result",
+      "rust": "StorageBridgePutResult",
+      "role": "response",
+      "fields": [{ "name": "written", "type": "bool", "default": false }]
+    },
+    {
+      "type": "storage_bridge_get",
+      "rust": "StorageBridgeGet",
+      "role": "request",
+      "reply": "storage_bridge_get_result",
+      "stream": "storage_bridge_get_chunk",
+      "idempotent": true,
+      "policyClass": "setup",
+      "doc": "Read one allowed file from the localhost CLI bridge bundle (todo §41). CLI replies with storage_bridge_get_result then chunks when present.",
+      "fields": [
+        { "name": "browser", "type": "string", "maxBytes": 16 },
+        { "name": "relPath", "type": "string", "maxBytes": 192 }
+      ]
+    },
+    {
+      "type": "storage_bridge_get_result",
+      "rust": "StorageBridgeGetResult",
+      "role": "response",
+      "fields": [
+        { "name": "total", "type": "u32", "default": 0, "doc": "Chunk count. 0 when the file is missing." }
+      ]
+    },
+    {
+      "type": "storage_bridge_get_chunk",
+      "rust": "StorageBridgeGetChunk",
+      "role": "stream",
+      "fields": [
+        { "name": "seq", "type": "u32" },
+        { "name": "eof", "type": "bool" },
+        { "name": "data", "type": "string", "maxBytes": 120000 }
+      ]
+    },
+    {
+      "type": "storage_bridge_list",
+      "rust": "StorageBridgeList",
+      "role": "request",
+      "reply": "storage_bridge_list_result",
+      "idempotent": true,
+      "policyClass": "setup",
+      "doc": "List allowlisted files currently in the localhost CLI bridge bundle (todo §41).",
+      "fields": [{ "name": "browser", "type": "string", "maxBytes": 16 }]
+    },
+    {
+      "type": "storage_bridge_list_result",
+      "rust": "StorageBridgeListResult",
+      "role": "response",
+      "fields": [
+        { "name": "files", "type": "string", "array": true, "maxItems": 520 }
       ]
     },
     {

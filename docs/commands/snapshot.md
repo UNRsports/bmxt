@@ -16,15 +16,20 @@ You can also start a save from the **tabs picker** action menu (`:snapshot`).
 
 **Storage destination** (configured in **`setting -list`**, not draft-only):
 
+Every save writes **`bmxt_snapshots_v1`**. Search reads that internal store. Disk destinations are mirrors. **`setting -reload`** overlays disk Markdown back onto the internal store (internal-only files are kept).
+
 | Mode | Location |
 |------|----------|
-| **Bundled with settings** (default) | **`chrome.storage.local`** (`bmxt_snapshots_v1`) when settings are internal; **`bmxt-ui-settings/snapshots/`** under the external settings bundle when external mode is on |
-| **Obsidian vault** | User-picked vault folder → **`BMXt/snapshots/`** inside the vault (independent of settings bundle path) |
+| **Bundled with settings** (default) | Follows settings storage: internal only, FSA **`bmxt-ui-settings/snapshots/`**, or CLI **`~/.config/bmxt/bridge/<browser>/bmxt-ui-settings/snapshots/`** |
+| **Internal only** | **`bmxt_snapshots_v1`** with no disk mirror |
+| **External folder** (independent) | Internal copy plus FSA **`bmxt-ui-settings/snapshots/`** (not available in Firefox) |
+| **CLI bridge** (independent) | Internal copy plus the CLI bridge **`snapshots/`** directory |
+| **Obsidian vault** | Internal copy plus user-picked vault folder → **`BMXt/snapshots/`** (FSA; independent of settings bundle path) |
 
 **Notes:**
 
-- **Uninstall:** With the default (bundled + internal settings), snapshots live only in **`chrome.storage.local`** and are **removed when the extension is uninstalled**. Snapshots written to an **external settings bundle** or an **Obsidian vault** remain on disk.
-- **No in-app management yet:** The command is **`snapshot -save`** only (no edit/delete). **`search -list --snapshot`** can find saved files but does not manage them. To edit or delete, use a filesystem destination — **Obsidian vault** or **settings external** (`bmxt-ui-settings/snapshots/`) — and manage the Markdown files outside BMXt.
+- **Uninstall:** Internal snapshots live in **`chrome.storage.local`** and are **removed when the extension is uninstalled**. Files mirrored to an **external settings bundle**, **CLI bridge directory**, or **Obsidian vault** remain on disk.
+- **No in-app management yet:** The command is **`snapshot -save`** only (no edit/delete). **`search -list --snapshot`** can find saved files but does not manage them. To edit Markdown, use a filesystem destination and manage the files outside BMXt, then **`setting -reload`**.
 
 Saved snapshots are searchable with **`search -list --snapshot`** (included in **`--all`**).
 

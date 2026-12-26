@@ -34,6 +34,7 @@ import {
   type SettingPickerKeyboardCallbacks
 } from "./use-setting-picker-keyboard"
 import type { SettingEditField } from "./setting-picker-edit"
+import { isFileSystemAccessAvailable } from "./settings-external-storage"
 
 const ROW_ID_PREFIX = "bmxt-setting-row"
 
@@ -132,7 +133,8 @@ export function SettingPickerBody({
         state.draft.sync !== false,
         state.draft.syncAutoReconnect !== false,
         state.draft.searchLegendMode,
-        syncSummary
+        syncSummary,
+        isFileSystemAccessAvailable()
       ),
     [
       state.view,

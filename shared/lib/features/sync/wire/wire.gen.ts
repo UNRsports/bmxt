@@ -121,7 +121,8 @@ export const BMXT_COMPAT_FEATURES = [
   "nav_lease_ctl",
   "nav_result_typing",
   "capabilities",
-  "security_grants"
+  "security_grants",
+  "storage_bridge"
 ] as const
 
 export type BmxtCompatFeature = (typeof BMXT_COMPAT_FEATURES)[number]
@@ -693,6 +694,77 @@ export type SyncBusCommand =
       sdp: string
       ice: string[]
     }
+  /** EN: Chunked write of one allowed file into the localhost CLI bridge bundle (todo §41). CLI-only inbound; browsers refuse. */
+  | {
+      type: "storage_bridge_put"
+      id: string
+      from: string
+      /** EN: Sender browser kind (`chrome` | `brave` | `firefox`). Must match peer_announce.browser. */
+      browser: string
+      transferId: string
+      /** EN: Allowlisted relative path inside the bridge bundle. */
+      relPath: string
+      seq: number
+      total: number
+      /** EN: base64url chunk of the file bytes. */
+      data: string
+      /** EN: Receiver de-duplicates retries with the same key (feature idempotency_key). */
+      idempotencyKey?: string
+    }
+  | {
+      type: "storage_bridge_put_result"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      written: boolean
+    }
+  /** EN: Read one allowed file from the localhost CLI bridge bundle (todo §41). CLI replies with storage_bridge_get_result then chunks when present. */
+  | {
+      type: "storage_bridge_get"
+      id: string
+      from: string
+      browser: string
+      relPath: string
+    }
+  | {
+      type: "storage_bridge_get_result"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      /** EN: Chunk count. 0 when the file is missing. */
+      total: number
+    }
+  | {
+      type: "storage_bridge_get_chunk"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      seq: number
+      eof: boolean
+      data: string
+    }
+  /** EN: List allowlisted files currently in the localhost CLI bridge bundle (todo §41). */
+  | {
+      type: "storage_bridge_list"
+      id: string
+      from: string
+      browser: string
+    }
+  | {
+      type: "storage_bridge_list_result"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      files: string[]
+    }
   /** EN: Advertise wire protocol + feature set (+ optional capabilities). */
   | {
       type: "peer_announce"
@@ -774,6 +846,13 @@ export const SYNC_BUS_MESSAGE_META: Readonly<Record<SyncBusCommandType, SyncBusM
   nav_control_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
   mesh_peers: { role: "broadcast", policyClass: null, reply: null, stream: null, idempotent: false },
   mesh_signal: { role: "broadcast", policyClass: null, reply: null, stream: null, idempotent: false },
+  storage_bridge_put: { role: "request", policyClass: "setup", reply: "storage_bridge_put_result", stream: null, idempotent: false },
+  storage_bridge_put_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  storage_bridge_get: { role: "request", policyClass: "setup", reply: "storage_bridge_get_result", stream: "storage_bridge_get_chunk", idempotent: true },
+  storage_bridge_get_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  storage_bridge_get_chunk: { role: "stream", policyClass: null, reply: null, stream: null, idempotent: false },
+  storage_bridge_list: { role: "request", policyClass: "setup", reply: "storage_bridge_list_result", stream: null, idempotent: true },
+  storage_bridge_list_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
   peer_announce: { role: "broadcast", policyClass: null, reply: null, stream: null, idempotent: false },
   hold_notice: { role: "broadcast", policyClass: null, reply: null, stream: null, idempotent: false }
 }
@@ -1392,6 +1471,76 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         sessionId: wireReq(o, "sessionId", p, wireStr()),
         sdp: wireReq(o, "sdp", p, wireStr()),
         ice: wireReq(o, "ice", p, wireArr(wireStr()))
+      }
+    case "storage_bridge_put":
+      return {
+        type: "storage_bridge_put",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        browser: wireReq(o, "browser", p, wireStr({ maxBytes: 16 })),
+        transferId: wireReq(o, "transferId", p, wireStr({ maxBytes: 192 })),
+        relPath: wireReq(o, "relPath", p, wireStr({ maxBytes: 192 })),
+        seq: wireReq(o, "seq", p, wireU32()),
+        total: wireReq(o, "total", p, wireU32()),
+        data: wireReq(o, "data", p, wireStr({ maxBytes: 120000 })),
+        idempotencyKey: wireOpt(o, "idempotencyKey", p, wireStr({ maxBytes: 192 }))
+      }
+    case "storage_bridge_put_result":
+      return {
+        type: "storage_bridge_put_result",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        written: wireDef(o, "written", p, wireBool, false)
+      }
+    case "storage_bridge_get":
+      return {
+        type: "storage_bridge_get",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        browser: wireReq(o, "browser", p, wireStr({ maxBytes: 16 })),
+        relPath: wireReq(o, "relPath", p, wireStr({ maxBytes: 192 }))
+      }
+    case "storage_bridge_get_result":
+      return {
+        type: "storage_bridge_get_result",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        total: wireDef(o, "total", p, wireU32(), 0)
+      }
+    case "storage_bridge_get_chunk":
+      return {
+        type: "storage_bridge_get_chunk",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        seq: wireReq(o, "seq", p, wireU32()),
+        eof: wireReq(o, "eof", p, wireBool),
+        data: wireReq(o, "data", p, wireStr({ maxBytes: 120000 }))
+      }
+    case "storage_bridge_list":
+      return {
+        type: "storage_bridge_list",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        browser: wireReq(o, "browser", p, wireStr({ maxBytes: 16 }))
+      }
+    case "storage_bridge_list_result":
+      return {
+        type: "storage_bridge_list_result",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        files: wireReq(o, "files", p, wireArr(wireStr(), 520))
       }
     case "peer_announce":
       return {

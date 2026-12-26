@@ -96,10 +96,10 @@ export type UiActionIR =
   | { kind: "setting_bg_import"; layer: string }
   | { kind: "setting_reset_default" }
   | { kind: "setting_restore_setup" }
-  | { kind: "setting_storage"; mode: "external" | "internal" }
+  | { kind: "setting_storage"; mode: "bridge" | "external" | "internal" }
   | { kind: "setting_pick_dir" }
   | { kind: "setting_reload" }
-  | { kind: "setting_snapshot_storage"; mode: "bundled" | "vault" }
+  | { kind: "setting_snapshot_storage"; mode: "bridge" | "bundled" | "external" | "internal" | "vault" }
   | { kind: "setting_snapshot_pick_dir" }
   | { kind: "sync_setname"; name: string }
   | { kind: "sync_peer_grant"; action: "allow" | "deny"; device_id: string; kinds: string }

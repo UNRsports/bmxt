@@ -580,8 +580,8 @@
     "en": "storage-pick-dir — choose external folder again"
   },
   "setting.picker.main.storageReload": {
-    "ja": "storage-reload — 外部フォルダから設定を読み込み保存",
-    "en": "storage-reload — load settings from external folder and save"
+    "ja": "storage-reload — ディスク（外部フォルダ / CLI bridge / Vault）から内部へ読み戻す",
+    "en": "storage-reload — read disk (external folder, CLI bridge, or vault) back into internal storage"
   },
   "setting.picker.main.snapshotStorage": {
     "ja": "snapshot 保存先: {value}",
@@ -648,8 +648,32 @@
     "en": "bundled with settings (default)"
   },
   "setting.picker.snapshotStorageBundledRow": {
-    "ja": "設定と同梱 — 拡張機能内または外部 bmxt-ui-settings/snapshots/ に保存",
-    "en": "bundled — save in extension storage or external bmxt-ui-settings/snapshots/"
+    "ja": "設定と同梱 — 内部が正本。設定が外部/bridge のときは snapshots/ へミラー",
+    "en": "bundled — internal is canonical; mirror to snapshots/ when settings are external or bridge"
+  },
+  "setting.picker.snapshotStorageInternal": {
+    "ja": "拡張機能内のみ",
+    "en": "extension internal only"
+  },
+  "setting.picker.snapshotStorageInternalRow": {
+    "ja": "拡張機能内のみ — bmxt_snapshots_v1 に保存（ディスクへは書かない）",
+    "en": "extension internal only — save in bmxt_snapshots_v1 (no disk mirror)"
+  },
+  "setting.picker.snapshotStorageExternal": {
+    "ja": "外部フォルダ（独立）",
+    "en": "external folder (independent)"
+  },
+  "setting.picker.snapshotStorageExternalRow": {
+    "ja": "外部フォルダ — 内部に残し、bmxt-ui-settings/snapshots/ へミラー",
+    "en": "external folder — keep internal copy and mirror to bmxt-ui-settings/snapshots/"
+  },
+  "setting.picker.snapshotStorageBridge": {
+    "ja": "CLI bridge（独立）",
+    "en": "CLI bridge (independent)"
+  },
+  "setting.picker.snapshotStorageBridgeRow": {
+    "ja": "CLI bridge — 内部に残し、BMXt-CLI の bridge ディレクトリへミラー",
+    "en": "CLI bridge — keep internal copy and mirror to the BMXt-CLI bridge directory"
   },
   "setting.picker.snapshotStorageVault": {
     "ja": "Obsidian Vault（未選択）",
@@ -666,6 +690,18 @@
   "setting.snapshotStorage.bundledActivated": {
     "ja": "snapshot 保存先を設定と同梱に切り替えました",
     "en": "snapshot storage switched to bundled with settings"
+  },
+  "setting.snapshotStorage.internalActivated": {
+    "ja": "snapshot 保存先を拡張機能内のみに切り替えました",
+    "en": "snapshot storage switched to extension internal only"
+  },
+  "setting.snapshotStorage.externalActivated": {
+    "ja": "snapshot 保存先を外部フォルダに切り替えました（内部コピーは残します）",
+    "en": "snapshot storage switched to the external folder (internal copy is kept)"
+  },
+  "setting.snapshotStorage.bridgeActivated": {
+    "ja": "snapshot 保存先を CLI bridge に切り替えました（内部コピーは残します）",
+    "en": "snapshot storage switched to CLI bridge (internal copy is kept)"
   },
   "setting.snapshotStorage.vaultActivated": {
     "ja": "snapshot 保存先を Obsidian Vault に設定しました — {directory}",
@@ -699,6 +735,14 @@
     "ja": "拡張機能内 — chrome.storage.local に保存（既定）",
     "en": "extension internal — save in chrome.storage.local (default)"
   },
+  "setting.picker.storageModeBridge": {
+    "ja": "CLI bridge",
+    "en": "CLI bridge"
+  },
+  "setting.picker.storageModeBridgeRow": {
+    "ja": "CLI bridge — 内部が正本。同一 PC の BMXt-CLI が ~/.config/bmxt/bridge/<browser>/bmxt-ui-settings/ へ書く",
+    "en": "CLI bridge — internal is canonical; the same-PC BMXt-CLI writes ~/.config/bmxt/bridge/<browser>/bmxt-ui-settings/"
+  },
   "setting.storage.directoryUpdated": {
     "ja": "setting: 外部保存フォルダを {directory} に変更しました",
     "en": "setting: external folder changed to {directory}"
@@ -712,16 +756,24 @@
     "en": "setting: external storage enabled; loaded and saved settings bundle (with images) from {directory}"
   },
   "setting.storage.externalWriteFailed": {
-    "ja": "setting: 拡張機能内には保存しましたが、外部フォルダへの書き込みに失敗しました",
-    "en": "setting: saved internally but failed to write to external folder"
+    "ja": "setting: 拡張機能内には保存しましたが、ディスク側への書き込みに失敗しました",
+    "en": "setting: saved internally but failed to write the disk mirror"
+  },
+  "setting.storage.bridgeActivated": {
+    "ja": "setting: CLI bridge 保存を有効化しました（正本は拡張機能内）",
+    "en": "setting: CLI bridge storage enabled (internal storage remains canonical)"
+  },
+  "setting.storage.bridgeUnavailable": {
+    "ja": "setting: CLI bridge を使えません — {message}",
+    "en": "setting: CLI bridge is unavailable — {message}"
   },
   "setting.storage.internalActivated": {
     "ja": "setting: 拡張機能内保存に切り替えました",
     "en": "setting: switched to extension internal storage"
   },
   "setting.storage.loadError.defaults": {
-    "ja": "setting: 既定の UI 設定で起動しました（外部ファイルを修正してください）",
-    "en": "setting: started with default UI settings (fix the external file)"
+    "ja": "setting: 内部の UI 設定で起動しました（外部ファイルを修正するか setting -reload してください）",
+    "en": "setting: started with internal UI settings (fix the external file or run setting -reload)"
   },
   "setting.storage.loadError.warning": {
     "ja": "setting: 外部保存先（{location}）の {file} を読み込めませんでした（JSON の記法不備など）",
@@ -972,7 +1024,19 @@
     "en": "{name} · connected {connections}"
   },
   "setting.storage.reloadCommitted": {
-    "ja": "setting: 外部バンドル（settings.json + 画像）を読み込み・保存しました",
-    "en": "setting: loaded and saved external bundle (settings.json + images)"
+    "ja": "setting: ディスク上の設定バンドル（settings.json + 画像）を内部へ読み戻しました",
+    "en": "setting: loaded the disk settings bundle (settings.json + images) back into internal storage"
+  },
+  "setting.storage.snapshotReloadCommitted": {
+    "ja": "setting: ディスク上の snapshot {count} 件を内部へ読み戻しました",
+    "en": "setting: loaded {count} snapshot(s) from disk back into internal storage"
+  },
+  "setting.storage.snapshotReloadFailed": {
+    "ja": "setting: snapshot のディスク読み戻しに失敗しました — {message}",
+    "en": "setting: failed to reload snapshots from disk — {message}"
+  },
+  "setting.storage.reloadNoDisk": {
+    "ja": "setting: 読み戻すディスク保存先がありません（external / bridge / vault のときだけ使えます）",
+    "en": "setting: no disk destination to reload (available only for external, bridge, or vault)"
   }
 }

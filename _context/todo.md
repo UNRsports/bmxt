@@ -3073,11 +3073,13 @@ door HTTP と native messaging は使わない。握手後の Family DataChannel
 
 **工程（チェックリスト）**
 
-- [ ] **41.1 保存先モデル:** `bmxt_ui_settings_storage_v1` に `bridge`、`bmxt_snapshot_storage_v1` に独立指定を足し、正規化と後方互換を入れる。`loadUiSettings` / `ui-settings-bootstrap.ts` は内部を読む。FSA 欠落の recovery で内部をディスク内容で上書きしない
-- [ ] **41.2 コマンドと picker:** `shared/manifest/bmxt-codegen.json` の `setting_storage` / `setting_snapshot_storage` enum を拡張し `pnpm run codegen`。`shared/crates/bmxt-core/src/cmd/setting.rs` の閉集合を更新。picker は `setting-picker-rows.ts` と `build-setting-command-line.ts` で行を組み立てるだけ。FSA 行は FSA 利用可能時のみ。i18n EN+JA
-- [ ] **41.3 snapshot の正本:** `snapshot-storage.ts` は常に `bmxt_snapshots_v1` へ書く。FSA / Vault / bridge 切替で内部コピーを消さない。`listSnapshotDocumentsForSearch` も内部を読む。ミラー失敗でも内部保存は成功
-- [ ] **41.4 wire と CLI bridge:** `storage_bridge` とチャンク転送を追加。CLI が `bridge/<browser>/bmxt-ui-settings/` へ jail して書く。読み戻しは `setting -reload`。パス解決は `bmxt-ui-settings` crate か CLI ホスト。inbound は `hosts/cli/src/bus.rs`
-- [ ] **41.5 reload · 文書 · テスト:** `setting -reload` を FSA / bridge / Vault に広げる。失敗時案内。`docs/commands/setting.md` / `snapshot.md` と JA 対訳、wire 仕様、CLI CONTRACT、privacy 文を更新。unit（モード正規化 · 内部正本 · reload だけがディスクを読む · snapshot が内部に残る · パス jail）、`cargo test -p bmxt-cli` と `bmxt-core` / `bmxt-sync-wire`、codegen / `check:generated` / `tsc`
+- [x] **41.1 保存先モデル:** `bmxt_ui_settings_storage_v1` に `bridge`、`bmxt_snapshot_storage_v1` に独立指定を足し、正規化と後方互換を入れる。`loadUiSettings` / `ui-settings-bootstrap.ts` は内部を読む。FSA 欠落の recovery で内部をディスク内容で上書きしない
+- [x] **41.2 コマンドと picker:** `shared/manifest/bmxt-codegen.json` の `setting_storage` / `setting_snapshot_storage` enum を拡張し `pnpm run codegen`。`shared/crates/bmxt-core/src/cmd/setting.rs` の閉集合を更新。picker は `setting-picker-rows.ts` と `build-setting-command-line.ts` で行を組み立てるだけ。FSA 行は FSA 利用可能時のみ。i18n EN+JA
+- [x] **41.3 snapshot の正本:** `snapshot-storage.ts` は常に `bmxt_snapshots_v1` へ書く。FSA / Vault / bridge 切替で内部コピーを消さない。`listSnapshotDocumentsForSearch` も内部を読む。ミラー失敗でも内部保存は成功
+- [x] **41.4 wire と CLI bridge:** `storage_bridge` とチャンク転送を追加。CLI が `bridge/<browser>/bmxt-ui-settings/` へ jail して書く。読み戻しは `setting -reload`。パス解決は `bmxt-ui-settings` crate か CLI ホスト。inbound は `hosts/cli/src/bus.rs`
+- [x] **41.5 reload · 文書 · テスト:** `setting -reload` を FSA / bridge / Vault に広げる。失敗時案内。`docs/commands/setting.md` / `snapshot.md` と JA 対訳、wire 仕様、CLI CONTRACT、privacy 文を更新。unit（モード正規化 · 内部正本 · reload だけがディスクを読む · snapshot が内部に残る · パス jail）、`cargo test -p bmxt-cli` と `bmxt-core` / `bmxt-sync-wire`、codegen / `check:generated` / `tsc`
+
+**GUI 例外:** FSA 行（`storage-mode-external` · `snapshot-storage-vault` · `snapshot-storage-external`）は `showDirectoryPicker` が無い環境では出さない。コマンド行 `setting -storage external` / `setting -snapshot-storage vault|external` は残し、適用時に FSA 不可の案内で止める。理由はピッカー行の表示可否が GUI 上の API 有無に依存するため。
 
 **検証（手元）**
 

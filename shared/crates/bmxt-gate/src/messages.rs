@@ -87,6 +87,9 @@ pub fn failure_reply(request: &Envelope, self_id: &str, id: &str, detail: &str) 
         "search_query" => ("search_query_result", json!({ "hits": [] })),
         "probe_capabilities" => ("probe_capabilities_result", json!({ "lines": [] })),
         "settings_apply" => ("settings_apply_result", json!({ "applied": false })),
+        "storage_bridge_put" => ("storage_bridge_put_result", json!({ "written": false })),
+        "storage_bridge_get" => ("storage_bridge_get_result", json!({ "total": 0 })),
+        "storage_bridge_list" => ("storage_bridge_list_result", json!({ "files": [] })),
         _ => return None,
     };
     let mut out = Map::new();

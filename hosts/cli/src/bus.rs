@@ -178,6 +178,8 @@ struct HubInner {
     shutting_down: bool,
     /** EN: §29 peer_announce / remembered compat adverts by remote device id. */
     peer_compat: HashMap<String, CompatAdvert>,
+    /** EN: todo §41 — browser kind from peer_announce (`chrome` | `brave` | `firefox`). */
+    peer_browser: HashMap<String, String>,
 }
 
 /** EN: Stop handle for daemon-proxy tabs_changed poller. */
@@ -226,6 +228,7 @@ impl BusClient {
             tabs_changed_pending: Vec::new(),
             shutting_down: false,
             peer_compat: HashMap::new(),
+            peer_browser: HashMap::new(),
         }));
         let client = Self {
             inner: Arc::clone(&inner),
@@ -265,6 +268,7 @@ impl BusClient {
             tabs_changed_pending: Vec::new(),
             shutting_down: false,
             peer_compat: HashMap::new(),
+            peer_browser: HashMap::new(),
         }));
         let proxy = Arc::new(DaemonProxyState {
             stop: AtomicBool::new(false),
@@ -470,6 +474,7 @@ impl BusClient {
                 guard.offer_busy_until.remove(id);
                 guard.display_by_remote.remove(id);
                 guard.peer_compat.remove(id);
+                guard.peer_browser.remove(id);
                 guard.remote_by_session.remove(&session.session_id);
             }
             rows
@@ -491,6 +496,132 @@ impl BusClient {
         }
         let guard = self.inner.lock().await;
         guard.peer_compat.get(remote_id.trim()).cloned()
+    }
+
+    /** EN: Browser kind recorded from `peer_announce.browser` for storage_bridge jail. */
+    pub async fn peer_browser(&self, remote_id: &str) -> Option<String> {
+        let guard = self.inner.lock().await;
+        guard.peer_browser.get(remote_id.trim()).cloned()
+    }
+
+    pub async fn reply_storage_bridge_put(
+        &self,
+        via_remote: &str,
+        reply_to: String,
+        ok: bool,
+        detail: Option<String>,
+        written: bool,
+    ) {
+        let (self_id, session) = {
+            let guard = self.inner.lock().await;
+            (
+                guard.self_id.clone(),
+                guard.by_remote.get(via_remote).cloned(),
+            )
+        };
+        let Some(session) = session else {
+            return;
+        };
+        let reply = SyncBusCommand::StorageBridgePutResult {
+            id: new_id("sbput-r"),
+            reply_to,
+            from: self_id,
+            ok,
+            detail,
+            written,
+        };
+        let _ = session.send_command(&reply).await;
+    }
+
+    pub async fn reply_storage_bridge_get(
+        &self,
+        via_remote: &str,
+        reply_to: String,
+        ok: bool,
+        detail: Option<String>,
+        total: u32,
+    ) {
+        let (self_id, session) = {
+            let guard = self.inner.lock().await;
+            (
+                guard.self_id.clone(),
+                guard.by_remote.get(via_remote).cloned(),
+            )
+        };
+        let Some(session) = session else {
+            return;
+        };
+        let reply = SyncBusCommand::StorageBridgeGetResult {
+            id: new_id("sbget-r"),
+            reply_to,
+            from: self_id,
+            ok,
+            detail,
+            total,
+        };
+        let _ = session.send_command(&reply).await;
+    }
+
+    pub async fn reply_storage_bridge_get_chunk(
+        &self,
+        via_remote: &str,
+        reply_to: String,
+        ok: bool,
+        detail: Option<String>,
+        seq: u32,
+        eof: bool,
+        data: String,
+    ) {
+        let (self_id, session) = {
+            let guard = self.inner.lock().await;
+            (
+                guard.self_id.clone(),
+                guard.by_remote.get(via_remote).cloned(),
+            )
+        };
+        let Some(session) = session else {
+            return;
+        };
+        let reply = SyncBusCommand::StorageBridgeGetChunk {
+            id: new_id("sbchk"),
+            reply_to,
+            from: self_id,
+            ok,
+            detail,
+            seq,
+            eof,
+            data,
+        };
+        let _ = session.send_command(&reply).await;
+    }
+
+    pub async fn reply_storage_bridge_list(
+        &self,
+        via_remote: &str,
+        reply_to: String,
+        ok: bool,
+        detail: Option<String>,
+        files: Vec<String>,
+    ) {
+        let (self_id, session) = {
+            let guard = self.inner.lock().await;
+            (
+                guard.self_id.clone(),
+                guard.by_remote.get(via_remote).cloned(),
+            )
+        };
+        let Some(session) = session else {
+            return;
+        };
+        let reply = SyncBusCommand::StorageBridgeListResult {
+            id: new_id("sblist-r"),
+            reply_to,
+            from: self_id,
+            ok,
+            detail,
+            files,
+        };
+        let _ = session.send_command(&reply).await;
     }
 
     pub async fn list_connected(&self) -> Vec<(String, String)> {
@@ -1865,6 +1996,66 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
         SyncBusCommand::SearchQuery { id, .. } => {
             reply_fail_search(inner, via_remote, id).await;
         }
+        SyncBusCommand::StorageBridgePut {
+            id,
+            from,
+            browser,
+            transfer_id,
+            rel_path,
+            seq,
+            total,
+            data,
+            ..
+        } => {
+            let hub = BusClient {
+                inner: Arc::clone(&inner),
+                tabs_changed_tx: {
+                    let guard = inner.lock().await;
+                    guard.tabs_changed_tx.clone()
+                },
+                daemon_proxy: None,
+            };
+            crate::storage_bridge::handle_put(
+                &hub,
+                via_remote,
+                id,
+                from,
+                browser,
+                transfer_id,
+                rel_path,
+                seq,
+                total,
+                data,
+            )
+            .await;
+        }
+        SyncBusCommand::StorageBridgeGet {
+            id,
+            browser,
+            rel_path,
+            ..
+        } => {
+            let hub = BusClient {
+                inner: Arc::clone(&inner),
+                tabs_changed_tx: {
+                    let guard = inner.lock().await;
+                    guard.tabs_changed_tx.clone()
+                },
+                daemon_proxy: None,
+            };
+            crate::storage_bridge::handle_get(&hub, via_remote, id, browser, rel_path).await;
+        }
+        SyncBusCommand::StorageBridgeList { id, browser, .. } => {
+            let hub = BusClient {
+                inner: Arc::clone(&inner),
+                tabs_changed_tx: {
+                    let guard = inner.lock().await;
+                    guard.tabs_changed_tx.clone()
+                },
+                daemon_proxy: None,
+            };
+            crate::storage_bridge::handle_list(&hub, via_remote, id, browser).await;
+        }
         SyncBusCommand::MeshPeers { peers, from, .. } => {
             handle_mesh_peers(inner, via_remote, from, peers).await;
         }
@@ -1876,6 +2067,7 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
             wire_protocol,
             product_version,
             features,
+            browser,
             ..
         } => {
             handle_peer_announce(
@@ -1885,6 +2077,7 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
                 wire_protocol,
                 product_version,
                 features,
+                browser,
             )
             .await;
         }
@@ -2192,6 +2385,7 @@ async fn handle_peer_announce(
     wire_protocol: u32,
     product_version: String,
     features: Vec<String>,
+    browser: Option<String>,
 ) {
     let device_id = if from.trim().len() >= 8 {
         from.trim().to_string()
@@ -2217,6 +2411,13 @@ async fn handle_peer_announce(
     {
         let mut guard = inner.lock().await;
         guard.peer_compat.insert(device_id.clone(), advert);
+        if let Some(kind) = browser.as_deref() {
+            if bmxt_ui_settings::is_known_bridge_browser(kind) {
+                guard
+                    .peer_browser
+                    .insert(device_id.clone(), kind.to_string());
+            }
+        }
         let label = guard
             .display_by_remote
             .get(&device_id)

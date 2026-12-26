@@ -64,6 +64,7 @@ import { installPeerCompat, reannouncePeerCompat } from "../compat/install-peer-
 import { evaluateCompat } from "../compat/evaluate-compat.ts"
 import { compatVerdictToLogTokens } from "../compat/format-compat-lines.ts"
 import { rememberPeerCompat } from "../compat/peer-compat-store.ts"
+import { rememberLocalhostCliDeviceId } from "../localhost-cli-peer.ts"
 import {
   compatAdvertFromDoorHello,
   unsealDoorHello
@@ -286,6 +287,7 @@ async function stageFailureLine(failure: Extract<StageJoinResult, { ok: false }>
 
 export function createSyncService(stabilizers: SyncStabilizers = createDefaultSyncStabilizers()): SyncService {
   const s = stabilizers
+  syncServiceHolder().stabilizers = s
   ensureSyncLinkBridge({
     commandBus: s.commandBus,
     peerHost: s.peerHost,
@@ -1030,6 +1032,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       }
       const doorAdvert = compatAdvertFromDoorHello(hello)
       rememberPeerCompat(hello.deviceId, doorAdvert)
+      rememberLocalhostCliDeviceId(hello.deviceId)
       const doorCompatTokens = compatVerdictToLogTokens(
         evaluateCompat(doorAdvert),
         hello.displayName
@@ -1178,7 +1181,10 @@ function installVaultReaction(api: SyncService): void {
 /** EN: Survive duplicate module graphs / HMR so status and --peers share one bus. */
 const SYNC_SERVICE_HOLDER_KEY = "__bmxt_sync_service_holder__" as const
 
-type SyncServiceHolder = { current: SyncService | null }
+type SyncServiceHolder = {
+  current: SyncService | null
+  stabilizers: SyncStabilizers | null
+}
 
 function syncServiceHolder(): SyncServiceHolder {
   const globalRef = globalThis as typeof globalThis & {
@@ -1188,7 +1194,7 @@ function syncServiceHolder(): SyncServiceHolder {
   if (existing !== undefined) {
     return existing
   }
-  const created: SyncServiceHolder = { current: null }
+  const created: SyncServiceHolder = { current: null, stabilizers: null }
   globalRef[SYNC_SERVICE_HOLDER_KEY] = created
   return created
 }
@@ -1199,6 +1205,16 @@ export function getSyncService(): SyncService {
     holder.current = createSyncService()
   }
   return holder.current
+}
+
+/** EN: Stabilizers of the live sync service (storage_bridge client). */
+export function getActiveSyncStabilizers(): SyncStabilizers {
+  getSyncService()
+  const stabilizers = syncServiceHolder().stabilizers
+  if (stabilizers === null) {
+    throw new Error("sync stabilizers missing")
+  }
+  return stabilizers
 }
 
 /** EN: Test hook — replace singleton wiring. */

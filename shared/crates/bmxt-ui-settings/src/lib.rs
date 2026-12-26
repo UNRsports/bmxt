@@ -1,12 +1,19 @@
 //! EN: Portable UI settings (`settings.json` v2) for BMXtCLI and shared contract.
 //! JA: BMXtCLI 向けポータブル UI 設定（`settings.json` v2）と共有契約。
 
+mod bridge;
 mod normalize;
 mod paths;
 mod set_args;
 mod store;
 mod types;
 
+pub use bridge::{
+    bridge_bundle_dir, delete_bridge_file, is_allowed_bridge_rel_path, is_known_bridge_browser,
+    list_bridge_files, max_bytes_for_rel_path, read_bridge_file, resolve_bridge_file,
+    write_bridge_file, BridgePathError, BRIDGE_BROWSERS, BRIDGE_BUNDLE_DIR_NAME, BRIDGE_DIR_NAME,
+    LIST_MAX_FILES,
+};
 pub use normalize::{
     default_ui_settings, normalize_search_legend_mode, normalize_ui_settings, parse_ui_locale,
     DEFAULT_IME_CANDIDATE_HELP, DEFAULT_PROMPT_FIRE, DEFAULT_SEARCH_LEGEND_MODE,

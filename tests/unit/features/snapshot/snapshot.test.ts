@@ -12,6 +12,7 @@ import {
   snapshotVaultRelativePath
 } from "../../../../shared/lib/features/snapshot/snapshot-vault-layout.ts"
 import { normalizeSnapshotStorageConfig } from "../../../../shared/lib/features/snapshot/snapshot-storage-mode.ts"
+import { resolveSnapshotDestination } from "../../../../shared/lib/features/snapshot/snapshot-destination.ts"
 
 describe("normalizeSnapshotStorageConfig", () => {
   it("defaults to bundled destination", () => {
@@ -25,6 +26,51 @@ describe("normalizeSnapshotStorageConfig", () => {
     assert.deepEqual(
       normalizeSnapshotStorageConfig({ destination: "vault", vaultDirectoryName: "MyVault" }),
       { destination: "vault", vaultDirectoryName: "MyVault" }
+    )
+  })
+
+  it("accepts independent destinations and maps unknown to bundled", () => {
+    assert.equal(normalizeSnapshotStorageConfig({ destination: "bridge" }).destination, "bridge")
+    assert.equal(normalizeSnapshotStorageConfig({ destination: "internal" }).destination, "internal")
+    assert.equal(normalizeSnapshotStorageConfig({ destination: "external" }).destination, "external")
+    assert.equal(
+      normalizeSnapshotStorageConfig({ destination: "bogus" as "bundled" }).destination,
+      "bundled"
+    )
+  })
+})
+
+describe("resolveSnapshotDestination", () => {
+  it("bundled follows settings storage mode", () => {
+    const bundled = { destination: "bundled" as const, vaultDirectoryName: null }
+    assert.equal(
+      resolveSnapshotDestination(bundled, { mode: "internal", directoryName: null }),
+      "internal"
+    )
+    assert.equal(
+      resolveSnapshotDestination(bundled, { mode: "external", directoryName: "cfg" }),
+      "external"
+    )
+    assert.equal(
+      resolveSnapshotDestination(bundled, { mode: "bridge", directoryName: null }),
+      "bridge"
+    )
+  })
+
+  it("independent destinations ignore settings mode", () => {
+    assert.equal(
+      resolveSnapshotDestination(
+        { destination: "vault", vaultDirectoryName: "Vault" },
+        { mode: "bridge", directoryName: null }
+      ),
+      "vault"
+    )
+    assert.equal(
+      resolveSnapshotDestination(
+        { destination: "internal", vaultDirectoryName: null },
+        { mode: "external", directoryName: "cfg" }
+      ),
+      "internal"
     )
   })
 })

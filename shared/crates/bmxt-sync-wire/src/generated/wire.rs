@@ -85,6 +85,7 @@ pub const BMXT_COMPAT_FEATURES: &[&str] = &[
     "nav_result_typing",
     "capabilities",
     "security_grants",
+    "storage_bridge",
 ];
 
 /// EN: Closed capability vocabulary (peer_announce.capabilities).
@@ -126,6 +127,13 @@ pub const SYNC_BUS_MESSAGE_TYPES: &[&str] = &[
     "nav_control_result",
     "mesh_peers",
     "mesh_signal",
+    "storage_bridge_put",
+    "storage_bridge_put_result",
+    "storage_bridge_get",
+    "storage_bridge_get_result",
+    "storage_bridge_get_chunk",
+    "storage_bridge_list",
+    "storage_bridge_list_result",
     "peer_announce",
     "hold_notice",
 ];
@@ -138,6 +146,8 @@ pub const SYNC_BUS_IDEMPOTENT_REQUESTS: &[&str] = &[
     "probe_capabilities",
     "dom_list",
     "tab_capture",
+    "storage_bridge_get",
+    "storage_bridge_list",
 ];
 
 fn default_true() -> bool {
@@ -998,6 +1008,87 @@ pub enum SyncBusCommand {
         sdp: String,
         ice: Vec<String>,
     },
+    /// EN: Chunked write of one allowed file into the localhost CLI bridge bundle (todo §41). CLI-only inbound; browsers refuse.
+    #[serde(rename = "storage_bridge_put")]
+    StorageBridgePut {
+        id: String,
+        from: String,
+        /// EN: Sender browser kind (`chrome` | `brave` | `firefox`). Must match peer_announce.browser.
+        browser: String,
+        #[serde(rename = "transferId")]
+        transfer_id: String,
+        /// EN: Allowlisted relative path inside the bridge bundle.
+        #[serde(rename = "relPath")]
+        rel_path: String,
+        seq: u32,
+        total: u32,
+        /// EN: base64url chunk of the file bytes.
+        data: String,
+        /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
+        #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
+        idempotency_key: Option<String>,
+    },
+    #[serde(rename = "storage_bridge_put_result")]
+    StorageBridgePutResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        #[serde(default)]
+        written: bool,
+    },
+    /// EN: Read one allowed file from the localhost CLI bridge bundle (todo §41). CLI replies with storage_bridge_get_result then chunks when present.
+    #[serde(rename = "storage_bridge_get")]
+    StorageBridgeGet {
+        id: String,
+        from: String,
+        browser: String,
+        #[serde(rename = "relPath")]
+        rel_path: String,
+    },
+    #[serde(rename = "storage_bridge_get_result")]
+    StorageBridgeGetResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        /// EN: Chunk count. 0 when the file is missing.
+        #[serde(default)]
+        total: u32,
+    },
+    #[serde(rename = "storage_bridge_get_chunk")]
+    StorageBridgeGetChunk {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        seq: u32,
+        eof: bool,
+        data: String,
+    },
+    /// EN: List allowlisted files currently in the localhost CLI bridge bundle (todo §41).
+    #[serde(rename = "storage_bridge_list")]
+    StorageBridgeList {
+        id: String,
+        from: String,
+        browser: String,
+    },
+    #[serde(rename = "storage_bridge_list_result")]
+    StorageBridgeListResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        files: Vec<String>,
+    },
     /// EN: Advertise wire protocol + feature set (+ optional capabilities).
     #[serde(rename = "peer_announce")]
     PeerAnnounce {
@@ -1189,6 +1280,44 @@ impl SyncBusCommand {
                 if from.is_empty() { return Err(WireError::Invalid); }
                 if !["offer", "answer"].contains(&role.as_str()) { return Err(WireError::Invalid); }
             }
+            SyncBusCommand::StorageBridgePut { id, from, browser, transfer_id, rel_path, data, idempotency_key, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if browser.len() > 16 { return Err(WireError::TooLarge); }
+                if transfer_id.len() > 192 { return Err(WireError::TooLarge); }
+                if rel_path.len() > 192 { return Err(WireError::TooLarge); }
+                if data.len() > 120000 { return Err(WireError::TooLarge); }
+                if let Some(value) = idempotency_key { if value.len() > 192 { return Err(WireError::TooLarge); } }
+            }
+            SyncBusCommand::StorageBridgePutResult { id, from, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+            }
+            SyncBusCommand::StorageBridgeGet { id, from, browser, rel_path, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if browser.len() > 16 { return Err(WireError::TooLarge); }
+                if rel_path.len() > 192 { return Err(WireError::TooLarge); }
+            }
+            SyncBusCommand::StorageBridgeGetResult { id, from, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+            }
+            SyncBusCommand::StorageBridgeGetChunk { id, from, data, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if data.len() > 120000 { return Err(WireError::TooLarge); }
+            }
+            SyncBusCommand::StorageBridgeList { id, from, browser, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if browser.len() > 16 { return Err(WireError::TooLarge); }
+            }
+            SyncBusCommand::StorageBridgeListResult { id, from, files, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if files.len() > 520 { return Err(WireError::TooLarge); }
+            }
             SyncBusCommand::PeerAnnounce { id, from, capabilities, browser, display_name, .. } => {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
@@ -1240,6 +1369,13 @@ impl SyncBusCommand {
             SyncBusCommand::NavControlResult { id, .. } => id,
             SyncBusCommand::MeshPeers { id, .. } => id,
             SyncBusCommand::MeshSignal { id, .. } => id,
+            SyncBusCommand::StorageBridgePut { id, .. } => id,
+            SyncBusCommand::StorageBridgePutResult { id, .. } => id,
+            SyncBusCommand::StorageBridgeGet { id, .. } => id,
+            SyncBusCommand::StorageBridgeGetResult { id, .. } => id,
+            SyncBusCommand::StorageBridgeGetChunk { id, .. } => id,
+            SyncBusCommand::StorageBridgeList { id, .. } => id,
+            SyncBusCommand::StorageBridgeListResult { id, .. } => id,
             SyncBusCommand::PeerAnnounce { id, .. } => id,
             SyncBusCommand::HoldNotice { id, .. } => id,
         }
@@ -1277,6 +1413,13 @@ impl SyncBusCommand {
             SyncBusCommand::NavControlResult { from, .. } => from,
             SyncBusCommand::MeshPeers { from, .. } => from,
             SyncBusCommand::MeshSignal { from, .. } => from,
+            SyncBusCommand::StorageBridgePut { from, .. } => from,
+            SyncBusCommand::StorageBridgePutResult { from, .. } => from,
+            SyncBusCommand::StorageBridgeGet { from, .. } => from,
+            SyncBusCommand::StorageBridgeGetResult { from, .. } => from,
+            SyncBusCommand::StorageBridgeGetChunk { from, .. } => from,
+            SyncBusCommand::StorageBridgeList { from, .. } => from,
+            SyncBusCommand::StorageBridgeListResult { from, .. } => from,
             SyncBusCommand::PeerAnnounce { from, .. } => from,
             SyncBusCommand::HoldNotice { from, .. } => from,
         }
@@ -1314,6 +1457,13 @@ impl SyncBusCommand {
             SyncBusCommand::NavControlResult { .. } => "nav_control_result",
             SyncBusCommand::MeshPeers { .. } => "mesh_peers",
             SyncBusCommand::MeshSignal { .. } => "mesh_signal",
+            SyncBusCommand::StorageBridgePut { .. } => "storage_bridge_put",
+            SyncBusCommand::StorageBridgePutResult { .. } => "storage_bridge_put_result",
+            SyncBusCommand::StorageBridgeGet { .. } => "storage_bridge_get",
+            SyncBusCommand::StorageBridgeGetResult { .. } => "storage_bridge_get_result",
+            SyncBusCommand::StorageBridgeGetChunk { .. } => "storage_bridge_get_chunk",
+            SyncBusCommand::StorageBridgeList { .. } => "storage_bridge_list",
+            SyncBusCommand::StorageBridgeListResult { .. } => "storage_bridge_list_result",
             SyncBusCommand::PeerAnnounce { .. } => "peer_announce",
             SyncBusCommand::HoldNotice { .. } => "hold_notice",
         }
@@ -1351,6 +1501,13 @@ impl SyncBusCommand {
             SyncBusCommand::NavControlResult { reply_to, .. } => Some(reply_to.as_str()),
             SyncBusCommand::MeshPeers { .. } => None,
             SyncBusCommand::MeshSignal { .. } => None,
+            SyncBusCommand::StorageBridgePut { .. } => None,
+            SyncBusCommand::StorageBridgePutResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::StorageBridgeGet { .. } => None,
+            SyncBusCommand::StorageBridgeGetResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::StorageBridgeGetChunk { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::StorageBridgeList { .. } => None,
+            SyncBusCommand::StorageBridgeListResult { reply_to, .. } => Some(reply_to.as_str()),
             SyncBusCommand::PeerAnnounce { .. } => None,
             SyncBusCommand::HoldNotice { .. } => None,
         }
@@ -1388,6 +1545,13 @@ impl SyncBusCommand {
             SyncBusCommand::NavControlResult { .. } => None,
             SyncBusCommand::MeshPeers { .. } => None,
             SyncBusCommand::MeshSignal { .. } => None,
+            SyncBusCommand::StorageBridgePut { idempotency_key, .. } => idempotency_key.as_deref(),
+            SyncBusCommand::StorageBridgePutResult { .. } => None,
+            SyncBusCommand::StorageBridgeGet { .. } => None,
+            SyncBusCommand::StorageBridgeGetResult { .. } => None,
+            SyncBusCommand::StorageBridgeGetChunk { .. } => None,
+            SyncBusCommand::StorageBridgeList { .. } => None,
+            SyncBusCommand::StorageBridgeListResult { .. } => None,
             SyncBusCommand::PeerAnnounce { .. } => None,
             SyncBusCommand::HoldNotice { .. } => None,
         }
@@ -1426,6 +1590,13 @@ impl SyncBusCommand {
             SyncBusCommand::NavControlResult { .. } => None,
             SyncBusCommand::MeshPeers { .. } => None,
             SyncBusCommand::MeshSignal { .. } => None,
+            SyncBusCommand::StorageBridgePut { .. } => Some("setup"),
+            SyncBusCommand::StorageBridgePutResult { .. } => None,
+            SyncBusCommand::StorageBridgeGet { .. } => Some("setup"),
+            SyncBusCommand::StorageBridgeGetResult { .. } => None,
+            SyncBusCommand::StorageBridgeGetChunk { .. } => None,
+            SyncBusCommand::StorageBridgeList { .. } => Some("setup"),
+            SyncBusCommand::StorageBridgeListResult { .. } => None,
             SyncBusCommand::PeerAnnounce { .. } => None,
             SyncBusCommand::HoldNotice { .. } => None,
         }
@@ -1464,6 +1635,13 @@ impl SyncBusCommand {
             SyncBusCommand::NavControlResult { .. } => {}
             SyncBusCommand::MeshPeers { .. } => {}
             SyncBusCommand::MeshSignal { .. } => {}
+            SyncBusCommand::StorageBridgePut { .. } => {}
+            SyncBusCommand::StorageBridgePutResult { .. } => {}
+            SyncBusCommand::StorageBridgeGet { .. } => {}
+            SyncBusCommand::StorageBridgeGetResult { .. } => {}
+            SyncBusCommand::StorageBridgeGetChunk { .. } => {}
+            SyncBusCommand::StorageBridgeList { .. } => {}
+            SyncBusCommand::StorageBridgeListResult { .. } => {}
             SyncBusCommand::PeerAnnounce { .. } => {}
             SyncBusCommand::HoldNotice { .. } => {}
         }
@@ -1502,6 +1680,13 @@ impl SyncBusCommand {
             SyncBusCommand::NavControlResult { .. } => false,
             SyncBusCommand::MeshPeers { .. } => false,
             SyncBusCommand::MeshSignal { .. } => false,
+            SyncBusCommand::StorageBridgePut { .. } => false,
+            SyncBusCommand::StorageBridgePutResult { .. } => false,
+            SyncBusCommand::StorageBridgeGet { .. } => false,
+            SyncBusCommand::StorageBridgeGetResult { .. } => false,
+            SyncBusCommand::StorageBridgeGetChunk { .. } => false,
+            SyncBusCommand::StorageBridgeList { .. } => false,
+            SyncBusCommand::StorageBridgeListResult { .. } => false,
             SyncBusCommand::PeerAnnounce { .. } => false,
             SyncBusCommand::HoldNotice { .. } => false,
         }

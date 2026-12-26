@@ -733,7 +733,10 @@ async function applySettingRestoreSetupSegment(
   return segmentSuccess(result.lines)
 }
 
-function applySettingStorage(ctx: CommandDispatchContext, mode: "internal" | "external"): boolean {
+function applySettingStorage(
+  ctx: CommandDispatchContext,
+  mode: "internal" | "external" | "bridge"
+): boolean {
   finishCommand(ctx)
   void (async () => {
     const result = await runSettingStorageCui(
@@ -751,7 +754,7 @@ function applySettingStorage(ctx: CommandDispatchContext, mode: "internal" | "ex
 
 async function applySettingStorageSegment(
   ctx: CommandDispatchContext,
-  mode: "internal" | "external"
+  mode: "internal" | "external" | "bridge"
 ): Promise<SegmentOutcome> {
   const result = await runSettingStorageCui(
     ctx.deps.settingListPickerRef.current,
@@ -803,7 +806,10 @@ async function applySettingReloadSegment(ctx: CommandDispatchContext): Promise<S
   return segmentSuccess(result.lines)
 }
 
-function applySettingSnapshotStorage(ctx: CommandDispatchContext, mode: "bundled" | "vault"): boolean {
+function applySettingSnapshotStorage(
+  ctx: CommandDispatchContext,
+  mode: "bundled" | "vault" | "internal" | "external" | "bridge"
+): boolean {
   finishCommand(ctx)
   void (async () => {
     const result = await runSettingSnapshotStorageCui(
@@ -820,7 +826,7 @@ function applySettingSnapshotStorage(ctx: CommandDispatchContext, mode: "bundled
 
 async function applySettingSnapshotStorageSegment(
   ctx: CommandDispatchContext,
-  mode: "bundled" | "vault"
+  mode: "bundled" | "vault" | "internal" | "external" | "bridge"
 ): Promise<SegmentOutcome> {
   const result = await runSettingSnapshotStorageCui(
     ctx.deps.settingListPickerRef.current,

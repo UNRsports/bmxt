@@ -34,9 +34,11 @@ Task progress:
 
 ## Storage model
 
-**Internal (default):** Settings mirrored in `chrome.storage.local` under **`bmxt_ui_settings_v1`** (`UI_SETTINGS_KEY`). Mode preference: **`bmxt_ui_settings_storage_v1`** (`UI_SETTINGS_STORAGE_CONFIG_KEY`): `{ mode: "internal" | "external", directoryName: string | null }`. Default **`internal`**.
+**Canonical:** Settings always live in `chrome.storage.local` under **`bmxt_ui_settings_v1`** (`UI_SETTINGS_KEY`). Mode preference: **`bmxt_ui_settings_storage_v1`** (`UI_SETTINGS_STORAGE_CONFIG_KEY`): `{ mode: "internal" | "external" | "bridge", directoryName: string | null }`. Default **`internal`**. Startup / `loadUiSettings` reads internal only.
 
-**External (optional):** When `mode: "external"`, BMXt UI page uses **File System Access API** (user-picked folder; **no new manifest permission**). Bundle root = picked dir if it contains **`settings.json`**, else **`<picked>/bmxt-ui-settings/`** (`EXTERNAL_SETTINGS_BUNDLE_DIR` in `settings-bundle-layout.ts`). Handle in IndexedDB (`settings-handle-db.ts`). On **`> save setting`**: write bundle to disk **and** update **`bmxt_ui_settings_v1`**. On load: prefer external bundle; fall back to internal.
+**External (optional, FSA):** When `mode: "external"`, BMXt UI page uses **File System Access API** (user-picked folder; **no new manifest permission**). Bundle root = picked dir if it contains **`settings.json`**, else **`<picked>/bmxt-ui-settings/`** (`EXTERNAL_SETTINGS_BUNDLE_DIR` in `settings-bundle-layout.ts`). Handle in IndexedDB (`settings-handle-db.ts`). On save: write **`bmxt_ui_settings_v1` first**, then mirror the bundle to disk. Disk is read back only by **`setting -reload`**. Firefox has no FSA.
+
+**CLI bridge (optional):** When `mode: "bridge"`, save still writes internal first, then the localhost BMXt-CLI writes `~/.config/bmxt/bridge/<chrome|brave|firefox>/bmxt-ui-settings/` over Family DataChannel (`storage_bridge`). No FSA.
 
 ## Bundle format (single canonical layout)
 

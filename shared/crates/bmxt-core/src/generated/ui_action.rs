@@ -325,13 +325,13 @@ pub fn ui_action_enum_violation(action: &UiAction) -> Option<&'static str> {
             None
         }
         UiAction::SettingSnapshotStorage { mode, .. } => {
-            if !["bundled", "vault"].contains(&mode.as_str()) {
+            if !["bridge", "bundled", "external", "internal", "vault"].contains(&mode.as_str()) {
                 return Some("setting_snapshot_storage.mode");
             }
             None
         }
         UiAction::SettingStorage { mode, .. } => {
-            if !["external", "internal"].contains(&mode.as_str()) {
+            if !["bridge", "external", "internal"].contains(&mode.as_str()) {
                 return Some("setting_storage.mode");
             }
             None

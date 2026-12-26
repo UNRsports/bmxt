@@ -85,6 +85,8 @@ export function buildSettingPickerRowCommandLine(
       return "setting -storage internal"
     case "storage-mode-external":
       return "setting -storage external"
+    case "storage-mode-bridge":
+      return "setting -storage bridge"
     case "storage-pick-dir":
       return "setting -pick-dir"
     case "storage-reload":
@@ -93,6 +95,12 @@ export function buildSettingPickerRowCommandLine(
       return "setting -snapshot-storage bundled"
     case "snapshot-storage-vault":
       return "setting -snapshot-storage vault"
+    case "snapshot-storage-internal":
+      return "setting -snapshot-storage internal"
+    case "snapshot-storage-external":
+      return "setting -snapshot-storage external"
+    case "snapshot-storage-bridge":
+      return "setting -snapshot-storage bridge"
     case "snapshot-vault-pick-dir":
       return "setting -snapshot-pick-dir"
     case "sync-setup-guide":

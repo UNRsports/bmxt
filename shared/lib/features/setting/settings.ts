@@ -18,10 +18,10 @@ import {
 import {
   activateInternalUiSettingsStorage,
   clearExternalUiSettingsStorage,
-  loadUiSettingsFromDirectory,
-  tryLoadUiSettingsFromExternal,
   trySaveUiSettingsToExternal
 } from "./settings-external-storage"
+import { loadUiSettingsStorageConfig } from "./settings-storage-config"
+import { trySaveUiSettingsToBridge } from "./settings-bridge-storage"
 import {
   DEFAULT_CLI_DOOR_RETRY_MS,
   DEFAULT_SYNC_HOLD_INTERVAL_MS,
@@ -205,12 +205,8 @@ export async function applyDefaultUiSettingsToInternalCache(): Promise<UiSetting
   return defaults
 }
 
+/** EN: Canonical load — always `chrome.storage.local`. Disk is read back only by `setting -reload`. */
 export async function loadUiSettings(): Promise<UiSettings> {
-  const external = await tryLoadUiSettingsFromExternal()
-  if (external) {
-    await mirrorUiSettingsToInternalCache(external)
-    return external
-  }
   return loadUiSettingsFromChromeStorage()
 }
 
@@ -223,8 +219,13 @@ async function saveUiSettingsToChromeStorage(next: UiSettings): Promise<void> {
 async function saveUiSettings(next: UiSettings): Promise<{ externalWriteFailed: boolean }> {
   const normalized = normalizeUiSettings(next)
   await saveUiSettingsToChromeStorage(normalized)
+  const config = await loadUiSettingsStorageConfig()
   try {
-    await trySaveUiSettingsToExternal(normalized)
+    if (config.mode === "external") {
+      await trySaveUiSettingsToExternal(normalized)
+    } else if (config.mode === "bridge") {
+      await trySaveUiSettingsToBridge(normalized)
+    }
     return { externalWriteFailed: false }
   } catch {
     return { externalWriteFailed: true }

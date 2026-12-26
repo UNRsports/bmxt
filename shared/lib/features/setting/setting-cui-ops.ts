@@ -25,13 +25,22 @@ import {
   type SettingListPickerState
 } from "./setting-list-picker-state.ts"
 import { commitUiSettings } from "./setting-cui-apply.ts"
-import { normalizeUiSettings, type UiSettings } from "./settings.ts"
+import { type UiSettings, normalizeUiSettings, loadUiSettingsInternalCache } from "./settings.ts"
 import { loadUiSettingsStorageConfig } from "./settings-storage-config.ts"
+import {
+  activateBridgeUiSettingsStorage,
+  probeStorageBridgeCli,
+  reloadUiSettingsFromBridge
+} from "./settings-bridge-storage.ts"
 import { UI_SETTINGS_PRE_SETUP_BACKUP_KEY } from "../extension-storage/keys.ts"
 import { parsePreSetupBackup } from "../cli-setup/pre-setup-backup.ts"
-import { loadSnapshotStorageConfig } from "../snapshot/snapshot-storage-config.ts"
+import { loadSnapshotStorageConfig, saveSnapshotStorageConfig } from "../snapshot/snapshot-storage-config.ts"
 import { migrateSnapshotsToExternalBundleWithLog } from "../snapshot/snapshot-external-migration.ts"
 import { migrateSnapshotsToVaultWithLog } from "../snapshot/snapshot-vault-migration.ts"
+import { migrateSnapshotsInternalToBridge } from "../snapshot/snapshot-storage.ts"
+import { reloadSnapshotsFromResolvedDestination } from "../snapshot/snapshot-storage.ts"
+import { resolveSnapshotDestination } from "../snapshot/snapshot-destination.ts"
+import { expandDispatchMsgs } from "../bmxt-core/expand-msgs.ts"
 import {
   activateBundledSnapshotStorage,
   activateSnapshotVaultStorage,
@@ -39,6 +48,12 @@ import {
   repickSnapshotVaultDirectory
 } from "../snapshot/snapshot-vault-persistence.ts"
 import { formatSnapshotVaultDisplayName } from "../snapshot/snapshot-vault-layout.ts"
+import {
+  loadUiSettingsDirectoryHandle,
+  saveUiSettingsDirectoryHandle
+} from "./settings-handle-db.ts"
+import type { SnapshotStorageDestination } from "../snapshot/snapshot-storage-mode.ts"
+import type { UiSettingsStorageMode } from "./settings-storage-mode.ts"
 
 export type SettingCuiOpResult = {
   lines: string[]
@@ -236,7 +251,7 @@ export async function runSettingRestoreSetupCui(
 
 export async function runSettingStorageCui(
   current: SettingListPickerState | null,
-  mode: "internal" | "external",
+  mode: UiSettingsStorageMode,
   replaceUiSettingsState: (settings: UiSettings) => void,
   locale: UiLocale
 ): Promise<SettingCuiOpResult> {
@@ -245,6 +260,30 @@ export async function runSettingStorageCui(
     return {
       lines: [tSetting("setting.storage.internalActivated", locale)],
       nextDraft: current !== null ? settingPickerGoToView("main", current) : undefined
+    }
+  }
+  if (mode === "bridge") {
+    const probed = await probeStorageBridgeCli()
+    if (probed.ok === false) {
+      return { lines: [tSetting("setting.storage.bridgeUnavailable", locale, { message: probed.message })] }
+    }
+    await activateBridgeUiSettingsStorage()
+    const settings = await loadUiSettingsInternalCache()
+    const { externalWriteFailed } = await commitUiSettings(settings, replaceUiSettingsState)
+    const snapshotConfig = await loadSnapshotStorageConfig()
+    const settingsConfig = await loadUiSettingsStorageConfig()
+    const migrateLines =
+      resolveSnapshotDestination(snapshotConfig, settingsConfig) === "bridge"
+        ? await migrateSnapshotsToBridgeWithLog(locale)
+        : []
+    const lines = [tSetting("setting.storage.bridgeActivated", locale), ...migrateLines]
+    if (externalWriteFailed) {
+      lines.push(tSetting("setting.storage.externalWriteFailed", locale))
+    }
+    return {
+      lines,
+      settings,
+      nextDraft: mirrorAfterCommit(current, settings)
     }
   }
   if (!isFileSystemAccessAvailable()) {
@@ -264,41 +303,50 @@ export async function runSettingStorageCui(
     }
   }
   await activateExternalUiSettingsStorage(picked.handle, picked.directoryName)
+  const settings = await loadUiSettingsInternalCache()
+  const { externalWriteFailed } = await commitUiSettings(settings, replaceUiSettingsState)
   const snapshotConfig = await loadSnapshotStorageConfig()
+  const settingsConfig = await loadUiSettingsStorageConfig()
   const migrateLines =
-    snapshotConfig.destination === "bundled"
+    resolveSnapshotDestination(snapshotConfig, settingsConfig) === "external"
       ? await migrateSnapshotsToExternalBundleWithLog(picked.handle, locale)
       : []
-  const reloaded = await reloadUiSettingsFromExternalDirectory()
-  if (reloaded.ok) {
-    const { settings, externalWriteFailed } = await commitUiSettings(
-      reloaded.settings,
-      replaceUiSettingsState
-    )
-    const lines = [
-      tSetting("setting.storage.externalActivatedLoaded", locale, {
-        directory: picked.directoryName
-      }),
-      ...migrateLines
-    ]
-    if (externalWriteFailed) {
-      lines.push(tSetting("setting.storage.externalWriteFailed", locale))
-    }
-    return {
-      lines,
-      settings,
-      nextDraft: mirrorAfterCommit(current, settings)
-    }
+  const lines = [
+    tSetting("setting.storage.externalActivated", locale, {
+      directory: picked.directoryName
+    }),
+    ...migrateLines
+  ]
+  if (externalWriteFailed) {
+    lines.push(tSetting("setting.storage.externalWriteFailed", locale))
   }
   return {
-    lines: [
-      tSetting("setting.storage.externalActivated", locale, {
-        directory: picked.directoryName
-      }),
-      ...migrateLines
-    ],
-    nextDraft: current !== null ? settingPickerGoToView("main", current) : undefined
+    lines,
+    settings,
+    nextDraft: mirrorAfterCommit(current, settings)
   }
+}
+
+async function migrateSnapshotsToBridgeWithLog(locale: UiLocale): Promise<string[]> {
+  const result = await migrateSnapshotsInternalToBridge()
+  if (result.ok === false) {
+    return expandDispatchMsgs(
+      [{ key: "cmd.snapshot.migrate.failed", params: { message: result.error } }],
+      locale
+    )
+  }
+  if (result.migrated > 0) {
+    return expandDispatchMsgs(
+      [
+        {
+          key: "cmd.snapshot.migrate.done",
+          params: { count: String(result.migrated) }
+        }
+      ],
+      locale
+    )
+  }
+  return []
 }
 
 export async function runSettingPickDirCui(locale: UiLocale): Promise<SettingCuiOpResult> {
@@ -332,40 +380,130 @@ export async function runSettingReloadCui(
   replaceUiSettingsState: (settings: UiSettings) => void,
   locale: UiLocale
 ): Promise<SettingCuiOpResult> {
-  const reloaded = await reloadUiSettingsFromExternalDirectory()
-  if (reloaded.ok === false) {
-    return {
-      lines: [
-        tSetting("setting.storage.reloadFailed", locale, {
-          message: reloaded.message
+  const settingsConfig = await loadUiSettingsStorageConfig()
+  const snapshotConfig = await loadSnapshotStorageConfig()
+  const snapshotDest = resolveSnapshotDestination(snapshotConfig, settingsConfig)
+  const lines: string[] = []
+  let settings: UiSettings | undefined
+  let externalWriteFailed = false
+
+  if (settingsConfig.mode === "external") {
+    const reloaded = await reloadUiSettingsFromExternalDirectory()
+    if (reloaded.ok === false) {
+      return {
+        lines: [
+          tSetting("setting.storage.reloadFailed", locale, {
+            message: reloaded.message
+          })
+        ]
+      }
+    }
+    const committed = await commitUiSettings(reloaded.settings, replaceUiSettingsState)
+    settings = committed.settings
+    externalWriteFailed = committed.externalWriteFailed
+    lines.push(tSetting("setting.storage.reloadCommitted", locale))
+  } else if (settingsConfig.mode === "bridge") {
+    const reloaded = await reloadUiSettingsFromBridge()
+    if (reloaded.ok === false) {
+      return {
+        lines: [
+          tSetting("setting.storage.reloadFailed", locale, {
+            message: reloaded.message
+          })
+        ]
+      }
+    }
+    const committed = await commitUiSettings(reloaded.settings, replaceUiSettingsState)
+    settings = committed.settings
+    externalWriteFailed = committed.externalWriteFailed
+    lines.push(tSetting("setting.storage.reloadCommitted", locale))
+  }
+
+  if (snapshotDest !== "internal") {
+    const snap = await reloadSnapshotsFromResolvedDestination()
+    if (snap.ok === false) {
+      lines.push(
+        tSetting("setting.storage.snapshotReloadFailed", locale, { message: snap.message })
+      )
+    } else {
+      lines.push(
+        tSetting("setting.storage.snapshotReloadCommitted", locale, {
+          count: String(snap.count)
         })
-      ]
+      )
     }
   }
-  const { settings, externalWriteFailed } = await commitUiSettings(
-    reloaded.settings,
-    replaceUiSettingsState
-  )
-  const lines = [tSetting("setting.storage.reloadCommitted", locale)]
+
+  if (lines.length === 0) {
+    return { lines: [tSetting("setting.storage.reloadNoDisk", locale)] }
+  }
   if (externalWriteFailed) {
     lines.push(tSetting("setting.storage.externalWriteFailed", locale))
   }
   return {
     lines,
     settings,
-    nextDraft: mirrorAfterCommit(current, settings)
+    nextDraft: settings !== undefined ? mirrorAfterCommit(current, settings) : current !== null ? settingPickerGoToView("main", current) : undefined
   }
 }
 
 export async function runSettingSnapshotStorageCui(
   current: SettingListPickerState | null,
-  mode: "bundled" | "vault",
+  mode: SnapshotStorageDestination,
   locale: UiLocale
 ): Promise<SettingCuiOpResult> {
   if (mode === "bundled") {
     await activateBundledSnapshotStorage()
     return {
       lines: [tSetting("setting.snapshotStorage.bundledActivated", locale)],
+      nextDraft: current !== null ? settingPickerGoToView("main", current) : undefined
+    }
+  }
+  if (mode === "internal") {
+    await saveSnapshotStorageConfig({ destination: "internal", vaultDirectoryName: null })
+    return {
+      lines: [tSetting("setting.snapshotStorage.internalActivated", locale)],
+      nextDraft: current !== null ? settingPickerGoToView("main", current) : undefined
+    }
+  }
+  if (mode === "bridge") {
+    const probed = await probeStorageBridgeCli()
+    if (probed.ok === false) {
+      return { lines: [tSetting("setting.storage.bridgeUnavailable", locale, { message: probed.message })] }
+    }
+    await saveSnapshotStorageConfig({ destination: "bridge", vaultDirectoryName: null })
+    const migrateLines = await migrateSnapshotsToBridgeWithLog(locale)
+    return {
+      lines: [tSetting("setting.snapshotStorage.bridgeActivated", locale), ...migrateLines],
+      nextDraft: current !== null ? settingPickerGoToView("main", current) : undefined
+    }
+  }
+  if (mode === "external") {
+    if (!isFileSystemAccessAvailable()) {
+      return { lines: [storageFsaUnavailableLine(locale)] }
+    }
+    let handle = await loadUiSettingsDirectoryHandle()
+    if (handle === null) {
+      const picked = await pickUiSettingsDirectory()
+      if (!picked.ok) {
+        if ("cancelled" in picked && picked.cancelled) {
+          return { lines: [tSetting("setting.storage.pickCancelled", locale)] }
+        }
+        return {
+          lines: [
+            tSetting("setting.storage.pickFailed", locale, {
+              message: "message" in picked ? picked.message : tError("error.unknown", locale)
+            })
+          ]
+        }
+      }
+      handle = picked.handle
+      await saveUiSettingsDirectoryHandle(picked.handle)
+    }
+    await saveSnapshotStorageConfig({ destination: "external", vaultDirectoryName: null })
+    const migrateLines = await migrateSnapshotsToExternalBundleWithLog(handle, locale)
+    return {
+      lines: [tSetting("setting.snapshotStorage.externalActivated", locale), ...migrateLines],
       nextDraft: current !== null ? settingPickerGoToView("main", current) : undefined
     }
   }
