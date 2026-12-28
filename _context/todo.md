@@ -3636,6 +3636,60 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 
 **参照:** §45 · `shared/crates/bmxt-core/src/snapshot_remote.rs` · `hosts/cli/src/snapshot_remote.rs` · `shared/lib/features/snapshot/snapshot-remote-client.ts` · `shared/lib/features/sync/bus/apply-remote-snapshot.ts`
 
+### 47. MCP からの snapshot 収集の改善（スクロール · 走査 · DOM パス）（2026-12-28）
+
+**前提:** §43 · §45 · §46。Firefox の Gemini 会話を MCP から watchMode で集める作業で、次の問題が見つかった。
+
+- スクロール専用のコマンドが無い。`dom -list --scroll-scan` は `window` を下へ動かすだけで、会話欄のような内側のスクロール領域は動かない
+- `nav -move` は要素を中央へ寄せるだけで、要素のパスが要る。古い会話が上に追加されるとパスがずれ、途中を飛ばす
+- 遠隔の `dom -list` はパスを出力しない。4,000 行で打ち切っても出力に表示しない
+- `-rule-candidates` に同じ本文を指す長いセレクタが大量に並ぶ
+- 停止中の旧方式の監視が残っていると、`-watch` の前に `-unwatch` が要る
+- DOM · capture の拒否案内が `<この端末の ID>` のままになっている
+
+**目標:** MCP から、遅延読み込みや仮想化のあるページのログを、取りこぼしを抑えて集められるようにする。
+
+**改善案（コマンド名と引数は仮称）**
+
+| # | 改善 | 内容 |
+|---|------|------|
+| 1 | スクロールコマンド | `nav -scroll --tab <id> --up\|--down [--selector <selector>] [--step <vh>] [--device <id>]`。`--selector` があればその要素か祖先のスクロール領域、無ければ主要なスクロール領域を動かす。現在位置と端に着いたかを返す |
+| 2 | watch の走査 | `snapshot -scan <tabId> --up\|--down [--max <n>] [--device <id>]`。監視中のタブで、スクロール → 静止待ち → 取り込みを繰り返す。端に着くか上限に達したら止まり、回数と停止理由を返す。既定の `-watch` は自動スクロールしないままにする |
+| 3 | DOM パスの表示 | `dom -list --paths` で各行にパスを付ける。打ち切ったときは出力に明示する |
+| 4 | セレクタ候補の整理 | 同じ本文を指す候補をまとめ、短く安定したセレクタを優先する |
+| 5 | 旧方式の監視の置き換え | 停止中の旧方式の監視がある URL で `-watch` したら、以前のファイルを残して新しい監視へ置き換える |
+| 6 | 許可案内の ID 表示 | `security.sender.peerGrantDenied.dom` · `.capture` に送信側の実際の device ID を入れる |
+
+**未決事項（着手時に利用者へ確認する）**
+
+- `nav -scroll` を `move_path` と同じく承認なし（`policyPassive`）にするか、承認制にするか
+- `snapshot -scan` の歩幅、待ち時間、回数と時間の上限。遠隔の応答待ち時間との兼ね合い
+- 走査の対象領域をルールの `--include` から自動で決めるか
+- `dom -list --paths` を任意にするか、遠隔では既定にするか
+- 旧方式の監視を自動で置き換えるか、明示のオプションにするか
+
+**分担**
+
+| 層 | 担当 |
+|----|------|
+| Rust コア | 新コマンドの解釈と検証、走査の計画と上限 |
+| ワイヤ | スクロールと走査の op、`dom_list` のパス指定。feature を足し、未対応のピアには送らない |
+| 拡張機能 | スクロール領域の検出と移動、走査の実行、候補の整理 |
+| CLI · MCP | 転送と結果の出力、MCP の説明 |
+
+**工程（チェックリスト）**
+
+- [ ] **47.0 方針確定:** 未決事項を決める
+- [ ] **47.1 スクロールコマンド:** `nav -scroll` と内側のスクロール領域の検出
+- [ ] **47.2 watch の走査:** `snapshot -scan`
+- [ ] **47.3 DOM パス:** `dom -list --paths` と打ち切り表示
+- [ ] **47.4 候補の整理:** `-rule-candidates` の重複削減
+- [ ] **47.5 旧方式の置き換え:** 停止中の監視からの `-watch`
+- [ ] **47.6 許可案内:** 実際の device ID を表示
+- [ ] **47.7 文書 · テスト:** EN + JA の文書、i18n、unit · `cargo test` · e2e。§46 の遠隔操作の往復も door e2e で確かめる
+
+**参照:** §43 · §45 · §46 · `shared/crates/bmxt-core/src/cmd/nav.rs` · `shared/crates/bmxt-core/src/cmd/dom.rs` · `shared/lib/features/page-dom/injected-dom-nav-path.ts` · `shared/lib/features/dom/dom-scroll-scan.ts` · `shared/lib/features/sync/bus/apply-remote-dom-list.ts` · `shared/lib/features/snapshot/snapshot-selector-candidates-in-page.ts` · `shared/lib/features/snapshot/snapshot-watch-runtime.ts` · `hosts/cli/src/security/hold_view.rs`
+
 ---
 
 ## Archive（ポインタのみ）
