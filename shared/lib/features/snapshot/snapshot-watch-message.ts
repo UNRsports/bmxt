@@ -1,3 +1,5 @@
+import { exceedsUtf8Bytes } from "../format/utf8-text.ts"
+import { SNAPSHOT_WATCH_CAPTURE_MAX_BYTES, SNAPSHOT_WATCH_URL_MAX_BYTES } from "./snapshot-spec.gen.ts"
 import type { SnapshotWatchPageFacts } from "./snapshot-watch-in-page.ts"
 
 export const SNAPSHOT_WATCH_CHANNEL = "bmxt-snapshot-watch" as const
@@ -33,8 +35,22 @@ export type SnapshotWatchProbeMessage = {
   maxBytes: number
 }
 
-const MAX_WATCH_URL_CHARS = 2048
-const MAX_WATCH_SCAN_CHARS = 1_500_000
+function isBoundedWatchUrl(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= SNAPSHOT_WATCH_URL_MAX_BYTES &&
+    !exceedsUtf8Bytes(value, SNAPSHOT_WATCH_URL_MAX_BYTES)
+  )
+}
+
+function isBoundedCaptureText(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= SNAPSHOT_WATCH_CAPTURE_MAX_BYTES &&
+    !exceedsUtf8Bytes(value, SNAPSHOT_WATCH_CAPTURE_MAX_BYTES)
+  )
+}
 
 export function isSnapshotWatchPageFacts(raw: unknown): raw is SnapshotWatchPageFacts {
   if (!raw || typeof raw !== "object") {
@@ -43,7 +59,7 @@ export function isSnapshotWatchPageFacts(raw: unknown): raw is SnapshotWatchPage
   const o = raw as Partial<SnapshotWatchPageFacts>
   return (
     o.probeOk === true &&
-    typeof o.fullText === "string" &&
+    isBoundedCaptureText(o.fullText) &&
     typeof o.fullTextBytes === "number" &&
     Number.isFinite(o.fullTextBytes) &&
     typeof o.scrollHeight === "number" &&
@@ -65,9 +81,7 @@ export function isSnapshotWatchHelloRequest(raw: unknown): raw is SnapshotWatchH
   return (
     o.channel === SNAPSHOT_WATCH_CHANNEL &&
     o.op === "hello" &&
-    typeof o.url === "string" &&
-    o.url.length > 0 &&
-    o.url.length <= MAX_WATCH_URL_CHARS
+    isBoundedWatchUrl(o.url)
   )
 }
 
@@ -79,11 +93,8 @@ export function isSnapshotWatchScanRequest(raw: unknown): raw is SnapshotWatchSc
   return (
     o.channel === SNAPSHOT_WATCH_CHANNEL &&
     o.op === "scan" &&
-    typeof o.url === "string" &&
-    o.url.length > 0 &&
-    o.url.length <= MAX_WATCH_URL_CHARS &&
-    typeof o.text === "string" &&
-    o.text.length <= MAX_WATCH_SCAN_CHARS &&
+    isBoundedWatchUrl(o.url) &&
+    isBoundedCaptureText(o.text) &&
     isSnapshotWatchPageFacts(o.facts)
   )
 }
@@ -96,7 +107,7 @@ export function isSnapshotWatchArmMessage(raw: unknown): raw is SnapshotWatchArm
   return (
     o.channel === SNAPSHOT_WATCH_CHANNEL &&
     o.op === "arm" &&
-    typeof o.url === "string"
+    isBoundedWatchUrl(o.url)
   )
 }
 
@@ -119,6 +130,6 @@ export function isSnapshotWatchProbeMessage(raw: unknown): raw is SnapshotWatchP
     typeof o.maxBytes === "number" &&
     Number.isFinite(o.maxBytes) &&
     o.maxBytes > 0 &&
-    o.maxBytes <= 1_500_000
+    o.maxBytes <= SNAPSHOT_WATCH_CAPTURE_MAX_BYTES
   )
 }

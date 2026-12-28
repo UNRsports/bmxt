@@ -145,35 +145,7 @@ fn snapshot_body(markdown: &str) -> &str {
 }
 
 pub(crate) fn frontmatter_value(markdown: &str, key: &str) -> String {
-    let body_start = markdown;
-    let Some(rest) = body_start
-        .strip_prefix("---\n")
-        .or_else(|| body_start.strip_prefix("---\r\n"))
-    else {
-        return String::new();
-    };
-    let block = if let Some(end) = rest.find("\n---\n") {
-        &rest[..end]
-    } else if let Some(end) = rest.find("\n---\r\n") {
-        &rest[..end]
-    } else {
-        return String::new();
-    };
-    let prefix = format!("{key}:");
-    for line in block.lines() {
-        let trimmed = line.trim();
-        if let Some(raw) = trimmed.strip_prefix(&prefix) {
-            let value = raw.trim();
-            if value.starts_with('"') && value.ends_with('"') && value.len() >= 2 {
-                if let Ok(parsed) = serde_json::from_str::<String>(value) {
-                    return parsed;
-                }
-                return value[1..value.len() - 1].to_string();
-            }
-            return value.to_string();
-        }
-    }
-    String::new()
+    bmxt_core::snapshot_spec::snapshot_frontmatter_value(markdown, key).unwrap_or_default()
 }
 
 fn count_snapshot_hits(markdown: &str, path: &str, pattern: &str) -> Option<i64> {
@@ -239,10 +211,7 @@ pub fn search_bridge_snapshots(config_dir: &Path, dispatch_line: &str) -> Bridge
             Err(_) => continue,
         };
         for rel in files {
-            if !rel.starts_with("snapshots/") || !rel.ends_with(".md") {
-                continue;
-            }
-            if rel["snapshots/".len()..].contains('/') {
+            if !bmxt_core::snapshot_spec::is_listed_snapshot_rel_path(&rel) {
                 continue;
             }
             let bytes = match read_bridge_file(config_dir, browser, &rel) {
@@ -342,7 +311,7 @@ mod tests {
         write_bridge_file(
             &dir,
             "firefox",
-            "snapshots/cache/watchcache-abcd1234-20261228.md",
+            "snapshots/cache/watchcache-v1-body-abcd1234-20261228000000000.md",
             markdown.as_bytes(),
         )
         .expect("write cache");

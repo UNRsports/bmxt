@@ -11,7 +11,7 @@ const USAGE_KEYS: &[&str] = &[
 ];
 
 const MAX_PATH_BYTES: usize = 192;
-const MAX_WATCH_URL_BYTES: usize = 2048;
+const MAX_WATCH_URL_BYTES: usize = crate::snapshot_spec::SNAPSHOT_WATCH_URL_MAX_BYTES;
 
 fn usage_error(key: &str, param: &str, value: &str) -> DispatchBundle {
     let mut msgs_vec = vec![msg_param(key, param, value)];

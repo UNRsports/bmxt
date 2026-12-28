@@ -3,6 +3,8 @@ pub mod host_effect;
 #[rustfmt::skip]
 pub mod registry_table;
 #[rustfmt::skip]
+pub mod snapshot_spec;
+#[rustfmt::skip]
 pub mod ui_action;
 
 pub use host_effect::{Access, HostEffect, Scope};

@@ -580,7 +580,7 @@
     "en": "       snapshot --open-file --store <internal|bridge> --path <path>  — open the snapshot file via the CLI. Prints why if the CLI is missing. Storage follows setting; internal storage is canonical."
   },
   "cmd.snapshot.usage.line4": {
-    "ja": "       snapshot -watch [<tabId>]  — 絶対 URL を監視し、全文または表示範囲を 1 ファイルへ保存する",
+    "ja": "       snapshot -watch [<tabId>]  — 絶対 URL を監視し、Markdown 1 ファイルへ保存する",
     "en": "       snapshot -watch [<tabId>]  — watch an absolute URL and keep one Markdown file"
   },
   "cmd.snapshot.usage.line5": {

@@ -12,9 +12,10 @@ pub const BRIDGE_BROWSERS: &[&str] = &["chrome", "brave", "firefox"];
 
 pub const SETTINGS_JSON_MAX_BYTES: usize = 600_000;
 pub const IMAGE_MAX_BYTES: usize = 4 * 1024 * 1024;
-pub const SNAPSHOT_MD_MAX_BYTES: usize = 700_000;
-pub const SNAPSHOT_WATCH_CACHE_MAX_BYTES: usize = 1_500_000;
-pub const INDEX_JSON_MAX_BYTES: usize = 600_000;
+pub const SNAPSHOT_MD_MAX_BYTES: usize = bmxt_core::snapshot_spec::SNAPSHOT_FILE_MAX_BYTES;
+pub const SNAPSHOT_WATCH_CACHE_MAX_BYTES: usize =
+    bmxt_core::snapshot_spec::SNAPSHOT_CACHE_FILE_MAX_BYTES;
+pub const INDEX_JSON_MAX_BYTES: usize = bmxt_core::snapshot_spec::SNAPSHOT_INDEX_MAX_BYTES;
 pub const LIST_MAX_FILES: usize = 520;
 pub const SNAPSHOT_CACHE_DIR_PREFIX: &str = "snapshots/cache/";
 
@@ -64,7 +65,7 @@ fn is_bundle_image_name(name: &str) -> bool {
 }
 
 pub fn is_snapshot_md_name(name: &str) -> bool {
-    if name.len() < 4 || name.len() > 184 {
+    if name.len() < 4 || name.len() > bmxt_core::snapshot_spec::SNAPSHOT_FILE_NAME_MAX_BYTES {
         return false;
     }
     if !name.ends_with(".md") {
@@ -288,7 +289,7 @@ mod tests {
         assert!(is_allowed_bridge_rel_path("settings.json"));
         assert!(is_allowed_bridge_rel_path("snapshots/2026-01-01-page.md"));
         assert!(is_allowed_bridge_rel_path(
-            "snapshots/cache/watchcache-abcd1234-20261228.md"
+            "snapshots/cache/watchcache-v1-body-abcd1234-20261228000000000.md"
         ));
         assert!(!is_allowed_bridge_rel_path(
             "snapshots/cache/../settings.json"

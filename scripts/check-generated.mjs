@@ -35,7 +35,7 @@ function main() {
 
   if (stale.length > 0) {
     console.error(
-      "check:generated: working tree is out of date with shared/manifest/bmxt-codegen.json / bmxt-sync-wire.json:\n  " +
+      "check:generated: working tree is out of date with shared/manifest/bmxt-codegen.json / bmxt-sync-wire.json / bmxt-snapshot.json:\n  " +
         stale.join("\n  ") +
         "\nRun `pnpm run codegen` and re-check (git add is not required)."
     )

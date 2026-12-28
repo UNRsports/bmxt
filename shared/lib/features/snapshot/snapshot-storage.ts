@@ -1,9 +1,11 @@
 import { loadUiSettingsStorageConfig } from "../setting/settings-storage-config"
+import { snapshotIdForFileName } from "./snapshot-bundle-layout"
 import { buildSnapshotFileName, uniquifySnapshotFileName } from "./snapshot-filename"
 import { buildSnapshotMarkdown } from "./snapshot-markdown"
 import {
   internalSnapshotFileNames,
   listInternalSnapshotDocuments,
+  loadProtectedSnapshotFileNames,
   loadSnapshotsInternalStore,
   saveSnapshotsInternalStore,
   truncateSnapshotBody,
@@ -34,13 +36,6 @@ import type {
   SnapshotEntryMeta
 } from "./snapshot-types"
 
-function newSnapshotId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID()
-  }
-  return `snap-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-}
-
 async function takenFileNames(): Promise<Set<string>> {
   const store = await loadSnapshotsInternalStore()
   return internalSnapshotFileNames(store)
@@ -59,7 +54,7 @@ export async function saveSnapshot(input: SnapshotSaveInput): Promise<SnapshotSa
     taken
   )
   const meta: SnapshotEntryMeta = {
-    id: newSnapshotId(),
+    id: snapshotIdForFileName(fileName),
     fileName,
     title: input.title.trim() || "(no title)",
     url: input.url.trim(),
@@ -260,11 +255,13 @@ export async function mergeInternalSnapshotsFromDocuments(
   docs: Array<{ meta: SnapshotEntryMeta; markdown: string }>
 ): Promise<void> {
   const store = await loadSnapshotsInternalStore()
-  await saveSnapshotsInternalStore(mergeSnapshotStoreFromDocuments(store, docs))
+  const protectedNames = await loadProtectedSnapshotFileNames()
+  await saveSnapshotsInternalStore(mergeSnapshotStoreFromDocuments(store, docs, protectedNames))
 }
 
 export async function replaceInternalSnapshotsFromDocuments(
   docs: Array<{ meta: SnapshotEntryMeta; markdown: string }>
 ): Promise<void> {
-  await saveSnapshotsInternalStore(replaceSnapshotStoreFromDocuments(docs))
+  const protectedNames = await loadProtectedSnapshotFileNames()
+  await saveSnapshotsInternalStore(replaceSnapshotStoreFromDocuments(docs, protectedNames))
 }

@@ -1,18 +1,23 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { buildSnapshotWatchFileName, isSnapshotWatchFileName } from "../../../../shared/lib/features/snapshot/snapshot-watch-filename.ts"
+import {
+  buildSnapshotWatchCacheFileName,
+  buildSnapshotWatchFileName,
+  isCurrentSnapshotWatchCacheFileName,
+  isSnapshotWatchCacheFileName,
+  isSnapshotWatchFileName
+} from "../../../../shared/lib/features/snapshot/snapshot-watch-filename.ts"
 import {
   buildSnapshotWatchCacheMarkdown,
   buildSnapshotWatchMarkdown,
+  resumableSnapshotWatchBody,
   snapshotWatchCacheMarkdownBody,
   snapshotWatchMarkdownBody
 } from "../../../../shared/lib/features/snapshot/snapshot-watch-markdown.ts"
-import {
-  snapshotWatchScrollMovedEnough,
-  snapshotWatchTextFingerprint
-} from "../../../../shared/lib/features/snapshot/snapshot-watch-scroll.ts"
+import { snapshotWatchTextFingerprint } from "../../../../shared/lib/features/snapshot/snapshot-watch-scroll.ts"
 import {
   applySnapshotWatchTitleMark,
+  isSnapshotWatchCaptureMode,
   stripSnapshotWatchTitleMark
 } from "../../../../shared/lib/features/snapshot/snapshot-watch-title-mark.ts"
 import {
@@ -20,21 +25,23 @@ import {
   snapshotWatchUrlsEqual
 } from "../../../../shared/lib/features/snapshot/snapshot-watch-url.ts"
 import {
-  buildSnapshotWatchFragmentFileName,
-  buildSnapshotWatchFragmentMarkdown,
-  isSnapshotWatchFragmentFileName
-} from "../../../../shared/lib/features/snapshot/snapshot-watch-fragments.ts"
-import {
-  buildSnapshotWatchCacheFileName,
-  isSnapshotWatchCacheFileName
-} from "../../../../shared/lib/features/snapshot/snapshot-watch-filename.ts"
-import {
+  hasUnknownSnapshotIndexVersion,
+  hasUnknownSnapshotStoreVersion,
   isListedSnapshotFileName,
   isSnapshotCacheRelPath,
   snapshotCacheRelPath
 } from "../../../../shared/lib/features/snapshot/snapshot-bundle-layout.ts"
-import { parseSnapshotWatchStore } from "../../../../shared/lib/features/snapshot/snapshot-watch-store.ts"
-import { listInternalSnapshotDocuments } from "../../../../shared/lib/features/snapshot/snapshot-internal-store.ts"
+import {
+  isSnapshotWatchEntryActive,
+  parseSnapshotWatchStore,
+  removeSnapshotWatchEntry,
+  snapshotWatchFileNames
+} from "../../../../shared/lib/features/snapshot/snapshot-watch-store.ts"
+import { trimSnapshotWatchCacheFiles } from "../../../../shared/lib/features/snapshot/snapshot-watch-cache-limit.ts"
+import {
+  listInternalSnapshotDocuments,
+  trimInternalStoreToCap
+} from "../../../../shared/lib/features/snapshot/snapshot-internal-store.ts"
 import {
   mergeSnapshotDocumentsForSearch,
   mergeSnapshotStoreFromDocuments
@@ -43,7 +50,6 @@ import {
   isSnapshotWatchHelloRequest,
   isSnapshotWatchScanRequest
 } from "../../../../shared/lib/features/snapshot/snapshot-watch-message.ts"
-import { isSnapshotWatchCaptureMode } from "../../../../shared/lib/features/snapshot/snapshot-watch-title-mark.ts"
 
 const sampleFacts = {
   probeOk: true as const,
@@ -78,22 +84,15 @@ describe("normalizeSnapshotWatchUrl", () => {
 })
 
 describe("snapshot watch title marks", () => {
-  it("applies, strips, and restores old marks", () => {
+  it("applies and strips the watch mark", () => {
     const marked = applySnapshotWatchTitleMark("Chat")
     assert.equal(marked, "[BMXt watch] Chat")
     assert.equal(stripSnapshotWatchTitleMark(marked), "Chat")
-    assert.equal(stripSnapshotWatchTitleMark("[BMXt full] Chat"), "Chat")
-    assert.equal(stripSnapshotWatchTitleMark("[BMXt view] Chat"), "Chat")
-    assert.equal(applySnapshotWatchTitleMark("[BMXt full] Chat"), "[BMXt watch] Chat")
+    assert.equal(applySnapshotWatchTitleMark(marked), "[BMXt watch] Chat")
   })
 })
 
-describe("snapshot watch scroll threshold", () => {
-  it("requires about half a viewport", () => {
-    assert.equal(snapshotWatchScrollMovedEnough(0, 100, 400), false)
-    assert.equal(snapshotWatchScrollMovedEnough(0, 200, 400), true)
-  })
-
+describe("snapshot watch fingerprint", () => {
   it("fingerprints collapsed whitespace", () => {
     assert.equal(snapshotWatchTextFingerprint("a   b\n"), "a b")
   })
@@ -103,6 +102,8 @@ describe("snapshot watch file and markdown", () => {
   it("builds a stable watch file name", () => {
     const name = buildSnapshotWatchFileName("https://chatgpt.com/c/abc")
     assert.equal(isSnapshotWatchFileName(name), true)
+    assert.match(name, /^watch-v1-body-chatgpt-com-[0-9a-f]{8}\.md$/)
+    assert.notEqual(name, buildSnapshotWatchFileName("https://chatgpt.com/c/abc", "other"))
     assert.equal(name, buildSnapshotWatchFileName("https://chatgpt.com/c/abc"))
   })
 
@@ -114,14 +115,33 @@ describe("snapshot watch file and markdown", () => {
       bodyText: "hello"
     })
     assert.match(markdown, /watch: exact-url/)
-    assert.match(markdown, /capture: body-diff/)
+    assert.match(markdown, /snapshotSpec: 1/)
+    assert.match(markdown, /capture: body\n/)
     assert.match(markdown, /title: "Notes"/)
     assert.equal(snapshotWatchMarkdownBody(markdown), "hello")
+  })
+
+  it("resumes only a matching watch file of this version", () => {
+    const url = "https://example.com/notes"
+    const markdown = buildSnapshotWatchMarkdown({
+      title: "Notes",
+      url,
+      savedAt: "2026-12-26T00:00:00.000Z",
+      bodyText: "hello"
+    })
+    assert.equal(resumableSnapshotWatchBody(markdown, url, "body"), "hello")
+    assert.equal(resumableSnapshotWatchBody(markdown, url, "other"), null)
+    assert.equal(resumableSnapshotWatchBody(markdown, "https://example.com/x", "body"), null)
+    const newer = markdown.replace("snapshotSpec: 1", "snapshotSpec: 2")
+    assert.equal(resumableSnapshotWatchBody(newer, url, "body"), null)
   })
 
   it("keeps cache files under snapshots/cache and out of the merged name", () => {
     const name = buildSnapshotWatchCacheFileName("https://example.com/a", "2026-12-28T00:00:00.000Z")
     assert.equal(isSnapshotWatchCacheFileName(name), true)
+    assert.equal(isCurrentSnapshotWatchCacheFileName(name, "https://example.com/a", "body"), true)
+    assert.equal(isCurrentSnapshotWatchCacheFileName(name, "https://example.com/a", "other"), false)
+    assert.equal(isSnapshotWatchCacheFileName("watchcache-abcd1234-20261228000000.md"), false)
     assert.equal(isSnapshotWatchFileName(name), false)
     assert.equal(snapshotCacheRelPath(name), `snapshots/cache/${name}`)
     assert.equal(isSnapshotCacheRelPath(`snapshots/cache/${name}`), true)
@@ -136,7 +156,7 @@ describe("snapshot watch file and markdown", () => {
   })
 })
 
-describe("snapshot watch messages and fragments", () => {
+describe("snapshot watch messages and registry", () => {
   it("ignores a scan without measured facts", () => {
     assert.equal(
       isSnapshotWatchScanRequest({
@@ -173,50 +193,109 @@ describe("snapshot watch messages and fragments", () => {
     )
   })
 
-  it("keeps fragment files out of the merged watch name", () => {
-    const name = buildSnapshotWatchFragmentFileName("https://example.com/a", "2026-12-26T00:00:00.000Z")
-    assert.equal(isSnapshotWatchFragmentFileName(name), true)
-    assert.equal(isSnapshotWatchFileName(name), false)
-    const markdown = buildSnapshotWatchFragmentMarkdown({
-      url: "https://example.com/a",
-      capturedAt: "2026-12-26T00:00:00.000Z",
-      scrollTop: 120,
-      text: "visible line"
-    })
-    assert.match(markdown, /source: bmxt-watch-fragment/)
-    assert.match(markdown, /visible line/)
+  it("rejects a scan over the byte limit", () => {
+    assert.equal(
+      isSnapshotWatchScanRequest({
+        channel: "bmxt-snapshot-watch",
+        op: "scan",
+        url: "https://example.com/a",
+        text: "あ".repeat(500_001),
+        facts: sampleFacts
+      }),
+      false
+    )
   })
 
-  it("accepts legacy and current capture values", () => {
-    assert.equal(isSnapshotWatchCaptureMode("viewport-stitch"), true)
-    assert.equal(isSnapshotWatchCaptureMode("full-document"), true)
-    assert.equal(isSnapshotWatchCaptureMode("body-diff"), true)
-    assert.equal(isSnapshotWatchCaptureMode("other"), false)
+  it("knows only the declared capture values", () => {
+    assert.equal(isSnapshotWatchCaptureMode("body"), true)
+    assert.equal(isSnapshotWatchCaptureMode("viewport-stitch"), false)
+    assert.equal(isSnapshotWatchCaptureMode("full-document"), false)
+    assert.equal(isSnapshotWatchCaptureMode("body-diff"), false)
   })
 
-  it("loads legacy capture values as body-diff", () => {
-    const store = parseSnapshotWatchStore({
-      version: 1,
-      entries: [
-        {
-          url: "https://example.com/a",
-          fileName: "watch-example-com-abcd1234.md",
-          title: "Notes",
-          capture: "viewport-stitch",
-          bodyText: "hello",
-          lastFullText: "hello",
-          lastFingerprint: "hello",
-          updatedAt: "2026-12-28T00:00:00.000Z"
-        }
-      ]
+  it("keeps an unknown capture paused and removable", () => {
+    const entry = (url: string, capture: string) => ({
+      url,
+      fileName: buildSnapshotWatchFileName(url, capture),
+      title: "Notes",
+      capture,
+      bodyText: "hello",
+      lastFullText: "hello",
+      lastFingerprint: "hello",
+      updatedAt: "2026-12-28T00:00:00.000Z"
     })
-    assert.equal(store.entries[0]?.capture, "body-diff")
+    const active = entry("https://example.com/a", "body")
+    const paused = entry("https://example.com/b", "future")
+    const store = parseSnapshotWatchStore({ version: 1, entries: [active, paused] })
+    assert.equal(store.entries.length, 2)
+    assert.equal(store.entries[1]?.capture, "future")
+    assert.equal(isSnapshotWatchEntryActive(store.entries[0]!), true)
+    assert.equal(isSnapshotWatchEntryActive(store.entries[1]!), false)
+    assert.deepEqual([...snapshotWatchFileNames(store)], [active.fileName])
+    assert.equal(removeSnapshotWatchEntry(store, paused.url).entries.length, 1)
+  })
+})
+
+describe("snapshot store limits and versions", () => {
+  it("trims the oldest cache files by count and total bytes", () => {
+    const files = ["a", "b", "c"].map((name) => ({
+      fileName: name,
+      capturedAt: name,
+      markdown: "あ"
+    }))
+    assert.deepEqual(
+      trimSnapshotWatchCacheFiles(files, 2, 100).map((file) => file.fileName),
+      ["b", "c"]
+    )
+    assert.deepEqual(
+      trimSnapshotWatchCacheFiles(files, 48, 6).map((file) => file.fileName),
+      ["b", "c"]
+    )
+  })
+
+  it("protects only the given watch files from eviction", () => {
+    const entries = Array.from({ length: 502 }, (_, index) => ({
+      id: String(index),
+      fileName: index < 2 ? `watch-${index}.md` : `page-${index}.md`,
+      title: "t",
+      url: "https://example.com/",
+      savedAt: new Date(Date.UTC(2026, 0, 1) + index * 1000).toISOString()
+    }))
+    const files = Object.fromEntries(entries.map((entry) => [entry.fileName, "x"]))
+    const trimmed = trimInternalStoreToCap({ version: 1, entries, files }, new Set(["watch-0.md"]))
+    assert.equal(trimmed.entries.length, 500)
+    assert.equal(trimmed.files["watch-0.md"], "x")
+    assert.equal(trimmed.files["watch-1.md"], undefined)
+  })
+
+  it("detects unknown store versions", () => {
+    assert.equal(hasUnknownSnapshotStoreVersion({ version: 1, entries: [] }), false)
+    assert.equal(hasUnknownSnapshotStoreVersion({ version: 2, entries: [] }), true)
+    assert.equal(hasUnknownSnapshotStoreVersion(undefined), false)
+    assert.equal(hasUnknownSnapshotIndexVersion('{"version":2,"entries":[]}'), true)
+    assert.equal(hasUnknownSnapshotIndexVersion(null), false)
+  })
+
+  it("does not overwrite a newer spec file on reload", () => {
+    const meta = {
+      id: "snapshot:page.md",
+      fileName: "page.md",
+      title: "t",
+      url: "https://example.com/",
+      savedAt: "2026-12-28T00:00:00.000Z"
+    }
+    const newer = "---\nsnapshotSpec: 2\n---\nnew"
+    const merged = mergeSnapshotStoreFromDocuments(
+      { version: 1, entries: [meta], files: { "page.md": newer } },
+      [{ meta, markdown: "---\nsnapshotSpec: 1\n---\nold" }]
+    )
+    assert.equal(merged.files["page.md"], newer)
   })
 })
 
 describe("snapshot watch cache stays out of listings", () => {
-  const cacheName = "watchcache-abcd1234-20261228000000.md"
-  const mergedName = "watch-example-com-abcd1234.md"
+  const cacheName = "watchcache-v1-body-abcd1234-20261228000000.md"
+  const mergedName = "watch-v1-body-example-com-abcd1234.md"
 
   it("lists merged watch files and skips cache names", () => {
     assert.equal(isListedSnapshotFileName(mergedName), true)

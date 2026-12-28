@@ -1,3 +1,4 @@
+import { SNAPSHOT_WATCH_CAPTURE_MAX_BYTES } from "./snapshot-spec.gen.ts"
 import {
   bmxtSnapshotWatchExtractInPage,
   bmxtSnapshotWatchProbeInPage
@@ -75,18 +76,17 @@ function sendScan(state: WatchState): void {
     disarmSnapshotWatchContent()
     return
   }
-  const extracted = bmxtSnapshotWatchExtractInPage(1_500_000)
+  const extracted = bmxtSnapshotWatchExtractInPage(SNAPSHOT_WATCH_CAPTURE_MAX_BYTES)
   const fingerprint = snapshotWatchTextFingerprint(extracted.text)
   if (fingerprint.length === 0 || fingerprint === state.lastFingerprint) {
     return
   }
   state.lastFingerprint = fingerprint
-  const text = extracted.text.length > 1_500_000 ? extracted.text.slice(0, 1_500_000) : extracted.text
   void chrome.runtime.sendMessage({
     channel: SNAPSHOT_WATCH_CHANNEL,
     op: "scan",
     url: state.url,
-    text,
+    text: extracted.text,
     facts: extracted.facts
   })
 }
@@ -189,7 +189,7 @@ export function handleSnapshotWatchContentMessage(
   sendResponse: (response?: unknown) => void
 ): boolean {
   if (isSnapshotWatchProbeMessage(raw)) {
-    const maxBytes = Math.min(Math.max(1, Math.floor(raw.maxBytes)), 1_500_000)
+    const maxBytes = Math.min(Math.max(1, Math.floor(raw.maxBytes)), SNAPSHOT_WATCH_CAPTURE_MAX_BYTES)
     sendResponse(bmxtSnapshotWatchProbeInPage(maxBytes))
     return true
   }

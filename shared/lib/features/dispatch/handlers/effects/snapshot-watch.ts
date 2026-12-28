@@ -6,6 +6,7 @@ import {
   startSnapshotWatchForTab,
   stopSnapshotWatch
 } from "../../../snapshot/snapshot-watch-runtime.ts"
+import { isSnapshotWatchEntryActive, isSnapshotWatchStoreWritable } from "../../../snapshot/snapshot-watch-store.ts"
 import { normalizeSnapshotWatchUrl } from "../../../snapshot/snapshot-watch-url.ts"
 import { effectT } from "../effect-i18n"
 
@@ -16,12 +17,23 @@ export async function applySnapshotWatchEffect(
   e: E
 ): Promise<string[]> {
   const op = e.op.trim()
+  if ((op === "list" || op === "unwatch") && !(await isSnapshotWatchStoreWritable())) {
+    return [effectT(ctx, "effect.snapshotWatch.unknownStoreVersion", {})]
+  }
+
   if (op === "list") {
     const entries = await listSnapshotWatchEntries()
     if (entries.length === 0) {
       return [effectT(ctx, "effect.snapshotWatch.listEmpty", {})]
     }
     return entries.map((entry) => {
+      if (!isSnapshotWatchEntryActive(entry)) {
+        return effectT(ctx, "effect.snapshotWatch.listRowPaused", {
+          url: entry.url,
+          path: entry.fileName,
+          capture: entry.capture
+        })
+      }
       if (entry.capped) {
         return effectT(ctx, "effect.snapshotWatch.listRowCapped", {
           url: entry.url,
@@ -79,6 +91,15 @@ export async function applySnapshotWatchEffect(
     }
     if (started.reason === "capped") {
       return [effectT(ctx, "effect.snapshotWatch.capped", {})]
+    }
+    if (started.reason === "other_capture") {
+      return [effectT(ctx, "effect.snapshotWatch.otherCapture", { url: tab.url ?? "" })]
+    }
+    if (started.reason === "unknown_store_version") {
+      return [effectT(ctx, "effect.snapshotWatch.unknownStoreVersion", {})]
+    }
+    if (started.reason === "unreadable_archive") {
+      return [effectT(ctx, "effect.snapshotWatch.unreadableArchive", { url: tab.url ?? "" })]
     }
     return [effectT(ctx, "effect.snapshotWatch.failed", { reason: started.reason })]
   }

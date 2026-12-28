@@ -1,7 +1,4 @@
-import {
-  MAX_SNAPSHOT_WATCH_CACHE_FILES,
-  SNAPSHOT_WATCH_CACHE_KEY
-} from "../extension-storage/keys.ts"
+import { SNAPSHOT_WATCH_CACHE_KEY } from "../extension-storage/keys.ts"
 import { loadUiSettingsStorageConfig } from "../setting/settings-storage-config.ts"
 import {
   resolveStorageBridgePeer,
@@ -14,10 +11,18 @@ import { getSnapshotVaultDirectoryHandle } from "./snapshot-vault-persistence.ts
 import { resolveVaultSnapshotsDir } from "./snapshot-vault-store.ts"
 import {
   SNAPSHOTS_CACHE_DIR,
-  snapshotCacheRelPath
+  hasUnknownSnapshotStoreVersion,
+  snapshotCacheRelPath,
+  UnknownSnapshotStoreVersionError
 } from "./snapshot-bundle-layout.ts"
+import { SNAPSHOT_CAPTURE_DEFAULT } from "./snapshot-spec.gen.ts"
+import {
+  trimSnapshotWatchCacheFiles,
+  type SnapshotWatchCacheFile
+} from "./snapshot-watch-cache-limit.ts"
 import {
   buildSnapshotWatchCacheFileName,
+  isCurrentSnapshotWatchCacheFileName,
   isSnapshotWatchCacheFileName
 } from "./snapshot-watch-filename.ts"
 import {
@@ -26,11 +31,7 @@ import {
 } from "./snapshot-watch-markdown.ts"
 import { normalizeSnapshotWatchUrl } from "./snapshot-watch-url.ts"
 
-export type SnapshotWatchCacheFile = {
-  fileName: string
-  capturedAt: string
-  markdown: string
-}
+export type { SnapshotWatchCacheFile }
 
 type CacheStore = {
   version: 1
@@ -76,7 +77,7 @@ function parseStore(raw: unknown): CacheStore {
         kept.push(parsed)
       }
     }
-    byUrl[normalized] = kept.slice(-MAX_SNAPSHOT_WATCH_CACHE_FILES)
+    byUrl[normalized] = trimSnapshotWatchCacheFiles(kept)
   }
   return { version: 1, byUrl }
 }
@@ -87,6 +88,10 @@ async function loadStore(): Promise<CacheStore> {
 }
 
 async function saveStore(store: CacheStore): Promise<void> {
+  const result = await chrome.storage.local.get(SNAPSHOT_WATCH_CACHE_KEY)
+  if (hasUnknownSnapshotStoreVersion(result[SNAPSHOT_WATCH_CACHE_KEY])) {
+    throw new UnknownSnapshotStoreVersionError(SNAPSHOT_WATCH_CACHE_KEY)
+  }
   await chrome.storage.local.set({ [SNAPSHOT_WATCH_CACHE_KEY]: store })
 }
 
@@ -202,21 +207,10 @@ async function deleteMirroredCacheFiles(fileNames: readonly string[]): Promise<v
   }
 }
 
-export async function latestSnapshotWatchCacheText(urlRaw: string): Promise<string | null> {
-  const url = normalizeSnapshotWatchUrl(urlRaw)
-  if (!url) {
-    return null
-  }
-  const store = await loadStore()
-  const files = store.byUrl[url] ?? []
-  const last = files[files.length - 1]
-  if (!last) {
-    return null
-  }
-  return snapshotWatchCacheMarkdownBody(last.markdown)
-}
-
-export async function listSnapshotWatchCacheTexts(urlRaw: string): Promise<string[]> {
+export async function listSnapshotWatchCacheTexts(
+  urlRaw: string,
+  capture: string = SNAPSHOT_CAPTURE_DEFAULT
+): Promise<string[]> {
   const url = normalizeSnapshotWatchUrl(urlRaw)
   if (!url) {
     return []
@@ -225,6 +219,9 @@ export async function listSnapshotWatchCacheTexts(urlRaw: string): Promise<strin
   const files = store.byUrl[url] ?? []
   const texts: string[] = []
   for (const file of files) {
+    if (!isCurrentSnapshotWatchCacheFileName(file.fileName, url, capture)) {
+      continue
+    }
     const body = snapshotWatchCacheMarkdownBody(file.markdown)
     if (body.length > 0) {
       texts.push(body)
@@ -237,26 +234,29 @@ export async function appendSnapshotWatchCacheFile(input: {
   url: string
   capturedAt: string
   text: string
+  capture?: string
 }): Promise<{ fileName: string; mirrorWriteFailed: boolean }> {
   const url = normalizeSnapshotWatchUrl(input.url)
   if (!url) {
     throw new Error("bad watch cache url")
   }
+  const capture = input.capture ?? SNAPSHOT_CAPTURE_DEFAULT
   const store = await loadStore()
   const current = store.byUrl[url] ?? []
   const file: SnapshotWatchCacheFile = {
-    fileName: buildSnapshotWatchCacheFileName(url, input.capturedAt),
+    fileName: buildSnapshotWatchCacheFileName(url, input.capturedAt, capture),
     capturedAt: input.capturedAt,
     markdown: buildSnapshotWatchCacheMarkdown({
       url,
       capturedAt: input.capturedAt,
-      text: input.text
+      text: input.text,
+      capture
     })
   }
-  const dropped = current.length >= MAX_SNAPSHOT_WATCH_CACHE_FILES ? current.slice(0, current.length - MAX_SNAPSHOT_WATCH_CACHE_FILES + 1) : []
-  const next = [...current.filter((item) => item.fileName !== file.fileName), file].slice(
-    -MAX_SNAPSHOT_WATCH_CACHE_FILES
-  )
+  const others = current.filter((item) => item.fileName !== file.fileName)
+  const next = trimSnapshotWatchCacheFiles([...others, file])
+  const keptNames = new Set(next.map((item) => item.fileName))
+  const dropped = others.filter((item) => !keptNames.has(item.fileName))
   await saveStore({
     version: 1,
     byUrl: { ...store.byUrl, [url]: next }

@@ -4,7 +4,7 @@
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 
-pub const SNAPSHOT_WATCH_GAP_LINE: &str = "<!-- bmxt watch gap -->";
+pub const SNAPSHOT_WATCH_GAP_LINE: &str = crate::snapshot_spec::SNAPSHOT_GAP_LINE;
 
 #[derive(Debug, Deserialize)]
 struct MergeInput {
@@ -88,27 +88,36 @@ fn anchors_of(lines: &[String]) -> Vec<String> {
 }
 
 fn canonicalize_grown_lines(captures: &mut [Vec<String>]) {
-    let mut longest: HashMap<String, String> = HashMap::new();
-    for capture in captures.iter() {
+    let mut owners: HashMap<String, HashSet<usize>> = HashMap::new();
+    for (index, capture) in captures.iter().enumerate() {
         for line in capture {
             if line.chars().count() < 8 {
                 continue;
             }
-            let current = longest.get(line).cloned().unwrap_or_else(|| line.clone());
-            if line.len() >= current.len() {
-                longest.insert(line.clone(), line.clone());
-            }
+            owners.entry(line.clone()).or_default().insert(index);
         }
     }
-    let keys: Vec<String> = longest.keys().cloned().collect();
-    for short in keys {
-        let mut best = short.clone();
-        for candidate in longest.keys() {
-            if candidate.len() > best.len() && candidate.starts_with(&short) {
-                best = candidate.clone();
+    let mut keys: Vec<&String> = owners.keys().collect();
+    keys.sort();
+    let mut longest: HashMap<String, String> = HashMap::new();
+    for (position, short) in keys.iter().enumerate() {
+        let short_owners = &owners[*short];
+        let mut best: &String = short;
+        for candidate in keys.iter().skip(position + 1) {
+            if !candidate.starts_with(short.as_str()) {
+                break;
+            }
+            // Two lines shown together in one capture are separate lines.
+            if !owners[*candidate].is_disjoint(short_owners) {
+                continue;
+            }
+            if candidate.len() > best.len() {
+                best = candidate;
             }
         }
-        longest.insert(short, best);
+        if best != *short {
+            longest.insert((*short).clone(), best.clone());
+        }
     }
     for capture in captures.iter_mut() {
         for line in capture.iter_mut() {
@@ -167,9 +176,157 @@ impl Graph {
     }
 }
 
-fn share_any_line(left: &[String], right: &[String]) -> bool {
-    let set: HashSet<&str> = left.iter().map(|line| line.as_str()).collect();
-    right.iter().any(|line| set.contains(line.as_str()))
+fn lcs_all(captures: &[Vec<String>]) -> Vec<String> {
+    if captures.is_empty() {
+        return Vec::new();
+    }
+    let mut suffix = captures[0].clone();
+    for capture in captures.iter().skip(1) {
+        let mut matched = 0usize;
+        let limit = suffix.len().min(capture.len());
+        while matched < limit
+            && suffix[suffix.len() - 1 - matched] == capture[capture.len() - 1 - matched]
+        {
+            matched += 1;
+        }
+        suffix.drain(..suffix.len() - matched);
+    }
+    suffix
+}
+
+fn is_link_line(line: &str) -> bool {
+    line.trim().chars().count() >= 2
+}
+
+fn find_root(parents: &mut [usize], index: usize) -> usize {
+    let mut root = index;
+    while parents[root] != root {
+        root = parents[root];
+    }
+    let mut cursor = index;
+    while parents[cursor] != root {
+        let next = parents[cursor];
+        parents[cursor] = root;
+        cursor = next;
+    }
+    root
+}
+
+/// EN: Group bodies that share at least one content line, in first-seen order.
+/// Bodies without content lines are left out.
+/// JA: 本文の行を 1 つでも共有する本文を、初出順にまとめる。本文の行が無いものは含めない。
+fn linked_groups(bodies: &[Vec<String>]) -> Vec<Vec<usize>> {
+    let mut parents: Vec<usize> = (0..bodies.len()).collect();
+    let mut owner: HashMap<&str, usize> = HashMap::new();
+    let mut has_content = vec![false; bodies.len()];
+    for (index, body) in bodies.iter().enumerate() {
+        for line in body {
+            if !is_link_line(line) {
+                continue;
+            }
+            has_content[index] = true;
+            match owner.get(line.as_str()) {
+                Some(&other) => {
+                    let left = find_root(&mut parents, index);
+                    let right = find_root(&mut parents, other);
+                    if left < right {
+                        parents[right] = left;
+                    } else if right < left {
+                        parents[left] = right;
+                    }
+                }
+                None => {
+                    owner.insert(line.as_str(), index);
+                }
+            }
+        }
+    }
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    let mut slot_of: HashMap<usize, usize> = HashMap::new();
+    for (index, content) in has_content.iter().enumerate() {
+        if !content {
+            continue;
+        }
+        let root = find_root(&mut parents, index);
+        let slot = *slot_of.entry(root).or_insert_with(|| {
+            groups.push(Vec::new());
+            groups.len() - 1
+        });
+        groups[slot].push(index);
+    }
+    groups
+}
+
+/// EN: Keep each block of overlapping content together when blocks share only
+/// the common tail. The relative order of the blocks is left as assembled.
+/// JA: 共通の末尾だけを共有する塊は、それぞれの中身をひとまとまりに保つ。塊どうしの順序は組み立て結果のまま。
+fn keep_blocks_together(
+    order: Vec<usize>,
+    bodies: &[Vec<String>],
+    ids: &HashMap<String, usize>,
+    graph: &Graph,
+) -> Vec<usize> {
+    let tail = lcs_all(bodies);
+    if !tail.iter().any(|line| is_link_line(line)) {
+        return order;
+    }
+    let tail_lines: HashSet<&str> = tail.iter().map(String::as_str).collect();
+    let cores: Vec<Vec<String>> = bodies
+        .iter()
+        .map(|body| {
+            body[..body.len() - tail.len()]
+                .iter()
+                .filter(|line| !tail_lines.contains(line.as_str()))
+                .cloned()
+                .collect()
+        })
+        .collect();
+    let groups = linked_groups(&cores);
+    if groups.len() < 2 {
+        return order;
+    }
+    let mut block_of: HashMap<usize, usize> = HashMap::new();
+    for (block, group) in groups.iter().enumerate() {
+        for &index in group {
+            for line in &cores[index] {
+                if let Some(&id) = ids.get(line) {
+                    block_of.insert(id, block);
+                }
+            }
+        }
+    }
+    let mut block_order: Vec<usize> = Vec::new();
+    let mut members: Vec<Vec<usize>> = vec![Vec::new(); groups.len()];
+    let mut rest: Vec<usize> = Vec::new();
+    for &node in &order {
+        match block_of.get(&node) {
+            Some(&block) => {
+                if members[block].is_empty() {
+                    block_order.push(block);
+                }
+                members[block].push(node);
+            }
+            None => rest.push(node),
+        }
+    }
+    let mut regrouped: Vec<usize> = Vec::with_capacity(order.len());
+    for block in block_order {
+        regrouped.extend(members[block].iter().copied());
+    }
+    regrouped.extend(rest);
+    if regrouped == order {
+        return order;
+    }
+    let mut position = vec![0usize; regrouped.len()];
+    for (at, &node) in regrouped.iter().enumerate() {
+        position[node] = at;
+    }
+    for (from, targets) in graph.out.iter().enumerate() {
+        if targets.iter().any(|&to| position[to] < position[from]) {
+            return order;
+        }
+    }
+    regrouped
 }
 
 fn assemble_ordered_captures(captures: &[Vec<String>]) -> Vec<String> {
@@ -553,6 +710,7 @@ fn assemble_ordered_captures(captures: &[Vec<String>]) -> Vec<String> {
         }
     }
 
+    let order = keep_blocks_together(order, &bodies, &ids, &graph);
     let ordered: Vec<String> = order.iter().map(|node| nodes[*node].clone()).collect();
     let mut order_index: HashMap<String, usize> = HashMap::new();
     for (index, line) in ordered.iter().enumerate() {
@@ -672,7 +830,25 @@ fn retain_archive_lines(assembled: Vec<String>, archive: &[String]) -> Vec<Strin
     let mut present: HashSet<String> = assembled.iter().cloned().collect();
     let mut output = assembled;
     let mut previous_kept: Option<String> = None;
+    let mut pending_gap = false;
     for line in archive {
+        if line == SNAPSHOT_WATCH_GAP_LINE {
+            pending_gap = true;
+            continue;
+        }
+        if pending_gap {
+            pending_gap = false;
+            // Keep an older gap only where archive-only lines follow it.
+            if !present.contains(line) && !present.contains(SNAPSHOT_WATCH_GAP_LINE) {
+                if let Some(neighbor) = &previous_kept {
+                    if let Some(at) = output.iter().position(|item| item == neighbor) {
+                        output.insert(at + 1, SNAPSHOT_WATCH_GAP_LINE.to_string());
+                        present.insert(SNAPSHOT_WATCH_GAP_LINE.to_string());
+                        previous_kept = Some(SNAPSHOT_WATCH_GAP_LINE.to_string());
+                    }
+                }
+            }
+        }
         if present.contains(line) {
             previous_kept = Some(line.clone());
             continue;
@@ -693,37 +869,47 @@ fn retain_archive_lines(assembled: Vec<String>, archive: &[String]) -> Vec<Strin
     output
 }
 
-fn captures_share_context(captures: &[Vec<String>]) -> bool {
+/// EN: Assemble each group of overlapping captures, then join groups with a gap.
+/// JA: 重なりのある取得をまとめて組み立て、まとまりどうしは gap でつなぐ。
+fn assemble_linked_captures(captures: &[Vec<String>]) -> Vec<String> {
     if captures.len() < 2 {
-        return true;
+        return assemble_ordered_captures(captures);
     }
-    for (index, capture) in captures.iter().enumerate() {
-        let mut linked = false;
-        for (other_index, other) in captures.iter().enumerate() {
-            if index == other_index {
-                continue;
-            }
-            if share_any_line(capture, other) {
-                linked = true;
-                break;
-            }
-        }
-        if !linked {
-            return false;
-        }
+    let chrome = lcp_all(captures);
+    let bodies: Vec<Vec<String>> = captures
+        .iter()
+        .map(|capture| capture[chrome.len()..].to_vec())
+        .collect();
+    let groups = linked_groups(&bodies);
+    if groups.len() < 2 {
+        return assemble_ordered_captures(captures);
     }
-    true
+    let mut output = chrome.clone();
+    for (position, group) in groups.iter().enumerate() {
+        if position > 0 {
+            output.push(SNAPSHOT_WATCH_GAP_LINE.to_string());
+        }
+        let members: Vec<Vec<String>> = group.iter().map(|&index| bodies[index].clone()).collect();
+        output.extend(assemble_ordered_captures(&members));
+    }
+    output
 }
 
 /// EN: Assemble captures into one ordered archive without shrinking retained lines.
 /// JA: 取得を 1 本の順序付きアーカイブへ組み立て、保持行は減らさない。
 pub fn assemble_snapshot_watch_captures(archive: &str, captures: &[String]) -> String {
     let mut archive_lines = strip_empty_edges(&split_snapshot_watch_lines(archive));
-    let mut prepared: Vec<Vec<String>> = captures
-        .iter()
-        .map(|text| strip_empty_edges(&split_snapshot_watch_lines(text)))
-        .filter(|lines| !lines.is_empty())
-        .collect();
+    let mut prepared: Vec<Vec<String>> = Vec::new();
+    for text in captures {
+        let lines = split_snapshot_watch_lines(text);
+        // An archive fed back as a capture keeps its earlier gaps as separate parts.
+        for part in lines.split(|line| line == SNAPSHOT_WATCH_GAP_LINE) {
+            let trimmed = strip_empty_edges(part);
+            if !trimmed.is_empty() {
+                prepared.push(trimmed);
+            }
+        }
+    }
     let mut growth_source = prepared.clone();
     growth_source.push(archive_lines.clone());
     canonicalize_grown_lines(&mut growth_source);
@@ -735,17 +921,7 @@ pub fn assemble_snapshot_watch_captures(archive: &str, captures: &[String]) -> S
     if prepared.is_empty() {
         return join_lines(&archive_lines);
     }
-    if !captures_share_context(&prepared) {
-        let mut output = Vec::new();
-        for (index, capture) in prepared.iter().enumerate() {
-            if index > 0 {
-                output.push(SNAPSHOT_WATCH_GAP_LINE.to_string());
-            }
-            output.extend(capture.iter().cloned());
-        }
-        return join_lines(&retain_archive_lines(output, &archive_lines));
-    }
-    let assembled = assemble_ordered_captures(&prepared);
+    let assembled = assemble_linked_captures(&prepared);
     join_lines(&retain_archive_lines(assembled, &archive_lines))
 }
 
@@ -836,6 +1012,45 @@ mod tests {
             merged,
             format!("alpha\nbravo\n{SNAPSHOT_WATCH_GAP_LINE}\nzulu\nyankee")
         );
+    }
+
+    #[test]
+    fn one_unrelated_capture_keeps_overlapping_captures_merged() {
+        let captures = vec![
+            "m09\nm10\nm11".to_string(),
+            "m07\nm08\nm09".to_string(),
+            "m01\nm02\nm03".to_string(),
+        ];
+        let merged = assemble_snapshot_watch_captures("", &captures);
+        assert_eq!(
+            merged,
+            format!("m07\nm08\nm09\nm10\nm11\n{SNAPSHOT_WATCH_GAP_LINE}\nm01\nm02\nm03")
+        );
+    }
+
+    #[test]
+    fn blocks_sharing_only_the_tail_stay_together() {
+        let window = |lines: &[&str]| format!("side\n{}\ncomposer", lines.join("\n"));
+        let captures = vec![
+            window(&["m09", "m10", "m11", "m12"]),
+            window(&["m01", "m02", "m03", "m04"]),
+            window(&["m03", "m04", "m05", "m06"]),
+        ];
+        let merged = assemble_snapshot_watch_captures("", &captures);
+        assert_eq!(
+            merged,
+            "side\nm01\nm02\nm03\nm04\nm05\nm06\nm09\nm10\nm11\nm12\ncomposer"
+        );
+    }
+
+    #[test]
+    fn keeps_prefix_lines_shown_together() {
+        let captures = vec![
+            "project-bmxt\nproject-bmxt.md\nbody".to_string(),
+            "project-bmxt\nproject-bmxt.md\nbody\nmore".to_string(),
+        ];
+        let merged = assemble_snapshot_watch_captures("", &captures);
+        assert_eq!(merged, "project-bmxt\nproject-bmxt.md\nbody\nmore");
     }
 
     #[test]

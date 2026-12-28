@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react"
 import { SNAPSHOT_WATCH_STORAGE_KEY } from "../extension-storage/keys"
-import { loadSnapshotWatchStore } from "./snapshot-watch-store.ts"
-import type { SnapshotWatchCaptureMode } from "./snapshot-watch-title-mark.ts"
+import { isSnapshotWatchEntryActive, loadSnapshotWatchStore } from "./snapshot-watch-store.ts"
 import { normalizeSnapshotWatchUrl } from "./snapshot-watch-url.ts"
 
-export function useSnapshotWatchModes(): ReadonlyMap<string, SnapshotWatchCaptureMode> {
-  const [modes, setModes] = useState<ReadonlyMap<string, SnapshotWatchCaptureMode>>(new Map())
+export function useSnapshotWatchModes(): ReadonlyMap<string, string> {
+  const [modes, setModes] = useState<ReadonlyMap<string, string>>(new Map())
 
   useEffect(() => {
     let cancelled = false
@@ -14,8 +13,11 @@ export function useSnapshotWatchModes(): ReadonlyMap<string, SnapshotWatchCaptur
       if (cancelled) {
         return
       }
-      const next = new Map<string, SnapshotWatchCaptureMode>()
+      const next = new Map<string, string>()
       for (const entry of store.entries) {
+        if (!isSnapshotWatchEntryActive(entry)) {
+          continue
+        }
         next.set(entry.url, entry.capture)
       }
       setModes(next)
@@ -38,9 +40,9 @@ export function useSnapshotWatchModes(): ReadonlyMap<string, SnapshotWatchCaptur
 }
 
 export function snapshotWatchModeForUrl(
-  modes: ReadonlyMap<string, SnapshotWatchCaptureMode>,
+  modes: ReadonlyMap<string, string>,
   url: string | undefined
-): SnapshotWatchCaptureMode | null {
+): string | null {
   const key = normalizeSnapshotWatchUrl(url)
   if (!key) {
     return null

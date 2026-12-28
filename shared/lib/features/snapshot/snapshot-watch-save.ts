@@ -1,7 +1,9 @@
 import { clipUtf8, exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import { MAX_SNAPSHOT_WATCH_BODY_BYTES } from "../extension-storage/keys"
 import { loadUiSettingsStorageConfig } from "../setting/settings-storage-config"
-import { writeSnapshotToInternalStore } from "./snapshot-internal-store"
+import { snapshotIdForFileName } from "./snapshot-bundle-layout.ts"
+import { isWritableSnapshot } from "./snapshot-markdown.ts"
+import { loadSnapshotsInternalStore, writeSnapshotToInternalStore } from "./snapshot-internal-store"
 import { getExternalBundleHandleForSnapshots, writeSnapshotToExternalDir } from "./snapshot-external-store"
 import { loadSnapshotStorageConfig } from "./snapshot-storage-config"
 import { resolveSnapshotDestination } from "./snapshot-destination"
@@ -16,11 +18,10 @@ export type SnapshotWatchSaveResult =
   | { ok: true; fileName: string; mirrorWriteFailed: boolean; capped: boolean }
   | { ok: false; reason: "capped" | "save_failed"; message: string }
 
-function newSnapshotId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID()
-  }
-  return `snap-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+export async function loadStoredSnapshotWatchMarkdown(fileName: string): Promise<string | null> {
+  const store = await loadSnapshotsInternalStore()
+  const markdown = store.files[fileName]
+  return typeof markdown === "string" ? markdown : null
 }
 
 async function mirrorWatchSnapshot(
@@ -58,7 +59,7 @@ export async function saveSnapshotWatchDocument(input: {
   title: string
   url: string
   bodyText: string
-  existingId?: string
+  capture?: string
 }): Promise<SnapshotWatchSaveResult> {
   if (exceedsUtf8Bytes(input.bodyText, MAX_SNAPSHOT_WATCH_BODY_BYTES)) {
     return {
@@ -74,17 +75,22 @@ export async function saveSnapshotWatchDocument(input: {
     title,
     url: input.url,
     savedAt,
-    bodyText
+    bodyText,
+    capture: input.capture
   })
   const meta: SnapshotEntryMeta = {
-    id: input.existingId && input.existingId.length > 0 ? input.existingId : newSnapshotId(),
+    id: snapshotIdForFileName(input.fileName),
     fileName: input.fileName,
     title,
     url: input.url,
     savedAt
   }
   try {
-    await writeSnapshotToInternalStore(input.fileName, markdown, meta)
+    const stored = await loadStoredSnapshotWatchMarkdown(input.fileName)
+    if (stored !== null && !isWritableSnapshot(stored)) {
+      throw new Error("stored snapshot has an unknown spec version")
+    }
+    await writeSnapshotToInternalStore(input.fileName, markdown, meta, { protect: true })
   } catch (e) {
     return {
       ok: false,

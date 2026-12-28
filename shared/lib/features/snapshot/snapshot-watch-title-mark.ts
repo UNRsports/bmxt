@@ -1,13 +1,11 @@
+import { SNAPSHOT_CAPTURES, type SnapshotCapture } from "./snapshot-spec.gen.ts"
+
 export const SNAPSHOT_WATCH_MARK = "[BMXt watch] "
-export const SNAPSHOT_WATCH_MARK_FULL = "[BMXt full] "
-export const SNAPSHOT_WATCH_MARK_VIEW = "[BMXt view] "
 
-export type SnapshotWatchCaptureMode = "body-diff" | "full-document" | "viewport-stitch"
-
-export const SNAPSHOT_WATCH_CAPTURE_BODY_DIFF: SnapshotWatchCaptureMode = "body-diff"
+export type SnapshotWatchCaptureMode = SnapshotCapture
 
 export function isSnapshotWatchCaptureMode(value: string): value is SnapshotWatchCaptureMode {
-  return value === "body-diff" || value === "full-document" || value === "viewport-stitch"
+  return (SNAPSHOT_CAPTURES as readonly string[]).includes(value)
 }
 
 export function snapshotWatchTitleMark(): string {
@@ -17,12 +15,6 @@ export function snapshotWatchTitleMark(): string {
 export function stripSnapshotWatchTitleMark(title: string): string {
   if (title.startsWith(SNAPSHOT_WATCH_MARK)) {
     return title.slice(SNAPSHOT_WATCH_MARK.length)
-  }
-  if (title.startsWith(SNAPSHOT_WATCH_MARK_FULL)) {
-    return title.slice(SNAPSHOT_WATCH_MARK_FULL.length)
-  }
-  if (title.startsWith(SNAPSHOT_WATCH_MARK_VIEW)) {
-    return title.slice(SNAPSHOT_WATCH_MARK_VIEW.length)
   }
   return title
 }

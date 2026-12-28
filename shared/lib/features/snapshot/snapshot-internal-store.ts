@@ -5,7 +5,12 @@ import {
   SNAPSHOTS_STORAGE_KEY
 } from "../extension-storage/keys.ts"
 import type { SnapshotsInternalStore, SnapshotEntryMeta } from "./snapshot-types"
-import { isListedSnapshotFileName } from "./snapshot-bundle-layout.ts"
+import {
+  hasUnknownSnapshotStoreVersion,
+  isListedSnapshotFileName,
+  UnknownSnapshotStoreVersionError
+} from "./snapshot-bundle-layout.ts"
+import { loadSnapshotWatchStore, snapshotWatchFileNames } from "./snapshot-watch-store.ts"
 
 function emptyStore(): SnapshotsInternalStore {
   return { version: 1, entries: [], files: {} }
@@ -60,8 +65,20 @@ export async function loadSnapshotsInternalStore(): Promise<SnapshotsInternalSto
   return parseInternalStore(r[SNAPSHOTS_STORAGE_KEY])
 }
 
+export async function isSnapshotsInternalStoreWritable(): Promise<boolean> {
+  const r = await chrome.storage.local.get(SNAPSHOTS_STORAGE_KEY)
+  return !hasUnknownSnapshotStoreVersion(r[SNAPSHOTS_STORAGE_KEY])
+}
+
 export async function saveSnapshotsInternalStore(store: SnapshotsInternalStore): Promise<void> {
+  if (!(await isSnapshotsInternalStoreWritable())) {
+    throw new UnknownSnapshotStoreVersionError(SNAPSHOTS_STORAGE_KEY)
+  }
   await chrome.storage.local.set({ [SNAPSHOTS_STORAGE_KEY]: store })
+}
+
+export async function loadProtectedSnapshotFileNames(): Promise<Set<string>> {
+  return snapshotWatchFileNames(await loadSnapshotWatchStore())
 }
 
 export async function clearSnapshotsInternalStore(): Promise<void> {
@@ -75,12 +92,15 @@ export function truncateSnapshotBody(body: string): string {
   return `${clipUtf8(body, MAX_SNAPSHOT_BODY_BYTES)}\n\n…(truncated)`
 }
 
-export function trimInternalStoreToCap(store: SnapshotsInternalStore): SnapshotsInternalStore {
+export function trimInternalStoreToCap(
+  store: SnapshotsInternalStore,
+  protectedNames: ReadonlySet<string> = new Set()
+): SnapshotsInternalStore {
   if (store.entries.length <= MAX_INTERNAL_SNAPSHOT_FILES) {
     return store
   }
-  const pinned = store.entries.filter((entry) => entry.fileName.startsWith("watch-"))
-  const rest = store.entries.filter((entry) => !entry.fileName.startsWith("watch-"))
+  const pinned = store.entries.filter((entry) => protectedNames.has(entry.fileName))
+  const rest = store.entries.filter((entry) => !protectedNames.has(entry.fileName))
   const sorted = [...rest].sort((a, b) => b.savedAt.localeCompare(a.savedAt))
   const room = Math.max(0, MAX_INTERNAL_SNAPSHOT_FILES - pinned.length)
   const kept = [...pinned, ...sorted.slice(0, room)]
@@ -98,13 +118,18 @@ export function trimInternalStoreToCap(store: SnapshotsInternalStore): Snapshots
 export async function writeSnapshotToInternalStore(
   fileName: string,
   markdown: string,
-  meta: SnapshotEntryMeta
+  meta: SnapshotEntryMeta,
+  options?: { protect?: boolean }
 ): Promise<void> {
   const store = await loadSnapshotsInternalStore()
   const files = { ...store.files, [fileName]: markdown }
   const withoutDup = store.entries.filter((e) => e.fileName !== fileName)
   const entries = [meta, ...withoutDup]
-  const next = trimInternalStoreToCap({ version: 1, entries, files })
+  const protectedNames = await loadProtectedSnapshotFileNames()
+  if (options?.protect === true) {
+    protectedNames.add(fileName)
+  }
+  const next = trimInternalStoreToCap({ version: 1, entries, files }, protectedNames)
   await saveSnapshotsInternalStore(next)
 }
 

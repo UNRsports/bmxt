@@ -1,22 +1,88 @@
+import { SNAPSHOT_SOURCE, SNAPSHOT_SPEC_VERSION } from "./snapshot-spec.gen.ts"
 import type { SnapshotSaveInput } from "./snapshot-types"
 
-const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/
+const FRONTMATTER_RE = /^---\r?\n([\s\S]*?\r?\n)?---(?:\r?\n|$)/
 
-function parseFrontmatterValue(block: string, key: string): string | null {
-  const re = new RegExp(`^${key}:\\s*(.+)$`, "m")
-  const m = re.exec(block)
-  if (!m) {
+function frontmatterBlock(markdown: string): string | null {
+  const match = FRONTMATTER_RE.exec(markdown)
+  if (!match) {
     return null
   }
-  const raw = m[1]!.trim()
-  if (raw.startsWith('"') && raw.endsWith('"')) {
-    try {
-      return JSON.parse(raw) as string
-    } catch {
+  return match[1] ?? ""
+}
+
+/** EN: Value of one frontmatter key, or `null` when the block or key is absent. */
+export function snapshotFrontmatterValue(markdown: string, key: string): string | null {
+  const block = frontmatterBlock(markdown)
+  if (block === null) {
+    return null
+  }
+  const prefix = `${key}:`
+  for (const line of block.split(/\r?\n/)) {
+    if (!line.startsWith(prefix)) {
+      continue
+    }
+    const raw = line.slice(prefix.length).trim()
+    if (raw.length === 0) {
+      continue
+    }
+    if (raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"')) {
+      try {
+        const parsed: unknown = JSON.parse(raw)
+        if (typeof parsed === "string") {
+          return parsed
+        }
+      } catch {
+        /* fall through to the bare inner text */
+      }
       return raw.slice(1, -1)
     }
+    return raw
   }
-  return raw
+  return null
+}
+
+export function parseSnapshotVersion(raw: string): number | null {
+  if (!/^[1-9][0-9]{0,5}$/.test(raw)) {
+    return null
+  }
+  return Number(raw)
+}
+
+/** EN: Spec version of a document. A missing field is version 1; a malformed one is `null`. */
+export function snapshotSpecVersion(markdown: string): number | null {
+  const raw = snapshotFrontmatterValue(markdown, "snapshotSpec")
+  if (raw === null) {
+    return 1
+  }
+  return parseSnapshotVersion(raw)
+}
+
+/** EN: Only documents of this spec version may be rewritten. */
+export function isWritableSnapshot(markdown: string): boolean {
+  return snapshotSpecVersion(markdown) === SNAPSHOT_SPEC_VERSION
+}
+
+/** EN: Whether `next` may replace `existing` without destroying an unknown spec version. */
+export function canOverwriteSnapshot(existing: string | null, next: string): boolean {
+  if (existing === null || existing === next) {
+    return true
+  }
+  return isWritableSnapshot(existing)
+}
+
+export function assertSnapshotOverwritable(existing: string | null, next: string, fileName: string): void {
+  if (!canOverwriteSnapshot(existing, next)) {
+    throw new Error(`snapshot has an unknown spec version: ${fileName}`)
+  }
+}
+
+export function stripSnapshotFrontmatter(markdown: string): string {
+  return markdown.replace(FRONTMATTER_RE, "")
+}
+
+export function hasSnapshotFrontmatter(markdown: string): boolean {
+  return FRONTMATTER_RE.test(markdown)
 }
 
 /** EN: Build Obsidian-friendly Markdown with YAML frontmatter. */
@@ -29,7 +95,8 @@ export function buildSnapshotMarkdown(input: SnapshotSaveInput, savedAt: string)
     `title: ${JSON.stringify(title)}`,
     `url: ${JSON.stringify(url)}`,
     `savedAt: ${JSON.stringify(savedAt)}`,
-    "source: bmxt",
+    `source: ${SNAPSHOT_SOURCE}`,
+    `snapshotSpec: ${SNAPSHOT_SPEC_VERSION}`,
     "---",
     "",
     `# ${title}`,
@@ -46,19 +113,14 @@ export function parseSnapshotMarkdownMeta(markdown: string): {
   url: string
   savedAt: string
 } {
-  const m = FRONTMATTER_RE.exec(markdown)
-  if (!m) {
-    return { title: "", url: "", savedAt: "" }
-  }
-  const block = m[1]!
   return {
-    title: parseFrontmatterValue(block, "title") ?? "",
-    url: parseFrontmatterValue(block, "url") ?? "",
-    savedAt: parseFrontmatterValue(block, "savedAt") ?? ""
+    title: snapshotFrontmatterValue(markdown, "title") ?? "",
+    url: snapshotFrontmatterValue(markdown, "url") ?? "",
+    savedAt: snapshotFrontmatterValue(markdown, "savedAt") ?? ""
   }
 }
 
 export function snapshotMarkdownBodyLines(markdown: string): string[] {
-  const withoutFm = markdown.replace(FRONTMATTER_RE, "")
+  const withoutFm = stripSnapshotFrontmatter(markdown)
   return withoutFm.split(/\r?\n/)
 }

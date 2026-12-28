@@ -1,8 +1,11 @@
+import { assertSnapshotOverwritable, canOverwriteSnapshot } from "./snapshot-markdown.ts"
 import { loadUiSettingsDirectoryHandle } from "../setting/settings-handle-db"
 import {
   SNAPSHOTS_BUNDLE_DIR,
   SNAPSHOTS_INDEX_JSON_NAME,
-  isListedSnapshotFileName
+  hasUnknownSnapshotIndexVersion,
+  isListedSnapshotFileName,
+  UnknownSnapshotStoreVersionError
 } from "./snapshot-bundle-layout.ts"
 import type { SnapshotEntryMeta, SnapshotsIndexJson } from "./snapshot-types"
 
@@ -101,10 +104,20 @@ export async function loadExternalSnapshotsIndex(
   }
 }
 
+async function assertExternalSnapshotsIndexWritable(
+  snapshotsDir: FileSystemDirectoryHandle
+): Promise<void> {
+  const current = await readFileText(snapshotsDir, SNAPSHOTS_INDEX_JSON_NAME)
+  if (hasUnknownSnapshotIndexVersion(current)) {
+    throw new UnknownSnapshotStoreVersionError(SNAPSHOTS_INDEX_JSON_NAME)
+  }
+}
+
 export async function saveExternalSnapshotsIndex(
   snapshotsDir: FileSystemDirectoryHandle,
   index: SnapshotsIndexJson
 ): Promise<void> {
+  await assertExternalSnapshotsIndexWritable(snapshotsDir)
   const text = `${JSON.stringify(index, null, 2)}\n`
   await writeFileText(snapshotsDir, SNAPSHOTS_INDEX_JSON_NAME, text)
 }
@@ -120,6 +133,8 @@ export async function writeSnapshotToExternalDir(
     throw new Error("permission denied")
   }
   const snapshotsDir = await resolveExternalSnapshotsDir(bundle, true)
+  await assertExternalSnapshotsIndexWritable(snapshotsDir)
+  assertSnapshotOverwritable(await readFileText(snapshotsDir, fileName), markdown, fileName)
   await writeFileText(snapshotsDir, fileName, markdown)
   const index = await loadExternalSnapshotsIndex(snapshotsDir)
   const withoutDup = index.entries.filter((e) => e.fileName !== fileName)
@@ -177,14 +192,24 @@ export async function writeAllSnapshotsToExternalBundle(
     throw new Error("permission denied")
   }
   const snapshotsDir = await resolveExternalSnapshotsDir(bundle, true)
+  await assertExternalSnapshotsIndexWritable(snapshotsDir)
+  const previous = await loadExternalSnapshotsIndex(snapshotsDir)
   const entries: SnapshotEntryMeta[] = []
+  let written = 0
   for (const doc of docs) {
+    const existing = await readFileText(snapshotsDir, doc.fileName)
+    if (!canOverwriteSnapshot(existing, doc.markdown)) {
+      const kept = previous.entries.find((entry) => entry.fileName === doc.fileName)
+      entries.push(kept ?? doc.meta)
+      continue
+    }
     await writeFileText(snapshotsDir, doc.fileName, doc.markdown)
     entries.push(doc.meta)
+    written += 1
   }
   entries.sort((a, b) => b.savedAt.localeCompare(a.savedAt))
   await saveExternalSnapshotsIndex(snapshotsDir, { version: 1, entries })
-  return docs.length
+  return written
 }
 
 export function externalSnapshotPath(fileName: string): string {

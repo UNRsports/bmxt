@@ -1,22 +1,13 @@
-import type { SnapshotWatchCaptureMode } from "./snapshot-watch-title-mark.ts"
-
-export type SnapshotWatchFragment = {
-  capturedAt: string
-  text: string
-  scrollTop: number
-}
-
 export type SnapshotWatchEntry = {
   url: string
   fileName: string
   title: string
-  capture: SnapshotWatchCaptureMode
+  /** EN: Kept verbatim so an unknown capture can be listed and removed. */
+  capture: string
   bodyText: string
   lastFullText: string
   lastFingerprint: string
   updatedAt: string
-  fragments: SnapshotWatchFragment[]
-  fullConfirmCount: number
   capped: boolean
 }
 

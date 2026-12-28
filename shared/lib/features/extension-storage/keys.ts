@@ -82,32 +82,19 @@ export const SNAPSHOTS_STORAGE_KEY = "bmxt_snapshots_v1"
 /** Snapshot destination: bundled with UI settings vs separate Obsidian vault folder. */
 export const SNAPSHOT_STORAGE_CONFIG_KEY = "bmxt_snapshot_storage_v1"
 
-/** Exact-URL snapshot watch registry, capture mode, and viewport fragments. */
+/** Exact-URL snapshot watch registry and capture mode. */
 export const SNAPSHOT_WATCH_STORAGE_KEY = "bmxt_snapshot_watch_v1"
-
-/** Internal-only viewport-stitch fragment Markdown. Not listed by search -list --snapshot. */
-export const SNAPSHOT_WATCH_FRAGMENTS_KEY = "bmxt_snapshot_watch_fragments_v1"
 
 /** Internal snapshot watch cache Markdown under logical path snapshots/cache/. Not searched. */
 export const SNAPSHOT_WATCH_CACHE_KEY = "bmxt_snapshot_watch_cache_v1"
 
-/** Max watched absolute URLs. */
-export const MAX_SNAPSHOT_WATCH_ENTRIES = 20
-
-/** Max UTF-8 bytes for one watched Markdown archive. */
-export const MAX_SNAPSHOT_WATCH_BODY_BYTES = 2_000_000
-
-/** Max stored viewport fragments per watched URL. */
-export const MAX_SNAPSHOT_WATCH_FRAGMENTS = 48
-
-/** Max stored full-text cache files per watched URL. */
-export const MAX_SNAPSHOT_WATCH_CACHE_FILES = 48
-
-/** Max Markdown body characters per snapshot (internal storage). */
-export const MAX_SNAPSHOT_BODY_BYTES = 600_000
-
-/** Max snapshot files kept in internal storage. */
-export const MAX_INTERNAL_SNAPSHOT_FILES = 500
+/** Snapshot limits come from `shared/manifest/bmxt-snapshot.json`. */
+export {
+  SNAPSHOT_BODY_MAX_BYTES as MAX_SNAPSHOT_BODY_BYTES,
+  SNAPSHOT_INTERNAL_MAX_FILES as MAX_INTERNAL_SNAPSHOT_FILES,
+  SNAPSHOT_WATCH_BODY_MAX_BYTES as MAX_SNAPSHOT_WATCH_BODY_BYTES,
+  SNAPSHOT_WATCH_MAX_ENTRIES as MAX_SNAPSHOT_WATCH_ENTRIES
+} from "../snapshot/snapshot-spec.gen.ts"
 
 /** Per-leaf picker columns + pane focus (cleared on last-pane `exit` or BMXt window close). */
 export const PROCESS_UI_STATE_KEY = "bmxt_process_ui_v1"

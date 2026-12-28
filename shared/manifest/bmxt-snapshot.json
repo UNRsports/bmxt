@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "specVersion": 1,
+  "storeVersion": 1,
+  "frontmatter": {
+    "common": ["title", "url", "savedAt", "source", "snapshotSpec"],
+    "watch": ["watch", "capture"],
+    "cache": ["url", "capturedAt", "source", "snapshotSpec", "capture"],
+    "source": "bmxt",
+    "cacheSource": "bmxt-watch-cache",
+    "watchKind": "exact-url"
+  },
+  "captures": [
+    { "value": "body", "default": true, "doc": "Whole document.body.innerText." }
+  ],
+  "layout": {
+    "snapshotsDir": "snapshots",
+    "cacheDir": "cache",
+    "indexFile": "index.json",
+    "watchPrefix": "watch-",
+    "cachePrefix": "watchcache-",
+    "idPrefix": "snapshot:",
+    "gapLine": "<!-- bmxt watch gap -->"
+  },
+  "limits": [
+    { "name": "SNAPSHOT_BODY_MAX_BYTES", "value": 600000, "doc": "Body of one snapshot -save file." },
+    { "name": "SNAPSHOT_WATCH_BODY_MAX_BYTES", "value": 2000000, "doc": "Body of one merged watch file." },
+    { "name": "SNAPSHOT_WATCH_CAPTURE_MAX_BYTES", "value": 1500000, "doc": "Text of one watch capture." },
+    { "name": "SNAPSHOT_FILE_MAX_BYTES", "value": 2100000, "doc": "Whole snapshots/*.md file on the CLI bridge and open-cache." },
+    { "name": "SNAPSHOT_CACHE_FILE_MAX_BYTES", "value": 1600000, "doc": "Whole snapshots/cache/*.md file on the CLI bridge." },
+    { "name": "SNAPSHOT_INDEX_MAX_BYTES", "value": 600000, "doc": "snapshots/index.json on the CLI bridge." },
+    { "name": "SNAPSHOT_FILE_NAME_MAX_BYTES", "value": 184, "doc": "Snapshot file name." },
+    { "name": "SNAPSHOT_WATCH_URL_MAX_BYTES", "value": 2048, "doc": "Watched URL." },
+    { "name": "SNAPSHOT_WATCH_HOST_SLUG_MAX", "value": 40, "doc": "Host slug in a watch file name." },
+    { "name": "SNAPSHOT_INTERNAL_MAX_FILES", "value": 500, "doc": "Files kept in the internal store." },
+    { "name": "SNAPSHOT_WATCH_MAX_ENTRIES", "value": 20, "doc": "Watched URLs." },
+    { "name": "SNAPSHOT_WATCH_CACHE_MAX_FILES", "value": 48, "doc": "Cache files per watched URL." },
+    { "name": "SNAPSHOT_WATCH_CACHE_MAX_TOTAL_BYTES", "value": 50000000, "doc": "Total cache bytes per watched URL." }
+  ]
+}

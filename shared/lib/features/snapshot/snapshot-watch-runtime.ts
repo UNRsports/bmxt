@@ -1,4 +1,4 @@
-import { MAX_PAGE_TEXT_BYTES } from "../search/limits"
+import { clipUtf8, exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import { ensurePageContentScript } from "../page-scripting/ensure-content-script"
 import { isScriptablePageUrl } from "../url/is-scriptable-page-url"
 import { buildSnapshotWatchFileName } from "./snapshot-watch-filename.ts"
@@ -6,34 +6,42 @@ import type { SnapshotWatchPageFacts } from "./snapshot-watch-in-page.ts"
 import {
   appendSnapshotWatchCacheFile,
   clearSnapshotWatchCacheFiles,
-  latestSnapshotWatchCacheText,
   listSnapshotWatchCacheTexts
 } from "./snapshot-watch-cache.ts"
-import { clearSnapshotWatchFragmentFiles } from "./snapshot-watch-fragments.ts"
+import { isSnapshotsInternalStoreWritable } from "./snapshot-internal-store.ts"
+import {
+  SNAPSHOT_CAPTURE_DEFAULT,
+  SNAPSHOT_WATCH_CAPTURE_MAX_BYTES,
+  SNAPSHOT_WATCH_URL_MAX_BYTES
+} from "./snapshot-spec.gen.ts"
+import { resumableSnapshotWatchBody } from "./snapshot-watch-markdown.ts"
 import {
   SNAPSHOT_WATCH_CHANNEL,
   isSnapshotWatchHelloRequest,
+  isSnapshotWatchPageFacts,
   isSnapshotWatchScanRequest,
   type SnapshotWatchArmMessage,
   type SnapshotWatchDisarmMessage
 } from "./snapshot-watch-message.ts"
 import { mergeSnapshotWatchArchive } from "./snapshot-watch-merge.ts"
-import { saveSnapshotWatchDocument } from "./snapshot-watch-save.ts"
+import {
+  loadStoredSnapshotWatchMarkdown,
+  saveSnapshotWatchDocument
+} from "./snapshot-watch-save.ts"
 import { snapshotWatchTextFingerprint } from "./snapshot-watch-scroll.ts"
 import {
   findSnapshotWatchEntry,
+  isSnapshotWatchEntryActive,
+  isSnapshotWatchStoreWritable,
   loadSnapshotWatchStore,
   removeSnapshotWatchEntry,
   saveSnapshotWatchStore,
   upsertSnapshotWatchEntry
 } from "./snapshot-watch-store.ts"
 import { stripSnapshotWatchTitleMark } from "./snapshot-watch-title-mark.ts"
-import { SNAPSHOT_WATCH_CAPTURE_BODY_DIFF } from "./snapshot-watch-title-mark.ts"
 import { normalizeSnapshotWatchUrl, snapshotWatchUrlsEqual } from "./snapshot-watch-url.ts"
 import type { SnapshotWatchEntry } from "./snapshot-watch-types.ts"
 import { MAX_SNAPSHOT_WATCH_ENTRIES } from "../extension-storage/keys"
-
-const SCAN_TEXT_MAX = 1_500_000
 
 let runtimeRegistered = false
 const writeChain = new Map<string, Promise<void>>()
@@ -66,10 +74,10 @@ async function probeTab(tabId: number): Promise<SnapshotWatchPageFacts | null> {
       const response = await chrome.tabs.sendMessage(tabId, {
         channel: SNAPSHOT_WATCH_CHANNEL,
         op: "probe",
-        maxBytes: Math.min(MAX_PAGE_TEXT_BYTES, 1_500_000)
+        maxBytes: SNAPSHOT_WATCH_CAPTURE_MAX_BYTES
       })
-      if (response && typeof response === "object" && (response as SnapshotWatchPageFacts).probeOk === true) {
-        return response as SnapshotWatchPageFacts
+      if (isSnapshotWatchPageFacts(response)) {
+        return response
       }
     } catch {
       return null
@@ -105,14 +113,13 @@ async function disarmUrl(url: string): Promise<void> {
   }
 }
 
-async function mergeCapturesForUrl(url: string, previous: string, current: string): Promise<string[]> {
-  const cached = await listSnapshotWatchCacheTexts(url)
-  const captures: string[] = []
-  for (const text of cached) {
-    if (text.length > 0) {
-      captures.push(text)
-    }
-  }
+async function mergeCapturesForUrl(
+  url: string,
+  capture: string,
+  previous: string,
+  current: string
+): Promise<string[]> {
+  const captures = await listSnapshotWatchCacheTexts(url, capture)
   if (captures.length === 0 && previous.length > 0 && previous !== current) {
     captures.push(previous)
   }
@@ -122,8 +129,23 @@ async function mergeCapturesForUrl(url: string, previous: string, current: strin
   return captures
 }
 
+async function appendCacheQuietly(input: {
+  url: string
+  capturedAt: string
+  text: string
+  capture: string
+}): Promise<boolean> {
+  try {
+    const written = await appendSnapshotWatchCacheFile(input)
+    return written.mirrorWriteFailed
+  } catch {
+    /* the merged file is already saved; the cache is disposable */
+    return true
+  }
+}
+
 async function persistCapture(entry: SnapshotWatchEntry, text: string, facts: SnapshotWatchPageFacts): Promise<SnapshotWatchEntry> {
-  if (entry.capped) {
+  if (entry.capped || !isSnapshotWatchEntryActive(entry)) {
     return entry
   }
   const fingerprint = snapshotWatchTextFingerprint(text)
@@ -136,11 +158,10 @@ async function persistCapture(entry: SnapshotWatchEntry, text: string, facts: Sn
     return same
   }
   const capturedAt = new Date().toISOString()
-  const previous = (await latestSnapshotWatchCacheText(entry.url)) ?? entry.lastFullText
-  const captures = await mergeCapturesForUrl(entry.url, previous, text)
+  const captures = await mergeCapturesForUrl(entry.url, entry.capture, entry.lastFullText, text)
   const bodyText = await mergeSnapshotWatchArchive({
     archive: entry.bodyText,
-    previous,
+    previous: entry.lastFullText,
     current: text,
     captures
   })
@@ -148,18 +169,17 @@ async function persistCapture(entry: SnapshotWatchEntry, text: string, facts: Sn
   const next: SnapshotWatchEntry = {
     ...entry,
     title,
-    capture: SNAPSHOT_WATCH_CAPTURE_BODY_DIFF,
     bodyText,
     lastFullText: facts.fullText,
     lastFingerprint: fingerprint,
-    updatedAt: capturedAt,
-    fragments: []
+    updatedAt: capturedAt
   }
   const saved = await saveSnapshotWatchDocument({
     fileName: next.fileName,
     title: next.title,
     url: next.url,
-    bodyText: next.bodyText
+    bodyText: next.bodyText,
+    capture: next.capture
   })
   if (saved.ok === false) {
     if (saved.reason === "capped") {
@@ -169,10 +189,11 @@ async function persistCapture(entry: SnapshotWatchEntry, text: string, facts: Sn
     }
     return entry
   }
-  await appendSnapshotWatchCacheFile({
+  await appendCacheQuietly({
     url: entry.url,
     capturedAt,
-    text
+    text,
+    capture: entry.capture
   })
   const store = await loadSnapshotWatchStore()
   await saveSnapshotWatchStore(upsertSnapshotWatchEntry(store, next))
@@ -184,7 +205,7 @@ async function applyScan(tabId: number, urlRaw: string, textRaw: string, facts: 
   if (!url) {
     return
   }
-  const text = textRaw.length > SCAN_TEXT_MAX ? textRaw.slice(0, SCAN_TEXT_MAX) : textRaw
+  const text = clipUtf8(textRaw, SNAPSHOT_WATCH_CAPTURE_MAX_BYTES)
   await enqueueUrlWrite(url, async () => {
     const store = await loadSnapshotWatchStore()
     const entry = findSnapshotWatchEntry(store, url)
@@ -210,60 +231,86 @@ export async function startSnapshotWatchForTab(tabId: number): Promise<
   if (!url || !isScriptablePageUrl(tab.url)) {
     return { ok: false, reason: "not_scriptable" }
   }
+  if (exceedsUtf8Bytes(url, SNAPSHOT_WATCH_URL_MAX_BYTES)) {
+    return { ok: false, reason: "not_scriptable" }
+  }
+  if (!(await isSnapshotWatchStoreWritable()) || !(await isSnapshotsInternalStoreWritable())) {
+    return { ok: false, reason: "unknown_store_version" }
+  }
+  const capture = SNAPSHOT_CAPTURE_DEFAULT
   const store = await loadSnapshotWatchStore()
   const existing = findSnapshotWatchEntry(store, url)
   if (!existing && store.entries.length >= MAX_SNAPSHOT_WATCH_ENTRIES) {
     return { ok: false, reason: "limit" }
   }
+  if (existing && (!isSnapshotWatchEntryActive(existing) || existing.capture !== capture)) {
+    return { ok: false, reason: "other_capture" }
+  }
+  const fileName = existing?.fileName ?? buildSnapshotWatchFileName(url, capture)
+  let archive = existing?.bodyText ?? ""
+  if (!existing) {
+    const stored = await loadStoredSnapshotWatchMarkdown(fileName)
+    if (stored !== null) {
+      const resumed = resumableSnapshotWatchBody(stored, url, capture)
+      if (resumed === null) {
+        return { ok: false, reason: "unreadable_archive" }
+      }
+      archive = resumed
+    }
+  }
   const facts = await probeTab(tabId)
   if (!facts || !facts.probeOk) {
     return { ok: false, reason: "probe_failed" }
   }
-  const text = facts.fullText
+  const text = clipUtf8(facts.fullText, SNAPSHOT_WATCH_CAPTURE_MAX_BYTES)
   if (text.trim().length === 0) {
     return { ok: false, reason: "empty_body" }
   }
-  const fileName = existing?.fileName ?? buildSnapshotWatchFileName(url)
   const title = stripSnapshotWatchTitleMark(facts.title || tab.title || "")
-  const previous = existing
-    ? ((await latestSnapshotWatchCacheText(url)) ?? existing.lastFullText)
-    : ""
-  const captures = existing ? await mergeCapturesForUrl(url, previous, text) : []
-  const bodyText = existing
-    ? await mergeSnapshotWatchArchive({
-        archive: existing.bodyText,
-        previous,
-        current: text,
-        captures
-      })
-    : text
+  let bodyText = text
+  if (existing) {
+    const captures = await mergeCapturesForUrl(url, capture, existing.lastFullText, text)
+    bodyText = await mergeSnapshotWatchArchive({
+      archive,
+      previous: existing.lastFullText,
+      current: text,
+      captures
+    })
+  } else if (archive.length > 0) {
+    bodyText = await mergeSnapshotWatchArchive({
+      archive,
+      previous: "",
+      current: text,
+      captures: [archive, text]
+    })
+  }
   const capturedAt = new Date().toISOString()
   const entry: SnapshotWatchEntry = {
     url,
     fileName,
     title,
-    capture: SNAPSHOT_WATCH_CAPTURE_BODY_DIFF,
+    capture,
     bodyText,
-    lastFullText: facts.fullText,
+    lastFullText: text,
     lastFingerprint: snapshotWatchTextFingerprint(text),
     updatedAt: capturedAt,
-    fragments: [],
-    fullConfirmCount: 0,
     capped: false
   }
   const saved = await saveSnapshotWatchDocument({
     fileName,
     title,
     url,
-    bodyText
+    bodyText,
+    capture
   })
   if (saved.ok === false) {
     return { ok: false, reason: saved.reason }
   }
-  const cacheWrite = await appendSnapshotWatchCacheFile({
+  const cacheMirrorFailed = await appendCacheQuietly({
     url,
     capturedAt,
-    text
+    text,
+    capture
   })
   await saveSnapshotWatchStore(upsertSnapshotWatchEntry(await loadSnapshotWatchStore(), entry))
   await armMatchingTabs(url)
@@ -271,7 +318,7 @@ export async function startSnapshotWatchForTab(tabId: number): Promise<
     ok: true,
     url,
     fileName,
-    mirrorWriteFailed: saved.mirrorWriteFailed || cacheWrite.mirrorWriteFailed
+    mirrorWriteFailed: saved.mirrorWriteFailed || cacheMirrorFailed
   }
 }
 
@@ -279,6 +326,9 @@ export async function stopSnapshotWatch(options: {
   tabId?: number
   url?: string
 }): Promise<{ ok: true; url: string } | { ok: false; reason: string }> {
+  if (!(await isSnapshotWatchStoreWritable())) {
+    return { ok: false, reason: "unknown_store_version" }
+  }
   let url = options.url ? normalizeSnapshotWatchUrl(options.url) : null
   if (!url && options.tabId !== undefined) {
     try {
@@ -296,8 +346,11 @@ export async function stopSnapshotWatch(options: {
     return { ok: false, reason: "not_watching" }
   }
   await saveSnapshotWatchStore(removeSnapshotWatchEntry(store, url))
-  await clearSnapshotWatchFragmentFiles(url)
-  await clearSnapshotWatchCacheFiles(url)
+  try {
+    await clearSnapshotWatchCacheFiles(url)
+  } catch {
+    /* an unknown cache store version stays untouched */
+  }
   await disarmUrl(url)
   return { ok: true, url }
 }
@@ -322,7 +375,7 @@ export async function rearmSnapshotWatchTabs(): Promise<void> {
       continue
     }
     const entry = findSnapshotWatchEntry(store, url)
-    if (!entry) {
+    if (!entry || !isSnapshotWatchEntryActive(entry)) {
       continue
     }
     await ensurePageContentScript(tab.id)
@@ -341,7 +394,7 @@ async function onTabUpdated(tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo
   const store = await loadSnapshotWatchStore()
   const url = normalizeSnapshotWatchUrl(tab.url)
   const entry = url ? findSnapshotWatchEntry(store, url) : undefined
-  if (entry) {
+  if (entry && isSnapshotWatchEntryActive(entry)) {
     await ensurePageContentScript(tabId)
     await sendTabMessage(tabId, {
       channel: SNAPSHOT_WATCH_CHANNEL,
@@ -370,7 +423,7 @@ export function registerSnapshotWatchRuntime(): void {
         }
         const store = await loadSnapshotWatchStore()
         const entry = findSnapshotWatchEntry(store, url)
-        if (!entry) {
+        if (!entry || !isSnapshotWatchEntryActive(entry)) {
           sendResponse({ armed: false })
           return
         }

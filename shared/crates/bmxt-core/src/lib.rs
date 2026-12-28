@@ -16,7 +16,7 @@ pub mod pipe_consumer;
 pub mod send_payload;
 pub mod setting_set;
 pub mod settings_import;
-pub mod snapshot_watch;
+pub mod snapshot_spec;
 pub mod snapshot_watch_merge;
 pub mod tabs_picker;
 pub mod time_bound;
@@ -69,18 +69,13 @@ mod wasm_api {
             .to_string()
     }
 
-    /** EN: `setting -set` patch JSON in the extension draft shape, or `null` (`crate::setting_set`). */
-    #[wasm_bindgen]
-    pub fn snapshot_watch_classify(facts_json: &str) -> String {
-        crate::snapshot_watch::classify_snapshot_watch(facts_json)
-    }
-
     /** EN: Multi-capture watch merge JSON (`crate::snapshot_watch_merge`). */
     #[wasm_bindgen]
     pub fn snapshot_watch_merge(payload_json: &str) -> String {
         crate::snapshot_watch_merge::merge_snapshot_watch_json(payload_json)
     }
 
+    /** EN: `setting -set` patch JSON in the extension draft shape, or `null` (`crate::setting_set`). */
     #[wasm_bindgen]
     pub fn setting_set_patch(key: &str, value: &str) -> String {
         crate::setting_set::setting_set_patch_json(key, value)

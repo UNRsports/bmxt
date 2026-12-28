@@ -3,33 +3,15 @@
  * JA: snapshot 文書を内部ストアへ重ねる／置き換える純関数。
  */
 
-import { MAX_INTERNAL_SNAPSHOT_FILES } from "../extension-storage/keys.ts"
 import type { SnapshotEntryMeta, SnapshotsInternalStore } from "./snapshot-types.ts"
 import { isListedSnapshotFileName } from "./snapshot-bundle-layout.ts"
-
-function trimStore(store: SnapshotsInternalStore): SnapshotsInternalStore {
-  if (store.entries.length <= MAX_INTERNAL_SNAPSHOT_FILES) {
-    return store
-  }
-  const pinned = store.entries.filter((entry) => entry.fileName.startsWith("watch-"))
-  const rest = store.entries.filter((entry) => !entry.fileName.startsWith("watch-"))
-  const sorted = [...rest].sort((a, b) => b.savedAt.localeCompare(a.savedAt))
-  const room = Math.max(0, MAX_INTERNAL_SNAPSHOT_FILES - pinned.length)
-  const kept = [...pinned, ...sorted.slice(0, room)]
-  const keptNames = new Set(kept.map((e) => e.fileName))
-  const files: Record<string, string> = {}
-  for (const name of keptNames) {
-    const content = store.files[name]
-    if (typeof content === "string") {
-      files[name] = content
-    }
-  }
-  return { version: 1, entries: kept, files }
-}
+import { trimInternalStoreToCap } from "./snapshot-internal-store.ts"
+import { isWritableSnapshot } from "./snapshot-markdown.ts"
 
 export function mergeSnapshotStoreFromDocuments(
   store: SnapshotsInternalStore,
-  docs: Array<{ meta: SnapshotEntryMeta; markdown: string }>
+  docs: Array<{ meta: SnapshotEntryMeta; markdown: string }>,
+  protectedNames: ReadonlySet<string> = new Set()
 ): SnapshotsInternalStore {
   const files: Record<string, string> = { ...store.files }
   const byName = new Map<string, SnapshotEntryMeta>()
@@ -40,12 +22,16 @@ export function mergeSnapshotStoreFromDocuments(
     if (!isListedSnapshotFileName(doc.meta.fileName)) {
       continue
     }
+    const current = files[doc.meta.fileName]
+    if (typeof current === "string" && !isWritableSnapshot(current)) {
+      continue
+    }
     files[doc.meta.fileName] = doc.markdown
     byName.set(doc.meta.fileName, doc.meta)
   }
   const entries = [...byName.values()]
   entries.sort((a, b) => b.savedAt.localeCompare(a.savedAt))
-  return trimStore({ version: 1, entries, files })
+  return trimInternalStoreToCap({ version: 1, entries, files }, protectedNames)
 }
 
 /**
@@ -75,7 +61,8 @@ export function mergeSnapshotDocumentsForSearch<
 }
 
 export function replaceSnapshotStoreFromDocuments(
-  docs: Array<{ meta: SnapshotEntryMeta; markdown: string }>
+  docs: Array<{ meta: SnapshotEntryMeta; markdown: string }>,
+  protectedNames: ReadonlySet<string> = new Set()
 ): SnapshotsInternalStore {
   const files: Record<string, string> = {}
   const entries: SnapshotEntryMeta[] = []
@@ -87,5 +74,5 @@ export function replaceSnapshotStoreFromDocuments(
     entries.push(doc.meta)
   }
   entries.sort((a, b) => b.savedAt.localeCompare(a.savedAt))
-  return trimStore({ version: 1, entries, files })
+  return trimInternalStoreToCap({ version: 1, entries, files }, protectedNames)
 }

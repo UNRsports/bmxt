@@ -199,6 +199,22 @@
     "ja": "{url}  {path}  （本文上限のため追記停止）",
     "en": "{url}  {path}  (append stopped: archive size cap)"
   },
+  "effect.snapshotWatch.listRowPaused": {
+    "ja": "{url}  {path}  （停止中: この版では扱えない取得方式 {capture}）",
+    "en": "{url}  {path}  (paused: capture {capture} is not supported by this version)"
+  },
+  "effect.snapshotWatch.otherCapture": {
+    "ja": "error: {url} は別の取得方式で登録されています。先に snapshot -unwatch で解除してください",
+    "en": "error: {url} is registered with another capture mode. Run snapshot -unwatch first"
+  },
+  "effect.snapshotWatch.unknownStoreVersion": {
+    "ja": "error: snapshot の保存データがこの版では扱えない形式のため、上書きしませんでした",
+    "en": "error: the snapshot store uses a format this version does not support, so it was not overwritten"
+  },
+  "effect.snapshotWatch.unreadableArchive": {
+    "ja": "error: {url} の既存の統合ファイルを引き継げないため、上書きしませんでした",
+    "en": "error: the existing merged file for {url} cannot be resumed, so it was not overwritten"
+  },
   "effect.snapshotWatch.noTab": {
     "ja": "error: snapshot watch の対象タブが見つかりません",
     "en": "error: snapshot watch target tab not found"

@@ -1,21 +1,36 @@
+import {
+  hasSnapshotFrontmatter,
+  isWritableSnapshot,
+  snapshotFrontmatterValue,
+  stripSnapshotFrontmatter
+} from "./snapshot-markdown.ts"
+import {
+  SNAPSHOT_CACHE_SOURCE,
+  SNAPSHOT_CAPTURE_DEFAULT,
+  SNAPSHOT_SOURCE,
+  SNAPSHOT_SPEC_VERSION,
+  SNAPSHOT_WATCH_KIND
+} from "./snapshot-spec.gen.ts"
 import { stripSnapshotWatchTitleMark } from "./snapshot-watch-title-mark.ts"
-import { SNAPSHOT_WATCH_CAPTURE_BODY_DIFF } from "./snapshot-watch-title-mark.ts"
 
 export function buildSnapshotWatchMarkdown(input: {
   title: string
   url: string
   savedAt: string
   bodyText: string
+  capture?: string
 }): string {
   const title = stripSnapshotWatchTitleMark(input.title).trim() || "(no title)"
+  const capture = input.capture ?? SNAPSHOT_CAPTURE_DEFAULT
   const lines = [
     "---",
     `title: ${JSON.stringify(title)}`,
     `url: ${JSON.stringify(input.url.trim())}`,
     `savedAt: ${JSON.stringify(input.savedAt)}`,
-    "source: bmxt",
-    "watch: exact-url",
-    `capture: ${SNAPSHOT_WATCH_CAPTURE_BODY_DIFF}`,
+    `source: ${SNAPSHOT_SOURCE}`,
+    `snapshotSpec: ${SNAPSHOT_SPEC_VERSION}`,
+    `watch: ${SNAPSHOT_WATCH_KIND}`,
+    `capture: ${capture}`,
     "---",
     "",
     `# ${title}`,
@@ -29,27 +44,50 @@ export function buildSnapshotWatchMarkdown(input: {
 }
 
 export function snapshotWatchMarkdownBody(markdown: string): string {
-  const match = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(markdown)
-  if (!match) {
+  if (!hasSnapshotFrontmatter(markdown)) {
     return markdown.replace(/^# .*\n+/, "").trim()
   }
-  return markdown
-    .slice(match[0].length)
+  return stripSnapshotFrontmatter(markdown)
     .replace(/^\n+/, "")
     .replace(/^# .*\n+/, "")
     .trim()
+}
+
+/** EN: Body to resume from, or `null` when the stored file must not be rewritten. */
+export function resumableSnapshotWatchBody(
+  markdown: string,
+  url: string,
+  capture: string
+): string | null {
+  if (!isWritableSnapshot(markdown)) {
+    return null
+  }
+  if (snapshotFrontmatterValue(markdown, "watch") !== SNAPSHOT_WATCH_KIND) {
+    return null
+  }
+  if (snapshotFrontmatterValue(markdown, "capture") !== capture) {
+    return null
+  }
+  if (snapshotFrontmatterValue(markdown, "url") !== url) {
+    return null
+  }
+  return snapshotWatchMarkdownBody(markdown)
 }
 
 export function buildSnapshotWatchCacheMarkdown(input: {
   url: string
   capturedAt: string
   text: string
+  capture?: string
 }): string {
+  const capture = input.capture ?? SNAPSHOT_CAPTURE_DEFAULT
   return [
     "---",
     `url: ${JSON.stringify(input.url)}`,
     `capturedAt: ${JSON.stringify(input.capturedAt)}`,
-    "source: bmxt-watch-cache",
+    `source: ${SNAPSHOT_CACHE_SOURCE}`,
+    `snapshotSpec: ${SNAPSHOT_SPEC_VERSION}`,
+    `capture: ${capture}`,
     "---",
     "",
     input.text
@@ -57,9 +95,8 @@ export function buildSnapshotWatchCacheMarkdown(input: {
 }
 
 export function snapshotWatchCacheMarkdownBody(markdown: string): string {
-  const match = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(markdown)
-  if (!match) {
+  if (!hasSnapshotFrontmatter(markdown)) {
     return markdown.trim()
   }
-  return markdown.slice(match[0].length).replace(/^\n+/, "").trim()
+  return stripSnapshotFrontmatter(markdown).replace(/^\n+/, "").trim()
 }

@@ -1,0 +1,323 @@
+{
+  "documents": [
+    {
+      "name": "save",
+      "kind": "save",
+      "input": {
+        "title": "Notes \"quoted\"",
+        "url": "https://example.com/a",
+        "bodyText": "hello",
+        "savedAt": "2026-12-28T00:00:00.000Z"
+      },
+      "markdown": "---\ntitle: \"Notes \\\"quoted\\\"\"\nurl: \"https://example.com/a\"\nsavedAt: \"2026-12-28T00:00:00.000Z\"\nsource: bmxt\nsnapshotSpec: 1\n---\n\n# Notes \"quoted\"\n\nhello"
+    },
+    {
+      "name": "watch",
+      "kind": "watch",
+      "input": {
+        "title": "Chat",
+        "url": "https://example.com/a",
+        "savedAt": "2026-12-28T00:00:00.000Z",
+        "bodyText": "one\ntwo",
+        "capture": "body"
+      },
+      "markdown": "---\ntitle: \"Chat\"\nurl: \"https://example.com/a\"\nsavedAt: \"2026-12-28T00:00:00.000Z\"\nsource: bmxt\nsnapshotSpec: 1\nwatch: exact-url\ncapture: body\n---\n\n# Chat\n\none\ntwo"
+    },
+    {
+      "name": "cache",
+      "kind": "cache",
+      "input": {
+        "url": "https://example.com/a",
+        "capturedAt": "2026-12-28T00:00:00.000Z",
+        "text": "one\ntwo",
+        "capture": "body"
+      },
+      "markdown": "---\nurl: \"https://example.com/a\"\ncapturedAt: \"2026-12-28T00:00:00.000Z\"\nsource: bmxt-watch-cache\nsnapshotSpec: 1\ncapture: body\n---\n\none\ntwo"
+    }
+  ],
+  "readers": [
+    {
+      "name": "current",
+      "markdown": "---\ntitle: \"A\"\nurl: \"https://example.com/a\"\nsnapshotSpec: 1\n---\n\nbody",
+      "fields": {
+        "title": "A",
+        "url": "https://example.com/a",
+        "capture": null
+      },
+      "specVersion": 1,
+      "writable": true
+    },
+    {
+      "name": "missing version is 1",
+      "markdown": "---\ntitle: \"Old\"\nsource: bmxt\n---\n\nbody",
+      "fields": {
+        "title": "Old",
+        "source": "bmxt"
+      },
+      "specVersion": 1,
+      "writable": true
+    },
+    {
+      "name": "newer version",
+      "markdown": "---\ntitle: \"New\"\nsnapshotSpec: 2\nfuture: yes\n---\n\nbody",
+      "fields": {
+        "title": "New",
+        "future": "yes"
+      },
+      "specVersion": 2,
+      "writable": false
+    },
+    {
+      "name": "malformed version",
+      "markdown": "---\nsnapshotSpec: 01\n---\n\nbody",
+      "fields": {
+        "snapshotSpec": "01"
+      },
+      "specVersion": null,
+      "writable": false
+    },
+    {
+      "name": "crlf",
+      "markdown": "---\r\ntitle: \"C\"\r\nsnapshotSpec: 1\r\n---\r\nbody",
+      "fields": {
+        "title": "C"
+      },
+      "specVersion": 1,
+      "writable": true
+    },
+    {
+      "name": "escaped quotes",
+      "markdown": "---\ntitle: \"say \\\"hi\\\"\"\n---\n\nbody",
+      "fields": {
+        "title": "say \"hi\""
+      },
+      "specVersion": 1,
+      "writable": true
+    },
+    {
+      "name": "no frontmatter",
+      "markdown": "title: nope\nsnapshotSpec: 9",
+      "fields": {
+        "title": null
+      },
+      "specVersion": 1,
+      "writable": true
+    },
+    {
+      "name": "unterminated",
+      "markdown": "---\ntitle: x\nsnapshotSpec: 9",
+      "fields": {
+        "title": null
+      },
+      "specVersion": 1,
+      "writable": true
+    },
+    {
+      "name": "indented key ignored",
+      "markdown": "---\n  title: x\ntitle: y\n---\n\nbody",
+      "fields": {
+        "title": "y"
+      },
+      "specVersion": 1,
+      "writable": true
+    },
+    {
+      "name": "legacy watch",
+      "markdown": "---\ntitle: \"L\"\nwatch: exact-url\ncapture: viewport-stitch\n---\n\nbody",
+      "fields": {
+        "capture": "viewport-stitch"
+      },
+      "specVersion": 1,
+      "writable": true
+    }
+  ],
+  "watchFileNames": [
+    {
+      "url": "https://example.com/a",
+      "capture": "body",
+      "hostSlug": "example-com",
+      "urlHash": "0176574f",
+      "fileName": "watch-v1-body-example-com-0176574f.md",
+      "id": "snapshot:watch-v1-body-example-com-0176574f.md"
+    },
+    {
+      "url": "https://chatgpt.com/c/abc",
+      "capture": "body",
+      "hostSlug": "chatgpt-com",
+      "urlHash": "9d43c63b",
+      "fileName": "watch-v1-body-chatgpt-com-9d43c63b.md",
+      "id": "snapshot:watch-v1-body-chatgpt-com-9d43c63b.md"
+    },
+    {
+      "url": "https://www.example.org/path?q=1#x",
+      "capture": "body",
+      "hostSlug": "example-org",
+      "urlHash": "61bbbf9c",
+      "fileName": "watch-v1-body-example-org-61bbbf9c.md",
+      "id": "snapshot:watch-v1-body-example-org-61bbbf9c.md"
+    },
+    {
+      "url": "https://example.com/😀",
+      "capture": "body",
+      "hostSlug": "example-com",
+      "urlHash": "3b023831",
+      "fileName": "watch-v1-body-example-com-3b023831.md",
+      "id": "snapshot:watch-v1-body-example-com-3b023831.md"
+    }
+  ],
+  "parsedWatchFileNames": [
+    {
+      "fileName": "watch-v1-body-example-com-0176574f.md",
+      "parsed": {
+        "specVersion": 1,
+        "capture": "body",
+        "hostSlug": "example-com",
+        "urlHash": "0176574f"
+      }
+    },
+    {
+      "fileName": "watch-v2-visible-example-com-0176574f.md",
+      "parsed": {
+        "specVersion": 2,
+        "capture": "visible",
+        "hostSlug": "example-com",
+        "urlHash": "0176574f"
+      }
+    },
+    {
+      "fileName": "watch-example-com-0176574f.md",
+      "parsed": null
+    },
+    {
+      "fileName": "watch-v0-body-example-com-0176574f.md",
+      "parsed": null
+    },
+    {
+      "fileName": "watch-v1-Body-example-com-0176574f.md",
+      "parsed": null
+    },
+    {
+      "fileName": "watch-v1-body-example-com-0176574.md",
+      "parsed": null
+    },
+    {
+      "fileName": "watch-v1-body-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-0176574f.md",
+      "parsed": null
+    },
+    {
+      "fileName": "watchcache-v1-body-0176574f-20261228000000000.md",
+      "parsed": null
+    }
+  ],
+  "watchEntries": [
+    {
+      "capture": "body",
+      "fileName": "watch-v1-body-example-com-0176574f.md",
+      "url": "https://example.com/a",
+      "active": true
+    },
+    {
+      "capture": "visible",
+      "fileName": "watch-v1-visible-example-com-0176574f.md",
+      "url": "https://example.com/a",
+      "active": false
+    },
+    {
+      "capture": "viewport-stitch",
+      "fileName": "watch-example-com-0176574f.md",
+      "url": "https://example.com/a",
+      "active": false
+    },
+    {
+      "capture": "body",
+      "fileName": "watch-v2-body-example-com-0176574f.md",
+      "url": "https://example.com/a",
+      "active": false
+    },
+    {
+      "capture": "body",
+      "fileName": "watch-v1-body-example-com-00000000.md",
+      "url": "https://example.com/a",
+      "active": false
+    },
+    {
+      "capture": "body",
+      "fileName": "watch-example-com-0176574f.md",
+      "url": "https://example.com/a",
+      "active": false
+    }
+  ],
+  "listedPaths": [
+    {
+      "path": "snapshots/2026-12-28-notes.md",
+      "listed": true
+    },
+    {
+      "path": "snapshots/watch-v1-body-example-com-0176574f.md",
+      "listed": true
+    },
+    {
+      "path": "snapshots/watch-example-com-0176574f.md",
+      "listed": true
+    },
+    {
+      "path": "snapshots/index.json",
+      "listed": false
+    },
+    {
+      "path": "snapshots/cache/watchcache-v1-body-0176574f-20261228000000000.md",
+      "listed": false
+    },
+    {
+      "path": "snapshots/watchcache-v1-body-0176574f-20261228000000000.md",
+      "listed": false
+    },
+    {
+      "path": "snapshots/notes.txt",
+      "listed": false
+    },
+    {
+      "path": "other/notes.md",
+      "listed": false
+    }
+  ],
+  "merges": [
+    {
+      "name": "scroll down",
+      "archive": "",
+      "captures": [
+        "alpha\nbravo\ncharlie",
+        "bravo\ncharlie\ndelta"
+      ],
+      "merged": "alpha\nbravo\ncharlie\ndelta"
+    },
+    {
+      "name": "scroll up",
+      "archive": "",
+      "captures": [
+        "charlie\ndelta",
+        "alpha\nbravo\ncharlie"
+      ],
+      "merged": "alpha\nbravo\ncharlie\ndelta"
+    },
+    {
+      "name": "gap",
+      "archive": "",
+      "captures": [
+        "m09\nm10\nm11",
+        "m07\nm08\nm09",
+        "m01\nm02\nm03"
+      ],
+      "merged": "m07\nm08\nm09\nm10\nm11\n<!-- bmxt watch gap -->\nm01\nm02\nm03"
+    },
+    {
+      "name": "keeps archive-only lines",
+      "archive": "alpha\nbravo\ncharlie",
+      "captures": [
+        "bravo\ncharlie",
+        "charlie\ndelta"
+      ],
+      "merged": "alpha\nbravo\ncharlie\ndelta"
+    }
+  ]
+}

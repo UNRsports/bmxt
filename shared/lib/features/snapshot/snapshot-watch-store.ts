@@ -2,24 +2,18 @@ import {
   MAX_SNAPSHOT_WATCH_ENTRIES,
   SNAPSHOT_WATCH_STORAGE_KEY
 } from "../extension-storage/keys.ts"
-import { isSnapshotWatchCaptureMode } from "./snapshot-watch-title-mark.ts"
-import type { SnapshotWatchEntry, SnapshotWatchFragment, SnapshotWatchStore } from "./snapshot-watch-types.ts"
+import {
+  hasUnknownSnapshotStoreVersion,
+  UnknownSnapshotStoreVersionError
+} from "./snapshot-bundle-layout.ts"
+import { SNAPSHOT_FILE_NAME_MAX_BYTES, SNAPSHOT_STORE_VERSION } from "./snapshot-spec.gen.ts"
+import { isActiveSnapshotWatchEntry } from "./snapshot-watch-filename.ts"
+import type { SnapshotWatchEntry, SnapshotWatchStore } from "./snapshot-watch-types.ts"
 
-const MAX_FRAGMENTS = 48
+const MAX_CAPTURE_CHARS = 64
 
 function emptyStore(): SnapshotWatchStore {
-  return { version: 1, entries: [] }
-}
-
-function parseFragment(raw: unknown): SnapshotWatchFragment | null {
-  if (!raw || typeof raw !== "object") {
-    return null
-  }
-  const o = raw as Partial<SnapshotWatchFragment>
-  if (typeof o.capturedAt !== "string" || typeof o.text !== "string" || typeof o.scrollTop !== "number") {
-    return null
-  }
-  return { capturedAt: o.capturedAt, text: o.text, scrollTop: o.scrollTop }
+  return { version: SNAPSHOT_STORE_VERSION, entries: [] }
 }
 
 function parseEntry(raw: unknown): SnapshotWatchEntry | null {
@@ -30,9 +24,11 @@ function parseEntry(raw: unknown): SnapshotWatchEntry | null {
   if (
     typeof o.url !== "string" ||
     typeof o.fileName !== "string" ||
+    o.fileName.length > SNAPSHOT_FILE_NAME_MAX_BYTES ||
     typeof o.title !== "string" ||
     typeof o.capture !== "string" ||
-    !isSnapshotWatchCaptureMode(o.capture) ||
+    o.capture.length === 0 ||
+    o.capture.length > MAX_CAPTURE_CHARS ||
     typeof o.bodyText !== "string" ||
     typeof o.lastFullText !== "string" ||
     typeof o.lastFingerprint !== "string" ||
@@ -40,32 +36,16 @@ function parseEntry(raw: unknown): SnapshotWatchEntry | null {
   ) {
     return null
   }
-  const fullConfirmCount =
-    typeof o.fullConfirmCount === "number" && Number.isFinite(o.fullConfirmCount)
-      ? Math.max(0, Math.floor(o.fullConfirmCount))
-      : 0
-  const capped = o.capped === true
-  const fragments: SnapshotWatchFragment[] = []
-  if (Array.isArray(o.fragments)) {
-    for (const item of o.fragments) {
-      const fragment = parseFragment(item)
-      if (fragment) {
-        fragments.push(fragment)
-      }
-    }
-  }
   return {
     url: o.url,
     fileName: o.fileName,
     title: o.title,
-    capture: o.capture === "full-document" || o.capture === "viewport-stitch" ? "body-diff" : o.capture,
+    capture: o.capture,
     bodyText: o.bodyText,
     lastFullText: o.lastFullText,
     lastFingerprint: o.lastFingerprint,
     updatedAt: o.updatedAt,
-    fragments: fragments.slice(-MAX_FRAGMENTS),
-    fullConfirmCount,
-    capped
+    capped: o.capped === true
   }
 }
 
@@ -74,7 +54,7 @@ export function parseSnapshotWatchStore(raw: unknown): SnapshotWatchStore {
     return emptyStore()
   }
   const o = raw as Partial<SnapshotWatchStore>
-  if (o.version !== 1 || !Array.isArray(o.entries)) {
+  if (o.version !== SNAPSHOT_STORE_VERSION || !Array.isArray(o.entries)) {
     return emptyStore()
   }
   const entries: SnapshotWatchEntry[] = []
@@ -84,7 +64,7 @@ export function parseSnapshotWatchStore(raw: unknown): SnapshotWatchStore {
       entries.push(entry)
     }
   }
-  return { version: 1, entries: entries.slice(0, MAX_SNAPSHOT_WATCH_ENTRIES) }
+  return { version: SNAPSHOT_STORE_VERSION, entries: entries.slice(0, MAX_SNAPSHOT_WATCH_ENTRIES) }
 }
 
 export async function loadSnapshotWatchStore(): Promise<SnapshotWatchStore> {
@@ -92,13 +72,25 @@ export async function loadSnapshotWatchStore(): Promise<SnapshotWatchStore> {
   return parseSnapshotWatchStore(result[SNAPSHOT_WATCH_STORAGE_KEY])
 }
 
+export async function isSnapshotWatchStoreWritable(): Promise<boolean> {
+  const result = await chrome.storage.local.get(SNAPSHOT_WATCH_STORAGE_KEY)
+  return !hasUnknownSnapshotStoreVersion(result[SNAPSHOT_WATCH_STORAGE_KEY])
+}
+
 export async function saveSnapshotWatchStore(store: SnapshotWatchStore): Promise<void> {
+  if (!(await isSnapshotWatchStoreWritable())) {
+    throw new UnknownSnapshotStoreVersionError(SNAPSHOT_WATCH_STORAGE_KEY)
+  }
   await chrome.storage.local.set({
     [SNAPSHOT_WATCH_STORAGE_KEY]: {
-      version: 1,
+      version: SNAPSHOT_STORE_VERSION,
       entries: store.entries.slice(0, MAX_SNAPSHOT_WATCH_ENTRIES)
     }
   })
+}
+
+export function isSnapshotWatchEntryActive(entry: SnapshotWatchEntry): boolean {
+  return isActiveSnapshotWatchEntry(entry.capture, entry.fileName, entry.url)
 }
 
 export function findSnapshotWatchEntry(
@@ -114,21 +106,25 @@ export function upsertSnapshotWatchEntry(
 ): SnapshotWatchStore {
   const without = store.entries.filter((item) => item.url !== entry.url)
   return {
-    version: 1,
-    entries: [{ ...entry, fragments: entry.fragments.slice(-MAX_FRAGMENTS) }, ...without].slice(
-      0,
-      MAX_SNAPSHOT_WATCH_ENTRIES
-    )
+    version: SNAPSHOT_STORE_VERSION,
+    entries: [entry, ...without].slice(0, MAX_SNAPSHOT_WATCH_ENTRIES)
   }
 }
 
 export function removeSnapshotWatchEntry(store: SnapshotWatchStore, url: string): SnapshotWatchStore {
   return {
-    version: 1,
+    version: SNAPSHOT_STORE_VERSION,
     entries: store.entries.filter((entry) => entry.url !== url)
   }
 }
 
+/** EN: Files of running watches are kept out of the internal store eviction. */
 export function snapshotWatchFileNames(store: SnapshotWatchStore): Set<string> {
-  return new Set(store.entries.map((entry) => entry.fileName))
+  const names = new Set<string>()
+  for (const entry of store.entries) {
+    if (isSnapshotWatchEntryActive(entry)) {
+      names.add(entry.fileName)
+    }
+  }
+  return names
 }

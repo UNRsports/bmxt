@@ -194,6 +194,7 @@ Load unpacked from **`.output/chrome-mv3-dev`** in `chrome://extensions` (Develo
 | [Architecture](docs/architecture.md) | Prompt semantics, closed IR, bmxtRule / bmxtCandidate, jobs, adding commands |
 | [Key bindings](docs/keybindings.md) | Prompt key bindings |
 | [BMXT-WIRE/2](docs/spec/bmxt-wire.md) | Normative spec for Family peer traffic (Chrome / Firefox / CLI) |
+| [BMXT-SNAPSHOT/1](docs/spec/bmxt-snapshot.md) | Normative spec for snapshot files and watch |
 | [Development](docs/development.md) | Dev startup, testing, layout, sources, release notes procedure |
 | [Changelog](docs/changelog.md) | Extension and CLI version history (paired releases) |
 | [changeReport](docs/change-report.md) | Implementation overview (versions / eras / themes) with plain technical notes |

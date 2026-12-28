@@ -1,3 +1,4 @@
+import { assertSnapshotOverwritable, canOverwriteSnapshot } from "./snapshot-markdown.ts"
 import { SNAPSHOTS_INDEX_JSON_NAME } from "./snapshot-bundle-layout"
 import {
   SNAPSHOT_VAULT_ROOT_DIR,
@@ -6,7 +7,11 @@ import {
 } from "./snapshot-vault-layout"
 import { getSnapshotVaultDirectoryHandle } from "./snapshot-vault-persistence"
 import type { SnapshotEntryMeta, SnapshotsIndexJson } from "./snapshot-types"
-import { isListedSnapshotFileName } from "./snapshot-bundle-layout.ts"
+import {
+  hasUnknownSnapshotIndexVersion,
+  isListedSnapshotFileName,
+  UnknownSnapshotStoreVersionError
+} from "./snapshot-bundle-layout.ts"
 
 async function verifyReadPermission(handle: FileSystemDirectoryHandle): Promise<boolean> {
   if ((await handle.queryPermission({ mode: "read" })) === "granted") {
@@ -104,10 +109,20 @@ async function loadVaultSnapshotsIndex(
   }
 }
 
+async function assertVaultSnapshotsIndexWritable(
+  snapshotsDir: FileSystemDirectoryHandle
+): Promise<void> {
+  const current = await readFileText(snapshotsDir, SNAPSHOTS_INDEX_JSON_NAME)
+  if (hasUnknownSnapshotIndexVersion(current)) {
+    throw new UnknownSnapshotStoreVersionError(SNAPSHOTS_INDEX_JSON_NAME)
+  }
+}
+
 async function saveVaultSnapshotsIndex(
   snapshotsDir: FileSystemDirectoryHandle,
   index: SnapshotsIndexJson
 ): Promise<void> {
+  await assertVaultSnapshotsIndexWritable(snapshotsDir)
   const text = `${JSON.stringify(index, null, 2)}\n`
   await writeFileText(snapshotsDir, SNAPSHOTS_INDEX_JSON_NAME, text)
 }
@@ -123,6 +138,8 @@ export async function writeSnapshotToVaultDir(
     throw new Error("permission denied")
   }
   const snapshotsDir = await resolveVaultSnapshotsDir(vaultRoot, true)
+  await assertVaultSnapshotsIndexWritable(snapshotsDir)
+  assertSnapshotOverwritable(await readFileText(snapshotsDir, fileName), markdown, fileName)
   await writeFileText(snapshotsDir, fileName, markdown)
   const index = await loadVaultSnapshotsIndex(snapshotsDir)
   const withoutDup = index.entries.filter((e) => e.fileName !== fileName)
@@ -176,12 +193,22 @@ export async function writeAllSnapshotsToVault(
     throw new Error("permission denied")
   }
   const snapshotsDir = await resolveVaultSnapshotsDir(vaultRoot, true)
+  await assertVaultSnapshotsIndexWritable(snapshotsDir)
+  const previous = await loadVaultSnapshotsIndex(snapshotsDir)
   const entries: SnapshotEntryMeta[] = []
+  let written = 0
   for (const doc of docs) {
+    const existing = await readFileText(snapshotsDir, doc.fileName)
+    if (!canOverwriteSnapshot(existing, doc.markdown)) {
+      const kept = previous.entries.find((entry) => entry.fileName === doc.fileName)
+      entries.push(kept ?? doc.meta)
+      continue
+    }
     await writeFileText(snapshotsDir, doc.fileName, doc.markdown)
     entries.push(doc.meta)
+    written += 1
   }
   entries.sort((a, b) => b.savedAt.localeCompare(a.savedAt))
   await saveVaultSnapshotsIndex(snapshotsDir, { version: 1, entries })
-  return docs.length
+  return written
 }

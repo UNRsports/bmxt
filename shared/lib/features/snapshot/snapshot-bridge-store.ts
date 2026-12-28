@@ -1,4 +1,11 @@
-import { SNAPSHOTS_BUNDLE_DIR, SNAPSHOTS_INDEX_JSON_NAME, isListedSnapshotFileName } from "./snapshot-bundle-layout.ts"
+import { assertSnapshotOverwritable, canOverwriteSnapshot } from "./snapshot-markdown.ts"
+import {
+  SNAPSHOTS_BUNDLE_DIR,
+  SNAPSHOTS_INDEX_JSON_NAME,
+  hasUnknownSnapshotIndexVersion,
+  isListedSnapshotFileName,
+  UnknownSnapshotStoreVersionError
+} from "./snapshot-bundle-layout.ts"
 import type { SnapshotEntryMeta, SnapshotsIndexJson } from "./snapshot-types"
 import {
   resolveStorageBridgePeer,
@@ -61,8 +68,12 @@ async function loadBridgeIndex(): Promise<SnapshotsIndexJson> {
   if (bytes === null) {
     return { version: 1, entries: [] }
   }
+  const text = new TextDecoder().decode(bytes)
+  if (hasUnknownSnapshotIndexVersion(text)) {
+    throw new UnknownSnapshotStoreVersionError(indexRelPath())
+  }
   try {
-    return parseIndexJson(JSON.parse(new TextDecoder().decode(bytes)))
+    return parseIndexJson(JSON.parse(text))
   } catch {
     return { version: 1, entries: [] }
   }
@@ -77,8 +88,14 @@ export async function mirrorSnapshotToBridge(
   if (resolved.ok === false) {
     throw new Error(resolved.message)
   }
-  await storageBridgePutFile(resolved.peer, snapshotRelPath(fileName), encodeUtf8(markdown))
   const index = await loadBridgeIndex()
+  const existing = await storageBridgeGetFile(resolved.peer, snapshotRelPath(fileName))
+  assertSnapshotOverwritable(
+    existing === null ? null : new TextDecoder().decode(existing),
+    markdown,
+    fileName
+  )
+  await storageBridgePutFile(resolved.peer, snapshotRelPath(fileName), encodeUtf8(markdown))
   const withoutDup = index.entries.filter((e) => e.fileName !== fileName)
   const entries = [meta, ...withoutDup]
   await storageBridgePutFile(
@@ -95,14 +112,28 @@ export async function mirrorAllSnapshotsToBridge(
   if (resolved.ok === false) {
     throw new Error(resolved.message)
   }
+  const previous = await loadBridgeIndex()
+  const present = new Set(await storageBridgeListFiles(resolved.peer))
   const entries: SnapshotEntryMeta[] = []
+  let written = 0
   for (const doc of docs) {
+    const rel = snapshotRelPath(doc.fileName)
+    if (present.has(rel)) {
+      const existing = await storageBridgeGetFile(resolved.peer, rel)
+      const text = existing === null ? null : new TextDecoder().decode(existing)
+      if (!canOverwriteSnapshot(text, doc.markdown)) {
+        const kept = previous.entries.find((entry) => entry.fileName === doc.fileName)
+        entries.push(kept ?? doc.meta)
+        continue
+      }
+    }
     await storageBridgePutFile(
       resolved.peer,
       snapshotRelPath(doc.fileName),
       encodeUtf8(doc.markdown)
     )
     entries.push(doc.meta)
+    written += 1
   }
   entries.sort((a, b) => b.savedAt.localeCompare(a.savedAt))
   await storageBridgePutFile(
@@ -110,7 +141,7 @@ export async function mirrorAllSnapshotsToBridge(
     indexRelPath(),
     encodeUtf8(`${JSON.stringify({ version: 1, entries }, null, 2)}\n`)
   )
-  return docs.length
+  return written
 }
 
 export async function listBridgeSnapshotDocuments(): Promise<

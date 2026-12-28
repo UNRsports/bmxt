@@ -3385,6 +3385,102 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 
 **参照:** `shared/lib/features/snapshot/snapshot-watch-runtime.ts` · `shared/lib/features/snapshot/snapshot-watch-in-page.ts` · `shared/lib/features/snapshot/snapshot-watch-content.ts` · `shared/lib/features/snapshot/snapshot-watch-cache.ts` · `shared/lib/features/snapshot/snapshot-watch-merge.ts` · `shared/lib/features/snapshot/snapshot-watch-stitch.ts` · `shared/lib/features/snapshot/snapshot-watch-fragments.ts` · `shared/lib/features/snapshot/snapshot-storage.ts` · `shared/crates/bmxt-core/src/snapshot_watch.rs` · `shared/crates/bmxt-core/src/snapshot_watch_merge.rs` · `shared/crates/bmxt-ui-settings/src/bridge.rs` · `hosts/cli/src/bridge_search.rs` · `shared/entrypoints/bmxt-nav-overlay.content/index.ts` · `docs/commands/snapshot.md` · `_context/cli-peer/CONTRACT.md`
 
+### 44. BMXt snapshot 規格化（BMXT-SNAPSHOT/1 · 互換性区分 · 版の規則）（2026-12-28）
+
+**前提:** §41（保存先 · CLI bridge）· §42（旧 watch 方式）· §43（現行 watch）。`snapshot -save` は公開済み。watch は公開前。
+
+**目標:** snapshot のファイル形式、識別と配置、取得方式、watch の統合、上限、検索と CLI の扱いを 1 つの規格（BMXT-SNAPSHOT/1）にまとめる。要素ごとに互換性の区分を付け、仕様を変えるときに後方互換を保つかどうかを判断しやすくする。
+
+**現状の問題**
+
+| 項目 | 内容 |
+|------|------|
+| 仕様の散在 | §41〜§43、`docs/commands/snapshot.md`、`_context/cli-peer/CONTRACT.md` に分かれている |
+| 版番号なし | frontmatter に規格の版が無い。内部ストアは `version: 1` 以外を空として読む |
+| 二重の読み手 | frontmatter を拡張（`snapshot-markdown.ts`）と CLI（`bridge_search.rs`）が別々に読む。共通の検証サンプルが無い |
+| 上限の食い違い | watch 統合本文は 2_000_000 バイトまで許すが、CLI bridge の `snapshots/*.md` は 700_000 バイトまで。cache は 1_500_000 バイトの本文に frontmatter が付き、bridge の 1_500_000 バイトを超えうる。走査上限は文字数で切っている |
+| 知らない `capture` | 監視登録を黙って捨てる。取得方式を足すと、古い拡張機能ではその登録が消える |
+| 保存 ID | watch の統合ファイルを更新するたびに `id` が新しくなる |
+| 削除保護 | `watch-` で始まるファイルをすべて 500 件上限の削除から外している。`-unwatch` 後も残る |
+| 旧 watch 方式 | §42 の判定表、縫合、断片ストア、旧 title マーク、旧 `capture` 値が残っている |
+| 統合の弱点 | 重なりのない取得が混ざると、誤った位置に入るか、重なる取得までばらばらに連結される |
+
+**互換性の区分**
+
+| 区分 | 対象 | 既定の扱い |
+|------|------|------------|
+| 永続 | 保存済み Markdown、frontmatter の共通項目、ファイル名、配置、`snapshot://store/path` | 互換性を保つ。壊す場合は版を上げ、移行手段を用意する |
+| 状態 | `bmxt_snapshot_watch_v1` の監視登録、`bmxt_snapshot_storage_v1` の保存先設定、`index.json` | 原則として引き継ぐ。読めない場合は利用者に知らせる |
+| 一時 | `snapshots/cache/`、`bmxt_snapshot_watch_cache_v1`、title マーク、open-cache の写し | 破棄してよい |
+
+変更のたびに、対象要素の区分、版を上げるか、旧データをどう扱うかを記録する。
+
+**規格の範囲**
+
+| 章 | 内容 |
+|----|------|
+| ファイル形式 | 共通 frontmatter `title` · `url` · `savedAt` · `source: bmxt`。watch は `watch: exact-url` · `capture`。本文はプレーンテキスト |
+| 識別と配置 | `-save` は `YYYY-MM-DD-<slug>.md`（重複時は連番）。watch は `watch-v<版>-<方式>-<host>-<urlhash>.md`（正規化 URL の FNV-1a 32bit）。`snapshots/` · `snapshots/cache/` · `index.json` |
+| 取得方式 | 既定は `document.body.innerText` 全体。追加方式は `capture` の値として登録する |
+| watch の統合 | 約束だけを定める: 本文の前後関係を保つ、同じ箇所を重複させない、一度入った行を残す、位置を決められない飛びは `<!-- bmxt watch gap -->`。組み立て手順そのものは固定しない |
+| 上限 | 本文サイズ、監視件数、cache 件数、内部保存件数、bridge のファイル上限を 1 表にまとめ、単位を UTF-8 バイトにそろえる |
+| 検索と CLI | 検索 · reload · index の対象は `snapshots/` 直下の `.md`。`snapshots/cache/` は対象外。CLI bridge の許可パス |
+
+**版の規則**
+
+- frontmatter に `snapshotSpec: 1` を足す。版番号の無い既存ファイルは第 1 版として読む
+- watch の統合ファイルと cache は、ファイル名にも同じ版番号を入れる
+- 任意項目の追加、新しい `capture` 値の追加では版を上げない。読み手は知らない項目を無視する
+- 共通項目の削除 · 改名 · 意味の変更、watch の URL 正規化やファイル名の決め方の変更では版を上げる
+- 知らない新しい版のファイルは、検索と閲覧だけを許し、上書きしない
+- 規格名は版番号に合わせて BMXT-SNAPSHOT/*N* とする
+
+**決定済み（2026-12-28、利用者の選択）**
+
+| 項目 | 決定 |
+|------|------|
+| 進め方 | 先に本節へ計画を書く |
+| 旧 watch 方式 | 規格制定時に互換処理を削る。対象は `full-document` · `viewport-stitch`、旧 title マーク `[BMXt full]` / `[BMXt view]`、旧断片ストア `bmxt_snapshot_watch_fragments_v1` |
+| 知らない `capture` 値 | 登録を残して、その URL の監視を止める。`-watch-list` に停止中と出し、`-unwatch` で解除できる |
+| 取得方式の切り替え | 方式ごとに別ファイルにする |
+| 上限の食い違い | CLI 側の snapshot 上限を約 2,100,000 バイトへ上げる。cache は URL ごとの合計バイト数にも上限を置く |
+| 保存の識別 | 規格バージョンをファイル名に含めて管理する |
+| 削除保護 | 500 件上限の削除から外すのは監視中のファイルだけ |
+| 知らない版のストア | 未知の `version` を空として扱わず、上書きを止める |
+| 正本の置き方 | 規格文書に加えて、小さな定義ファイルと TS / Rust 共通の検証サンプルを作る。定義ファイルには上限、frontmatter の項目、`capture` の値、配置を載せる |
+
+旧方式で保存された Markdown ファイル自体は、通常の snapshot として読めるままにする。
+
+| 項目 | 決定 |
+|------|------|
+| watch のファイル名 | `watch-v<版>-<方式>-<host>-<urlhash>.md`。既定方式は `watch-v1-body-<host>-<urlhash>.md` |
+| バージョンを含める範囲 | watch の統合ファイルと cache。cache は `watchcache-v<版>-<方式>-<urlhash>-<stamp>.md` とする。`-save` のファイル名は変えない |
+| 内部の `id` | `index.json` の `id` はファイル名から決める |
+| 監視の再開 | `-unwatch` 後に同じ URL を同じ版 · 同じ方式で再び `-watch` したら、残っている統合ファイルを引き継ぐ |
+| 同時監視 | 1 つの URL で監視できる取得方式は 1 つ。方式を変えるときは先に `-unwatch` する |
+| 版上げ時の引き継ぎ | 旧版の統合ファイルは残し、新版は新しく始める |
+| cache の合計上限 | URL ごとに 50,000,000 バイト。件数上限 48 と併用し、超えたら古い cache から捨てる |
+
+**表示中テキストだけを取る取得方式（検討中）**
+
+一部のサイトは、画面に出していない別チャットのログを DOM に持つ。既定の全文取得は残し、`snapshot -watch [<tabId>] --visible`（仮称）で、実際に表示される状態のテキストだけを取る方式を検討する。
+
+- 除外: `display: none` · `visibility: hidden` · `content-visibility: hidden` · `opacity: 0` · `hidden` · `inert` · `aria-hidden="true"` · 大きさ 0 · 親の `overflow` で完全に切り取られたもの · スクロールしても見えない位置へ追い出されたもの · 別パネルの裏に完全に隠れたもの
+- 保持: スクロールすれば見える部分
+- 取得結果は既存の cache と統合処理へ流す
+- 採用するかどうか、オプション名、`capture` 値は未決
+
+**工程（チェックリスト）**
+
+- [x] **44.0 方針確定:** 互換性の区分、版の規則、未決事項を決める
+- [x] **44.1 規格文書:** `docs/spec/bmxt-snapshot.md` と `docs/ja/spec/bmxt-snapshot.md` を書く。`docs/commands/snapshot.md` と `_context/cli-peer/CONTRACT.md` から参照する
+- [x] **44.2 旧 watch 方式の削除:** `snapshot_watch.rs` と WASM の `snapshot_watch_classify`、`snapshot-watch-classify.ts` · `snapshot-watch-stitch.ts` · `snapshot-watch-fragments.ts` · `snapshot-watch-viewport.ts`、旧 `capture` 値と旧 title マーク、監視登録の `fragments` · `fullConfirmCount`、未使用の `snapshotWatchScrollMovedEnough` を外す。関連テストを更新する
+- [x] **44.3 規格への適合:** 版番号、ファイル名、上限、知らない `capture` 値、削除保護、未知の版のストアを決定に合わせる
+- [x] **44.4 統合の補修:** 重なりのない取得が混ざった場合の扱いを直す
+- [x] **44.5 検証:** 定義ファイルと TS / Rust 共通の検証サンプルを置く。`pnpm run build:wasm` · `cargo test` · `tsc` · unit
+
+**参照:** §41 · §42 · §43 · `shared/lib/features/snapshot/` · `shared/lib/features/extension-storage/keys.ts` · `shared/crates/bmxt-core/src/cmd/snapshot.rs` · `shared/crates/bmxt-core/src/snapshot_spec.rs` · `shared/crates/bmxt-core/src/snapshot_watch_merge.rs` · `shared/crates/bmxt-ui-settings/src/bridge.rs` · `hosts/cli/src/bridge_search.rs` · `docs/spec/bmxt-snapshot.md` · `shared/manifest/bmxt-snapshot.json` · `shared/manifest/snapshot-fixtures/conformance.json`
+
 ---
 
 ## Archive（ポインタのみ）
