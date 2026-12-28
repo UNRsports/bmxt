@@ -1,4 +1,4 @@
-import { SNAPSHOTS_BUNDLE_DIR, SNAPSHOTS_INDEX_JSON_NAME } from "./snapshot-bundle-layout"
+import { SNAPSHOTS_BUNDLE_DIR, SNAPSHOTS_INDEX_JSON_NAME, isListedSnapshotFileName } from "./snapshot-bundle-layout.ts"
 import type { SnapshotEntryMeta, SnapshotsIndexJson } from "./snapshot-types"
 import {
   resolveStorageBridgePeer,
@@ -132,6 +132,9 @@ export async function listBridgeSnapshotDocuments(): Promise<
   }
   const out: Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }> = []
   for (const meta of index.entries) {
+    if (!isListedSnapshotFileName(meta.fileName)) {
+      continue
+    }
     const rel = snapshotRelPath(meta.fileName)
     if (!files.includes(rel)) {
       continue

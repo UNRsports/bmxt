@@ -1,7 +1,7 @@
 import {
   MAX_SNAPSHOT_WATCH_ENTRIES,
   SNAPSHOT_WATCH_STORAGE_KEY
-} from "../extension-storage/keys"
+} from "../extension-storage/keys.ts"
 import { isSnapshotWatchCaptureMode } from "./snapshot-watch-title-mark.ts"
 import type { SnapshotWatchEntry, SnapshotWatchFragment, SnapshotWatchStore } from "./snapshot-watch-types.ts"
 
@@ -58,7 +58,7 @@ function parseEntry(raw: unknown): SnapshotWatchEntry | null {
     url: o.url,
     fileName: o.fileName,
     title: o.title,
-    capture: o.capture,
+    capture: o.capture === "full-document" || o.capture === "viewport-stitch" ? "body-diff" : o.capture,
     bodyText: o.bodyText,
     lastFullText: o.lastFullText,
     lastFingerprint: o.lastFingerprint,

@@ -13,8 +13,10 @@ pub const BRIDGE_BROWSERS: &[&str] = &["chrome", "brave", "firefox"];
 pub const SETTINGS_JSON_MAX_BYTES: usize = 600_000;
 pub const IMAGE_MAX_BYTES: usize = 4 * 1024 * 1024;
 pub const SNAPSHOT_MD_MAX_BYTES: usize = 700_000;
+pub const SNAPSHOT_WATCH_CACHE_MAX_BYTES: usize = 1_500_000;
 pub const INDEX_JSON_MAX_BYTES: usize = 600_000;
 pub const LIST_MAX_FILES: usize = 520;
+pub const SNAPSHOT_CACHE_DIR_PREFIX: &str = "snapshots/cache/";
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum BridgePathError {
@@ -106,6 +108,12 @@ pub fn is_allowed_bridge_rel_path(rel_path: &str) -> bool {
     if rel_path == "snapshots/index.json" {
         return true;
     }
+    if let Some(name) = rel_path.strip_prefix(SNAPSHOT_CACHE_DIR_PREFIX) {
+        if name.contains('/') {
+            return false;
+        }
+        return is_snapshot_md_name(name);
+    }
     if let Some(name) = rel_path.strip_prefix("snapshots/") {
         if name.contains('/') {
             return false;
@@ -113,6 +121,10 @@ pub fn is_allowed_bridge_rel_path(rel_path: &str) -> bool {
         return is_snapshot_md_name(name);
     }
     false
+}
+
+pub fn is_snapshot_cache_rel_path(rel_path: &str) -> bool {
+    rel_path.starts_with(SNAPSHOT_CACHE_DIR_PREFIX) && is_allowed_bridge_rel_path(rel_path)
 }
 
 pub fn max_bytes_for_rel_path(rel_path: &str) -> Option<usize> {
@@ -127,6 +139,9 @@ pub fn max_bytes_for_rel_path(rel_path: &str) -> Option<usize> {
     }
     if rel_path == "snapshots/index.json" {
         return Some(INDEX_JSON_MAX_BYTES);
+    }
+    if is_snapshot_cache_rel_path(rel_path) {
+        return Some(SNAPSHOT_WATCH_CACHE_MAX_BYTES);
     }
     Some(SNAPSHOT_MD_MAX_BYTES)
 }
@@ -232,6 +247,19 @@ pub fn list_bridge_files(config_dir: &Path, browser: &str) -> Result<Vec<String>
             }
         }
     }
+    let cache = snapshots.join("cache");
+    if cache.is_dir() {
+        for entry in fs::read_dir(&cache)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else {
+                continue;
+            };
+            if is_snapshot_md_name(name) {
+                candidates.push(format!("snapshots/cache/{name}"));
+            }
+        }
+    }
     for rel in candidates {
         let path = bundle.join(&rel);
         if path.is_file() {
@@ -259,6 +287,13 @@ mod tests {
         assert!(!is_allowed_bridge_rel_path("notes.txt"));
         assert!(is_allowed_bridge_rel_path("settings.json"));
         assert!(is_allowed_bridge_rel_path("snapshots/2026-01-01-page.md"));
+        assert!(is_allowed_bridge_rel_path(
+            "snapshots/cache/watchcache-abcd1234-20261228.md"
+        ));
+        assert!(!is_allowed_bridge_rel_path(
+            "snapshots/cache/../settings.json"
+        ));
+        assert!(!is_allowed_bridge_rel_path("snapshots/other/note.md"));
     }
 
     #[test]

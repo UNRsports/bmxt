@@ -180,8 +180,8 @@
     "en": "To open a snapshot file, update BMXt-CLI on this PC and reconnect. The connected CLI does not support this operation."
   },
   "effect.snapshotWatch.watching": {
-    "ja": "snapshot watch: {url} を {capture} で監視します → {path}",
-    "en": "snapshot watch: watching {url} as {capture} → {path}"
+    "ja": "snapshot watch: {url} を監視します → {path}",
+    "en": "snapshot watch: watching {url} → {path}"
   },
   "effect.snapshotWatch.unwatched": {
     "ja": "snapshot watch: {url} の監視を解除しました。統合ファイルは残します。",
@@ -192,12 +192,12 @@
     "en": "snapshot watch: no watched URLs"
   },
   "effect.snapshotWatch.listRow": {
-    "ja": "{url}  {capture}  {path}",
-    "en": "{url}  {capture}  {path}"
+    "ja": "{url}  {path}",
+    "en": "{url}  {path}"
   },
   "effect.snapshotWatch.listRowCapped": {
-    "ja": "{url}  {capture}  {path}  （本文上限のため追記停止）",
-    "en": "{url}  {capture}  {path}  (append stopped: archive size cap)"
+    "ja": "{url}  {path}  （本文上限のため追記停止）",
+    "en": "{url}  {path}  (append stopped: archive size cap)"
   },
   "effect.snapshotWatch.noTab": {
     "ja": "error: snapshot watch の対象タブが見つかりません",

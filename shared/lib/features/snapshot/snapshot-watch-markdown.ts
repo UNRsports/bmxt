@@ -1,11 +1,10 @@
-import type { SnapshotWatchCaptureMode } from "./snapshot-watch-title-mark.ts"
 import { stripSnapshotWatchTitleMark } from "./snapshot-watch-title-mark.ts"
+import { SNAPSHOT_WATCH_CAPTURE_BODY_DIFF } from "./snapshot-watch-title-mark.ts"
 
 export function buildSnapshotWatchMarkdown(input: {
   title: string
   url: string
   savedAt: string
-  capture: SnapshotWatchCaptureMode
   bodyText: string
 }): string {
   const title = stripSnapshotWatchTitleMark(input.title).trim() || "(no title)"
@@ -16,7 +15,7 @@ export function buildSnapshotWatchMarkdown(input: {
     `savedAt: ${JSON.stringify(input.savedAt)}`,
     "source: bmxt",
     "watch: exact-url",
-    `capture: ${input.capture}`,
+    `capture: ${SNAPSHOT_WATCH_CAPTURE_BODY_DIFF}`,
     "---",
     "",
     `# ${title}`,
@@ -39,4 +38,28 @@ export function snapshotWatchMarkdownBody(markdown: string): string {
     .replace(/^\n+/, "")
     .replace(/^# .*\n+/, "")
     .trim()
+}
+
+export function buildSnapshotWatchCacheMarkdown(input: {
+  url: string
+  capturedAt: string
+  text: string
+}): string {
+  return [
+    "---",
+    `url: ${JSON.stringify(input.url)}`,
+    `capturedAt: ${JSON.stringify(input.capturedAt)}`,
+    "source: bmxt-watch-cache",
+    "---",
+    "",
+    input.text
+  ].join("\n")
+}
+
+export function snapshotWatchCacheMarkdownBody(markdown: string): string {
+  const match = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(markdown)
+  if (!match) {
+    return markdown.trim()
+  }
+  return markdown.slice(match[0].length).replace(/^\n+/, "").trim()
 }

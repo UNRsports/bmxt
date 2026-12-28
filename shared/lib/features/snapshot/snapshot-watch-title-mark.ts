@@ -1,20 +1,23 @@
+export const SNAPSHOT_WATCH_MARK = "[BMXt watch] "
 export const SNAPSHOT_WATCH_MARK_FULL = "[BMXt full] "
 export const SNAPSHOT_WATCH_MARK_VIEW = "[BMXt view] "
 
-export type SnapshotWatchCaptureMode = "full-document" | "viewport-stitch"
+export type SnapshotWatchCaptureMode = "body-diff" | "full-document" | "viewport-stitch"
+
+export const SNAPSHOT_WATCH_CAPTURE_BODY_DIFF: SnapshotWatchCaptureMode = "body-diff"
 
 export function isSnapshotWatchCaptureMode(value: string): value is SnapshotWatchCaptureMode {
-  return value === "full-document" || value === "viewport-stitch"
+  return value === "body-diff" || value === "full-document" || value === "viewport-stitch"
 }
 
-export function snapshotWatchTitleMark(mode: SnapshotWatchCaptureMode): string {
-  if (mode === "full-document") {
-    return SNAPSHOT_WATCH_MARK_FULL
-  }
-  return SNAPSHOT_WATCH_MARK_VIEW
+export function snapshotWatchTitleMark(): string {
+  return SNAPSHOT_WATCH_MARK
 }
 
 export function stripSnapshotWatchTitleMark(title: string): string {
+  if (title.startsWith(SNAPSHOT_WATCH_MARK)) {
+    return title.slice(SNAPSHOT_WATCH_MARK.length)
+  }
   if (title.startsWith(SNAPSHOT_WATCH_MARK_FULL)) {
     return title.slice(SNAPSHOT_WATCH_MARK_FULL.length)
   }
@@ -24,6 +27,6 @@ export function stripSnapshotWatchTitleMark(title: string): string {
   return title
 }
 
-export function applySnapshotWatchTitleMark(title: string, mode: SnapshotWatchCaptureMode): string {
-  return `${snapshotWatchTitleMark(mode)}${stripSnapshotWatchTitleMark(title)}`
+export function applySnapshotWatchTitleMark(title: string): string {
+  return `${SNAPSHOT_WATCH_MARK}${stripSnapshotWatchTitleMark(title)}`
 }

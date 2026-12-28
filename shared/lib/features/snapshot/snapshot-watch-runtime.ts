@@ -1,13 +1,14 @@
 import { MAX_PAGE_TEXT_BYTES } from "../search/limits"
 import { ensurePageContentScript } from "../page-scripting/ensure-content-script"
 import { isScriptablePageUrl } from "../url/is-scriptable-page-url"
-import { classifySnapshotWatchCapture } from "./snapshot-watch-classify.ts"
 import { buildSnapshotWatchFileName } from "./snapshot-watch-filename.ts"
 import type { SnapshotWatchPageFacts } from "./snapshot-watch-in-page.ts"
 import {
-  appendSnapshotWatchFragmentFile,
-  clearSnapshotWatchFragmentFiles
-} from "./snapshot-watch-fragments.ts"
+  appendSnapshotWatchCacheFile,
+  clearSnapshotWatchCacheFiles,
+  latestSnapshotWatchCacheText
+} from "./snapshot-watch-cache.ts"
+import { clearSnapshotWatchFragmentFiles } from "./snapshot-watch-fragments.ts"
 import {
   SNAPSHOT_WATCH_CHANNEL,
   isSnapshotWatchHelloRequest,
@@ -15,11 +16,8 @@ import {
   type SnapshotWatchArmMessage,
   type SnapshotWatchDisarmMessage
 } from "./snapshot-watch-message.ts"
+import { mergeSnapshotWatchArchive } from "./snapshot-watch-merge.ts"
 import { saveSnapshotWatchDocument } from "./snapshot-watch-save.ts"
-import {
-  snapshotWatchLinesDisappeared,
-  stitchSnapshotWatchText
-} from "./snapshot-watch-stitch.ts"
 import { snapshotWatchTextFingerprint } from "./snapshot-watch-scroll.ts"
 import {
   findSnapshotWatchEntry,
@@ -29,7 +27,7 @@ import {
   upsertSnapshotWatchEntry
 } from "./snapshot-watch-store.ts"
 import { stripSnapshotWatchTitleMark } from "./snapshot-watch-title-mark.ts"
-import type { SnapshotWatchCaptureMode } from "./snapshot-watch-title-mark.ts"
+import { SNAPSHOT_WATCH_CAPTURE_BODY_DIFF } from "./snapshot-watch-title-mark.ts"
 import { normalizeSnapshotWatchUrl, snapshotWatchUrlsEqual } from "./snapshot-watch-url.ts"
 import type { SnapshotWatchEntry } from "./snapshot-watch-types.ts"
 import { MAX_SNAPSHOT_WATCH_ENTRIES } from "../extension-storage/keys"
@@ -79,7 +77,7 @@ async function probeTab(tabId: number): Promise<SnapshotWatchPageFacts | null> {
   return null
 }
 
-async function armMatchingTabs(url: string, mode: SnapshotWatchCaptureMode): Promise<void> {
+async function armMatchingTabs(url: string): Promise<void> {
   const tabs = await chrome.tabs.query({})
   for (const tab of tabs) {
     if (tab.id === undefined || !snapshotWatchUrlsEqual(tab.url, url)) {
@@ -89,8 +87,7 @@ async function armMatchingTabs(url: string, mode: SnapshotWatchCaptureMode): Pro
     await sendTabMessage(tab.id, {
       channel: SNAPSHOT_WATCH_CHANNEL,
       op: "arm",
-      url,
-      mode
+      url
     })
   }
 }
@@ -121,39 +118,27 @@ async function persistCapture(entry: SnapshotWatchEntry, text: string, facts: Sn
     return same
   }
   const capturedAt = new Date().toISOString()
-  let bodyText = stitchSnapshotWatchText(entry.bodyText, text)
-  let fragments = entry.fragments
-  if (entry.capture === "viewport-stitch") {
-    fragments = [
-      ...entry.fragments,
-      {
-        capturedAt,
-        text,
-        scrollTop: facts.scrollTop
-      }
-    ]
-    await appendSnapshotWatchFragmentFile({
-      url: entry.url,
-      capturedAt,
-      scrollTop: facts.scrollTop,
-      text
-    })
-  }
+  const previous = (await latestSnapshotWatchCacheText(entry.url)) ?? entry.lastFullText
+  const bodyText = await mergeSnapshotWatchArchive({
+    archive: entry.bodyText,
+    previous,
+    current: text
+  })
   const title = stripSnapshotWatchTitleMark(facts.title || entry.title)
   const next: SnapshotWatchEntry = {
     ...entry,
     title,
+    capture: SNAPSHOT_WATCH_CAPTURE_BODY_DIFF,
     bodyText,
     lastFullText: facts.fullText,
     lastFingerprint: fingerprint,
     updatedAt: capturedAt,
-    fragments
+    fragments: []
   }
   const saved = await saveSnapshotWatchDocument({
     fileName: next.fileName,
     title: next.title,
     url: next.url,
-    capture: next.capture,
     bodyText: next.bodyText
   })
   if (saved.ok === false) {
@@ -164,6 +149,11 @@ async function persistCapture(entry: SnapshotWatchEntry, text: string, facts: Sn
     }
     return entry
   }
+  await appendSnapshotWatchCacheFile({
+    url: entry.url,
+    capturedAt,
+    text
+  })
   const store = await loadSnapshotWatchStore()
   await saveSnapshotWatchStore(upsertSnapshotWatchEntry(store, next))
   return next
@@ -181,31 +171,13 @@ async function applyScan(tabId: number, urlRaw: string, textRaw: string, facts: 
     if (!entry) {
       return
     }
-    const disappeared = snapshotWatchLinesDisappeared(entry.lastFullText, facts.fullText)
-    const freshMode = await classifySnapshotWatchCapture({ facts })
-    const fullConfirmCount =
-      entry.capture === "viewport-stitch" && freshMode === "full-document" && disappeared === false
-        ? entry.fullConfirmCount + 1
-        : 0
-    const mode = await classifySnapshotWatchCapture({
-      facts,
-      previousMode: entry.capture,
-      linesDisappeared: disappeared,
-      restoreFullReady: fullConfirmCount >= 2
-    })
-    let next: SnapshotWatchEntry = { ...entry, fullConfirmCount }
-    if (mode !== entry.capture) {
-      next = { ...next, capture: mode, fullConfirmCount: 0 }
-      await saveSnapshotWatchStore(upsertSnapshotWatchEntry(store, next))
-      await armMatchingTabs(url, mode)
-    }
-    await persistCapture(next, text, facts)
+    await persistCapture(entry, text, facts)
     void tabId
   })
 }
 
 export async function startSnapshotWatchForTab(tabId: number): Promise<
-  | { ok: true; url: string; capture: SnapshotWatchCaptureMode; fileName: string; mirrorWriteFailed: boolean }
+  | { ok: true; url: string; fileName: string; mirrorWriteFailed: boolean }
   | { ok: false; reason: string }
 > {
   let tab: chrome.tabs.Tab
@@ -227,30 +199,33 @@ export async function startSnapshotWatchForTab(tabId: number): Promise<
   if (!facts || !facts.probeOk) {
     return { ok: false, reason: "probe_failed" }
   }
-  const capture = await classifySnapshotWatchCapture({ facts })
-  const text = capture === "full-document" ? facts.fullText : facts.viewportText
+  const text = facts.fullText
   if (text.trim().length === 0) {
     return { ok: false, reason: "empty_body" }
   }
   const fileName = existing?.fileName ?? buildSnapshotWatchFileName(url)
   const title = stripSnapshotWatchTitleMark(facts.title || tab.title || "")
-  const bodyText = existing ? stitchSnapshotWatchText(existing.bodyText, text) : text
+  const previous = existing
+    ? ((await latestSnapshotWatchCacheText(url)) ?? existing.lastFullText)
+    : ""
+  const bodyText = existing
+    ? await mergeSnapshotWatchArchive({
+        archive: existing.bodyText,
+        previous,
+        current: text
+      })
+    : text
+  const capturedAt = new Date().toISOString()
   const entry: SnapshotWatchEntry = {
     url,
     fileName,
     title,
-    capture,
+    capture: SNAPSHOT_WATCH_CAPTURE_BODY_DIFF,
     bodyText,
     lastFullText: facts.fullText,
     lastFingerprint: snapshotWatchTextFingerprint(text),
-    updatedAt: new Date().toISOString(),
-    fragments:
-      capture === "viewport-stitch"
-        ? [
-            ...(existing?.fragments ?? []),
-            { capturedAt: new Date().toISOString(), text, scrollTop: facts.scrollTop }
-          ]
-        : existing?.fragments ?? [],
+    updatedAt: capturedAt,
+    fragments: [],
     fullConfirmCount: 0,
     capped: false
   }
@@ -258,31 +233,23 @@ export async function startSnapshotWatchForTab(tabId: number): Promise<
     fileName,
     title,
     url,
-    capture,
     bodyText
   })
   if (saved.ok === false) {
     return { ok: false, reason: saved.reason }
   }
-  if (capture === "viewport-stitch") {
-    const fragment = entry.fragments[entry.fragments.length - 1]
-    if (fragment) {
-      await appendSnapshotWatchFragmentFile({
-        url,
-        capturedAt: fragment.capturedAt,
-        scrollTop: fragment.scrollTop,
-        text: fragment.text
-      })
-    }
-  }
+  const cacheWrite = await appendSnapshotWatchCacheFile({
+    url,
+    capturedAt,
+    text
+  })
   await saveSnapshotWatchStore(upsertSnapshotWatchEntry(await loadSnapshotWatchStore(), entry))
-  await armMatchingTabs(url, capture)
+  await armMatchingTabs(url)
   return {
     ok: true,
     url,
-    capture,
     fileName,
-    mirrorWriteFailed: saved.mirrorWriteFailed
+    mirrorWriteFailed: saved.mirrorWriteFailed || cacheWrite.mirrorWriteFailed
   }
 }
 
@@ -308,6 +275,7 @@ export async function stopSnapshotWatch(options: {
   }
   await saveSnapshotWatchStore(removeSnapshotWatchEntry(store, url))
   await clearSnapshotWatchFragmentFiles(url)
+  await clearSnapshotWatchCacheFiles(url)
   await disarmUrl(url)
   return { ok: true, url }
 }
@@ -339,8 +307,7 @@ export async function rearmSnapshotWatchTabs(): Promise<void> {
     await sendTabMessage(tab.id, {
       channel: SNAPSHOT_WATCH_CHANNEL,
       op: "arm",
-      url,
-      mode: entry.capture
+      url: entry.url
     })
   }
 }
@@ -357,8 +324,7 @@ async function onTabUpdated(tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo
     await sendTabMessage(tabId, {
       channel: SNAPSHOT_WATCH_CHANNEL,
       op: "arm",
-      url: entry.url,
-      mode: entry.capture
+      url: entry.url
     })
     return
   }
@@ -386,7 +352,7 @@ export function registerSnapshotWatchRuntime(): void {
           sendResponse({ armed: false })
           return
         }
-        sendResponse({ armed: true, url: entry.url, mode: entry.capture })
+        sendResponse({ armed: true, url: entry.url })
       })()
       return true
     }

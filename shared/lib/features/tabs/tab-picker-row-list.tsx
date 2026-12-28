@@ -112,9 +112,9 @@ export function TabPickerRowList({
 }: TabPickerRowListProps) {
   const { settings: uiSettings } = useUiSettings()
   useTabPickerLiveFieldsRevision()
-  // EN: GUI constraint — live tab rows must show the current watch capture mode.
+  // EN: GUI constraint — live tab rows must show that the URL is being watched.
   //     The picker does not start or stop watching; commands remain the source of truth.
-  // JA: GUI 制約 — ライブ行に現在の取得手法を出す。監視の開始停止は picker が行わない。
+  // JA: GUI 制約 — ライブ行に監視中を出す。監視の開始停止は picker が行わない。
   const watchModes = useSnapshotWatchModes()
 
   const headerDestMode = isMoveHeaderDestMode(markedKind)
@@ -275,9 +275,7 @@ export function TabPickerRowList({
                 </span>
                 {watchMode ? (
                   <span className="bmxt-tab-picker-tab-watch">
-                    {watchMode === "full-document"
-                      ? tTabs("tabs.picker.snapshotWatch.full", uiSettings.locale)
-                      : tTabs("tabs.picker.snapshotWatch.view", uiSettings.locale)}
+                    {tTabs("tabs.picker.snapshotWatch.on", uiSettings.locale)}
                   </span>
                 ) : null}
               </div>

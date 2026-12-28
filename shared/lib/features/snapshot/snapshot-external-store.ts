@@ -1,8 +1,9 @@
 import { loadUiSettingsDirectoryHandle } from "../setting/settings-handle-db"
 import {
   SNAPSHOTS_BUNDLE_DIR,
-  SNAPSHOTS_INDEX_JSON_NAME
-} from "./snapshot-bundle-layout"
+  SNAPSHOTS_INDEX_JSON_NAME,
+  isListedSnapshotFileName
+} from "./snapshot-bundle-layout.ts"
 import type { SnapshotEntryMeta, SnapshotsIndexJson } from "./snapshot-types"
 
 async function verifyReadPermission(handle: FileSystemDirectoryHandle): Promise<boolean> {
@@ -147,6 +148,9 @@ export async function listExternalSnapshotDocuments(): Promise<
   const index = await loadExternalSnapshotsIndex(snapshotsDir)
   const out: Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }> = []
   for (const meta of index.entries) {
+    if (!isListedSnapshotFileName(meta.fileName)) {
+      continue
+    }
     const markdown = await readFileText(snapshotsDir, meta.fileName)
     if (markdown === null) {
       continue

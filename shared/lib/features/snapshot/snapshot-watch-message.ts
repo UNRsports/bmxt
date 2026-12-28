@@ -1,4 +1,3 @@
-import type { SnapshotWatchCaptureMode } from "./snapshot-watch-title-mark.ts"
 import type { SnapshotWatchPageFacts } from "./snapshot-watch-in-page.ts"
 
 export const SNAPSHOT_WATCH_CHANNEL = "bmxt-snapshot-watch" as const
@@ -13,7 +12,6 @@ export type SnapshotWatchScanRequest = {
   channel: typeof SNAPSHOT_WATCH_CHANNEL
   op: "scan"
   url: string
-  mode: SnapshotWatchCaptureMode
   text: string
   facts: SnapshotWatchPageFacts
 }
@@ -22,7 +20,6 @@ export type SnapshotWatchArmMessage = {
   channel: typeof SNAPSHOT_WATCH_CHANNEL
   op: "arm"
   url: string
-  mode: SnapshotWatchCaptureMode
 }
 
 export type SnapshotWatchDisarmMessage = {
@@ -47,23 +44,16 @@ export function isSnapshotWatchPageFacts(raw: unknown): raw is SnapshotWatchPage
   return (
     o.probeOk === true &&
     typeof o.fullText === "string" &&
-    typeof o.viewportText === "string" &&
     typeof o.fullTextBytes === "number" &&
     Number.isFinite(o.fullTextBytes) &&
-    typeof o.viewportTextBytes === "number" &&
-    Number.isFinite(o.viewportTextBytes) &&
     typeof o.scrollHeight === "number" &&
     Number.isFinite(o.scrollHeight) &&
     typeof o.clientHeight === "number" &&
     Number.isFinite(o.clientHeight) &&
-    typeof o.innerScroller === "boolean" &&
-    typeof o.virtualizedHint === "boolean" &&
-    typeof o.fullContainsViewport === "boolean" &&
     typeof o.title === "string" &&
     typeof o.url === "string" &&
     typeof o.scrollTop === "number" &&
-    Number.isFinite(o.scrollTop) &&
-    (o.scrollerKind === "window" || o.scrollerKind === "element")
+    Number.isFinite(o.scrollTop)
   )
 }
 
@@ -92,7 +82,6 @@ export function isSnapshotWatchScanRequest(raw: unknown): raw is SnapshotWatchSc
     typeof o.url === "string" &&
     o.url.length > 0 &&
     o.url.length <= MAX_WATCH_URL_CHARS &&
-    (o.mode === "full-document" || o.mode === "viewport-stitch") &&
     typeof o.text === "string" &&
     o.text.length <= MAX_WATCH_SCAN_CHARS &&
     isSnapshotWatchPageFacts(o.facts)
@@ -107,8 +96,7 @@ export function isSnapshotWatchArmMessage(raw: unknown): raw is SnapshotWatchArm
   return (
     o.channel === SNAPSHOT_WATCH_CHANNEL &&
     o.op === "arm" &&
-    typeof o.url === "string" &&
-    (o.mode === "full-document" || o.mode === "viewport-stitch")
+    typeof o.url === "string"
   )
 }
 

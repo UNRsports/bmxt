@@ -11,13 +11,11 @@ import {
 import {
   SNAPSHOT_WATCH_MUTATION_DEBOUNCE_MS,
   SNAPSHOT_WATCH_SCROLL_SETTLE_MS,
-  snapshotWatchScrollMovedEnough,
   snapshotWatchTextFingerprint
 } from "./snapshot-watch-scroll.ts"
 import {
   applySnapshotWatchTitleMark,
-  stripSnapshotWatchTitleMark,
-  type SnapshotWatchCaptureMode
+  stripSnapshotWatchTitleMark
 } from "./snapshot-watch-title-mark.ts"
 import { snapshotWatchUrlsEqual } from "./snapshot-watch-url.ts"
 
@@ -25,10 +23,7 @@ const WATCH_GUARD = "__BMXT_SNAPSHOT_WATCH__"
 
 type WatchState = {
   url: string
-  mode: SnapshotWatchCaptureMode
   originalTitle: string
-  lastScrollTop: number
-  lastClientHeight: number
   lastFingerprint: string
   settleTimer: number | null
   mutationTimer: number | null
@@ -49,9 +44,9 @@ function setState(state: WatchState | null): void {
   ;(globalThis as GuardRoot)[WATCH_GUARD] = state
 }
 
-function applyTitle(mode: SnapshotWatchCaptureMode): void {
+function applyTitle(): void {
   const stripped = stripSnapshotWatchTitleMark(document.title ?? "")
-  const next = applySnapshotWatchTitleMark(stripped, mode)
+  const next = applySnapshotWatchTitleMark(stripped)
   if (document.title !== next) {
     document.title = next
   }
@@ -80,26 +75,23 @@ function sendScan(state: WatchState): void {
     disarmSnapshotWatchContent()
     return
   }
-  const extracted = bmxtSnapshotWatchExtractInPage(state.mode, 1_500_000)
+  const extracted = bmxtSnapshotWatchExtractInPage(1_500_000)
   const fingerprint = snapshotWatchTextFingerprint(extracted.text)
   if (fingerprint.length === 0 || fingerprint === state.lastFingerprint) {
     return
   }
   state.lastFingerprint = fingerprint
-  state.lastScrollTop = extracted.facts.scrollTop
-  state.lastClientHeight = extracted.facts.clientHeight
   const text = extracted.text.length > 1_500_000 ? extracted.text.slice(0, 1_500_000) : extracted.text
   void chrome.runtime.sendMessage({
     channel: SNAPSHOT_WATCH_CHANNEL,
     op: "scan",
     url: state.url,
-    mode: state.mode,
     text,
     facts: extracted.facts
   })
 }
 
-function scheduleScan(state: WatchState, delayMs: number, requireScroll: boolean): void {
+function scheduleScan(state: WatchState, delayMs: number): void {
   if (state.settleTimer !== null) {
     window.clearTimeout(state.settleTimer)
   }
@@ -108,15 +100,6 @@ function scheduleScan(state: WatchState, delayMs: number, requireScroll: boolean
     const live = currentState()
     if (!live) {
       return
-    }
-    if (requireScroll && live.mode === "viewport-stitch") {
-      const probe = bmxtSnapshotWatchProbeInPage(1_500_000)
-      if (!snapshotWatchScrollMovedEnough(live.lastScrollTop, probe.scrollTop, live.lastClientHeight)) {
-        const fingerprint = snapshotWatchTextFingerprint(probe.viewportText)
-        if (fingerprint === live.lastFingerprint) {
-          return
-        }
-      }
     }
     sendScan(live)
   }, delayMs)
@@ -135,7 +118,7 @@ export function disarmSnapshotWatchContent(): void {
   setState(null)
 }
 
-export function armSnapshotWatchContent(url: string, mode: SnapshotWatchCaptureMode): void {
+export function armSnapshotWatchContent(url: string): void {
   const previous = currentState()
   const originalTitle = previous
     ? previous.originalTitle
@@ -148,10 +131,7 @@ export function armSnapshotWatchContent(url: string, mode: SnapshotWatchCaptureM
   }
   const state: WatchState = {
     url,
-    mode,
     originalTitle,
-    lastScrollTop: window.scrollY,
-    lastClientHeight: window.innerHeight,
     lastFingerprint: "",
     settleTimer: null,
     mutationTimer: null,
@@ -164,12 +144,12 @@ export function armSnapshotWatchContent(url: string, mode: SnapshotWatchCaptureM
     if (!live) {
       return
     }
-    scheduleScan(live, SNAPSHOT_WATCH_SCROLL_SETTLE_MS, true)
+    scheduleScan(live, SNAPSHOT_WATCH_SCROLL_SETTLE_MS)
   }
   state.titleObserver = new MutationObserver(() => {
     const live = currentState()
     if (live) {
-      applyTitle(live.mode)
+      applyTitle()
     }
   })
   const titleNode = document.querySelector("title") ?? document.head ?? document.documentElement
@@ -199,13 +179,8 @@ export function armSnapshotWatchContent(url: string, mode: SnapshotWatchCaptureM
     })
   }
   window.addEventListener("scroll", state.onScroll, true)
-  const probe = bmxtSnapshotWatchProbeInPage(1_500_000)
-  if (probe.probeOk) {
-    state.lastScrollTop = probe.scrollTop
-    state.lastClientHeight = probe.clientHeight
-  }
   setState(state)
-  applyTitle(mode)
+  applyTitle()
   sendScan(state)
 }
 
@@ -220,7 +195,7 @@ export function handleSnapshotWatchContentMessage(
   }
   if (isSnapshotWatchArmMessage(raw)) {
     if (snapshotWatchUrlsEqual(location.href, raw.url)) {
-      armSnapshotWatchContent(raw.url, raw.mode)
+      armSnapshotWatchContent(raw.url)
     }
     sendResponse({ ok: true })
     return true
@@ -252,9 +227,9 @@ export function helloSnapshotWatchContent(attempt = 0): void {
       if (!response || typeof response !== "object") {
         return
       }
-      const armed = response as { armed?: unknown; url?: unknown; mode?: unknown }
-      if (armed.armed === true && typeof armed.url === "string" && (armed.mode === "full-document" || armed.mode === "viewport-stitch")) {
-        armSnapshotWatchContent(armed.url, armed.mode)
+      const armed = response as { armed?: unknown; url?: unknown }
+      if (armed.armed === true && typeof armed.url === "string") {
+        armSnapshotWatchContent(armed.url)
       }
     }
   )

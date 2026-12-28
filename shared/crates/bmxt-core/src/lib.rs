@@ -17,6 +17,7 @@ pub mod send_payload;
 pub mod setting_set;
 pub mod settings_import;
 pub mod snapshot_watch;
+pub mod snapshot_watch_merge;
 pub mod tabs_picker;
 pub mod time_bound;
 pub mod ui_gate;
@@ -72,6 +73,12 @@ mod wasm_api {
     #[wasm_bindgen]
     pub fn snapshot_watch_classify(facts_json: &str) -> String {
         crate::snapshot_watch::classify_snapshot_watch(facts_json)
+    }
+
+    /** EN: Git-like watch merge JSON (`crate::snapshot_watch_merge`). */
+    #[wasm_bindgen]
+    pub fn snapshot_watch_merge(payload_json: &str) -> String {
+        crate::snapshot_watch_merge::merge_snapshot_watch_json(payload_json)
     }
 
     #[wasm_bindgen]

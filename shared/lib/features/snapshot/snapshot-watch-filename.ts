@@ -30,3 +30,12 @@ export function buildSnapshotWatchFileName(url: string): string {
 export function isSnapshotWatchFileName(fileName: string): boolean {
   return /^watch-[a-z0-9-]+-[0-9a-f]{8}\.md$/.test(fileName)
 }
+
+export function buildSnapshotWatchCacheFileName(url: string, capturedAt: string): string {
+  const stamp = capturedAt.replace(/[^0-9]/g, "").slice(0, 17)
+  return `watchcache-${snapshotWatchUrlHash(url)}-${stamp}.md`
+}
+
+export function isSnapshotWatchCacheFileName(fileName: string): boolean {
+  return /^watchcache-[0-9a-f]{8}-[0-9]{14,17}\.md$/.test(fileName)
+}

@@ -3354,11 +3354,11 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 
 **工程（チェックリスト）**
 
-- [ ] **43.1 マージ:** `bmxt-core` に previous / current / archive の行差分マージを置く。WASM と TS ホストから呼ぶ。`pnpm run build:wasm`
-- [ ] **43.2 全文取得:** watch の取得を `document.body.innerText` 全体に統一する。開始・スクロール停止・本文変化で取り直す。手法の二分と再判定を外す
-- [ ] **43.3 cache と search 除外:** 取得ごとの全文を `snapshots/cache/` へ書く。`bmxt_snapshots_v1` · `index.json` · `setting -reload` · `search -list --snapshot` / `--all` / `--peers` から外す。CLI jail に `snapshots/cache/<safe>.md` を足す
-- [ ] **43.4 統合保存:** URL ごと 1 ファイルを Rust マージ結果で更新する。上限超過は追記停止。`-unwatch` で cache と旧断片を消し、統合ファイルは残す
-- [ ] **43.5 標示 · 文書 · テスト:** title マーク 1 種類、picker、frontmatter、`-watch-list`。i18n EN+JA、`docs/commands/snapshot.md` と JA、`docs/commands.md`、`_context/cli-peer/CONTRACT.md`。unit（マージ各形 · cache が search / reload / index に出ない · jail は cache を書けるが `search_query` に出ない · 旧 capture 値の読み込み · title マーク）。`pnpm run build:wasm` · `cargo test -p bmxt-core` · `tsc` · unit
+- [x] **43.1 マージ:** `bmxt-core` に previous / current / archive の行差分マージを置く。WASM と TS ホストから呼ぶ。`pnpm run build:wasm`
+- [x] **43.2 全文取得:** watch の取得を `document.body.innerText` 全体に統一する。開始・スクロール停止・本文変化で取り直す。手法の二分と再判定を外す
+- [x] **43.3 cache と search 除外:** 取得ごとの全文を `snapshots/cache/` へ書く。`bmxt_snapshots_v1` · `index.json` · `setting -reload` · `search -list --snapshot` / `--all` / `--peers` から外す。CLI jail に `snapshots/cache/<safe>.md` を足す
+- [x] **43.4 統合保存:** URL ごと 1 ファイルを Rust マージ結果で更新する。上限超過は追記停止。`-unwatch` で cache と旧断片を消し、統合ファイルは残す
+- [x] **43.5 標示 · 文書 · テスト:** title マーク 1 種類、picker、frontmatter、`-watch-list`。i18n EN+JA、`docs/commands/snapshot.md` と JA、`docs/commands.md`、`_context/cli-peer/CONTRACT.md`。unit（マージ各形 · cache が search / reload / index に出ない · jail は cache を書けるが `search_query` に出ない · 旧 capture 値の読み込み · title マーク）。`pnpm run build:wasm` · `cargo test -p bmxt-core` · `tsc` · unit
 
 **既知の限界（本節で受け入れる）**
 

@@ -25,13 +25,11 @@ export async function applySnapshotWatchEffect(
       if (entry.capped) {
         return effectT(ctx, "effect.snapshotWatch.listRowCapped", {
           url: entry.url,
-          capture: entry.capture,
           path: entry.fileName
         })
       }
       return effectT(ctx, "effect.snapshotWatch.listRow", {
         url: entry.url,
-        capture: entry.capture,
         path: entry.fileName
       })
     })
@@ -87,7 +85,6 @@ export async function applySnapshotWatchEffect(
   const lines = [
     effectT(ctx, "effect.snapshotWatch.watching", {
       url: started.url,
-      capture: started.capture,
       path: started.fileName
     })
   ]

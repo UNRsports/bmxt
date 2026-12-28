@@ -5,6 +5,7 @@
 
 import { MAX_INTERNAL_SNAPSHOT_FILES } from "../extension-storage/keys.ts"
 import type { SnapshotEntryMeta, SnapshotsInternalStore } from "./snapshot-types.ts"
+import { isListedSnapshotFileName } from "./snapshot-bundle-layout.ts"
 
 function trimStore(store: SnapshotsInternalStore): SnapshotsInternalStore {
   if (store.entries.length <= MAX_INTERNAL_SNAPSHOT_FILES) {
@@ -36,6 +37,9 @@ export function mergeSnapshotStoreFromDocuments(
     byName.set(meta.fileName, meta)
   }
   for (const doc of docs) {
+    if (!isListedSnapshotFileName(doc.meta.fileName)) {
+      continue
+    }
     files[doc.meta.fileName] = doc.markdown
     byName.set(doc.meta.fileName, doc.meta)
   }
@@ -54,14 +58,14 @@ export function mergeSnapshotDocumentsForSearch<
   const seen = new Set<string>()
   const out: T[] = []
   for (const doc of internal) {
-    if (seen.has(doc.meta.fileName)) {
+    if (!isListedSnapshotFileName(doc.meta.fileName) || seen.has(doc.meta.fileName)) {
       continue
     }
     seen.add(doc.meta.fileName)
     out.push(doc)
   }
   for (const doc of bridge) {
-    if (seen.has(doc.meta.fileName)) {
+    if (!isListedSnapshotFileName(doc.meta.fileName) || seen.has(doc.meta.fileName)) {
       continue
     }
     seen.add(doc.meta.fileName)
@@ -76,6 +80,9 @@ export function replaceSnapshotStoreFromDocuments(
   const files: Record<string, string> = {}
   const entries: SnapshotEntryMeta[] = []
   for (const doc of docs) {
+    if (!isListedSnapshotFileName(doc.meta.fileName)) {
+      continue
+    }
     files[doc.meta.fileName] = doc.markdown
     entries.push(doc.meta)
   }

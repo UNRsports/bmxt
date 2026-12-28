@@ -9,7 +9,6 @@ import { writeSnapshotToVaultDir } from "./snapshot-vault-store"
 import { getSnapshotVaultDirectoryHandle } from "./snapshot-vault-persistence"
 import { mirrorSnapshotToBridge } from "./snapshot-bridge-store"
 import { buildSnapshotWatchMarkdown } from "./snapshot-watch-markdown.ts"
-import type { SnapshotWatchCaptureMode } from "./snapshot-watch-title-mark.ts"
 import { stripSnapshotWatchTitleMark } from "./snapshot-watch-title-mark.ts"
 import type { SnapshotEntryMeta } from "./snapshot-types"
 
@@ -58,7 +57,6 @@ export async function saveSnapshotWatchDocument(input: {
   fileName: string
   title: string
   url: string
-  capture: SnapshotWatchCaptureMode
   bodyText: string
   existingId?: string
 }): Promise<SnapshotWatchSaveResult> {
@@ -76,7 +74,6 @@ export async function saveSnapshotWatchDocument(input: {
     title,
     url: input.url,
     savedAt,
-    capture: input.capture,
     bodyText
   })
   const meta: SnapshotEntryMeta = {

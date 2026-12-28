@@ -1,11 +1,7 @@
 {
-  "tabs.picker.snapshotWatch.full": {
-    "ja": "watch:全文",
-    "en": "watch:full"
-  },
-  "tabs.picker.snapshotWatch.view": {
-    "ja": "watch:範囲",
-    "en": "watch:view"
+  "tabs.picker.snapshotWatch.on": {
+    "ja": "watch中",
+    "en": "watching"
   },
   "tabs.pageActive.choose": {
     "ja": "tab -setting -page-active: モードを選択 — {options}",

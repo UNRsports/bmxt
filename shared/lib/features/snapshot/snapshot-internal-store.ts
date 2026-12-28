@@ -3,8 +3,9 @@ import {
   MAX_INTERNAL_SNAPSHOT_FILES,
   MAX_SNAPSHOT_BODY_BYTES,
   SNAPSHOTS_STORAGE_KEY
-} from "../extension-storage/keys"
+} from "../extension-storage/keys.ts"
 import type { SnapshotsInternalStore, SnapshotEntryMeta } from "./snapshot-types"
+import { isListedSnapshotFileName } from "./snapshot-bundle-layout.ts"
 
 function emptyStore(): SnapshotsInternalStore {
   return { version: 1, entries: [], files: {} }
@@ -28,6 +29,7 @@ function parseInternalStore(raw: unknown): SnapshotsInternalStore {
       if (
         typeof e.id === "string" &&
         typeof e.fileName === "string" &&
+        isListedSnapshotFileName(e.fileName) &&
         typeof e.title === "string" &&
         typeof e.url === "string" &&
         typeof e.savedAt === "string"
@@ -45,7 +47,7 @@ function parseInternalStore(raw: unknown): SnapshotsInternalStore {
   const files: Record<string, string> = {}
   if (o.files && typeof o.files === "object") {
     for (const [name, content] of Object.entries(o.files)) {
-      if (typeof name === "string" && typeof content === "string") {
+      if (typeof name === "string" && typeof content === "string" && isListedSnapshotFileName(name)) {
         files[name] = content
       }
     }
@@ -111,6 +113,9 @@ export function listInternalSnapshotDocuments(
 ): Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }> {
   const out: Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }> = []
   for (const meta of store.entries) {
+    if (!isListedSnapshotFileName(meta.fileName)) {
+      continue
+    }
     const markdown = store.files[meta.fileName]
     if (typeof markdown !== "string") {
       continue

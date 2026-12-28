@@ -6,6 +6,7 @@ import {
 } from "./snapshot-vault-layout"
 import { getSnapshotVaultDirectoryHandle } from "./snapshot-vault-persistence"
 import type { SnapshotEntryMeta, SnapshotsIndexJson } from "./snapshot-types"
+import { isListedSnapshotFileName } from "./snapshot-bundle-layout.ts"
 
 async function verifyReadPermission(handle: FileSystemDirectoryHandle): Promise<boolean> {
   if ((await handle.queryPermission({ mode: "read" })) === "granted") {
@@ -150,6 +151,9 @@ export async function listVaultSnapshotDocuments(): Promise<
   const index = await loadVaultSnapshotsIndex(snapshotsDir)
   const out: Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }> = []
   for (const meta of index.entries) {
+    if (!isListedSnapshotFileName(meta.fileName)) {
+      continue
+    }
     const markdown = await readFileText(snapshotsDir, meta.fileName)
     if (markdown === null) {
       continue

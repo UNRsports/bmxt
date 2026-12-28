@@ -242,6 +242,9 @@ pub fn search_bridge_snapshots(config_dir: &Path, dispatch_line: &str) -> Bridge
             if !rel.starts_with("snapshots/") || !rel.ends_with(".md") {
                 continue;
             }
+            if rel["snapshots/".len()..].contains('/') {
+                continue;
+            }
             let bytes = match read_bridge_file(config_dir, browser, &rel) {
                 Ok(Some(bytes)) => bytes,
                 Ok(None) | Err(_) => continue,
@@ -335,6 +338,21 @@ mod tests {
         let page_only = search_bridge_snapshots(&dir, "search -list --page 著者フォロー");
         assert!(page_only.ok);
         assert!(page_only.hits.is_empty());
+
+        write_bridge_file(
+            &dir,
+            "firefox",
+            "snapshots/cache/watchcache-abcd1234-20261228.md",
+            markdown.as_bytes(),
+        )
+        .expect("write cache");
+        let cache_hidden = search_bridge_snapshots(&dir, "search -list --peers 著者フォロー");
+        assert!(cache_hidden.ok);
+        assert_eq!(cache_hidden.hits.len(), 1);
+        assert_eq!(
+            cache_hidden.hits[0].path.as_deref(),
+            Some("bridge/firefox/snapshots/gemini.md")
+        );
 
         let _ = fs::remove_dir_all(&dir);
     }

@@ -29,6 +29,7 @@ import init, {
   send_payload_plan,
   setting_set_patch,
   snapshot_watch_classify,
+  snapshot_watch_merge,
   list_match,
   settings_import,
   ui_action_refusal,
@@ -475,6 +476,12 @@ export function wasmUiActionRefusal(kind: string, syncEnabled: boolean): string 
 export function wasmSnapshotWatchClassify(factsJson: string): string {
   assertReady()
   return snapshot_watch_classify(factsJson)
+}
+
+/** EN: Git-like merge of watch archive / previous / current full text (Rust `snapshot_watch_merge`). */
+export function wasmSnapshotWatchMerge(payloadJson: string): string {
+  assertReady()
+  return snapshot_watch_merge(payloadJson)
 }
 
 /** EN: `setting -set` patch JSON (Rust `setting_set`), `"null"` when refused. */

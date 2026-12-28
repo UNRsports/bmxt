@@ -88,6 +88,9 @@ export const SNAPSHOT_WATCH_STORAGE_KEY = "bmxt_snapshot_watch_v1"
 /** Internal-only viewport-stitch fragment Markdown. Not listed by search -list --snapshot. */
 export const SNAPSHOT_WATCH_FRAGMENTS_KEY = "bmxt_snapshot_watch_fragments_v1"
 
+/** Internal snapshot watch cache Markdown under logical path snapshots/cache/. Not searched. */
+export const SNAPSHOT_WATCH_CACHE_KEY = "bmxt_snapshot_watch_cache_v1"
+
 /** Max watched absolute URLs. */
 export const MAX_SNAPSHOT_WATCH_ENTRIES = 20
 
@@ -96,6 +99,9 @@ export const MAX_SNAPSHOT_WATCH_BODY_BYTES = 2_000_000
 
 /** Max stored viewport fragments per watched URL. */
 export const MAX_SNAPSHOT_WATCH_FRAGMENTS = 48
+
+/** Max stored full-text cache files per watched URL. */
+export const MAX_SNAPSHOT_WATCH_CACHE_FILES = 48
 
 /** Max Markdown body characters per snapshot (internal storage). */
 export const MAX_SNAPSHOT_BODY_BYTES = 600_000
