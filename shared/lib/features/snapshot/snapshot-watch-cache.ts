@@ -216,6 +216,23 @@ export async function latestSnapshotWatchCacheText(urlRaw: string): Promise<stri
   return snapshotWatchCacheMarkdownBody(last.markdown)
 }
 
+export async function listSnapshotWatchCacheTexts(urlRaw: string): Promise<string[]> {
+  const url = normalizeSnapshotWatchUrl(urlRaw)
+  if (!url) {
+    return []
+  }
+  const store = await loadStore()
+  const files = store.byUrl[url] ?? []
+  const texts: string[] = []
+  for (const file of files) {
+    const body = snapshotWatchCacheMarkdownBody(file.markdown)
+    if (body.length > 0) {
+      texts.push(body)
+    }
+  }
+  return texts
+}
+
 export async function appendSnapshotWatchCacheFile(input: {
   url: string
   capturedAt: string

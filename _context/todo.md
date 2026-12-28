@@ -3246,11 +3246,11 @@ URL キーはタブ URL を正規化した `origin + pathname + search + hash` �
 
 **参照:** `shared/lib/features/snapshot/snapshot-save-tab.ts` · `shared/lib/features/snapshot/snapshot-storage.ts` · `shared/crates/bmxt-core/src/cmd/snapshot.rs` · `shared/manifest/bmxt-codegen.json` · `shared/lib/features/page-dom/injected-dom-viewport-visible.ts` · `shared/entrypoints/bmxt-nav-overlay.content/index.ts` · `shared/entrypoints/background/index.ts` · `shared/lib/features/tabs/tab-picker-row-list.tsx` · `docs/commands/snapshot.md` · `store/amo-privacy-en.txt`
 
-### 43. snapshot watch を全文取得と git 風差分へ統一（2026-12-28）
+### 43. snapshot watch を全文取得と複数取得の順序組み立てへ統一（2026-12-28）
 
 **前提:** §42 の実装は残っている。取得は `full-document` / `viewport-stitch` に分かれ、仮想化ページでは可視範囲だけを取り、行の重なりで縫合する。断片は `chrome.storage.local` の `bmxt_snapshot_watch_fragments_v1` にあり、専用ディレクトリではない。`search -list --snapshot` は断片を読まないが、CLI jail は `snapshots/<safe>.md` だけで `snapshots/cache/` を許していない。本節は §42 の監視コマンドを置き換える。`snapshot -save` は変えない。BMXt は記録のためにもページを自動スクロールしない。
 
-**目標:** 登録した絶対 URL のページについて、スクロール停止または本文変化のたびに `document.body.innerText` 全体を取る。前回全文との git 風行差分を、絶対 URL ごとの 1 ファイルへ統合する。チャットログのどの位置を開いても、周囲の一致行で位置を決め、時系列の完全なログをローカルに残す。同じ規則を他サイトの snapshot にも使う。
+**目標:** 登録した絶対 URL のページについて、スクロール停止または本文変化のたびに `document.body.innerText` 全体を取る。取得ごとの全文を突き合わせ、本文の前後関係を保ったまま絶対 URL ごとの 1 ファイルへ組み立てる。チャットログのどの位置を開いても、重なる行で位置を決め、時系列の完全なログをローカルに残す。同じ規則を他サイトの snapshot にも使う。
 
 **現行（§42）との差分**
 
@@ -3259,7 +3259,7 @@ URL キーはタブ URL を正規化した `origin + pathname + search + hash` �
 | 取得手法 | ページ事実で `full-document` または `viewport-stitch` | 単一。いつも `document.body.innerText` 全体 |
 | スクロール時 | `viewport-stitch` は見えた範囲だけ | 停止後にページ内テキスト全体 |
 | 本文変化 | 手法ごとに全文または可視範囲 | 全文を取り直す |
-| 統合 | 前後の行重なり縫合 | 前回全文との行差分。周囲の一致行を文脈にする |
+| 統合 | 前後の行重なり縫合 | 保存済みの各取得と今回全文から、順序を組み立て直す |
 | キャッシュ | 内部キーの断片 Markdown。ディレクトリ無し | `snapshots/cache/` に取得ごとの全文 Markdown |
 | search | 断片は対象外。統合 `watch-*.md` は対象 | `snapshots/cache/` は対象外。統合 `watch-*.md` は対象のまま |
 | 標示 | `[BMXt full]` / `[BMXt view]` | 監視中マークは 1 種類 |
@@ -3272,7 +3272,7 @@ URL キーはタブ URL を正規化した `origin + pathname + search + hash` �
 | 更新契機 | `-watch` 開始時、スクロール停止後、本文変化の debounce 後 |
 | 取得手法 | `full-document` / `viewport-stitch` の二分は廃止 |
 | 最終成果物 | 絶対 URL 1 つにつき統合 Markdown 1 ファイル。ファイルは縮めない |
-| 差分 | 前回全文と今回全文を行単位で比べる。一致行をアンカーにし、新しい行は前後の文脈位置へ入れる |
+| 統合 | 各 cache 取得と今回全文を順序付き部分列として突き合わせる。最新末尾が残る仮想化ページでも前後関係を復元する |
 | キャッシュ | snapshot 用 Markdown。既存 `snapshots/` の下に `cache/` を内包する。利用者表現の `snapshot/cache` はこのパス |
 | search | `search -list --snapshot` / `--all` / `--peers` は `snapshots/cache/` を検索しない |
 | 自動スクロール | しない。見ていない仮想化履歴は、利用者がそこまで動かして全文に現れた分だけ取り込む |
@@ -3304,20 +3304,22 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 
 **マージ（正本は Rust）**
 
-意味の正本は `shared/crates/bmxt-core/`。ホストは計測・cache 書き込み・統合ファイル保存・標示だけを行う。入力は `archive`（保存済み本文）、`previous`（前回の全文）、`current`（今回の全文）。
+意味の正本は `shared/crates/bmxt-core/`。ホストは計測・cache 書き込み・統合ファイル保存・標示だけを行う。入力は `archive`（保存済み本文）、`previous`（前回の全文）、`current`（今回の全文）、および `captures`（当該 URL の cache 全文と今回全文）。`captures` があるときは、壊れた archive の並びを信じず、取得の並びから組み立て直す。`captures` が無いときだけ previous / current へ戻る。
 
-- 一致行はアンカーにする
-- `previous` にあって `current` に無い行は、仮想化やスクロールで DOM から消えただけなので archive から消さない
-- `current` に新しく出た行は、前後のアンカーのあいだへ挿入する。上へ戻れば先頭側、下へ進めば末尾側
-- 同じ位置の行が伸びた・書き換わった場合は、archive 上の対応行を新しい行で置き換える
-- 文脈が足りず位置を一意に決められない飛びは、見ていない区間を捏造せず `<!-- bmxt watch gap -->` を入れる
+- 各取得は、その時点の本文の順序付き部分列として扱う。仮想化で途中が抜けても、取得内の前後関係は使う
+- 全取得に共通する先頭（サイドバーなど）は一度だけ出す
+- 一度も分かれず、後続が一意で、両方とも複数回現れた隣接は確定隣接にする。確定した塊の途中へ、別取得の行を割り込ませない
+- 最新末尾が残り、上へ戻って新しい先頭が出た取得は、その新しい行を以前の先頭より前へ置く
+- ストリーミングで伸びた行は、短い接頭辞を長い行へ置き換える
+- 取得同士が一行も共有しないときだけ、見ていない区間を捏造せず `<!-- bmxt watch gap -->` を入れる。最新末尾を共有する取得は gap 無しでつなぐ
+- cache から落ちた行など、取得に無く archive にだけ残る行は消さない
 - 結果の archive は縮めない
 
 §42 の行重なり縫合（`snapshot-watch-stitch.ts`）は、この Rust マージへ置き換える。
 
 **キャッシュ**
 
-1 回の取得ごとに、その時点の全文を Markdown として残す。差分の `previous` は直前の cache（または監視ストアの `lastFullText`）から読む。
+1 回の取得ごとに、その時点の全文を Markdown として残す。統合は当該 URL の cache 全文を時系列で読み、今回全文を足して組み立てる。cache が無いときだけ直前の cache または監視ストアの `lastFullText` を `previous` にする。
 
 | 保存先 | cache の置き場 |
 |------|------|
@@ -3354,7 +3356,7 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 
 **工程（チェックリスト）**
 
-- [x] **43.1 マージ:** `bmxt-core` に previous / current / archive の行差分マージを置く。WASM と TS ホストから呼ぶ。`pnpm run build:wasm`
+- [x] **43.1 マージ:** `bmxt-core` に複数取得からの順序組み立てを置く。ホストは cache 全文と今回全文を渡す。WASM と TS ホストから呼ぶ。`pnpm run build:wasm`
 - [x] **43.2 全文取得:** watch の取得を `document.body.innerText` 全体に統一する。開始・スクロール停止・本文変化で取り直す。手法の二分と再判定を外す
 - [x] **43.3 cache と search 除外:** 取得ごとの全文を `snapshots/cache/` へ書く。`bmxt_snapshots_v1` · `index.json` · `setting -reload` · `search -list --snapshot` / `--all` / `--peers` から外す。CLI jail に `snapshots/cache/<safe>.md` を足す
 - [x] **43.4 統合保存:** URL ごと 1 ファイルを Rust マージ結果で更新する。上限超過は追記停止。`-unwatch` で cache と旧断片を消し、統合ファイルは残す
@@ -3374,14 +3376,14 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 - [ ] 未登録の https タブでは本文を保存せず、title も変わらない
 - [ ] `snapshot -watch` するとスクロール前に全文 1 ファイルができ、title に監視マークが付く
 - [ ] スクロール停止後、または返信の伸長後に全文を取り直し、統合ファイルが時系列で伸びる
-- [ ] 途中から見て上へ戻っても、周囲の一致行で 1 ファイルの順序が保たれる
+- [ ] 途中から見て上へ戻っても、cache の各取得を突き合わせて 1 ファイルの順序が保たれる
 - [ ] 取得ごとの全文が `snapshots/cache/` に残り、`search -list --snapshot` と `--peers` には出ない
 - [ ] 統合済み `watch-*.md` は `search -list --snapshot` に出る
 - [ ] `snapshot -unwatch` で title が戻り、統合ファイルは残り、当該 cache は消える
 - [ ] `snapshot -watch-list` と tab picker 行に監視中が出る
 - [ ] 既存の `snapshot -save` は従来どおり毎回新しいファイルを作る
 
-**参照:** `shared/lib/features/snapshot/snapshot-watch-runtime.ts` · `shared/lib/features/snapshot/snapshot-watch-in-page.ts` · `shared/lib/features/snapshot/snapshot-watch-content.ts` · `shared/lib/features/snapshot/snapshot-watch-stitch.ts` · `shared/lib/features/snapshot/snapshot-watch-fragments.ts` · `shared/lib/features/snapshot/snapshot-storage.ts` · `shared/crates/bmxt-core/src/snapshot_watch.rs` · `shared/crates/bmxt-ui-settings/src/bridge.rs` · `hosts/cli/src/bridge_search.rs` · `shared/entrypoints/bmxt-nav-overlay.content/index.ts` · `docs/commands/snapshot.md` · `_context/cli-peer/CONTRACT.md`
+**参照:** `shared/lib/features/snapshot/snapshot-watch-runtime.ts` · `shared/lib/features/snapshot/snapshot-watch-in-page.ts` · `shared/lib/features/snapshot/snapshot-watch-content.ts` · `shared/lib/features/snapshot/snapshot-watch-cache.ts` · `shared/lib/features/snapshot/snapshot-watch-merge.ts` · `shared/lib/features/snapshot/snapshot-watch-stitch.ts` · `shared/lib/features/snapshot/snapshot-watch-fragments.ts` · `shared/lib/features/snapshot/snapshot-storage.ts` · `shared/crates/bmxt-core/src/snapshot_watch.rs` · `shared/crates/bmxt-core/src/snapshot_watch_merge.rs` · `shared/crates/bmxt-ui-settings/src/bridge.rs` · `hosts/cli/src/bridge_search.rs` · `shared/entrypoints/bmxt-nav-overlay.content/index.ts` · `docs/commands/snapshot.md` · `_context/cli-peer/CONTRACT.md`
 
 ---
 

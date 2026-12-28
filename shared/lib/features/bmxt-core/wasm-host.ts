@@ -478,7 +478,7 @@ export function wasmSnapshotWatchClassify(factsJson: string): string {
   return snapshot_watch_classify(factsJson)
 }
 
-/** EN: Git-like merge of watch archive / previous / current full text (Rust `snapshot_watch_merge`). */
+/** EN: Multi-capture order assembly of watch archive and cache texts (Rust `snapshot_watch_merge`). */
 export function wasmSnapshotWatchMerge(payloadJson: string): string {
   assertReady()
   return snapshot_watch_merge(payloadJson)

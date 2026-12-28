@@ -75,7 +75,7 @@ mod wasm_api {
         crate::snapshot_watch::classify_snapshot_watch(facts_json)
     }
 
-    /** EN: Git-like watch merge JSON (`crate::snapshot_watch_merge`). */
+    /** EN: Multi-capture watch merge JSON (`crate::snapshot_watch_merge`). */
     #[wasm_bindgen]
     pub fn snapshot_watch_merge(payload_json: &str) -> String {
         crate::snapshot_watch_merge::merge_snapshot_watch_json(payload_json)

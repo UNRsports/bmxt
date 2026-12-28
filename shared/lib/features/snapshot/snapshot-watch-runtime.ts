@@ -6,7 +6,8 @@ import type { SnapshotWatchPageFacts } from "./snapshot-watch-in-page.ts"
 import {
   appendSnapshotWatchCacheFile,
   clearSnapshotWatchCacheFiles,
-  latestSnapshotWatchCacheText
+  latestSnapshotWatchCacheText,
+  listSnapshotWatchCacheTexts
 } from "./snapshot-watch-cache.ts"
 import { clearSnapshotWatchFragmentFiles } from "./snapshot-watch-fragments.ts"
 import {
@@ -104,6 +105,23 @@ async function disarmUrl(url: string): Promise<void> {
   }
 }
 
+async function mergeCapturesForUrl(url: string, previous: string, current: string): Promise<string[]> {
+  const cached = await listSnapshotWatchCacheTexts(url)
+  const captures: string[] = []
+  for (const text of cached) {
+    if (text.length > 0) {
+      captures.push(text)
+    }
+  }
+  if (captures.length === 0 && previous.length > 0 && previous !== current) {
+    captures.push(previous)
+  }
+  if (current.length > 0 && captures[captures.length - 1] !== current) {
+    captures.push(current)
+  }
+  return captures
+}
+
 async function persistCapture(entry: SnapshotWatchEntry, text: string, facts: SnapshotWatchPageFacts): Promise<SnapshotWatchEntry> {
   if (entry.capped) {
     return entry
@@ -119,10 +137,12 @@ async function persistCapture(entry: SnapshotWatchEntry, text: string, facts: Sn
   }
   const capturedAt = new Date().toISOString()
   const previous = (await latestSnapshotWatchCacheText(entry.url)) ?? entry.lastFullText
+  const captures = await mergeCapturesForUrl(entry.url, previous, text)
   const bodyText = await mergeSnapshotWatchArchive({
     archive: entry.bodyText,
     previous,
-    current: text
+    current: text,
+    captures
   })
   const title = stripSnapshotWatchTitleMark(facts.title || entry.title)
   const next: SnapshotWatchEntry = {
@@ -208,11 +228,13 @@ export async function startSnapshotWatchForTab(tabId: number): Promise<
   const previous = existing
     ? ((await latestSnapshotWatchCacheText(url)) ?? existing.lastFullText)
     : ""
+  const captures = existing ? await mergeCapturesForUrl(url, previous, text) : []
   const bodyText = existing
     ? await mergeSnapshotWatchArchive({
         archive: existing.bodyText,
         previous,
-        current: text
+        current: text,
+        captures
       })
     : text
   const capturedAt = new Date().toISOString()

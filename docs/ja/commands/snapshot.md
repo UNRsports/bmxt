@@ -13,7 +13,7 @@ snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元
 | 裸の **`snapshot`** + **Enter** | 利用案内を表示し **`snapshot `** に復帰（continuation）。Tab で **`-save`** · **`-watch`** · **`-unwatch`** · **`-watch-list`** · **`--open-url`** · **`--open-file`** を補完。 |
 | **`snapshot -save`** + **Enter** | **直前にフォーカスした通常ウィンドウのアクティブタブ**を保存（タブ解決は **`dom -list`** と同系）。 |
 | **`snapshot -save <tabId>`** + **Enter** | 指定 tabId を保存。 |
-| **`snapshot -watch [<tabId>]`** | タブの **絶対 URL 完全一致** を監視する。`document.body.innerText` 全体を取り、取得ごとの全文を **`snapshots/cache/`** へ書き、git 風の行差分で URL ごとに **Markdown 1 ファイル** へ統合する。監視中はタブ title 先頭に `[BMXt watch]` を付ける。 |
+| **`snapshot -watch [<tabId>]`** | タブの **絶対 URL 完全一致** を監視する。`document.body.innerText` 全体を取り、取得ごとの全文を **`snapshots/cache/`** へ書き、それらの取得から本文の前後関係を保った **Markdown 1 ファイル** を URL ごとに組み立てる。監視中はタブ title 先頭に `[BMXt watch]` を付ける。 |
 | **`snapshot -unwatch [<tabId>]`** | タブの現在 URL の監視を止め、title を戻す。統合ファイルは残す。 |
 | **`snapshot -unwatch --url <https-url>`** | タブが閉じていても、その絶対 URL の監視を止める。 |
 | **`snapshot -watch-list`** | 監視中の URL とファイル名を出す。 |
@@ -22,7 +22,7 @@ snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元
 
 **tabs ピッカー**のアクションメニュー（`:snapshot`）からも起動できます。
 
-**監視（任意・既定オフ）:** BMXt は自動スクロールしない。監視開始後、スクロール停止、または本文変化の debounce のあと、ページの `document.body.innerText` 全体を取る。取得ごとの全文は **`snapshots/cache/`** に Markdown として残す。前回全文と今回全文を比べ、周囲の一致行で挿入と置換の位置を決め、その URL の統合 1 ファイルへ入れる。DOM から消えた行は統合ファイルに残す。表示していない仮想化ログは、利用者がそこまで動かして全文に現れた分だけ取り込む。**`search -list --snapshot`** · **`--all`** · **`--peers`** は **`snapshots/cache/`** を検索しない。統合済み `watch-*.md` は検索対象のまま。tabs ピッカーは監視中の行に印を出す。タブの操作一覧では **スナップショット監視を開始** / **スナップショット監視を停止** が `snapshot -watch <tabId>` または `snapshot -unwatch <tabId>` を送る。混在選択は監視を開始し、選択 URL がすべて監視中のときだけ停止する。CLI / `bmxt exec` では watch コマンドを実行できない。
+**監視（任意・既定オフ）:** BMXt は自動スクロールしない。監視開始後、スクロール停止、または本文変化の debounce のあと、ページの `document.body.innerText` 全体を取る。取得ごとの全文は **`snapshots/cache/`** に Markdown として残す。統合ファイルは、保存済みの各取得と今回の全文から組み立て直し、長いページで途中が仮想化されて最新末尾が残っていても、重なる窓の前後関係を本文どおりに保つ。あとの取得から消えた行は統合ファイルに残す。表示していない仮想化ログは、利用者がそこまで動かして全文に現れた分だけ取り込む。**`search -list --snapshot`** · **`--all`** · **`--peers`** は **`snapshots/cache/`** を検索しない。統合済み `watch-*.md` は検索対象のまま。tabs ピッカーは監視中の行に印を出す。タブの操作一覧では **スナップショット監視を開始** / **スナップショット監視を停止** が `snapshot -watch <tabId>` または `snapshot -unwatch <tabId>` を送る。混在選択は監視を開始し、選択 URL がすべて監視中のときだけ停止する。CLI / `bmxt exec` では watch コマンドを実行できない。
 
 **保存先**（**`setting -list`** で設定。draft 待ちではない）:
 
