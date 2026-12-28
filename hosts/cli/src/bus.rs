@@ -11,8 +11,9 @@ use base64::Engine;
 use bmxt_peer_rtc::{PeerSession, PeerSessionEvent};
 use bmxt_sync_wire::{
     evaluate_compat, normalize_peer_features, BookmarkImportItem, CompatAdvert, CompatVerdict,
-    MeshPeerEntry, SyncBookmarksOp, SyncBusCommand, SyncNavControlOp, SyncRemoteTabRow, SyncTabsOp,
-    BMXT_COMPAT_FEATURES, BMXT_WIRE_PROTOCOL,
+    MeshPeerEntry, SyncBookmarksOp, SyncBusCommand, SyncNavControlOp, SyncRemoteTabRow,
+    SyncSnapshotOp, SyncSnapshotQueryOp, SyncTabsOp, BMXT_COMPAT_FEATURES, BMXT_WIRE_PROTOCOL,
+    SNAPSHOT_QUERY_MAX_BYTES,
 };
 use rand::RngCore;
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex};
@@ -150,6 +151,23 @@ struct PendingTabCaptureRpc {
     event_tx: mpsc::UnboundedSender<TabCaptureStreamEvent>,
 }
 
+/// EN: Outcome of a peer snapshot request. `text` is the reply body or the result lines.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct SnapshotReply {
+    pub ok: bool,
+    pub text: String,
+}
+
+struct PendingSnapshotRpc {
+    remote: String,
+    text: String,
+    next_seq: u32,
+    done: oneshot::Sender<(bool, Option<String>, String)>,
+}
+
+/// EN: Feature a peer advertises when it serves `snapshot_query` / `snapshot_ops`.
+pub const SNAPSHOT_REMOTE_FEATURE: &str = "snapshot_remote";
+
 struct HubInner {
     self_id: String,
     display_name: String,
@@ -164,6 +182,7 @@ struct HubInner {
     pending_search: HashMap<String, PendingSearchRpc>,
     pending_dom: HashMap<String, PendingDomRpc>,
     pending_tab_capture: HashMap<String, PendingTabCaptureRpc>,
+    pending_snapshot: HashMap<String, PendingSnapshotRpc>,
     /// remote → introducer (relay) device id
     relay_by_remote: HashMap<String, String>,
     offer_busy_until: HashMap<String, Instant>,
@@ -219,6 +238,7 @@ impl BusClient {
             pending_search: HashMap::new(),
             pending_dom: HashMap::new(),
             pending_tab_capture: HashMap::new(),
+            pending_snapshot: HashMap::new(),
             relay_by_remote: HashMap::new(),
             offer_busy_until: HashMap::new(),
             last_connected_key: String::new(),
@@ -259,6 +279,7 @@ impl BusClient {
             pending_search: HashMap::new(),
             pending_dom: HashMap::new(),
             pending_tab_capture: HashMap::new(),
+            pending_snapshot: HashMap::new(),
             relay_by_remote: HashMap::new(),
             offer_busy_until: HashMap::new(),
             last_connected_key: String::new(),
@@ -1223,6 +1244,139 @@ impl BusClient {
         self.bookmarks_ops_on(from, &remote, op).await
     }
 
+    async fn require_snapshot_remote(&self, remote: &str) -> Result<()> {
+        let advert = self.peer_compat_for(remote).await;
+        let supported = advert
+            .and_then(|a| a.features)
+            .map(|list| list.iter().any(|f| f == SNAPSHOT_REMOTE_FEATURE))
+            .unwrap_or(false);
+        if supported {
+            return Ok(());
+        }
+        let device = self.peer_label(remote).await;
+        Err(anyhow!(crate::msgs::t_cli(
+            "cmd.snapshot.remote.updatePeer",
+            &[("device", &device)]
+        )))
+    }
+
+    async fn snapshot_reply(
+        &self,
+        remote: &str,
+        ok: bool,
+        detail: Option<String>,
+        text: String,
+    ) -> Result<SnapshotReply> {
+        if ok || !text.is_empty() {
+            return Ok(SnapshotReply { ok, text });
+        }
+        let raw = detail.unwrap_or_else(|| "snapshot request failed".into());
+        let device = self.peer_label(remote).await;
+        if let Some(guidance) = hold_view::guidance_text(&raw, &device) {
+            return Err(anyhow!(guidance));
+        }
+        // EN: Unknown details come from the peer, so they travel as page-derived text.
+        Ok(SnapshotReply {
+            ok: false,
+            text: raw,
+        })
+    }
+
+    pub async fn snapshot_query_on(
+        &self,
+        from: &str,
+        remote: &str,
+        op: SyncSnapshotQueryOp,
+        locale: &str,
+    ) -> Result<SnapshotReply> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::snapshot_query_on(from, remote, op, locale).await;
+        }
+        let remote = remote.trim();
+        if remote.is_empty() {
+            return Err(anyhow!("snapshot_query: empty remote device id"));
+        }
+        self.require_snapshot_remote(remote).await?;
+        const SNAPSHOT_STREAM_TIMEOUT_MS: u64 = 90_000;
+        let id = new_id("snapq");
+        let (done, rx) = oneshot::channel();
+        let session = {
+            let mut guard = self.inner.lock().await;
+            let session = guard
+                .by_remote
+                .get(remote)
+                .cloned()
+                .ok_or_else(|| anyhow!("not connected to {remote}"))?;
+            guard.pending_snapshot.insert(
+                id.clone(),
+                PendingSnapshotRpc {
+                    remote: remote.to_string(),
+                    text: String::new(),
+                    next_seq: 0,
+                    done,
+                },
+            );
+            session
+        };
+        let cmd = SyncBusCommand::SnapshotQuery {
+            id: id.clone(),
+            from: from.to_string(),
+            op,
+            locale: locale.to_string(),
+        };
+        if let Err(err) = session.send_command(&cmd).await {
+            self.inner.lock().await.pending_snapshot.remove(&id);
+            return Err(anyhow!(err));
+        }
+        let wait = Duration::from_millis(SNAPSHOT_STREAM_TIMEOUT_MS);
+        let (ok, detail, text) = match tokio::time::timeout(wait, rx).await {
+            Ok(Ok(reply)) => reply,
+            Ok(Err(_)) => return Err(anyhow!("RPC canceled waiting for {id}")),
+            Err(_) => {
+                self.inner.lock().await.pending_snapshot.remove(&id);
+                return Err(anyhow!("RPC timeout waiting for {id}"));
+            }
+        };
+        self.snapshot_reply(remote, ok, detail, text).await
+    }
+
+    pub async fn snapshot_ops_on(
+        &self,
+        from: &str,
+        remote: &str,
+        op: SyncSnapshotOp,
+        locale: &str,
+    ) -> Result<SnapshotReply> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::snapshot_ops_on(from, remote, op, locale).await;
+        }
+        let remote = remote.trim();
+        if remote.is_empty() {
+            return Err(anyhow!("snapshot_ops: empty remote device id"));
+        }
+        self.require_snapshot_remote(remote).await?;
+        let resp = self
+            .request_on(
+                remote,
+                SyncBusCommand::SnapshotOps {
+                    id: new_id("snapops"),
+                    from: from.to_string(),
+                    op,
+                    locale: locale.to_string(),
+                    idempotency_key: None,
+                    reason: crate::security::current_reason(),
+                    wait_extends: None,
+                },
+            )
+            .await?;
+        match resp {
+            SyncBusCommand::SnapshotOpsResult {
+                ok, detail, text, ..
+            } => self.snapshot_reply(remote, ok, detail, text).await,
+            other => Err(anyhow!("unexpected reply: {other:?}")),
+        }
+    }
+
     pub async fn probe_capabilities_on(
         &self,
         from: &str,
@@ -1875,6 +2029,66 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
                 return;
             }
         }
+        SyncBusCommand::SnapshotQueryResult {
+            reply_to,
+            ok,
+            detail,
+            text,
+            ..
+        } => {
+            let mut guard = inner.lock().await;
+            let from_target = guard
+                .pending_snapshot
+                .get(reply_to)
+                .map(|pending| pending.remote == via_remote)
+                .unwrap_or(false);
+            if from_target {
+                if let Some(pending) = guard.pending_snapshot.remove(reply_to) {
+                    let _ = pending.done.send((*ok, detail.clone(), text.clone()));
+                }
+                return;
+            }
+        }
+        SyncBusCommand::SnapshotQueryChunk {
+            reply_to,
+            ok,
+            detail,
+            seq,
+            eof,
+            text,
+            ..
+        } => {
+            let mut guard = inner.lock().await;
+            let from_target = guard
+                .pending_snapshot
+                .get(reply_to)
+                .map(|pending| pending.remote == via_remote)
+                .unwrap_or(false);
+            if from_target {
+                let mut failure: Option<&str> = None;
+                if let Some(pending) = guard.pending_snapshot.get_mut(reply_to) {
+                    if *seq != pending.next_seq {
+                        failure = Some("out_of_order");
+                    } else if pending.text.len() + text.len() > SNAPSHOT_QUERY_MAX_BYTES {
+                        failure = Some("too_large");
+                    } else {
+                        pending.text.push_str(text);
+                        pending.next_seq = seq.saturating_add(1);
+                    }
+                }
+                if failure.is_some() || *eof || !*ok {
+                    if let Some(pending) = guard.pending_snapshot.remove(reply_to) {
+                        let reply = match failure {
+                            Some(reason) => (false, Some(reason.to_string()), String::new()),
+                            None if !*ok => (false, detail.clone(), String::new()),
+                            None => (true, detail.clone(), pending.text),
+                        };
+                        let _ = pending.done.send(reply);
+                    }
+                }
+                return;
+            }
+        }
         SyncBusCommand::TabCaptureResult {
             reply_to,
             ok,
@@ -2047,6 +2261,12 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
         }
         SyncBusCommand::DomList { id, .. } => {
             reply_fail_dom_list(inner, via_remote, id).await;
+        }
+        SyncBusCommand::SnapshotQuery { id, .. } => {
+            reply_fail_snapshot(inner, via_remote, id, false).await;
+        }
+        SyncBusCommand::SnapshotOps { id, .. } => {
+            reply_fail_snapshot(inner, via_remote, id, true).await;
         }
         SyncBusCommand::NavControl { id, .. } => {
             reply_fail_nav_control(inner, via_remote, id).await;
@@ -2326,6 +2546,44 @@ async fn reply_fail_settings_apply(inner: Arc<Mutex<HubInner>>, via_remote: &str
         ok: false,
         detail: Some(CLI_NO_BROWSER.into()),
         applied: false,
+    };
+    let _ = session.send_command(&reply).await;
+}
+
+async fn reply_fail_snapshot(
+    inner: Arc<Mutex<HubInner>>,
+    via_remote: &str,
+    id: String,
+    change: bool,
+) {
+    let (self_id, session) = {
+        let guard = inner.lock().await;
+        (
+            guard.self_id.clone(),
+            guard.by_remote.get(via_remote).cloned(),
+        )
+    };
+    let Some(session) = session else {
+        return;
+    };
+    let reply = if change {
+        SyncBusCommand::SnapshotOpsResult {
+            id: new_id("snapops-r"),
+            reply_to: id,
+            from: self_id,
+            ok: false,
+            detail: Some(CLI_NO_BROWSER.into()),
+            text: String::new(),
+        }
+    } else {
+        SyncBusCommand::SnapshotQueryResult {
+            id: new_id("snapq-r"),
+            reply_to: id,
+            from: self_id,
+            ok: false,
+            detail: Some(CLI_NO_BROWSER.into()),
+            text: String::new(),
+        }
     };
     let _ = session.send_command(&reply).await;
 }
@@ -2997,6 +3255,7 @@ fn reply_to_of(cmd: &SyncBusCommand) -> Option<&str> {
         | SyncBusCommand::DomListChunk { reply_to, .. }
         | SyncBusCommand::TabCaptureResult { reply_to, .. }
         | SyncBusCommand::TabCaptureChunk { reply_to, .. }
+        | SyncBusCommand::SnapshotOpsResult { reply_to, .. }
         | SyncBusCommand::NavControlResult { reply_to, .. } => Some(reply_to),
         _ => None,
     }

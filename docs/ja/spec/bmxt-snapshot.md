@@ -22,6 +22,7 @@ snapshot は、Web ページのテキストを 1 つの Markdown ファイルと
 | `shared/crates/bmxt-core/src/generated/snapshot_spec.rs` | 生成された Rust 定数 |
 | `shared/crates/bmxt-core/src/snapshot_spec.rs` | CLI が使う Rust の読み取りと命名規則 |
 | `shared/crates/bmxt-core/src/snapshot_rule.rs` | 取得ルールの検証、URL 範囲の一致判定、候補の並び順。拡張機能も WASM 経由で使う |
+| `shared/crates/bmxt-core/src/snapshot_remote.rs` | Family ピアからの snapshot 要求を再検証し、ローカルの effect に写す |
 | `shared/lib/features/snapshot/snapshot-markdown.ts`, `snapshot-watch-filename.ts`, `snapshot-bundle-layout.ts` | TS の読み取りと命名規則 |
 | `shared/manifest/snapshot-fixtures/conformance.json` | **適合 fixture** — 両言語が同じ結果を出さなければならない |
 
@@ -225,6 +226,7 @@ snapshot の絶対パスは `snapshot://<store>/<path>` で、`<store>` は `int
 1. 検索・reload・`index.json` の対象は `snapshots/` 直下の `.md` です。`snapshots/cache/`、`snapshots/rules/`、`watchcache-` で始まる名前は対象外です。
 2. CLI bridge は `snapshots/index.json`、`snapshots/<safe>.md`、`snapshots/cache/<safe>.md`、`snapshots/rules/<id>.json` を受け付けます。`<safe>` は `A-Z a-z 0-9 . _ -` だけを使います。
 3. CLI は拡張機能と同じ規則（§4.5）で frontmatter を読みます。
+4. `snapshot -read --path <path>` は内部ストアの snapshot を表示します。`--device <id>` を付けると、snapshot コマンドは `snapshot_query` と `snapshot_ops`（BMXT-WIRE/2 §8）でその Family ブラウザ上で実行されます。保存形式は変わりません。
 
 ## 11. 履歴
 

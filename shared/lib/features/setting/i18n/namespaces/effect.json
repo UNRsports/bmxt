@@ -311,6 +311,42 @@
     "ja": "snapshot rule: 拡張機能内には反映しましたが、ディスク側への反映に失敗しました",
     "en": "snapshot rule: applied internally but failed to update the disk mirror"
   },
+  "effect.snapshotRemote.failed": {
+    "ja": "error: {device} での snapshot 操作に失敗しました: {reason}",
+    "en": "error: snapshot command on {device} failed: {reason}"
+  },
+  "effect.snapshotRemote.updatePeer": {
+    "ja": "error: {device} は snapshot の遠隔操作に対応していません。そのブラウザの BMXt を更新してください。",
+    "en": "error: {device} does not support remote snapshot commands. Update BMXt on that browser."
+  },
+  "effect.snapshotRemote.rejected": {
+    "ja": "error: snapshot の要求を拒否しました。",
+    "en": "error: snapshot request rejected."
+  },
+  "effect.snapshotQuery.probeFailed": {
+    "ja": "error: タブ {tabId} のページを読み取れませんでした",
+    "en": "error: could not read the page in tab {tabId}"
+  },
+  "effect.snapshotQuery.candidatesHeader": {
+    "ja": "# tab {tabId} {url}",
+    "en": "# tab {tabId} {url}"
+  },
+  "effect.snapshotQuery.scopeRow": {
+    "ja": "# scope {scope}: {url}",
+    "en": "# scope {scope}: {url}"
+  },
+  "effect.snapshotQuery.noCandidates": {
+    "ja": "# セレクタ候補が見つかりませんでした",
+    "en": "# no selector candidates found"
+  },
+  "effect.snapshotQuery.previewMissing": {
+    "ja": "error: 指定したセレクタに一致する要素がありません",
+    "en": "error: no element matches the given selectors"
+  },
+  "effect.snapshotQuery.previewEmpty": {
+    "ja": "# 取得できるテキストはありません",
+    "en": "# no text would be captured"
+  },
   "effect.openUrlNewWindow.opened": {
     "ja": "新しいウィンドウ {windowId} を開きました: {url}",
     "en": "opened new window {windowId}: {url}"

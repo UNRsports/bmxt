@@ -16,6 +16,7 @@ pub mod pipe_consumer;
 pub mod send_payload;
 pub mod setting_set;
 pub mod settings_import;
+pub mod snapshot_remote;
 pub mod snapshot_rule;
 pub mod snapshot_spec;
 pub mod snapshot_watch_merge;
@@ -74,6 +75,12 @@ mod wasm_api {
     #[wasm_bindgen]
     pub fn snapshot_rule(payload_json: &str) -> String {
         crate::snapshot_rule::snapshot_rule_json(payload_json)
+    }
+
+    /** EN: Local effect for a peer snapshot request (`crate::snapshot_remote`). */
+    #[wasm_bindgen]
+    pub fn snapshot_remote(payload_json: &str) -> String {
+        crate::snapshot_remote::snapshot_remote_json(payload_json)
     }
 
     /** EN: Multi-capture watch merge JSON (`crate::snapshot_watch_merge`). */

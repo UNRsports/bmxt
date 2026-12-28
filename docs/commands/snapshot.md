@@ -4,7 +4,7 @@
 
 ### `snapshot`
 
-Save a scriptable **https** tab as a **Markdown snapshot** with **YAML frontmatter** (`title`, `url`, `savedAt`, `source: bmxt`, `snapshotSpec: 1`) for **Obsidian** and similar tools, and open a saved snapshot by store + path. **`snapshot -save`** and **`snapshot -rule-pick`** are **UI-handled**. **`snapshot -rule-set`** / **`-rule-list`** / **`-rule-delete`** emit HostEffect **`snapshot_rule`**. **`snapshot -watch`** / **`-unwatch`** / **`-watch-list`** emit HostEffect **`snapshot_watch`**. **`snapshot --open-url`** / **`--open-file`** emit HostEffect **`snapshot_open`**.
+Save a scriptable **https** tab as a **Markdown snapshot** with **YAML frontmatter** (`title`, `url`, `savedAt`, `source: bmxt`, `snapshotSpec: 1`) for **Obsidian** and similar tools, and open a saved snapshot by store + path. **`snapshot -save`** and **`snapshot -rule-pick`** are **UI-handled**. **`-watch`**, **`-unwatch`**, **`-rule-set`**, **`-rule-delete`**, and **`-save --device`** emit HostEffect **`snapshot_ops`**. **`-watch-list`**, **`-rule-list`**, **`-read`**, **`-rule-candidates`**, and **`-rule-preview`** emit the read-only HostEffect **`snapshot_query`**. **`snapshot --open-url`** / **`--open-file`** emit HostEffect **`snapshot_open`**.
 
 A snapshot's factual absolute path is **`snapshot://store/path`**, not the origin `https` URL. The origin URL is a reference used by **`--open-url`**.
 
@@ -12,7 +12,7 @@ The file format, file names, limits, and compatibility rules are defined in **[B
 
 | Input | Effect |
 |-------|--------|
-| Bare **`snapshot`** + **Enter** | Prints usage and restores **`snapshot `** (continuation). Tab completes **`-save`**, **`-watch`**, **`-unwatch`**, **`-watch-list`**, **`-rule-pick`**, **`-rule-set`**, **`-rule-list`**, **`-rule-delete`**, **`--open-url`**, **`--open-file`**. |
+| Bare **`snapshot`** + **Enter** | Prints usage and restores **`snapshot `** (continuation). Tab completes **`-save`**, **`-watch`**, **`-unwatch`**, **`-watch-list`**, **`-read`**, **`-rule-pick`**, **`-rule-candidates`**, **`-rule-preview`**, **`-rule-set`**, **`-rule-list`**, **`-rule-delete`**, **`--open-url`**, **`--open-file`**. |
 | **`snapshot -save`** + **Enter** | Saves the **active tab of the last-focused normal browser window** (same target resolution as **`dom -list`**). |
 | **`snapshot -save <tabId>`** + **Enter** | Saves the given tab id. |
 | **`snapshot -save [<tabId>] --rule <id>`** | Saves only the text selected by that capture rule. |
@@ -21,7 +21,10 @@ The file format, file names, limits, and compatibility rules are defined in **[B
 | **`snapshot -unwatch [<tabId>]`** | Stops watching the tab's current URL and restores the title. The merged file is kept, and watching the same URL again continues it. |
 | **`snapshot -unwatch --url <https-url>`** | Stops watching that absolute URL even if the tab is closed. |
 | **`snapshot -watch-list`** | Lists watched URLs and file names. An entry whose capture mode this version does not support is shown as paused. |
+| **`snapshot -read --path <path>`** | Prints the Markdown of a snapshot in the internal store. Use the file name shown by `-watch-list` or a snapshot search hit. |
 | **`snapshot -rule-pick [<tabId>]`** | Opens the element picker on the tab. Saving from the picker runs `snapshot -rule-set …`. |
+| **`snapshot -rule-candidates [<tabId>]`** | Lists the tab's URL, the URL each `--scope` would use, and up to 80 stable CSS selectors. Each row is `selector`, captured size, and a text sample, separated by tabs. |
+| **`snapshot -rule-preview [<tabId>] --include '<selector>' [--exclude '<selector>']`** | Prints the text those selectors would capture on the tab now. Nothing is saved. |
 | **`snapshot -rule-set [--id <id>] --scope <exact\|path\|host\|domain> --url <https-url> --include '<selector>' [--exclude '<selector>']`** | Creates a capture rule, or updates the rule given by `--id`. Repeat `--include` and `--exclude` for more selectors. |
 | **`snapshot -rule-list`** | Lists rule ids, scopes, URLs, and included selectors. |
 | **`snapshot -rule-delete --id <id>`** | Deletes a rule. |
@@ -30,7 +33,7 @@ The file format, file names, limits, and compatibility rules are defined in **[B
 
 You can also start a save from the **tabs picker** action menu (`:snapshot`).
 
-**Watch (opt-in):** Default off. BMXt does not auto-scroll. After watch starts, a settled scroll, or a debounced text change, BMXt reads the page's full `document.body.innerText`. Each capture is stored as Markdown under **`snapshots/cache/`**. The merged file is rebuilt from every cached capture plus the current full text, so overlapping windows keep the original before/after order even when a long page virtualizes the middle and the latest tail stays visible. Lines that left later captures stay in the merged file. Unseen virtualized history is recovered only after the user scrolls it into the page text. **`search -list --snapshot`**, **`--all`**, and **`--peers`** skip **`snapshots/cache/`**. The merged `watch-v1-body-*.md` file stays searchable. The tabs picker marks watched rows. On a tab action menu, **Start snapshot watch** / **Stop snapshot watch** submits `snapshot -watch <tabId>` or `snapshot -unwatch <tabId>`. Mixed selections start watch; watch stops only when every selected URL is already watched. CLI / `bmxt exec` cannot run watch commands.
+**Watch (opt-in):** Default off. BMXt does not auto-scroll. After watch starts, a settled scroll, or a debounced text change, BMXt reads the page's full `document.body.innerText`. Each capture is stored as Markdown under **`snapshots/cache/`**. The merged file is rebuilt from every cached capture plus the current full text, so overlapping windows keep the original before/after order even when a long page virtualizes the middle and the latest tail stays visible. Lines that left later captures stay in the merged file. Unseen virtualized history is recovered only after the user scrolls it into the page text. **`search -list --snapshot`**, **`--all`**, and **`--peers`** skip **`snapshots/cache/`**. The merged `watch-v1-body-*.md` file stays searchable. The tabs picker marks watched rows. On a tab action menu, **Start snapshot watch** / **Stop snapshot watch** submits `snapshot -watch <tabId>` or `snapshot -unwatch <tabId>`. Mixed selections start watch; watch stops only when every selected URL is already watched. CLI, `bmxt exec`, and MCP run the same watch commands on a connected browser (see below).
 
 **Capture rules (opt-in):** A rule narrows what is captured to chosen page elements. It is used only with `--rule <id>`. After `--rule`, the prompt offers the rules that cover the target tab, narrowest scope first.
 
@@ -39,6 +42,23 @@ You can also start a save from the **tabs picker** action menu (`:snapshot`).
 - If the rule is unknown or does not cover the tab's URL, the command fails. If no included element is on the page, nothing is captured. A running watch skips that capture and shows `[BMXt watch: no match]` in the title and a note in `-watch-list`.
 - Updating or deleting a rule stops the watches that use it. Their merged files are kept and are resumed only by the same rule with the same selectors.
 - Rules live in **`bmxt_snapshot_rules_v1`** and are mirrored to **`snapshots/rules/<id>.json`** in the snapshot destination. **`setting -reload`** reads them back. Rule files are not searched.
+
+**Running on another browser (`--device <id>`):** Every subcommand except `-rule-pick`, `--open-url`, and `--open-file` accepts `--device <id>` and then runs on that connected Family browser. The CLI, `bmxt exec`, and MCP `bmxt_run` use the same lines. On the CLI, `--device` may be omitted when exactly one browser is connected.
+
+- Reads (`-watch-list`, `-rule-list`, `-read`, `-rule-candidates`, `-rule-preview`) are answered for any connected Family member, like search.
+- Changes (`-save`, `-watch`, `-unwatch`, `-rule-set`, `-rule-delete`) are held on the receiving browser until the user approves that request. The receiver checks the request again in the Rust core before running it.
+- The receiving browser must support feature `snapshot_remote`.
+
+```text
+snapshot -watch <tabId> --device <id>
+snapshot -watch-list --device <id>
+snapshot -read --path <file> --device <id>
+snapshot -rule-candidates <tabId> --device <id>
+snapshot -rule-preview <tabId> --include '<selector>' --device <id>
+snapshot -rule-set --scope path --url <https-url> --include '<selector>' --device <id>
+snapshot -unwatch <tabId> --device <id>
+snapshot -watch <tabId> --rule <ruleId> --device <id>
+```
 
 **Storage destination** (configured in **`setting -list`**, not draft-only):
 
@@ -60,5 +80,5 @@ Every save writes **`bmxt_snapshots_v1`**. Disk destinations are mirrors. **`set
 
 Saved snapshots are searchable with **`search -list --snapshot`** (included in **`--all`**). In the search picker, **`→`** on a snapshot row opens the action list: origin page (`snapshot --open-url …`) or snapshot file (`snapshot --open-file …`).
 
-**Implementation:** **`lib/features/snapshot/`** (`snapshot-save-tab.ts`, `snapshot-markdown.ts`, `snapshot-storage.ts`, `snapshot-vault-store.ts`, `snapshot-watch-*.ts`, `snapshot-rule-*.ts`), effects **`search_snapshot`**, **`snapshot_watch`**, and **`snapshot_rule`**, config keys **`bmxt_snapshot_storage_v1`**, **`bmxt_snapshot_rules_v1`**, **`bmxt_snapshot_watch_v1`**, and **`bmxt_snapshot_watch_cache_v1`**. Cache Markdown lives under the logical path **`snapshots/cache/`** and is not listed by **`search -list --snapshot`**.
+**Implementation:** **`lib/features/snapshot/`** (`snapshot-save-tab.ts`, `snapshot-markdown.ts`, `snapshot-storage.ts`, `snapshot-vault-store.ts`, `snapshot-watch-*.ts`, `snapshot-rule-*.ts`), effects **`search_snapshot`**, **`snapshot_ops`**, and **`snapshot_query`**, config keys **`bmxt_snapshot_storage_v1`**, **`bmxt_snapshot_rules_v1`**, **`bmxt_snapshot_watch_v1`**, and **`bmxt_snapshot_watch_cache_v1`**. Cache Markdown lives under the logical path **`snapshots/cache/`** and is not listed by **`search -list --snapshot`**.
 

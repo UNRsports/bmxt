@@ -191,6 +191,26 @@
       }
     },
     {
+      "name": "snapshot_query read",
+      "message": { "type": "snapshot_query", "id": "sq1", "from": "dev-a", "op": { "kind": "read", "path": "note.md" }, "locale": "en" }
+    },
+    {
+      "name": "snapshot_query rule_preview",
+      "message": { "type": "snapshot_query", "id": "sq2", "from": "dev-a", "op": { "kind": "rule_preview", "tabId": 4, "include": ["main"], "exclude": [] }, "locale": "ja" }
+    },
+    {
+      "name": "snapshot_query_chunk",
+      "message": { "type": "snapshot_query_chunk", "id": "sq3", "replyTo": "sq1", "from": "dev-b", "ok": true, "detail": null, "seq": 0, "eof": true, "text": "# Note" }
+    },
+    {
+      "name": "snapshot_ops rule_set",
+      "message": { "type": "snapshot_ops", "id": "so1", "from": "dev-a", "op": { "kind": "rule_set", "id": "", "scope": "path", "url": "https://example.com/app", "include": ["main"], "exclude": ["#side"] }, "locale": "en" }
+    },
+    {
+      "name": "snapshot_ops_result",
+      "message": { "type": "snapshot_ops_result", "id": "so2", "replyTo": "so1", "from": "dev-b", "ok": true, "detail": null, "text": "created" }
+    },
+    {
       "name": "settings_apply at bounds",
       "message": {
         "type": "settings_apply",

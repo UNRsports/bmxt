@@ -15,10 +15,10 @@ import {
 import { SNAPSHOT_RULE_FILE_MAX_BYTES } from "../../../snapshot/snapshot-spec.gen.ts"
 import { stopSnapshotWatchesForRule } from "../../../snapshot/snapshot-watch-runtime.ts"
 import type { DispatchHostContext } from "../../dispatch-context"
-import type { HostEffect } from "../../effect-types"
+import { snapshotFailed, snapshotSucceeded, type SnapshotOutcome } from "../../../snapshot/snapshot-outcome.ts"
 import { effectT } from "../effect-i18n"
 
-type E = Extract<HostEffect, { kind: "snapshot_rule" }>
+type E = { op: string; id: string; rule_json: string }
 
 export function snapshotRuleFailureLine(ctx: DispatchHostContext, reason: string, id: string): string {
   switch (reason) {
@@ -85,23 +85,23 @@ function stoppedLines(ctx: DispatchHostContext, urls: readonly string[]): string
   return urls.map((url) => effectT(ctx, "effect.snapshotRule.watchStopped", { url }))
 }
 
-export async function applySnapshotRuleEffect(ctx: DispatchHostContext, e: E): Promise<string[]> {
+export async function runSnapshotRule(ctx: DispatchHostContext, e: E): Promise<SnapshotOutcome> {
   if (e.op === "list") {
     const items = await listSnapshotRules()
     if (items.length === 0) {
-      return [effectT(ctx, "effect.snapshotRule.listEmpty", {})]
+      return snapshotSucceeded([effectT(ctx, "effect.snapshotRule.listEmpty", {})])
     }
-    return items.map((item) => rowLine(ctx, item))
+    return snapshotSucceeded(items.map((item) => rowLine(ctx, item)))
   }
 
   if (e.op === "set") {
     const draft = parseDraft(e.rule_json)
     if (!draft) {
-      return [effectT(ctx, "effect.snapshotRule.invalid", {})]
+      return snapshotFailed([effectT(ctx, "effect.snapshotRule.invalid", {})])
     }
     const result = await upsertSnapshotRule(draft)
     if (result.ok === false) {
-      return [snapshotRuleFailureLine(ctx, result.reason, draft.id)]
+      return snapshotFailed([snapshotRuleFailureLine(ctx, result.reason, draft.id)])
     }
     const { rule } = result.saved
     const lines = [
@@ -117,21 +117,21 @@ export async function applySnapshotRuleEffect(ctx: DispatchHostContext, e: E): P
     if (!(await mirrorSnapshotRule(result.saved))) {
       lines.push(effectT(ctx, "effect.snapshotRule.mirrorFailed", {}))
     }
-    return lines
+    return snapshotSucceeded(lines)
   }
 
   if (e.op === "delete" && isSnapshotRuleId(e.id)) {
     const result = await deleteSnapshotRule(e.id)
     if (result.ok === false) {
-      return [snapshotRuleFailureLine(ctx, result.reason, e.id)]
+      return snapshotFailed([snapshotRuleFailureLine(ctx, result.reason, e.id)])
     }
     const lines = [effectT(ctx, "effect.snapshotRule.deleted", { id: e.id })]
     lines.push(...stoppedLines(ctx, await stopSnapshotWatchesForRule(e.id)))
     if (!(await removeMirroredSnapshotRule(result.removed))) {
       lines.push(effectT(ctx, "effect.snapshotRule.mirrorFailed", {}))
     }
-    return lines
+    return snapshotSucceeded(lines)
   }
 
-  return [effectT(ctx, "effect.snapshotRule.invalid", {})]
+  return snapshotFailed([effectT(ctx, "effect.snapshotRule.invalid", {})])
 }

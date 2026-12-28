@@ -84,7 +84,7 @@ export const COMMANDS: readonly CmdMeta[] = [
   {
     name: "snapshot",
     aliases: [] as const,
-    usagePrimary: "snapshot -save [<tabId>] [--rule <id>] | snapshot -watch [<tabId>] [--rule <id>] | snapshot -unwatch [<tabId>] | snapshot -unwatch --url <https-url> | snapshot -watch-list | snapshot -rule-pick [<tabId>] | snapshot -rule-set [--id <id>] --scope <scope> --url <https-url> --include <selector> [--exclude <selector>] | snapshot -rule-list | snapshot -rule-delete --id <id> | snapshot --open-url --store <internal|bridge> --path <path> | snapshot --open-file --store <internal|bridge> --path <path>"
+    usagePrimary: "snapshot -save [<tabId>] [--rule <id>] [--device <id>] | snapshot -watch [<tabId>] [--rule <id>] [--device <id>] | snapshot -unwatch [<tabId>|--url <https-url>] [--device <id>] | snapshot -watch-list [--device <id>] | snapshot -read --path <path> [--device <id>] | snapshot -rule-pick [<tabId>] | snapshot -rule-candidates [<tabId>] [--device <id>] | snapshot -rule-preview [<tabId>] --include <selector> [--exclude <selector>] [--device <id>] | snapshot -rule-set [--id <id>] --scope <scope> --url <https-url> --include <selector> [--exclude <selector>] [--device <id>] | snapshot -rule-list [--device <id>] | snapshot -rule-delete --id <id> [--device <id>] | snapshot --open-url --store <internal|bridge> --path <path> | snapshot --open-file --store <internal|bridge> --path <path>"
   },
   {
     name: "picker",

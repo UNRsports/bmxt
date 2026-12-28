@@ -93,7 +93,7 @@ pub const COMMANDS: &[CmdMeta] = &[
     CmdMeta {
         name: "snapshot",
         aliases: &[],
-        usage_primary: "snapshot -save [<tabId>] [--rule <id>] | snapshot -watch [<tabId>] [--rule <id>] | snapshot -unwatch [<tabId>] | snapshot -unwatch --url <https-url> | snapshot -watch-list | snapshot -rule-pick [<tabId>] | snapshot -rule-set [--id <id>] --scope <scope> --url <https-url> --include <selector> [--exclude <selector>] | snapshot -rule-list | snapshot -rule-delete --id <id> | snapshot --open-url --store <internal|bridge> --path <path> | snapshot --open-file --store <internal|bridge> --path <path>",
+        usage_primary: "snapshot -save [<tabId>] [--rule <id>] [--device <id>] | snapshot -watch [<tabId>] [--rule <id>] [--device <id>] | snapshot -unwatch [<tabId>|--url <https-url>] [--device <id>] | snapshot -watch-list [--device <id>] | snapshot -read --path <path> [--device <id>] | snapshot -rule-pick [<tabId>] | snapshot -rule-candidates [<tabId>] [--device <id>] | snapshot -rule-preview [<tabId>] --include <selector> [--exclude <selector>] [--device <id>] | snapshot -rule-set [--id <id>] --scope <scope> --url <https-url> --include <selector> [--exclude <selector>] [--device <id>] | snapshot -rule-list [--device <id>] | snapshot -rule-delete --id <id> [--device <id>] | snapshot --open-url --store <internal|bridge> --path <path> | snapshot --open-file --store <internal|bridge> --path <path>",
     },
     CmdMeta {
         name: "picker",
@@ -361,35 +361,47 @@ static BRANCHES_SESSION: &[SubcommandBranch] = &[
 static BRANCHES_SNAPSHOT: &[SubcommandBranch] = &[
     SubcommandBranch {
         head: "-save",
-        trailing_tokens: &["--rule"],
+        trailing_tokens: &["--rule", "--device"],
     },
     SubcommandBranch {
         head: "-watch",
-        trailing_tokens: &["--rule"],
+        trailing_tokens: &["--rule", "--device"],
     },
     SubcommandBranch {
         head: "-unwatch",
-        trailing_tokens: &["--url"],
+        trailing_tokens: &["--url", "--device"],
     },
     SubcommandBranch {
         head: "-watch-list",
-        trailing_tokens: &[],
+        trailing_tokens: &["--device"],
+    },
+    SubcommandBranch {
+        head: "-read",
+        trailing_tokens: &["--path", "--device"],
     },
     SubcommandBranch {
         head: "-rule-pick",
         trailing_tokens: &[],
     },
     SubcommandBranch {
+        head: "-rule-candidates",
+        trailing_tokens: &["--device"],
+    },
+    SubcommandBranch {
+        head: "-rule-preview",
+        trailing_tokens: &["--include", "--exclude", "--device"],
+    },
+    SubcommandBranch {
         head: "-rule-set",
-        trailing_tokens: &["--scope", "--url", "--include", "--exclude", "--id"],
+        trailing_tokens: &["--scope", "--url", "--include", "--exclude", "--id", "--device"],
     },
     SubcommandBranch {
         head: "-rule-list",
-        trailing_tokens: &[],
+        trailing_tokens: &["--device"],
     },
     SubcommandBranch {
         head: "-rule-delete",
-        trailing_tokens: &["--id"],
+        trailing_tokens: &["--id", "--device"],
     },
     SubcommandBranch {
         head: "--open-url",
@@ -722,7 +734,7 @@ pub fn is_second_token(canonical: &str, token: &str) -> bool {
         "translate" => matches!(lower.as_str(), "-on" | "-off" | "-setting" | "help"),
         "aboutbmxt" => matches!(lower.as_str(), "-system"),
         "session" => matches!(lower.as_str(), "-new" | "-list" | "-switch" | "-next" | "-prev" | "-setting-name" | "help"),
-        "snapshot" => matches!(lower.as_str(), "-save" | "-watch" | "-unwatch" | "-watch-list" | "-rule-pick" | "-rule-set" | "-rule-list" | "-rule-delete" | "--open-url" | "--open-file"),
+        "snapshot" => matches!(lower.as_str(), "-save" | "-watch" | "-unwatch" | "-watch-list" | "-read" | "-rule-pick" | "-rule-candidates" | "-rule-preview" | "-rule-set" | "-rule-list" | "-rule-delete" | "--open-url" | "--open-file"),
         "picker" => false,
         "setting" => matches!(lower.as_str(), "-list" | "-set" | "-export" | "-import" | "-bg-import" | "-reset-default" | "-restore-setup" | "-storage" | "-pick-dir" | "-reload" | "-snapshot-storage" | "-snapshot-pick-dir" | "-sync-guide" | "-save" | "-cancel" | "-exit" | "help"),
         "tutorial" => matches!(lower.as_str(), "-start" | "-skip" | "help"),

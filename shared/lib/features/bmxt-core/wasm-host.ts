@@ -28,6 +28,7 @@ import init, {
   security_vault_state,
   send_payload_plan,
   setting_set_patch,
+  snapshot_remote,
   snapshot_rule,
   snapshot_watch_merge,
   list_match,
@@ -470,6 +471,12 @@ export function wasmUiActionRefusal(kind: string, syncEnabled: boolean): string 
   assertReady()
   const key = ui_action_refusal(kind, syncEnabled)
   return key === "" ? null : key
+}
+
+/** EN: Local effect for a peer snapshot request (Rust `snapshot_remote`). */
+export function wasmSnapshotRemote(payloadJson: string): string {
+  assertReady()
+  return snapshot_remote(payloadJson)
 }
 
 /** EN: Snapshot rule validation and matching (Rust `snapshot_rule`). */

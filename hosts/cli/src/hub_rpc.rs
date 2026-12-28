@@ -6,11 +6,11 @@ use std::time::Duration;
 use anyhow::{anyhow, Context, Result};
 use bmxt_sync_wire::{
     BookmarkImportItem, SyncBookmarksOp, SyncNavControlOp, SyncRemoteSearchHit, SyncRemoteTabRow,
-    SyncTabsOp,
+    SyncSnapshotOp, SyncSnapshotQueryOp, SyncTabsOp,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::bus::{PeerTaggedSearchHit, TabsChangedNotice};
+use crate::bus::{PeerTaggedSearchHit, SnapshotReply, TabsChangedNotice};
 use crate::door::DOOR_PORT;
 use crate::msgs::t_cli;
 use crate::security::{self, hub_rpc_policy};
@@ -18,6 +18,8 @@ use crate::security::{self, hub_rpc_policy};
 /// EN: Longer than a held change can take: hold TTL (60 s) + picker pause (300 s) + reply margin.
 const HUB_RPC_TIMEOUT: Duration = Duration::from_secs(420);
 const MAX_RPC_BYTES: usize = 2_000_000;
+/// EN: A whole snapshot reply (`SNAPSHOT_QUERY_MAX_BYTES`) with JSON escaping.
+const MAX_RPC_RESPONSE_BYTES: usize = 6_000_000;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -277,6 +279,34 @@ pub async fn bookmarks_ops(from: &str, op: SyncBookmarksOp) -> Result<()> {
     )
     .await?;
     Ok(())
+}
+
+pub async fn snapshot_query_on(
+    from: &str,
+    remote: &str,
+    op: SyncSnapshotQueryOp,
+    locale: &str,
+) -> Result<SnapshotReply> {
+    let result = call(
+        "snapshot_query_on",
+        serde_json::json!({ "from": from, "remote": remote, "op": op, "locale": locale }),
+    )
+    .await?;
+    serde_json::from_value(result).context("snapshot_query_on decode")
+}
+
+pub async fn snapshot_ops_on(
+    from: &str,
+    remote: &str,
+    op: SyncSnapshotOp,
+    locale: &str,
+) -> Result<SnapshotReply> {
+    let result = call(
+        "snapshot_ops_on",
+        serde_json::json!({ "from": from, "remote": remote, "op": op, "locale": locale }),
+    )
+    .await?;
+    serde_json::from_value(result).context("snapshot_ops_on decode")
 }
 
 pub async fn probe_capabilities_on(from: &str, remote: &str, locale: &str) -> Result<Vec<String>> {
@@ -638,6 +668,34 @@ async fn dispatch_local_inner(
             hub.bookmarks_ops(from, op).await?;
             Ok(serde_json::Value::Null)
         }
+        "snapshot_query_on" => {
+            let from = params.get("from").and_then(|v| v.as_str()).unwrap_or("");
+            let remote = params.get("remote").and_then(|v| v.as_str()).unwrap_or("");
+            let locale = params
+                .get("locale")
+                .and_then(|v| v.as_str())
+                .unwrap_or("en");
+            let op: SyncSnapshotQueryOp = serde_json::from_value(
+                params.get("op").cloned().unwrap_or(serde_json::Value::Null),
+            )?;
+            op.validate().map_err(|e| anyhow!("{e:?}"))?;
+            let reply = hub.snapshot_query_on(from, remote, op, locale).await?;
+            Ok(serde_json::to_value(reply)?)
+        }
+        "snapshot_ops_on" => {
+            let from = params.get("from").and_then(|v| v.as_str()).unwrap_or("");
+            let remote = params.get("remote").and_then(|v| v.as_str()).unwrap_or("");
+            let locale = params
+                .get("locale")
+                .and_then(|v| v.as_str())
+                .unwrap_or("en");
+            let op: SyncSnapshotOp = serde_json::from_value(
+                params.get("op").cloned().unwrap_or(serde_json::Value::Null),
+            )?;
+            op.validate().map_err(|e| anyhow!("{e:?}"))?;
+            let reply = hub.snapshot_ops_on(from, remote, op, locale).await?;
+            Ok(serde_json::to_value(reply)?)
+        }
         "probe_capabilities_on" => {
             let from = params.get("from").and_then(|v| v.as_str()).unwrap_or("");
             let remote = params.get("remote").and_then(|v| v.as_str()).unwrap_or("");
@@ -851,7 +909,7 @@ async fn post_hub_rpc(body: &HubRpcRequest) -> Result<HubRpcResponse> {
         return Err(anyhow!("resident hub rpc HTTP {status_line}"));
     }
     let body_trim = header_body.trim();
-    if body_trim.len() > MAX_RPC_BYTES {
+    if body_trim.len() > MAX_RPC_RESPONSE_BYTES {
         return Err(anyhow!("hub rpc response too large"));
     }
     serde_json::from_str(body_trim).context("parse hub rpc JSON response")

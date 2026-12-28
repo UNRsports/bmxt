@@ -39,6 +39,8 @@ import { createDefaultSyncStabilizers } from "./default-stabilizers"
 import type { SyncStabilizers } from "../stabilizers"
 import type {
   SyncBookmarksOp,
+  SyncSnapshotOp,
+  SyncSnapshotQueryOp,
   SyncNavControlOp,
   SyncRemoteSearchHit,
   SyncRemoteTabRow,
@@ -154,6 +156,16 @@ export type SyncService = {
     deviceId: string,
     op: SyncBookmarksOp
   ): Promise<{ ok: boolean; detail: string | null }>
+  snapshotQuery(
+    deviceId: string,
+    op: SyncSnapshotQueryOp,
+    locale: string
+  ): Promise<{ ok: boolean; detail: string | null; text: string }>
+  snapshotOps(
+    deviceId: string,
+    op: SyncSnapshotOp,
+    locale: string
+  ): Promise<{ ok: boolean; detail: string | null; text: string }>
   navControl(
     deviceId: string,
     tabId: number,
@@ -843,6 +855,22 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
         return { ok: false, detail: gate.detail }
       }
       return s.commandBus.bookmarksOps(deviceId, op)
+    },
+
+    async snapshotQuery(deviceId: string, op: SyncSnapshotQueryOp, locale: string) {
+      const gate = await connectGate(deviceId)
+      if (gate.ready === false) {
+        return { ok: false, detail: gate.detail, text: "" }
+      }
+      return s.commandBus.snapshotQuery(deviceId, op, locale)
+    },
+
+    async snapshotOps(deviceId: string, op: SyncSnapshotOp, locale: string) {
+      const gate = await connectGate(deviceId)
+      if (gate.ready === false) {
+        return { ok: false, detail: gate.detail, text: "" }
+      }
+      return s.commandBus.snapshotOps(deviceId, op, locale)
     },
 
     async navControl(deviceId: string, tabId: number, op: SyncNavControlOp, options) {

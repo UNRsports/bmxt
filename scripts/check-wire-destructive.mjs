@@ -21,7 +21,9 @@ const DESTRUCTIVE_SENDERS = new Set([
   "shared/lib/features/dispatch/handlers/effects/tabs-pull.ts",
   "shared/lib/features/dispatch/handlers/effects/close-window.ts",
   "shared/lib/features/dispatch/handlers/effects/close-group.ts",
+  "shared/lib/features/snapshot/snapshot-remote-client.ts",
   "hosts/cli/src/adapter.rs",
+  "hosts/cli/src/snapshot_remote.rs",
   "hosts/cli/src/security/send_policy.rs"
 ])
 

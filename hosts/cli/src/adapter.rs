@@ -520,7 +520,9 @@ impl<'a> CliHostAdapter<'a> {
                     }
                 }
                 for effect in effects {
-                    self.apply_effect(effect).await?;
+                    if let Err(err) = self.apply_effect(effect).await {
+                        return self.snapshot_failure_outcome(err);
+                    }
                 }
                 Ok(RunOutcome::status(exit_status))
             }
@@ -1149,17 +1151,84 @@ impl<'a> CliHostAdapter<'a> {
             HostEffect::SnapshotOpen { mode, store, path } => {
                 self.apply_snapshot_open(&mode, &store, &path).await
             }
-            HostEffect::SnapshotRule { .. } => {
-                Err(anyhow!(t_cli("cmd.snapshot.rule.needsBrowser", &[])))
+            HostEffect::SnapshotOps {
+                op,
+                tab_id,
+                url,
+                rule,
+                rule_json,
+                device_id,
+            } => {
+                let wire = crate::snapshot_remote::change_op(&op, tab_id, &url, &rule, &rule_json)
+                    .ok_or_else(|| anyhow!(t_cli("cmd.snapshot.remote.rejected", &[])))?;
+                let remote = self.resolve_snapshot_remote(&device_id).await?;
+                let locale = crate::msgs::cli_locale();
+                let reply = self
+                    .require_client()?
+                    .snapshot_ops_on(&self.cfg.device_id, &remote, wire, &locale)
+                    .await?;
+                self.emit_snapshot_reply(reply)
             }
-            HostEffect::SnapshotWatch { .. } => {
-                Err(anyhow!(t_cli("cmd.snapshot.watch.needsBrowser", &[])))
+            HostEffect::SnapshotQuery {
+                op,
+                tab_id,
+                path,
+                selection_json,
+                device_id,
+            } => {
+                let wire = crate::snapshot_remote::query_op(&op, tab_id, &path, &selection_json)
+                    .ok_or_else(|| anyhow!(t_cli("cmd.snapshot.remote.rejected", &[])))?;
+                let remote = self.resolve_snapshot_remote(&device_id).await?;
+                let locale = crate::msgs::cli_locale();
+                let reply = self
+                    .require_client()?
+                    .snapshot_query_on(&self.cfg.device_id, &remote, wire, &locale)
+                    .await?;
+                self.emit_snapshot_reply(reply)
             }
             other => Err(anyhow!(
                 "host effect not supported on CLI: {}",
                 effect_kind(&other)
             )),
         }
+    }
+
+    /// EN: The named peer, or the only connected one when `--device` is omitted.
+    /// JA: 指定されたピア。`--device` を省いたときは接続中の 1 台。
+    async fn resolve_snapshot_remote(&self, device_id: &str) -> Result<String> {
+        let client = self.require_client()?;
+        let device = device_id.trim();
+        if !device.is_empty() {
+            return client.resolve_remote_id(device).await;
+        }
+        let peers = client.list_connected().await;
+        match peers.as_slice() {
+            [] => Err(anyhow!("no connected peers")),
+            [(id, _)] => Ok(id.clone()),
+            _ => Err(anyhow!(t_cli("cmd.snapshot.remote.needDevice", &[]))),
+        }
+    }
+
+    fn emit_snapshot_reply(&mut self, reply: crate::bus::SnapshotReply) -> Result<()> {
+        for line in crate::snapshot_remote::reply_lines(&reply.text) {
+            self.out(line);
+        }
+        if !reply.ok {
+            return Err(crate::snapshot_remote::SnapshotPeerFailure.into());
+        }
+        Ok(())
+    }
+
+    /// EN: Turn a peer snapshot failure into exit status 1 so its stdout lines are kept.
+    fn snapshot_failure_outcome(&mut self, err: anyhow::Error) -> Result<RunOutcome> {
+        if err
+            .downcast_ref::<crate::snapshot_remote::SnapshotPeerFailure>()
+            .is_none()
+        {
+            return Err(err);
+        }
+        self.err(err.to_string());
+        Ok(RunOutcome::status(EXIT_FAILURE))
     }
 
     async fn apply_snapshot_open(&mut self, mode: &str, store: &str, path: &str) -> Result<()> {
@@ -1252,6 +1321,17 @@ impl<'a> CliHostAdapter<'a> {
                         let _ = other;
                         self.out("help");
                     }
+                }
+                Ok(RunOutcome::status(EXIT_SUCCESS))
+            }
+            UiAction::SnapshotSave { line, rule } => {
+                let Some(effect) = bmxt_core::snapshot_remote::save_effect_from_ui(&line, &rule)
+                else {
+                    self.err(t_cli("cmd.snapshot.error.badTabId", &[("tabId", &line)]));
+                    return Ok(RunOutcome::status(EXIT_MISUSE));
+                };
+                if let Err(err) = self.apply_effect(effect).await {
+                    return self.snapshot_failure_outcome(err);
                 }
                 Ok(RunOutcome::status(EXIT_SUCCESS))
             }
@@ -2819,8 +2899,8 @@ fn effect_kind(effect: &HostEffect) -> &'static str {
         HostEffect::SearchPage { .. } => "search_page",
         HostEffect::SearchSnapshot { .. } => "search_snapshot",
         HostEffect::SnapshotOpen { .. } => "snapshot_open",
-        HostEffect::SnapshotRule { .. } => "snapshot_rule",
-        HostEffect::SnapshotWatch { .. } => "snapshot_watch",
+        HostEffect::SnapshotOps { .. } => "snapshot_ops",
+        HostEffect::SnapshotQuery { .. } => "snapshot_query",
         HostEffect::SessionNew { .. } => "session_new",
         HostEffect::SessionNext => "session_next",
         HostEffect::SessionPrev => "session_prev",

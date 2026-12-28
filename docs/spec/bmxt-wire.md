@@ -33,7 +33,7 @@ Do not hand-edit generated files; `pnpm run check:generated` fails on drift.
 | **L2 Frame** | One UTF-8 JSON object per DataChannel text message; size cap; strict schema; sender binding |
 | **L3 RPC** | Request / response correlation, timeouts, streams, idempotency, disconnect handling |
 | **L4 Negotiation** | `wireProtocol`, `features`, `capabilities` via `peer_announce` (and door hello) |
-| **L5 Operations** | `open_tabs`, `tabs_ops`, `nav_control`, `search_query`, `dom_list`, `tab_capture`, `settings_apply`, `storage_bridge_*`, `snapshot_file_*`, … |
+| **L5 Operations** | `open_tabs`, `tabs_ops`, `nav_control`, `search_query`, `dom_list`, `tab_capture`, `settings_apply`, `storage_bridge_*`, `snapshot_file_*`, `snapshot_query`, `snapshot_ops`, … |
 
 ## 3. L2 Frame
 
@@ -66,7 +66,7 @@ Do not hand-edit generated files; `pnpm run check:generated` fails on drift.
 
 ### 4.2 Idempotency
 
-Requests marked `idempotent: false` in the manifest (`open_tabs`, `tabs_ops`, `bookmarks_import`, `bookmarks_ops`, `settings_apply`, `nav_control`) MAY carry `idempotencyKey` (≤ `IDEMPOTENCY_KEY_MAX_BYTES` = 192).
+Requests marked `idempotent: false` in the manifest (`open_tabs`, `tabs_ops`, `bookmarks_import`, `bookmarks_ops`, `settings_apply`, `nav_control`, `snapshot_ops`) MAY carry `idempotencyKey` (≤ `IDEMPOTENCY_KEY_MAX_BYTES` = 192).
 
 Receiver (feature `idempotency_key`):
 
@@ -193,6 +193,8 @@ Receiver policy: `sync -remote-nav --on|--off` (default **on**, so existing CLI 
 | `search_query` on the CLI | The CLI has no browser inventory. It answers `search -list` by searching snapshot Markdown directly under every `bridge/<browser>/bmxt-ui-settings/snapshots/` directory and skipping `snapshots/cache/`. Scopes that need a browser (`--history`, `--bookmark`, `--page`) return `ok: true` with no hits. A browser's local `search` also reads that browser's bridge snapshots through `storage_bridge_list` / `storage_bridge_get` when the localhost CLI advertises `storage_bridge`. Remote `search_query` to a browser still searches that browser's internal snapshot store only. Snapshot hits MAY carry optional `path` and `store` (`internal` or `bridge`). Hits MAY also carry optional `absolutePath`, `dateAdded`, `lastVisitTime`, and `visitCount`. Omitting them does not bump `wireProtocol` |
 | `snapshot_file_stage` | Feature `snapshot_file_open`. `transferId` and `fileName` non-empty; `fileName` is a snapshot Markdown name with no slashes; `browser` is `chrome` \| `brave` \| `firefox` and MUST match the sender's `peer_announce.browser`; `0 < total ≤ 100`; `seq < total`; `data` ≤ `SETTINGS_APPLY_CHUNK_BYTES`. The CLI writes the assembled bytes to `~/.config/bmxt/open-cache/<browser>/snapshots/<fileName>` (size ≤ `SNAPSHOT_MD_MAX_BYTES`). CLI-only inbound; browsers reply `cli_only`. Adding this type does not bump `wireProtocol` |
 | `snapshot_file_open` | Feature `snapshot_file_open`. Same `browser` closed set. `store` is `internal` \| `bridge`. `path` is non-empty, ≤ 192 bytes, and jailed: `internal` opens the sender's open-cache file; `bridge` opens an existing jailed snapshot Markdown under `bridge/<browser>/`, including another browser's subdirectory. The CLI opens the file with the OS default app and replies `openedPath` on success. CLI-only inbound; browsers reply `cli_only`. Senders MUST check the feature and MUST NOT send these types to a peer that does not advertise it |
+| `snapshot_query` | Feature `snapshot_remote`, class `read`. `tabId` 0 means the receiver's current target tab. The receiver revalidates `op` in the Rust core. The reply is one `snapshot_query_result` when it fits in `SNAPSHOT_QUERY_CHUNK_BYTES` (30 000), otherwise `snapshot_query_chunk` frames whose `text` is concatenated. Failures are always a single frame. The sender ends the request with a failure when a chunk is out of order or the total exceeds `SNAPSHOT_QUERY_MAX_BYTES` (2 200 000) |
+| `snapshot_ops` | Feature `snapshot_remote`, class `mutate`. `tabId` 0 means the receiver's current target tab; an empty `rule` or `id` means none. The receiver revalidates `op` in the Rust core and runs the same local effect as its own prompt. The reply `text` is ≤ `SNAPSHOT_OPS_RESULT_MAX_BYTES` (30 000) |
 
 ## 9. Security grants (§35, feature `security_grants`)
 
@@ -215,11 +217,11 @@ Result `detail` tokens: `hold_denied`, `hold_expired`, `hold_rejected`, `securit
 
 ### 9.1 Destructive operations are explicit opt-in
 
-An op is **destructive** when it closes or removes browser state: in BMXT-WIRE/2 the union variants marked `destructive: true` in `bmxt-sync-wire.json` — `tabs_ops` `close_tabs` / `close_windows` / `close_group` and `bookmarks_ops` `remove`. The same rules govern the host-local close that may follow a wire operation (for example closing the local tabs after `open_tabs`). These rules are normative for every host; "MUST" / "MUST NOT" are as in RFC 2119.
+An op is **destructive** when it closes or removes browser state: in BMXT-WIRE/2 the union variants marked `destructive: true` in `bmxt-sync-wire.json` — `tabs_ops` `close_tabs` / `close_windows` / `close_group` `bookmarks_ops` `remove`, and `snapshot_ops` `rule_delete`. The same rules govern the host-local close that may follow a wire operation (for example closing the local tabs after `open_tabs`). These rules are normative for every host; "MUST" / "MUST NOT" are as in RFC 2119.
 
 | # | Rule |
 |---|------|
-| D1 Explicit declaration | A sender MUST send a destructive op only as the direct result of an explicit user declaration for that request: a dedicated destructive command (`close …`, `tab -close`, `bookmark -remove`, the picker `close` action) or an explicit option on a compound command (`--close`). No setting, default, remembered choice, inference, LLM `reason`, or pipe stage may stand in for that declaration |
+| D1 Explicit declaration | A sender MUST send a destructive op only as the direct result of an explicit user declaration for that request: a dedicated destructive command (`close …`, `tab -close`, `bookmark -remove`, `snapshot -rule-delete`, the picker `close` action) or an explicit option on a compound command (`--close`). No setting, default, remembered choice, inference, LLM `reason`, or pipe stage may stand in for that declaration |
 | D2 Off by default | Every compound operation that may end with a destructive step (send, move or pull between devices) MUST keep the source by default. `--close`-style options are off unless typed, and MUST NOT be switched on by a setting |
 | D3 Separate request | A destructive op is always its own `mutate` request (one `op` per request) and is never folded into a non-destructive request. Example: `tab -pull` (peer tabs → this browser; the tab picker only builds this line) opens the tabs here; only with `--close` does it then send `tabs_ops` `close_tabs` to the peer as a separate request |
 | D4 Only what succeeded | When a destructive step follows a non-destructive one, it MUST name only the items the first step completed (`openedUrls` of `open_tabs_result`, tabs a pull actually opened). A partial failure never widens the close |

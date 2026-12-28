@@ -59,6 +59,12 @@ pub const SECURITY_REASON_MAX_BYTES: usize = 900;
 pub const SECURITY_MUTATE_REPLY_TIMEOUT_MS: u64 = 90_000;
 /// EN: Longest total time a receiver stops the hold clock while the user answers that request in the approval picker. Only for requests sent with `waitExtends`.
 pub const SECURITY_HOLD_PAUSE_MAX_MS: u64 = 300_000;
+/// EN: snapshot_query_result / snapshot_query_chunk text cap (UTF-8 bytes; JSON escaping stays within WIRE_SOFT_CAP_BYTES).
+pub const SNAPSHOT_QUERY_CHUNK_BYTES: usize = 30_000;
+/// EN: Total text of one snapshot_query reply (UTF-8 bytes; covers SNAPSHOT_FILE_MAX_BYTES).
+pub const SNAPSHOT_QUERY_MAX_BYTES: usize = 2_200_000;
+/// EN: snapshot_ops_result text cap (UTF-8 bytes).
+pub const SNAPSHOT_OPS_RESULT_MAX_BYTES: usize = 30_000;
 /// EN: Upper bound of `hold_notice.waitMs` (hold TTL + pause budget).
 pub const SECURITY_HOLD_NOTICE_WAIT_MAX_MS: u32 = 360_000;
 
@@ -87,6 +93,7 @@ pub const BMXT_COMPAT_FEATURES: &[&str] = &[
     "security_grants",
     "storage_bridge",
     "snapshot_file_open",
+    "snapshot_remote",
 ];
 
 /// EN: Closed capability vocabulary (peer_announce.capabilities).
@@ -139,6 +146,11 @@ pub const SYNC_BUS_MESSAGE_TYPES: &[&str] = &[
     "snapshot_file_stage_result",
     "snapshot_file_open",
     "snapshot_file_open_result",
+    "snapshot_query",
+    "snapshot_query_result",
+    "snapshot_query_chunk",
+    "snapshot_ops",
+    "snapshot_ops_result",
     "peer_announce",
     "hold_notice",
 ];
@@ -153,6 +165,7 @@ pub const SYNC_BUS_IDEMPOTENT_REQUESTS: &[&str] = &[
     "tab_capture",
     "storage_bridge_get",
     "storage_bridge_list",
+    "snapshot_query",
 ];
 
 fn default_true() -> bool {
@@ -632,6 +645,158 @@ impl SyncNavControlOp {
             SyncNavControlOp::MovePath { .. } => "move_path",
             SyncNavControlOp::TypePath { .. } => "type_path",
             SyncNavControlOp::Heartbeat => "heartbeat",
+        }
+    }
+}
+
+/// EN: Peer snapshot reads (feature snapshot_remote).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum SyncSnapshotQueryOp {
+    #[serde(rename = "watch_list")]
+    WatchList,
+    #[serde(rename = "rule_list")]
+    RuleList,
+    #[serde(rename = "read")]
+    Read {
+        /// EN: File name in the receiver's internal snapshot store.
+        path: String,
+    },
+    #[serde(rename = "rule_candidates")]
+    RuleCandidates {
+        /// EN: 0 = the receiver's current target tab.
+        #[serde(rename = "tabId")]
+        tab_id: u32,
+    },
+    #[serde(rename = "rule_preview")]
+    RulePreview {
+        /// EN: 0 = the receiver's current target tab.
+        #[serde(rename = "tabId")]
+        tab_id: u32,
+        include: Vec<String>,
+        exclude: Vec<String>,
+    },
+}
+
+impl SyncSnapshotQueryOp {
+    pub fn validate(&self) -> Result<(), WireError> {
+        match self {
+            SyncSnapshotQueryOp::WatchList => {}
+            SyncSnapshotQueryOp::RuleList => {}
+            SyncSnapshotQueryOp::Read { path, .. } => {
+                if path.is_empty() { return Err(WireError::Invalid); }
+                if path.len() > 192 { return Err(WireError::TooLarge); }
+            }
+            SyncSnapshotQueryOp::RuleCandidates { tab_id, .. } => {
+                if *tab_id > 2147483647 { return Err(WireError::Invalid); }
+            }
+            SyncSnapshotQueryOp::RulePreview { tab_id, include, exclude, .. } => {
+                if *tab_id > 2147483647 { return Err(WireError::Invalid); }
+                if include.len() > 8 { return Err(WireError::TooLarge); }
+                for item in include.iter() { if item.is_empty() { return Err(WireError::Invalid); } if item.len() > 512 { return Err(WireError::TooLarge); } }
+                if exclude.len() > 8 { return Err(WireError::TooLarge); }
+                for item in exclude.iter() { if item.is_empty() { return Err(WireError::Invalid); } if item.len() > 512 { return Err(WireError::TooLarge); } }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn tag(&self) -> &'static str {
+        match self {
+            SyncSnapshotQueryOp::WatchList => "watch_list",
+            SyncSnapshotQueryOp::RuleList => "rule_list",
+            SyncSnapshotQueryOp::Read { .. } => "read",
+            SyncSnapshotQueryOp::RuleCandidates { .. } => "rule_candidates",
+            SyncSnapshotQueryOp::RulePreview { .. } => "rule_preview",
+        }
+    }
+}
+
+/// EN: Peer snapshot changes (feature snapshot_remote).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum SyncSnapshotOp {
+    #[serde(rename = "save")]
+    Save {
+        /// EN: 0 = the receiver's current target tab.
+        #[serde(rename = "tabId")]
+        tab_id: u32,
+        /// EN: Snapshot rule id; empty = none.
+        rule: String,
+    },
+    #[serde(rename = "watch")]
+    Watch {
+        /// EN: 0 = the receiver's current target tab.
+        #[serde(rename = "tabId")]
+        tab_id: u32,
+        /// EN: Snapshot rule id; empty = none.
+        rule: String,
+    },
+    #[serde(rename = "unwatch")]
+    Unwatch {
+        /// EN: 0 = the receiver's current target tab.
+        #[serde(rename = "tabId")]
+        tab_id: u32,
+        /// EN: Watched https URL; empty = use tabId.
+        url: String,
+    },
+    #[serde(rename = "rule_set")]
+    RuleSet {
+        /// EN: Existing rule id to update; empty = create.
+        id: String,
+        scope: String,
+        url: String,
+        include: Vec<String>,
+        exclude: Vec<String>,
+    },
+    /// EN: Destructive (§9.1): sent only by an explicit snapshot -rule-delete.
+    #[serde(rename = "rule_delete")]
+    RuleDelete {
+        id: String,
+    },
+}
+
+impl SyncSnapshotOp {
+    pub fn validate(&self) -> Result<(), WireError> {
+        match self {
+            SyncSnapshotOp::Save { tab_id, rule, .. } => {
+                if *tab_id > 2147483647 { return Err(WireError::Invalid); }
+                if rule.len() > 64 { return Err(WireError::TooLarge); }
+            }
+            SyncSnapshotOp::Watch { tab_id, rule, .. } => {
+                if *tab_id > 2147483647 { return Err(WireError::Invalid); }
+                if rule.len() > 64 { return Err(WireError::TooLarge); }
+            }
+            SyncSnapshotOp::Unwatch { tab_id, url, .. } => {
+                if *tab_id > 2147483647 { return Err(WireError::Invalid); }
+                if url.len() > 2048 { return Err(WireError::TooLarge); }
+            }
+            SyncSnapshotOp::RuleSet { id, scope, url, include, exclude, .. } => {
+                if id.len() > 64 { return Err(WireError::TooLarge); }
+                if scope.len() > 16 { return Err(WireError::TooLarge); }
+                if !["exact", "path", "host", "domain"].contains(&scope.as_str()) { return Err(WireError::Invalid); }
+                if url.is_empty() { return Err(WireError::Invalid); }
+                if url.len() > 2048 { return Err(WireError::TooLarge); }
+                if include.len() > 8 { return Err(WireError::TooLarge); }
+                for item in include.iter() { if item.is_empty() { return Err(WireError::Invalid); } if item.len() > 512 { return Err(WireError::TooLarge); } }
+                if exclude.len() > 8 { return Err(WireError::TooLarge); }
+                for item in exclude.iter() { if item.is_empty() { return Err(WireError::Invalid); } if item.len() > 512 { return Err(WireError::TooLarge); } }
+            }
+            SyncSnapshotOp::RuleDelete { id, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if id.len() > 64 { return Err(WireError::TooLarge); }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn tag(&self) -> &'static str {
+        match self {
+            SyncSnapshotOp::Save { .. } => "save",
+            SyncSnapshotOp::Watch { .. } => "watch",
+            SyncSnapshotOp::Unwatch { .. } => "unwatch",
+            SyncSnapshotOp::RuleSet { .. } => "rule_set",
+            SyncSnapshotOp::RuleDelete { .. } => "rule_delete",
         }
     }
 }
@@ -1170,6 +1335,66 @@ pub enum SyncBusCommand {
         #[serde(rename = "openedPath", default, skip_serializing_if = "Option::is_none")]
         opened_path: Option<String>,
     },
+    /// EN: Read peer snapshot state, bodies, selector candidates, or a rule preview (feature snapshot_remote).
+    #[serde(rename = "snapshot_query")]
+    SnapshotQuery {
+        id: String,
+        from: String,
+        op: SyncSnapshotQueryOp,
+        /// EN: Locale hint (`en` / `ja`).
+        locale: String,
+    },
+    #[serde(rename = "snapshot_query_result")]
+    SnapshotQueryResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        text: String,
+    },
+    /// EN: Ordered snapshot_query text fragment (eof closes the stream for replyTo).
+    #[serde(rename = "snapshot_query_chunk")]
+    SnapshotQueryChunk {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        seq: u32,
+        eof: bool,
+        text: String,
+    },
+    /// EN: Save, watch, unwatch, or change a snapshot rule on a peer browser (feature snapshot_remote).
+    #[serde(rename = "snapshot_ops")]
+    SnapshotOps {
+        id: String,
+        from: String,
+        op: SyncSnapshotOp,
+        /// EN: Locale hint (`en` / `ja`).
+        locale: String,
+        /// EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+        /// EN: Sender extends its reply wait when the receiver answers `hold_notice` `paused` with `waitMs`.
+        #[serde(rename = "waitExtends", default, skip_serializing_if = "Option::is_none")]
+        wait_extends: Option<bool>,
+        /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
+        #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
+        idempotency_key: Option<String>,
+    },
+    #[serde(rename = "snapshot_ops_result")]
+    SnapshotOpsResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        text: String,
+    },
     /// EN: Advertise wire protocol + feature set (+ optional capabilities).
     #[serde(rename = "peer_announce")]
     PeerAnnounce {
@@ -1438,6 +1663,36 @@ impl SyncBusCommand {
                 if from.is_empty() { return Err(WireError::Invalid); }
                 if let Some(value) = opened_path { if value.len() > 1024 { return Err(WireError::TooLarge); } }
             }
+            SyncBusCommand::SnapshotQuery { id, from, op, locale, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                op.validate()?;
+                if locale.len() > 8 { return Err(WireError::TooLarge); }
+            }
+            SyncBusCommand::SnapshotQueryResult { id, from, text, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if text.len() > 30000 { return Err(WireError::TooLarge); }
+            }
+            SyncBusCommand::SnapshotQueryChunk { id, from, seq, text, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if *seq > 1000 { return Err(WireError::Invalid); }
+                if text.len() > 30000 { return Err(WireError::TooLarge); }
+            }
+            SyncBusCommand::SnapshotOps { id, from, op, locale, reason, idempotency_key, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                op.validate()?;
+                if locale.len() > 8 { return Err(WireError::TooLarge); }
+                if let Some(value) = reason { if value.len() > 900 { return Err(WireError::TooLarge); } }
+                if let Some(value) = idempotency_key { if value.len() > 192 { return Err(WireError::TooLarge); } }
+            }
+            SyncBusCommand::SnapshotOpsResult { id, from, text, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if text.len() > 30000 { return Err(WireError::TooLarge); }
+            }
             SyncBusCommand::PeerAnnounce { id, from, capabilities, browser, display_name, .. } => {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
@@ -1500,6 +1755,11 @@ impl SyncBusCommand {
             SyncBusCommand::SnapshotFileStageResult { id, .. } => id,
             SyncBusCommand::SnapshotFileOpen { id, .. } => id,
             SyncBusCommand::SnapshotFileOpenResult { id, .. } => id,
+            SyncBusCommand::SnapshotQuery { id, .. } => id,
+            SyncBusCommand::SnapshotQueryResult { id, .. } => id,
+            SyncBusCommand::SnapshotQueryChunk { id, .. } => id,
+            SyncBusCommand::SnapshotOps { id, .. } => id,
+            SyncBusCommand::SnapshotOpsResult { id, .. } => id,
             SyncBusCommand::PeerAnnounce { id, .. } => id,
             SyncBusCommand::HoldNotice { id, .. } => id,
         }
@@ -1548,6 +1808,11 @@ impl SyncBusCommand {
             SyncBusCommand::SnapshotFileStageResult { from, .. } => from,
             SyncBusCommand::SnapshotFileOpen { from, .. } => from,
             SyncBusCommand::SnapshotFileOpenResult { from, .. } => from,
+            SyncBusCommand::SnapshotQuery { from, .. } => from,
+            SyncBusCommand::SnapshotQueryResult { from, .. } => from,
+            SyncBusCommand::SnapshotQueryChunk { from, .. } => from,
+            SyncBusCommand::SnapshotOps { from, .. } => from,
+            SyncBusCommand::SnapshotOpsResult { from, .. } => from,
             SyncBusCommand::PeerAnnounce { from, .. } => from,
             SyncBusCommand::HoldNotice { from, .. } => from,
         }
@@ -1596,6 +1861,11 @@ impl SyncBusCommand {
             SyncBusCommand::SnapshotFileStageResult { .. } => "snapshot_file_stage_result",
             SyncBusCommand::SnapshotFileOpen { .. } => "snapshot_file_open",
             SyncBusCommand::SnapshotFileOpenResult { .. } => "snapshot_file_open_result",
+            SyncBusCommand::SnapshotQuery { .. } => "snapshot_query",
+            SyncBusCommand::SnapshotQueryResult { .. } => "snapshot_query_result",
+            SyncBusCommand::SnapshotQueryChunk { .. } => "snapshot_query_chunk",
+            SyncBusCommand::SnapshotOps { .. } => "snapshot_ops",
+            SyncBusCommand::SnapshotOpsResult { .. } => "snapshot_ops_result",
             SyncBusCommand::PeerAnnounce { .. } => "peer_announce",
             SyncBusCommand::HoldNotice { .. } => "hold_notice",
         }
@@ -1644,6 +1914,11 @@ impl SyncBusCommand {
             SyncBusCommand::SnapshotFileStageResult { reply_to, .. } => Some(reply_to.as_str()),
             SyncBusCommand::SnapshotFileOpen { .. } => None,
             SyncBusCommand::SnapshotFileOpenResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::SnapshotQuery { .. } => None,
+            SyncBusCommand::SnapshotQueryResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::SnapshotQueryChunk { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::SnapshotOps { .. } => None,
+            SyncBusCommand::SnapshotOpsResult { reply_to, .. } => Some(reply_to.as_str()),
             SyncBusCommand::PeerAnnounce { .. } => None,
             SyncBusCommand::HoldNotice { .. } => None,
         }
@@ -1692,6 +1967,11 @@ impl SyncBusCommand {
             SyncBusCommand::SnapshotFileStageResult { .. } => None,
             SyncBusCommand::SnapshotFileOpen { idempotency_key, .. } => idempotency_key.as_deref(),
             SyncBusCommand::SnapshotFileOpenResult { .. } => None,
+            SyncBusCommand::SnapshotQuery { .. } => None,
+            SyncBusCommand::SnapshotQueryResult { .. } => None,
+            SyncBusCommand::SnapshotQueryChunk { .. } => None,
+            SyncBusCommand::SnapshotOps { idempotency_key, .. } => idempotency_key.as_deref(),
+            SyncBusCommand::SnapshotOpsResult { .. } => None,
             SyncBusCommand::PeerAnnounce { .. } => None,
             SyncBusCommand::HoldNotice { .. } => None,
         }
@@ -1741,6 +2021,11 @@ impl SyncBusCommand {
             SyncBusCommand::SnapshotFileStageResult { .. } => None,
             SyncBusCommand::SnapshotFileOpen { .. } => Some("setup"),
             SyncBusCommand::SnapshotFileOpenResult { .. } => None,
+            SyncBusCommand::SnapshotQuery { .. } => Some("read"),
+            SyncBusCommand::SnapshotQueryResult { .. } => None,
+            SyncBusCommand::SnapshotQueryChunk { .. } => None,
+            SyncBusCommand::SnapshotOps { .. } => Some("mutate"),
+            SyncBusCommand::SnapshotOpsResult { .. } => None,
             SyncBusCommand::PeerAnnounce { .. } => None,
             SyncBusCommand::HoldNotice { .. } => None,
         }
@@ -1790,6 +2075,11 @@ impl SyncBusCommand {
             SyncBusCommand::SnapshotFileStageResult { .. } => {}
             SyncBusCommand::SnapshotFileOpen { .. } => {}
             SyncBusCommand::SnapshotFileOpenResult { .. } => {}
+            SyncBusCommand::SnapshotQuery { .. } => {}
+            SyncBusCommand::SnapshotQueryResult { .. } => {}
+            SyncBusCommand::SnapshotQueryChunk { .. } => {}
+            SyncBusCommand::SnapshotOps { wait_extends, .. } => *wait_extends = Some(value),
+            SyncBusCommand::SnapshotOpsResult { .. } => {}
             SyncBusCommand::PeerAnnounce { .. } => {}
             SyncBusCommand::HoldNotice { .. } => {}
         }
@@ -1839,6 +2129,11 @@ impl SyncBusCommand {
             SyncBusCommand::SnapshotFileStageResult { .. } => false,
             SyncBusCommand::SnapshotFileOpen { .. } => false,
             SyncBusCommand::SnapshotFileOpenResult { .. } => false,
+            SyncBusCommand::SnapshotQuery { .. } => false,
+            SyncBusCommand::SnapshotQueryResult { .. } => false,
+            SyncBusCommand::SnapshotQueryChunk { .. } => false,
+            SyncBusCommand::SnapshotOps { wait_extends, .. } => *wait_extends == Some(true),
+            SyncBusCommand::SnapshotOpsResult { .. } => false,
             SyncBusCommand::PeerAnnounce { .. } => false,
             SyncBusCommand::HoldNotice { .. } => false,
         }

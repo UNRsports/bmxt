@@ -33,7 +33,7 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 | **L2 Frame** | DataChannel テキスト 1 件 = UTF-8 JSON 1 オブジェクト。サイズ上限・厳格スキーマ・送信元照合 |
 | **L3 RPC** | 要求 / 応答の対応付け・タイムアウト・ストリーム・冪等性・切断時の扱い |
 | **L4 Negotiation** | `peer_announce`（と door hello）による `wireProtocol` / `features` / `capabilities` |
-| **L5 Operations** | `open_tabs`・`tabs_ops`・`nav_control`・`search_query`・`dom_list`・`tab_capture`・`settings_apply`・`storage_bridge_*`・`snapshot_file_*` など |
+| **L5 Operations** | `open_tabs`・`tabs_ops`・`nav_control`・`search_query`・`dom_list`・`tab_capture`・`settings_apply`・`storage_bridge_*`・`snapshot_file_*`・`snapshot_query`・`snapshot_ops` など |
 
 ## 3. L2 Frame
 
@@ -66,7 +66,7 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 
 ### 4.2 冪等性
 
-マニフェストで `idempotent: false` の要求（`open_tabs`・`tabs_ops`・`bookmarks_import`・`bookmarks_ops`・`settings_apply`・`nav_control`）は `idempotencyKey`（≤ `IDEMPOTENCY_KEY_MAX_BYTES` = 192）を付けてもかまいません。
+マニフェストで `idempotent: false` の要求（`open_tabs`・`tabs_ops`・`bookmarks_import`・`bookmarks_ops`・`settings_apply`・`nav_control`・`snapshot_ops`）は `idempotencyKey`（≤ `IDEMPOTENCY_KEY_MAX_BYTES` = 192）を付けてもかまいません。
 
 受信側（feature `idempotency_key`）:
 
@@ -189,6 +189,8 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 | CLI への `search_query` | CLI にブラウザ在庫は無い。`search -list` には、各 `bridge/<browser>/bmxt-ui-settings/snapshots/` 直下の snapshot Markdown を検索して答える。`snapshots/cache/` は検索しない。ブラウザが必要なスコープ（`--history` · `--bookmark` · `--page`）は `ok: true` でヒット無し。ブラウザのローカル `search` は、localhost CLI が `storage_bridge` を告知しているとき、そのブラウザの bridge snapshot も `storage_bridge_list` / `storage_bridge_get` で読む。ブラウザへの遠隔 `search_query` は、そのブラウザの内部 snapshot だけを検索する。snapshot ヒットは任意の `path` と `store`（`internal` または `bridge`）を付けてよい。ヒットは任意の `absolutePath` · `dateAdded` · `lastVisitTime` · `visitCount` も付けてよい。省略しても `wireProtocol` は上げない |
 | `snapshot_file_stage` | feature `snapshot_file_open`。`transferId` と `fileName` は空でない。`fileName` はスラッシュ無しの snapshot Markdown 名。`browser` は `chrome` \| `brave` \| `firefox` で、送り手の `peer_announce.browser` と一致しなければならない。`0 < total ≤ 100`。`seq < total`。`data` ≤ `SETTINGS_APPLY_CHUNK_BYTES`。CLI は組み立てたバイトを `~/.config/bmxt/open-cache/<browser>/snapshots/<fileName>` へ書く（上限 `SNAPSHOT_MD_MAX_BYTES`）。inbound は CLI のみ。ブラウザは `cli_only` を返す。この型の追加だけでは `wireProtocol` は上げない |
 | `snapshot_file_open` | feature `snapshot_file_open`。`browser` は同じ閉集合。`store` は `internal` \| `bridge`。`path` は空でなく 192 バイト以下で jail する。`internal` は送り手の open-cache、`bridge` は `bridge/<browser>/` 配下の既存 snapshot Markdown（他ブラウザのサブディレクトリを含む）を開く。CLI は OS の既定アプリで開き、成功時に `openedPath` を返す。inbound は CLI のみ。ブラウザは `cli_only` を返す。送信側は feature を確認し、告知していない peer へは送ってはならない |
+| `snapshot_query` | feature `snapshot_remote`、区分 `read`。`tabId` 0 は受信側の現在の対象タブ。受信側は `op` を Rust コアで再検証する。応答は `SNAPSHOT_QUERY_CHUNK_BYTES`（30 000）に収まれば `snapshot_query_result` 1 件、超えれば `snapshot_query_chunk` の `text` を連結する。失敗は常に 1 件で返す。chunk の順序が崩れた場合と合計が `SNAPSHOT_QUERY_MAX_BYTES`（2 200 000）を超えた場合、送信側は要求を失敗で終える |
+| `snapshot_ops` | feature `snapshot_remote`、区分 `mutate`。`tabId` 0 は受信側の現在の対象タブ、空の `rule` と `id` は指定なし。受信側は `op` を Rust コアで再検証し、自分のプロンプトと同じローカル effect を実行する。応答の `text` は `SNAPSHOT_OPS_RESULT_MAX_BYTES`（30 000）以下 |
 
 ## 9. セキュリティ許可（§35、feature `security_grants`）
 
@@ -211,11 +213,11 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 
 ### 9.1 破壊的な操作は明示した場合だけ
 
-ブラウザの状態を閉じる · 消す op を **破壊的** と呼ぶ。BMXT-WIRE/2 では `bmxt-sync-wire.json` で `destructive: true` を付けた union の variant が該当する — `tabs_ops` の `close_tabs` / `close_windows` / `close_group` と、`bookmarks_ops` の `remove`。ワイヤ操作の後に続くホスト内の「閉じる」（例: `open_tabs` の後にローカルのタブを閉じる）にも同じ規則を適用する。以下はすべてのホストに対する規範で、「しなければならない（MUST）」「してはならない（MUST NOT）」は RFC 2119 の意味で用いる。
+ブラウザの状態を閉じる · 消す op を **破壊的** と呼ぶ。BMXT-WIRE/2 では `bmxt-sync-wire.json` で `destructive: true` を付けた union の variant が該当する — `tabs_ops` の `close_tabs` / `close_windows` / `close_group` 、`bookmarks_ops` の `remove`、`snapshot_ops` の `rule_delete`。ワイヤ操作の後に続くホスト内の「閉じる」（例: `open_tabs` の後にローカルのタブを閉じる）にも同じ規則を適用する。以下はすべてのホストに対する規範で、「しなければならない（MUST）」「してはならない（MUST NOT）」は RFC 2119 の意味で用いる。
 
 | # | 規則 |
 |---|------|
-| D1 明示の宣言 | 送信側は、その要求に対する利用者の明示の宣言を直接の理由とする場合に限り、破壊的な op を送らなければならない。宣言とは、破壊専用のコマンド（`close …` · `tab -close` · `bookmark -remove` · picker の `close` 操作）か、複合コマンドの明示オプション（`--close`）である。設定 · 既定値 · 記憶した選択 · 推測 · LLM の `reason` · パイプの段は、この宣言の代わりにしてはならない |
+| D1 明示の宣言 | 送信側は、その要求に対する利用者の明示の宣言を直接の理由とする場合に限り、破壊的な op を送らなければならない。宣言とは、破壊専用のコマンド（`close …` · `tab -close` · `bookmark -remove` · `snapshot -rule-delete` · picker の `close` 操作）か、複合コマンドの明示オプション（`--close`）である。設定 · 既定値 · 記憶した選択 · 推測 · LLM の `reason` · パイプの段は、この宣言の代わりにしてはならない |
 | D2 既定は非破壊 | 最後に破壊的な段を持ちうる複合操作（デバイス間の送信 · 移動 · 取り込み）は、既定で元を残さなければならない。`--close` 型のオプションは入力しない限りオフで、設定でオンにしてはならない |
 | D3 別の要求 | 破壊的な op は常に単独の `mutate` 要求（1 要求に 1 `op`）として送り、非破壊の要求に混ぜてはならない。例: `tab -pull`（peer のタブ → このブラウザ。タブ picker はこの行を組み立てるだけ）はタブをここに開く。`--close` のときだけ、続けて別の要求として peer へ `tabs_ops` の `close_tabs` を送る |
 | D4 成功した分だけ | 非破壊の段の後に破壊的な段が続く場合、最初の段で完了した項目（`open_tabs_result` の `openedUrls`、取り込みで実際に開いたタブ）だけを指定しなければならない。一部が失敗しても「閉じる」範囲を広げてはならない |

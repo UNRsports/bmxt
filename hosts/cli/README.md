@@ -196,6 +196,8 @@ bmxt mcp
 
 **Visual + `dom` / `nav` for agents:** **`tab_shot`** returns a **DOM schematic** (labeled interactive boxes; not a photographic pixel screenshot) plus **`tab-shot-target:`** lines with **paths** for **`bmxt_run`** `nav -click|-move|-type --tab … --path …`. Use **`dom_list`** when you need a fuller inventory or **`scroll_scan`**. Re-**`tab_shot`** to verify. Do **not** expect MCP to drive Interactive **`nav -enter`** HUD. After upgrading `bmxt`, restart the **daemon** and toggle MCP off/on so door parse and tool schemas refresh.
 
+**Snapshots for agents:** Run the extension's snapshot commands through **`bmxt_run`** with `--device <id>`. Start with `snapshot -watch <tabId> --device <id>`, find the file with `snapshot -watch-list --device <id>`, and read it with `snapshot -read --path <file> --device <id>`. To change what is captured, use `snapshot -rule-candidates`, `snapshot -rule-preview`, and `snapshot -rule-set`, then restart the watch with `--rule <ruleId>`.
+
 **Google Search (soft):** do **not** open SERP URLs (`google.*/search?q=…`) via `open_url` / `tab_send` / `bmxt_run`. Reuse or open only the homepage, then **`dom_list` → `nav -type` → `nav -click`**.
 
 **Security (every change is approved by a person):** `bmxt mcp` lists every tool. Read tools are sent read-only. A state-changing line (open URL, close, `nav -click|-type`, `tab -send`, pipes into effects …) is delivered to the target browser, which **holds** it and opens an approval picker next to its prompt; nothing runs until a person there types `approve` and the confirmation code shown for that request (once, or a time-limited window for browser peers). Pass a short **`reason`** (shown with the request). Denied or expired requests return guidance text (exit 1); do not retry around them. Lines that change the CLI itself (`setting -set`, `sync -setname`, …) are refused from the door — run them in the human REPL. Reading another browser's page (`dom_list`, `tab_shot`) needs `sync -allow <device> --dom|--capture` typed on the browser being read. `--allow-mutations` is removed (accepted and ignored with a notice). Update the extension and the CLI together: an older resident or peer is refused with an update hint. Page-derived stdout is wrapped in `<<<BMXT_UNTRUSTED_PAGE_DATA nonce=…>>> … <<<END_BMXT_UNTRUSTED_PAGE_DATA nonce=…>>>` (fresh random nonce per call) so the client can tell web content from instructions.
@@ -417,6 +419,8 @@ bmxt mcp
 | `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | 変更（peer 操作）— 受信側ブラウザで人が承認するまで保留。`reason` を受け取る |
 
 **エージェント向け視覚 + `dom` / `nav`:** **`tab_shot`** は操作要素の **DOM 模式図**（実画面の画素スクショではない）と **`tab-shot-target:`**（**path** 付き）を返す。その path で **`bmxt_run`** の `nav -click|-move|-type --tab … --path …` を実行する。より広い inventory や **`scroll_scan`** が必要なときだけ **`dom_list`** を使う。必要なら再 **`tab_shot`**。MCP から Interactive の **`nav -enter`** HUD は駆動しない。`bmxt` 更新後は **daemon** 再起動と MCP オフ→オンで door parse とツールスキーマを両方更新する。
+
+**エージェント向け snapshot:** 拡張と同じ snapshot コマンドに `--device <id>` を付けて **`bmxt_run`** で実行する。`snapshot -watch <tabId> --device <id>` で監視を始め、`snapshot -watch-list --device <id>` でファイル名を調べ、`snapshot -read --path <file> --device <id>` で本文を読む。取得範囲を変えるときは `snapshot -rule-candidates` · `snapshot -rule-preview` · `snapshot -rule-set` を使い、`--rule <ruleId>` を付けて監視を始め直す。
 
 **Google 検索（ソフト）:** SERP URL（`google.*/search?q=…`）を `open_url` / `tab_send` / `bmxt_run` で直開きしない。ホームページ再利用／オープン後に **`dom_list` → `nav -type` → `nav -click`**。
 

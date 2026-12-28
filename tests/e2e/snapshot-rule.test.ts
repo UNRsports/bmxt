@@ -115,6 +115,18 @@ describe("snapshot capture rules", () => {
     assert.doesNotMatch(saved, /SIDEBAR|TOOLBAR/)
   })
 
+  it("lists selector candidates, previews a selection, and reads a saved snapshot", async () => {
+    const { driver } = session
+    await runPromptLine(driver, `snapshot -rule-candidates ${tabId}`)
+    await expectLogContains(driver, "#log")
+    await runPromptLine(driver, `snapshot -rule-preview ${tabId} --include '#first'`)
+    await expectLogContains(driver, "FIRST LINE")
+    const [name] = Object.keys(await storedSnapshots(driver))
+    assert.ok(name)
+    await runPromptLine(driver, `snapshot -read --path ${name}`)
+    await expectLogContains(driver, "LAST LINE")
+  })
+
   it("watches with a rule and stops when the rule is deleted", async () => {
     const { driver } = session
     const [rule] = await storedRules(driver)

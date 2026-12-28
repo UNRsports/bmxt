@@ -595,10 +595,6 @@
     "ja": "error: snapshot の監視 URL は https の絶対 URL です: {url}",
     "en": "error: snapshot watch URL must be an absolute https URL: {url}"
   },
-  "cmd.snapshot.watch.needsBrowser": {
-    "ja": "error: snapshot -watch / -unwatch / -watch-list はブラウザの拡張から実行してください。",
-    "en": "error: snapshot -watch / -unwatch / -watch-list needs the browser extension host."
-  },
   "cmd.snapshot.usage.line6": {
     "ja": "       snapshot -rule-pick [<tabId>]  — ページ上で取得する要素を選んでルールを作る",
     "en": "       snapshot -rule-pick [<tabId>]  — pick page elements to create a capture rule"
@@ -606,6 +602,34 @@
   "cmd.snapshot.usage.line7": {
     "ja": "       snapshot -rule-set [--id <id>] --scope <exact|path|host|domain> --url <https-url> --include '<selector>' [--exclude '<selector>'] | snapshot -rule-list | snapshot -rule-delete --id <id>",
     "en": "       snapshot -rule-set [--id <id>] --scope <exact|path|host|domain> --url <https-url> --include '<selector>' [--exclude '<selector>'] | snapshot -rule-list | snapshot -rule-delete --id <id>"
+  },
+  "cmd.snapshot.usage.line8": {
+    "ja": "       snapshot -read --path <path> | snapshot -rule-candidates [<tabId>] | snapshot -rule-preview [<tabId>] --include '<selector>' [--exclude '<selector>']",
+    "en": "       snapshot -read --path <path> | snapshot -rule-candidates [<tabId>] | snapshot -rule-preview [<tabId>] --include '<selector>' [--exclude '<selector>']"
+  },
+  "cmd.snapshot.usage.line9": {
+    "ja": "       別のブラウザで実行するには --device <id> を付けます（-rule-pick と --open-* を除く）",
+    "en": "       Add --device <id> to run on another browser (except -rule-pick and --open-*)"
+  },
+  "cmd.snapshot.error.badDevice": {
+    "ja": "error: 不正なデバイス ID です: {device}",
+    "en": "error: invalid device id: {device}"
+  },
+  "cmd.snapshot.remote.needDevice": {
+    "ja": "error: 複数のブラウザが接続されています。--device <id> で対象を指定してください。",
+    "en": "error: several browsers are connected. Choose one with --device <id>."
+  },
+  "cmd.snapshot.remote.updatePeer": {
+    "ja": "error: {device} は snapshot の遠隔操作に対応していません。そのブラウザの BMXt を更新してください。",
+    "en": "error: {device} does not support remote snapshot commands. Update BMXt on that browser."
+  },
+  "cmd.snapshot.remote.failed": {
+    "ja": "error: ブラウザでの snapshot 操作に失敗しました。",
+    "en": "error: the snapshot command failed on the browser."
+  },
+  "cmd.snapshot.remote.rejected": {
+    "ja": "error: snapshot の要求を拒否しました。",
+    "en": "error: snapshot request rejected."
   },
   "cmd.snapshot.error.badRuleId": {
     "ja": "error: snapshot ルールの id が不正です: {id}",
@@ -622,10 +646,6 @@
   "cmd.snapshot.error.ruleTooLarge": {
     "ja": "error: snapshot {option} のルールが大きすぎます",
     "en": "error: the snapshot {option} rule is too large"
-  },
-  "cmd.snapshot.rule.needsBrowser": {
-    "ja": "error: snapshot のルール操作はブラウザの拡張から実行してください。",
-    "en": "error: snapshot rule commands need the browser extension host."
   },
   "cmd.snapshot.rule.notFound": {
     "ja": "error: snapshot ルールが見つかりません: {id}",
@@ -676,8 +696,8 @@
     "en": "error: snapshot --path is invalid: {path}"
   },
   "cmd.snapshot.open.cliInternal": {
-    "ja": "error: CLI には内部 snapshot がありません。--store bridge を使うか、拡張の BMXt から実行してください。",
-    "en": "error: the CLI has no internal snapshot store. Use --store bridge, or run this from the extension BMXt prompt."
+    "ja": "error: CLI には内部 snapshot がありません。--store bridge を使うか、snapshot -read --path <path> --device <id> でブラウザの snapshot を読んでください。",
+    "en": "error: the CLI has no internal snapshot store. Use --store bridge, or read a browser snapshot with snapshot -read --path <path> --device <id>."
   },
   "cmd.snapshot.open.notFound": {
     "ja": "error: snapshot が見つかりません: {store} {path}",

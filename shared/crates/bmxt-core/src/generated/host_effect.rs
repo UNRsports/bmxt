@@ -210,18 +210,22 @@ pub enum HostEffect {
     path: String,
     store: String,
     },
-    #[serde(rename = "snapshot_rule")]
-    SnapshotRule {
-    id: String,
-    op: String,
-    rule_json: String,
-    },
-    #[serde(rename = "snapshot_watch")]
-    SnapshotWatch {
+    #[serde(rename = "snapshot_ops")]
+    SnapshotOps {
+    device_id: String,
     op: String,
     rule: String,
+    rule_json: String,
     tab_id: i64,
     url: String,
+    },
+    #[serde(rename = "snapshot_query")]
+    SnapshotQuery {
+    device_id: String,
+    op: String,
+    path: String,
+    selection_json: String,
+    tab_id: i64,
     },
     #[serde(rename = "tab_go_back")]
     TabGoBack {
@@ -347,8 +351,8 @@ impl HostEffect {
             Self::SessionNext => Access::Write,
             Self::SessionPrev => Access::Write,
             Self::SnapshotOpen { .. } => Access::Write,
-            Self::SnapshotRule { .. } => Access::Write,
-            Self::SnapshotWatch { .. } => Access::Write,
+            Self::SnapshotOps { .. } => Access::Write,
+            Self::SnapshotQuery { .. } => Access::Read,
             Self::TabGoBack { .. } => Access::Write,
             Self::TabGoForward { .. } => Access::Write,
             Self::TabPin { .. } => Access::Write,
@@ -408,8 +412,8 @@ impl HostEffect {
             Self::SessionNext => Some(Scope::Local),
             Self::SessionPrev => Some(Scope::Local),
             Self::SnapshotOpen { .. } => Some(Scope::Peer),
-            Self::SnapshotRule { .. } => Some(Scope::Local),
-            Self::SnapshotWatch { .. } => Some(Scope::Local),
+            Self::SnapshotOps { .. } => Some(Scope::Peer),
+            Self::SnapshotQuery { .. } => None,
             Self::TabGoBack { .. } => Some(Scope::Peer),
             Self::TabGoForward { .. } => Some(Scope::Peer),
             Self::TabPin { .. } => Some(Scope::Peer),

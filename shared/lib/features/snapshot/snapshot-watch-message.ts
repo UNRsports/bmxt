@@ -1,5 +1,9 @@
 import { exceedsUtf8Bytes } from "../format/utf8-text.ts"
-import { SNAPSHOT_WATCH_CAPTURE_MAX_BYTES, SNAPSHOT_WATCH_URL_MAX_BYTES } from "./snapshot-spec.gen.ts"
+import {
+  SNAPSHOT_RULE_SELECTOR_MAX_BYTES,
+  SNAPSHOT_WATCH_CAPTURE_MAX_BYTES,
+  SNAPSHOT_WATCH_URL_MAX_BYTES
+} from "./snapshot-spec.gen.ts"
 import { isSnapshotRuleHash, isSnapshotRuleSelection, type SnapshotRuleSelection } from "./snapshot-rule-types.ts"
 import type { SnapshotWatchPageFacts } from "./snapshot-watch-in-page.ts"
 
@@ -151,5 +155,64 @@ export function isSnapshotWatchProbeMessage(raw: unknown): raw is SnapshotWatchP
     o.maxBytes > 0 &&
     o.maxBytes <= SNAPSHOT_WATCH_CAPTURE_MAX_BYTES &&
     isOptionalSnapshotRuleSelection(o.rule)
+  )
+}
+
+export const SNAPSHOT_SELECTOR_CANDIDATES_MAX = 80
+export const SNAPSHOT_SELECTOR_SAMPLE_MAX_BYTES = 240
+
+export type SnapshotWatchCandidatesMessage = {
+  channel: typeof SNAPSHOT_WATCH_CHANNEL
+  op: "candidates"
+}
+
+export type SnapshotSelectorCandidate = {
+  selector: string
+  bytes: number
+  sample: string
+}
+
+export type SnapshotSelectorCandidates = {
+  url: string
+  candidates: SnapshotSelectorCandidate[]
+}
+
+export function isSnapshotWatchCandidatesMessage(raw: unknown): raw is SnapshotWatchCandidatesMessage {
+  if (!raw || typeof raw !== "object") {
+    return false
+  }
+  const o = raw as Partial<SnapshotWatchCandidatesMessage>
+  return o.channel === SNAPSHOT_WATCH_CHANNEL && o.op === "candidates"
+}
+
+function isSnapshotSelectorCandidate(raw: unknown): raw is SnapshotSelectorCandidate {
+  if (!raw || typeof raw !== "object") {
+    return false
+  }
+  const o = raw as Partial<SnapshotSelectorCandidate>
+  return (
+    typeof o.selector === "string" &&
+    o.selector.trim().length > 0 &&
+    !exceedsUtf8Bytes(o.selector, SNAPSHOT_RULE_SELECTOR_MAX_BYTES) &&
+    !/[\u0000-\u001f\u007f{}]/.test(o.selector) &&
+    typeof o.bytes === "number" &&
+    Number.isFinite(o.bytes) &&
+    o.bytes >= 0 &&
+    typeof o.sample === "string" &&
+    !exceedsUtf8Bytes(o.sample, SNAPSHOT_SELECTOR_SAMPLE_MAX_BYTES)
+  )
+}
+
+export function isSnapshotSelectorCandidates(raw: unknown): raw is SnapshotSelectorCandidates {
+  if (!raw || typeof raw !== "object") {
+    return false
+  }
+  const o = raw as Partial<SnapshotSelectorCandidates>
+  return (
+    typeof o.url === "string" &&
+    !exceedsUtf8Bytes(o.url, SNAPSHOT_WATCH_URL_MAX_BYTES) &&
+    Array.isArray(o.candidates) &&
+    o.candidates.length <= SNAPSHOT_SELECTOR_CANDIDATES_MAX &&
+    o.candidates.every(isSnapshotSelectorCandidate)
   )
 }

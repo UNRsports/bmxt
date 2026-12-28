@@ -92,6 +92,8 @@ pub fn failure_reply(request: &Envelope, self_id: &str, id: &str, detail: &str) 
         "storage_bridge_list" => ("storage_bridge_list_result", json!({ "files": [] })),
         "snapshot_file_stage" => ("snapshot_file_stage_result", json!({ "written": false })),
         "snapshot_file_open" => ("snapshot_file_open_result", json!({})),
+        "snapshot_query" => ("snapshot_query_result", json!({ "text": "" })),
+        "snapshot_ops" => ("snapshot_ops_result", json!({ "text": "" })),
         _ => return None,
     };
     let mut out = Map::new();

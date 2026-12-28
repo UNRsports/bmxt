@@ -22,6 +22,7 @@ Command usage is in [snapshot](../commands/snapshot.md).
 | `shared/crates/bmxt-core/src/generated/snapshot_spec.rs` | Generated Rust constants |
 | `shared/crates/bmxt-core/src/snapshot_spec.rs` | Rust reader and naming rules, used by the CLI |
 | `shared/crates/bmxt-core/src/snapshot_rule.rs` | Capture rule validation, URL scope matching, and candidate order, shared with the extension through WASM |
+| `shared/crates/bmxt-core/src/snapshot_remote.rs` | Maps snapshot requests from a Family peer onto local effects after revalidation |
 | `shared/lib/features/snapshot/snapshot-markdown.ts`, `snapshot-watch-filename.ts`, `snapshot-bundle-layout.ts` | TS reader and naming rules |
 | `shared/manifest/snapshot-fixtures/conformance.json` | **Conformance fixtures** — both languages MUST produce the same results |
 
@@ -225,6 +226,7 @@ When a store declares a `version` other than 1, BMXt MUST NOT overwrite it. `sna
 1. Search, reload, and `index.json` cover `.md` files directly under `snapshots/`. `snapshots/cache/`, `snapshots/rules/`, and names starting with `watchcache-` are excluded.
 2. The CLI bridge accepts `snapshots/index.json`, `snapshots/<safe>.md`, `snapshots/cache/<safe>.md`, and `snapshots/rules/<id>.json`. `<safe>` uses only `A-Z a-z 0-9 . _ -`.
 3. The CLI reads frontmatter with the same rules as the extension (§4.5).
+4. `snapshot -read --path <path>` prints a snapshot from the internal store. With `--device <id>`, snapshot commands run on that Family browser through `snapshot_query` and `snapshot_ops` (BMXT-WIRE/2 §8). The stored format does not change.
 
 ## 11. History
 

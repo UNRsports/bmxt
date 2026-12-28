@@ -287,7 +287,7 @@ impl UiAction {
             Self::SettingStorage { .. } => Some(Scope::Local),
             Self::ShowHelp => None,
             Self::SnapshotRulePick { .. } => Some(Scope::Local),
-            Self::SnapshotSave { .. } => Some(Scope::Local),
+            Self::SnapshotSave { .. } => Some(Scope::Peer),
             Self::SyncAccept { .. } => Some(Scope::Local),
             Self::SyncAnswer { .. } => Some(Scope::Local),
             Self::SyncAudit => None,

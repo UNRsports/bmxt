@@ -21,6 +21,8 @@ export type HostEffect =
   | { device_id: string; kind: "nav_click"; path: string; tab_id: number }
   | { device_id: string; kind: "nav_move"; path: string; tab_id: number }
   | { device_id: string; kind: "nav_type"; path: string; tab_id: number; text: string }
+  | { device_id: string; kind: "snapshot_ops"; op: string; rule: string; rule_json: string; tab_id: number; url: string }
+  | { device_id: string; kind: "snapshot_query"; op: string; path: string; selection_json: string; tab_id: number }
   | { device_id: string; kind: "tab_pin"; pinned: string; tab_ids: number[] }
   | { device_id: string; kind: "tab_reload"; tab_ids: number[] }
   | { device_id: string; kind: "tab_shot"; quality: number; tab_id: number }
@@ -31,7 +33,6 @@ export type HostEffect =
   | { group_id: number; kind: "group_rename"; title: string }
   | { group_id: number; kind: "group_ungroup" }
   | { group_id: number; kind: "open_url_into_group"; url: string; window_id: number }
-  | { id: string; kind: "snapshot_rule"; op: string; rule_json: string }
   | { ids: string; index: string; kind: "bookmark_move"; parent_id: string }
   | { ids: string; kind: "bookmark_remove" }
   | { kind: "bookmark_create_folder"; parent_id: string; title: string }
@@ -54,7 +55,6 @@ export type HostEffect =
   | { kind: "session_next" }
   | { kind: "session_prev" }
   | { kind: "snapshot_open"; mode: string; path: string; store: string }
-  | { kind: "snapshot_watch"; op: string; rule: string; tab_id: number; url: string }
   | { kind: "tab_go_back"; tab_ids: number[] }
   | { kind: "tab_go_forward"; tab_ids: number[] }
   | { kind: "tabs_move_url"; url: string }

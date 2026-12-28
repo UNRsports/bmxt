@@ -35,7 +35,7 @@ describe("snapshot rules", () => {
     const exclude = [".toolbar"]
     const line = buildSnapshotRuleSetCommandLine({ scope: "exact", url: URL_A, include, exclude })
     const bundle = JSON.parse(wasmRun(line, "en")) as { effects: Array<{ op: string; rule_json: string }> }
-    assert.equal(bundle.effects[0]?.op, "set")
+    assert.equal(bundle.effects[0]?.op, "rule_set")
     const rule = JSON.parse(bundle.effects[0]!.rule_json) as SnapshotRule
     assert.equal(rule.url, URL_A)
     assert.deepEqual(rule.include, include)

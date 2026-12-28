@@ -1,4 +1,5 @@
 import type { SnapshotRuleSelection } from "./snapshot-rule-types.ts"
+import { bmxtSnapshotSelectorCandidatesInPage } from "./snapshot-selector-candidates-in-page.ts"
 import { SNAPSHOT_WATCH_CAPTURE_MAX_BYTES } from "./snapshot-spec.gen.ts"
 import {
   bmxtSnapshotWatchExtractInPage,
@@ -8,6 +9,7 @@ import {
   SNAPSHOT_WATCH_CHANNEL,
   isSnapshotWatchArmMessage,
   isSnapshotWatchArmRule,
+  isSnapshotWatchCandidatesMessage,
   isSnapshotWatchDisarmMessage,
   isSnapshotWatchProbeMessage
 } from "./snapshot-watch-message.ts"
@@ -204,6 +206,14 @@ export function handleSnapshotWatchContentMessage(
   raw: unknown,
   sendResponse: (response?: unknown) => void
 ): boolean {
+  if (isSnapshotWatchCandidatesMessage(raw)) {
+    try {
+      sendResponse(bmxtSnapshotSelectorCandidatesInPage())
+    } catch {
+      sendResponse(null)
+    }
+    return true
+  }
   if (isSnapshotWatchProbeMessage(raw)) {
     const maxBytes = Math.min(Math.max(1, Math.floor(raw.maxBytes)), SNAPSHOT_WATCH_CAPTURE_MAX_BYTES)
     sendResponse(bmxtSnapshotWatchProbeInPage(maxBytes, raw.rule))

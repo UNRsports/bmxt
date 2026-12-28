@@ -1,11 +1,12 @@
 use crate::cmd::helpers;
 use crate::ir::{effects, msg_key, msg_param, msgs, ui, DispatchBundle, HostEffect, UiAction};
 use crate::line_parse::unquote_token;
+use crate::snapshot_remote::{self, SnapshotSelection};
 use crate::snapshot_rule::{
-    is_snapshot_rule_id, is_snapshot_rule_scope, is_snapshot_rule_selector, is_valid_snapshot_rule,
+    is_snapshot_rule_id, is_snapshot_rule_scope, is_snapshot_rule_selector,
     snapshot_rule_scope_url, SnapshotRule,
 };
-use crate::snapshot_spec::{SNAPSHOT_RULE_MAX_SELECTORS, SNAPSHOT_RULE_VERSION};
+use crate::snapshot_spec::SNAPSHOT_RULE_MAX_SELECTORS;
 
 const USAGE_KEYS: &[&str] = &[
     "cmd.snapshot.usage.line1",
@@ -15,6 +16,8 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.snapshot.usage.line5",
     "cmd.snapshot.usage.line6",
     "cmd.snapshot.usage.line7",
+    "cmd.snapshot.usage.line8",
+    "cmd.snapshot.usage.line9",
 ];
 
 const MAX_PATH_BYTES: usize = 192;
@@ -32,7 +35,7 @@ fn usage() -> DispatchBundle {
     msgs(USAGE_KEYS.iter().map(|k| msg_key(k)).collect())
 }
 
-fn is_safe_snapshot_path(path: &str) -> bool {
+pub fn is_safe_snapshot_path(path: &str) -> bool {
     if path.is_empty() || path.len() > MAX_PATH_BYTES {
         return false;
     }
@@ -114,12 +117,12 @@ fn parse_optional_tab_id(args: &[String]) -> Result<i64, DispatchBundle> {
         return Err(usage_error("cmd.snapshot.error.badTabId", "tabId", &raw));
     }
     match raw.parse::<i64>() {
-        Ok(id) if id > 0 => Ok(id),
+        Ok(id) if id > 0 && id <= i64::from(i32::MAX) => Ok(id),
         _ => Err(usage_error("cmd.snapshot.error.badTabId", "tabId", &raw)),
     }
 }
 
-fn is_https_watch_url(url: &str) -> bool {
+pub fn is_https_watch_url(url: &str) -> bool {
     if url.len() < 9 || url.len() > MAX_WATCH_URL_BYTES {
         return false;
     }
@@ -149,17 +152,72 @@ fn parse_unwatch_args(args: &[String]) -> Result<(i64, String), DispatchBundle> 
     Ok((tab_id, String::new()))
 }
 
-fn watch_effect(op: &str, tab_id: i64, url: String) -> DispatchBundle {
-    watch_effect_with_rule(op, tab_id, url, String::new())
+/// EN: Remove one `--device <id>` and return the remaining tokens.
+///     Values of other flags are skipped, so a selector equal to `--device` stays a selector.
+/// JA: `--device <id>` を 1 つ取り除く。他のフラグの値は飛ばす。
+fn take_device(args: &[String]) -> Result<(String, Vec<String>), DispatchBundle> {
+    let mut device: Option<String> = None;
+    let mut rest: Vec<String> = args.iter().take(2).cloned().collect();
+    let mut i = 2usize;
+    while i < args.len() {
+        let token = args[i].as_str();
+        if token == "--device" {
+            let Some(raw) = args.get(i + 1) else {
+                return Err(usage());
+            };
+            let value = unquote_token(raw);
+            let Some(id) = helpers::optional_device_id_after_device_flag(Some(&value)) else {
+                return Err(usage_error(
+                    "cmd.snapshot.error.badDevice",
+                    "device",
+                    &value,
+                ));
+            };
+            set_once(&mut device, id)?;
+            i += 2;
+            continue;
+        }
+        rest.push(args[i].clone());
+        if matches!(
+            token,
+            "--rule" | "--url" | "--id" | "--scope" | "--include" | "--exclude" | "--path"
+        ) {
+            if let Some(value) = args.get(i + 1) {
+                rest.push(value.clone());
+                i += 2;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    Ok((device.unwrap_or_default(), rest))
 }
 
-fn watch_effect_with_rule(op: &str, tab_id: i64, url: String, rule: String) -> DispatchBundle {
-    effects(vec![HostEffect::SnapshotWatch {
-        op: op.to_string(),
+fn ops_effect(
+    op: &str,
+    tab_id: i64,
+    url: String,
+    rule: String,
+    device_id: String,
+) -> DispatchBundle {
+    effects(vec![snapshot_remote::ops_effect(
+        op,
         tab_id,
         url,
         rule,
-    }])
+        String::new(),
+        device_id,
+    )])
+}
+
+fn query_effect(op: &str, tab_id: i64, path: String, device_id: String) -> DispatchBundle {
+    effects(vec![snapshot_remote::query_effect(
+        op,
+        tab_id,
+        path,
+        String::new(),
+        device_id,
+    )])
 }
 
 fn parse_rule_id(token: &str) -> Result<String, DispatchBundle> {
@@ -196,14 +254,6 @@ fn parse_tab_and_rule(args: &[String]) -> Result<(i64, String), DispatchBundle> 
         None => 0,
     };
     Ok((tab_id, rule.unwrap_or_default()))
-}
-
-fn rule_effect(op: &str, id: String, rule_json: String) -> DispatchBundle {
-    effects(vec![HostEffect::SnapshotRule {
-        op: op.to_string(),
-        id,
-        rule_json,
-    }])
 }
 
 fn set_once(slot: &mut Option<String>, value: String) -> Result<(), DispatchBundle> {
@@ -277,29 +327,77 @@ fn parse_rule_set(args: &[String]) -> Result<SnapshotRule, DispatchBundle> {
     let Some(canonical) = snapshot_rule_scope_url(&scope, &url) else {
         return Err(usage_error("cmd.snapshot.error.badWatchUrl", "url", &url));
     };
-    let rule = SnapshotRule {
-        version: SNAPSHOT_RULE_VERSION,
-        id: id.unwrap_or_default(),
-        scope,
-        url: canonical,
-        include,
-        exclude,
-        updated_at: String::new(),
-    };
-    // Check the whole file size with the longest id and timestamp it may get.
-    let probe = SnapshotRule {
-        id: "a".repeat(crate::snapshot_spec::SNAPSHOT_RULE_ID_MAX_BYTES),
-        updated_at: "0".repeat(24),
-        ..rule.clone()
-    };
-    if !is_valid_snapshot_rule(&probe) {
+    snapshot_remote::rule_draft(id.unwrap_or_default(), scope, canonical, include, exclude)
+        .ok_or_else(|| usage_error("cmd.snapshot.error.ruleTooLarge", "option", "-rule-set"))
+}
+
+fn parse_read_path(args: &[String]) -> Result<String, DispatchBundle> {
+    if args.len() <= 2 {
         return Err(usage_error(
-            "cmd.snapshot.error.ruleTooLarge",
+            "cmd.snapshot.error.missingPath",
             "option",
-            "-rule-set",
+            "--path",
         ));
     }
-    Ok(rule)
+    if args[2] != "--path" {
+        return Err(usage_error(
+            "cmd.snapshot.error.unknownOption",
+            "option",
+            &args[2],
+        ));
+    }
+    if args.len() != 4 {
+        return Err(usage());
+    }
+    let path = unquote_token(&args[3]).trim().to_string();
+    if !is_safe_snapshot_path(&path) {
+        return Err(usage_error("cmd.snapshot.error.badPath", "path", &path));
+    }
+    Ok(path)
+}
+
+/// EN: `[<tabId>] --include <selector> [--exclude <selector>]`.
+fn parse_rule_preview(args: &[String]) -> Result<(i64, SnapshotSelection), DispatchBundle> {
+    let mut tab_token: Option<&String> = None;
+    let mut include = Vec::new();
+    let mut exclude = Vec::new();
+    let mut i = 2usize;
+    while i < args.len() {
+        let token = args[i].as_str();
+        if token == "--include" || token == "--exclude" {
+            let Some(raw) = args.get(i + 1) else {
+                return Err(usage());
+            };
+            let value = unquote_token(raw);
+            if token == "--include" {
+                push_selector(&mut include, value)?;
+            } else {
+                push_selector(&mut exclude, value)?;
+            }
+            i += 2;
+            continue;
+        }
+        if token.starts_with('-') {
+            return Err(usage_error(
+                "cmd.snapshot.error.unknownOption",
+                "option",
+                token,
+            ));
+        }
+        if tab_token.is_some() {
+            return Err(usage());
+        }
+        tab_token = Some(&args[i]);
+        i += 1;
+    }
+    if include.is_empty() {
+        return Err(usage());
+    }
+    let tab_id = match tab_token {
+        Some(token) => parse_optional_tab_id(&[args[0].clone(), args[1].clone(), token.clone()])?,
+        None => 0,
+    };
+    Ok((tab_id, SnapshotSelection { include, exclude }))
 }
 
 pub fn run(args: &[String]) -> DispatchBundle {
@@ -308,34 +406,6 @@ pub fn run(args: &[String]) -> DispatchBundle {
         Err(bundle) => return bundle,
     };
 
-    if first_lc == "-save" {
-        if args.iter().skip(2).any(|token| token == "--rule") {
-            return match parse_tab_and_rule(args) {
-                Ok((tab_id, rule)) => {
-                    let line = if tab_id > 0 {
-                        tab_id.to_string()
-                    } else {
-                        String::new()
-                    };
-                    ui(UiAction::SnapshotSave { line, rule })
-                }
-                Err(bundle) => bundle,
-            };
-        }
-        let line = args.iter().skip(2).cloned().collect::<Vec<_>>().join(" ");
-        return ui(UiAction::SnapshotSave {
-            line,
-            rule: String::new(),
-        });
-    }
-
-    if first_lc == "-watch" {
-        return match parse_tab_and_rule(args) {
-            Ok((tab_id, rule)) => watch_effect_with_rule("watch", tab_id, String::new(), rule),
-            Err(bundle) => bundle,
-        };
-    }
-
     if first_lc == "-rule-pick" {
         return match parse_optional_tab_id(args) {
             Ok(tab_id) => ui(UiAction::SnapshotRulePick { tab_id }),
@@ -343,49 +413,8 @@ pub fn run(args: &[String]) -> DispatchBundle {
         };
     }
 
-    if first_lc == "-rule-set" {
-        return match parse_rule_set(args) {
-            Ok(rule) => {
-                let rule_json = serde_json::to_string(&rule).unwrap_or_default();
-                rule_effect("set", rule.id, rule_json)
-            }
-            Err(bundle) => bundle,
-        };
-    }
-
-    if first_lc == "-rule-list" {
-        if args.len() > 2 {
-            return usage();
-        }
-        return rule_effect("list", String::new(), String::new());
-    }
-
-    if first_lc == "-rule-delete" {
-        if args.len() != 4 || args[2] != "--id" {
-            return usage();
-        }
-        return match parse_rule_id(&args[3]) {
-            Ok(id) => rule_effect("delete", id, String::new()),
-            Err(bundle) => bundle,
-        };
-    }
-
-    if first_lc == "-unwatch" {
-        return match parse_unwatch_args(args) {
-            Ok((tab_id, url)) => watch_effect("unwatch", tab_id, url),
-            Err(bundle) => bundle,
-        };
-    }
-
-    if first_lc == "-watch-list" {
-        if args.len() > 2 {
-            return usage();
-        }
-        return watch_effect("list", 0, String::new());
-    }
-
     if first_lc == "--open-url" || first_lc == "--open-file" {
-        match parse_open_args(args) {
+        return match parse_open_args(args) {
             Ok((store, path)) => {
                 let mode = if first_lc == "--open-file" {
                     "file".to_string()
@@ -395,10 +424,125 @@ pub fn run(args: &[String]) -> DispatchBundle {
                 effects(vec![HostEffect::SnapshotOpen { mode, store, path }])
             }
             Err(bundle) => bundle,
-        }
-    } else {
+        };
+    }
+
+    if !matches!(
+        first_lc.as_str(),
+        "-save"
+            | "-watch"
+            | "-unwatch"
+            | "-watch-list"
+            | "-read"
+            | "-rule-candidates"
+            | "-rule-preview"
+            | "-rule-set"
+            | "-rule-list"
+            | "-rule-delete"
+    ) {
         let option = args.get(1).map(String::as_str).unwrap_or("");
-        usage_error("cmd.snapshot.error.internal", "option", option)
+        return usage_error("cmd.snapshot.error.internal", "option", option);
+    }
+
+    let (device, rest) = match take_device(args) {
+        Ok(v) => v,
+        Err(bundle) => return bundle,
+    };
+    match run_on_device(&first_lc, &rest, device) {
+        Ok(bundle) => bundle,
+        Err(bundle) => bundle,
+    }
+}
+
+fn run_on_device(
+    head: &str,
+    args: &[String],
+    device: String,
+) -> Result<DispatchBundle, DispatchBundle> {
+    match head {
+        "-save" => {
+            if !device.is_empty() {
+                let (tab_id, rule) = parse_tab_and_rule(args)?;
+                return Ok(ops_effect("save", tab_id, String::new(), rule, device));
+            }
+            if args.iter().skip(2).any(|token| token == "--rule") {
+                let (tab_id, rule) = parse_tab_and_rule(args)?;
+                let line = if tab_id > 0 {
+                    tab_id.to_string()
+                } else {
+                    String::new()
+                };
+                return Ok(ui(UiAction::SnapshotSave { line, rule }));
+            }
+            let line = args.iter().skip(2).cloned().collect::<Vec<_>>().join(" ");
+            Ok(ui(UiAction::SnapshotSave {
+                line,
+                rule: String::new(),
+            }))
+        }
+        "-watch" => {
+            let (tab_id, rule) = parse_tab_and_rule(args)?;
+            Ok(ops_effect("watch", tab_id, String::new(), rule, device))
+        }
+        "-unwatch" => {
+            let (tab_id, url) = parse_unwatch_args(args)?;
+            Ok(ops_effect("unwatch", tab_id, url, String::new(), device))
+        }
+        "-watch-list" | "-rule-list" => {
+            if args.len() > 2 {
+                return Err(usage());
+            }
+            let op = if head == "-watch-list" {
+                "watch_list"
+            } else {
+                "rule_list"
+            };
+            Ok(query_effect(op, 0, String::new(), device))
+        }
+        "-read" => {
+            let path = parse_read_path(args)?;
+            Ok(query_effect("read", 0, path, device))
+        }
+        "-rule-candidates" => {
+            let tab_id = parse_optional_tab_id(args)?;
+            Ok(query_effect(
+                "rule_candidates",
+                tab_id,
+                String::new(),
+                device,
+            ))
+        }
+        "-rule-preview" => {
+            let (tab_id, selection) = parse_rule_preview(args)?;
+            let selection_json = serde_json::to_string(&selection).unwrap_or_default();
+            Ok(effects(vec![snapshot_remote::query_effect(
+                "rule_preview",
+                tab_id,
+                String::new(),
+                selection_json,
+                device,
+            )]))
+        }
+        "-rule-set" => {
+            let rule = parse_rule_set(args)?;
+            let rule_json = serde_json::to_string(&rule).unwrap_or_default();
+            Ok(effects(vec![snapshot_remote::ops_effect(
+                "rule_set",
+                0,
+                String::new(),
+                rule.id,
+                rule_json,
+                device,
+            )]))
+        }
+        "-rule-delete" => {
+            if args.len() != 4 || args[2] != "--id" {
+                return Err(usage());
+            }
+            let id = parse_rule_id(&args[3])?;
+            Ok(ops_effect("rule_delete", 0, String::new(), id, device))
+        }
+        other => Err(usage_error("cmd.snapshot.error.internal", "option", other)),
     }
 }
 
@@ -460,7 +604,7 @@ mod tests {
         let bundle = run(&args(&["snapshot", "-watch", "42"]));
         match bundle {
             DispatchBundle::Effects { effects, .. } => match &effects[0] {
-                HostEffect::SnapshotWatch {
+                HostEffect::SnapshotOps {
                     op, tab_id, url, ..
                 } => {
                     assert_eq!(op, "watch");
@@ -483,7 +627,7 @@ mod tests {
         ]));
         match bundle {
             DispatchBundle::Effects { effects, .. } => match &effects[0] {
-                HostEffect::SnapshotWatch {
+                HostEffect::SnapshotOps {
                     op, tab_id, url, ..
                 } => {
                     assert_eq!(op, "unwatch");
@@ -507,7 +651,7 @@ mod tests {
         ]));
         match bundle {
             DispatchBundle::Effects { effects, .. } => match &effects[0] {
-                HostEffect::SnapshotWatch { tab_id, rule, .. } => {
+                HostEffect::SnapshotOps { tab_id, rule, .. } => {
                     assert_eq!(*tab_id, 42);
                     assert_eq!(rule, "example-com-1a2b3c4d");
                 }
@@ -523,8 +667,8 @@ mod tests {
         let bundle = crate::dispatch::run_line(line);
         match bundle {
             DispatchBundle::Effects { effects, .. } => match &effects[0] {
-                HostEffect::SnapshotRule { op, rule_json, .. } => {
-                    assert_eq!(op, "set");
+                HostEffect::SnapshotOps { op, rule_json, .. } => {
+                    assert_eq!(op, "rule_set");
                     let rule: SnapshotRule = serde_json::from_str(rule_json).unwrap();
                     assert_eq!(rule.url, "https://example.com/app");
                     assert_eq!(rule.include, vec!["main > [role=\"log\"]"]);
@@ -545,6 +689,82 @@ mod tests {
             bundle,
             DispatchBundle::Msgs { exit_status: 2, .. }
         ));
+    }
+
+    #[test]
+    fn device_targets_a_peer() {
+        let bundle = crate::dispatch::run_line("snapshot -watch --device abc 42 --rule r1");
+        match bundle {
+            DispatchBundle::Effects { effects, .. } => match &effects[0] {
+                HostEffect::SnapshotOps {
+                    op,
+                    tab_id,
+                    rule,
+                    device_id,
+                    ..
+                } => {
+                    assert_eq!(op, "watch");
+                    assert_eq!(*tab_id, 42);
+                    assert_eq!(rule, "r1");
+                    assert_eq!(device_id, "abc");
+                }
+                other => panic!("unexpected effect {other:?}"),
+            },
+            other => panic!("unexpected bundle {other:?}"),
+        }
+        let bundle = crate::dispatch::run_line("snapshot -save 5 --device abc");
+        match bundle {
+            DispatchBundle::Effects { effects, .. } => match &effects[0] {
+                HostEffect::SnapshotOps { op, tab_id, .. } => {
+                    assert_eq!(op, "save");
+                    assert_eq!(*tab_id, 5);
+                }
+                other => panic!("unexpected effect {other:?}"),
+            },
+            other => panic!("unexpected bundle {other:?}"),
+        }
+    }
+
+    #[test]
+    fn queries_are_reads() {
+        for line in [
+            "snapshot -watch-list",
+            "snapshot -rule-list --device abc",
+            "snapshot -read --path note.md --device abc",
+            "snapshot -rule-candidates 3 --device abc",
+            "snapshot -rule-preview 3 --include 'main > div' --exclude '#side' --device abc",
+        ] {
+            match crate::dispatch::run_line(line) {
+                DispatchBundle::Effects { effects, .. } => {
+                    assert!(
+                        matches!(effects[0], HostEffect::SnapshotQuery { .. }),
+                        "{line}"
+                    );
+                    assert_eq!(effects[0].access(), crate::ir::Access::Read, "{line}");
+                }
+                other => panic!("{line}: unexpected bundle {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn rejects_bad_device_and_query_args() {
+        for line in [
+            "snapshot -watch 1 --device",
+            "snapshot -watch 1 --device a --device b",
+            "snapshot -read",
+            "snapshot -read --path ../x.md",
+            "snapshot -rule-preview 3",
+            "snapshot -rule-pick 3 --device abc",
+        ] {
+            assert!(
+                matches!(
+                    crate::dispatch::run_line(line),
+                    DispatchBundle::Msgs { exit_status: 2, .. }
+                ),
+                "{line}"
+            );
+        }
     }
 
     #[test]

@@ -96,6 +96,15 @@ export const SECURITY_MUTATE_REPLY_TIMEOUT_MS = 90000 as const
 /** EN: Longest total time a receiver stops the hold clock while the user answers that request in the approval picker. Only for requests sent with `waitExtends`. */
 export const SECURITY_HOLD_PAUSE_MAX_MS = 300000 as const
 
+/** EN: snapshot_query_result / snapshot_query_chunk text cap (UTF-8 bytes; JSON escaping stays within WIRE_SOFT_CAP_BYTES). */
+export const SNAPSHOT_QUERY_CHUNK_BYTES = 30000 as const
+
+/** EN: Total text of one snapshot_query reply (UTF-8 bytes; covers SNAPSHOT_FILE_MAX_BYTES). */
+export const SNAPSHOT_QUERY_MAX_BYTES = 2200000 as const
+
+/** EN: snapshot_ops_result text cap (UTF-8 bytes). */
+export const SNAPSHOT_OPS_RESULT_MAX_BYTES = 30000 as const
+
 /** EN: Upper bound of `hold_notice.waitMs` (hold TTL + pause budget). */
 export const SECURITY_HOLD_NOTICE_WAIT_MAX_MS = 360000 as const
 
@@ -123,7 +132,8 @@ export const BMXT_COMPAT_FEATURES = [
   "capabilities",
   "security_grants",
   "storage_bridge",
-  "snapshot_file_open"
+  "snapshot_file_open",
+  "snapshot_remote"
 ] as const
 
 export type BmxtCompatFeature = (typeof BMXT_COMPAT_FEATURES)[number]
@@ -375,6 +385,70 @@ export type SyncNavControlOp =
   /** EN: Renew the nav lease without other effects (feature nav_lease). */
   | {
       kind: "heartbeat"
+    }
+
+/** EN: Peer snapshot reads (feature snapshot_remote). */
+export type SyncSnapshotQueryOp =
+  | {
+      kind: "watch_list"
+    }
+  | {
+      kind: "rule_list"
+    }
+  | {
+      kind: "read"
+      /** EN: File name in the receiver's internal snapshot store. */
+      path: string
+    }
+  | {
+      kind: "rule_candidates"
+      /** EN: 0 = the receiver's current target tab. */
+      tabId: number
+    }
+  | {
+      kind: "rule_preview"
+      /** EN: 0 = the receiver's current target tab. */
+      tabId: number
+      include: string[]
+      exclude: string[]
+    }
+
+/** EN: Peer snapshot changes (feature snapshot_remote). */
+export type SyncSnapshotOp =
+  | {
+      kind: "save"
+      /** EN: 0 = the receiver's current target tab. */
+      tabId: number
+      /** EN: Snapshot rule id; empty = none. */
+      rule: string
+    }
+  | {
+      kind: "watch"
+      /** EN: 0 = the receiver's current target tab. */
+      tabId: number
+      /** EN: Snapshot rule id; empty = none. */
+      rule: string
+    }
+  | {
+      kind: "unwatch"
+      /** EN: 0 = the receiver's current target tab. */
+      tabId: number
+      /** EN: Watched https URL; empty = use tabId. */
+      url: string
+    }
+  | {
+      kind: "rule_set"
+      /** EN: Existing rule id to update; empty = create. */
+      id: string
+      scope: "exact" | "path" | "host" | "domain"
+      url: string
+      include: string[]
+      exclude: string[]
+    }
+  /** EN: Destructive (§9.1): sent only by an explicit snapshot -rule-delete. */
+  | {
+      kind: "rule_delete"
+      id: string
     }
 
 export type SyncBusCommand =
@@ -824,6 +898,60 @@ export type SyncBusCommand =
       /** EN: Absolute path the CLI opened, when ok. */
       openedPath?: string
     }
+  /** EN: Read peer snapshot state, bodies, selector candidates, or a rule preview (feature snapshot_remote). */
+  | {
+      type: "snapshot_query"
+      id: string
+      from: string
+      op: SyncSnapshotQueryOp
+      /** EN: Locale hint (`en` / `ja`). */
+      locale: string
+    }
+  | {
+      type: "snapshot_query_result"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      text: string
+    }
+  /** EN: Ordered snapshot_query text fragment (eof closes the stream for replyTo). */
+  | {
+      type: "snapshot_query_chunk"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      seq: number
+      eof: boolean
+      text: string
+    }
+  /** EN: Save, watch, unwatch, or change a snapshot rule on a peer browser (feature snapshot_remote). */
+  | {
+      type: "snapshot_ops"
+      id: string
+      from: string
+      op: SyncSnapshotOp
+      /** EN: Locale hint (`en` / `ja`). */
+      locale: string
+      /** EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants). */
+      reason?: string
+      /** EN: Sender extends its reply wait when the receiver answers `hold_notice` `paused` with `waitMs`. */
+      waitExtends?: boolean
+      /** EN: Receiver de-duplicates retries with the same key (feature idempotency_key). */
+      idempotencyKey?: string
+    }
+  | {
+      type: "snapshot_ops_result"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      text: string
+    }
   /** EN: Advertise wire protocol + feature set (+ optional capabilities). */
   | {
       type: "peer_announce"
@@ -916,6 +1044,11 @@ export const SYNC_BUS_MESSAGE_META: Readonly<Record<SyncBusCommandType, SyncBusM
   snapshot_file_stage_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
   snapshot_file_open: { role: "request", policyClass: "setup", reply: "snapshot_file_open_result", stream: null, idempotent: false },
   snapshot_file_open_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  snapshot_query: { role: "request", policyClass: "read", reply: "snapshot_query_result", stream: "snapshot_query_chunk", idempotent: true },
+  snapshot_query_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  snapshot_query_chunk: { role: "stream", policyClass: null, reply: null, stream: null, idempotent: false },
+  snapshot_ops: { role: "request", policyClass: "mutate", reply: "snapshot_ops_result", stream: null, idempotent: false },
+  snapshot_ops_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
   peer_announce: { role: "broadcast", policyClass: null, reply: null, stream: null, idempotent: false },
   hold_notice: { role: "broadcast", policyClass: null, reply: null, stream: null, idempotent: false }
 }
@@ -935,7 +1068,8 @@ export const SYNC_BUS_DESTRUCTIVE_OPS: readonly (readonly [SyncBusCommandType, s
   ["tabs_ops", "close_tabs"],
   ["tabs_ops", "close_windows"],
   ["tabs_ops", "close_group"],
-  ["bookmarks_ops", "remove"]
+  ["bookmarks_ops", "remove"],
+  ["snapshot_ops", "rule_delete"]
 ]
 
 /** EN: Union variants that may only be sent to peers advertising the feature. */
@@ -1217,6 +1351,81 @@ export function readSyncNavControlOp(v: unknown, p: string): SyncNavControlOp {
     case "heartbeat":
       return {
         kind: "heartbeat"
+      }
+    default:
+      throw new WireValidationError(`${p}.kind`, "unknown_variant")
+  }
+}
+
+export function readSyncSnapshotQueryOp(v: unknown, p: string): SyncSnapshotQueryOp {
+  const o = wireObj(v, p)
+  const tag = wireTag(o, "kind", p)
+  switch (tag) {
+    case "watch_list":
+      return {
+        kind: "watch_list"
+      }
+    case "rule_list":
+      return {
+        kind: "rule_list"
+      }
+    case "read":
+      return {
+        kind: "read",
+        path: wireReq(o, "path", p, wireStr({ maxBytes: 192, nonEmpty: true }))
+      }
+    case "rule_candidates":
+      return {
+        kind: "rule_candidates",
+        tabId: wireReq(o, "tabId", p, wireU32({ max: 2147483647 }))
+      }
+    case "rule_preview":
+      return {
+        kind: "rule_preview",
+        tabId: wireReq(o, "tabId", p, wireU32({ max: 2147483647 })),
+        include: wireReq(o, "include", p, wireArr(wireStr({ maxBytes: 512, nonEmpty: true }), 8)),
+        exclude: wireReq(o, "exclude", p, wireArr(wireStr({ maxBytes: 512, nonEmpty: true }), 8))
+      }
+    default:
+      throw new WireValidationError(`${p}.kind`, "unknown_variant")
+  }
+}
+
+export function readSyncSnapshotOp(v: unknown, p: string): SyncSnapshotOp {
+  const o = wireObj(v, p)
+  const tag = wireTag(o, "kind", p)
+  switch (tag) {
+    case "save":
+      return {
+        kind: "save",
+        tabId: wireReq(o, "tabId", p, wireU32({ max: 2147483647 })),
+        rule: wireReq(o, "rule", p, wireStr({ maxBytes: 64 }))
+      }
+    case "watch":
+      return {
+        kind: "watch",
+        tabId: wireReq(o, "tabId", p, wireU32({ max: 2147483647 })),
+        rule: wireReq(o, "rule", p, wireStr({ maxBytes: 64 }))
+      }
+    case "unwatch":
+      return {
+        kind: "unwatch",
+        tabId: wireReq(o, "tabId", p, wireU32({ max: 2147483647 })),
+        url: wireReq(o, "url", p, wireStr({ maxBytes: 2048 }))
+      }
+    case "rule_set":
+      return {
+        kind: "rule_set",
+        id: wireReq(o, "id", p, wireStr({ maxBytes: 64 })),
+        scope: wireReq(o, "scope", p, wireStrEnum(["exact", "path", "host", "domain"] as const)),
+        url: wireReq(o, "url", p, wireStr({ maxBytes: 2048, nonEmpty: true })),
+        include: wireReq(o, "include", p, wireArr(wireStr({ maxBytes: 512, nonEmpty: true }), 8)),
+        exclude: wireReq(o, "exclude", p, wireArr(wireStr({ maxBytes: 512, nonEmpty: true }), 8))
+      }
+    case "rule_delete":
+      return {
+        kind: "rule_delete",
+        id: wireReq(o, "id", p, wireStr({ maxBytes: 64, nonEmpty: true }))
       }
     default:
       throw new WireValidationError(`${p}.kind`, "unknown_variant")
@@ -1653,6 +1862,57 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         ok: wireReq(o, "ok", p, wireBool),
         detail: wireNul(o, "detail", p, wireStr()),
         openedPath: wireOpt(o, "openedPath", p, wireStr({ maxBytes: 1024 }))
+      }
+    case "snapshot_query":
+      return {
+        type: "snapshot_query",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        op: wireReq(o, "op", p, readSyncSnapshotQueryOp),
+        locale: wireReq(o, "locale", p, wireStr({ maxBytes: 8 }))
+      }
+    case "snapshot_query_result":
+      return {
+        type: "snapshot_query_result",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        text: wireReq(o, "text", p, wireStr({ maxBytes: 30000 }))
+      }
+    case "snapshot_query_chunk":
+      return {
+        type: "snapshot_query_chunk",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        seq: wireReq(o, "seq", p, wireU32({ max: 1000 })),
+        eof: wireReq(o, "eof", p, wireBool),
+        text: wireReq(o, "text", p, wireStr({ maxBytes: 30000 }))
+      }
+    case "snapshot_ops":
+      return {
+        type: "snapshot_ops",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        op: wireReq(o, "op", p, readSyncSnapshotOp),
+        locale: wireReq(o, "locale", p, wireStr({ maxBytes: 8 })),
+        reason: wireOpt(o, "reason", p, wireStr({ maxBytes: 900 })),
+        waitExtends: wireOpt(o, "waitExtends", p, wireBool),
+        idempotencyKey: wireOpt(o, "idempotencyKey", p, wireStr({ maxBytes: 192 }))
+      }
+    case "snapshot_ops_result":
+      return {
+        type: "snapshot_ops_result",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        text: wireReq(o, "text", p, wireStr({ maxBytes: 30000 }))
       }
     case "peer_announce":
       return {

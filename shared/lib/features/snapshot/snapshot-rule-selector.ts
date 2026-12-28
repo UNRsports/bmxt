@@ -174,3 +174,16 @@ export function buildSnapshotRuleSelector(element: Element): string | null {
   const fallback = steps.join(" > ")
   return countMatches(fallback) > 0 ? fallback : null
 }
+
+/** EN: A stable selector shared by several elements of the same kind, or null. */
+export function buildSnapshotRuleGroupSelector(element: Element): string | null {
+  for (const candidate of ownCandidates(element)) {
+    if (exceedsUtf8Bytes(candidate, SNAPSHOT_RULE_SELECTOR_MAX_BYTES)) {
+      continue
+    }
+    if (countMatches(candidate) > 1) {
+      return candidate
+    }
+  }
+  return null
+}

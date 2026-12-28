@@ -100,6 +100,9 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `snapshot -watch [<tabId>]` | タブの絶対 URL を監視し、全文取得を `snapshots/cache/` へ残して Markdown 1 ファイルへ統合する |
 | `snapshot -unwatch [<tabId>]` / `snapshot -unwatch --url <https-url>` | 監視を止める。統合ファイルは残す |
 | `snapshot -watch-list` | 監視中の URL とファイル名を出す |
+| `snapshot -read --path <path>` | 保存済み snapshot の Markdown を表示する |
+| `snapshot -rule-pick` / `-rule-candidates` / `-rule-preview` / `-rule-set` / `-rule-list` / `-rule-delete` | 取得ルールを作成 · 管理する（**[`snapshot`](commands/snapshot.md)** 参照） |
+| `snapshot … --device <id>` | 接続中の別のブラウザで snapshot コマンドを実行する |
 | `snapshot --open-url --store <internal\|bridge> --path <path>` | snapshot の元ページ URL を開く |
 | `snapshot --open-file --store <internal\|bridge> --path <path>` | 同じ PC の CLI で snapshot の Markdown ファイルを開く（CLI が無いときはその旨を表示） |
 | `setting -exit -list` | 当該セッションの設定ピッカー列を閉じる |

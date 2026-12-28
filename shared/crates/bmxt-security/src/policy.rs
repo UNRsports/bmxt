@@ -220,6 +220,10 @@ mod tests {
             Verdict::Allow
         );
         assert_eq!(
+            evaluate(&meta("snapshot_query", SenderKind::Cli), &s, 0),
+            Verdict::Allow
+        );
+        assert_eq!(
             evaluate(&meta("settings_apply", SenderKind::Cli), &s, 0),
             Verdict::Allow
         );
@@ -284,7 +288,13 @@ mod tests {
     #[test]
     fn mutate_held_without_window_grant() {
         let s = PolicyState::default();
-        for t in ["open_tabs", "tabs_ops", "bookmarks_import", "bookmarks_ops"] {
+        for t in [
+            "open_tabs",
+            "tabs_ops",
+            "bookmarks_import",
+            "bookmarks_ops",
+            "snapshot_ops",
+        ] {
             assert_eq!(
                 evaluate(&meta(t, SenderKind::Browser), &s, 0),
                 Verdict::Hold,

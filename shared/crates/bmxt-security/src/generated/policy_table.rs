@@ -36,6 +36,8 @@ pub const REQUEST_POLICY_TABLE: &[(&str, PolicyClass)] = &[
     ("storage_bridge_list", PolicyClass::Setup),
     ("snapshot_file_stage", PolicyClass::Setup),
     ("snapshot_file_open", PolicyClass::Setup),
+    ("snapshot_query", PolicyClass::Read),
+    ("snapshot_ops", PolicyClass::Mutate),
 ];
 
 /// EN: Mutate-class (request type, op tag) pairs that only steer an overlay and commit nothing.
@@ -54,6 +56,7 @@ pub const DESTRUCTIVE_OPS: &[(&str, &str)] = &[
     ("tabs_ops", "close_windows"),
     ("tabs_ops", "close_group"),
     ("bookmarks_ops", "remove"),
+    ("snapshot_ops", "rule_delete"),
 ];
 
 /// EN: Non-request types (responses / streams / broadcasts) handled by existing bus logic.
@@ -82,6 +85,9 @@ pub const PASS_THROUGH_TYPES: &[&str] = &[
     "storage_bridge_list_result",
     "snapshot_file_stage_result",
     "snapshot_file_open_result",
+    "snapshot_query_result",
+    "snapshot_query_chunk",
+    "snapshot_ops_result",
     "peer_announce",
     "hold_notice",
 ];

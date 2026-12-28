@@ -105,6 +105,7 @@ Press Tab in the terminal to open a command-candidate menu with help—use it as
 | `snapshot --open-file --store <internal\|bridge> --path <path>` | Ask the same-PC BMXt-CLI to open the snapshot Markdown. If the CLI is missing or too old, the prompt says so. |
 | `snapshot -watch [<tabId>]` | Watch the tab's exact absolute URL, cache each full-page capture under `snapshots/cache/`, and keep one merged Markdown file. Cache files are not searched. The tab title shows a watch mark while watching. |
 | `snapshot -rule-pick [<tabId>]` | Pick page elements to create a capture rule. `snapshot -save --rule <id>` and `snapshot -watch --rule <id>` capture only those elements. |
+| `snapshot -read --path <path>` | Print a saved snapshot. `snapshot -rule-candidates` and `snapshot -rule-preview` help write a capture rule. Add `--device <id>` to run snapshot commands on another connected browser. |
 
 A hit's identity is its factual **absolute path**, then **channel** (`page` / `history` / `bookmark` / `snapshot`), then an **instance key** (tab id, visit time, bookmark id and name/date, snapshot store+path). A snapshot's absolute path is `snapshot://store/path`, not the origin `https` URL. In the search picker, **`→`** on a `[snapshot]` row chooses origin page or snapshot file. Opening the file needs BMXt-CLI on this PC, joined to the same Family. Details: [`docs/commands/search.md`](docs/commands/search.md), [`docs/commands/snapshot.md`](docs/commands/snapshot.md).
 
@@ -154,6 +155,7 @@ BMXt keeps the Family key encrypted under a password that only you know, and ask
 | `bmxt` / `bmxt repl` | Interactive peer. While the daemon is running, attaches as a controller and drives the browser from the terminal. |
 | `tab -list --peers` | List tabs on connected peers (in the REPL; `| picker` opens a picker). |
 | `snapshot --open-file --store bridge --path <path>` | Open a CLI-managed snapshot Markdown with the OS default app (`xdg-open` on Linux). The extension's `--open-file` is carried out by this same-PC CLI. |
+| `snapshot -watch <tabId> --device <id>` | Run snapshot commands (`-save`, `-watch`, `-watch-list`, `-read`, `-rule-*`) on a connected browser. Changes wait for approval on that browser. |
 | `bmxt exec -- 'tab -list --peers'` | Non-interactive oneshot (scripts / LLMs). `POST /v1/exec` to the resident door. |
 | `bmxt mcp` | stdio MCP facade. Connect from Cursor and similar tools to the same resident. |
 

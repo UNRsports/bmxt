@@ -100,6 +100,9 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `snapshot -watch [<tabId>]` | Watch the tab's exact absolute URL, cache each full-page capture under `snapshots/cache/`, and keep one merged Markdown file |
 | `snapshot -unwatch [<tabId>]` / `snapshot -unwatch --url <https-url>` | Stop watching; the merged file is kept |
 | `snapshot -watch-list` | List watched URLs and file name |
+| `snapshot -read --path <path>` | Print the Markdown of a saved snapshot |
+| `snapshot -rule-pick` / `-rule-candidates` / `-rule-preview` / `-rule-set` / `-rule-list` / `-rule-delete` | Create and manage capture rules (see **[`snapshot`](commands/snapshot.md)**) |
+| `snapshot … --device <id>` | Run a snapshot command on another connected browser |
 | `snapshot --open-url --store <internal\|bridge> --path <path>` | Open the snapshot's origin page URL |
 | `snapshot --open-file --store <internal\|bridge> --path <path>` | Open the snapshot Markdown file via the same-PC CLI (prompt explains if the CLI is missing) |
 | `setting -exit -list` | Close the settings picker column in this session |

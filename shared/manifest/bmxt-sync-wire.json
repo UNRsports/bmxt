@@ -26,6 +26,9 @@
     { "name": "SECURITY_REASON_MAX_BYTES", "rust": "usize", "value": 900, "doc": "Max UTF-8 bytes of the optional human-readable reason on mutate requests." },
     { "name": "SECURITY_MUTATE_REPLY_TIMEOUT_MS", "rust": "u64", "value": 90000, "doc": "Sender wait for a mutate reply from security_grants peers (exceeds the hold TTL)." },
     { "name": "SECURITY_HOLD_PAUSE_MAX_MS", "rust": "u64", "value": 300000, "doc": "Longest total time a receiver stops the hold clock while the user answers that request in the approval picker. Only for requests sent with `waitExtends`." },
+    { "name": "SNAPSHOT_QUERY_CHUNK_BYTES", "rust": "usize", "value": 30000, "doc": "snapshot_query_result / snapshot_query_chunk text cap (UTF-8 bytes; JSON escaping stays within WIRE_SOFT_CAP_BYTES)." },
+    { "name": "SNAPSHOT_QUERY_MAX_BYTES", "rust": "usize", "value": 2200000, "doc": "Total text of one snapshot_query reply (UTF-8 bytes; covers SNAPSHOT_FILE_MAX_BYTES)." },
+    { "name": "SNAPSHOT_OPS_RESULT_MAX_BYTES", "rust": "usize", "value": 30000, "doc": "snapshot_ops_result text cap (UTF-8 bytes)." },
     { "name": "SECURITY_HOLD_NOTICE_WAIT_MAX_MS", "rust": "u32", "value": 360000, "doc": "Upper bound of `hold_notice.waitMs` (hold TTL + pause budget)." }
   ],
   "features": [
@@ -51,7 +54,8 @@
     "capabilities",
     "security_grants",
     "storage_bridge",
-    "snapshot_file_open"
+    "snapshot_file_open",
+    "snapshot_remote"
   ],
   "capabilities": [
     { "token": "translator:ja-en", "doc": "Peer can translate ja→en locally (Chrome Translator API)." },
@@ -325,6 +329,48 @@
           ]
         },
         { "tag": "heartbeat", "rust": "Heartbeat", "policyPassive": true, "fields": [], "feature": "nav_lease", "doc": "Renew the nav lease without other effects (feature nav_lease)." }
+      ]
+    },
+    {
+      "name": "SyncSnapshotQueryOp",
+      "tag": "kind",
+      "doc": "Peer snapshot reads (feature snapshot_remote).",
+      "variants": [
+        { "tag": "watch_list", "rust": "WatchList", "fields": [] },
+        { "tag": "rule_list", "rust": "RuleList", "fields": [] },
+        { "tag": "read", "rust": "Read", "fields": [{ "name": "path", "type": "string", "maxBytes": 192, "nonEmpty": true, "doc": "File name in the receiver's internal snapshot store." }] },
+        { "tag": "rule_candidates", "rust": "RuleCandidates", "fields": [{ "name": "tabId", "type": "u32", "max": 2147483647, "doc": "0 = the receiver's current target tab." }] },
+        {
+          "tag": "rule_preview",
+          "rust": "RulePreview",
+          "fields": [
+            { "name": "tabId", "type": "u32", "max": 2147483647, "doc": "0 = the receiver's current target tab." },
+            { "name": "include", "type": "string", "array": true, "maxItems": 8, "maxBytes": 512, "nonEmpty": true },
+            { "name": "exclude", "type": "string", "array": true, "maxItems": 8, "maxBytes": 512, "nonEmpty": true }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SyncSnapshotOp",
+      "tag": "kind",
+      "doc": "Peer snapshot changes (feature snapshot_remote).",
+      "variants": [
+        { "tag": "save", "rust": "Save", "fields": [{ "name": "tabId", "type": "u32", "max": 2147483647, "doc": "0 = the receiver's current target tab." }, { "name": "rule", "type": "string", "maxBytes": 64, "doc": "Snapshot rule id; empty = none." }] },
+        { "tag": "watch", "rust": "Watch", "fields": [{ "name": "tabId", "type": "u32", "max": 2147483647, "doc": "0 = the receiver's current target tab." }, { "name": "rule", "type": "string", "maxBytes": 64, "doc": "Snapshot rule id; empty = none." }] },
+        { "tag": "unwatch", "rust": "Unwatch", "fields": [{ "name": "tabId", "type": "u32", "max": 2147483647, "doc": "0 = the receiver's current target tab." }, { "name": "url", "type": "string", "maxBytes": 2048, "doc": "Watched https URL; empty = use tabId." }] },
+        {
+          "tag": "rule_set",
+          "rust": "RuleSet",
+          "fields": [
+            { "name": "id", "type": "string", "maxBytes": 64, "doc": "Existing rule id to update; empty = create." },
+            { "name": "scope", "type": "string", "maxBytes": 16, "enum": ["exact", "path", "host", "domain"] },
+            { "name": "url", "type": "string", "maxBytes": 2048, "nonEmpty": true },
+            { "name": "include", "type": "string", "array": true, "maxItems": 8, "maxBytes": 512, "nonEmpty": true },
+            { "name": "exclude", "type": "string", "array": true, "maxItems": 8, "maxBytes": 512, "nonEmpty": true }
+          ]
+        },
+        { "tag": "rule_delete", "rust": "RuleDelete", "destructive": true, "doc": "Destructive (§9.1): sent only by an explicit snapshot -rule-delete.", "fields": [{ "name": "id", "type": "string", "maxBytes": 64, "nonEmpty": true }] }
       ]
     }
   ],
@@ -751,6 +797,56 @@
       "fields": [
         { "name": "openedPath", "type": "string", "optional": true, "maxBytes": 1024, "doc": "Absolute path the CLI opened, when ok." }
       ]
+    },
+    {
+      "type": "snapshot_query",
+      "rust": "SnapshotQuery",
+      "role": "request",
+      "reply": "snapshot_query_result",
+      "stream": "snapshot_query_chunk",
+      "idempotent": true,
+      "policyClass": "read",
+      "doc": "Read peer snapshot state, bodies, selector candidates, or a rule preview (feature snapshot_remote).",
+      "fields": [
+        { "name": "op", "type": "SyncSnapshotQueryOp" },
+        { "name": "locale", "type": "string", "maxBytes": 8, "doc": "Locale hint (`en` / `ja`)." }
+      ]
+    },
+    {
+      "type": "snapshot_query_result",
+      "rust": "SnapshotQueryResult",
+      "role": "response",
+      "fields": [{ "name": "text", "type": "string", "maxBytes": 30000 }]
+    },
+    {
+      "type": "snapshot_query_chunk",
+      "rust": "SnapshotQueryChunk",
+      "role": "stream",
+      "doc": "Ordered snapshot_query text fragment (eof closes the stream for replyTo).",
+      "fields": [
+        { "name": "seq", "type": "u32", "max": 1000 },
+        { "name": "eof", "type": "bool" },
+        { "name": "text", "type": "string", "maxBytes": 30000 }
+      ]
+    },
+    {
+      "type": "snapshot_ops",
+      "rust": "SnapshotOps",
+      "role": "request",
+      "reply": "snapshot_ops_result",
+      "idempotent": false,
+      "policyClass": "mutate",
+      "doc": "Save, watch, unwatch, or change a snapshot rule on a peer browser (feature snapshot_remote).",
+      "fields": [
+        { "name": "op", "type": "SyncSnapshotOp" },
+        { "name": "locale", "type": "string", "maxBytes": 8, "doc": "Locale hint (`en` / `ja`)." }
+      ]
+    },
+    {
+      "type": "snapshot_ops_result",
+      "rust": "SnapshotOpsResult",
+      "role": "response",
+      "fields": [{ "name": "text", "type": "string", "maxBytes": 30000 }]
     },
     {
       "type": "peer_announce",

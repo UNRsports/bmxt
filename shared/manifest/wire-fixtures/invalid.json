@@ -130,6 +130,18 @@
       }
     },
     {
+      "name": "snapshot_query with a change op",
+      "message": { "type": "snapshot_query", "id": "xsq1", "from": "dev-a", "op": { "kind": "watch", "tabId": 1, "rule": "" }, "locale": "en" }
+    },
+    {
+      "name": "snapshot_ops negative tab",
+      "message": { "type": "snapshot_ops", "id": "xso1", "from": "dev-a", "op": { "kind": "watch", "tabId": -1, "rule": "" }, "locale": "en" }
+    },
+    {
+      "name": "snapshot_ops bad rule scope",
+      "message": { "type": "snapshot_ops", "id": "xso2", "from": "dev-a", "op": { "kind": "rule_set", "id": "", "scope": "all", "url": "https://example.com/", "include": ["main"], "exclude": [] }, "locale": "en" }
+    },
+    {
       "name": "snapshot_file_open bad store",
       "message": {
         "type": "snapshot_file_open",

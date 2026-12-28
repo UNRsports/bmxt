@@ -3582,7 +3582,7 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 |----|------|
 | Rust コア | コマンドの解釈、ルールの検証、URL 範囲の一致判定、候補の並び順 |
 | 拡張機能 | 要素選択 UI、セレクタの生成、テキスト抽出、保存とミラー |
-| CLI | ルールファイルの bridge 保存。ページ操作を伴うコマンドは拒否する |
+| CLI | ルールファイルの bridge 保存。ページ操作を伴うコマンドは接続中のブラウザへ転送する（§46） |
 
 **工程（チェックリスト）**
 
@@ -3594,6 +3594,47 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 - [x] **45.5 文書 · テスト:** BMXT-SNAPSHOT/1 と `docs/commands/snapshot.md` の EN + JA、i18n、共通の検証サンプル、unit · `cargo test` · `tsc`
 
 **参照:** §43 · §44 · `docs/spec/bmxt-snapshot.md` · `shared/manifest/bmxt-snapshot.json` · `shared/crates/bmxt-core/src/cmd/snapshot.rs` · `shared/lib/features/snapshot/` · `shared/lib/features/bmxt-window/shell/useSnapshotSaveShell.ts` · `shared/crates/bmxt-ui-settings/src/bridge.rs`
+
+### 46. snapshot の遠隔操作（CLI · MCP から同じコマンド行で実行）（2026-12-28）
+
+**前提:** §43 · §44 · §45。CLI と MCP からは snapshot の監視 · 本文確認 · ルール作成ができなかった。
+
+**目標:** 拡張のプロンプトで使う snapshot コマンドを、CLI · `bmxt exec` · MCP `bmxt_run` からも同じ行で実行できるようにする。
+
+**決定済み（2026-12-28、利用者の選択）**
+
+| 項目 | 決定 |
+|------|------|
+| 範囲 | snapshot の遠隔操作を CLI と MCP に足す。CLI 自身の設定と Family 接続の操作は MCP / door から引き続き拒否する |
+| 読み取り | 本文 · セレクタ候補 · プレビューは search と同じく接続中のピアに許す（`read`） |
+| MCP での提供 | 専用ツールは増やさず、拡張と同じコマンド行を `bmxt_run` で実行する |
+| `-rule-pick` | 対話 UI のためローカル専用のまま |
+
+**コマンド**
+
+- 追加: `snapshot -read --path <path>` · `snapshot -rule-candidates [<tabId>]` · `snapshot -rule-preview [<tabId>] --include <selector> [--exclude <selector>]`
+- `-rule-pick` · `--open-url` · `--open-file` 以外に `--device <id>` を付けられる。CLI は接続中のブラウザが 1 台なら省略できる
+- 変更は HostEffect `snapshot_ops`（write · peer）、読み取りは `snapshot_query`（read）。旧 `snapshot_watch` · `snapshot_rule` は統合した
+- CLI の `--device` 無し `snapshot -save` は UiAction `snapshot_save` から `snapshot_ops` へ写して転送する
+
+**分担**
+
+| 層 | 担当 |
+|----|------|
+| Rust コア | コマンドの解釈、受信した wire op の再検証とローカル effect への変換（`snapshot_remote.rs`） |
+| ワイヤ | `snapshot_query`（read、分割応答）· `snapshot_ops`（mutate）。feature `snapshot_remote` |
+| 拡張機能 | ローカル実行、候補セレクタの収集、転送と受信 |
+| CLI | 転送先の決定、応答の出力。ピア由来の失敗本文も stdout に出し、MCP の囲みに入れる |
+
+**工程（チェックリスト）**
+
+- [x] **46.1 コマンドと Rust コア:** 新サブコマンドと `--device`、受信 op の再検証
+- [x] **46.2 ワイヤ:** `snapshot_query` · `snapshot_ops`、gate の失敗応答、`rule_delete` の破壊指定
+- [x] **46.3 拡張機能:** ローカル実行の共通化、候補収集、送受信
+- [x] **46.4 CLI · MCP:** 転送、hub rpc、MCP の説明
+- [x] **46.5 文書 · テスト:** EN + JA の文書、i18n、unit · `cargo test`
+
+**参照:** §45 · `shared/crates/bmxt-core/src/snapshot_remote.rs` · `hosts/cli/src/snapshot_remote.rs` · `shared/lib/features/snapshot/snapshot-remote-client.ts` · `shared/lib/features/sync/bus/apply-remote-snapshot.ts`
 
 ---
 
