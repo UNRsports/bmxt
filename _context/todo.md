@@ -3483,6 +3483,120 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 
 ---
 
+### 45. snapshot 取得ルール（要素選択 UI · URL 範囲 · ルールファイル）（2026-12-28）
+
+**前提:** §43（watch の全文取得と統合）· §44（BMXT-SNAPSHOT/1）。既定の取得は `document.body.innerText` 全体で、画面に出ていない別チャットのログが混ざるサイトがある。
+
+**目標:** 利用者がページ上で取得したい要素を直接選び、URL 範囲付きのルールファイルとして保存できるようにする。`--rule` を明示したときだけ、そのルールの範囲を取得する。
+
+**決定済み（2026-12-28、利用者の選択）**
+
+| 項目 | 決定 |
+|------|------|
+| 位置づけ | 利用者による明示的な特例処理。§44 の「表示中テキストだけを取る取得方式」は検討中のまま残す |
+| `-watch` への適用 | `--rule <id>` を付けたときだけ使う |
+| `-save` への適用 | `--rule <id>` を付けたときだけ使う |
+| 指定できる要素 | 取得する要素を複数と、除く要素 |
+| 要素が見つからないとき | 取得を見送り、見つからないことを知らせる。全文取得へは切り替えない |
+| 選択 UI の既定の URL 範囲 | `exact` |
+| 監視中のルール編集 · 削除 | そのルールを使っている監視を止める |
+| 進め方 | まず本節に計画を書く |
+
+**コマンド**
+
+| コマンド | 動作 |
+|----------|------|
+| `snapshot -rule-pick [<tabId>]` | 対象タブで要素選択 UI を開く |
+| `snapshot -rule-set [--id <id>] --scope <範囲> --url <https-url> --include <セレクタ>… [--exclude <セレクタ>…]` | ルールを作成する。`--id` があれば更新する |
+| `snapshot -rule-list` | ルールの id、範囲、URL を一覧する |
+| `snapshot -rule-delete --id <id>` | ルールを削除する |
+| `snapshot -watch [<tabId>] --rule <id>` | ルールの範囲で監視する |
+| `snapshot -save [<tabId>] --rule <id>` | ルールの範囲を保存する |
+
+- セレクタは空白や `>` を含むため、引用符で囲んで渡す。選択 UI が組み立てる行も同じ形にする
+- `--rule` のルールが無い、または対象タブの URL がルールの範囲外なら、エラーにして何も保存しない
+- `--rule` の候補には、対象 URL に一致するルールを範囲の狭い順に出す
+
+**URL 範囲**
+
+正規表現は使わない。
+
+| `scope` | 一致する対象 |
+|---------|--------------|
+| `exact` | 正規化した URL が完全に同じ |
+| `path` | 同じ origin で、パスがその区切り以下（`/app` は `/app/1` に一致し `/apple` には一致しない） |
+| `host` | 同じ origin |
+| `domain` | そのホスト名とサブドメイン（`https` のみ） |
+
+**ルールファイル**
+
+`snapshots/rules/<id>.json` に 1 ルール 1 ファイルで置く。
+
+```json
+{
+  "version": 1,
+  "id": "example-com-1a2b3c4d",
+  "scope": "exact",
+  "url": "https://example.com/app/1",
+  "include": ["main [role=log]"],
+  "exclude": ["[data-testid=toolbar]"],
+  "updatedAt": "2026-12-28T00:00:00.000Z"
+}
+```
+
+- `id` は `<host>-<乱数 8 桁>`。更新しても変えない
+- 互換性の区分は永続。知らない `version` のルールは使わず、上書きもしない
+- 内部ストア `bmxt_snapshot_rules_v1` を正本にし、snapshot と同じ保存先へミラーする。`setting -reload` で読み戻す
+- CLI bridge の許可パスに `snapshots/rules/<safe>.json` を足す。検索の対象にはしない
+- 上限の案: ルール 100 件、`include` · `exclude` 各 8 個、セレクタ 1 個 512 バイト、ファイル 8,192 バイト。`shared/manifest/bmxt-snapshot.json` に載せる
+- 外部のルール一覧を自動で取り込む機能は持たない
+
+**要素選択 UI**
+
+- マウスを重ねた要素を枠で強調し、ホイールか矢印キーで親 · 子へ移る。クリックで取得する要素に加える
+- 除く要素の指定に切り替えられる。取得されるテキストをプレビューする
+- URL 範囲は現在の URL から 4 候補を出し、既定は `exact`
+- 保存すると `snapshot -rule-set …` の行を組み立てて実行する。Esc で取り消す
+- 選択 UI はコマンド行を組み立てるだけとし、保存処理を持たない。ページ上の強調とキー操作は GUI 上の事情として UI 側に置く
+- セレクタは `id` · `role` · `data-testid` · `aria-label` · 意味のあるタグを優先し、自動生成らしいクラス名を避ける。`dom` の `0.1.2` 形式のパスは保存しない
+- 対象は最上位の文書だけ。iframe と Shadow DOM の中は初版では対象外
+
+**取得**
+
+- `include` の各セレクタに一致した要素を文書順に並べ、その `innerText` をつなぐ。入れ子で重なる要素は外側だけを使う
+- `exclude` に一致した要素の中身は除く。ページの DOM は書き換えない
+- `include` のどれも一致しないときは取得しない。`-save` はエラーを返す。`-watch` は開始時ならエラー、監視中ならその回を見送り、`-watch-list` と title マークで知らせる
+- 取得結果は既存の cache と統合処理へ流す
+
+**watch との関係**
+
+- 取得方式 `rule` を追加する。統合ファイルは `watch-v1-rule-<host>-<urlhash>.md`。規格の版は上げない
+- 統合ファイル、cache、`-save` のファイルに任意項目 `rule` を足し、ルールの id を書く
+- 監視登録にルールの id を持たせる
+- ルールを更新 · 削除したら、そのルールで監視中の URL を `-unwatch` と同じ扱いで止め、止めた URL を出力する。統合ファイルは残す
+- 再開時は、同じルール id かつ同じ内容で作られた統合ファイルだけを引き継ぐ。内容が違う場合は上書きせずエラーにする。判定のため、ルール内容のハッシュを任意項目 `ruleHash` に残す
+
+**分担**
+
+| 層 | 担当 |
+|----|------|
+| Rust コア | コマンドの解釈、ルールの検証、URL 範囲の一致判定、候補の並び順 |
+| 拡張機能 | 要素選択 UI、セレクタの生成、テキスト抽出、保存とミラー |
+| CLI | ルールファイルの bridge 保存。ページ操作を伴うコマンドは拒否する |
+
+**工程（チェックリスト）**
+
+- [x] **45.0 方針確定:** 適用方法、範囲、見つからないときの扱いを決める
+- [ ] **45.1 コマンドと Rust コア:** `-rule-pick` · `-rule-set` · `-rule-list` · `-rule-delete` と `--rule` を追加し、ルールの検証と URL 範囲の判定を Rust に置く。`pnpm run codegen`
+- [ ] **45.2 保存:** `bmxt_snapshot_rules_v1`、ミラー、reload、CLI bridge の許可パス、規格定義への追加
+- [ ] **45.3 取得:** `-save` と `-watch` の `--rule`、`capture: rule`、見つからないときの通知、ルール変更時の監視停止
+- [ ] **45.4 選択 UI:** ページ上の強調、親 · 子の移動、複数選択と除外、プレビュー、URL 範囲の選択
+- [ ] **45.5 文書 · テスト:** BMXT-SNAPSHOT/1 と `docs/commands/snapshot.md` の EN + JA、i18n、共通の検証サンプル、unit · `cargo test` · `tsc`
+
+**参照:** §43 · §44 · `docs/spec/bmxt-snapshot.md` · `shared/manifest/bmxt-snapshot.json` · `shared/crates/bmxt-core/src/cmd/snapshot.rs` · `shared/lib/features/snapshot/` · `shared/lib/features/bmxt-window/shell/useSnapshotSaveShell.ts` · `shared/crates/bmxt-ui-settings/src/bridge.rs`
+
+---
+
 ## Archive（ポインタのみ）
 
 | 旧節 | 要約 |
