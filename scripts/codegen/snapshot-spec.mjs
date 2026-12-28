@@ -39,7 +39,7 @@ export function loadSnapshotSpecManifest(repoRoot) {
   }
   requirePositiveInt(m.specVersion, "specVersion")
   requirePositiveInt(m.storeVersion, "storeVersion")
-  for (const key of ["common", "watch", "cache"]) {
+  for (const key of ["common", "watch", "cache", "rule"]) {
     requireStringList(m.frontmatter?.[key], `frontmatter.${key}`)
   }
   for (const key of ["source", "cacheSource", "watchKind"]) {
@@ -48,6 +48,7 @@ export function loadSnapshotSpecManifest(repoRoot) {
   for (const key of [
     "snapshotsDir",
     "cacheDir",
+    "rulesDir",
     "indexFile",
     "watchPrefix",
     "cachePrefix",
@@ -71,6 +72,14 @@ export function loadSnapshotSpecManifest(repoRoot) {
   }
   if (m.captures.filter((capture) => capture.default === true).length !== 1) {
     fail("exactly one capture must be the default")
+  }
+  requirePositiveInt(m.rules?.version, "rules.version")
+  if (!seenCaptures.has(m.rules.capture)) {
+    fail("rules.capture must be a declared capture")
+  }
+  requireStringList(m.rules.scopes, "rules.scopes")
+  if (!m.rules.scopes.includes(m.rules.defaultScope)) {
+    fail("rules.defaultScope must be one of rules.scopes")
   }
   if (!Array.isArray(m.limits) || m.limits.length === 0) {
     fail("limits must be a non-empty array")
@@ -112,6 +121,9 @@ function stringConstants(m) {
     ["SNAPSHOT_CAPTURE_DEFAULT", defaultCapture],
     ["SNAPSHOT_DIR", m.layout.snapshotsDir],
     ["SNAPSHOT_CACHE_DIR", m.layout.cacheDir],
+    ["SNAPSHOT_RULES_DIR", m.layout.rulesDir],
+    ["SNAPSHOT_CAPTURE_RULE", m.rules.capture],
+    ["SNAPSHOT_RULE_SCOPE_DEFAULT", m.rules.defaultScope],
     ["SNAPSHOT_INDEX_FILE", m.layout.indexFile],
     ["SNAPSHOT_WATCH_PREFIX", m.layout.watchPrefix],
     ["SNAPSHOT_CACHE_PREFIX", m.layout.cachePrefix],
@@ -125,7 +137,9 @@ function listConstants(m) {
     ["SNAPSHOT_FRONTMATTER_COMMON", m.frontmatter.common],
     ["SNAPSHOT_FRONTMATTER_WATCH", m.frontmatter.watch],
     ["SNAPSHOT_FRONTMATTER_CACHE", m.frontmatter.cache],
-    ["SNAPSHOT_CAPTURES", m.captures.map((capture) => capture.value)]
+    ["SNAPSHOT_FRONTMATTER_RULE", m.frontmatter.rule],
+    ["SNAPSHOT_CAPTURES", m.captures.map((capture) => capture.value)],
+    ["SNAPSHOT_RULE_SCOPES", m.rules.scopes]
   ]
 }
 
@@ -136,6 +150,7 @@ function emitTs(m) {
     "",
     `export const SNAPSHOT_SPEC_VERSION = ${m.specVersion}`,
     `export const SNAPSHOT_STORE_VERSION = ${m.storeVersion}`,
+    `export const SNAPSHOT_RULE_VERSION = ${m.rules.version}`,
     ""
   ]
   for (const [name, value] of stringConstants(m)) {
@@ -147,6 +162,8 @@ function emitTs(m) {
   }
   const union = m.captures.map((capture) => JSON.stringify(capture.value)).join(" | ")
   lines.push(`export type SnapshotCapture = ${union}`)
+  const scopeUnion = m.rules.scopes.map((scope) => JSON.stringify(scope)).join(" | ")
+  lines.push(`export type SnapshotRuleScope = ${scopeUnion}`)
   lines.push("")
   for (const limit of m.limits) {
     lines.push(`/** ${limit.doc} */`)
@@ -162,6 +179,7 @@ function emitRust(m) {
     "",
     `pub const SNAPSHOT_SPEC_VERSION: u32 = ${m.specVersion};`,
     `pub const SNAPSHOT_STORE_VERSION: u32 = ${m.storeVersion};`,
+    `pub const SNAPSHOT_RULE_VERSION: u32 = ${m.rules.version};`,
     ""
   ]
   for (const [name, value] of stringConstants(m)) {

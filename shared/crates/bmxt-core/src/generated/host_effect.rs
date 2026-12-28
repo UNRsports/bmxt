@@ -210,9 +210,16 @@ pub enum HostEffect {
     path: String,
     store: String,
     },
+    #[serde(rename = "snapshot_rule")]
+    SnapshotRule {
+    id: String,
+    op: String,
+    rule_json: String,
+    },
     #[serde(rename = "snapshot_watch")]
     SnapshotWatch {
     op: String,
+    rule: String,
     tab_id: i64,
     url: String,
     },
@@ -340,6 +347,7 @@ impl HostEffect {
             Self::SessionNext => Access::Write,
             Self::SessionPrev => Access::Write,
             Self::SnapshotOpen { .. } => Access::Write,
+            Self::SnapshotRule { .. } => Access::Write,
             Self::SnapshotWatch { .. } => Access::Write,
             Self::TabGoBack { .. } => Access::Write,
             Self::TabGoForward { .. } => Access::Write,
@@ -400,6 +408,7 @@ impl HostEffect {
             Self::SessionNext => Some(Scope::Local),
             Self::SessionPrev => Some(Scope::Local),
             Self::SnapshotOpen { .. } => Some(Scope::Peer),
+            Self::SnapshotRule { .. } => Some(Scope::Local),
             Self::SnapshotWatch { .. } => Some(Scope::Local),
             Self::TabGoBack { .. } => Some(Scope::Peer),
             Self::TabGoForward { .. } => Some(Scope::Peer),

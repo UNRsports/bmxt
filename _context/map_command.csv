@@ -106,10 +106,14 @@ setting,-save,,none,,setting -save,UiAction `setting_save`。互換: 設定列�
 setting,-cancel,,none,,setting -cancel,UiAction `setting_cancel`。互換: 設定列を閉じるのみ（破棄する下書きなし）。,§7
 setting,-exit,-list,none,,setting -exit -list,UiAction `setting_exit_list`。,
 snapshot,,,,,snapshot …,単独 `snapshot` + Enter: msgs + promptPrefix `snapshot `。,
-snapshot,-save,,rest,,snapshot -save [<tabId>],UiAction `snapshot_save`。,
-snapshot,-watch,,rest,,snapshot -watch [<tabId>],Effect `snapshot_watch` op=watch。絶対 URL を監視する。,§43
+snapshot,-save,,rest,--rule,snapshot -save [<tabId>] [--rule <id>],UiAction `snapshot_save`。`--rule` でルールの範囲だけを保存する。,§45
+snapshot,-watch,,rest,--rule,snapshot -watch [<tabId>] [--rule <id>],Effect `snapshot_watch` op=watch。絶対 URL を監視する。`--rule` でルールの範囲だけを取る。,§43 §45
 snapshot,-unwatch,,rest,--url,snapshot -unwatch [<tabId>] \| snapshot -unwatch --url <https-url>,Effect `snapshot_watch` op=unwatch。,§43
 snapshot,-watch-list,,none,,snapshot -watch-list,Effect `snapshot_watch` op=list。,§43
+snapshot,-rule-pick,,rest,,snapshot -rule-pick [<tabId>],UiAction `snapshot_rule_pick`。要素選択 UI を開き `snapshot -rule-set` を組み立てる。,§45
+snapshot,-rule-set,,rest,--scope --url --include --exclude --id,snapshot -rule-set [--id <id>] --scope <scope> --url <https-url> --include <selector> [--exclude <selector>],Effect `snapshot_rule` op=set。,§45
+snapshot,-rule-list,,none,,snapshot -rule-list,Effect `snapshot_rule` op=list。,§45
+snapshot,-rule-delete,,rest,--id,snapshot -rule-delete --id <id>,Effect `snapshot_rule` op=delete。,§45
 snapshot,--open-url,,rest,--store --path,snapshot --open-url --store <internal\|bridge> --path <path>,Effect `snapshot_open` mode=url。元ページ URL を開く。,
 snapshot,--open-file,,rest,--store --path,snapshot --open-file --store <internal\|bridge> --path <path>,Effect `snapshot_open` mode=file。snapshot Markdown を開く。,
 aboutbmxt,,,,,aboutbmxt | aboutbmxt -system,Effect: open_welcome_page / probe_capabilities。install/update 後プロンプトで能力レポート。,0.96.1: `-system` システムチェック

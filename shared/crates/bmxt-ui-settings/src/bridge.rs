@@ -18,6 +18,8 @@ pub const SNAPSHOT_WATCH_CACHE_MAX_BYTES: usize =
 pub const INDEX_JSON_MAX_BYTES: usize = bmxt_core::snapshot_spec::SNAPSHOT_INDEX_MAX_BYTES;
 pub const LIST_MAX_FILES: usize = 520;
 pub const SNAPSHOT_CACHE_DIR_PREFIX: &str = "snapshots/cache/";
+pub const SNAPSHOT_RULES_DIR_PREFIX: &str = "snapshots/rules/";
+pub const SNAPSHOT_RULE_MAX_BYTES: usize = bmxt_core::snapshot_spec::SNAPSHOT_RULE_FILE_MAX_BYTES;
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum BridgePathError {
@@ -109,6 +111,9 @@ pub fn is_allowed_bridge_rel_path(rel_path: &str) -> bool {
     if rel_path == "snapshots/index.json" {
         return true;
     }
+    if let Some(name) = rel_path.strip_prefix(SNAPSHOT_RULES_DIR_PREFIX) {
+        return bmxt_core::snapshot_rule::snapshot_rule_id_from_file_name(name).is_some();
+    }
     if let Some(name) = rel_path.strip_prefix(SNAPSHOT_CACHE_DIR_PREFIX) {
         if name.contains('/') {
             return false;
@@ -140,6 +145,9 @@ pub fn max_bytes_for_rel_path(rel_path: &str) -> Option<usize> {
     }
     if rel_path == "snapshots/index.json" {
         return Some(INDEX_JSON_MAX_BYTES);
+    }
+    if rel_path.starts_with(SNAPSHOT_RULES_DIR_PREFIX) {
+        return Some(SNAPSHOT_RULE_MAX_BYTES);
     }
     if is_snapshot_cache_rel_path(rel_path) {
         return Some(SNAPSHOT_WATCH_CACHE_MAX_BYTES);
@@ -236,6 +244,19 @@ pub fn list_bridge_files(config_dir: &Path, browser: &str) -> Result<Vec<String>
         "snapshots/index.json".to_string(),
     ];
     let snapshots = bundle.join("snapshots");
+    let rules = snapshots.join(bmxt_core::snapshot_spec::SNAPSHOT_RULES_DIR);
+    if rules.is_dir() {
+        for entry in fs::read_dir(&rules)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else {
+                continue;
+            };
+            if bmxt_core::snapshot_rule::snapshot_rule_id_from_file_name(name).is_some() {
+                candidates.push(format!("{SNAPSHOT_RULES_DIR_PREFIX}{name}"));
+            }
+        }
+    }
     if snapshots.is_dir() {
         for entry in fs::read_dir(&snapshots)? {
             let entry = entry?;
@@ -295,6 +316,14 @@ mod tests {
             "snapshots/cache/../settings.json"
         ));
         assert!(!is_allowed_bridge_rel_path("snapshots/other/note.md"));
+        assert!(is_allowed_bridge_rel_path(
+            "snapshots/rules/example-com-1a2b3c4d.json"
+        ));
+        assert!(!is_allowed_bridge_rel_path("snapshots/rules/note.md"));
+        assert_eq!(
+            max_bytes_for_rel_path("snapshots/rules/example-com-1a2b3c4d.json"),
+            Some(SNAPSHOT_RULE_MAX_BYTES)
+        );
     }
 
     #[test]

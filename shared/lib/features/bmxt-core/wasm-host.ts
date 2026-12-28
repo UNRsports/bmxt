@@ -28,6 +28,7 @@ import init, {
   security_vault_state,
   send_payload_plan,
   setting_set_patch,
+  snapshot_rule,
   snapshot_watch_merge,
   list_match,
   settings_import,
@@ -469,6 +470,12 @@ export function wasmUiActionRefusal(kind: string, syncEnabled: boolean): string 
   assertReady()
   const key = ui_action_refusal(kind, syncEnabled)
   return key === "" ? null : key
+}
+
+/** EN: Snapshot rule validation and matching (Rust `snapshot_rule`). */
+export function wasmSnapshotRule(payloadJson: string): string {
+  assertReady()
+  return snapshot_rule(payloadJson)
 }
 
 /** EN: Multi-capture order assembly of watch archive and cache texts (Rust `snapshot_watch_merge`). */

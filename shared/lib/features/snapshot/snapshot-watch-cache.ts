@@ -29,6 +29,8 @@ import {
   buildSnapshotWatchCacheMarkdown,
   snapshotWatchCacheMarkdownBody
 } from "./snapshot-watch-markdown.ts"
+import { hasSnapshotRuleStamp } from "./snapshot-markdown.ts"
+import type { SnapshotRuleStamp } from "./snapshot-rule-types.ts"
 import { normalizeSnapshotWatchUrl } from "./snapshot-watch-url.ts"
 
 export type { SnapshotWatchCacheFile }
@@ -209,7 +211,8 @@ async function deleteMirroredCacheFiles(fileNames: readonly string[]): Promise<v
 
 export async function listSnapshotWatchCacheTexts(
   urlRaw: string,
-  capture: string = SNAPSHOT_CAPTURE_DEFAULT
+  capture: string = SNAPSHOT_CAPTURE_DEFAULT,
+  rule?: SnapshotRuleStamp
 ): Promise<string[]> {
   const url = normalizeSnapshotWatchUrl(urlRaw)
   if (!url) {
@@ -220,6 +223,9 @@ export async function listSnapshotWatchCacheTexts(
   const texts: string[] = []
   for (const file of files) {
     if (!isCurrentSnapshotWatchCacheFileName(file.fileName, url, capture)) {
+      continue
+    }
+    if (!hasSnapshotRuleStamp(file.markdown, rule)) {
       continue
     }
     const body = snapshotWatchCacheMarkdownBody(file.markdown)
@@ -235,6 +241,7 @@ export async function appendSnapshotWatchCacheFile(input: {
   capturedAt: string
   text: string
   capture?: string
+  rule?: SnapshotRuleStamp
 }): Promise<{ fileName: string; mirrorWriteFailed: boolean }> {
   const url = normalizeSnapshotWatchUrl(input.url)
   if (!url) {
@@ -250,7 +257,8 @@ export async function appendSnapshotWatchCacheFile(input: {
       url,
       capturedAt: input.capturedAt,
       text: input.text,
-      capture
+      capture,
+      rule: input.rule
     })
   }
   const others = current.filter((item) => item.fileName !== file.fileName)

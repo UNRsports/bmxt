@@ -21,6 +21,7 @@ Command usage is in [snapshot](../commands/snapshot.md).
 | `shared/lib/features/snapshot/snapshot-spec.gen.ts` | Generated TS constants |
 | `shared/crates/bmxt-core/src/generated/snapshot_spec.rs` | Generated Rust constants |
 | `shared/crates/bmxt-core/src/snapshot_spec.rs` | Rust reader and naming rules, used by the CLI |
+| `shared/crates/bmxt-core/src/snapshot_rule.rs` | Capture rule validation, URL scope matching, and candidate order, shared with the extension through WASM |
 | `shared/lib/features/snapshot/snapshot-markdown.ts`, `snapshot-watch-filename.ts`, `snapshot-bundle-layout.ts` | TS reader and naming rules |
 | `shared/manifest/snapshot-fixtures/conformance.json` | **Conformance fixtures** — both languages MUST produce the same results |
 
@@ -30,7 +31,7 @@ Do not hand-edit generated files; `pnpm run check:generated` fails on drift.
 
 | Class | Elements | Default handling |
 |-------|----------|------------------|
-| **Persistent** | Saved Markdown, common frontmatter fields, file names, layout, `snapshot://store/path` | Keep compatibility. A breaking change bumps the spec version and provides a migration path |
+| **Persistent** | Saved Markdown, common frontmatter fields, file names, layout, `snapshot://store/path`, capture rule files | Keep compatibility. A breaking change bumps the spec version and provides a migration path |
 | **State** | Watch registry `bmxt_snapshot_watch_v1`, storage config `bmxt_snapshot_storage_v1`, `index.json`, internal store `bmxt_snapshots_v1` | Carry over in principle. Tell the user when it cannot be read |
 | **Transient** | `snapshots/cache/`, `bmxt_snapshot_watch_cache_v1`, the tab title mark, open-cache copies | May be discarded |
 
@@ -75,7 +76,16 @@ A merged watch file adds:
 
 A cache file has only `url`, `capturedAt`, `source: bmxt-watch-cache`, `snapshotSpec`, and `capture`, followed by the captured text.
 
-### 4.4 Reading
+### 4.4 Rule fields
+
+A `-save`, merged watch, or cache file captured with a capture rule (§6.1) appends these optional fields after its other fields:
+
+| Field | Value |
+|-------|-------|
+| `rule` | Rule id |
+| `ruleHash` | Hash of what the rule captures |
+
+### 4.5 Reading
 
 - The block starts at the first byte with `---\n` or `---\r\n` and ends at the next line that is exactly `---`. Without a closed block, no fields are read.
 - A key must start at the beginning of the line. The first non-empty value wins.
@@ -90,6 +100,8 @@ snapshots/
   watch-v1-body-example-com-0176574f.md
   cache/
     watchcache-v1-body-0176574f-20261228000000000.md
+  rules/
+    example-com-1a2b3c4d.json
 ```
 
 | Kind | File name |
@@ -97,6 +109,7 @@ snapshots/
 | `-save` | `YYYY-MM-DD-<slug>.md` (local date; slug from the title, or the host). A collision appends `-2`, `-3`, … |
 | Watch merged file | `watch-v<version>-<capture>-<host>-<urlhash>.md` |
 | Watch cache file | `watchcache-v<version>-<capture>-<urlhash>-<stamp>.md` |
+| Capture rule | `rules/<id>.json` |
 
 - `<host>` is the lowercased host name without a leading `www.`, with runs of other characters replaced by `-`, cut to 40 characters. `page` is used when nothing remains.
 - `<urlhash>` is the FNV-1a 32-bit hash of the normalized URL over its UTF-16 code units, written as 8 lowercase hex digits.
@@ -112,12 +125,47 @@ The absolute path of a snapshot is `snapshot://<store>/<path>`, where `<store>` 
 | `capture` | Default | Content |
 |-----------|---------|---------|
 | `body` | yes | The whole `document.body.innerText` |
+| `rule` | no | The text of the elements selected by a capture rule (§6.1) |
 
 1. A capture value matches `[a-z0-9]{1,16}` and is declared in `shared/manifest/bmxt-snapshot.json`.
 2. Each capture mode writes its own merged file and its own cache files.
 3. One URL is watched in one capture mode at a time. Changing the mode requires `snapshot -unwatch` first.
 4. A watch entry runs only when its `capture` is known and its file name has this spec version, the same capture, and the hash of its URL.
 5. Any other entry is kept and paused. `snapshot -watch-list` shows it as paused, and `snapshot -unwatch` removes it.
+
+### 6.1 Capture rules
+
+A capture rule is an explicit exception chosen by the user. It applies only when `snapshot -save` or `snapshot -watch` is given `--rule <id>`.
+
+```json
+{
+  "version": 1,
+  "id": "example-com-1a2b3c4d",
+  "scope": "exact",
+  "url": "https://example.com/app/1",
+  "include": ["main [role=log]"],
+  "exclude": ["[data-testid=toolbar]"],
+  "updatedAt": "2026-12-28T00:00:00.000Z"
+}
+```
+
+| `scope` | Stored `url` | Matches |
+|---------|--------------|---------|
+| `exact` | The normalized URL | The same normalized URL |
+| `path` | Origin and path without a trailing `/` | The same origin and that path or a path below it (`/app` matches `/app/1`, not `/apple`) |
+| `host` | Origin followed by `/` | The same origin |
+| `domain` | `https://<host>/` | That host name and its subdomains |
+
+1. `id` matches `[a-z0-9-]` and is at most 64 bytes. A new id is `<host>-<8 random hex digits>` and does not change on update. The file name is `<id>.json`.
+2. `url` is stored in the canonical form of its scope. Scopes do not use regular expressions.
+3. `include` has at least one CSS selector. `exclude` may be empty. Selectors contain no control characters and no braces.
+4. Matching `include` elements are taken in document order, and an element inside another matched element is skipped. Their `innerText` is joined with a blank line. The content of `exclude` elements is left out without changing the page DOM. Only the top document is searched.
+5. When no `include` selector matches, nothing is captured and the full body is never used instead. `-save` and the start of `-watch` fail. A running watch skips that capture and reports it in `-watch-list` and the title mark `[BMXt watch: no match]`.
+6. A rule that does not exist or whose scope does not cover the target URL is an error, and nothing is saved.
+7. Candidates for `--rule` are the matching rules, narrowest scope first (`exact`, `path`, `host`, `domain`), then the longer URL.
+8. `ruleHash` is the FNV-1a 32-bit hash (§5) of the compact JSON array `[include, exclude]`.
+9. Updating or deleting a rule stops every watch that uses it, as `snapshot -unwatch` does.
+10. A rule of an unknown `version` is not used and MUST NOT be overwritten.
 
 ## 7. Watch merge
 
@@ -131,6 +179,8 @@ The merge takes the saved body and the cached captures of the same URL, capture 
 Captures that share only a common tail are joined without a gap, and each group of overlapping content stays together.
 
 **Resume.** After `snapshot -unwatch`, watching the same URL again with the same version and capture mode continues the existing merged file. If that file cannot be resumed, it is left untouched and the command reports an error.
+
+With `capture: rule`, the merged file and the cache files are reused only when `rule` and `ruleHash` equal those of the current rule.
 
 **Version bump.** Merged files of an older version stay as they are, and the new version starts a new file.
 
@@ -152,13 +202,19 @@ Sizes are UTF-8 bytes.
 | Watched URLs | 20 | New watches are refused |
 | Cache files per URL | 48 | Oldest cache files are dropped |
 | Cache total per URL | 50 000 000 | Oldest cache files are dropped |
+| Capture rules | 100 | New rules are refused |
+| Selectors per `include` or `exclude` | 8 | Rejected |
+| One selector | 512 | Rejected |
+| One rule file | 8 192 | Rejected |
+| Rule id | 64 | Rejected |
 
 ## 9. Stores
 
 | Store | Shape |
 |-------|-------|
 | `bmxt_snapshots_v1` | `{ version: 1, entries, files }` — canonical copy |
-| `bmxt_snapshot_watch_v1` | `{ version: 1, entries: [{ url, fileName, title, capture, bodyText, lastFullText, lastFingerprint, updatedAt, capped }] }` |
+| `bmxt_snapshot_watch_v1` | `{ version: 1, entries: [{ url, fileName, title, capture, bodyText, lastFullText, lastFingerprint, updatedAt, capped, rule?, ruleMissing? }] }` |
+| `bmxt_snapshot_rules_v1` | `{ version: 1, rules: [<rule>] }` — canonical copy of the capture rules |
 | `bmxt_snapshot_watch_cache_v1` | `{ version: 1, byUrl: { <url>: [{ fileName, capturedAt, markdown }] } }` |
 | `snapshots/index.json` | `{ version: 1, entries }` |
 
@@ -166,12 +222,13 @@ When a store declares a `version` other than 1, BMXt MUST NOT overwrite it. `sna
 
 ## 10. Search and CLI
 
-1. Search, reload, and `index.json` cover `.md` files directly under `snapshots/`. `snapshots/cache/` and names starting with `watchcache-` are excluded.
-2. The CLI bridge accepts `snapshots/index.json`, `snapshots/<safe>.md`, and `snapshots/cache/<safe>.md`. `<safe>` uses only `A-Z a-z 0-9 . _ -`.
-3. The CLI reads frontmatter with the same rules as the extension (§4.4).
+1. Search, reload, and `index.json` cover `.md` files directly under `snapshots/`. `snapshots/cache/`, `snapshots/rules/`, and names starting with `watchcache-` are excluded.
+2. The CLI bridge accepts `snapshots/index.json`, `snapshots/<safe>.md`, `snapshots/cache/<safe>.md`, and `snapshots/rules/<id>.json`. `<safe>` uses only `A-Z a-z 0-9 . _ -`.
+3. The CLI reads frontmatter with the same rules as the extension (§4.5).
 
 ## 11. History
 
 | Version | Change |
 |---------|--------|
 | 1 | First edition. Adds `snapshotSpec`. Pre-release watch modes (`full-document`, `viewport-stitch`, `body-diff`) are dropped. Markdown saved by them remains readable as an ordinary snapshot, and their watch entries are listed as paused |
+| 1 | Adds capture rules: `capture: rule`, optional `rule` and `ruleHash`, `snapshots/rules/`, and `bmxt_snapshot_rules_v1`. The version stays 1 and existing data is unchanged |

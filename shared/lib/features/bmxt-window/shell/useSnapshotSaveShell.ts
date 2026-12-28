@@ -13,14 +13,17 @@ export type UseSnapshotSaveShellOptions = {
 
 export function useSnapshotSaveShell(options: UseSnapshotSaveShellOptions) {
   const runSnapshotSave = useCallback(
-    async (trimmed: string, tabId?: string) => {
-      const parsed = parseSnapshotSaveLine(trimmed)
-      if (!parsed) {
-        return
+    async (trimmed: string, tabId?: string, ruleId?: string) => {
+      let resolvedTabId = tabId
+      if (ruleId === undefined) {
+        const parsed = parseSnapshotSaveLine(trimmed)
+        if (!parsed) {
+          return
+        }
+        resolvedTabId = tabId ?? parsed.tabId
       }
-      const resolvedTabId = tabId ?? parsed.tabId
       await options.appendLogLines([`> ${trimmed}`])
-      const result = await saveSnapshotFromTab(resolvedTabId, { sessionId: options.sessionId })
+      const result = await saveSnapshotFromTab(resolvedTabId, { sessionId: options.sessionId, ruleId })
       await options.appendLogLines(snapshotSaveLogLinesForResult(options.uiLocale, result))
     },
     [options]

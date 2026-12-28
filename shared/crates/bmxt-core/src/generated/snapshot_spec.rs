@@ -3,6 +3,7 @@
 
 pub const SNAPSHOT_SPEC_VERSION: u32 = 1;
 pub const SNAPSHOT_STORE_VERSION: u32 = 1;
+pub const SNAPSHOT_RULE_VERSION: u32 = 1;
 
 pub const SNAPSHOT_SOURCE: &str = "bmxt";
 pub const SNAPSHOT_CACHE_SOURCE: &str = "bmxt-watch-cache";
@@ -10,6 +11,9 @@ pub const SNAPSHOT_WATCH_KIND: &str = "exact-url";
 pub const SNAPSHOT_CAPTURE_DEFAULT: &str = "body";
 pub const SNAPSHOT_DIR: &str = "snapshots";
 pub const SNAPSHOT_CACHE_DIR: &str = "cache";
+pub const SNAPSHOT_RULES_DIR: &str = "rules";
+pub const SNAPSHOT_CAPTURE_RULE: &str = "rule";
+pub const SNAPSHOT_RULE_SCOPE_DEFAULT: &str = "exact";
 pub const SNAPSHOT_INDEX_FILE: &str = "index.json";
 pub const SNAPSHOT_WATCH_PREFIX: &str = "watch-";
 pub const SNAPSHOT_CACHE_PREFIX: &str = "watchcache-";
@@ -19,7 +23,9 @@ pub const SNAPSHOT_GAP_LINE: &str = "<!-- bmxt watch gap -->";
 pub const SNAPSHOT_FRONTMATTER_COMMON: &[&str] = &["title", "url", "savedAt", "source", "snapshotSpec"];
 pub const SNAPSHOT_FRONTMATTER_WATCH: &[&str] = &["watch", "capture"];
 pub const SNAPSHOT_FRONTMATTER_CACHE: &[&str] = &["url", "capturedAt", "source", "snapshotSpec", "capture"];
-pub const SNAPSHOT_CAPTURES: &[&str] = &["body"];
+pub const SNAPSHOT_FRONTMATTER_RULE: &[&str] = &["rule", "ruleHash"];
+pub const SNAPSHOT_CAPTURES: &[&str] = &["body", "rule"];
+pub const SNAPSHOT_RULE_SCOPES: &[&str] = &["exact", "path", "host", "domain"];
 
 /// Body of one snapshot -save file.
 pub const SNAPSHOT_BODY_MAX_BYTES: usize = 600000;
@@ -47,3 +53,13 @@ pub const SNAPSHOT_WATCH_MAX_ENTRIES: usize = 20;
 pub const SNAPSHOT_WATCH_CACHE_MAX_FILES: usize = 48;
 /// Total cache bytes per watched URL.
 pub const SNAPSHOT_WATCH_CACHE_MAX_TOTAL_BYTES: usize = 50000000;
+/// Saved snapshot rules.
+pub const SNAPSHOT_RULE_MAX_ENTRIES: usize = 100;
+/// Selectors in each of include and exclude.
+pub const SNAPSHOT_RULE_MAX_SELECTORS: usize = 8;
+/// One rule selector.
+pub const SNAPSHOT_RULE_SELECTOR_MAX_BYTES: usize = 512;
+/// One snapshots/rules/*.json file.
+pub const SNAPSHOT_RULE_FILE_MAX_BYTES: usize = 8192;
+/// Snapshot rule id.
+pub const SNAPSHOT_RULE_ID_MAX_BYTES: usize = 64;

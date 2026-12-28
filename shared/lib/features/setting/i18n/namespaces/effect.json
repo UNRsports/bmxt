@@ -251,6 +251,66 @@
     "ja": "snapshot watch: 拡張機能内には保存しましたが、ディスク側への書き込みに失敗しました",
     "en": "snapshot watch: saved internally but failed to write the disk mirror"
   },
+  "effect.snapshotWatch.listRowRule": {
+    "ja": "{url}  {path}  （ルール {rule}）",
+    "en": "{url}  {path}  (rule {rule})"
+  },
+  "effect.snapshotWatch.listRowRuleMissing": {
+    "ja": "{url}  {path}  （ルール {rule}: 要素が見つからないため取得を見送り中）",
+    "en": "{url}  {path}  (rule {rule}: no matching element, capture skipped)"
+  },
+  "effect.snapshotWatch.usingRule": {
+    "ja": "snapshot watch: ルール {rule} の範囲を取得します",
+    "en": "snapshot watch: capturing with rule {rule}"
+  },
+  "effect.snapshotRule.notFound": {
+    "ja": "error: snapshot ルールが見つかりません: {id}",
+    "en": "error: snapshot rule not found: {id}"
+  },
+  "effect.snapshotRule.outOfScope": {
+    "ja": "error: 対象タブの URL は snapshot ルール {id} の範囲外です",
+    "en": "error: the target tab URL is outside the scope of snapshot rule {id}"
+  },
+  "effect.snapshotRule.limit": {
+    "ja": "error: snapshot ルールの登録上限に達しています",
+    "en": "error: snapshot rule limit reached"
+  },
+  "effect.snapshotRule.missing": {
+    "ja": "error: snapshot ルール {id} の要素がページに見つからないため、監視を開始しませんでした",
+    "en": "error: no element on the page matches snapshot rule {id}, so the watch was not started"
+  },
+  "effect.snapshotRule.invalid": {
+    "ja": "error: snapshot ルールの内容が不正です",
+    "en": "error: invalid snapshot rule"
+  },
+  "effect.snapshotRule.listRow": {
+    "ja": "{id}  {scope}  {url}  {include}",
+    "en": "{id}  {scope}  {url}  {include}"
+  },
+  "effect.snapshotRule.listEmpty": {
+    "ja": "snapshot rule: ルールはありません",
+    "en": "snapshot rule: no rules"
+  },
+  "effect.snapshotRule.created": {
+    "ja": "snapshot rule: {id} を作成しました（{scope} {url}）",
+    "en": "snapshot rule: created {id} ({scope} {url})"
+  },
+  "effect.snapshotRule.updated": {
+    "ja": "snapshot rule: {id} を更新しました（{scope} {url}）",
+    "en": "snapshot rule: updated {id} ({scope} {url})"
+  },
+  "effect.snapshotRule.deleted": {
+    "ja": "snapshot rule: {id} を削除しました",
+    "en": "snapshot rule: deleted {id}"
+  },
+  "effect.snapshotRule.watchStopped": {
+    "ja": "snapshot rule: ルールが変わったため {url} の監視を止めました。統合ファイルは残します。",
+    "en": "snapshot rule: stopped watching {url} because its rule changed. The merged file is kept."
+  },
+  "effect.snapshotRule.mirrorFailed": {
+    "ja": "snapshot rule: 拡張機能内には反映しましたが、ディスク側への反映に失敗しました",
+    "en": "snapshot rule: applied internally but failed to update the disk mirror"
+  },
   "effect.openUrlNewWindow.opened": {
     "ja": "新しいウィンドウ {windowId} を開きました: {url}",
     "en": "opened new window {windowId}: {url}"

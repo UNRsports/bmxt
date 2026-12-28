@@ -8,7 +8,9 @@ import {
 } from "../../../snapshot/snapshot-watch-runtime.ts"
 import { isSnapshotWatchEntryActive, isSnapshotWatchStoreWritable } from "../../../snapshot/snapshot-watch-store.ts"
 import { normalizeSnapshotWatchUrl } from "../../../snapshot/snapshot-watch-url.ts"
+import { isSnapshotRuleId } from "../../../snapshot/snapshot-rule-types.ts"
 import { effectT } from "../effect-i18n"
+import { snapshotRuleFailureLine } from "./snapshot-rule"
 
 type E = Extract<HostEffect, { kind: "snapshot_watch" }>
 
@@ -39,6 +41,13 @@ export async function applySnapshotWatchEffect(
           url: entry.url,
           path: entry.fileName
         })
+      }
+      if (entry.rule) {
+        return effectT(
+          ctx,
+          entry.ruleMissing ? "effect.snapshotWatch.listRowRuleMissing" : "effect.snapshotWatch.listRowRule",
+          { url: entry.url, path: entry.fileName, rule: entry.rule.id }
+        )
       }
       return effectT(ctx, "effect.snapshotWatch.listRow", {
         url: entry.url,
@@ -81,8 +90,15 @@ export async function applySnapshotWatchEffect(
   if (!tab || tab.id === undefined) {
     return [effectT(ctx, "effect.snapshotWatch.noTab", {})]
   }
-  const started = await startSnapshotWatchForTab(tab.id)
+  const ruleId = e.rule.trim()
+  if (ruleId.length > 0 && !isSnapshotRuleId(ruleId)) {
+    return [effectT(ctx, "effect.snapshotRule.invalid", {})]
+  }
+  const started = await startSnapshotWatchForTab(tab.id, ruleId.length > 0 ? ruleId : undefined)
   if (started.ok === false) {
+    if (started.reason.startsWith("rule_")) {
+      return [snapshotRuleFailureLine(ctx, started.reason.slice("rule_".length), ruleId)]
+    }
     if (started.reason === "not_scriptable") {
       return [effectT(ctx, "effect.snapshotWatch.notScriptable", { url: tab.url ?? "" })]
     }
@@ -111,6 +127,9 @@ export async function applySnapshotWatchEffect(
   ]
   if (started.mirrorWriteFailed) {
     lines.push(effectT(ctx, "effect.snapshotWatch.mirrorFailed", {}))
+  }
+  if (ruleId.length > 0) {
+    lines.push(effectT(ctx, "effect.snapshotWatch.usingRule", { rule: ruleId }))
   }
   return lines
 }

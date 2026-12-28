@@ -88,6 +88,9 @@ export const SNAPSHOT_WATCH_STORAGE_KEY = "bmxt_snapshot_watch_v1"
 /** Internal snapshot watch cache Markdown under logical path snapshots/cache/. Not searched. */
 export const SNAPSHOT_WATCH_CACHE_KEY = "bmxt_snapshot_watch_cache_v1"
 
+/** Snapshot capture rules, mirrored as snapshots/rules/<id>.json. */
+export const SNAPSHOT_RULES_STORAGE_KEY = "bmxt_snapshot_rules_v1"
+
 /** Snapshot limits come from `shared/manifest/bmxt-snapshot.json`. */
 export {
   SNAPSHOT_BODY_MAX_BYTES as MAX_SNAPSHOT_BODY_BYTES,

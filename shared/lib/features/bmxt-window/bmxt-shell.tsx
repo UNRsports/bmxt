@@ -96,6 +96,7 @@ import { usePromptTypingFocus } from "./shell/usePromptTypingFocus"
 import { useSessionPromptActions } from "./shell/useSessionPromptActions"
 import { useDomListShell } from "./shell/useDomListShell"
 import { useSearchListShell } from "./shell/useSearchListShell"
+import { useSnapshotRulePickShell } from "./shell/useSnapshotRulePickShell"
 import { useSnapshotSaveShell } from "./shell/useSnapshotSaveShell"
 import { useSettingPickerShell } from "./shell/useSettingPickerShell"
 import { usePromptPickers } from "./shell/usePromptPickers"
@@ -1019,6 +1020,12 @@ export function BmxtShell({
     uiLocale: uiSettings.locale,
     appendLogLines
   })
+  const { runSnapshotRulePick } = useSnapshotRulePickShell({
+    sessionId,
+    uiLocale: uiSettings.locale,
+    appendLogLines,
+    submitConstructedLine: submitConstructedLineEarly
+  })
 
   const focusPromptNow = useCallback(() => {
     // EN: `| picker` / activatePaneFocus leaves paneFocus on a picker; compound
@@ -1330,6 +1337,7 @@ export function BmxtShell({
     runDomListAndShow,
     runSearchListSearch,
     runSnapshotSave,
+    runSnapshotRulePick,
     syncImeTokenPicker,
     openSessionNameTyping,
     saveSessionDisplayName,

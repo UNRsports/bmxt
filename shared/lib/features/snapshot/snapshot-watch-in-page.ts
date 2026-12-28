@@ -4,6 +4,9 @@
  * JA: snapshot watch のページ内計測と全文抽出。CS から import する。
  */
 
+import { extractSnapshotRuleText } from "./snapshot-rule-extract.ts"
+import type { SnapshotRuleSelection } from "./snapshot-rule-types.ts"
+
 export type SnapshotWatchPageFacts = {
   probeOk: boolean
   fullText: string
@@ -13,6 +16,7 @@ export type SnapshotWatchPageFacts = {
   title: string
   url: string
   scrollTop: number
+  ruleMissing?: boolean
 }
 
 function utf8Bytes(text: string): number {
@@ -61,12 +65,17 @@ function pageScrollTop(): number {
   return window.scrollY
 }
 
-export function bmxtSnapshotWatchProbeInPage(maxBytes: number): SnapshotWatchPageFacts {
+export function bmxtSnapshotWatchProbeInPage(
+  maxBytes: number,
+  rule?: SnapshotRuleSelection
+): SnapshotWatchPageFacts {
   try {
-    const fullText = bodyInnerText(maxBytes)
+    const extracted = rule ? extractSnapshotRuleText(rule) : null
+    const fullText = extracted ? clipUtf8(extracted.text, maxBytes) : bodyInnerText(maxBytes)
     const doc = document.documentElement
     return {
       probeOk: true,
+      ruleMissing: extracted !== null && !extracted.found,
       fullText,
       fullTextBytes: utf8Bytes(fullText),
       scrollHeight: doc.scrollHeight,
@@ -89,10 +98,13 @@ export function bmxtSnapshotWatchProbeInPage(maxBytes: number): SnapshotWatchPag
   }
 }
 
-export function bmxtSnapshotWatchExtractInPage(maxBytes: number): {
+export function bmxtSnapshotWatchExtractInPage(
+  maxBytes: number,
+  rule?: SnapshotRuleSelection
+): {
   text: string
   facts: SnapshotWatchPageFacts
 } {
-  const facts = bmxtSnapshotWatchProbeInPage(maxBytes)
+  const facts = bmxtSnapshotWatchProbeInPage(maxBytes, rule)
   return { text: facts.fullText, facts }
 }

@@ -568,8 +568,8 @@
     "en": "Run snapshot -save from the BMXt prompt (saves the active tab or optional tabId)."
   },
   "cmd.snapshot.usage.line1": {
-    "ja": "usage: snapshot -save [<tabId>]   — ページを Markdown スナップショットとして保存",
-    "en": "usage: snapshot -save [<tabId>]   — save page as a Markdown snapshot"
+    "ja": "usage: snapshot -save [<tabId>] [--rule <id>]   — ページを Markdown スナップショットとして保存",
+    "en": "usage: snapshot -save [<tabId>] [--rule <id>]   — save page as a Markdown snapshot"
   },
   "cmd.snapshot.usage.line2": {
     "ja": "       snapshot --open-url --store <internal|bridge> --path <path>   — 元ページを開く",
@@ -580,8 +580,8 @@
     "en": "       snapshot --open-file --store <internal|bridge> --path <path>  — open the snapshot file via the CLI. Prints why if the CLI is missing. Storage follows setting; internal storage is canonical."
   },
   "cmd.snapshot.usage.line4": {
-    "ja": "       snapshot -watch [<tabId>]  — 絶対 URL を監視し、Markdown 1 ファイルへ保存する",
-    "en": "       snapshot -watch [<tabId>]  — watch an absolute URL and keep one Markdown file"
+    "ja": "       snapshot -watch [<tabId>] [--rule <id>]  — 絶対 URL を監視し、Markdown 1 ファイルへ保存する",
+    "en": "       snapshot -watch [<tabId>] [--rule <id>]  — watch an absolute URL and keep one Markdown file"
   },
   "cmd.snapshot.usage.line5": {
     "ja": "       snapshot -unwatch [<tabId>] | snapshot -unwatch --url <https-url> | snapshot -watch-list",
@@ -598,6 +598,66 @@
   "cmd.snapshot.watch.needsBrowser": {
     "ja": "error: snapshot -watch / -unwatch / -watch-list はブラウザの拡張から実行してください。",
     "en": "error: snapshot -watch / -unwatch / -watch-list needs the browser extension host."
+  },
+  "cmd.snapshot.usage.line6": {
+    "ja": "       snapshot -rule-pick [<tabId>]  — ページ上で取得する要素を選んでルールを作る",
+    "en": "       snapshot -rule-pick [<tabId>]  — pick page elements to create a capture rule"
+  },
+  "cmd.snapshot.usage.line7": {
+    "ja": "       snapshot -rule-set [--id <id>] --scope <exact|path|host|domain> --url <https-url> --include '<selector>' [--exclude '<selector>'] | snapshot -rule-list | snapshot -rule-delete --id <id>",
+    "en": "       snapshot -rule-set [--id <id>] --scope <exact|path|host|domain> --url <https-url> --include '<selector>' [--exclude '<selector>'] | snapshot -rule-list | snapshot -rule-delete --id <id>"
+  },
+  "cmd.snapshot.error.badRuleId": {
+    "ja": "error: snapshot ルールの id が不正です: {id}",
+    "en": "error: invalid snapshot rule id: {id}"
+  },
+  "cmd.snapshot.error.badRuleSelector": {
+    "ja": "error: snapshot ルールのセレクタが不正か、数が多すぎます: {selector}",
+    "en": "error: invalid snapshot rule selector, or too many selectors: {selector}"
+  },
+  "cmd.snapshot.error.badRuleScope": {
+    "ja": "error: snapshot ルールの --scope は exact / path / host / domain のいずれかです: {scope}",
+    "en": "error: snapshot rule --scope must be exact, path, host, or domain: {scope}"
+  },
+  "cmd.snapshot.error.ruleTooLarge": {
+    "ja": "error: snapshot {option} のルールが大きすぎます",
+    "en": "error: the snapshot {option} rule is too large"
+  },
+  "cmd.snapshot.rule.needsBrowser": {
+    "ja": "error: snapshot のルール操作はブラウザの拡張から実行してください。",
+    "en": "error: snapshot rule commands need the browser extension host."
+  },
+  "cmd.snapshot.rule.notFound": {
+    "ja": "error: snapshot ルールが見つかりません: {id}",
+    "en": "error: snapshot rule not found: {id}"
+  },
+  "cmd.snapshot.rule.outOfScope": {
+    "ja": "error: 対象タブの URL は snapshot ルール {id} の範囲外です",
+    "en": "error: the target tab URL is outside the scope of snapshot rule {id}"
+  },
+  "cmd.snapshot.rule.missing": {
+    "ja": "error: snapshot ルール {id} の要素がページに見つからないため、保存しませんでした",
+    "en": "error: no element on the page matches snapshot rule {id}, so nothing was saved"
+  },
+  "cmd.snapshot.rule.pickNoTab": {
+    "ja": "error: 要素を選ぶ対象の https タブが見つかりません",
+    "en": "error: no https tab found for picking elements"
+  },
+  "cmd.snapshot.rule.pickFailed": {
+    "ja": "error: {url} で要素選択を開けませんでした",
+    "en": "error: could not open the element picker on {url}"
+  },
+  "cmd.snapshot.rule.pickOpened": {
+    "ja": "snapshot rule: {url} で要素を選んでください",
+    "en": "snapshot rule: pick elements on {url}"
+  },
+  "cmd.snapshot.rule.pickCancelled": {
+    "ja": "snapshot rule: 要素選択を取り消しました",
+    "en": "snapshot rule: element picking cancelled"
+  },
+  "cmd.snapshot.rule.pickCompoundBlocked": {
+    "ja": "error: snapshot -rule-pick は単独で実行してください",
+    "en": "error: run snapshot -rule-pick on its own"
   },
   "cmd.snapshot.error.missingStore": {
     "ja": "error: snapshot には --store <internal|bridge> が必要です",

@@ -12,6 +12,7 @@ import { getSnapshotVaultDirectoryHandle } from "./snapshot-vault-persistence"
 import { mirrorSnapshotToBridge } from "./snapshot-bridge-store"
 import { buildSnapshotWatchMarkdown } from "./snapshot-watch-markdown.ts"
 import { stripSnapshotWatchTitleMark } from "./snapshot-watch-title-mark.ts"
+import type { SnapshotRuleStamp } from "./snapshot-rule-types.ts"
 import type { SnapshotEntryMeta } from "./snapshot-types"
 
 export type SnapshotWatchSaveResult =
@@ -60,6 +61,7 @@ export async function saveSnapshotWatchDocument(input: {
   url: string
   bodyText: string
   capture?: string
+  rule?: SnapshotRuleStamp
 }): Promise<SnapshotWatchSaveResult> {
   if (exceedsUtf8Bytes(input.bodyText, MAX_SNAPSHOT_WATCH_BODY_BYTES)) {
     return {
@@ -76,7 +78,8 @@ export async function saveSnapshotWatchDocument(input: {
     url: input.url,
     savedAt,
     bodyText,
-    capture: input.capture
+    capture: input.capture,
+    rule: input.rule
   })
   const meta: SnapshotEntryMeta = {
     id: snapshotIdForFileName(input.fileName),

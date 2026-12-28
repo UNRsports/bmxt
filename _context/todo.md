@@ -3587,11 +3587,11 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 **工程（チェックリスト）**
 
 - [x] **45.0 方針確定:** 適用方法、範囲、見つからないときの扱いを決める
-- [ ] **45.1 コマンドと Rust コア:** `-rule-pick` · `-rule-set` · `-rule-list` · `-rule-delete` と `--rule` を追加し、ルールの検証と URL 範囲の判定を Rust に置く。`pnpm run codegen`
-- [ ] **45.2 保存:** `bmxt_snapshot_rules_v1`、ミラー、reload、CLI bridge の許可パス、規格定義への追加
-- [ ] **45.3 取得:** `-save` と `-watch` の `--rule`、`capture: rule`、見つからないときの通知、ルール変更時の監視停止
-- [ ] **45.4 選択 UI:** ページ上の強調、親 · 子の移動、複数選択と除外、プレビュー、URL 範囲の選択
-- [ ] **45.5 文書 · テスト:** BMXT-SNAPSHOT/1 と `docs/commands/snapshot.md` の EN + JA、i18n、共通の検証サンプル、unit · `cargo test` · `tsc`
+- [x] **45.1 コマンドと Rust コア:** `-rule-pick` · `-rule-set` · `-rule-list` · `-rule-delete` と `--rule` を追加し、ルールの検証と URL 範囲の判定を Rust に置く。`pnpm run codegen`
+- [x] **45.2 保存:** `bmxt_snapshot_rules_v1`、ミラー、reload、CLI bridge の許可パス、規格定義への追加
+- [x] **45.3 取得:** `-save` と `-watch` の `--rule`、`capture: rule`、見つからないときの通知、ルール変更時の監視停止
+- [x] **45.4 選択 UI:** ページ上の強調、親 · 子の移動、複数選択と除外、プレビュー、URL 範囲の選択
+- [x] **45.5 文書 · テスト:** BMXT-SNAPSHOT/1 と `docs/commands/snapshot.md` の EN + JA、i18n、共通の検証サンプル、unit · `cargo test` · `tsc`
 
 **参照:** §43 · §44 · `docs/spec/bmxt-snapshot.md` · `shared/manifest/bmxt-snapshot.json` · `shared/crates/bmxt-core/src/cmd/snapshot.rs` · `shared/lib/features/snapshot/` · `shared/lib/features/bmxt-window/shell/useSnapshotSaveShell.ts` · `shared/crates/bmxt-ui-settings/src/bridge.rs`
 

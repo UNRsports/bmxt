@@ -9,8 +9,15 @@ import {
   listSnapshotWatchCacheTexts
 } from "./snapshot-watch-cache.ts"
 import { isSnapshotsInternalStoreWritable } from "./snapshot-internal-store.ts"
+import { findSnapshotRule, resolveSnapshotRuleForUrl } from "./snapshot-rule-store.ts"
+import {
+  snapshotRuleSelectionOf,
+  type SnapshotRuleSelection,
+  type SnapshotRuleStamp
+} from "./snapshot-rule-types.ts"
 import {
   SNAPSHOT_CAPTURE_DEFAULT,
+  SNAPSHOT_CAPTURE_RULE,
   SNAPSHOT_WATCH_CAPTURE_MAX_BYTES,
   SNAPSHOT_WATCH_URL_MAX_BYTES
 } from "./snapshot-spec.gen.ts"
@@ -18,11 +25,11 @@ import { resumableSnapshotWatchBody } from "./snapshot-watch-markdown.ts"
 import {
   SNAPSHOT_WATCH_CHANNEL,
   isSnapshotWatchHelloRequest,
-  isSnapshotWatchPageFacts,
   isSnapshotWatchScanRequest,
   type SnapshotWatchArmMessage,
   type SnapshotWatchDisarmMessage
 } from "./snapshot-watch-message.ts"
+import { probeSnapshotWatchTab } from "./snapshot-watch-probe.ts"
 import { mergeSnapshotWatchArchive } from "./snapshot-watch-merge.ts"
 import {
   loadStoredSnapshotWatchMarkdown,
@@ -67,37 +74,42 @@ async function sendTabMessage(tabId: number, message: SnapshotWatchArmMessage | 
   }
 }
 
-async function probeTab(tabId: number): Promise<SnapshotWatchPageFacts | null> {
-  const ready = await ensurePageContentScript(tabId)
-  if (ready) {
-    try {
-      const response = await chrome.tabs.sendMessage(tabId, {
-        channel: SNAPSHOT_WATCH_CHANNEL,
-        op: "probe",
-        maxBytes: SNAPSHOT_WATCH_CAPTURE_MAX_BYTES
-      })
-      if (isSnapshotWatchPageFacts(response)) {
-        return response
-      }
-    } catch {
-      return null
-    }
+/** EN: Arm message for an entry. Null when the entry's rule is gone or changed. */
+async function armMessageFor(entry: SnapshotWatchEntry): Promise<SnapshotWatchArmMessage | null> {
+  const message: SnapshotWatchArmMessage = {
+    channel: SNAPSHOT_WATCH_CHANNEL,
+    op: "arm",
+    url: entry.url
   }
-  return null
+  if (!entry.rule) {
+    return message
+  }
+  const item = await findSnapshotRule(entry.rule.id)
+  if (!item || item.hash !== entry.rule.hash) {
+    return null
+  }
+  message.rule = snapshotRuleSelectionOf(item.rule)
+  message.ruleHash = item.hash
+  return message
 }
 
-async function armMatchingTabs(url: string): Promise<void> {
+async function armTab(tabId: number, entry: SnapshotWatchEntry): Promise<void> {
+  const message = await armMessageFor(entry)
+  if (!message) {
+    await stopSnapshotWatch({ url: entry.url })
+    return
+  }
+  await ensurePageContentScript(tabId)
+  await sendTabMessage(tabId, message)
+}
+
+async function armMatchingTabs(entry: SnapshotWatchEntry): Promise<void> {
   const tabs = await chrome.tabs.query({})
   for (const tab of tabs) {
-    if (tab.id === undefined || !snapshotWatchUrlsEqual(tab.url, url)) {
+    if (tab.id === undefined || !snapshotWatchUrlsEqual(tab.url, entry.url)) {
       continue
     }
-    await ensurePageContentScript(tab.id)
-    await sendTabMessage(tab.id, {
-      channel: SNAPSHOT_WATCH_CHANNEL,
-      op: "arm",
-      url
-    })
+    await armTab(tab.id, entry)
   }
 }
 
@@ -117,9 +129,10 @@ async function mergeCapturesForUrl(
   url: string,
   capture: string,
   previous: string,
-  current: string
+  current: string,
+  rule?: SnapshotRuleStamp
 ): Promise<string[]> {
-  const captures = await listSnapshotWatchCacheTexts(url, capture)
+  const captures = await listSnapshotWatchCacheTexts(url, capture, rule)
   if (captures.length === 0 && previous.length > 0 && previous !== current) {
     captures.push(previous)
   }
@@ -134,6 +147,7 @@ async function appendCacheQuietly(input: {
   capturedAt: string
   text: string
   capture: string
+  rule?: SnapshotRuleStamp
 }): Promise<boolean> {
   try {
     const written = await appendSnapshotWatchCacheFile(input)
@@ -158,7 +172,7 @@ async function persistCapture(entry: SnapshotWatchEntry, text: string, facts: Sn
     return same
   }
   const capturedAt = new Date().toISOString()
-  const captures = await mergeCapturesForUrl(entry.url, entry.capture, entry.lastFullText, text)
+  const captures = await mergeCapturesForUrl(entry.url, entry.capture, entry.lastFullText, text, entry.rule)
   const bodyText = await mergeSnapshotWatchArchive({
     archive: entry.bodyText,
     previous: entry.lastFullText,
@@ -179,7 +193,8 @@ async function persistCapture(entry: SnapshotWatchEntry, text: string, facts: Sn
     title: next.title,
     url: next.url,
     bodyText: next.bodyText,
-    capture: next.capture
+    capture: next.capture,
+    rule: next.rule
   })
   if (saved.ok === false) {
     if (saved.reason === "capped") {
@@ -193,14 +208,21 @@ async function persistCapture(entry: SnapshotWatchEntry, text: string, facts: Sn
     url: entry.url,
     capturedAt,
     text,
-    capture: entry.capture
+    capture: entry.capture,
+    rule: entry.rule
   })
   const store = await loadSnapshotWatchStore()
   await saveSnapshotWatchStore(upsertSnapshotWatchEntry(store, next))
   return next
 }
 
-async function applyScan(tabId: number, urlRaw: string, textRaw: string, facts: SnapshotWatchPageFacts): Promise<void> {
+async function applyScan(
+  tabId: number,
+  urlRaw: string,
+  textRaw: string,
+  facts: SnapshotWatchPageFacts,
+  ruleHash: string | undefined
+): Promise<void> {
   const url = normalizeSnapshotWatchUrl(urlRaw)
   if (!url) {
     return
@@ -212,12 +234,30 @@ async function applyScan(tabId: number, urlRaw: string, textRaw: string, facts: 
     if (!entry) {
       return
     }
-    await persistCapture(entry, text, facts)
+    if (entry.rule?.hash !== ruleHash) {
+      return
+    }
+    if (!entry.rule) {
+      await persistCapture(entry, text, facts)
+      return
+    }
+    const missing = facts.ruleMissing === true
+    const next: SnapshotWatchEntry = { ...entry, ruleMissing: missing }
+    if (missing !== (entry.ruleMissing === true)) {
+      await saveSnapshotWatchStore(upsertSnapshotWatchEntry(store, next))
+    }
+    if (missing) {
+      return
+    }
+    await persistCapture(next, text, facts)
     void tabId
   })
 }
 
-export async function startSnapshotWatchForTab(tabId: number): Promise<
+export async function startSnapshotWatchForTab(
+  tabId: number,
+  ruleId?: string
+): Promise<
   | { ok: true; url: string; fileName: string; mirrorWriteFailed: boolean }
   | { ok: false; reason: string }
 > {
@@ -237,7 +277,18 @@ export async function startSnapshotWatchForTab(tabId: number): Promise<
   if (!(await isSnapshotWatchStoreWritable()) || !(await isSnapshotsInternalStoreWritable())) {
     return { ok: false, reason: "unknown_store_version" }
   }
-  const capture = SNAPSHOT_CAPTURE_DEFAULT
+  let capture: string = SNAPSHOT_CAPTURE_DEFAULT
+  let rule: SnapshotRuleStamp | undefined
+  let selection: SnapshotRuleSelection | undefined
+  if (ruleId !== undefined) {
+    const resolved = await resolveSnapshotRuleForUrl(ruleId, url)
+    if (resolved.ok === false) {
+      return { ok: false, reason: `rule_${resolved.reason}` }
+    }
+    capture = SNAPSHOT_CAPTURE_RULE
+    rule = { id: resolved.item.rule.id, hash: resolved.item.hash }
+    selection = snapshotRuleSelectionOf(resolved.item.rule)
+  }
   const store = await loadSnapshotWatchStore()
   const existing = findSnapshotWatchEntry(store, url)
   if (!existing && store.entries.length >= MAX_SNAPSHOT_WATCH_ENTRIES) {
@@ -246,21 +297,27 @@ export async function startSnapshotWatchForTab(tabId: number): Promise<
   if (existing && (!isSnapshotWatchEntryActive(existing) || existing.capture !== capture)) {
     return { ok: false, reason: "other_capture" }
   }
+  if (existing && (existing.rule?.id !== rule?.id || existing.rule?.hash !== rule?.hash)) {
+    return { ok: false, reason: "other_capture" }
+  }
   const fileName = existing?.fileName ?? buildSnapshotWatchFileName(url, capture)
   let archive = existing?.bodyText ?? ""
   if (!existing) {
     const stored = await loadStoredSnapshotWatchMarkdown(fileName)
     if (stored !== null) {
-      const resumed = resumableSnapshotWatchBody(stored, url, capture)
+      const resumed = resumableSnapshotWatchBody(stored, url, capture, rule)
       if (resumed === null) {
         return { ok: false, reason: "unreadable_archive" }
       }
       archive = resumed
     }
   }
-  const facts = await probeTab(tabId)
+  const facts = await probeSnapshotWatchTab(tabId, selection)
   if (!facts || !facts.probeOk) {
     return { ok: false, reason: "probe_failed" }
+  }
+  if (rule && facts.ruleMissing !== false) {
+    return { ok: false, reason: "rule_missing" }
   }
   const text = clipUtf8(facts.fullText, SNAPSHOT_WATCH_CAPTURE_MAX_BYTES)
   if (text.trim().length === 0) {
@@ -269,7 +326,7 @@ export async function startSnapshotWatchForTab(tabId: number): Promise<
   const title = stripSnapshotWatchTitleMark(facts.title || tab.title || "")
   let bodyText = text
   if (existing) {
-    const captures = await mergeCapturesForUrl(url, capture, existing.lastFullText, text)
+    const captures = await mergeCapturesForUrl(url, capture, existing.lastFullText, text, rule)
     bodyText = await mergeSnapshotWatchArchive({
       archive,
       previous: existing.lastFullText,
@@ -296,12 +353,17 @@ export async function startSnapshotWatchForTab(tabId: number): Promise<
     updatedAt: capturedAt,
     capped: false
   }
+  if (rule) {
+    entry.rule = rule
+    entry.ruleMissing = false
+  }
   const saved = await saveSnapshotWatchDocument({
     fileName,
     title,
     url,
     bodyText,
-    capture
+    capture,
+    rule
   })
   if (saved.ok === false) {
     return { ok: false, reason: saved.reason }
@@ -310,10 +372,11 @@ export async function startSnapshotWatchForTab(tabId: number): Promise<
     url,
     capturedAt,
     text,
-    capture
+    capture,
+    rule
   })
   await saveSnapshotWatchStore(upsertSnapshotWatchEntry(await loadSnapshotWatchStore(), entry))
-  await armMatchingTabs(url)
+  await armMatchingTabs(entry)
   return {
     ok: true,
     url,
@@ -355,6 +418,22 @@ export async function stopSnapshotWatch(options: {
   return { ok: true, url }
 }
 
+/** EN: Stop every watch that uses this rule. Returns the stopped URLs. */
+export async function stopSnapshotWatchesForRule(ruleId: string): Promise<string[]> {
+  const store = await loadSnapshotWatchStore()
+  const stopped: string[] = []
+  for (const entry of store.entries) {
+    if (entry.rule?.id !== ruleId) {
+      continue
+    }
+    const result = await stopSnapshotWatch({ url: entry.url })
+    if (result.ok) {
+      stopped.push(result.url)
+    }
+  }
+  return stopped
+}
+
 export async function listSnapshotWatchEntries(): Promise<SnapshotWatchEntry[]> {
   const store = await loadSnapshotWatchStore()
   return store.entries
@@ -378,12 +457,7 @@ export async function rearmSnapshotWatchTabs(): Promise<void> {
     if (!entry || !isSnapshotWatchEntryActive(entry)) {
       continue
     }
-    await ensurePageContentScript(tab.id)
-    await sendTabMessage(tab.id, {
-      channel: SNAPSHOT_WATCH_CHANNEL,
-      op: "arm",
-      url: entry.url
-    })
+    await armTab(tab.id, entry)
   }
 }
 
@@ -395,12 +469,7 @@ async function onTabUpdated(tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo
   const url = normalizeSnapshotWatchUrl(tab.url)
   const entry = url ? findSnapshotWatchEntry(store, url) : undefined
   if (entry && isSnapshotWatchEntryActive(entry)) {
-    await ensurePageContentScript(tabId)
-    await sendTabMessage(tabId, {
-      channel: SNAPSHOT_WATCH_CHANNEL,
-      op: "arm",
-      url: entry.url
-    })
+    await armTab(tabId, entry)
     return
   }
   await sendTabMessage(tabId, { channel: SNAPSHOT_WATCH_CHANNEL, op: "disarm" })
@@ -427,7 +496,13 @@ export function registerSnapshotWatchRuntime(): void {
           sendResponse({ armed: false })
           return
         }
-        sendResponse({ armed: true, url: entry.url })
+        const message = await armMessageFor(entry)
+        if (!message) {
+          await stopSnapshotWatch({ url: entry.url })
+          sendResponse({ armed: false })
+          return
+        }
+        sendResponse({ armed: true, url: entry.url, rule: message.rule, ruleHash: message.ruleHash })
       })()
       return true
     }
@@ -440,7 +515,7 @@ export function registerSnapshotWatchRuntime(): void {
       if (!snapshotWatchUrlsEqual(senderUrl, raw.url)) {
         return false
       }
-      void applyScan(tabId, raw.url, raw.text, raw.facts)
+      void applyScan(tabId, raw.url, raw.text, raw.facts, raw.ruleHash)
       return false
     }
     return false

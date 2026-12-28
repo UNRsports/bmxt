@@ -33,6 +33,17 @@ export function snapshotSaveLogLinesForResult(
       locale
     )
   }
+  const ruleKeys = {
+    rule_not_found: "cmd.snapshot.rule.notFound",
+    rule_out_of_scope: "cmd.snapshot.rule.outOfScope",
+    rule_missing: "cmd.snapshot.rule.missing"
+  } as const
+  if (result.code === "rule_not_found" || result.code === "rule_out_of_scope" || result.code === "rule_missing") {
+    return expandDispatchMsgs(
+      [{ key: ruleKeys[result.code], params: { id: result.rule ?? "" } }],
+      locale
+    )
+  }
   const msgs = [{ key: "cmd.snapshot.save.failed", params: { message: result.message } }]
   if (result.code === "empty_body") {
     return expandDispatchMsgs(

@@ -18,12 +18,14 @@ import {
 } from "./snapshot-merge"
 import {
   getExternalBundleHandleForSnapshots,
+  resolveExternalSnapshotsDir,
   writeAllSnapshotsToExternalBundle,
   writeSnapshotToExternalDir
 } from "./snapshot-external-store"
 import { loadSnapshotStorageConfig } from "./snapshot-storage-config"
 import { resolveSnapshotDestination } from "./snapshot-destination"
 import {
+  resolveVaultSnapshotsDir,
   writeAllSnapshotsToVault,
   writeSnapshotToVaultDir
 } from "./snapshot-vault-store"
@@ -45,7 +47,7 @@ export async function saveSnapshot(input: SnapshotSaveInput): Promise<SnapshotSa
   const savedAt = new Date().toISOString()
   const bodyText = truncateSnapshotBody(input.bodyText)
   const markdown = buildSnapshotMarkdown(
-    { title: input.title, url: input.url, bodyText },
+    { title: input.title, url: input.url, bodyText, rule: input.rule },
     savedAt
   )
   const taken = await takenFileNames()
@@ -157,14 +159,24 @@ async function internalSnapshotPayload(): Promise<
   }))
 }
 
+async function mirrorRulesToDir(open: () => Promise<FileSystemDirectoryHandle>): Promise<void> {
+  const { listSnapshotRules } = await import("./snapshot-rule-store")
+  if ((await listSnapshotRules()).length === 0) {
+    return
+  }
+  const { mirrorAllSnapshotRulesToDir } = await import("./snapshot-rule-mirror")
+  await mirrorAllSnapshotRulesToDir(await open())
+}
+
 export async function migrateSnapshotsInternalToExternal(
   bundle: FileSystemDirectoryHandle
 ): Promise<SnapshotMigrationResult> {
   const payload = await internalSnapshotPayload()
-  if (payload.length === 0) {
-    return { ok: true, migrated: 0 }
-  }
   try {
+    await mirrorRulesToDir(() => resolveExternalSnapshotsDir(bundle, true))
+    if (payload.length === 0) {
+      return { ok: true, migrated: 0 }
+    }
     const migrated = await writeAllSnapshotsToExternalBundle(bundle, payload)
     return { ok: true, migrated }
   } catch (e) {
@@ -179,10 +191,11 @@ export async function migrateSnapshotsInternalToVault(
   vaultRoot: FileSystemDirectoryHandle
 ): Promise<SnapshotMigrationResult> {
   const payload = await internalSnapshotPayload()
-  if (payload.length === 0) {
-    return { ok: true, migrated: 0 }
-  }
   try {
+    await mirrorRulesToDir(() => resolveVaultSnapshotsDir(vaultRoot, true))
+    if (payload.length === 0) {
+      return { ok: true, migrated: 0 }
+    }
     const migrated = await writeAllSnapshotsToVault(vaultRoot, payload)
     return { ok: true, migrated }
   } catch (e) {
@@ -195,10 +208,12 @@ export async function migrateSnapshotsInternalToVault(
 
 export async function migrateSnapshotsInternalToBridge(): Promise<SnapshotMigrationResult> {
   const payload = await internalSnapshotPayload()
-  if (payload.length === 0) {
-    return { ok: true, migrated: 0 }
-  }
   try {
+    const { mirrorAllSnapshotRulesToBridge } = await import("./snapshot-rule-mirror")
+    await mirrorAllSnapshotRulesToBridge()
+    if (payload.length === 0) {
+      return { ok: true, migrated: 0 }
+    }
     const migrated = await mirrorAllSnapshotsToBridge(payload)
     return { ok: true, migrated }
   } catch (e) {
@@ -234,6 +249,14 @@ export async function reloadSnapshotsFromResolvedDestination(): Promise<
       return { ok: false, message: "snapshot disk destination is unavailable" }
     }
     await mergeInternalSnapshotsFromDocuments(docs)
+    const { reloadMirroredSnapshotRules } = await import("./snapshot-rule-mirror")
+    const changedRules = await reloadMirroredSnapshotRules()
+    if (changedRules.length > 0) {
+      const { stopSnapshotWatchesForRule } = await import("./snapshot-watch-runtime")
+      for (const id of changedRules) {
+        await stopSnapshotWatchesForRule(id)
+      }
+    }
     return { ok: true, count: docs.length }
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : String(e) }

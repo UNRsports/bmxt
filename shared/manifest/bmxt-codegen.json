@@ -378,15 +378,17 @@
       "module": "snapshot",
       "canonicalName": "snapshot",
       "aliases": [],
-      "usagePrimary": "snapshot -save [<tabId>] | snapshot -watch [<tabId>] | snapshot -unwatch [<tabId>] | snapshot -unwatch --url <https-url> | snapshot -watch-list | snapshot --open-url --store <internal|bridge> --path <path> | snapshot --open-file --store <internal|bridge> --path <path>",
+      "usagePrimary": "snapshot -save [<tabId>] [--rule <id>] | snapshot -watch [<tabId>] [--rule <id>] | snapshot -unwatch [<tabId>] | snapshot -unwatch --url <https-url> | snapshot -watch-list | snapshot -rule-pick [<tabId>] | snapshot -rule-set [--id <id>] --scope <scope> --url <https-url> --include <selector> [--exclude <selector>] | snapshot -rule-list | snapshot -rule-delete --id <id> | snapshot --open-url --store <internal|bridge> --path <path> | snapshot --open-file --store <internal|bridge> --path <path>",
       "subcommands": [
         {
           "head": "-save",
-          "tail": "rest"
+          "tail": "rest",
+          "trailingTokens": ["--rule"]
         },
         {
           "head": "-watch",
-          "tail": "rest"
+          "tail": "rest",
+          "trailingTokens": ["--rule"]
         },
         {
           "head": "-unwatch",
@@ -396,6 +398,24 @@
         {
           "head": "-watch-list",
           "tail": "none"
+        },
+        {
+          "head": "-rule-pick",
+          "tail": "rest"
+        },
+        {
+          "head": "-rule-set",
+          "tail": "rest",
+          "trailingTokens": ["--scope", "--url", "--include", "--exclude", "--id"]
+        },
+        {
+          "head": "-rule-list",
+          "tail": "none"
+        },
+        {
+          "head": "-rule-delete",
+          "tail": "rest",
+          "trailingTokens": ["--id"]
         },
         {
           "head": "--open-url",
@@ -953,10 +973,25 @@
       "fields": {
         "op": "string",
         "tab_id": "i32",
-        "url": "string"
+        "url": "string",
+        "rule": "string"
       },
       "tsHandlerFile": "snapshot-watch",
       "tsHandlerExport": "applySnapshotWatchEffect"
+    },
+    {
+      "kind": "snapshot_rule",
+      "rustVariant": "SnapshotRule",
+      "access": "write",
+      "scope": "local",
+      "shape": "record",
+      "fields": {
+        "op": "string",
+        "id": "string",
+        "rule_json": "string"
+      },
+      "tsHandlerFile": "snapshot-rule",
+      "tsHandlerExport": "applySnapshotRuleEffect"
     },
     {
       "kind": "group_new",
@@ -1644,7 +1679,18 @@
       "scope": "local",
       "shape": "record",
       "fields": {
-        "line": "string"
+        "line": "string",
+        "rule": "string"
+      }
+    },
+    {
+      "kind": "snapshot_rule_pick",
+      "rustVariant": "SnapshotRulePick",
+      "access": "write",
+      "scope": "local",
+      "shape": "record",
+      "fields": {
+        "tab_id": "i32"
       }
     },
     {

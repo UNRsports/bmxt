@@ -31,6 +31,7 @@ export type HostEffect =
   | { group_id: number; kind: "group_rename"; title: string }
   | { group_id: number; kind: "group_ungroup" }
   | { group_id: number; kind: "open_url_into_group"; url: string; window_id: number }
+  | { id: string; kind: "snapshot_rule"; op: string; rule_json: string }
   | { ids: string; index: string; kind: "bookmark_move"; parent_id: string }
   | { ids: string; kind: "bookmark_remove" }
   | { kind: "bookmark_create_folder"; parent_id: string; title: string }
@@ -53,7 +54,7 @@ export type HostEffect =
   | { kind: "session_next" }
   | { kind: "session_prev" }
   | { kind: "snapshot_open"; mode: string; path: string; store: string }
-  | { kind: "snapshot_watch"; op: string; tab_id: number; url: string }
+  | { kind: "snapshot_watch"; op: string; rule: string; tab_id: number; url: string }
   | { kind: "tab_go_back"; tab_ids: number[] }
   | { kind: "tab_go_forward"; tab_ids: number[] }
   | { kind: "tabs_move_url"; url: string }
@@ -74,7 +75,8 @@ export type UiActionIR =
   | { kind: "session_setting_name"; name: string }
   | { kind: "group_new_from_selection" }
   | { kind: "set_mode"; feature_id: "dom" | "sync_remote_nav" | "tabs" | "translate" | "tutorial"; mode: "auto" | "en-ja" | "ja-en" | "manual" | "off" | "on" | "skip" | "start" | "status" }
-  | { kind: "snapshot_save"; line: string }
+  | { kind: "snapshot_save"; line: string; rule: string }
+  | { kind: "snapshot_rule_pick"; tab_id: number }
   | { kind: "open_picker"; device_id: string; device_scope: string; line: string; list_id: string; show_url: string }
   | { kind: "picker_pass" }
   | { kind: "password_op"; minutes: string; op: "change" | "join" | "lock" | "purge_legacy" | "reset" | "session" | "set" | "status" | "unlock" }

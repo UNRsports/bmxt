@@ -1,5 +1,6 @@
 import { exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import { SNAPSHOT_WATCH_CAPTURE_MAX_BYTES, SNAPSHOT_WATCH_URL_MAX_BYTES } from "./snapshot-spec.gen.ts"
+import { isSnapshotRuleHash, isSnapshotRuleSelection, type SnapshotRuleSelection } from "./snapshot-rule-types.ts"
 import type { SnapshotWatchPageFacts } from "./snapshot-watch-in-page.ts"
 
 export const SNAPSHOT_WATCH_CHANNEL = "bmxt-snapshot-watch" as const
@@ -16,12 +17,15 @@ export type SnapshotWatchScanRequest = {
   url: string
   text: string
   facts: SnapshotWatchPageFacts
+  ruleHash?: string
 }
 
 export type SnapshotWatchArmMessage = {
   channel: typeof SNAPSHOT_WATCH_CHANNEL
   op: "arm"
   url: string
+  rule?: SnapshotRuleSelection
+  ruleHash?: string
 }
 
 export type SnapshotWatchDisarmMessage = {
@@ -33,6 +37,7 @@ export type SnapshotWatchProbeMessage = {
   channel: typeof SNAPSHOT_WATCH_CHANNEL
   op: "probe"
   maxBytes: number
+  rule?: SnapshotRuleSelection
 }
 
 function isBoundedWatchUrl(value: unknown): value is string {
@@ -52,6 +57,17 @@ function isBoundedCaptureText(value: unknown): value is string {
   )
 }
 
+export function isOptionalSnapshotRuleSelection(value: unknown): value is SnapshotRuleSelection | undefined {
+  return value === undefined || isSnapshotRuleSelection(value)
+}
+
+export function isSnapshotWatchArmRule(rule: unknown, ruleHash: unknown): boolean {
+  if (rule === undefined) {
+    return ruleHash === undefined
+  }
+  return isSnapshotRuleSelection(rule) && isSnapshotRuleHash(ruleHash)
+}
+
 export function isSnapshotWatchPageFacts(raw: unknown): raw is SnapshotWatchPageFacts {
   if (!raw || typeof raw !== "object") {
     return false
@@ -69,7 +85,8 @@ export function isSnapshotWatchPageFacts(raw: unknown): raw is SnapshotWatchPage
     typeof o.title === "string" &&
     typeof o.url === "string" &&
     typeof o.scrollTop === "number" &&
-    Number.isFinite(o.scrollTop)
+    Number.isFinite(o.scrollTop) &&
+    (o.ruleMissing === undefined || typeof o.ruleMissing === "boolean")
   )
 }
 
@@ -95,7 +112,8 @@ export function isSnapshotWatchScanRequest(raw: unknown): raw is SnapshotWatchSc
     o.op === "scan" &&
     isBoundedWatchUrl(o.url) &&
     isBoundedCaptureText(o.text) &&
-    isSnapshotWatchPageFacts(o.facts)
+    isSnapshotWatchPageFacts(o.facts) &&
+    (o.ruleHash === undefined || isSnapshotRuleHash(o.ruleHash))
   )
 }
 
@@ -107,7 +125,8 @@ export function isSnapshotWatchArmMessage(raw: unknown): raw is SnapshotWatchArm
   return (
     o.channel === SNAPSHOT_WATCH_CHANNEL &&
     o.op === "arm" &&
-    isBoundedWatchUrl(o.url)
+    isBoundedWatchUrl(o.url) &&
+    isSnapshotWatchArmRule(o.rule, o.ruleHash)
   )
 }
 
@@ -130,6 +149,7 @@ export function isSnapshotWatchProbeMessage(raw: unknown): raw is SnapshotWatchP
     typeof o.maxBytes === "number" &&
     Number.isFinite(o.maxBytes) &&
     o.maxBytes > 0 &&
-    o.maxBytes <= SNAPSHOT_WATCH_CAPTURE_MAX_BYTES
+    o.maxBytes <= SNAPSHOT_WATCH_CAPTURE_MAX_BYTES &&
+    isOptionalSnapshotRuleSelection(o.rule)
   )
 }

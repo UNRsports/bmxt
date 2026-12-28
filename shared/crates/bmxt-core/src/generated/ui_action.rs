@@ -126,9 +126,14 @@ pub enum UiAction {
     },
     #[serde(rename = "show_help")]
     ShowHelp,
+    #[serde(rename = "snapshot_rule_pick")]
+    SnapshotRulePick {
+    tab_id: i64,
+    },
     #[serde(rename = "snapshot_save")]
     SnapshotSave {
     line: String,
+    rule: String,
     },
     #[serde(rename = "sync_accept")]
     SyncAccept {
@@ -225,6 +230,7 @@ impl UiAction {
             Self::SettingSnapshotStorage { .. } => Access::Write,
             Self::SettingStorage { .. } => Access::Write,
             Self::ShowHelp => Access::Read,
+            Self::SnapshotRulePick { .. } => Access::Write,
             Self::SnapshotSave { .. } => Access::Write,
             Self::SyncAccept { .. } => Access::Write,
             Self::SyncAnswer { .. } => Access::Write,
@@ -280,6 +286,7 @@ impl UiAction {
             Self::SettingSnapshotStorage { .. } => Some(Scope::Local),
             Self::SettingStorage { .. } => Some(Scope::Local),
             Self::ShowHelp => None,
+            Self::SnapshotRulePick { .. } => Some(Scope::Local),
             Self::SnapshotSave { .. } => Some(Scope::Local),
             Self::SyncAccept { .. } => Some(Scope::Local),
             Self::SyncAnswer { .. } => Some(Scope::Local),

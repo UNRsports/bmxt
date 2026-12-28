@@ -6,7 +6,12 @@ import {
   hasUnknownSnapshotStoreVersion,
   UnknownSnapshotStoreVersionError
 } from "./snapshot-bundle-layout.ts"
-import { SNAPSHOT_FILE_NAME_MAX_BYTES, SNAPSHOT_STORE_VERSION } from "./snapshot-spec.gen.ts"
+import { isSnapshotRuleStamp } from "./snapshot-rule-types.ts"
+import {
+  SNAPSHOT_CAPTURE_RULE,
+  SNAPSHOT_FILE_NAME_MAX_BYTES,
+  SNAPSHOT_STORE_VERSION
+} from "./snapshot-spec.gen.ts"
 import { isActiveSnapshotWatchEntry } from "./snapshot-watch-filename.ts"
 import type { SnapshotWatchEntry, SnapshotWatchStore } from "./snapshot-watch-types.ts"
 
@@ -36,7 +41,7 @@ function parseEntry(raw: unknown): SnapshotWatchEntry | null {
   ) {
     return null
   }
-  return {
+  const entry: SnapshotWatchEntry = {
     url: o.url,
     fileName: o.fileName,
     title: o.title,
@@ -47,6 +52,11 @@ function parseEntry(raw: unknown): SnapshotWatchEntry | null {
     updatedAt: o.updatedAt,
     capped: o.capped === true
   }
+  if (o.capture === SNAPSHOT_CAPTURE_RULE && isSnapshotRuleStamp(o.rule)) {
+    entry.rule = { id: o.rule.id, hash: o.rule.hash }
+    entry.ruleMissing = o.ruleMissing === true
+  }
+  return entry
 }
 
 export function parseSnapshotWatchStore(raw: unknown): SnapshotWatchStore {
@@ -90,6 +100,9 @@ export async function saveSnapshotWatchStore(store: SnapshotWatchStore): Promise
 }
 
 export function isSnapshotWatchEntryActive(entry: SnapshotWatchEntry): boolean {
+  if (entry.capture === SNAPSHOT_CAPTURE_RULE && !entry.rule) {
+    return false
+  }
   return isActiveSnapshotWatchEntry(entry.capture, entry.fileName, entry.url)
 }
 

@@ -1,3 +1,4 @@
+import type { SnapshotRuleSelection } from "./snapshot-rule-types.ts"
 import { SNAPSHOT_WATCH_CAPTURE_MAX_BYTES } from "./snapshot-spec.gen.ts"
 import {
   bmxtSnapshotWatchExtractInPage,
@@ -6,6 +7,7 @@ import {
 import {
   SNAPSHOT_WATCH_CHANNEL,
   isSnapshotWatchArmMessage,
+  isSnapshotWatchArmRule,
   isSnapshotWatchDisarmMessage,
   isSnapshotWatchProbeMessage
 } from "./snapshot-watch-message.ts"
@@ -24,6 +26,9 @@ const WATCH_GUARD = "__BMXT_SNAPSHOT_WATCH__"
 
 type WatchState = {
   url: string
+  rule?: SnapshotRuleSelection
+  ruleHash?: string
+  ruleMissing: boolean
   originalTitle: string
   lastFingerprint: string
   settleTimer: number | null
@@ -47,7 +52,7 @@ function setState(state: WatchState | null): void {
 
 function applyTitle(): void {
   const stripped = stripSnapshotWatchTitleMark(document.title ?? "")
-  const next = applySnapshotWatchTitleMark(stripped)
+  const next = applySnapshotWatchTitleMark(stripped, currentState()?.ruleMissing === true)
   if (document.title !== next) {
     document.title = next
   }
@@ -76,9 +81,16 @@ function sendScan(state: WatchState): void {
     disarmSnapshotWatchContent()
     return
   }
-  const extracted = bmxtSnapshotWatchExtractInPage(SNAPSHOT_WATCH_CAPTURE_MAX_BYTES)
+  const extracted = bmxtSnapshotWatchExtractInPage(SNAPSHOT_WATCH_CAPTURE_MAX_BYTES, state.rule)
+  const missing = extracted.facts.ruleMissing === true
+  const missingChanged = missing !== state.ruleMissing
+  if (missingChanged) {
+    state.ruleMissing = missing
+    state.lastFingerprint = ""
+    applyTitle()
+  }
   const fingerprint = snapshotWatchTextFingerprint(extracted.text)
-  if (fingerprint.length === 0 || fingerprint === state.lastFingerprint) {
+  if (!missingChanged && (fingerprint.length === 0 || fingerprint === state.lastFingerprint)) {
     return
   }
   state.lastFingerprint = fingerprint
@@ -87,7 +99,8 @@ function sendScan(state: WatchState): void {
     op: "scan",
     url: state.url,
     text: extracted.text,
-    facts: extracted.facts
+    facts: extracted.facts,
+    ruleHash: state.ruleHash
   })
 }
 
@@ -118,7 +131,7 @@ export function disarmSnapshotWatchContent(): void {
   setState(null)
 }
 
-export function armSnapshotWatchContent(url: string): void {
+export function armSnapshotWatchContent(url: string, rule?: SnapshotRuleSelection, ruleHash?: string): void {
   const previous = currentState()
   const originalTitle = previous
     ? previous.originalTitle
@@ -131,6 +144,9 @@ export function armSnapshotWatchContent(url: string): void {
   }
   const state: WatchState = {
     url,
+    rule,
+    ruleHash,
+    ruleMissing: false,
     originalTitle,
     lastFingerprint: "",
     settleTimer: null,
@@ -190,12 +206,12 @@ export function handleSnapshotWatchContentMessage(
 ): boolean {
   if (isSnapshotWatchProbeMessage(raw)) {
     const maxBytes = Math.min(Math.max(1, Math.floor(raw.maxBytes)), SNAPSHOT_WATCH_CAPTURE_MAX_BYTES)
-    sendResponse(bmxtSnapshotWatchProbeInPage(maxBytes))
+    sendResponse(bmxtSnapshotWatchProbeInPage(maxBytes, raw.rule))
     return true
   }
   if (isSnapshotWatchArmMessage(raw)) {
     if (snapshotWatchUrlsEqual(location.href, raw.url)) {
-      armSnapshotWatchContent(raw.url)
+      armSnapshotWatchContent(raw.url, raw.rule, raw.ruleHash)
     }
     sendResponse({ ok: true })
     return true
@@ -227,9 +243,17 @@ export function helloSnapshotWatchContent(attempt = 0): void {
       if (!response || typeof response !== "object") {
         return
       }
-      const armed = response as { armed?: unknown; url?: unknown }
-      if (armed.armed === true && typeof armed.url === "string") {
-        armSnapshotWatchContent(armed.url)
+      const armed = response as { armed?: unknown; url?: unknown; rule?: unknown; ruleHash?: unknown }
+      if (
+        armed.armed === true &&
+        typeof armed.url === "string" &&
+        isSnapshotWatchArmRule(armed.rule, armed.ruleHash)
+      ) {
+        armSnapshotWatchContent(
+          armed.url,
+          armed.rule as SnapshotRuleSelection | undefined,
+          armed.ruleHash as string | undefined
+        )
       }
     }
   )

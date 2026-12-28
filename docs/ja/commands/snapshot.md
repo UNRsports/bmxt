@@ -4,7 +4,7 @@
 
 ### `snapshot`
 
-scriptable な **https** タブを **YAML frontmatter** 付き **Markdown snapshot**（`title` / `url` / `savedAt` / `source: bmxt` / `snapshotSpec: 1`）として保存し、**Obsidian** 等と連携できる形式にします。保存済み snapshot は store + path で開けます。**`snapshot -save`** は UI 処理です。**`snapshot -watch`** / **`-unwatch`** / **`-watch-list`** は HostEffect **`snapshot_watch`** です。**`snapshot --open-url`** / **`--open-file`** は HostEffect **`snapshot_open`** です。
+scriptable な **https** タブを **YAML frontmatter** 付き **Markdown snapshot**（`title` / `url` / `savedAt` / `source: bmxt` / `snapshotSpec: 1`）として保存し、**Obsidian** 等と連携できる形式にします。保存済み snapshot は store + path で開けます。**`snapshot -save`** と **`snapshot -rule-pick`** は UI 処理です。**`snapshot -rule-set`** / **`-rule-list`** / **`-rule-delete`** は HostEffect **`snapshot_rule`** です。**`snapshot -watch`** / **`-unwatch`** / **`-watch-list`** は HostEffect **`snapshot_watch`** です。**`snapshot --open-url`** / **`--open-file`** は HostEffect **`snapshot_open`** です。
 
 snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元ページの `https` URL ではありません。元 URL は **`--open-url`** が使う参照です。
 
@@ -12,19 +12,33 @@ snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元
 
 | 入力 | 動作 |
 |------|------|
-| 裸の **`snapshot`** + **Enter** | 利用案内を表示し **`snapshot `** に復帰（continuation）。Tab で **`-save`** · **`-watch`** · **`-unwatch`** · **`-watch-list`** · **`--open-url`** · **`--open-file`** を補完。 |
+| 裸の **`snapshot`** + **Enter** | 利用案内を表示し **`snapshot `** に復帰（continuation）。Tab で **`-save`** · **`-watch`** · **`-unwatch`** · **`-watch-list`** · **`-rule-pick`** · **`-rule-set`** · **`-rule-list`** · **`-rule-delete`** · **`--open-url`** · **`--open-file`** を補完。 |
 | **`snapshot -save`** + **Enter** | **直前にフォーカスした通常ウィンドウのアクティブタブ**を保存（タブ解決は **`dom -list`** と同系）。 |
 | **`snapshot -save <tabId>`** + **Enter** | 指定 tabId を保存。 |
+| **`snapshot -save [<tabId>] --rule <id>`** | 取得ルールが選んだテキストだけを保存する。 |
 | **`snapshot -watch [<tabId>]`** | タブの **絶対 URL 完全一致** を監視する。`document.body.innerText` 全体を取り、取得ごとの全文を **`snapshots/cache/`** へ書き、それらの取得から本文の前後関係を保った **Markdown 1 ファイル** を URL ごとに組み立てる。監視中はタブ title 先頭に `[BMXt watch]` を付ける。 |
+| **`snapshot -watch [<tabId>] --rule <id>`** | タブの URL を監視し、取得ルールが選んだテキストだけを取る。 |
 | **`snapshot -unwatch [<tabId>]`** | タブの現在 URL の監視を止め、title を戻す。統合ファイルは残し、同じ URL を再び監視するとその続きから書く。 |
 | **`snapshot -unwatch --url <https-url>`** | タブが閉じていても、その絶対 URL の監視を止める。 |
 | **`snapshot -watch-list`** | 監視中の URL とファイル名を出す。この版が扱えない取得方式の登録は停止中と表示する。 |
+| **`snapshot -rule-pick [<tabId>]`** | タブ上に要素選択 UI を開く。保存すると `snapshot -rule-set …` を実行する。 |
+| **`snapshot -rule-set [--id <id>] --scope <exact\|path\|host\|domain> --url <https-url> --include '<selector>' [--exclude '<selector>']`** | 取得ルールを作る。`--id` があればそのルールを更新する。`--include` と `--exclude` は繰り返して指定できる。 |
+| **`snapshot -rule-list`** | ルールの id、範囲、URL、取得するセレクタを一覧する。 |
+| **`snapshot -rule-delete --id <id>`** | ルールを削除する。 |
 | **`snapshot --open-url --store <internal\|bridge> --path <path>`** | snapshot の元ページ URL を新しいタブで開く。 |
 | **`snapshot --open-file --store <internal\|bridge> --path <path>`** | 同じ PC の CLI に、OS の既定アプリで snapshot Markdown を開かせる。拡張ホストだけではファイルを開けない。BMXt-CLI が起動していない、または未接続なら、その旨をプロンプトに出す。つながっている CLI が feature `snapshot_file_open` に未対応なら更新を求める。ディスク上に既にある bridge ファイル（他ブラウザの `bridge/<browser>/…` を含む）はその場所で開く。内部だけの snapshot と、CLI にまだ無いファイルは `~/.config/bmxt/open-cache/<browser>/snapshots/` へ写してから開く。CLI の REPL も既存の bridge ファイルを同様に開く。NonInteractive の `bmxt exec` は Markdown を表示する。 |
 
 **tabs ピッカー**のアクションメニュー（`:snapshot`）からも起動できます。
 
 **監視（任意・既定オフ）:** BMXt は自動スクロールしない。監視開始後、スクロール停止、または本文変化の debounce のあと、ページの `document.body.innerText` 全体を取る。取得ごとの全文は **`snapshots/cache/`** に Markdown として残す。統合ファイルは、保存済みの各取得と今回の全文から組み立て直し、長いページで途中が仮想化されて最新末尾が残っていても、重なる窓の前後関係を本文どおりに保つ。あとの取得から消えた行は統合ファイルに残す。表示していない仮想化ログは、利用者がそこまで動かして全文に現れた分だけ取り込む。**`search -list --snapshot`** · **`--all`** · **`--peers`** は **`snapshots/cache/`** を検索しない。統合済み `watch-v1-body-*.md` は検索対象のまま。tabs ピッカーは監視中の行に印を出す。タブの操作一覧では **スナップショット監視を開始** / **スナップショット監視を停止** が `snapshot -watch <tabId>` または `snapshot -unwatch <tabId>` を送る。混在選択は監視を開始し、選択 URL がすべて監視中のときだけ停止する。CLI / `bmxt exec` では watch コマンドを実行できない。
+
+**取得ルール（任意）:** 取得する内容を、選んだページ要素に絞る。`--rule <id>` を付けたときだけ使う。`--rule` のあとには、対象タブに一致するルールが範囲の狭い順に候補として出る。
+
+- 選択 UI では、マウスを重ねた要素を強調し、ホイールか矢印キーで親・子へ移り、クリックか Enter で選ぶ。**X** で取得と除外を切り替え、Shift+ホイールでページをスクロールする。パネルには取得されるテキストのプレビューと URL 範囲（既定は `exact`）が出る。Ctrl+Enter で保存し、Esc で取り消す。選べるのは最上位の文書だけで、iframe と Shadow DOM の中は対象外。
+- セレクタは引用符で囲む。`--scope` は `exact`（この URL）、`path`（このパス以下）、`host`（この origin）、`domain`（このホストとサブドメイン）。
+- ルールが無い、またはタブの URL が範囲外ならエラーになる。取得する要素がページに無いときは何も取得しない。監視中はその回を見送り、title に `[BMXt watch: no match]`、`-watch-list` にその旨を出す。
+- ルールを更新・削除すると、そのルールを使う監視を止める。統合ファイルは残り、同じセレクタの同じルールでだけ引き継げる。
+- ルールの正本は **`bmxt_snapshot_rules_v1`** で、snapshot の保存先の **`snapshots/rules/<id>.json`** へミラーする。**`setting -reload`** で読み戻す。ルールファイルは検索しない。
 
 **保存先**（**`setting -list`** で設定。draft 待ちではない）:
 
@@ -46,5 +60,5 @@ snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元
 
 保存済み snapshot は **`search -list --snapshot`**（**`--all`** に含む）で検索できます。search ピッカーでは snapshot 行の **`→`** で開き方（元ページ `snapshot --open-url …` / ファイル `snapshot --open-file …`）を選べます。
 
-**実装:** **`lib/features/snapshot/`**（`snapshot-save-tab.ts`、`snapshot-markdown.ts`、`snapshot-storage.ts`、`snapshot-vault-store.ts`、`snapshot-watch-*.ts`）、Effect **`search_snapshot`** と **`snapshot_watch`**、設定キー **`bmxt_snapshot_storage_v1`**、**`bmxt_snapshot_watch_v1`**、**`bmxt_snapshot_watch_cache_v1`**。cache の Markdown は論理パス **`snapshots/cache/`** に置き、**`search -list --snapshot`** には出さない。
+**実装:** **`lib/features/snapshot/`**（`snapshot-save-tab.ts`、`snapshot-markdown.ts`、`snapshot-storage.ts`、`snapshot-vault-store.ts`、`snapshot-watch-*.ts`、`snapshot-rule-*.ts`）、Effect **`search_snapshot`**、**`snapshot_watch`**、**`snapshot_rule`**、設定キー **`bmxt_snapshot_storage_v1`**、**`bmxt_snapshot_rules_v1`**、**`bmxt_snapshot_watch_v1`**、**`bmxt_snapshot_watch_cache_v1`**。cache の Markdown は論理パス **`snapshots/cache/`** に置き、**`search -list --snapshot`** には出さない。
 

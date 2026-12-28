@@ -84,7 +84,7 @@ export const COMMANDS: readonly CmdMeta[] = [
   {
     name: "snapshot",
     aliases: [] as const,
-    usagePrimary: "snapshot -save [<tabId>] | snapshot -watch [<tabId>] | snapshot -unwatch [<tabId>] | snapshot -unwatch --url <https-url> | snapshot -watch-list | snapshot --open-url --store <internal|bridge> --path <path> | snapshot --open-file --store <internal|bridge> --path <path>"
+    usagePrimary: "snapshot -save [<tabId>] [--rule <id>] | snapshot -watch [<tabId>] [--rule <id>] | snapshot -unwatch [<tabId>] | snapshot -unwatch --url <https-url> | snapshot -watch-list | snapshot -rule-pick [<tabId>] | snapshot -rule-set [--id <id>] --scope <scope> --url <https-url> --include <selector> [--exclude <selector>] | snapshot -rule-list | snapshot -rule-delete --id <id> | snapshot --open-url --store <internal|bridge> --path <path> | snapshot --open-file --store <internal|bridge> --path <path>"
   },
   {
     name: "picker",

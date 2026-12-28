@@ -16,7 +16,8 @@ export type UiActionIR =
   | { kind: "session_setting_name"; name: string }
   | { kind: "group_new_from_selection" }
   | { kind: "set_mode"; feature_id: "dom" | "sync_remote_nav" | "tabs" | "translate" | "tutorial"; mode: "auto" | "en-ja" | "ja-en" | "manual" | "off" | "on" | "skip" | "start" | "status" }
-  | { kind: "snapshot_save"; line: string }
+  | { kind: "snapshot_save"; line: string; rule: string }
+  | { kind: "snapshot_rule_pick"; tab_id: number }
   | { kind: "open_picker"; device_id: string; device_scope: string; line: string; list_id: string; show_url: string }
   | { kind: "picker_pass" }
   | { kind: "password_op"; minutes: string; op: "change" | "join" | "lock" | "purge_legacy" | "reset" | "session" | "set" | "status" | "unlock" }

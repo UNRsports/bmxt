@@ -21,6 +21,7 @@ snapshot は、Web ページのテキストを 1 つの Markdown ファイルと
 | `shared/lib/features/snapshot/snapshot-spec.gen.ts` | 生成された TS 定数 |
 | `shared/crates/bmxt-core/src/generated/snapshot_spec.rs` | 生成された Rust 定数 |
 | `shared/crates/bmxt-core/src/snapshot_spec.rs` | CLI が使う Rust の読み取りと命名規則 |
+| `shared/crates/bmxt-core/src/snapshot_rule.rs` | 取得ルールの検証、URL 範囲の一致判定、候補の並び順。拡張機能も WASM 経由で使う |
 | `shared/lib/features/snapshot/snapshot-markdown.ts`, `snapshot-watch-filename.ts`, `snapshot-bundle-layout.ts` | TS の読み取りと命名規則 |
 | `shared/manifest/snapshot-fixtures/conformance.json` | **適合 fixture** — 両言語が同じ結果を出さなければならない |
 
@@ -30,7 +31,7 @@ snapshot は、Web ページのテキストを 1 つの Markdown ファイルと
 
 | 区分 | 対象 | 既定の扱い |
 |------|------|------------|
-| **永続** | 保存済み Markdown、frontmatter の共通項目、ファイル名、配置、`snapshot://store/path` | 互換性を保つ。壊す変更では規格の版を上げ、移行手段を用意する |
+| **永続** | 保存済み Markdown、frontmatter の共通項目、ファイル名、配置、`snapshot://store/path`、取得ルールのファイル | 互換性を保つ。壊す変更では規格の版を上げ、移行手段を用意する |
 | **状態** | 監視登録 `bmxt_snapshot_watch_v1`、保存先設定 `bmxt_snapshot_storage_v1`、`index.json`、内部ストア `bmxt_snapshots_v1` | 原則として引き継ぐ。読めない場合は利用者に知らせる |
 | **一時** | `snapshots/cache/`、`bmxt_snapshot_watch_cache_v1`、タブの title マーク、open-cache の写し | 破棄してよい |
 
@@ -75,7 +76,16 @@ watch の統合ファイルには次を足します。
 
 cache ファイルは `url`・`capturedAt`・`source: bmxt-watch-cache`・`snapshotSpec`・`capture` だけを持ち、そのあとに取得したテキストを置きます。
 
-### 4.4 読み取り
+### 4.4 ルールの項目
+
+取得ルール（§6.1）で取得した `-save`・統合ファイル・cache には、ほかの項目のあとに次の任意項目を足します。
+
+| 項目 | 値 |
+|------|----|
+| `rule` | ルールの id |
+| `ruleHash` | ルールの取得内容のハッシュ |
+
+### 4.5 読み取り
 
 - ブロックは先頭バイトの `---\n` または `---\r\n` で始まり、次に現れる `---` だけの行で終わります。閉じたブロックが無ければ項目を読みません。
 - キーは行頭から始まる必要があります。空でない最初の値を使います。
@@ -90,6 +100,8 @@ snapshots/
   watch-v1-body-example-com-0176574f.md
   cache/
     watchcache-v1-body-0176574f-20261228000000000.md
+  rules/
+    example-com-1a2b3c4d.json
 ```
 
 | 種類 | ファイル名 |
@@ -97,6 +109,7 @@ snapshots/
 | `-save` | `YYYY-MM-DD-<slug>.md`（ローカル日付。slug は title、取れなければ host から作る）。重複時は `-2`、`-3` … を付ける |
 | watch 統合ファイル | `watch-v<版>-<方式>-<host>-<urlhash>.md` |
 | watch cache ファイル | `watchcache-v<版>-<方式>-<urlhash>-<stamp>.md` |
+| 取得ルール | `rules/<id>.json` |
 
 - `<host>` は小文字にしたホスト名から先頭の `www.` を除き、英数字以外の連続を `-` に置き換えて 40 文字で切ったものです。何も残らなければ `page` を使います。
 - `<urlhash>` は正規化した URL を UTF-16 単位で計算した FNV-1a 32bit で、小文字 16 進 8 桁で書きます。
@@ -112,12 +125,47 @@ snapshot の絶対パスは `snapshot://<store>/<path>` で、`<store>` は `int
 | `capture` | 既定 | 内容 |
 |-----------|------|------|
 | `body` | はい | `document.body.innerText` 全体 |
+| `rule` | いいえ | 取得ルール（§6.1）が選んだ要素のテキスト |
 
 1. `capture` の値は `[a-z0-9]{1,16}` に一致し、`shared/manifest/bmxt-snapshot.json` で宣言します。
 2. 取得方式ごとに、別の統合ファイルと別の cache ファイルを書きます。
 3. 1 つの URL で同時に監視できる取得方式は 1 つです。方式を変えるときは先に `snapshot -unwatch` します。
 4. 監視登録が動くのは、`capture` が既知で、ファイル名がこの規格の版・同じ方式・その URL のハッシュを持つ場合だけです。
 5. それ以外の登録は残したまま停止します。`snapshot -watch-list` は停止中と表示し、`snapshot -unwatch` で解除できます。
+
+### 6.1 取得ルール
+
+取得ルールは利用者が選ぶ明示的な特例です。`snapshot -save` または `snapshot -watch` に `--rule <id>` を付けたときだけ適用します。
+
+```json
+{
+  "version": 1,
+  "id": "example-com-1a2b3c4d",
+  "scope": "exact",
+  "url": "https://example.com/app/1",
+  "include": ["main [role=log]"],
+  "exclude": ["[data-testid=toolbar]"],
+  "updatedAt": "2026-12-28T00:00:00.000Z"
+}
+```
+
+| `scope` | 保存する `url` | 一致する対象 |
+|---------|----------------|--------------|
+| `exact` | 正規化した URL | 同じ正規化 URL |
+| `path` | origin と、末尾の `/` を除いたパス | 同じ origin で、そのパスかその下のパス（`/app` は `/app/1` に一致し、`/apple` には一致しない） |
+| `host` | origin のあとに `/` | 同じ origin |
+| `domain` | `https://<host>/` | そのホスト名とサブドメイン |
+
+1. `id` は `[a-z0-9-]` で 64 バイト以内です。新しい id は `<host>-<乱数 16 進 8 桁>` で、更新しても変わりません。ファイル名は `<id>.json` です。
+2. `url` はその範囲の正規形で保存します。範囲の判定に正規表現は使いません。
+3. `include` は CSS セレクタを 1 個以上持ちます。`exclude` は空でもかまいません。セレクタに制御文字と波括弧は使えません。
+4. `include` に一致した要素を文書順に取り、ほかの一致要素の内側にある要素は飛ばします。それぞれの `innerText` を空行でつなぎます。`exclude` の要素の中身は、ページの DOM を変えずに除きます。探すのは最上位の文書だけです。
+5. `include` のどれも一致しないときは何も取得せず、全文取得へ切り替えません。`-save` と `-watch` の開始はエラーになります。監視中はその回を見送り、`-watch-list` と title マーク `[BMXt watch: no match]` で知らせます。
+6. 存在しないルールや、対象 URL が範囲外のルールはエラーにし、何も保存しません。
+7. `--rule` の候補は一致するルールを範囲の狭い順（`exact`、`path`、`host`、`domain`）、同じなら URL の長い順に並べます。
+8. `ruleHash` は空白なしの JSON 配列 `[include, exclude]` の FNV-1a 32 ビットハッシュ（§5）です。
+9. ルールを更新・削除すると、そのルールを使う監視を `snapshot -unwatch` と同じ扱いで止めます。
+10. 知らない `version` のルールは使わず、上書きしてはなりません。
 
 ## 7. watch の統合
 
@@ -131,6 +179,8 @@ snapshot の絶対パスは `snapshot://<store>/<path>` で、`<store>` は `int
 共通の末尾だけを共有する取得は gap 無しでつなぎ、重なりのある本文のまとまりはそれぞれひと続きに保ちます。
 
 **再開。** `snapshot -unwatch` のあと、同じ URL を同じ版・同じ方式で再び監視すると、残っている統合ファイルを引き継ぎます。引き継げないファイルには触れず、エラーを返します。
+
+`capture: rule` では、`rule` と `ruleHash` が現在のルールと一致する統合ファイルと cache だけを再利用します。
 
 **版上げ。** 旧版の統合ファイルはそのまま残し、新版は新しいファイルを始めます。
 
@@ -152,13 +202,19 @@ snapshot の絶対パスは `snapshot://<store>/<path>` で、`<store>` は `int
 | 監視する URL 数 | 20 | 新しい監視を断る |
 | URL ごとの cache ファイル数 | 48 | 古い cache から捨てる |
 | URL ごとの cache 合計 | 50 000 000 | 古い cache から捨てる |
+| 取得ルールの数 | 100 | 新しいルールを拒否する |
+| `include`・`exclude` それぞれのセレクタ数 | 8 | 拒否する |
+| セレクタ 1 個 | 512 | 拒否する |
+| ルールファイル 1 個 | 8 192 | 拒否する |
+| ルールの id | 64 | 拒否する |
 
 ## 9. ストア
 
 | ストア | 形 |
 |--------|----|
 | `bmxt_snapshots_v1` | `{ version: 1, entries, files }` — 正本 |
-| `bmxt_snapshot_watch_v1` | `{ version: 1, entries: [{ url, fileName, title, capture, bodyText, lastFullText, lastFingerprint, updatedAt, capped }] }` |
+| `bmxt_snapshot_watch_v1` | `{ version: 1, entries: [{ url, fileName, title, capture, bodyText, lastFullText, lastFingerprint, updatedAt, capped, rule?, ruleMissing? }] }` |
+| `bmxt_snapshot_rules_v1` | `{ version: 1, rules: [<rule>] }` — 取得ルールの正本 |
 | `bmxt_snapshot_watch_cache_v1` | `{ version: 1, byUrl: { <url>: [{ fileName, capturedAt, markdown }] } }` |
 | `snapshots/index.json` | `{ version: 1, entries }` |
 
@@ -166,12 +222,13 @@ snapshot の絶対パスは `snapshot://<store>/<path>` で、`<store>` は `int
 
 ## 10. 検索と CLI
 
-1. 検索・reload・`index.json` の対象は `snapshots/` 直下の `.md` です。`snapshots/cache/` と `watchcache-` で始まる名前は対象外です。
-2. CLI bridge は `snapshots/index.json`、`snapshots/<safe>.md`、`snapshots/cache/<safe>.md` を受け付けます。`<safe>` は `A-Z a-z 0-9 . _ -` だけを使います。
-3. CLI は拡張機能と同じ規則（§4.4）で frontmatter を読みます。
+1. 検索・reload・`index.json` の対象は `snapshots/` 直下の `.md` です。`snapshots/cache/`、`snapshots/rules/`、`watchcache-` で始まる名前は対象外です。
+2. CLI bridge は `snapshots/index.json`、`snapshots/<safe>.md`、`snapshots/cache/<safe>.md`、`snapshots/rules/<id>.json` を受け付けます。`<safe>` は `A-Z a-z 0-9 . _ -` だけを使います。
+3. CLI は拡張機能と同じ規則（§4.5）で frontmatter を読みます。
 
 ## 11. 履歴
 
 | 版 | 変更 |
 |----|------|
 | 1 | 初版。`snapshotSpec` を追加。公開前の watch 方式（`full-document`・`viewport-stitch`・`body-diff`）を廃止。それらが保存した Markdown は通常の snapshot として読め、監視登録は停止中として表示する |
+| 1 | 取得ルールを追加（`capture: rule`、任意項目 `rule` と `ruleHash`、`snapshots/rules/`、`bmxt_snapshot_rules_v1`）。版は 1 のままで、既存データは変わりません |

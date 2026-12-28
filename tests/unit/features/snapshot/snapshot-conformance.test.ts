@@ -21,6 +21,14 @@ import {
   snapshotSpecVersion
 } from "../../../../shared/lib/features/snapshot/snapshot-markdown.ts"
 import {
+  listValidSnapshotRules,
+  resolveSnapshotRule,
+  snapshotRuleCandidates,
+  snapshotRuleScopeChoices
+} from "../../../../shared/lib/features/snapshot/snapshot-rule-core.ts"
+import type { SnapshotRule, SnapshotRuleStamp } from "../../../../shared/lib/features/snapshot/snapshot-rule-types.ts"
+import {
+  SNAPSHOT_FRONTMATTER_RULE,
   SNAPSHOT_FRONTMATTER_CACHE,
   SNAPSHOT_FRONTMATTER_COMMON,
   SNAPSHOT_FRONTMATTER_WATCH
@@ -66,6 +74,13 @@ type Fixture = {
   watchEntries: Array<{ capture: string; fileName: string; url: string; active: boolean }>
   listedPaths: Array<{ path: string; listed: boolean }>
   merges: Array<{ name: string; archive: string; captures: string[]; merged: string }>
+  rules: {
+    valid: Array<{ rule: SnapshotRule; hash: string; fileName: string }>
+    invalid: unknown[]
+    scopes: { url: string; default: string; items: Array<{ scope: string; url: string }> }
+    matches: Array<{ scope: string; ruleUrl: string; target: string; matches: boolean }>
+    candidates: { target: string; rules: SnapshotRule[]; order: string[] }
+  }
 }
 
 const fixturePath = join(
@@ -80,11 +95,27 @@ function field(input: Record<string, string>, key: string): string {
   return value!
 }
 
+function ruleStamp(input: Record<string, string>): SnapshotRuleStamp | undefined {
+  if (input.rule === undefined) {
+    return undefined
+  }
+  return { id: input.rule, hash: field(input, "ruleHash") }
+}
+
 function buildDocument(doc: DocumentCase): { markdown: string; keys: readonly string[] } {
+  const built = buildBaseDocument(doc)
+  if (doc.input.rule === undefined) {
+    return built
+  }
+  return { markdown: built.markdown, keys: [...built.keys, ...SNAPSHOT_FRONTMATTER_RULE] }
+}
+
+function buildBaseDocument(doc: DocumentCase): { markdown: string; keys: readonly string[] } {
   const input = doc.input
+  const rule = ruleStamp(input)
   if (doc.kind === "save") {
     const markdown = buildSnapshotMarkdown(
-      { title: field(input, "title"), url: field(input, "url"), bodyText: field(input, "bodyText") },
+      { title: field(input, "title"), url: field(input, "url"), bodyText: field(input, "bodyText"), rule },
       field(input, "savedAt")
     )
     return { markdown, keys: SNAPSHOT_FRONTMATTER_COMMON }
@@ -95,7 +126,8 @@ function buildDocument(doc: DocumentCase): { markdown: string; keys: readonly st
       url: field(input, "url"),
       savedAt: field(input, "savedAt"),
       bodyText: field(input, "bodyText"),
-      capture: field(input, "capture")
+      capture: field(input, "capture"),
+      rule
     })
     return { markdown, keys: [...SNAPSHOT_FRONTMATTER_COMMON, ...SNAPSHOT_FRONTMATTER_WATCH] }
   }
@@ -103,7 +135,8 @@ function buildDocument(doc: DocumentCase): { markdown: string; keys: readonly st
     url: field(input, "url"),
     capturedAt: field(input, "capturedAt"),
     text: field(input, "text"),
-    capture: field(input, "capture")
+    capture: field(input, "capture"),
+    rule
   })
   return { markdown, keys: SNAPSHOT_FRONTMATTER_CACHE }
 }
@@ -168,5 +201,34 @@ describe("BMXT-SNAPSHOT/1 conformance", () => {
       })
       assert.equal(merged, merge.merged, merge.name)
     }
+  })
+
+  it("validates and matches capture rules", async () => {
+    ensureBmxtCoreForTests()
+    const cases = fixture.rules
+    for (const entry of cases.valid) {
+      const [item] = await listValidSnapshotRules([entry.rule])
+      assert.equal(item?.hash, entry.hash)
+      assert.equal(item?.fileName, entry.fileName)
+    }
+    assert.deepEqual(await listValidSnapshotRules(cases.invalid), [])
+    assert.deepEqual(await snapshotRuleScopeChoices(cases.scopes.url), {
+      items: cases.scopes.items,
+      default: cases.scopes.default
+    })
+    const base = cases.valid[0]!.rule
+    for (const entry of cases.matches) {
+      const rule = { ...base, scope: entry.scope, url: entry.ruleUrl }
+      const resolved = await resolveSnapshotRule([rule], rule.id, entry.target)
+      assert.equal(resolved.ok, entry.matches, `${entry.scope} ${entry.ruleUrl} ${entry.target}`)
+      if (!resolved.ok) {
+        assert.equal(resolved.reason, "out_of_scope")
+      }
+    }
+    const candidates = await snapshotRuleCandidates(cases.candidates.rules, cases.candidates.target)
+    assert.deepEqual(
+      candidates.map((item) => item.rule.id),
+      cases.candidates.order
+    )
   })
 })

@@ -21,6 +21,7 @@ export type SnapshotSaveInput = {
   title: string
   url: string
   bodyText: string
+  rule?: { id: string; hash: string }
 }
 
 export type SnapshotSaveResult = {

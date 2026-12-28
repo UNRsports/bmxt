@@ -36,6 +36,10 @@ import {
 } from "../../lib/features/page-scripting/cs-ping-message"
 import { installShortcutAccessKeyFallback } from "../../lib/features/launch/install-shortcut-accesskey-fallback"
 import {
+  closeSnapshotRulePickerContent,
+  handleSnapshotRulePickerConnect
+} from "../../lib/features/snapshot/snapshot-rule-picker-content"
+import {
   handleSnapshotWatchContentMessage,
   helloSnapshotWatchContent
 } from "../../lib/features/snapshot/snapshot-watch-content"
@@ -51,6 +55,8 @@ type CsGuard = {
     sendResponse: (response?: unknown) => void
   ) => boolean
   disposeShortcutFallback?: () => void
+  onConnect?: (port: chrome.runtime.Port) => void
+  closePicker?: () => void
 }
 
 type GlobalWithCsGuard = typeof globalThis & {
@@ -73,6 +79,14 @@ export default defineContentScript({
     }
     if (previous?.disposeShortcutFallback) {
       previous.disposeShortcutFallback()
+    }
+    if (previous?.onConnect) {
+      try {
+        chrome.runtime.onConnect.removeListener(previous.onConnect)
+      } catch {
+        /* orphaned extension context — ignore */
+      }
+      previous.closePicker?.()
     }
 
     const generation = (previous?.generation ?? 0) + 1
@@ -207,9 +221,12 @@ export default defineContentScript({
       generation,
       extensionId,
       onMessage,
-      disposeShortcutFallback
+      disposeShortcutFallback,
+      onConnect: handleSnapshotRulePickerConnect,
+      closePicker: closeSnapshotRulePickerContent
     }
     chrome.runtime.onMessage.addListener(onMessage)
+    chrome.runtime.onConnect.addListener(handleSnapshotRulePickerConnect)
     helloSnapshotWatchContent()
   }
 })

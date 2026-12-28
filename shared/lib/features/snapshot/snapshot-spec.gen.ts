@@ -3,6 +3,7 @@
 
 export const SNAPSHOT_SPEC_VERSION = 1
 export const SNAPSHOT_STORE_VERSION = 1
+export const SNAPSHOT_RULE_VERSION = 1
 
 export const SNAPSHOT_SOURCE = "bmxt"
 export const SNAPSHOT_CACHE_SOURCE = "bmxt-watch-cache"
@@ -10,6 +11,9 @@ export const SNAPSHOT_WATCH_KIND = "exact-url"
 export const SNAPSHOT_CAPTURE_DEFAULT = "body"
 export const SNAPSHOT_DIR = "snapshots"
 export const SNAPSHOT_CACHE_DIR = "cache"
+export const SNAPSHOT_RULES_DIR = "rules"
+export const SNAPSHOT_CAPTURE_RULE = "rule"
+export const SNAPSHOT_RULE_SCOPE_DEFAULT = "exact"
 export const SNAPSHOT_INDEX_FILE = "index.json"
 export const SNAPSHOT_WATCH_PREFIX = "watch-"
 export const SNAPSHOT_CACHE_PREFIX = "watchcache-"
@@ -19,8 +23,11 @@ export const SNAPSHOT_GAP_LINE = "<!-- bmxt watch gap -->"
 export const SNAPSHOT_FRONTMATTER_COMMON = ["title","url","savedAt","source","snapshotSpec"] as const
 export const SNAPSHOT_FRONTMATTER_WATCH = ["watch","capture"] as const
 export const SNAPSHOT_FRONTMATTER_CACHE = ["url","capturedAt","source","snapshotSpec","capture"] as const
-export const SNAPSHOT_CAPTURES = ["body"] as const
-export type SnapshotCapture = "body"
+export const SNAPSHOT_FRONTMATTER_RULE = ["rule","ruleHash"] as const
+export const SNAPSHOT_CAPTURES = ["body","rule"] as const
+export const SNAPSHOT_RULE_SCOPES = ["exact","path","host","domain"] as const
+export type SnapshotCapture = "body" | "rule"
+export type SnapshotRuleScope = "exact" | "path" | "host" | "domain"
 
 /** Body of one snapshot -save file. */
 export const SNAPSHOT_BODY_MAX_BYTES = 600000
@@ -48,3 +55,13 @@ export const SNAPSHOT_WATCH_MAX_ENTRIES = 20
 export const SNAPSHOT_WATCH_CACHE_MAX_FILES = 48
 /** Total cache bytes per watched URL. */
 export const SNAPSHOT_WATCH_CACHE_MAX_TOTAL_BYTES = 50000000
+/** Saved snapshot rules. */
+export const SNAPSHOT_RULE_MAX_ENTRIES = 100
+/** Selectors in each of include and exclude. */
+export const SNAPSHOT_RULE_MAX_SELECTORS = 8
+/** One rule selector. */
+export const SNAPSHOT_RULE_SELECTOR_MAX_BYTES = 512
+/** One snapshots/rules/*.json file. */
+export const SNAPSHOT_RULE_FILE_MAX_BYTES = 8192
+/** Snapshot rule id. */
+export const SNAPSHOT_RULE_ID_MAX_BYTES = 64

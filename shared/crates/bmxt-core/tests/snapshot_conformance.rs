@@ -2,6 +2,7 @@
 //!     `tests/unit/features/snapshot/snapshot-conformance.test.ts`.
 //! JA: BMXT-SNAPSHOT/1 適合テスト。TS と同じ fixture を同じ結果にする。
 
+use bmxt_core::snapshot_rule::*;
 use bmxt_core::snapshot_spec::*;
 use bmxt_core::snapshot_watch_merge::assemble_snapshot_watch_captures;
 use pretty_assertions::assert_eq;
@@ -20,6 +21,53 @@ struct Fixture {
     watch_entries: Vec<EntryCase>,
     listed_paths: Vec<PathCase>,
     merges: Vec<MergeCase>,
+    rules: RuleCases,
+}
+
+#[derive(Deserialize)]
+struct RuleCases {
+    valid: Vec<ValidRuleCase>,
+    invalid: Vec<SnapshotRule>,
+    scopes: ScopeCase,
+    matches: Vec<MatchCase>,
+    candidates: CandidateCase,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ValidRuleCase {
+    rule: SnapshotRule,
+    hash: String,
+    file_name: String,
+}
+
+#[derive(Deserialize)]
+struct ScopeCase {
+    url: String,
+    default: String,
+    items: Vec<ScopeItem>,
+}
+
+#[derive(Deserialize)]
+struct ScopeItem {
+    scope: String,
+    url: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MatchCase {
+    scope: String,
+    rule_url: String,
+    target: String,
+    matches: bool,
+}
+
+#[derive(Deserialize)]
+struct CandidateCase {
+    target: String,
+    rules: Vec<SnapshotRule>,
+    order: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -109,7 +157,7 @@ fn frontmatter_keys(markdown: &str) -> Vec<String> {
 #[test]
 fn documents_carry_the_declared_frontmatter() {
     for case in load_fixture().documents {
-        let expected: Vec<&str> = match case.kind.as_str() {
+        let mut expected: Vec<&str> = match case.kind.as_str() {
             "save" => SNAPSHOT_FRONTMATTER_COMMON.to_vec(),
             "watch" => SNAPSHOT_FRONTMATTER_COMMON
                 .iter()
@@ -119,6 +167,9 @@ fn documents_carry_the_declared_frontmatter() {
             "cache" => SNAPSHOT_FRONTMATTER_CACHE.to_vec(),
             other => panic!("unknown document kind {other}"),
         };
+        if case.input.contains_key("rule") {
+            expected.extend(SNAPSHOT_FRONTMATTER_RULE.iter().copied());
+        }
         assert_eq!(frontmatter_keys(&case.markdown), expected, "{}", case.name);
         assert_eq!(
             snapshot_spec_version(&case.markdown),
@@ -224,4 +275,45 @@ fn merges_match_fixture() {
             case.name
         );
     }
+}
+
+#[test]
+fn rules_match_fixture() {
+    let cases = load_fixture().rules;
+    for case in cases.valid {
+        assert!(is_valid_snapshot_rule(&case.rule), "{}", case.rule.id);
+        assert_eq!(snapshot_rule_hash(&case.rule), case.hash);
+        assert_eq!(
+            snapshot_rule_id_from_file_name(&case.file_name),
+            Some(case.rule.id.as_str())
+        );
+    }
+    for rule in cases.invalid {
+        assert!(!is_valid_snapshot_rule(&rule), "{rule:?}");
+    }
+    assert_eq!(SNAPSHOT_RULE_SCOPE_DEFAULT, cases.scopes.default);
+    assert_eq!(cases.scopes.items.len(), SNAPSHOT_RULE_SCOPES.len());
+    for (index, item) in cases.scopes.items.iter().enumerate() {
+        assert_eq!(SNAPSHOT_RULE_SCOPES[index], item.scope);
+        assert_eq!(
+            snapshot_rule_scope_url(&item.scope, &cases.scopes.url).as_ref(),
+            Some(&item.url)
+        );
+    }
+    for case in cases.matches {
+        assert_eq!(
+            snapshot_rule_matches(&case.scope, &case.rule_url, &case.target),
+            case.matches,
+            "{} {} {}",
+            case.scope,
+            case.rule_url,
+            case.target
+        );
+    }
+    let order: Vec<String> =
+        matching_snapshot_rules(&cases.candidates.rules, &cases.candidates.target)
+            .into_iter()
+            .map(|rule| rule.id.clone())
+            .collect();
+    assert_eq!(order, cases.candidates.order);
 }

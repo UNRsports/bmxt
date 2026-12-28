@@ -60,6 +60,28 @@ export function buildSnapshotOpenCommandLine(
   return `snapshot ${flag} --store ${store} --path ${shellQuote(path)}`
 }
 
+/** EN: Always quote selectors so `#`, `>` and backslashes reach Rust unchanged. */
+function quoteSelector(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`
+}
+
+/** EN: `snapshot -rule-set …` from the page element picker's selection. */
+export function buildSnapshotRuleSetCommandLine(input: {
+  scope: string
+  url: string
+  include: readonly string[]
+  exclude: readonly string[]
+}): string {
+  const parts = ["snapshot -rule-set", `--scope ${shellQuote(input.scope)}`, `--url ${shellQuote(input.url)}`]
+  for (const selector of input.include) {
+    parts.push(`--include ${quoteSelector(selector)}`)
+  }
+  for (const selector of input.exclude) {
+    parts.push(`--exclude ${quoteSelector(selector)}`)
+  }
+  return parts.join(" ")
+}
+
 /** EN: Open a search hit URL (window / group / new-window flags). */
 export function buildSearchOpenCommandLine(
   entry: PickerEntry,

@@ -16,6 +16,7 @@ pub mod pipe_consumer;
 pub mod send_payload;
 pub mod setting_set;
 pub mod settings_import;
+pub mod snapshot_rule;
 pub mod snapshot_spec;
 pub mod snapshot_watch_merge;
 pub mod tabs_picker;
@@ -67,6 +68,12 @@ mod wasm_api {
         crate::ui_gate::ui_action_refusal(kind, sync_enabled)
             .unwrap_or("")
             .to_string()
+    }
+
+    /** EN: Snapshot rule validation and matching JSON (`crate::snapshot_rule`). */
+    #[wasm_bindgen]
+    pub fn snapshot_rule(payload_json: &str) -> String {
+        crate::snapshot_rule::snapshot_rule_json(payload_json)
     }
 
     /** EN: Multi-capture watch merge JSON (`crate::snapshot_watch_merge`). */

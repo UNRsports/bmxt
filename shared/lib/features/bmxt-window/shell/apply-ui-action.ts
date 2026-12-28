@@ -22,6 +22,7 @@ import { openPickerFromListResult } from "../../picker/open-from-list-result"
 import { saveSnapshotFromTab } from "../../snapshot/snapshot-save-tab"
 import { snapshotSaveLogLinesForResult } from "../../snapshot/snapshot-save-log-lines"
 import { resolveSessionRowByDisplayName } from "../../session"
+import { isSnapshotRuleId } from "../../snapshot/snapshot-rule-types.ts"
 import { parseSnapshotSaveLine } from "../../snapshot/snapshot-save-input"
 import { tDom } from "../../setting/i18n/ns/dom"
 import { isCmdMessageKey, tCmd, type CmdMessageKey } from "../../setting/i18n/ns/cmd"
@@ -242,7 +243,9 @@ export function applyUiAction(action: UiActionIR, ctx: CommandDispatchContext): 
     case "set_mode":
       return applySetMode(ctx, action.feature_id, action.mode)
     case "snapshot_save":
-      return applySnapshotSave(ctx, action.line)
+      return applySnapshotSave(ctx, action.line, action.rule)
+    case "snapshot_rule_pick":
+      return applySnapshotRulePick(ctx, action.tab_id)
     case "sync_setup":
       return applySyncSetup(ctx)
     case "sync_status":
@@ -359,7 +362,9 @@ export async function applyUiActionForSegment(
     case "set_mode":
       return applySetModeSegment(ctx, action.feature_id, action.mode)
     case "snapshot_save":
-      return applySnapshotSaveSegment(ctx, action.line)
+      return applySnapshotSaveSegment(ctx, action.line, action.rule)
+    case "snapshot_rule_pick":
+      return segmentFailure("interactive", [tCmd("cmd.snapshot.rule.pickCompoundBlocked", ctx.locale)])
     case "sync_setup":
       return segmentFailure("interactive", [tCmd("cmd.sync.setup.compoundBlocked", ctx.locale)])
     case "sync_status":
@@ -1662,32 +1667,60 @@ async function applyTranslateSettingSegment(
   return segmentSuccess([tTranslate("translate.pairSet", ctx.locale, { token })])
 }
 
-function resolveSnapshotParsed(ctx: CommandDispatchContext, lineFromAction: string) {
+function resolveSnapshotParsed(
+  ctx: CommandDispatchContext,
+  lineFromAction: string,
+  ruleFromAction: string
+): { tabId?: string; ruleId?: string } | null {
+  if (ruleFromAction.length > 0) {
+    // Rust already split the tab id and the rule id.
+    if (!isSnapshotRuleId(ruleFromAction)) {
+      return null
+    }
+    if (lineFromAction.length === 0) {
+      return { ruleId: ruleFromAction }
+    }
+    if (!/^\d+$/.test(lineFromAction)) {
+      return null
+    }
+    return { tabId: lineFromAction, ruleId: ruleFromAction }
+  }
   return parseSnapshotSaveLine(ctx.trimmed) ?? parseSnapshotSaveLine(`snapshot -save ${lineFromAction}`)
 }
 
-function applySnapshotSave(ctx: CommandDispatchContext, lineFromAction: string): boolean {
-  const parsed = resolveSnapshotParsed(ctx, lineFromAction)
+function applySnapshotSave(ctx: CommandDispatchContext, lineFromAction: string, ruleFromAction: string): boolean {
+  const parsed = resolveSnapshotParsed(ctx, lineFromAction, ruleFromAction)
   if (parsed === null) {
     return false
   }
   finishCommand(ctx)
   ctx.deps.setSubCmdPicker(null)
-  void ctx.deps.runSnapshotSave(ctx.trimmed, parsed.tabId)
+  void ctx.deps.runSnapshotSave(ctx.trimmed, parsed.tabId, parsed.ruleId)
   ctx.deps.focusPrompt()
+  return true
+}
+
+function applySnapshotRulePick(ctx: CommandDispatchContext, tabId: number): boolean {
+  finishCommand(ctx)
+  ctx.deps.setSubCmdPicker(null)
+  void ctx.deps.runSnapshotRulePick(ctx.trimmed, tabId > 0 ? String(tabId) : undefined)
   return true
 }
 
 async function applySnapshotSaveSegment(
   ctx: CommandDispatchContext,
-  lineFromAction: string
+  lineFromAction: string,
+  ruleFromAction: string
 ): Promise<SegmentOutcome> {
-  const parsed = resolveSnapshotParsed(ctx, lineFromAction)
+  const parsed = resolveSnapshotParsed(ctx, lineFromAction, ruleFromAction)
   if (parsed === null) {
     return segmentFailure("usage", [tError("error.generic", ctx.locale, { message: "snapshot -save" })])
   }
   ctx.deps.setSubCmdPicker(null)
-  const result = await saveSnapshotFromTab(parsed.tabId, { sessionId: ctx.deps.sessionId })
+  const result = await saveSnapshotFromTab(parsed.tabId, {
+    sessionId: ctx.deps.sessionId,
+    ruleId: parsed.ruleId
+  })
   const lines = snapshotSaveLogLinesForResult(ctx.locale, result)
   if (result.ok) {
     return segmentSuccess(lines)

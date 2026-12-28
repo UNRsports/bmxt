@@ -1,5 +1,7 @@
 import {
   hasSnapshotFrontmatter,
+  hasSnapshotRuleStamp,
+  snapshotRuleFrontmatter,
   isWritableSnapshot,
   snapshotFrontmatterValue,
   stripSnapshotFrontmatter
@@ -11,6 +13,7 @@ import {
   SNAPSHOT_SPEC_VERSION,
   SNAPSHOT_WATCH_KIND
 } from "./snapshot-spec.gen.ts"
+import type { SnapshotRuleStamp } from "./snapshot-rule-types.ts"
 import { stripSnapshotWatchTitleMark } from "./snapshot-watch-title-mark.ts"
 
 export function buildSnapshotWatchMarkdown(input: {
@@ -19,6 +22,7 @@ export function buildSnapshotWatchMarkdown(input: {
   savedAt: string
   bodyText: string
   capture?: string
+  rule?: SnapshotRuleStamp
 }): string {
   const title = stripSnapshotWatchTitleMark(input.title).trim() || "(no title)"
   const capture = input.capture ?? SNAPSHOT_CAPTURE_DEFAULT
@@ -31,6 +35,7 @@ export function buildSnapshotWatchMarkdown(input: {
     `snapshotSpec: ${SNAPSHOT_SPEC_VERSION}`,
     `watch: ${SNAPSHOT_WATCH_KIND}`,
     `capture: ${capture}`,
+    ...snapshotRuleFrontmatter(input.rule),
     "---",
     "",
     `# ${title}`,
@@ -57,7 +62,8 @@ export function snapshotWatchMarkdownBody(markdown: string): string {
 export function resumableSnapshotWatchBody(
   markdown: string,
   url: string,
-  capture: string
+  capture: string,
+  rule?: SnapshotRuleStamp
 ): string | null {
   if (!isWritableSnapshot(markdown)) {
     return null
@@ -71,6 +77,9 @@ export function resumableSnapshotWatchBody(
   if (snapshotFrontmatterValue(markdown, "url") !== url) {
     return null
   }
+  if (!hasSnapshotRuleStamp(markdown, rule)) {
+    return null
+  }
   return snapshotWatchMarkdownBody(markdown)
 }
 
@@ -79,6 +88,7 @@ export function buildSnapshotWatchCacheMarkdown(input: {
   capturedAt: string
   text: string
   capture?: string
+  rule?: SnapshotRuleStamp
 }): string {
   const capture = input.capture ?? SNAPSHOT_CAPTURE_DEFAULT
   return [
@@ -88,6 +98,7 @@ export function buildSnapshotWatchCacheMarkdown(input: {
     `source: ${SNAPSHOT_CACHE_SOURCE}`,
     `snapshotSpec: ${SNAPSHOT_SPEC_VERSION}`,
     `capture: ${capture}`,
+    ...snapshotRuleFrontmatter(input.rule),
     "---",
     "",
     input.text

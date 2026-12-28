@@ -1,3 +1,5 @@
+import type { SnapshotRuleStamp } from "./snapshot-rule-types.ts"
+
 export type SnapshotWatchEntry = {
   url: string
   fileName: string
@@ -9,6 +11,8 @@ export type SnapshotWatchEntry = {
   lastFingerprint: string
   updatedAt: string
   capped: boolean
+  rule?: SnapshotRuleStamp
+  ruleMissing?: boolean
 }
 
 export type SnapshotWatchStore = {

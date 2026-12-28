@@ -33,6 +33,46 @@
         "capture": "body"
       },
       "markdown": "---\nurl: \"https://example.com/a\"\ncapturedAt: \"2026-12-28T00:00:00.000Z\"\nsource: bmxt-watch-cache\nsnapshotSpec: 1\ncapture: body\n---\n\none\ntwo"
+    },
+    {
+      "name": "save with rule",
+      "kind": "save",
+      "input": {
+        "title": "Notes \"quoted\"",
+        "url": "https://example.com/a",
+        "bodyText": "hello",
+        "savedAt": "2026-12-28T00:00:00.000Z",
+        "rule": "example-com-1a2b3c4d",
+        "ruleHash": "a285a8d9"
+      },
+      "markdown": "---\ntitle: \"Notes \\\"quoted\\\"\"\nurl: \"https://example.com/a\"\nsavedAt: \"2026-12-28T00:00:00.000Z\"\nsource: bmxt\nsnapshotSpec: 1\nrule: example-com-1a2b3c4d\nruleHash: a285a8d9\n---\n\n# Notes \"quoted\"\n\nhello"
+    },
+    {
+      "name": "watch with rule",
+      "kind": "watch",
+      "input": {
+        "title": "Chat",
+        "url": "https://example.com/a",
+        "savedAt": "2026-12-28T00:00:00.000Z",
+        "bodyText": "one\ntwo",
+        "capture": "rule",
+        "rule": "example-com-1a2b3c4d",
+        "ruleHash": "a285a8d9"
+      },
+      "markdown": "---\ntitle: \"Chat\"\nurl: \"https://example.com/a\"\nsavedAt: \"2026-12-28T00:00:00.000Z\"\nsource: bmxt\nsnapshotSpec: 1\nwatch: exact-url\ncapture: rule\nrule: example-com-1a2b3c4d\nruleHash: a285a8d9\n---\n\n# Chat\n\none\ntwo"
+    },
+    {
+      "name": "cache with rule",
+      "kind": "cache",
+      "input": {
+        "url": "https://example.com/a",
+        "capturedAt": "2026-12-28T00:00:00.000Z",
+        "text": "one\ntwo",
+        "capture": "rule",
+        "rule": "example-com-1a2b3c4d",
+        "ruleHash": "a285a8d9"
+      },
+      "markdown": "---\nurl: \"https://example.com/a\"\ncapturedAt: \"2026-12-28T00:00:00.000Z\"\nsource: bmxt-watch-cache\nsnapshotSpec: 1\ncapture: rule\nrule: example-com-1a2b3c4d\nruleHash: a285a8d9\n---\n\none\ntwo"
     }
   ],
   "readers": [
@@ -163,6 +203,14 @@
       "urlHash": "3b023831",
       "fileName": "watch-v1-body-example-com-3b023831.md",
       "id": "snapshot:watch-v1-body-example-com-3b023831.md"
+    },
+    {
+      "url": "https://example.com/a",
+      "capture": "rule",
+      "hostSlug": "example-com",
+      "urlHash": "0176574f",
+      "fileName": "watch-v1-rule-example-com-0176574f.md",
+      "id": "snapshot:watch-v1-rule-example-com-0176574f.md"
     }
   ],
   "parsedWatchFileNames": [
@@ -245,6 +293,12 @@
       "fileName": "watch-example-com-0176574f.md",
       "url": "https://example.com/a",
       "active": false
+    },
+    {
+      "capture": "rule",
+      "fileName": "watch-v1-rule-example-com-0176574f.md",
+      "url": "https://example.com/a",
+      "active": true
     }
   ],
   "listedPaths": [
@@ -278,6 +332,10 @@
     },
     {
       "path": "other/notes.md",
+      "listed": false
+    },
+    {
+      "path": "snapshots/rules/example-com-1a2b3c4d.json",
       "listed": false
     }
   ],
@@ -319,5 +377,279 @@
       ],
       "merged": "alpha\nbravo\ncharlie\ndelta"
     }
-  ]
+  ],
+  "rules": {
+    "valid": [
+      {
+        "rule": {
+          "version": 1,
+          "id": "example-com-1a2b3c4d",
+          "scope": "exact",
+          "url": "https://example.com/app/1",
+          "include": [
+            "main [role=log]"
+          ],
+          "exclude": [
+            "[data-testid=toolbar]"
+          ],
+          "updatedAt": "2026-12-28T00:00:00.000Z"
+        },
+        "hash": "a285a8d9",
+        "fileName": "example-com-1a2b3c4d.json"
+      }
+    ],
+    "invalid": [
+      {
+        "version": 2,
+        "id": "example-com-1a2b3c4d",
+        "scope": "exact",
+        "url": "https://example.com/app/1",
+        "include": [
+          "main [role=log]"
+        ],
+        "exclude": [
+          "[data-testid=toolbar]"
+        ],
+        "updatedAt": "2026-12-28T00:00:00.000Z"
+      },
+      {
+        "version": 1,
+        "id": "Bad_Id",
+        "scope": "exact",
+        "url": "https://example.com/app/1",
+        "include": [
+          "main [role=log]"
+        ],
+        "exclude": [
+          "[data-testid=toolbar]"
+        ],
+        "updatedAt": "2026-12-28T00:00:00.000Z"
+      },
+      {
+        "version": 1,
+        "id": "example-com-1a2b3c4d",
+        "scope": "all",
+        "url": "https://example.com/app/1",
+        "include": [
+          "main [role=log]"
+        ],
+        "exclude": [
+          "[data-testid=toolbar]"
+        ],
+        "updatedAt": "2026-12-28T00:00:00.000Z"
+      },
+      {
+        "version": 1,
+        "id": "example-com-1a2b3c4d",
+        "scope": "host",
+        "url": "https://example.com/app/1",
+        "include": [
+          "main [role=log]"
+        ],
+        "exclude": [
+          "[data-testid=toolbar]"
+        ],
+        "updatedAt": "2026-12-28T00:00:00.000Z"
+      },
+      {
+        "version": 1,
+        "id": "example-com-1a2b3c4d",
+        "scope": "exact",
+        "url": "http://example.com/app/1",
+        "include": [
+          "main [role=log]"
+        ],
+        "exclude": [
+          "[data-testid=toolbar]"
+        ],
+        "updatedAt": "2026-12-28T00:00:00.000Z"
+      },
+      {
+        "version": 1,
+        "id": "example-com-1a2b3c4d",
+        "scope": "exact",
+        "url": "https://example.com/app/1",
+        "include": [],
+        "exclude": [
+          "[data-testid=toolbar]"
+        ],
+        "updatedAt": "2026-12-28T00:00:00.000Z"
+      },
+      {
+        "version": 1,
+        "id": "example-com-1a2b3c4d",
+        "scope": "exact",
+        "url": "https://example.com/app/1",
+        "include": [
+          "a{b}"
+        ],
+        "exclude": [
+          "[data-testid=toolbar]"
+        ],
+        "updatedAt": "2026-12-28T00:00:00.000Z"
+      }
+    ],
+    "scopes": {
+      "url": "https://example.com:8443/app/1/?q=1#top",
+      "default": "exact",
+      "items": [
+        {
+          "scope": "exact",
+          "url": "https://example.com:8443/app/1/?q=1#top"
+        },
+        {
+          "scope": "path",
+          "url": "https://example.com:8443/app/1"
+        },
+        {
+          "scope": "host",
+          "url": "https://example.com:8443/"
+        },
+        {
+          "scope": "domain",
+          "url": "https://example.com/"
+        }
+      ]
+    },
+    "matches": [
+      {
+        "scope": "exact",
+        "ruleUrl": "https://example.com/app/1",
+        "target": "https://example.com/app/1",
+        "matches": true
+      },
+      {
+        "scope": "exact",
+        "ruleUrl": "https://example.com/app/1",
+        "target": "https://example.com/app/2",
+        "matches": false
+      },
+      {
+        "scope": "path",
+        "ruleUrl": "https://example.com/app",
+        "target": "https://example.com/app/1",
+        "matches": true
+      },
+      {
+        "scope": "path",
+        "ruleUrl": "https://example.com/app",
+        "target": "https://example.com/apple",
+        "matches": false
+      },
+      {
+        "scope": "host",
+        "ruleUrl": "https://example.com/",
+        "target": "https://example.com/x",
+        "matches": true
+      },
+      {
+        "scope": "host",
+        "ruleUrl": "https://example.com/",
+        "target": "https://a.example.com/x",
+        "matches": false
+      },
+      {
+        "scope": "domain",
+        "ruleUrl": "https://example.com/",
+        "target": "https://a.example.com/x",
+        "matches": true
+      },
+      {
+        "scope": "domain",
+        "ruleUrl": "https://example.com/",
+        "target": "https://badexample.com/x",
+        "matches": false
+      }
+    ],
+    "candidates": {
+      "target": "https://example.com/app/1",
+      "rules": [
+        {
+          "version": 1,
+          "id": "d",
+          "scope": "domain",
+          "url": "https://example.com/",
+          "include": [
+            "main [role=log]"
+          ],
+          "exclude": [
+            "[data-testid=toolbar]"
+          ],
+          "updatedAt": "2026-12-28T00:00:00.000Z"
+        },
+        {
+          "version": 1,
+          "id": "h",
+          "scope": "host",
+          "url": "https://example.com/",
+          "include": [
+            "main [role=log]"
+          ],
+          "exclude": [
+            "[data-testid=toolbar]"
+          ],
+          "updatedAt": "2026-12-28T00:00:00.000Z"
+        },
+        {
+          "version": 1,
+          "id": "p1",
+          "scope": "path",
+          "url": "https://example.com/app",
+          "include": [
+            "main [role=log]"
+          ],
+          "exclude": [
+            "[data-testid=toolbar]"
+          ],
+          "updatedAt": "2026-12-28T00:00:00.000Z"
+        },
+        {
+          "version": 1,
+          "id": "p2",
+          "scope": "path",
+          "url": "https://example.com/app/1",
+          "include": [
+            "main [role=log]"
+          ],
+          "exclude": [
+            "[data-testid=toolbar]"
+          ],
+          "updatedAt": "2026-12-28T00:00:00.000Z"
+        },
+        {
+          "version": 1,
+          "id": "e",
+          "scope": "exact",
+          "url": "https://example.com/app/1",
+          "include": [
+            "main [role=log]"
+          ],
+          "exclude": [
+            "[data-testid=toolbar]"
+          ],
+          "updatedAt": "2026-12-28T00:00:00.000Z"
+        },
+        {
+          "version": 1,
+          "id": "x",
+          "scope": "exact",
+          "url": "https://other.com/",
+          "include": [
+            "main [role=log]"
+          ],
+          "exclude": [
+            "[data-testid=toolbar]"
+          ],
+          "updatedAt": "2026-12-28T00:00:00.000Z"
+        }
+      ],
+      "order": [
+        "e",
+        "p2",
+        "p1",
+        "h",
+        "d"
+      ]
+    }
+  }
 }

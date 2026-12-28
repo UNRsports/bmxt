@@ -1149,6 +1149,9 @@ impl<'a> CliHostAdapter<'a> {
             HostEffect::SnapshotOpen { mode, store, path } => {
                 self.apply_snapshot_open(&mode, &store, &path).await
             }
+            HostEffect::SnapshotRule { .. } => {
+                Err(anyhow!(t_cli("cmd.snapshot.rule.needsBrowser", &[])))
+            }
             HostEffect::SnapshotWatch { .. } => {
                 Err(anyhow!(t_cli("cmd.snapshot.watch.needsBrowser", &[])))
             }
@@ -2816,6 +2819,7 @@ fn effect_kind(effect: &HostEffect) -> &'static str {
         HostEffect::SearchPage { .. } => "search_page",
         HostEffect::SearchSnapshot { .. } => "search_snapshot",
         HostEffect::SnapshotOpen { .. } => "snapshot_open",
+        HostEffect::SnapshotRule { .. } => "snapshot_rule",
         HostEffect::SnapshotWatch { .. } => "snapshot_watch",
         HostEffect::SessionNew { .. } => "session_new",
         HostEffect::SessionNext => "session_next",
@@ -2958,6 +2962,7 @@ fn ui_kind(action: &UiAction) -> &'static str {
         UiAction::SettingSave => "setting_save",
         UiAction::SettingSet { .. } => "setting_set",
         UiAction::ShowHelp => "show_help",
+        UiAction::SnapshotRulePick { .. } => "snapshot_rule_pick",
         UiAction::SnapshotSave { .. } => "snapshot_save",
         UiAction::SyncAccept { .. } => "sync_accept",
         UiAction::SyncAnswer { .. } => "sync_answer",

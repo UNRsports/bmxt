@@ -85,6 +85,26 @@ export function hasSnapshotFrontmatter(markdown: string): boolean {
   return FRONTMATTER_RE.test(markdown)
 }
 
+/** EN: Optional frontmatter lines naming the rule used for a capture. */
+export function snapshotRuleFrontmatter(rule: { id: string; hash: string } | undefined): string[] {
+  if (!rule) {
+    return []
+  }
+  return [`rule: ${rule.id}`, `ruleHash: ${rule.hash}`]
+}
+
+export function hasSnapshotRuleStamp(
+  markdown: string,
+  rule: { id: string; hash: string } | undefined
+): boolean {
+  const id = snapshotFrontmatterValue(markdown, "rule")
+  const hash = snapshotFrontmatterValue(markdown, "ruleHash")
+  if (!rule) {
+    return id === null && hash === null
+  }
+  return id === rule.id && hash === rule.hash
+}
+
 /** EN: Build Obsidian-friendly Markdown with YAML frontmatter. */
 export function buildSnapshotMarkdown(input: SnapshotSaveInput, savedAt: string): string {
   const title = input.title.trim() || "(no title)"
@@ -97,6 +117,7 @@ export function buildSnapshotMarkdown(input: SnapshotSaveInput, savedAt: string)
     `savedAt: ${JSON.stringify(savedAt)}`,
     `source: ${SNAPSHOT_SOURCE}`,
     `snapshotSpec: ${SNAPSHOT_SPEC_VERSION}`,
+    ...snapshotRuleFrontmatter(input.rule),
     "---",
     "",
     `# ${title}`,

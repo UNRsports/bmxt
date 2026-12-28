@@ -82,10 +82,14 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
     { head: "help", trailingTokens: [] as const, tail: "none" }
   ] as const,
   "snapshot": [
-    { head: "-save", trailingTokens: [] as const, tail: "rest" },
-    { head: "-watch", trailingTokens: [] as const, tail: "rest" },
+    { head: "-save", trailingTokens: ["--rule"] as const, tail: "rest" },
+    { head: "-watch", trailingTokens: ["--rule"] as const, tail: "rest" },
     { head: "-unwatch", trailingTokens: ["--url"] as const, tail: "rest" },
     { head: "-watch-list", trailingTokens: [] as const, tail: "none" },
+    { head: "-rule-pick", trailingTokens: [] as const, tail: "rest" },
+    { head: "-rule-set", trailingTokens: ["--scope","--url","--include","--exclude","--id"] as const, tail: "rest" },
+    { head: "-rule-list", trailingTokens: [] as const, tail: "none" },
+    { head: "-rule-delete", trailingTokens: ["--id"] as const, tail: "rest" },
     { head: "--open-url", trailingTokens: ["--store","--path"] as const, tail: "rest" },
     { head: "--open-file", trailingTokens: ["--store","--path"] as const, tail: "rest" }
   ] as const,
@@ -271,7 +275,7 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
     }
     case "snapshot": {
       const lower = token.toLowerCase()
-      return lower === "-save" || lower === "-watch" || lower === "-unwatch" || lower === "-watch-list" || lower === "--open-url" || lower === "--open-file"
+      return lower === "-save" || lower === "-watch" || lower === "-unwatch" || lower === "-watch-list" || lower === "-rule-pick" || lower === "-rule-set" || lower === "-rule-list" || lower === "-rule-delete" || lower === "--open-url" || lower === "--open-file"
     }
     case "picker":
       return false
