@@ -3814,6 +3814,97 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 
 **参照:** §35 · §36 · §38 · §48 · `shared/crates/bmxt-security/src/grant.rs` · `shared/crates/bmxt-security/src/policy.rs` · `shared/crates/bmxt-gate/src/gate.rs` · `shared/crates/bmxt-gate/src/hold_prompt.rs` · `shared/lib/features/security/runtime.ts` · `shared/lib/features/security/ui/WindowGrantBar.tsx` · `shared/lib/features/sync/link/sync-link-status-bar.tsx` · `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/lib/features/bmxt-window/terminal-sessions/use-terminal-sessions.ts` · `shared/crates/bmxt-core/src/cmd/setting.rs` · `hosts/cli/src/mcp/mod.rs`
 
+### 50. 重要度によるプロンプトの活動ログの選別（2026-12-29）
+
+**前提:** §38（BMXt-gate · 監査記録）· §49（プロンプトの活動ログと `setting -log-export`）。
+
+**現状**
+
+- gate が受けた通信と実行結果は、重要度の区別なく `[sync]` の行としてプロンプトへ流れる
+- `ping` とその `ack`、`probe_capabilities`、`tabs_list`、`mesh_peers` · `mesh_signal`、`nav_control.heartbeat` などが続けて出るため、承認や拒否の行が埋もれる
+- 表示用のログと保存用の控えは同じ追記処理（`appendLogLinesToActive`）で書かれ、分けて扱えない
+- 実行結果は応答の種別（`nav_control_result` など）しか持たず、どの種類の要求への応答だったかを区別できない
+
+**目標:** syslog や `journalctl -p` と同じく、各ログに重要度を付け、設定した閾値以上のものだけをプロンプトへ表示する。既定では定期的な内部通信を隠し、人の判断と異常は残す。
+
+**方針（案）**
+
+| 項目 | 内容 |
+|------|------|
+| 段階 | 重要な順に `warn` · `info` · `debug` · `trace` |
+| 閾値 | 設定した段階と、それより重要な段階を表示する。`warn` なら警告だけ、`trace` ならすべてが出る |
+| 既定 | `info` |
+| 設定 | `setting -set log-level warn\|info\|debug\|trace\|default`。`default` は `info` に戻す。`off` は設けない |
+| 保存先 | UI 設定の `logLevel`。`setting -list` · 設定 picker · 書き出し / 読み込みにも載せる。値が無い、または不正なときは `info` |
+| 対象 | §49 の活動ログ（`[sync]` 行）だけ。入力したコマンド行とその結果、承認の対話は閾値に関係なく表示する |
+| 選別の根拠 | Rust が付ける重要度。表示文字列へのパターン一致では判定しない |
+| 保存用の控え | 重要度に関係なく全件を残す。`setting -log-export` は従来どおり窓を開いてからの全記録を書き出す |
+| 切り替えの反映 | 切り替えた後に発生する行から適用する。表示済みの行は消さず、隠した過去の行をさかのぼって表示もしない |
+| 行の書式 | 従来の `[sync] …` のまま。ウェルカム表示の判定は変えない |
+| 既定への復帰 | 外観の `setting -reset-default` では変更しない |
+
+**§49 との関係:** §49 の「全件のログ」は、保存用の控えに全件を残すことで満たす。自動パスを含む書き換えと許可を使った読み取りは `info` とし、既定の表示から外さない。監査ログ `sync -audit` はこの設定の影響を受けない。
+
+**重要度の割り当て（案）**
+
+| 重要度 | 出来事 |
+|--------|--------|
+| `warn` | `resultFailed` · `rejected` · `refusedByGate` · `blocked` · `expired` · `ok=false` の `received` · `hold_notice` の `denied` / `expired` / `rejected` |
+| `info` | `held` · `approved` · `denied` · `autoPassed` · 権限を使った `allowed`（DOM · 画面の取得）· `windowGranted` · `sessionStarted` · `sessionRevoked` · `sessionDisconnected` · `sessionLocked` · `hold_notice` の `held` / `approved` / `paused` |
+| `debug` | `tabs_list` · `search_query` · `snapshot_query` と setup 系（`settings_apply` · `storage_bridge_*` · `snapshot_file_*`）の `allowed` · `duplicate` · これらの結果型（`*_result`）の成功した `received` |
+| `trace` | `ping` · `probe_capabilities` · 受け身の nav 操作（`heartbeat` など）の `allowed` · `ack` · `probe_capabilities_result` · `tabs_changed` · `mesh_peers` · `mesh_signal` · `peer_announce` · 分割送信（`*_chunk`）の `received` |
+
+- `allowed` の `info` は、既存の `audit_worthy` の判定と揃える
+- 成功した `resultOk` は元の要求の重要度を引き継ぐ。承認を経た要求の結果は `info`。ただし `*_chunk` は `trace`
+- `nav_control_result` の成功した `received` は、操作の種類が分からないため `trace`
+- 未知のキーや型、対応する要求が見つからない `resultOk` は隠さず `info` とする
+- 実装時に通常の接続状態で流れる行を確かめ、既定の表示に定期通信が残る場合はこの表を見直す
+
+**仕様**
+
+- **コマンド:** 新しいサブコマンドは作らず、既存の `setting -set` にキーを足す。値は閉じた列挙で検証し、範囲外は拒否する。候補メニューと設定 picker に出す。picker は `setting -set log-level <値>` を組み立てるだけ
+- **記録の形:** gate の `Effect::Log` に `level` を足す。`failed` による stdout / stderr の区別はそのまま
+- **応答との対応:** `replied` に `replyTo` を加え、実行に回した要求の `(送信元, id)` と重要度を `GateState` に件数上限付きで覚えておく。最後の応答を記録したら消し、切断したピアの分も消す
+- **選別:** 閾値との比較は Rust が行う。拡張機能はその結果を受けて、表示と控えの両方へ書くか、控えだけへ書くかを実行する。送信元の表示名の記憶は選別より前に更新する
+- **控えだけへの書き込み:** `use-terminal-sessions.ts` に、活動中のセッションの ID で保存用の控えだけへ追記する経路を足す。符号化は通常の追記と同じにする
+- **互換:** 古い設定ファイルと書き出しはそのまま読める。ワイヤのメッセージは変えない
+- **CLI:** `log-level` は値の保存と一覧表示だけに対応する。door · MCP からの変更は `setting` の既存の拒否に従う
+
+**分担**
+
+| 層 | 担当 |
+|----|------|
+| Rust（`bmxt-gate`） | 各出来事の重要度の決定、要求と応答の対応付け |
+| Rust コア（`bmxt-core`） | `log-level` の解釈、設定の正規化、閾値による表示可否 |
+| `bmxt-ui-settings` | CLI 側の候補 · 差分 · 読み書き |
+| 拡張機能 | 表示と控えへの振り分け、設定の保持、`setting -list` と picker への表示、i18n EN + JA |
+
+`bmxt-core` は機能設定によって `bmxt-gate` に依存しないため、段階の名前と順序が両者で一致することをテストで確かめる。
+
+**範囲外:** カテゴリ別の絞り込み、表示文字列のパターン一致、繰り返し行の要約、実行中だけの一時的な切り替え、`setting -log-export` での絞り込み、監査ログの変更。
+
+**工程（チェックリスト）**
+
+- [ ] **50.0 方針確定:** 段階 · 既定値 · 割り当ての表を確かめる
+- [ ] **50.1 重要度の付与:** `activity.rs` で各エントリに `level` を付け、`ACTIVITY_KEYS` と全ワイヤ型の割り当て漏れをテストする
+- [ ] **50.2 応答の対応付け:** `replied` に `replyTo` を渡し、`GateState` に上限付きの対応表を持たせる
+- [ ] **50.3 設定:** `log-level` キーと `logLevel` の正規化 · 候補 · 読み書き · 書き出し / 読み込み（`setting_set.rs` · `settings_import.rs` · `bmxt-ui-settings` · 拡張の setting 系）
+- [ ] **50.4 選別と振り分け:** 閾値判定を Rust から呼べるようにし、`activity-log.ts` · `use-activity-log.ts` · `use-terminal-sessions.ts` で表示と控えを分ける
+- [ ] **50.5 一覧 · picker:** `setting -list`、設定 picker の行と `build-setting-command-line.ts`、help と設定名の i18n EN + JA
+- [ ] **50.6 検査:** `security_gate_step` と設定入力のファズ、`check:security-host-blind` を更新する
+- [ ] **50.7 文書 · テスト:** EN + JA の文書（setting · sync · cli · changelog）· unit · `cargo test` · door e2e `security-hold`
+
+**手元スモーク**
+
+- [ ] 既定のまま放置しても、`ping` · `ack` · `mesh_*` などの内部通信がプロンプトに流れない
+- [ ] 保留 · 承認 · 拒否 · 自動パス · セッションの開始と終了 · 失敗は既定で表示される
+- [ ] `setting -set log-level trace` にすると内部通信が表示され、`default` に戻すと再び隠れる
+- [ ] `setting -set log-level warn` でも、入力したコマンドとその結果は表示される
+- [ ] 既定で表示されなかった `trace` の行が `setting -log-export` のファイルには入っている
+- [ ] 窓を開き直しても設定が保たれ、古い設定ファイルの読み込みでは `info` になる
+
+**参照:** §12 · §38 · §49 · `shared/crates/bmxt-gate/src/activity.rs` · `shared/crates/bmxt-gate/src/gate.rs` · `shared/crates/bmxt-security/src/audit.rs` · `shared/crates/bmxt-core/src/setting_set.rs` · `shared/crates/bmxt-core/src/settings_import.rs` · `shared/crates/bmxt-ui-settings/src/set_args.rs` · `shared/lib/features/security/gate/gate.ts` · `shared/lib/features/security/activity/activity-log.ts` · `shared/lib/features/bmxt-window/terminal-sessions/use-activity-log.ts` · `shared/lib/features/bmxt-window/terminal-sessions/use-terminal-sessions.ts` · `shared/lib/features/prompt-log/log-archive.ts`
+
 ---
 
 ## Archive（ポインタのみ）
