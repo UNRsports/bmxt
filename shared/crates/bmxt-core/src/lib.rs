@@ -12,6 +12,7 @@ mod generated;
 pub mod ir;
 pub mod line_parse;
 pub mod list_line;
+pub mod log_level;
 pub mod pipe_consumer;
 pub mod send_payload;
 pub mod setting_set;
@@ -93,6 +94,14 @@ mod wasm_api {
     #[wasm_bindgen]
     pub fn setting_set_patch(key: &str, value: &str) -> String {
         crate::setting_set::setting_set_patch_json(key, value)
+    }
+
+    /**
+     * EN: Whether the prompt shows an activity entry of `level` under `threshold` (`crate::log_level`).
+     */
+    #[wasm_bindgen]
+    pub fn log_level_visible(level: &str, threshold: &str) -> bool {
+        crate::log_level::log_level_visible(level, threshold)
     }
 
     /** EN: Validated `settings.json` import or refusal JSON (`crate::settings_import`). */

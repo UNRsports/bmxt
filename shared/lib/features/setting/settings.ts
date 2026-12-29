@@ -5,6 +5,7 @@ import {
   type UiAppearance
 } from "./appearance"
 import { formatUiSettingsSummaryLines } from "./i18n/resolvers"
+import { DEFAULT_LOG_LEVEL, normalizeLogLevel, type LogLevel } from "./log-level.ts"
 import {
   DEFAULT_UI_LOCALE,
   parseUiLocale,
@@ -68,6 +69,11 @@ export type UiSettings = {
    * JA: 検索ピッカーおよび `search -list` のスコープ凡例表示（テキスト／絵文字／併用）。
    */
   searchLegendMode: SearchLegendMode
+  /**
+   * EN: Least severe activity log entry shown in the prompt (todo §50).
+   * JA: プロンプトに出す活動ログの最も低い重要度（todo §50）。
+   */
+  logLevel: LogLevel
   /**
    * EN: Sync tunnel hold tick interval (ms) while the prompt window is open.
    * JA: プロンプト窓オープン中の Sync トンネル hold 間隔（ミリ秒）。
@@ -140,6 +146,7 @@ export function normalizeUiSettings(raw: Partial<UiSettings> | null | undefined)
       sync: DEFAULT_SYNC,
       syncAutoReconnect: DEFAULT_SYNC_AUTO_RECONNECT,
       searchLegendMode: DEFAULT_SEARCH_LEGEND_MODE,
+      logLevel: DEFAULT_LOG_LEVEL,
       syncHoldIntervalMs: DEFAULT_SYNC_HOLD_INTERVAL_MS,
       cliDoorRetryMs: DEFAULT_CLI_DOOR_RETRY_MS
     }
@@ -153,6 +160,7 @@ export function normalizeUiSettings(raw: Partial<UiSettings> | null | undefined)
     sync: pickSyncFromPartial(record),
     syncAutoReconnect: pickSyncAutoReconnectFromPartial(record),
     searchLegendMode: pickSearchLegendModeFromPartial(record),
+    logLevel: normalizeLogLevel(record.logLevel),
     syncHoldIntervalMs: pickSyncHoldIntervalMsFromPartial(record),
     cliDoorRetryMs: pickCliDoorRetryMsFromPartial(record)
   }
@@ -179,7 +187,8 @@ export async function resetUiSettingsToDefaultsAndInternal(): Promise<UiSettings
     promptFire: DEFAULT_PROMPT_FIRE,
     sync: DEFAULT_SYNC,
     syncAutoReconnect: DEFAULT_SYNC_AUTO_RECONNECT,
-    searchLegendMode: DEFAULT_SEARCH_LEGEND_MODE
+    searchLegendMode: DEFAULT_SEARCH_LEGEND_MODE,
+    logLevel: DEFAULT_LOG_LEVEL
   })
   await saveUiSettingsToChromeStorage(defaults)
   await activateInternalUiSettingsStorage()
@@ -199,7 +208,8 @@ export async function applyDefaultUiSettingsToInternalCache(): Promise<UiSetting
     promptFire: DEFAULT_PROMPT_FIRE,
     sync: DEFAULT_SYNC,
     syncAutoReconnect: DEFAULT_SYNC_AUTO_RECONNECT,
-    searchLegendMode: DEFAULT_SEARCH_LEGEND_MODE
+    searchLegendMode: DEFAULT_SEARCH_LEGEND_MODE,
+    logLevel: DEFAULT_LOG_LEVEL
   })
   await saveUiSettingsToChromeStorage(defaults)
   return defaults

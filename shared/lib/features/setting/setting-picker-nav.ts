@@ -18,6 +18,8 @@ export function settingMainRowTargetView(rowId: SettingPickerRowId): SettingList
       return "syncAutoReconnect"
     case "search-legend":
       return "searchLegend"
+    case "log-level":
+      return "logLevel"
     case "storage":
       return "storageMode"
     case "snapshot-storage":
@@ -85,6 +87,7 @@ export function isSettingListSubView(view: SettingListPickerView): boolean {
     view === "syncEnabled" ||
     view === "syncAutoReconnect" ||
     view === "searchLegend" ||
+    view === "logLevel" ||
     view === "storageMode" ||
     view === "snapshotStorageMode" ||
     view === "syncPanel" ||

@@ -1382,6 +1382,23 @@ pub fn security_gate_step(data: &[u8]) {
                 bmxt_gate::activity::ACTIVITY_KEYS.contains(&key),
                 "unknown log key {key}"
             );
+            let level = entry["level"].as_str().expect("log level");
+            let level_known = bmxt_core::log_level::LogLevel::from_token(level).is_some();
+            assert!(level_known, "unknown log level {level}");
+            let always_shown = [
+                bmxt_gate::activity::LOG_AUTO_PASSED,
+                bmxt_gate::activity::LOG_HELD,
+                bmxt_gate::activity::LOG_APPROVED,
+                bmxt_gate::activity::LOG_REJECTED,
+                bmxt_gate::activity::LOG_BLOCKED_BY_GATE,
+                bmxt_gate::activity::LOG_RESULT_FAILED,
+            ];
+            if always_shown.contains(&key) {
+                assert!(
+                    bmxt_core::log_level::log_level_visible(level, ""),
+                    "{key} hidden by default"
+                );
+            }
             for value in [
                 &entry["from"],
                 &entry["params"]["request"],
@@ -2506,6 +2523,13 @@ pub fn core_setting_set(data: &[u8]) {
             "extension / CLI disagree on {key:?} {value:?}"
         );
     }
+    if let Some(level) = parsed["logLevel"].as_str() {
+        assert!(
+            bmxt_core::log_level::LogLevel::from_token(level).is_some(),
+            "unknown log level patch {level}"
+        );
+    }
+    let _ = bmxt_core::log_level::log_level_visible(key, value);
 }
 
 /// Settings bundle import (todo §38.K-6): settings or a known refusal; stored strings stay
@@ -2535,6 +2559,11 @@ pub fn core_settings_import(data: &[u8]) {
         }
         Some("settings") => {
             let settings = &reply["settings"];
+            let level = settings["logLevel"].as_str().unwrap_or("");
+            assert!(
+                bmxt_core::log_level::LogLevel::from_token(level).is_some(),
+                "unknown log level {level}"
+            );
             let appearance = &settings["appearance"];
             for layer in [appearance, &appearance["picker"]] {
                 let image = &layer["bgImage"];

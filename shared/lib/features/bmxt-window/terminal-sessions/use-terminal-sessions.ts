@@ -60,6 +60,8 @@ export function useTerminalSessions(
   applyRunCmdPatches: (patches: readonly SessionPatch[]) => void
   /** EN: Appends to whichever session is active when the update applies. */
   appendLogLinesToActive: (lines: string[], channel?: LogChannel) => void
+  /** EN: Archives under the active session without showing (todo §50). */
+  archiveLogLinesForActive: (lines: string[], channel?: LogChannel) => void
   resetSessions: () => void
 } {
   const [state, setState] = useState<TerminalSessionsStateV1>(() =>
@@ -127,6 +129,13 @@ export function useTerminalSessions(
     })
   }, [])
 
+  const archiveLogLinesForActive = useCallback((lines: string[], channel: LogChannel = "stdout") => {
+    if (lines.length === 0) {
+      return
+    }
+    archiveLogLines(stateRef.current.activeId, encodeLogLines(lines, channel))
+  }, [])
+
   const setActiveSession = useCallback((sessionId: string) => {
     setState((prev) => {
       const next = setActiveSessionState(prev, sessionId)
@@ -171,6 +180,7 @@ export function useTerminalSessions(
     setSessionDisplayName,
     applyRunCmdPatches,
     appendLogLinesToActive,
+    archiveLogLinesForActive,
     resetSessions
   }
 }

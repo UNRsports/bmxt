@@ -7,6 +7,8 @@
 
 use serde_json::{Map, Value};
 
+use crate::log_level::parse_log_level_arg;
+
 /** EN: Default sync hold tick (ms). */
 pub const DEFAULT_SYNC_HOLD_INTERVAL_MS: u64 = 20_000;
 /** EN: Default CLI door retry gap (ms). */
@@ -144,6 +146,8 @@ pub fn setting_set_patch(key: &str, value: &str) -> Option<Value> {
             "searchLegendMode",
             Value::String(normalize_search_legend_mode(v).to_string()),
         )),
+        "log-level" => parse_log_level_arg(v)
+            .map(|level| one("logLevel", Value::String(level.token().to_string()))),
         "fg" => layer("appearance", "fg", parse_hex_color),
         "bg-color" => layer("appearance", "bgColor", parse_hex_color),
         "size" => layer("appearance", "fontSize", parse_font_size_px),
@@ -227,6 +231,9 @@ mod tests {
             patch("search-legend", "weird"),
             r#"{"searchLegendMode":"text"}"#
         );
+        assert_eq!(patch("log-level", "debug"), r#"{"logLevel":"debug"}"#);
+        assert_eq!(patch("log-level", "default"), r#"{"logLevel":"info"}"#);
+        assert_eq!(patch("log-level", "off"), "null");
         assert_eq!(patch("unknown", "on"), "null");
     }
 }

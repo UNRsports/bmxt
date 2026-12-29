@@ -15,6 +15,7 @@ const baseSettings: UiSettings = {
   sync: true,
   syncAutoReconnect: true,
   searchLegendMode: "text",
+  logLevel: "info",
   syncHoldIntervalMs: DEFAULT_SYNC_HOLD_INTERVAL_MS,
   cliDoorRetryMs: DEFAULT_CLI_DOOR_RETRY_MS,
   appearance: {} as UiSettings["appearance"]

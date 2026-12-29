@@ -107,10 +107,24 @@ type GateEvent =
   | { kind: "replied"; to: string; command: ReplyHead }
 
 /** EN: Envelope and outcome of a reply; result bodies are not copied into WASM for the log. */
-type ReplyHead = { type: string; id: string; from: string; ok?: boolean; detail?: string }
+type ReplyHead = {
+  type: string
+  id: string
+  from: string
+  replyTo?: string
+  eof?: boolean
+  ok?: boolean
+  detail?: string
+}
 
 function replyHeadOf(command: SyncBusCommand): ReplyHead {
   const head: ReplyHead = { type: command.type, id: command.id, from: command.from }
+  if ("replyTo" in command && typeof command.replyTo === "string") {
+    head.replyTo = command.replyTo
+  }
+  if ("eof" in command && typeof command.eof === "boolean") {
+    head.eof = command.eof
+  }
   if ("ok" in command && typeof command.ok === "boolean") {
     head.ok = command.ok
   }

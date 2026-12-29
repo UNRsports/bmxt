@@ -15,7 +15,7 @@ UI 表示言語と **ターミナル＋ピッカー列の外観**は、専用の
 | **`setting -list | picker`** + **Enter** | **setting** ピッカー列を開く（committed 設定のミラー）。適用はワンショット行を submit。 |
 | **`setting -set <key> <value>`** + **Enter** | 検証のうえ **即保存**（下記の閉集合キー）。 |
 | **`setting -export`** / **`-import`** | zip バックアップ書き出し／zip ファイルピッカー→即保存。 |
-| **`setting -log-export`** | この窓を開いてからのログ全体を平文（`bmxt-prompt-log-YYYYMMDD-HHMMSS.txt`）でダウンロードする。`clear` で消した行、表示上限 5000 行から外れた行、閉じたセッション、`[sync]` の[活動記録](sync.md#sync-prompt-session)も含む。セッションが複数あれば番号付きの見出しで区切る。記録は上限なしで窓のメモリにだけ持つため、長く開くほどメモリを使い、閉じると消える。パスワードと確認用の符号はログに残らず、招待 · 接続の符号は伏せるが、URL や題名は含まれることがある。複合行の中でも使える。ブラウザの窓専用で、door と MCP は拒否し、CLI の REPL は拡張での実行を案内する。 |
+| **`setting -log-export`** | この窓を開いてからのログ全体を平文（`bmxt-prompt-log-YYYYMMDD-HHMMSS.txt`）でダウンロードする。`clear` で消した行、表示上限 5000 行から外れた行、閉じたセッション、`[sync]` の[活動記録](sync.md#sync-prompt-session)（`log-level` で隠した行を含む）も含む。セッションが複数あれば番号付きの見出しで区切る。記録は上限なしで窓のメモリにだけ持つため、長く開くほどメモリを使い、閉じると消える。パスワードと確認用の符号はログに残らず、招待 · 接続の符号は伏せるが、URL や題名は含まれることがある。複合行の中でも使える。ブラウザの窓専用で、door と MCP は拒否し、CLI の REPL は拡張での実行を案内する。 |
 | **`setting -bg-import [--picker]`** | 背景画像ファイルピッカー（任意 **`--picker`** レイヤ）。 |
 | **`setting -reset-default`** | 外観を既定に戻して保存。 |
 | **`setting -restore-setup`** | 直近の `bmxt setup` の設定送信で上書きされる前に退避した UI 設定を復元し、退避を削除する（拡張機能のみ）。外部フォルダへ書けずに setup が保存先を内部へ切り替えた場合、戻すには `setting -storage external` を実行する。 |
@@ -35,6 +35,7 @@ UI 表示言語と **ターミナル＋ピッカー列の外観**は、専用の
 | **`locale`** | **`ja`** / **`en`**（**0.96.1** 以降の既定は **`en`**） |
 | **`edit-picker`**, **`ime-candidate-help`**, **`prompt-fire`** | **`on`** / **`off`** |
 | **`search-legend`** | **`text`** / **`emoji`** / **`text_emoji`** |
+| **`log-level`** | **`warn`** / **`info`** / **`debug`** / **`trace`** / **`default`** |
 | **`fg`**, **`bg-color`**, **`picker-fg`**, **`picker-bg-color`**, **`search-hit-highlight`**, **`search-jump-highlight`**, **`sync-link-bg`**, **`sync-link-fg`** | hex 色、または **`default`** / **`reset`** でクリア |
 | **`size`**, **`picker-size`** | 例 **`14px`**、またはクリア用トークン |
 | **`font`**, **`picker-font`** | フォント名、またはクリア用トークン |
@@ -93,6 +94,7 @@ bmxt-ui-settings/          ← 選んだ親フォルダの下（既に settings.
 | **ime-candidate-help** | **`on`**（既定、**0.8.7 以降**）— 候補メニュー右にコマンド説明（usage）を表示；**`off`** — トークン列のみ |
 | **prompt-fire** | **`off`**（既定）— 入力／削除エフェクトなし；**`on`** — 入力は炎、削除はキラキラ砕け散り（Firefox: 候補メニュー開中は **menu-lite**） |
 | **search-legend** | **`text`**（既定）— スコープ凡例をテキストのみ（`[history]`）；**`emoji`** — 絵文字のみ（`[⏱️]`）；**`text_emoji`** — 併用（`[⏱️ history]`）。アイコン: 履歴 ⏱️、ブックマーク 🔖、ページ 📄、スナップショット 📷️。検索ピッカーおよび `search -list` プレーン出力に適用 |
+| **log-level** | **`info`**（既定）— プロンプトに表示する `[sync]` の[活動記録](sync.md#sync-prompt-session)の最も低い重要度。**`warn`**（拒否や失敗）、**`info`**（承認 · 書き換え · 許可を使ったページ読み取りも）、**`debug`**（読み取りや実行結果も）、**`trace`**（生存確認を含むすべての通信）。**`default`** で `info` に戻る。入力したコマンドとその出力は常に表示し、`setting -log-export` は全行を保存する。`setting -reset-default` では変わらない |
 | **fg**, **bg-color**, **size**, **font**, **bg-image** | 全体外観（`edit-picker` **off** 時はターミナル＋ピッカー共通） |
 | **fg (picker)** など | **`edit-picker: on`** のみ表示；ピッカー列の上書き（未設定は全体を継承） |
 | **reset-default** | 確認後、外観を既定に戻して保存 |

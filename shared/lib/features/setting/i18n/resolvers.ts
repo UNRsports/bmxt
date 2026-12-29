@@ -197,6 +197,7 @@ export function formatUiSettingsSummaryLines(locale: UiLocale, settings: UiSetti
     sync,
     syncAutoReconnect,
     searchLegendMode,
+    logLevel,
     syncHoldIntervalMs,
     cliDoorRetryMs
   } = settings
@@ -229,6 +230,7 @@ export function formatUiSettingsSummaryLines(locale: UiLocale, settings: UiSetti
       value: syncAutoReconnectLabel
     }),
     tSetting("setting.summary.searchLegend", locale, { value: searchLegendLabel }),
+    tSetting("setting.summary.logLevel", locale, { value: logLevel }),
     tSetting("setting.summary.syncHoldIntervalMs", locale, {
       value: String(syncHoldIntervalMs)
     }),

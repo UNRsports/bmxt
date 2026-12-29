@@ -10,6 +10,7 @@ use serde_json::{json, Map, Value};
 
 use bmxt_security::{classify, PolicyClass};
 
+use crate::activity_level::{self, LogLevel};
 use crate::effect::Effect;
 use crate::messages::{op_kind_of, Envelope};
 use crate::summary::summarize;
@@ -158,6 +159,7 @@ fn prefix_space(text: String) -> String {
 
 fn entry(
     key: &str,
+    level: LogLevel,
     from: &str,
     name: Option<&str>,
     request: String,
@@ -174,6 +176,7 @@ fn entry(
     Effect::Log {
         entry: json!({
             "key": key,
+            "level": level.token(),
             "from": clean(from, NAME_MAX_BYTES),
             "displayName": name,
             "params": Value::Object(params),
@@ -184,8 +187,10 @@ fn entry(
 
 /// EN: A gate decision about one request, with a short summary of its fields.
 pub fn request_entry(key: &str, command: &Value, env: &Envelope, name: Option<&str>) -> Effect {
+    let level = activity_level::request_level(key, command, env);
     entry(
         key,
+        level,
         &env.from,
         name,
         request_label(command, env),
@@ -203,8 +208,10 @@ pub fn verdict_entry(
     detail: &str,
     failed: bool,
 ) -> Effect {
+    let level = activity_level::request_level(key, command, env);
     entry(
         key,
+        level,
         &env.from,
         name,
         request_label(command, env),
@@ -217,6 +224,7 @@ pub fn verdict_entry(
 pub fn traffic_entry(command: &Value, env: &Envelope) -> Effect {
     entry(
         LOG_RECEIVED,
+        activity_level::traffic_level(command, env),
         &env.from,
         None,
         request_label(command, env),
@@ -226,7 +234,12 @@ pub fn traffic_entry(command: &Value, env: &Envelope) -> Effect {
 }
 
 /// EN: The reply this browser sent after handling a request.
-pub fn result_entry(peer: &str, reply: &Value, env: &Envelope) -> Effect {
+pub fn result_entry(
+    peer: &str,
+    reply: &Value,
+    env: &Envelope,
+    request: Option<LogLevel>,
+) -> Effect {
     let failed = reply.get("ok") == Some(&Value::Bool(false));
     let detail = match reply.get("detail") {
         Some(Value::String(text)) => clean(text, DETAIL_MAX_BYTES),
@@ -237,12 +250,22 @@ pub fn result_entry(peer: &str, reply: &Value, env: &Envelope) -> Effect {
     } else {
         LOG_RESULT_OK
     };
-    entry(key, peer, None, request_label(reply, env), detail, failed)
+    let level = activity_level::result_level(reply, env, request);
+    entry(
+        key,
+        level,
+        peer,
+        None,
+        request_label(reply, env),
+        detail,
+        failed,
+    )
 }
 
 /// EN: A grant for `peer` started or ended.
 pub fn grant_entry(key: &str, peer: &str, name: Option<&str>) -> Effect {
-    entry(key, peer, name, String::new(), String::new(), false)
+    let level = activity_level::key_level(key);
+    entry(key, level, peer, name, String::new(), String::new(), false)
 }
 
 #[cfg(test)]
@@ -295,7 +318,7 @@ mod tests {
     fn results_report_failure() {
         let reply = json!({ "type": "tabs_ops_result", "id": "1", "from": "me", "ok": false, "detail": "gone" });
         let env = Envelope::of(&reply).expect("envelope");
-        let value = params(result_entry("p", &reply, &env));
+        let value = params(result_entry("p", &reply, &env, None));
         assert_eq!(value["key"], LOG_RESULT_FAILED);
         assert_eq!(value["failed"], true);
         assert_eq!(value["from"], "p");

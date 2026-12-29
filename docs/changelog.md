@@ -31,6 +31,12 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 
 ## Extension
 
+### Unreleased (§50 — activity log levels)
+
+- `[sync]` activity lines now have a severity (`warn` · `info` · `debug` · `trace`), and the prompt shows `info` and above by default, so keepalives and other routine traffic no longer scroll by
+- New `setting -set log-level warn|info|debug|trace|default` (also in the settings picker) changes the threshold. `setting -log-export` still saves every line
+- The CLI stores and lists `log-level`. No wire change
+
 ### Unreleased (§49 — standing allow for CLI / MCP and the activity log)
 
 - Approving a change from a CLI peer (including MCP) or an unknown device now offers `1` run once or `2` allow that device's changes **until this prompt window closes**. One-at-a-time approval stays the default. The allow covers every route through that CLI and ends when the window closes or reloads, the device disconnects, the key is locked, or you revoke it. Closing and deleting are still approved one at a time

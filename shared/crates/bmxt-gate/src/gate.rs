@@ -19,6 +19,7 @@ use bmxt_security::{
 };
 
 use crate::activity::{self, grant_entry, request_entry, verdict_entry};
+use crate::activity_level::{self, LogLevel, RunningLog};
 use crate::audit_log::AuditWriter;
 use crate::effect::{Effect, Slot};
 use crate::hold_prompt::{confirm_code_from, confirm_matches, CONFIRM_CODE_LEN};
@@ -77,6 +78,9 @@ pub struct GateState {
     /// EN: Senders whose changes run without a hold until the prompt window closes (todo §49).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub prompt_sessions: Vec<PromptSession>,
+    /// EN: Running requests and their log level, for their replies (todo §50).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub running_logs: Vec<RunningLog>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -502,6 +506,8 @@ fn inbound(
                 activity::LOG_ALLOWED
             };
             work.arrived(key, &command, &env);
+            let level = activity_level::request_level(key, &command, &env);
+            activity_level::remember_running(&mut state.running_logs, &env, level);
             work.effects.push(Effect::Run { command });
         }
         Verdict::Deny(reason) => {
@@ -679,12 +685,17 @@ fn without_snapshot(state: &mut GateState, event: &GateEvent) -> Option<StepResu
     match event {
         GateEvent::AbandonSessions => Some(abandon_sessions(state)),
         GateEvent::Replied { to, command } => match Envelope::of(command) {
-            Some(env) => Some(StepResult::effects(vec![activity::result_entry(
-                to, command, &env,
-            )])),
+            Some(env) => {
+                let request =
+                    activity_level::take_running(&mut state.running_logs, to, command, &env);
+                Some(StepResult::effects(vec![activity::result_entry(
+                    to, command, &env, request,
+                )]))
+            }
             None => Some(StepResult::effects(Vec::new())),
         },
         GateEvent::PeerGone { device_id } => {
+            activity_level::forget_running_peer(&mut state.running_logs, device_id);
             let changed = forget_peer_offers(state, device_id);
             if state
                 .prompt_sessions
@@ -812,6 +823,7 @@ fn approve(
         granted.as_deref(),
     );
     work.notice(&env, NoticeState::Approved);
+    activity_level::remember_running(&mut state.running_logs, &env, LogLevel::Info);
     work.effects.push(Effect::Run {
         command: record.command,
     });

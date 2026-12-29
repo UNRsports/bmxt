@@ -1350,3 +1350,45 @@ mod prompt_session_tests {
         assert!(matches!(out.effects.as_slice(), [Effect::Log { .. }]));
     }
 }
+
+mod log_levels {
+    use super::*;
+    use crate::activity;
+    use pretty_assertions::assert_eq;
+
+    fn reply(h: &mut Harness, kind: &str, to: &str) -> Value {
+        let command = json!({ "type": kind, "id": "r", "replyTo": to, "from": SELF, "ok": true });
+        h.send(GateEvent::Replied {
+            to: PEER.to_string(),
+            command,
+        });
+        let last = h.logs.last().expect("log").clone();
+        assert_eq!(last["key"], activity::LOG_RESULT_OK);
+        last["level"].clone()
+    }
+
+    #[test]
+    fn replies_inherit_the_level_of_their_request() {
+        let mut h = Harness::new("cli");
+        h.inbound(json!({ "type": "ping", "id": "p1", "from": PEER, "at": 1 }));
+        assert_eq!(h.logs.last().expect("log")["level"], "trace");
+        assert_eq!(reply(&mut h, "ack", "p1"), "trace");
+        assert!(h.state.running_logs.is_empty());
+        assert_eq!(reply(&mut h, "ack", "p1"), "info", "no matching request");
+
+        h.inbound(json!({ "type": "tabs_list", "id": "t1", "from": PEER }));
+        assert_eq!(reply(&mut h, "tabs_list_result", "t1"), "debug");
+
+        h.inbound(open_tabs("o1", json!({})));
+        assert!(h.state.running_logs.is_empty(), "held requests do not run");
+        let id = h.hold_id(0);
+        assert_eq!(h.approve(&id, None), Some(true));
+        assert_eq!(reply(&mut h, "open_tabs_result", "o1"), "info");
+
+        h.inbound(json!({ "type": "ping", "id": "p2", "from": PEER, "at": 1 }));
+        h.send(GateEvent::PeerGone {
+            device_id: PEER.to_string(),
+        });
+        assert!(h.state.running_logs.is_empty());
+    }
+}

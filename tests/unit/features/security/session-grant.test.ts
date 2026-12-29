@@ -5,12 +5,13 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { before, describe, it } from "node:test"
 import { ensureBmxtCoreForTests } from "../../../../shared/lib/features/bmxt-core/test-ensure-wasm.ts"
-import { wasmSecurityHoldPromptStep } from "../../../../shared/lib/features/bmxt-core/wasm-host.ts"
+import { wasmLogLevelVisible, wasmSecurityHoldPromptStep } from "../../../../shared/lib/features/bmxt-core/wasm-host.ts"
 import { encodeLogLine } from "../../../../shared/lib/features/command-line/command-output.ts"
 import {
   activityLine,
   createActivityHub,
   hasOnlyActivityLines,
+  routeActivityLine,
   type ActivityEntry
 } from "../../../../shared/lib/features/security/activity/activity-log.ts"
 import {
@@ -107,6 +108,7 @@ describe("prompt session grant host (todo §49)", () => {
     const hub = createActivityHub()
     const raw = {
       key: "security.activity.autoPassed",
+      level: "info",
       from: "peer-a",
       displayName: "CLI",
       params: { request: "open_tabs", detail: " urls[0]=x" },
@@ -131,5 +133,36 @@ describe("prompt session grant host (todo §49)", () => {
         assert.doesNotMatch(activityLine({ ...seen[0]!, key }, translator(locale))!, /[{}]/)
       }
     }
+  })
+
+  it("archives entries below the log level without showing them", () => {
+    const shown: string[] = []
+    const archived: string[] = []
+    const entry: ActivityEntry = {
+      key: "security.activity.received",
+      level: "trace",
+      sender: "CLI",
+      request: "ack",
+      detail: "",
+      failed: false
+    }
+    const route = (level: string, threshold: string, failed = false): void => {
+      routeActivityLine(
+        { ...entry, level, failed },
+        level,
+        threshold,
+        wasmLogLevelVisible,
+        (lines, channel) => shown.push(`${channel}:${lines[0]}`),
+        (lines, channel) => archived.push(`${channel}:${lines[0]}`)
+      )
+    }
+    route("trace", "info")
+    route("debug", "info")
+    route("info", "info")
+    route("warn", "info", true)
+    route("trace", "trace")
+    route("info", "warn")
+    assert.deepEqual(shown, ["stdout:info", "stderr:warn", "stdout:trace"])
+    assert.deepEqual(archived, ["stdout:trace", "stdout:debug", "stdout:info"])
   })
 })

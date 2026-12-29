@@ -42,6 +42,9 @@ import {
   DEFAULT_SYNC_HOLD_INTERVAL_MS
 } from "../../../../shared/lib/features/setting/sync-timing.ts"
 import type { UiSettings } from "../../../../shared/lib/features/setting/settings.ts"
+import { DEFAULT_LOG_LEVEL, LOG_LEVEL_TOKENS, normalizeLogLevel } from "../../../../shared/lib/features/setting/log-level.ts"
+import { isSettingListSubView } from "../../../../shared/lib/features/setting/setting-picker-nav.ts"
+import { buildSettingPickerRowCommandLine } from "../../../../shared/lib/features/picker/build-setting-command-line.ts"
 
 before(() => {
   ensureBmxtCoreForTests()
@@ -77,6 +80,7 @@ function testSettings(patch: Partial<UiSettings> = {}): UiSettings {
     sync: patch.sync ?? true,
     syncAutoReconnect: patch.syncAutoReconnect ?? true,
     searchLegendMode: patch.searchLegendMode ?? "text",
+    logLevel: patch.logLevel ?? DEFAULT_LOG_LEVEL,
     syncHoldIntervalMs: patch.syncHoldIntervalMs ?? DEFAULT_SYNC_HOLD_INTERVAL_MS,
     cliDoorRetryMs: patch.cliDoorRetryMs ?? DEFAULT_CLI_DOOR_RETRY_MS,
     appearance: patch.appearance ?? testAppearance(null)
@@ -454,5 +458,40 @@ describe("zip store", () => {
     assert.equal(entries[0]!.name, SETTINGS_JSON_NAME)
     assert.equal(new TextDecoder().decode(entries[0]!.data), json)
     assert.equal(entries[1]!.name, "background-image.png")
+  })
+})
+
+describe("log-level setting (todo §50)", () => {
+  it("sets, resets and refuses values through Rust", () => {
+    assert.deepEqual(settingSetPatchFromArgs("log-level", "debug"), { logLevel: "debug" })
+    assert.deepEqual(settingSetPatchFromArgs("log-level", "default"), { logLevel: "info" })
+    assert.equal(settingSetPatchFromArgs("log-level", "off"), null)
+    assert.deepEqual(settingSetValueCandidates("log-level"), [...LOG_LEVEL_TOKENS, "default"])
+    assert.equal(normalizeLogLevel(undefined), "info")
+    assert.equal(normalizeLogLevel("loud"), "info")
+    assert.equal(normalizeLogLevel("trace"), "trace")
+  })
+
+  it("keeps the level in the picker draft and the settings bundle", async () => {
+    const patched = applySettingDraftPatchToSettings(testSettings(), { logLevel: "trace" })
+    assert.equal(createSettingListPickerState(patched).draft.logLevel, "trace")
+    const exported = buildSettingsExportJson(patched)
+    assert.equal(exported.logLevel, "trace")
+    const imported = await parseSettingsExportJson(JSON.stringify(exported), new Map())
+    assert.equal(imported.logLevel, "trace")
+    const { logLevel: _dropped, ...older } = exported
+    const legacy = await parseSettingsExportJson(JSON.stringify(older), new Map())
+    assert.equal(legacy.logLevel, "info")
+  })
+
+  it("picker rows only build the setting line", () => {
+    assert.equal(settingMainRowTargetView("log-level"), "logLevel")
+    assert.equal(isSettingListSubView("logLevel"), true)
+    for (const level of LOG_LEVEL_TOKENS) {
+      assert.equal(
+        buildSettingPickerRowCommandLine(`log-level-${level}`, "logLevel", 0),
+        `setting -set log-level ${level}`
+      )
+    }
   })
 })

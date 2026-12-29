@@ -1,6 +1,7 @@
 //! EN: On-disk / in-memory UI settings shapes (export v2 compatible).
 //! JA: ディスク／メモリ上の UI 設定形（export v2 互換）。
 
+use bmxt_core::log_level::LogLevel;
 use serde::{Deserialize, Serialize};
 
 pub type UiLocale = String;
@@ -56,6 +57,9 @@ pub struct UiSettings {
     #[serde(default = "crate::normalize::default_sync_auto_reconnect")]
     pub sync_auto_reconnect: bool,
     pub search_legend_mode: SearchLegendMode,
+    /// EN: Activity log threshold of the browser prompt (`setting -set log-level`, todo §50).
+    #[serde(default)]
+    pub log_level: LogLevel,
 }
 
 /// EN: On-disk `settings.json` v2 (same layout as extension export).
@@ -81,6 +85,9 @@ pub struct SettingsFileV2 {
     pub sync_auto_reconnect: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub search_legend_mode: Option<SearchLegendMode>,
+    /// EN: Kept raw so that an unknown value falls back to the default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub log_level: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub appearance: Option<UiAppearanceFile>,
 }

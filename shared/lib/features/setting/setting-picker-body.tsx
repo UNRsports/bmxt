@@ -134,7 +134,8 @@ export function SettingPickerBody({
         state.draft.syncAutoReconnect !== false,
         state.draft.searchLegendMode,
         syncSummary,
-        isFileSystemAccessAvailable()
+        isFileSystemAccessAvailable(),
+        state.draft.logLevel
       ),
     [
       state.view,
@@ -145,6 +146,7 @@ export function SettingPickerBody({
       state.draft.sync,
       state.draft.syncAutoReconnect,
       state.draft.searchLegendMode,
+      state.draft.logLevel,
       storageConfig,
       snapshotStorageConfig,
       syncSummary

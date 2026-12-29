@@ -5,11 +5,13 @@
  *     確かめて窓のログへ届けるだけ。
  */
 
-import { decodeLogLine } from "../../command-line/command-output.ts"
+import { decodeLogLine, type LogChannel } from "../../command-line/command-output.ts"
 import { senderLabelOf } from "../gate/sender-label.ts"
 
 export type ActivityEntry = {
   key: string
+  /** EN: Severity token from Rust (todo §50); compared only by Rust. */
+  level: string
   sender: string
   request: string
   detail: string
@@ -40,6 +42,7 @@ export function createActivityHub(): ActivityHub {
     const { request, detail } = raw.params
     if (
       typeof raw.key !== "string" ||
+      typeof raw.level !== "string" ||
       typeof raw.from !== "string" ||
       typeof request !== "string" ||
       typeof detail !== "string" ||
@@ -52,6 +55,7 @@ export function createActivityHub(): ActivityHub {
     }
     return {
       key: raw.key,
+      level: raw.level,
       sender: senderLabelOf(names.get(raw.from) ?? null, raw.from),
       request,
       detail,
@@ -100,6 +104,26 @@ export function activityLine(
 ): string | null {
   const text = translate(entry.key, { request: entry.request, detail: entry.detail, sender: entry.sender })
   return text === null ? null : `${ACTIVITY_PREFIX}${text}`
+}
+
+/**
+ * EN: Writes one formatted entry: shown and archived when Rust says it reaches the threshold,
+ *     archived only otherwise (todo §50).
+ */
+export function routeActivityLine(
+  entry: ActivityEntry,
+  line: string,
+  threshold: string,
+  visible: (level: string, threshold: string) => boolean,
+  show: (lines: string[], channel: LogChannel) => void,
+  archiveOnly: (lines: string[], channel: LogChannel) => void
+): void {
+  const channel: LogChannel = entry.failed ? "stderr" : "stdout"
+  if (visible(entry.level, threshold)) {
+    show([line], channel)
+    return
+  }
+  archiveOnly([line], channel)
 }
 
 /** EN: True while nothing but activity lines is in the log (the welcome text stays). */

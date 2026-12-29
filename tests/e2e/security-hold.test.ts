@@ -431,6 +431,43 @@ describe(
       await after
     })
 
+    it("log-level: routine traffic is hidden by default, saved anyway, and shown at trace", async () => {
+      assert.ok(sessionB && mesh)
+      const home = mesh
+      const driverB = sessionB.driver
+      await showBmxtTab(driverB)
+      await reloadBmxtPage(sessionB)
+      await waitSyncPeerConnected(driverB, home.cliDevice.deviceId)
+      const list = `tab -list --device ${deviceB.deviceId}`
+      const routine = /\[sync\].*: (ping|ack|probe_capabilities|tabs_list|tabs_changed|mesh_peers|mesh_signal)\b/
+      const shownRoutine = async (): Promise<string[]> =>
+        (await readTexts(driverB, ".bmxt-out-line")).filter((line) => routine.test(line))
+
+      await expectExecOk(sendFromCli(home, list))
+      await captureNextDownload(driverB)
+      await runPromptLine(driverB, "setting -log-export")
+      await driverB.wait(async () => (await driverB.executeScript("return window.__bmxtE2eDownload;")) !== null, 15_000)
+      const saved = (await driverB.executeScript("return window.__bmxtE2eDownload;")) as { text: string }
+      assert.ok(saved.text.split("\n").some((line) => routine.test(line)), "hidden traffic is still saved")
+      assert.deepEqual(await shownRoutine(), [], "routine traffic stays off the screen by default")
+
+      await runPromptLine(driverB, "setting -set log-level trace")
+      await expectExecOk(sendFromCli(home, list))
+      await driverB.wait(async () => (await shownRoutine()).some((line) => line.includes("tabs_list")), 15_000)
+
+      await reloadBmxtPage(sessionB)
+      await waitSyncPeerConnected(driverB, home.cliDevice.deviceId)
+      await expectExecOk(sendFromCli(home, list))
+      await driverB.wait(async () => (await shownRoutine()).length > 0, 15_000)
+
+      await runPromptLine(driverB, "setting -set log-level default")
+      await runPromptLine(driverB, "clear")
+      await expectExecOk(sendFromCli(home, list))
+      await runPromptLine(driverB, "setting -list")
+      await waitLogContainsAny(driverB, i18nVariants("setting", "setting.picker.main.logLevel", { value: "info" }))
+      assert.deepEqual(await shownRoutine(), [], "default hides routine traffic again")
+    })
+
     it("cli-session: reloading the window or losing the CLI ends the standing allow", async () => {
       assert.ok(sessionB && mesh)
       const home = mesh

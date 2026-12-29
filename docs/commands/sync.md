@@ -35,6 +35,8 @@
 
 **Activity in the prompt log (§49):** lines starting with `[sync] ` record what other devices send to this window: each request with its sender, type, a short summary, the decision (allowed, auto-approved, held, approved, refused, expired) and the result, replies and routine traffic such as `ping`, and the start and end of an allow. They show the internal request type and not the command line typed on the sender. Passwords, confirmation codes, text typed into pages, and page or file contents are left out; summaries can include URLs and titles. Save the log with [`setting -log-export`](setting.md).
 
+**How much is shown (§50):** each `[sync]` line has a severity, and the prompt shows only lines at or above [`setting -set log-level`](setting.md). By default (`info`) approvals, changes, permitted page reads, and failures appear, while routine traffic such as `ping`, `tabs_list`, and mesh messages stays hidden. Use `trace` to see everything or `warn` for problems only. Hidden lines are still saved by `setting -log-export`, and `sync -audit` is unaffected.
+
 Reading another browser's page is a separate, persistent switch, **denied by default**, typed only on the browser being read:
 
 | Command | Effect |

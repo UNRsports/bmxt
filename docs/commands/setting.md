@@ -15,7 +15,7 @@ UI locale and **terminal + picker appearance** are edited in a dedicated **setti
 | **`setting -list | picker`** + **Enter** | Opens the **setting** picker column (mirror of committed settings). Applies submit one-shot lines. |
 | **`setting -set <key> <value>`** + **Enter** | Validates and **saves immediately** (closed key set below). |
 | **`setting -export`** / **`-import`** | Zip backup download / zip file picker → immediate save. |
-| **`setting -log-export`** | Download this window's whole log since it opened as plain text (`bmxt-prompt-log-YYYYMMDD-HHMMSS.txt`), including lines removed by `clear`, lines dropped from the 5000-line view, closed sessions, and `[sync]` [activity](sync.md#sync-prompt-session). Several sessions get numbered headings. The record is unlimited and kept in window memory only, so a long-lived window uses more memory and closing it discards the record. Passwords and confirmation codes are never logged, and invite / connection codes are masked; the file can still hold URLs and titles. Works inside compound lines. Browser window only: the door and MCP refuse it and the CLI REPL points to the extension. |
+| **`setting -log-export`** | Download this window's whole log since it opened as plain text (`bmxt-prompt-log-YYYYMMDD-HHMMSS.txt`), including lines removed by `clear`, lines dropped from the 5000-line view, closed sessions, and `[sync]` [activity](sync.md#sync-prompt-session) (also lines hidden by `log-level`). Several sessions get numbered headings. The record is unlimited and kept in window memory only, so a long-lived window uses more memory and closing it discards the record. Passwords and confirmation codes are never logged, and invite / connection codes are masked; the file can still hold URLs and titles. Works inside compound lines. Browser window only: the door and MCP refuse it and the CLI REPL points to the extension. |
 | **`setting -bg-import [--picker]`** | Background image file picker (optional **`--picker`** layer). |
 | **`setting -reset-default`** | Reset appearance to defaults and save. |
 | **`setting -restore-setup`** | Restore the UI settings saved right before the last `bmxt setup` push overwrote them, then delete that backup (extension only). If setup switched storage to internal because the external folder could not be written, run `setting -storage external` to switch back. |
@@ -35,6 +35,7 @@ Values for `setting -set` and imported `settings.json` bundles (zip, external fo
 | **`locale`** | **`ja`** / **`en`** (default **`en`** since **0.96.1**) |
 | **`edit-picker`**, **`ime-candidate-help`**, **`prompt-fire`** | **`on`** / **`off`** |
 | **`search-legend`** | **`text`** / **`emoji`** / **`text_emoji`** |
+| **`log-level`** | **`warn`** / **`info`** / **`debug`** / **`trace`** / **`default`** |
 | **`fg`**, **`bg-color`**, **`picker-fg`**, **`picker-bg-color`**, **`search-hit-highlight`**, **`search-jump-highlight`**, **`sync-link-bg`**, **`sync-link-fg`** | Hex color, or **`default`** / **`reset`** to clear |
 | **`size`**, **`picker-size`** | e.g. **`14px`**, or clear tokens |
 | **`font`**, **`picker-font`** | Font family string, or clear tokens |
@@ -93,6 +94,7 @@ When changing UI settings shape or on-disk format in a release:
 | **ime-candidate-help** | **`on`** (default, **since 0.8.7**) — show command usage help beside IME candidate tokens; **`off`** — token column only |
 | **prompt-fire** | **`off`** (default) — no typing/delete FX; **`on`** — fire wrap while typing, glitter shatter when deleting (Firefox: **menu-lite** while the candidate menu is open) |
 | **search-legend** | **`text`** (default) — scope brackets as text only (`[history]`); **`emoji`** — emoji only (`[⏱️]`); **`text_emoji`** — both (`[⏱️ history]`). Icons: history ⏱️, bookmark 🔖, page 📄, snapshot 📷️. Applies to search picker and `search -list` plain labels |
+| **log-level** | **`info`** (default) — the least severe `[sync]` [activity](sync.md#sync-prompt-session) line shown in the prompt: **`warn`** (refusals, failures), **`info`** (also approvals, changes, and permitted page reads), **`debug`** (also reads and results), **`trace`** (all traffic, including keepalives). **`default`** restores `info`. Typed commands and their output are always shown, and `setting -log-export` still saves every line. `setting -reset-default` leaves it unchanged |
 | **fg**, **bg-color**, **size**, **font**, **bg-image** | Global appearance (terminal **and** picker when `edit-picker` is **off**) |
 | **fg (picker)**, … | Shown only when **`edit-picker: on`**; override picker column theme (unset fields inherit global) |
 | **reset-default** | Confirm, then reset appearance to defaults and save |

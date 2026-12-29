@@ -74,7 +74,8 @@ export function SettingPickerWrapper({
         draft.syncAutoReconnect !== false,
         draft.searchLegendMode,
         syncSummary,
-        isFileSystemAccessAvailable()
+        isFileSystemAccessAvailable(),
+        draft.logLevel
       ),
     [
       state.view,
@@ -87,6 +88,7 @@ export function SettingPickerWrapper({
       draft.sync,
       draft.syncAutoReconnect,
       draft.searchLegendMode,
+      draft.logLevel,
       syncSummary
     ]
   )

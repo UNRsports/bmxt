@@ -139,7 +139,8 @@ export function useSettingPickerKeyboard({
           state.draft.syncAutoReconnect !== false,
           state.draft.searchLegendMode,
           syncSummary,
-          isFileSystemAccessAvailable()
+          isFileSystemAccessAvailable(),
+          state.draft.logLevel
         )
       )
       return
@@ -170,6 +171,7 @@ export function useSettingPickerKeyboard({
     state.draft.sync,
     state.draft.syncAutoReconnect,
     state.draft.searchLegendMode,
+    state.draft.logLevel,
     storageConfig,
     snapshotStorageConfig,
     syncSummary

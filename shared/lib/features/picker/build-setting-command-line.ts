@@ -60,6 +60,14 @@ export function buildSettingPickerRowCommandLine(
       return "setting -set search-legend emoji"
     case "search-legend-text-emoji":
       return "setting -set search-legend text_emoji"
+    case "log-level-warn":
+      return "setting -set log-level warn"
+    case "log-level-info":
+      return "setting -set log-level info"
+    case "log-level-debug":
+      return "setting -set log-level debug"
+    case "log-level-trace":
+      return "setting -set log-level trace"
     case "reset-yes":
       return "setting -reset-default"
     case "reset-no":

@@ -283,6 +283,10 @@
     "ja": "setting -list · sync-auto-reconnect（door 自動再接続） · ↑↓ · Enter/→ 選択 · ← 一覧",
     "en": "setting -list · sync-auto-reconnect · ↑↓ · Enter/→ select · ← list"
   },
+  "setting.picker.headline.logLevel": {
+    "ja": "setting -list · log-level（活動ログの重要度） · ↑↓ · Enter/→ 選択 · ← 一覧",
+    "en": "setting -list · log-level · ↑↓ · Enter/→ select · ← list"
+  },
   "setting.picker.headline.searchLegend": {
     "ja": "setting -list · search-legend（検索凡例） · ↑↓ · Enter/→ 選択 · ← 一覧",
     "en": "setting -list · search-legend · ↑↓ · Enter/→ select · ← list"
@@ -463,6 +467,22 @@
     "ja": "テキストと絵文字",
     "en": "text and emoji"
   },
+  "setting.picker.logLevelWarn": {
+    "ja": "warn — 拒否や失敗などの警告だけ",
+    "en": "warn — warnings only, such as refusals and failures"
+  },
+  "setting.picker.logLevelInfo": {
+    "ja": "info — 承認や書き換えも表示（既定）",
+    "en": "info — also approvals and changes (default)"
+  },
+  "setting.picker.logLevelDebug": {
+    "ja": "debug — 読み取りや実行結果も表示",
+    "en": "debug — also reads and results"
+  },
+  "setting.picker.logLevelTrace": {
+    "ja": "trace — 生存確認を含むすべての通信",
+    "en": "trace — all traffic, including keepalives"
+  },
   "setting.picker.importDraft": {
     "ja": "setting: zip を取り込み保存しました",
     "en": "setting: zip imported and saved"
@@ -538,6 +558,10 @@
   "setting.picker.main.syncAutoReconnect": {
     "ja": "sync-auto-reconnect（door 自動再接続）: {value}",
     "en": "sync-auto-reconnect (door auto-reconnect): {value}"
+  },
+  "setting.picker.main.logLevel": {
+    "ja": "log-level（活動ログの重要度）: {value}",
+    "en": "log-level: {value}"
   },
   "setting.picker.main.searchLegend": {
     "ja": "search-legend（検索結果の凡例）: {value}",
@@ -986,6 +1010,10 @@
   "setting.summary.syncAutoReconnect": {
     "ja": "sync-auto-reconnect: {value}",
     "en": "sync-auto-reconnect: {value}"
+  },
+  "setting.summary.logLevel": {
+    "ja": "log-level: {value}",
+    "en": "log-level: {value}"
   },
   "setting.summary.searchLegend": {
     "ja": "search-legend: {value}",

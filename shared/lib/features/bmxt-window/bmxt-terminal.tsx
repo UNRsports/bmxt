@@ -271,9 +271,10 @@ function BmxtTerminalInner(props: { hostKind: BmxtHostKind }) {
     setActiveSession,
     setSessionDisplayName,
     applyRunCmdPatches,
-    appendLogLinesToActive
+    appendLogLinesToActive,
+    archiveLogLinesForActive
   } = useTerminalSessions(sessionPatchContext, hostKind)
-  useActivityLog(appendLogLinesToActive, settings.locale)
+  useActivityLog(appendLogLinesToActive, archiveLogLinesForActive, settings.locale, settings.logLevel)
   const { postUpgradeBanner, upgradeBannerReady } = useVersionUpgradeBanner()
   const { history, appendCommandToHistory } = useCommandHistory()
   const [completionCandidates, setCompletionCandidates] = useState<string[]>([])

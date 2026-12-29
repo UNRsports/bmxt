@@ -3827,7 +3827,7 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 
 **目標:** syslog や `journalctl -p` と同じく、各ログに重要度を付け、設定した閾値以上のものだけをプロンプトへ表示する。既定では定期的な内部通信を隠し、人の判断と異常は残す。
 
-**方針（案）**
+**方針（2026-12-29 確定）**
 
 | 項目 | 内容 |
 |------|------|
@@ -3845,7 +3845,7 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 
 **§49 との関係:** §49 の「全件のログ」は、保存用の控えに全件を残すことで満たす。自動パスを含む書き換えと許可を使った読み取りは `info` とし、既定の表示から外さない。監査ログ `sync -audit` はこの設定の影響を受けない。
 
-**重要度の割り当て（案）**
+**重要度の割り当て**
 
 | 重要度 | 出来事 |
 |--------|--------|
@@ -3858,13 +3858,13 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 - 成功した `resultOk` は元の要求の重要度を引き継ぐ。承認を経た要求の結果は `info`。ただし `*_chunk` は `trace`
 - `nav_control_result` の成功した `received` は、操作の種類が分からないため `trace`
 - 未知のキーや型、対応する要求が見つからない `resultOk` は隠さず `info` とする
-- 実装時に通常の接続状態で流れる行を確かめ、既定の表示に定期通信が残る場合はこの表を見直す
+- door e2e の接続状態で、既定の表示に定期通信が残らないことを確かめた
 
 **仕様**
 
 - **コマンド:** 新しいサブコマンドは作らず、既存の `setting -set` にキーを足す。値は閉じた列挙で検証し、範囲外は拒否する。候補メニューと設定 picker に出す。picker は `setting -set log-level <値>` を組み立てるだけ
 - **記録の形:** gate の `Effect::Log` に `level` を足す。`failed` による stdout / stderr の区別はそのまま
-- **応答との対応:** `replied` に `replyTo` を加え、実行に回した要求の `(送信元, id)` と重要度を `GateState` に件数上限付きで覚えておく。最後の応答を記録したら消し、切断したピアの分も消す
+- **応答との対応:** `replied` に `replyTo` と `eof` を加え、実行に回した要求の `(送信元, id)` と重要度を `GateState` の `runningLogs` に最大 64 件まで覚えておく。最後の応答を記録したら消し、切断したピアの分も消す。記録を通らない分割送信の分は上限で古いものから捨てる
 - **選別:** 閾値との比較は Rust が行う。拡張機能はその結果を受けて、表示と控えの両方へ書くか、控えだけへ書くかを実行する。送信元の表示名の記憶は選別より前に更新する
 - **控えだけへの書き込み:** `use-terminal-sessions.ts` に、活動中のセッションの ID で保存用の控えだけへ追記する経路を足す。符号化は通常の追記と同じにする
 - **互換:** 古い設定ファイルと書き出しはそのまま読める。ワイヤのメッセージは変えない
@@ -3885,23 +3885,23 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 
 **工程（チェックリスト）**
 
-- [ ] **50.0 方針確定:** 段階 · 既定値 · 割り当ての表を確かめる
-- [ ] **50.1 重要度の付与:** `activity.rs` で各エントリに `level` を付け、`ACTIVITY_KEYS` と全ワイヤ型の割り当て漏れをテストする
-- [ ] **50.2 応答の対応付け:** `replied` に `replyTo` を渡し、`GateState` に上限付きの対応表を持たせる
-- [ ] **50.3 設定:** `log-level` キーと `logLevel` の正規化 · 候補 · 読み書き · 書き出し / 読み込み（`setting_set.rs` · `settings_import.rs` · `bmxt-ui-settings` · 拡張の setting 系）
-- [ ] **50.4 選別と振り分け:** 閾値判定を Rust から呼べるようにし、`activity-log.ts` · `use-activity-log.ts` · `use-terminal-sessions.ts` で表示と控えを分ける
-- [ ] **50.5 一覧 · picker:** `setting -list`、設定 picker の行と `build-setting-command-line.ts`、help と設定名の i18n EN + JA
-- [ ] **50.6 検査:** `security_gate_step` と設定入力のファズ、`check:security-host-blind` を更新する
-- [ ] **50.7 文書 · テスト:** EN + JA の文書（setting · sync · cli · changelog）· unit · `cargo test` · door e2e `security-hold`
+- [x] **50.0 方針確定:** 段階 · 既定値 · 割り当ての表を確かめる
+- [x] **50.1 重要度の付与:** `activity.rs` で各エントリに `level` を付け、`ACTIVITY_KEYS` と全ワイヤ型の割り当て漏れをテストする
+- [x] **50.2 応答の対応付け:** `replied` に `replyTo` を渡し、`GateState` に上限付きの対応表を持たせる
+- [x] **50.3 設定:** `log-level` キーと `logLevel` の正規化 · 候補 · 読み書き · 書き出し / 読み込み（`setting_set.rs` · `settings_import.rs` · `bmxt-ui-settings` · 拡張の setting 系）
+- [x] **50.4 選別と振り分け:** 閾値判定を Rust から呼べるようにし、`activity-log.ts` · `use-activity-log.ts` · `use-terminal-sessions.ts` で表示と控えを分ける
+- [x] **50.5 一覧 · picker:** `setting -list`、設定 picker の行と `build-setting-command-line.ts`、help と設定名の i18n EN + JA
+- [x] **50.6 検査:** `security_gate_step` と設定入力のファズ、`check:security-host-blind` を更新する
+- [x] **50.7 文書 · テスト:** EN + JA の文書（setting · sync · cli · changelog）· unit · `cargo test` · door e2e `security-hold` · picker e2e `picker-adapters`
 
-**手元スモーク**
+**手元スモーク**（door e2e `security-hold` と picker e2e `picker-adapters`、unit で確認）
 
-- [ ] 既定のまま放置しても、`ping` · `ack` · `mesh_*` などの内部通信がプロンプトに流れない
-- [ ] 保留 · 承認 · 拒否 · 自動パス · セッションの開始と終了 · 失敗は既定で表示される
-- [ ] `setting -set log-level trace` にすると内部通信が表示され、`default` に戻すと再び隠れる
-- [ ] `setting -set log-level warn` でも、入力したコマンドとその結果は表示される
-- [ ] 既定で表示されなかった `trace` の行が `setting -log-export` のファイルには入っている
-- [ ] 窓を開き直しても設定が保たれ、古い設定ファイルの読み込みでは `info` になる
+- [x] 既定のまま放置しても、`ping` · `ack` · `mesh_*` などの内部通信がプロンプトに流れない
+- [x] 保留 · 承認 · 拒否 · 自動パス · セッションの開始と終了 · 失敗は既定で表示される
+- [x] `setting -set log-level trace` にすると内部通信が表示され、`default` に戻すと再び隠れる
+- [x] `setting -set log-level warn` でも、入力したコマンドとその結果は表示される
+- [x] 既定で表示されなかった `trace` の行が `setting -log-export` のファイルには入っている
+- [x] 窓を開き直しても設定が保たれ、古い設定ファイルの読み込みでは `info` になる
 
 **参照:** §12 · §38 · §49 · `shared/crates/bmxt-gate/src/activity.rs` · `shared/crates/bmxt-gate/src/gate.rs` · `shared/crates/bmxt-security/src/audit.rs` · `shared/crates/bmxt-core/src/setting_set.rs` · `shared/crates/bmxt-core/src/settings_import.rs` · `shared/crates/bmxt-ui-settings/src/set_args.rs` · `shared/lib/features/security/gate/gate.ts` · `shared/lib/features/security/activity/activity-log.ts` · `shared/lib/features/bmxt-window/terminal-sessions/use-activity-log.ts` · `shared/lib/features/bmxt-window/terminal-sessions/use-terminal-sessions.ts` · `shared/lib/features/prompt-log/log-archive.ts`
 

@@ -13,7 +13,8 @@
  *          dialogue rules outside `vault-io.ts` (todo §38.K-2/3),
  *       8. approving / denying a held request, or checking its confirmation code, anywhere but
  *          the approval picker prompt runtime (todo §38.L),
- *       9. stepping the gate or keeping prompt session grants in TS (todo §49).
+ *       9. stepping the gate or keeping prompt session grants in TS (todo §49),
+ *      10. assigning or comparing activity log levels in TS (todo §50).
  * JA: BMXt-gate ホストの「判断しない」原則（todo §38.I）。セキュリティの判断はすべて Rust で、
  *     TypeScript は保存値を読み、Rust を呼び、効果を実行するだけ。TS が再び判断を始めたら CI を落とす。
  *     名簿の結合も Rust（todo §38.K）で、TS で名簿を組み立てたり封印したりしたら CI を落とす。
@@ -174,6 +175,21 @@ const RULES = [
     applies: (rel) => !rel.endsWith(".gen.ts"),
     re: /\b(promptSessions|prompt_sessions|promptSessionGrants|PROMPT_SESSION_MAX|DESTRUCTIVE_OPS|SYNC_BUS_DESTRUCTIVE_OPS)\b|["']security\.activity\./,
     message: "prompt session grants, destructive ops and activity entries are decided and kept by Rust (bmxt_gate, todo §49)"
+  },
+  {
+    id: "activity-level",
+    applies: (rel) =>
+      rel.startsWith("shared/lib/features/security/activity/") ||
+      rel.startsWith("shared/lib/features/bmxt-window/terminal-sessions/") ||
+      rel === GATE_HOST,
+    re: /["'](warn|info|debug|trace|autoPassed)["']|\b(LOG_LEVEL_TOKENS|runningLogs|RUNNING_LOG_MAX)\b/,
+    message: "activity log levels and the threshold comparison are decided by Rust (bmxt_gate · bmxt_core::log_level, todo §50)"
+  },
+  {
+    id: "activity-level-call",
+    applies: (rel) => rel !== WASM_HOST && rel !== "shared/lib/features/bmxt-window/terminal-sessions/use-activity-log.ts",
+    re: /\bwasmLogLevelVisible\b/,
+    message: "the activity log threshold is asked only from terminal-sessions/use-activity-log.ts"
   }
 ]
 

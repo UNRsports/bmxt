@@ -11,6 +11,7 @@
 #![forbid(unsafe_code)]
 
 pub mod activity;
+pub mod activity_level;
 pub mod audit_log;
 pub mod effect;
 pub mod gate;

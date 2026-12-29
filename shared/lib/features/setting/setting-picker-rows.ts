@@ -16,6 +16,7 @@ import {
   settingTokenForUiLocale,
   type UiLocale
 } from "./locale"
+import { DEFAULT_LOG_LEVEL, LOG_LEVEL_TOKENS, type LogLevel } from "./log-level.ts"
 import type { SettingListPickerView } from "./setting-list-picker-state"
 import { isSettingDetailView, isSettingListSubView } from "./setting-picker-nav"
 import {
@@ -49,6 +50,11 @@ export type SettingPickerRowId =
   | "search-legend-text"
   | "search-legend-emoji"
   | "search-legend-text-emoji"
+  | "log-level"
+  | "log-level-warn"
+  | "log-level-info"
+  | "log-level-debug"
+  | "log-level-trace"
   | "fg"
   | "fg-picker"
   | "bg-color"
@@ -168,7 +174,8 @@ export function settingPickerInitialHi(
   syncAutoReconnect = true,
   searchLegendMode: SearchLegendMode = DEFAULT_SEARCH_LEGEND_MODE,
   _syncSummary?: SyncPickerSummary,
-  fsaAvailable = true
+  fsaAvailable = true,
+  logLevel: LogLevel = DEFAULT_LOG_LEVEL
 ): number {
   if (view === "language") {
     return locale === "en" ? 1 : 0
@@ -196,6 +203,9 @@ export function settingPickerInitialHi(
       return 2
     }
     return 0
+  }
+  if (view === "logLevel") {
+    return Math.max(0, LOG_LEVEL_TOKENS.indexOf(logLevel))
   }
   if (view === "storageMode") {
     if (storageConfig?.mode === "external" && fsaAvailable) {
@@ -442,7 +452,8 @@ export function buildSettingPickerRows(
   syncAutoReconnect = true,
   searchLegendMode: SearchLegendMode = DEFAULT_SEARCH_LEGEND_MODE,
   syncSummary?: SyncPickerSummary,
-  fsaAvailable = true
+  fsaAvailable = true,
+  logLevel: LogLevel = DEFAULT_LOG_LEVEL
 ): SettingPickerRow[] {
   const resolvedGlobal = resolveTerminalAppearance(appearance)
   const resolvedPicker = resolvePickerAppearance(appearance)
@@ -528,6 +539,27 @@ export function buildSettingPickerRows(
       {
         id: "search-legend-text-emoji",
         line: tSetting("setting.picker.searchLegendTextEmoji", locale)
+      }
+    ]
+  }
+
+  if (view === "logLevel") {
+    return [
+      {
+        id: "log-level-warn",
+        line: tSetting("setting.picker.logLevelWarn", locale)
+      },
+      {
+        id: "log-level-info",
+        line: tSetting("setting.picker.logLevelInfo", locale)
+      },
+      {
+        id: "log-level-debug",
+        line: tSetting("setting.picker.logLevelDebug", locale)
+      },
+      {
+        id: "log-level-trace",
+        line: tSetting("setting.picker.logLevelTrace", locale)
       }
     ]
   }
@@ -703,6 +735,10 @@ export function buildSettingPickerRows(
       line: tSetting("setting.picker.main.searchLegend", locale, {
         value: searchLegendModeStateLabel(searchLegendMode, locale)
       })
+    },
+    {
+      id: "log-level",
+      line: tSetting("setting.picker.main.logLevel", locale, { value: logLevel })
     },
     {
       id: "fg",
@@ -896,6 +932,7 @@ export function settingPickerHeadline(
     syncEnabled: "setting.picker.headline.syncEnabled",
     syncAutoReconnect: "setting.picker.headline.syncAutoReconnect",
     searchLegend: "setting.picker.headline.searchLegend",
+    logLevel: "setting.picker.headline.logLevel",
     storageMode: "setting.picker.headline.storageMode",
     snapshotStorageMode: "setting.picker.headline.snapshotStorageMode",
     syncPanel: "setting.picker.headline.syncPanel",

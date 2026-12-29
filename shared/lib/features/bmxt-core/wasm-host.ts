@@ -28,6 +28,7 @@ import init, {
   security_vault_state,
   send_payload_plan,
   setting_set_patch,
+  log_level_visible,
   snapshot_remote,
   snapshot_rule,
   snapshot_watch_merge,
@@ -495,6 +496,12 @@ export function wasmSnapshotWatchMerge(payloadJson: string): string {
 export function wasmSettingSetPatch(key: string, value: string): string {
   assertReady()
   return setting_set_patch(key, value)
+}
+
+/** EN: Whether an activity entry reaches the `log-level` threshold (Rust `log_level`). */
+export function wasmLogLevelVisible(level: string, threshold: string): boolean {
+  assertReady()
+  return log_level_visible(level, threshold)
 }
 
 /** EN: `settings.json` import decision JSON (Rust `settings_import`). */
