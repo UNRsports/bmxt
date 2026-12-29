@@ -63,16 +63,15 @@ import { SyncHandshakeBar } from "../sync/handshake/clipboard/sync-handshake-bar
 import { getSyncService } from "../sync/facade/sync-service"
 import {
   setSyncTunnelHoldIntervalMs,
-  startSyncTunnelHold,
-  stopSyncTunnelHold
+  startSyncTunnelHold
 } from "../sync/peer/hold-sync-tunnel"
 import {
   setLocalhostDoorReconnectGates,
   setLocalhostDoorRetryMs,
-  startLocalhostDoorReconnect,
-  stopLocalhostDoorReconnect
+  startLocalhostDoorReconnect
 } from "../sync/handshake/localhost/start-localhost-door-reconnect.ts"
 import { setSyncMasterEnabled } from "../sync/sync-master-gate.ts"
+import { startCliRelayHost } from "../setting/cli-relay-host.ts"
 import { SyncLinkStatusBar } from "../sync/link/sync-link-status-bar"
 import { VaultStatusBar, WindowGrantBar, useApprovalActive } from "../security/ui/index.ts"
 import { useHoldPickerAutoOpen } from "../security/hold-picker/use-hold-picker-auto-open"
@@ -309,10 +308,11 @@ export function BmxtShell({
     }
   }, [uiSettings.locale, scheduleTabPickerRowsRefresh])
   // EN: Prompt window owns the Family sync tunnel — wire SyncService + keep-alive hold.
+  //     One page can hold several panes: these loops belong to the page and end when it closes.
   // JA: プロンプト窓が Family sync トンネルの宿主。SyncService 配線とキープアライブ。
+  //     1 頁に複数ペインがあり得るため、ループは頁に属し、頁を閉じたときに終わる。
   useEffect(() => {
     getSyncService()
-    stopSyncTunnelHold()
     startSyncTunnelHold(async () => {
       await getSyncService().status()
     }, uiSettings.syncHoldIntervalMs)
@@ -325,10 +325,7 @@ export function BmxtShell({
     // EN: Family-authenticated auto-reconnect via CLI localhost listener (clipboard/file remain fallback).
     //     Loop continues after success until the prompt window closes (§11.3b).
     startLocalhostDoorReconnect(uiSettings.cliDoorRetryMs)
-    return () => {
-      stopSyncTunnelHold()
-      stopLocalhostDoorReconnect()
-    }
+    startCliRelayHost()
   }, [])
   useEffect(() => {
     setSyncTunnelHoldIntervalMs(uiSettings.syncHoldIntervalMs)

@@ -104,7 +104,8 @@ export async function saveSnapshotWatchDocument(input: {
   let mirrorWriteFailed = false
   try {
     await mirrorWatchSnapshot(input.fileName, markdown, meta)
-  } catch {
+  } catch (error) {
+    console.warn(`[bmxt-snapshot-watch] mirror write failed for ${input.fileName}:`, error)
     mirrorWriteFailed = true
   }
   return { ok: true, fileName: input.fileName, mirrorWriteFailed, capped: false }

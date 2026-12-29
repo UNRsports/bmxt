@@ -1,5 +1,10 @@
 import { clipUtf8, exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import { ensurePageContentScript } from "../page-scripting/ensure-content-script"
+import {
+  isPromptOpen,
+  recheckPromptPresence,
+  subscribePromptPresence
+} from "../prompt-link/prompt-link-background.ts"
 import { isScriptablePageUrl } from "../url/is-scriptable-page-url"
 import { buildSnapshotWatchFileName } from "./snapshot-watch-filename.ts"
 import type { SnapshotWatchPageFacts } from "./snapshot-watch-in-page.ts"
@@ -50,7 +55,15 @@ import { normalizeSnapshotWatchUrl, snapshotWatchUrlsEqual } from "./snapshot-wa
 import type { SnapshotWatchEntry } from "./snapshot-watch-types.ts"
 import { MAX_SNAPSHOT_WATCH_ENTRIES } from "../extension-storage/keys"
 
+/*
+ * EN: BMXt runs only while a prompt window is open. Closing it pauses every watch: pages stop
+ *     observing, titles are restored and nothing is saved. Registrations stay in storage and
+ *     resume when a prompt opens again (todo §48).
+ * JA: BMXt はプロンプト窓が開いている間だけ動く。閉じると全監視を休止し、ページの監視停止 ·
+ *     タイトル復元を行い、何も保存しない。登録は残し、窓を開き直すと再開する（todo §48）。
+ */
 let runtimeRegistered = false
+let presenceChain: Promise<void> = Promise.resolve()
 const writeChain = new Map<string, Promise<void>>()
 
 function enqueueUrlWrite(url: string, task: () => Promise<void>): Promise<void> {
@@ -94,12 +107,18 @@ async function armMessageFor(entry: SnapshotWatchEntry): Promise<SnapshotWatchAr
 }
 
 async function armTab(tabId: number, entry: SnapshotWatchEntry): Promise<void> {
+  if (!(await isPromptOpen())) {
+    return
+  }
   const message = await armMessageFor(entry)
   if (!message) {
     await stopSnapshotWatch({ url: entry.url })
     return
   }
   await ensurePageContentScript(tabId)
+  if (!(await isPromptOpen())) {
+    return
+  }
   await sendTabMessage(tabId, message)
 }
 
@@ -188,6 +207,9 @@ async function persistCapture(entry: SnapshotWatchEntry, text: string, facts: Sn
     lastFingerprint: fingerprint,
     updatedAt: capturedAt
   }
+  if (!(await isPromptOpen())) {
+    return entry
+  }
   const saved = await saveSnapshotWatchDocument({
     fileName: next.fileName,
     title: next.title,
@@ -229,6 +251,9 @@ async function applyScan(
   }
   const text = clipUtf8(textRaw, SNAPSHOT_WATCH_CAPTURE_MAX_BYTES)
   await enqueueUrlWrite(url, async () => {
+    if (!(await isPromptOpen())) {
+      return
+    }
     const store = await loadSnapshotWatchStore()
     const entry = findSnapshotWatchEntry(store, url)
     if (!entry) {
@@ -447,6 +472,9 @@ export async function listSnapshotWatchEntries(): Promise<SnapshotWatchEntry[]> 
 }
 
 export async function rearmSnapshotWatchTabs(): Promise<void> {
+  if (!(await isPromptOpen())) {
+    return
+  }
   const store = await loadSnapshotWatchStore()
   if (store.entries.length === 0) {
     return
@@ -468,8 +496,45 @@ export async function rearmSnapshotWatchTabs(): Promise<void> {
   }
 }
 
+/** EN: Stop observing in pages. Registrations and saved snapshots are kept. */
+async function pauseSnapshotWatchTabs(): Promise<void> {
+  const store = await loadSnapshotWatchStore()
+  if (store.entries.length === 0) {
+    return
+  }
+  const tabs = await chrome.tabs.query({})
+  for (const tab of tabs) {
+    if (tab.id === undefined) {
+      continue
+    }
+    const url = normalizeSnapshotWatchUrl(tab.url)
+    if (!url || !findSnapshotWatchEntry(store, url)) {
+      continue
+    }
+    await sendTabMessage(tab.id, { channel: SNAPSHOT_WATCH_CHANNEL, op: "disarm" })
+  }
+}
+
+/** EN: Apply open/close in order so a quick reopen ends armed. */
+function followPromptPresence(open: boolean): void {
+  presenceChain = presenceChain
+    .then(async () => {
+      if (open) {
+        await rearmSnapshotWatchTabs()
+        return
+      }
+      await pauseSnapshotWatchTabs()
+    })
+    .catch((error: unknown) => {
+      console.warn("[bmxt-snapshot-watch] could not follow the prompt window:", error)
+    })
+}
+
 async function onTabUpdated(tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo, tab: chrome.tabs.Tab): Promise<void> {
   if (changeInfo.url === undefined && changeInfo.status !== "complete") {
+    return
+  }
+  if (!(await isPromptOpen())) {
     return
   }
   const store = await loadSnapshotWatchStore()
@@ -484,6 +549,9 @@ async function onTabUpdated(tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo
 
 /** EN: Probe the watched tab now and merge the capture. Used by `snapshot -scan`. */
 export async function captureSnapshotWatchNow(tabId: number): Promise<boolean> {
+  if (!(await isPromptOpen())) {
+    return false
+  }
   let tab: chrome.tabs.Tab
   try {
     tab = await chrome.tabs.get(tabId)
@@ -527,7 +595,7 @@ export function registerSnapshotWatchRuntime(): void {
       const tabId = sender.tab?.id
       void (async () => {
         const url = normalizeSnapshotWatchUrl(raw.url)
-        if (!url || tabId === undefined) {
+        if (!url || tabId === undefined || !(await isPromptOpen())) {
           sendResponse({ armed: false })
           return
         }
@@ -540,6 +608,10 @@ export function registerSnapshotWatchRuntime(): void {
         const message = await armMessageFor(entry)
         if (!message) {
           await stopSnapshotWatch({ url: entry.url })
+          sendResponse({ armed: false })
+          return
+        }
+        if (!(await isPromptOpen())) {
           sendResponse({ armed: false })
           return
         }
@@ -556,7 +628,13 @@ export function registerSnapshotWatchRuntime(): void {
       if (!snapshotWatchUrlsEqual(senderUrl, raw.url)) {
         return false
       }
-      void applyScan(tabId, raw.url, raw.text, raw.facts, raw.ruleHash)
+      void (async () => {
+        if (!(await isPromptOpen())) {
+          await sendTabMessage(tabId, { channel: SNAPSHOT_WATCH_CHANNEL, op: "disarm" })
+          return
+        }
+        await applyScan(tabId, raw.url, raw.text, raw.facts, raw.ruleHash)
+      })()
       return false
     }
     return false
@@ -566,5 +644,6 @@ export function registerSnapshotWatchRuntime(): void {
     void onTabUpdated(tabId, changeInfo, tab)
   })
 
-  void rearmSnapshotWatchTabs()
+  subscribePromptPresence(followPromptPresence)
+  recheckPromptPresence()
 }

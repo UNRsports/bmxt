@@ -1,3 +1,4 @@
+import { assertPeerTunnelOwner } from "../peer/ensure-peer-document.ts"
 import type { RtcHandshakePlain } from "../handshake/common/rtc-handshake-codec.ts"
 import { WebrtcPeerSession } from "../peer/webrtc-session"
 import type { PeerHostSessionHandlers, PeerHostStabilizer } from "../stabilizers/peer-host"
@@ -91,6 +92,7 @@ export function createInPagePeerHostStabilizer(): PeerHostStabilizer {
     },
 
     async createOfferHandshake() {
+      assertPeerTunnelOwner()
       // EN: Replace only an unanswered pending offer. Live tunnels to other peers stay up.
       // JA: 未回答の pending offer だけ差し替え。他ピアの生存トンネルは維持する。
       if (pendingOfferSessionId !== null) {
@@ -126,6 +128,7 @@ export function createInPagePeerHostStabilizer(): PeerHostStabilizer {
     },
 
     async createDirectedOfferHandshake(remoteDeviceId: SyncDeviceId) {
+      assertPeerTunnelOwner()
       // EN: Mesh path — bind remote immediately; leave manual pending-offer untouched.
       // JA: メッシュ経路。remote を即バインドし、手動 pending-offer には触れない。
       const trimmed = remoteDeviceId.trim()
@@ -155,6 +158,7 @@ export function createInPagePeerHostStabilizer(): PeerHostStabilizer {
     },
 
     async acceptOfferHandshake(plain: RtcHandshakePlain) {
+      assertPeerTunnelOwner()
       // EN: Explicit re-handshake for this peer — replace any prior session to the same remote.
       // JA: 同一 peer への明示的再握手。旧セッションだけ差し替える。
       dropRemoteSession(plain.fromDeviceId)

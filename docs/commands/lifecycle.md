@@ -31,6 +31,8 @@
 
 **Terminal sessions and picker columns:** With **two or more** terminal sessions, **Ctrl+← / Ctrl+→** (BMXt window focused) cycles the active session. Inside the active session, **Ctrl+Left / Ctrl+Right** moves focus along **terminal → tabs → search → dom → setting** (only among open columns). See **[Picker UI (side columns)](picker-and-tabs.md#picker-ui)** and **[`session`](session.md#session)**.
 
+**Family connections and snapshot watches** live only while a BMXt window is open. The prompt page owns the only Family / CLI connection; when background work needs the CLI bridge or `snapshot --open-file`, it asks the prompt page to do it. Closing the window disconnects and pauses [`snapshot -watch`](snapshot.md). Watch registrations are kept and resume on reopen.
+
 <a id="terminal-session-state"></a>
 
 ### Terminal session state (UI source of truth)

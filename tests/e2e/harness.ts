@@ -186,6 +186,14 @@ async function clickTutorialSkipIfPresent(driver: WebDriver): Promise<void> {
   }, 15_000)
 }
 
+/** EN: Open the prompt once more in a prepared profile, without the tutorial-reset reload. */
+export async function openBmxtPageAgain(session: BmxtSession): Promise<void> {
+  if (session.browser !== "firefox") {
+    await session.driver.switchTo().newWindow("tab")
+  }
+  await navigateToBmxtShell(session, `${session.extensionOrigin}/bmxt.html`)
+}
+
 export async function openBmxtPage(session: BmxtSession): Promise<void> {
   const pageUrl = `${session.extensionOrigin}/bmxt.html`
   await navigateToBmxtShell(session, pageUrl)

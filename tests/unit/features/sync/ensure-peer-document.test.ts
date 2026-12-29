@@ -37,6 +37,21 @@ describe("ensurePeerDocument", () => {
     }
   })
 
+  it("rejects in a background page that has RTCPeerConnection", async () => {
+    const globalRef = globalThis as { RTCPeerConnection?: unknown; location?: unknown }
+    const prev = globalRef.RTCPeerConnection
+    globalRef.RTCPeerConnection = function FakeRtc() {}
+    globalRef.location = { href: "moz-extension://uuid-1/_generated_background_page.html" }
+    try {
+      await assert.rejects(() => ensurePeerDocument(), /prompt window/)
+      globalRef.location = { href: "moz-extension://uuid-1/bmxt.html" }
+      await ensurePeerDocument()
+    } finally {
+      globalRef.RTCPeerConnection = prev
+      delete globalRef.location
+    }
+  })
+
   it("does not call chrome.tabs.create or chrome.offscreen", async () => {
     const globalRef = globalThis as typeof globalThis & {
       RTCPeerConnection?: unknown

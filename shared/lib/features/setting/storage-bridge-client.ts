@@ -4,6 +4,8 @@ import { getRememberedLocalhostCliDeviceId } from "../sync/localhost-cli-peer.ts
 import { getActiveSyncStabilizers, getSyncService } from "../sync/facade/sync-service.ts"
 import { bytesToBase64Url, base64UrlToBytes, randomBytes } from "../sync/crypto/bytes.ts"
 import type { SyncBusCommand } from "../sync/types.ts"
+import { mayOwnPeerTunnels } from "../prompt-link/prompt-realm.ts"
+import { relayBridgeGet, relayBridgeList, relayBridgePut, relayBridgeResolve } from "./cli-relay.ts"
 import {
   SETTINGS_APPLY_CHUNK_BYTES,
   SETTINGS_APPLY_MAX_CHUNKS
@@ -37,9 +39,65 @@ function splitEncodedChunks(encoded: string): string[] {
   return chunks
 }
 
-export async function resolveStorageBridgePeer(): Promise<
-  { ok: true; peer: StorageBridgePeer } | { ok: false; message: string }
-> {
+type StorageBridgePeerResult = { ok: true; peer: StorageBridgePeer } | { ok: false; message: string }
+
+/*
+ * EN: The exported calls run in place in the prompt document. From the background they are
+ *     relayed there, because only the prompt document owns the CLI tunnel.
+ * JA: 公開関数はプロンプト頁ではその場で実行する。CLI トンネルを持つのはプロンプト頁だけなので、
+ *     background からはそこへ中継する。
+ */
+
+export async function resolveStorageBridgePeer(): Promise<StorageBridgePeerResult> {
+  if (!mayOwnPeerTunnels()) {
+    return await relayBridgeResolve()
+  }
+  return await resolveStorageBridgePeerDirect()
+}
+
+export async function storageBridgePutFile(
+  peer: StorageBridgePeer,
+  relPath: string,
+  bytes: Uint8Array
+): Promise<void> {
+  if (!mayOwnPeerTunnels()) {
+    await relayBridgePut(peer, relPath, bytes)
+    return
+  }
+  await storageBridgePutFileDirect(peer, relPath, bytes)
+}
+
+export async function storageBridgeGetFile(
+  peer: StorageBridgePeer,
+  relPath: string
+): Promise<Uint8Array | null> {
+  if (!mayOwnPeerTunnels()) {
+    return await relayBridgeGet(peer, relPath)
+  }
+  return await storageBridgeGetFileDirect(peer, relPath)
+}
+
+export async function storageBridgeListFiles(peer: StorageBridgePeer): Promise<string[]> {
+  if (!mayOwnPeerTunnels()) {
+    return await relayBridgeList(peer)
+  }
+  return await storageBridgeListFilesDirect(peer)
+}
+
+/** EN: The localhost CLI remembered by this document, without trying to connect. */
+export async function rememberedStorageBridgePeer(): Promise<StorageBridgePeer | null> {
+  const deviceId = getRememberedLocalhostCliDeviceId()
+  if (deviceId === null) {
+    return null
+  }
+  const identity = await loadOrCreateDeviceIdentity()
+  if (!isStorageBridgeBrowser(identity.browser)) {
+    return null
+  }
+  return { deviceId, browser: identity.browser }
+}
+
+export async function resolveStorageBridgePeerDirect(): Promise<StorageBridgePeerResult> {
   const service = getSyncService()
   await service.tryLocalhostDoor()
   const deviceId = getRememberedLocalhostCliDeviceId()
@@ -90,7 +148,7 @@ async function waitForReply(
   })
 }
 
-export async function storageBridgePutFile(
+export async function storageBridgePutFileDirect(
   peer: StorageBridgePeer,
   relPath: string,
   bytes: Uint8Array
@@ -132,7 +190,7 @@ export async function storageBridgePutFile(
   }
 }
 
-export async function storageBridgeGetFile(
+export async function storageBridgeGetFileDirect(
   peer: StorageBridgePeer,
   relPath: string
 ): Promise<Uint8Array | null> {
@@ -218,7 +276,7 @@ export async function storageBridgeGetFile(
   return assembled
 }
 
-export async function storageBridgeListFiles(peer: StorageBridgePeer): Promise<string[]> {
+export async function storageBridgeListFilesDirect(peer: StorageBridgePeer): Promise<string[]> {
   const { peerHost } = getActiveSyncStabilizers()
   const identity = await loadOrCreateDeviceIdentity()
   const id = newId()

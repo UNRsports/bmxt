@@ -14,6 +14,8 @@ import {
   SETTINGS_APPLY_MAX_CHUNKS
 } from "../sync/wire/wire.gen.ts"
 import type { SnapshotOpenStore } from "../snapshot/snapshot-open-path.ts"
+import { mayOwnPeerTunnels } from "../prompt-link/prompt-realm.ts"
+import { relayFileOpen, relayFileResolve, relayFileStage } from "./cli-relay.ts"
 
 const SNAPSHOT_FILE_OPEN_FEATURE = "snapshot_file_open"
 const SNAPSHOT_FILE_OPEN_TIMEOUT_MS = 60_000
@@ -48,7 +50,41 @@ function splitEncodedChunks(encoded: string): string[] {
   return chunks
 }
 
+/*
+ * EN: Background calls are relayed to the prompt document (see storage-bridge-client.ts).
+ * JA: background からの呼び出しはプロンプト頁へ中継する（storage-bridge-client.ts 参照）。
+ */
+
 export async function resolveSnapshotFileOpenPeer(): Promise<SnapshotFileOpenPeerResult> {
+  if (!mayOwnPeerTunnels()) {
+    return await relayFileResolve()
+  }
+  return await resolveSnapshotFileOpenPeerDirect()
+}
+
+export async function snapshotFileStageOnCli(
+  peer: SnapshotFileOpenPeer,
+  fileName: string,
+  bytes: Uint8Array
+): Promise<{ ok: true } | { ok: false; detail: string }> {
+  if (!mayOwnPeerTunnels()) {
+    return await relayFileStage(peer, fileName, bytes)
+  }
+  return await snapshotFileStageOnCliDirect(peer, fileName, bytes)
+}
+
+export async function snapshotFileOpenOnCli(
+  peer: SnapshotFileOpenPeer,
+  store: SnapshotOpenStore,
+  path: string
+): Promise<{ ok: true; openedPath: string } | { ok: false; detail: string }> {
+  if (!mayOwnPeerTunnels()) {
+    return await relayFileOpen(peer, store, path)
+  }
+  return await snapshotFileOpenOnCliDirect(peer, store, path)
+}
+
+export async function resolveSnapshotFileOpenPeerDirect(): Promise<SnapshotFileOpenPeerResult> {
   const service = getSyncService()
   await service.tryLocalhostDoor()
   const deviceId = getRememberedLocalhostCliDeviceId()
@@ -99,7 +135,7 @@ async function waitForReply(
   })
 }
 
-export async function snapshotFileStageOnCli(
+export async function snapshotFileStageOnCliDirect(
   peer: SnapshotFileOpenPeer,
   fileName: string,
   bytes: Uint8Array
@@ -147,7 +183,7 @@ export async function snapshotFileStageOnCli(
   return { ok: true }
 }
 
-export async function snapshotFileOpenOnCli(
+export async function snapshotFileOpenOnCliDirect(
   peer: SnapshotFileOpenPeer,
   store: SnapshotOpenStore,
   path: string

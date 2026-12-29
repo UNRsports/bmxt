@@ -61,6 +61,7 @@ pnpm run test:e2e:chrome  # WebDriver Chrome headless (requires pnpm run build:c
 pnpm run test:e2e:firefox # WebDriver Firefox headless (requires pnpm run build:firefox)
 pnpm run test:e2e:all     # Chrome then Firefox
 pnpm run test:e2e:picker-peer    # Family mesh + peer picker (BMXT_E2E_PICKER_PEER=1; needs free :17653 + bmxt)
+pnpm run test:e2e:bridge-relay   # Chrome + Firefox: watch → CLI bridge through the prompt (needs free :17653 + bmxt)
 pnpm run test:e2e:security-hold  # BMXt-gate hold approval between two browsers (BMXT_E2E_SECURITY_HOLD=1; needs free :17653 + bmxt)
 cargo test -p bmxt-core   # Rust (one crate; verify runs every member with tests)
 pnpm run fuzz:smoke       # stable fuzz smoke (all targets; also in verify)
@@ -70,8 +71,8 @@ pnpm run kani             # Kani proofs, local only (cargo-kani); add `-- --heav
 pnpm run verify           # full CI gate (fmt, clippy, all Rust tests, Chrome + Firefox e2e, door e2e)
 ```
 
-`pnpm run verify` runs the **door e2e suites** (`family-mesh`, `picker-peer`, `cli-setup`, `security-hold`, and the door case of `hosts/cli/tests/pty_password.rs`) only when `127.0.0.1:17653` is free (stop a local `bmxt` resident first). Skipped suites are listed at the end; in CI (`CI=true`) any skip fails verify.
-/ `pnpm run verify` は `127.0.0.1:17653` が空いているときだけ **door を使う e2e**（`family-mesh`・`picker-peer`・`cli-setup`・`security-hold`）を実行する（先にローカルの常駐 `bmxt` を止める）。スキップしたスイートは最後に一覧表示し、CI（`CI=true`）ではスキップがあれば失敗する。
+`pnpm run verify` runs the **door e2e suites** (`bridge-relay` on both browsers, `family-mesh`, `picker-peer`, `cli-setup`, `security-hold`, and the door case of `hosts/cli/tests/pty_password.rs`) only when `127.0.0.1:17653` is free (stop a local `bmxt` resident first). Skipped suites are listed at the end; in CI (`CI=true`) any skip fails verify.
+/ `pnpm run verify` は `127.0.0.1:17653` が空いているときだけ **door を使う e2e**（両ブラウザの `bridge-relay`・`family-mesh`・`picker-peer`・`cli-setup`・`security-hold`）を実行する（先にローカルの常駐 `bmxt` を止める）。スキップしたスイートは最後に一覧表示し、CI（`CI=true`）ではスキップがあれば失敗する。
 
 ## E2E (WebDriver) / E2E（WebDriver）
 

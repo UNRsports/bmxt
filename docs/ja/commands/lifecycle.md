@@ -31,6 +31,8 @@
 
 **ターミナルセッションとピッカー列:** **2 つ以上**のターミナルセッションがあるとき、BMXt ウィンドウにフォーカスがあれば **Ctrl+← / Ctrl+→** でアクティブセッションを循環します。アクティブセッション内では **Ctrl+← / Ctrl+→** で **ターミナル → tabs → search → dom → setting**（開いている列のみ）を移動します。詳細は **[ピッカー UI（横並び列）](picker-and-tabs.md#picker-ui-ja)** と **[`session`](session.md#session-ja)**。
 
+**Family 接続と snapshot 監視**は、BMXt ウィンドウが開いている間だけ動きます。Family / CLI への接続を持つのはプロンプト頁だけで、background の処理が CLI bridge や `snapshot --open-file` を使うときはプロンプト頁に依頼します。ウィンドウを閉じると接続が切れ、[`snapshot -watch`](snapshot.md) は休止します。監視の登録は残り、開き直すと再開します。
+
 <a id="terminal-session-state-ja"></a>
 
 ### ターミナルセッション状態（UI が正本）

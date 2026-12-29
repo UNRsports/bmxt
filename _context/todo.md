@@ -3139,7 +3139,7 @@ door HTTP と native messaging は使わない。握手後の Family DataChannel
 
 **コマンド（正本は Rust）**
 
-短い別名は付けない。`-save` と違い、引数は Rust で検証する。実行は UiAction ではなく HostEffect `snapshot_watch`。監視は BMXt 窓が閉じていても service worker で続ける。CLI / `bmxt exec` はブラウザホスト無しとして拒否する。Family / MCP からの遠隔開始は範囲外。
+短い別名は付けない。`-save` と違い、引数は Rust で検証する。実行は UiAction ではなく HostEffect `snapshot_watch`。監視は BMXt 窓が開いている間だけ動かす（当初の「窓が閉じていても service worker で続ける」は仕様確認漏れ。§48 で訂正）。CLI / `bmxt exec` はブラウザホスト無しとして拒否する。Family / MCP からの遠隔開始は範囲外。
 
 - `snapshot -watch [<tabId>]` — 対象タブの現在の絶対 URL を登録し、計測結果から取得手法を決めて最初の保存を行う。タブ省略時の解決は現行 `-save` と同じ
 - `snapshot -unwatch [<tabId>]` — 解除し、タイトルマークを外す。統合済みの 1 ファイルは残す
@@ -3231,7 +3231,7 @@ URL キーはタブ URL を正規化した `origin + pathname + search + hash` �
 - 仮想化ページで表示していない過去ログは復元しない
 - 開始時に全文可否を証明できないページは、証明できるまで `viewport-stitch` になる
 - 会話 URL が変われば再登録が必要
-- タブが閉じている間、休止中、script 不可のページは記録しない
+- タブや BMXt 窓が閉じている間、休止中、script 不可のページは記録しない
 - サイトが title を強く管理する場合、マークの付け直しが遅れることがある
 
 **検証（手元）**
@@ -3367,7 +3367,7 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 - テキストにはサイドバーやボタン文字が混ざりうる
 - 仮想化ページで、まだ一度も全文に現れていない過去ログは復元しない
 - 会話 URL が変われば再登録が必要
-- タブが閉じている間、休止中、script 不可のページは記録しない
+- タブや BMXt 窓が閉じている間、休止中、script 不可のページは記録しない
 - サイトが title を強く管理する場合、マークの付け直しが遅れることがある
 - `document.body.innerText` は内側スクローラ以外のページ枠も含む
 
@@ -3692,6 +3692,35 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 - [x] **47.7 文書 · テスト:** EN + JA の文書、i18n、unit · `cargo test` · e2e。§46 の遠隔操作の往復も door e2e で確かめる
 
 **参照:** §43 · §45 · §46 · `shared/crates/bmxt-core/src/cmd/nav.rs` · `shared/crates/bmxt-core/src/cmd/dom.rs` · `shared/lib/features/page-dom/injected-dom-nav-path.ts` · `shared/lib/features/dom/dom-scroll-scan.ts` · `shared/lib/features/sync/bus/apply-remote-dom-list.ts` · `shared/lib/features/snapshot/snapshot-selector-candidates-in-page.ts` · `shared/lib/features/snapshot/snapshot-watch-runtime.ts` · `hosts/cli/src/security/hold_view.rs`
+
+### 48. 接続の持ち主をプロンプト窓に固定し、watch を窓の稼働に合わせる（2026-12-29）
+
+**前提:** 「プロンプトが開いている＝BMXt が動作する」。プロンプトが閉じていれば BMXt は OFF。
+
+**問題:** 接続を作れるかを `RTCPeerConnection` の有無だけで判定していた。Firefox は background 頁にも `RTCPeerConnection` があるため、background で動く `snapshot -watch` などの bridge 処理が同じ device ID で CLI へ接続し、プロンプト窓の接続を置き換えていた（ピア表示のちらつき）。Chrome では同じ経路がミラー書き込みの失敗になっていた。
+
+**方針**
+
+| 項目 | 決定 |
+|------|------|
+| 接続の持ち主 | `bmxt.html` だけ。ほかの拡張ドキュメントからの接続作成は拒否する |
+| background からの CLI 利用 | bridge の読み書きと `snapshot --open-file` を、常設ポート `bmxt-prompt-link` でプロンプト窓へ中継する。失敗理由はコンソールに出す |
+| 同時接続 | `tryLocalhostDoor` の実行中に来た呼び出しは同じ結果を共有する |
+| 再接続 · 保持ループ | ペイン単位で止めず、頁の生存中は続ける |
+| 窓を閉じたときの watch | 休止する。ページの監視を止め、タイトルを戻し、閉じたあとに届いた取得は保存しない |
+| 窓を開き直したときの watch | 登録を残し、自動で再開する（利用者の選択） |
+
+これはホストの生存管理と輸送の配線なので TS に置く。コマンドの意味は変えていない。
+
+**範囲外:** 2 つのプロンプト窓を同時に開いたときの取り合い、mesh の並行処理、CLI 側の古いイベント。
+
+**工程（チェックリスト）**
+
+- [x] **48.1 持ち主の限定:** `ensure-peer-document.ts` · `in-page-peer-host.ts`
+- [x] **48.2 同時接続の一本化:** `single-flight.ts`
+- [x] **48.3 中継:** `prompt-link/` · `cli-relay*.ts`
+- [x] **48.4 watch の休止と再開:** `snapshot-watch-runtime.ts`
+- [x] **48.5 文書 · テスト:** EN + JA の文書、unit、両ブラウザの e2e（`snapshot-watch-presence` · door e2e `bridge-relay`）
 
 ---
 

@@ -59,7 +59,8 @@ import {
   sanitizeGroupTitle,
   sanitizeRemoteOpenUrls
 } from "../bus/remote-open-sanitize.ts"
-import { ensurePeerDocument } from "../peer/ensure-peer-document"
+import { assertPeerTunnelOwner, ensurePeerDocument } from "../peer/ensure-peer-document"
+import { mayOwnPeerTunnels } from "../../prompt-link/prompt-realm.ts"
 import { installLocalInventoryAnnounce } from "../bus/local-inventory-announce.ts"
 import { installAutoMesh, requestFamilyRemesh } from "../mesh/auto-mesh.ts"
 import { installPeerCompat, reannouncePeerCompat } from "../compat/install-peer-compat.ts"
@@ -80,6 +81,7 @@ import {
   waitForSyncLinkConnected
 } from "../link/sync-link-bridge.ts"
 import { doorFetch } from "../handshake/localhost/door-fetch.ts"
+import { createSingleFlight } from "../handshake/localhost/single-flight.ts"
 import {
   loadPeerGrants,
   loadVaultStatus,
@@ -1006,6 +1008,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
     },
 
     async tryLocalhostDoor(): Promise<{ ok: boolean; lines: string[]; skipped?: boolean }> {
+      assertPeerTunnelOwner()
       const membership = await loadFamilyMembership()
       const start = await doorStart({
         syncEnabled: isSyncMasterEnabled(),
@@ -1171,8 +1174,14 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       return { ok: true, lines: [line(`sync.name.ok:${next.displayName}`)] }
     }
   }
-  installVaultReaction(api)
-  return api
+  // EN: The retry loop, vault reaction and CLI clients may call at the same moment.
+  // JA: 再試行ループ · 金庫の反応 · CLI クライアントが同時に呼ぶことがある。
+  const door = createSingleFlight(() => api.tryLocalhostDoor())
+  const service: SyncService = { ...api, tryLocalhostDoor: door.run }
+  if (mayOwnPeerTunnels()) {
+    installVaultReaction(service, door.runFresh)
+  }
+  return service
 }
 
 /**
@@ -1180,7 +1189,10 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
  *     instead of waiting for the door retry interval.
  * JA: ロック → peer 接続を切る（ロック中は Family 鍵が無い）。解錠 · 参加 → door の再試行間隔を待たずに再接続。
  */
-function installVaultReaction(api: SyncService): void {
+function installVaultReaction(
+  api: SyncService,
+  connectDoorFresh: () => Promise<unknown>
+): void {
   if (typeof chrome === "undefined" || chrome.storage?.onChanged === undefined) {
     return
   }
@@ -1199,7 +1211,9 @@ function installVaultReaction(api: SyncService): void {
       }
       if (reaction.action === "reconnect") {
         requestFamilyRemesh("vault-unlocked")
-        await api.tryLocalhostDoor()
+        // EN: An attempt begun before the unlock may have seen no Family, so start a new one.
+        // JA: 解錠前に始まった試行は Family 無しと判定し得るため、新しく試す。
+        await connectDoorFresh()
       }
     })().catch(() => {
       /* EN: Next door retry / remesh will try again. */
