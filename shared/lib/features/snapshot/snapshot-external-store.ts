@@ -7,7 +7,12 @@ import {
   isListedSnapshotFileName,
   UnknownSnapshotStoreVersionError
 } from "./snapshot-bundle-layout.ts"
-import type { SnapshotEntryMeta, SnapshotsIndexJson } from "./snapshot-types"
+import type { SnapshotEntryMeta, SnapshotSource, SnapshotsIndexJson } from "./snapshot-types"
+import {
+  SnapshotFileTooLargeError,
+  assertSnapshotFileFits,
+  isSnapshotFileWithinLimit
+} from "./snapshot-file-limit.ts"
 
 async function verifyReadPermission(handle: FileSystemDirectoryHandle): Promise<boolean> {
   if ((await handle.queryPermission({ mode: "read" })) === "granted") {
@@ -73,8 +78,14 @@ async function readFileText(dir: FileSystemDirectoryHandle, name: string): Promi
   try {
     const fileHandle = await dir.getFileHandle(name)
     const file = await fileHandle.getFile()
+    if (!isSnapshotFileWithinLimit(file.size)) {
+      throw new SnapshotFileTooLargeError(name)
+    }
     return await file.text()
-  } catch {
+  } catch (error) {
+    if (error instanceof SnapshotFileTooLargeError) {
+      throw error
+    }
     return null
   }
 }
@@ -84,6 +95,7 @@ async function writeFileText(
   name: string,
   text: string
 ): Promise<void> {
+  assertSnapshotFileFits(text)
   const fileHandle = await dir.getFileHandle(name, { create: true })
   const writable = await fileHandle.createWritable()
   await writable.write(text)
@@ -143,9 +155,7 @@ export async function writeSnapshotToExternalDir(
   return `${SNAPSHOTS_BUNDLE_DIR}/${fileName}`
 }
 
-export async function listExternalSnapshotDocuments(): Promise<
-  Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }> | null
-> {
+export async function listExternalSnapshotSources(): Promise<SnapshotSource[] | null> {
   const bundle = await loadUiSettingsDirectoryHandle()
   if (!bundle) {
     return null
@@ -161,18 +171,14 @@ export async function listExternalSnapshotDocuments(): Promise<
     return []
   }
   const index = await loadExternalSnapshotsIndex(snapshotsDir)
-  const out: Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }> = []
+  const out: SnapshotSource[] = []
   for (const meta of index.entries) {
     if (!isListedSnapshotFileName(meta.fileName)) {
       continue
     }
-    const markdown = await readFileText(snapshotsDir, meta.fileName)
-    if (markdown === null) {
-      continue
-    }
     out.push({
       meta,
-      markdown,
+      read: () => readFileText(snapshotsDir, meta.fileName),
       path: `${SNAPSHOTS_BUNDLE_DIR}/${meta.fileName}`
     })
   }
@@ -185,7 +191,7 @@ export async function getExternalBundleHandleForSnapshots(): Promise<FileSystemD
 
 export async function writeAllSnapshotsToExternalBundle(
   bundle: FileSystemDirectoryHandle,
-  docs: Array<{ fileName: string; markdown: string; meta: SnapshotEntryMeta }>
+  sources: readonly SnapshotSource[]
 ): Promise<number> {
   const allowed = await verifyReadWritePermission(bundle)
   if (!allowed) {
@@ -196,7 +202,12 @@ export async function writeAllSnapshotsToExternalBundle(
   const previous = await loadExternalSnapshotsIndex(snapshotsDir)
   const entries: SnapshotEntryMeta[] = []
   let written = 0
-  for (const doc of docs) {
+  for (const source of sources) {
+    const markdown = await source.read()
+    if (markdown === null) {
+      continue
+    }
+    const doc = { fileName: source.meta.fileName, markdown, meta: source.meta }
     const existing = await readFileText(snapshotsDir, doc.fileName)
     if (!canOverwriteSnapshot(existing, doc.markdown)) {
       const kept = previous.entries.find((entry) => entry.fileName === doc.fileName)

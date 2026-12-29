@@ -1,3 +1,4 @@
+import { SNAPSHOT_WATCH_CAPTURE_MAX_BYTES } from "../../../../shared/lib/features/snapshot/snapshot-spec.gen.ts"
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
@@ -175,7 +176,6 @@ describe("snapshot watch messages and registry", () => {
         channel: "bmxt-snapshot-watch",
         op: "scan",
         url: "https://example.com/a",
-        text: "hello",
         facts: sampleFacts
       }),
       true
@@ -199,8 +199,8 @@ describe("snapshot watch messages and registry", () => {
         channel: "bmxt-snapshot-watch",
         op: "scan",
         url: "https://example.com/a",
-        text: "あ".repeat(500_001),
-        facts: sampleFacts
+        facts: { ...sampleFacts, fullText: "" },
+        held: { id: "a".repeat(24), units: SNAPSHOT_WATCH_CAPTURE_MAX_BYTES + 1 }
       }),
       false
     )
@@ -219,8 +219,7 @@ describe("snapshot watch messages and registry", () => {
       fileName: buildSnapshotWatchFileName(url, capture),
       title: "Notes",
       capture,
-      bodyText: "hello",
-      lastFullText: "hello",
+      lastCacheFileName: "",
       lastFingerprint: "hello",
       updatedAt: "2026-12-28T00:00:00.000Z"
     })

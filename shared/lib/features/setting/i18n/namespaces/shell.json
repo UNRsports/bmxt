@@ -1,4 +1,20 @@
 {
+  "shell.commandBusy.transferSend": {
+    "ja": "送信中 {name}（{done} / {total}）",
+    "en": "Sending {name} ({done} / {total})"
+  },
+  "shell.commandBusy.transferReceive": {
+    "ja": "受信中 {name}（{done} / {total}）",
+    "en": "Receiving {name} ({done} / {total})"
+  },
+  "shell.commandBusy.transferBatch": {
+    "ja": "{index}/{count} 件目",
+    "en": "file {index} of {count}"
+  },
+  "shell.commandBusy.snapshotSaving": {
+    "ja": "snapshot を保存中…",
+    "en": "Saving snapshot…"
+  },
   "shell.bootLoading": {
     "ja": "読み込み中…",
     "en": "Loading…"

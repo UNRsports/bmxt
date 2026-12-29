@@ -3,6 +3,8 @@
  * JA: snapshot の effect をこのブラウザで実行する。プロンプトとピアからの要求の両方が使う。
  */
 
+import { ensureTransferCore, readShownBytes } from "../../../file-transfer/file-transfer-core.ts"
+import { clipUtf8, utf8ByteLength } from "../../../format/utf8-text.ts"
 import { getRunLocale } from "../../../setting/i18n/run-locale"
 import { isScriptablePageUrl } from "../../../url/is-scriptable-page-url"
 import { loadSnapshotDocument } from "../../../snapshot/snapshot-load-document"
@@ -58,7 +60,8 @@ export async function runLocalSnapshotOps(ctx: DispatchHostContext, e: SnapshotO
       const scanned = await runSnapshotWatchScan({
         tabId: tab.tabId,
         direction,
-        maxSteps
+        maxSteps,
+        scope: ctx.transferScope
       })
       if (scanned.ok === false) {
         return snapshotFailed([
@@ -83,7 +86,8 @@ export async function runLocalSnapshotOps(ctx: DispatchHostContext, e: SnapshotO
         return rejected(ctx)
       }
       const result = await saveSnapshotFromTab(tabIdArg(e.tab_id), {
-        ruleId: e.rule.length > 0 ? e.rule : undefined
+        ruleId: e.rule.length > 0 ? e.rule : undefined,
+        scope: ctx.transferScope
       })
       const lines = snapshotSaveLogLinesForResult(ctx.uiLocale ?? getRunLocale(), result)
       return result.ok ? snapshotSucceeded(lines) : snapshotFailed(lines)
@@ -131,7 +135,27 @@ async function readSnapshot(ctx: DispatchHostContext, path: string): Promise<Sna
   if (!doc) {
     return snapshotFailed([effectT(ctx, "effect.snapshotOpen.notFound", { store: "internal", path })])
   }
-  return snapshotSucceeded(snapshotTextLines(doc.markdown))
+  return snapshotSucceeded(await shownSnapshotLines(ctx, doc.markdown))
+}
+
+async function shownSnapshotLines(ctx: DispatchHostContext, text: string): Promise<string[]> {
+  await ensureTransferCore()
+  const total = utf8ByteLength(text)
+  const shown = readShownBytes(total)
+  if (shown.ok === false) {
+    throw new Error(shown.detail)
+  }
+  if (!shown.value.truncated) {
+    return snapshotTextLines(text)
+  }
+  const lines = snapshotTextLines(clipUtf8(text, shown.value.shown))
+  lines.push(
+    effectT(ctx, "effect.snapshotRead.truncated", {
+      shown: String(shown.value.shown),
+      total: String(total)
+    })
+  )
+  return lines
 }
 
 async function listCandidates(ctx: DispatchHostContext, tabId: number): Promise<SnapshotOutcome> {
@@ -166,7 +190,7 @@ async function previewRule(ctx: DispatchHostContext, e: SnapshotQueryEffect): Pr
   if (target.ok === false) {
     return target.outcome
   }
-  const facts = await probeSnapshotWatchTab(target.tabId, selection)
+  const facts = await probeSnapshotWatchTab(target.tabId, selection, ctx.transferScope)
   if (!facts) {
     return probeFailed(ctx, target.tabId)
   }
@@ -176,7 +200,7 @@ async function previewRule(ctx: DispatchHostContext, e: SnapshotQueryEffect): Pr
   if (facts.fullText.trim().length === 0) {
     return snapshotSucceeded([effectT(ctx, "effect.snapshotQuery.previewEmpty")])
   }
-  return snapshotSucceeded(snapshotTextLines(facts.fullText))
+  return snapshotSucceeded(await shownSnapshotLines(ctx, facts.fullText))
 }
 
 export async function runLocalSnapshotQuery(ctx: DispatchHostContext, e: SnapshotQueryEffect): Promise<SnapshotOutcome> {

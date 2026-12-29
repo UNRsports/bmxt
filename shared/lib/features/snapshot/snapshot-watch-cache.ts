@@ -1,4 +1,6 @@
+import { utf8ByteLength } from "../format/utf8-text.ts"
 import { SNAPSHOT_WATCH_CACHE_KEY } from "../extension-storage/keys.ts"
+import { WATCH_TRANSFER_SCOPE, type TransferScope } from "../file-transfer/transfer-scope.ts"
 import { loadUiSettingsStorageConfig } from "../setting/settings-storage-config.ts"
 import {
   resolveStorageBridgePeer,
@@ -11,14 +13,21 @@ import { getSnapshotVaultDirectoryHandle } from "./snapshot-vault-persistence.ts
 import { resolveVaultSnapshotsDir } from "./snapshot-vault-store.ts"
 import {
   SNAPSHOTS_CACHE_DIR,
-  hasUnknownSnapshotStoreVersion,
   snapshotCacheRelPath,
   UnknownSnapshotStoreVersionError
 } from "./snapshot-bundle-layout.ts"
+import {
+  isSnapshotDbWritable,
+  snapshotDb,
+  withSnapshotDbLock,
+  type SnapshotDbBackend,
+  type SnapshotDbWrite
+} from "./snapshot-db.ts"
+import { dropLegacySnapshotWatchCache } from "./snapshot-legacy-migration.ts"
 import { SNAPSHOT_CAPTURE_DEFAULT } from "./snapshot-spec.gen.ts"
 import {
-  trimSnapshotWatchCacheFiles,
-  type SnapshotWatchCacheFile
+  trimSnapshotWatchCacheRecords,
+  type SnapshotWatchCacheRecord
 } from "./snapshot-watch-cache-limit.ts"
 import {
   buildSnapshotWatchCacheFileName,
@@ -33,68 +42,67 @@ import { hasSnapshotRuleStamp } from "./snapshot-markdown.ts"
 import type { SnapshotRuleStamp } from "./snapshot-rule-types.ts"
 import { normalizeSnapshotWatchUrl } from "./snapshot-watch-url.ts"
 
-export type { SnapshotWatchCacheFile }
+export type { SnapshotWatchCacheFile } from "./snapshot-watch-cache-limit.ts"
 
-type CacheStore = {
-  version: 1
-  byUrl: Record<string, SnapshotWatchCacheFile[]>
-}
-
-function emptyStore(): CacheStore {
-  return { version: 1, byUrl: {} }
-}
-
-function parseCacheFile(raw: unknown): SnapshotWatchCacheFile | null {
-  if (!raw || typeof raw !== "object") {
-    return null
-  }
-  const o = raw as Partial<SnapshotWatchCacheFile>
-  if (typeof o.fileName !== "string" || typeof o.capturedAt !== "string" || typeof o.markdown !== "string") {
-    return null
-  }
-  if (!isSnapshotWatchCacheFileName(o.fileName)) {
-    return null
-  }
-  return { fileName: o.fileName, capturedAt: o.capturedAt, markdown: o.markdown }
-}
-
-function parseStore(raw: unknown): CacheStore {
-  if (!raw || typeof raw !== "object") {
-    return emptyStore()
-  }
-  const o = raw as Partial<CacheStore>
-  if (o.version !== 1 || !o.byUrl || typeof o.byUrl !== "object") {
-    return emptyStore()
-  }
-  const byUrl: Record<string, SnapshotWatchCacheFile[]> = {}
-  for (const [url, files] of Object.entries(o.byUrl)) {
-    const normalized = normalizeSnapshotWatchUrl(url)
-    if (!normalized || !Array.isArray(files)) {
-      continue
-    }
-    const kept: SnapshotWatchCacheFile[] = []
-    for (const item of files) {
-      const parsed = parseCacheFile(item)
-      if (parsed) {
-        kept.push(parsed)
-      }
-    }
-    byUrl[normalized] = trimSnapshotWatchCacheFiles(kept)
-  }
-  return { version: 1, byUrl }
-}
-
-async function loadStore(): Promise<CacheStore> {
-  const result = await chrome.storage.local.get(SNAPSHOT_WATCH_CACHE_KEY)
-  return parseStore(result[SNAPSHOT_WATCH_CACHE_KEY])
-}
-
-async function saveStore(store: CacheStore): Promise<void> {
-  const result = await chrome.storage.local.get(SNAPSHOT_WATCH_CACHE_KEY)
-  if (hasUnknownSnapshotStoreVersion(result[SNAPSHOT_WATCH_CACHE_KEY])) {
+async function cacheDb(): Promise<SnapshotDbBackend> {
+  if (!(await isSnapshotDbWritable()) || !(await dropLegacySnapshotWatchCache())) {
     throw new UnknownSnapshotStoreVersionError(SNAPSHOT_WATCH_CACHE_KEY)
   }
-  await chrome.storage.local.set({ [SNAPSHOT_WATCH_CACHE_KEY]: store })
+  return await snapshotDb()
+}
+
+function parseCacheRecord(raw: unknown): SnapshotWatchCacheRecord | null {
+  if (!raw || typeof raw !== "object") {
+    return null
+  }
+  const o = raw as Partial<SnapshotWatchCacheRecord>
+  if (
+    typeof o.url !== "string" ||
+    typeof o.fileName !== "string" ||
+    typeof o.capturedAt !== "string" ||
+    typeof o.bytes !== "number" ||
+    !isSnapshotWatchCacheFileName(o.fileName)
+  ) {
+    return null
+  }
+  return { url: o.url, fileName: o.fileName, capturedAt: o.capturedAt, bytes: o.bytes }
+}
+
+async function recordsFor(db: SnapshotDbBackend, url: string): Promise<SnapshotWatchCacheRecord[]> {
+  const records: SnapshotWatchCacheRecord[] = []
+  for (const raw of await db.all("cache_meta")) {
+    const record = parseCacheRecord(raw)
+    if (record !== null && record.url === url) {
+      records.push(record)
+    }
+  }
+  records.sort((a, b) => a.capturedAt.localeCompare(b.capturedAt))
+  return records
+}
+
+function deleteWrites(fileName: string): SnapshotDbWrite[] {
+  return [
+    { kind: "delete", store: "cache_meta", key: fileName },
+    { kind: "delete", store: "cache_body", key: fileName }
+  ]
+}
+
+export async function readSnapshotWatchCacheMarkdown(fileName: string): Promise<string | null> {
+  if (!isSnapshotWatchCacheFileName(fileName)) {
+    return null
+  }
+  const db = await cacheDb()
+  const body = await db.get("cache_body", fileName)
+  return typeof body === "string" ? body : null
+}
+
+/** EN: Text of one cache file, or "" when it is gone. */
+export async function readSnapshotWatchCacheText(fileName: string): Promise<string> {
+  if (fileName.length === 0) {
+    return ""
+  }
+  const markdown = await readSnapshotWatchCacheMarkdown(fileName)
+  return markdown === null ? "" : snapshotWatchCacheMarkdownBody(markdown)
 }
 
 async function writeCacheFileToDir(
@@ -128,7 +136,7 @@ async function removeCacheFilesFromDir(
   }
 }
 
-async function mirrorCacheMarkdown(fileName: string, markdown: string): Promise<void> {
+async function mirrorCacheMarkdown(fileName: string, markdown: string, scope: TransferScope): Promise<void> {
   const snapshotConfig = await loadSnapshotStorageConfig()
   const settingsConfig = await loadUiSettingsStorageConfig()
   const dest = resolveSnapshotDestination(snapshotConfig, settingsConfig)
@@ -160,11 +168,12 @@ async function mirrorCacheMarkdown(fileName: string, markdown: string): Promise<
   await storageBridgePutFile(
     resolved.peer,
     snapshotCacheRelPath(fileName),
-    new TextEncoder().encode(markdown)
+    new TextEncoder().encode(markdown),
+    { scope, stored: { kind: "cache", fileName } }
   )
 }
 
-async function deleteMirroredCacheFiles(fileNames: readonly string[]): Promise<void> {
+async function deleteMirroredCacheFiles(fileNames: readonly string[], scope: TransferScope): Promise<void> {
   if (fileNames.length === 0) {
     return
   }
@@ -205,35 +214,43 @@ async function deleteMirroredCacheFiles(fileNames: readonly string[]): Promise<v
     return
   }
   for (const fileName of fileNames) {
-    await storageBridgePutFile(resolved.peer, snapshotCacheRelPath(fileName), new Uint8Array())
+    await storageBridgePutFile(resolved.peer, snapshotCacheRelPath(fileName), new Uint8Array(), { scope })
   }
 }
 
 export async function listSnapshotWatchCacheTexts(
   urlRaw: string,
   capture: string = SNAPSHOT_CAPTURE_DEFAULT,
-  rule?: SnapshotRuleStamp
+  rule?: SnapshotRuleStamp,
+  maxBytes: number = Number.POSITIVE_INFINITY
 ): Promise<string[]> {
   const url = normalizeSnapshotWatchUrl(urlRaw)
   if (!url) {
     return []
   }
-  const store = await loadStore()
-  const files = store.byUrl[url] ?? []
+  const db = await cacheDb()
+  const records = await recordsFor(db, url)
   const texts: string[] = []
-  for (const file of files) {
-    if (!isCurrentSnapshotWatchCacheFileName(file.fileName, url, capture)) {
+  let used = 0
+  for (let index = records.length - 1; index >= 0; index -= 1) {
+    const record = records[index]!
+    if (!isCurrentSnapshotWatchCacheFileName(record.fileName, url, capture)) {
       continue
     }
-    if (!hasSnapshotRuleStamp(file.markdown, rule)) {
+    if (texts.length > 0 && used + record.bytes > maxBytes) {
+      break
+    }
+    const markdown = await db.get("cache_body", record.fileName)
+    if (typeof markdown !== "string" || !hasSnapshotRuleStamp(markdown, rule)) {
       continue
     }
-    const body = snapshotWatchCacheMarkdownBody(file.markdown)
+    const body = snapshotWatchCacheMarkdownBody(markdown)
     if (body.length > 0) {
       texts.push(body)
+      used += record.bytes
     }
   }
-  return texts
+  return texts.reverse()
 }
 
 export async function appendSnapshotWatchCacheFile(input: {
@@ -242,60 +259,79 @@ export async function appendSnapshotWatchCacheFile(input: {
   text: string
   capture?: string
   rule?: SnapshotRuleStamp
-}): Promise<{ fileName: string; mirrorWriteFailed: boolean }> {
+  scope?: TransferScope
+}): Promise<{ fileName: string; mirrorWriteFailed: boolean; mirrorFailureReason?: string }> {
   const url = normalizeSnapshotWatchUrl(input.url)
   if (!url) {
     throw new Error("bad watch cache url")
   }
   const capture = input.capture ?? SNAPSHOT_CAPTURE_DEFAULT
-  const store = await loadStore()
-  const current = store.byUrl[url] ?? []
-  const file: SnapshotWatchCacheFile = {
-    fileName: buildSnapshotWatchCacheFileName(url, input.capturedAt, capture),
+  const scope = input.scope ?? WATCH_TRANSFER_SCOPE
+  const fileName = buildSnapshotWatchCacheFileName(url, input.capturedAt, capture)
+  const markdown = buildSnapshotWatchCacheMarkdown({
+    url,
     capturedAt: input.capturedAt,
-    markdown: buildSnapshotWatchCacheMarkdown({
-      url,
-      capturedAt: input.capturedAt,
-      text: input.text,
-      capture,
-      rule: input.rule
-    })
+    text: input.text,
+    capture,
+    rule: input.rule
+  })
+  const record: SnapshotWatchCacheRecord = {
+    url,
+    fileName,
+    capturedAt: input.capturedAt,
+    bytes: utf8ByteLength(markdown)
   }
-  const others = current.filter((item) => item.fileName !== file.fileName)
-  const next = trimSnapshotWatchCacheFiles([...others, file])
-  const keptNames = new Set(next.map((item) => item.fileName))
-  const dropped = others.filter((item) => !keptNames.has(item.fileName))
-  await saveStore({
-    version: 1,
-    byUrl: { ...store.byUrl, [url]: next }
+  const db = await cacheDb()
+  const dropped = await withSnapshotDbLock(async () => {
+    const others = (await recordsFor(db, url)).filter((item) => item.fileName !== fileName)
+    const kept = new Set(trimSnapshotWatchCacheRecords([...others, record]).map((item) => item.fileName))
+    const gone = others.filter((item) => !kept.has(item.fileName)).map((item) => item.fileName)
+    const writes: SnapshotDbWrite[] = kept.has(fileName)
+      ? [
+          { kind: "put", store: "cache_meta", key: fileName, value: record },
+          { kind: "put", store: "cache_body", key: fileName, value: markdown }
+        ]
+      : []
+    for (const name of gone) {
+      writes.push(...deleteWrites(name))
+    }
+    await db.write(writes)
+    return gone
   })
   let mirrorWriteFailed = false
+  let mirrorFailureReason: string | undefined
   try {
-    await mirrorCacheMarkdown(file.fileName, file.markdown)
+    await mirrorCacheMarkdown(fileName, markdown, scope)
     if (dropped.length > 0) {
-      await deleteMirroredCacheFiles(dropped.map((item) => item.fileName))
+      await deleteMirroredCacheFiles(dropped, scope)
     }
-  } catch {
+  } catch (error) {
+    console.warn(`[bmxt-snapshot-watch] cache mirror write failed for ${fileName}:`, error)
     mirrorWriteFailed = true
+    mirrorFailureReason = error instanceof Error ? error.message : String(error)
   }
-  return { fileName: file.fileName, mirrorWriteFailed }
+  return { fileName, mirrorWriteFailed, mirrorFailureReason }
 }
 
-export async function clearSnapshotWatchCacheFiles(urlRaw: string): Promise<void> {
+export async function clearSnapshotWatchCacheFiles(
+  urlRaw: string,
+  scope: TransferScope = WATCH_TRANSFER_SCOPE
+): Promise<void> {
   const url = normalizeSnapshotWatchUrl(urlRaw)
   if (!url) {
     return
   }
-  const store = await loadStore()
-  const current = store.byUrl[url] ?? []
-  if (store.byUrl[url] === undefined) {
+  const db = await cacheDb()
+  const names = await withSnapshotDbLock(async () => {
+    const current = (await recordsFor(db, url)).map((record) => record.fileName)
+    await db.write(current.flatMap(deleteWrites))
+    return current
+  })
+  if (names.length === 0) {
     return
   }
-  const byUrl = { ...store.byUrl }
-  delete byUrl[url]
-  await saveStore({ version: 1, byUrl })
   try {
-    await deleteMirroredCacheFiles(current.map((item) => item.fileName))
+    await deleteMirroredCacheFiles(names, scope)
   } catch {
     /* internal cache is already cleared */
   }

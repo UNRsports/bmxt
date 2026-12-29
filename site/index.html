@@ -318,7 +318,7 @@
           <li>
             <strong>Saved page snapshots</strong> — Markdown files with YAML frontmatter created when you run
             <code>snapshot -save</code> (or from the tab picker). Always stored in extension internal storage
-            (<code>bmxt_snapshots_v1</code>). Depending on snapshot destination (<code>bmxt_snapshot_storage_v1</code>),
+            (IndexedDB <code>bmxt_snapshots</code>). Depending on snapshot destination (<code>bmxt_snapshot_storage_v1</code>),
             BMXt may also mirror them under your external settings bundle <code>bmxt-ui-settings/snapshots/</code>,
             under <code>BMXt/snapshots/</code> in an Obsidian vault folder you pick, or through the local BMXt CLI
             into <code>~/.config/bmxt/bridge/&lt;browser&gt;/bmxt-ui-settings/snapshots/</code>.
@@ -326,7 +326,7 @@
             servers.
           </li>
           <li>
-            <strong>Optional snapshot watch</strong> — after you run <code>snapshot -watch</code>, BMXt reads <code>document.body.innerText</code> for that exact https URL while a matching tab and a BMXt prompt window are open, and keeps one merged Markdown file (<code>bmxt_snapshot_watch_v1</code>). Closing the last prompt window pauses watching; the registration is kept and resumes when a prompt window opens again. <code>snapshot -scan</code> scrolls a watched page and adds captures to the same file. Each capture is also stored under <code>snapshots/cache/</code> (<code>bmxt_snapshot_watch_cache_v1</code>) for local merging and is not included in <code>search -list --snapshot</code>. The watched tab title is prefixed with a watch mark. Unwatched pages are not read or stored for this feature. Watch data stays on your device and is not uploaded to UNRsports servers.
+            <strong>Optional snapshot watch</strong> — after you run <code>snapshot -watch</code>, BMXt reads <code>document.body.innerText</code> for that exact https URL while a matching tab and a BMXt prompt window are open, and keeps one merged Markdown file (IndexedDB <code>bmxt_snapshots</code>). Closing the last prompt window pauses watching; the registration is kept and resumes when a prompt window opens again. <code>snapshot -scan</code> scrolls a watched page and adds captures to the same file. Each capture is also stored under <code>snapshots/cache/</code> (IndexedDB <code>bmxt_snapshots</code>) for local merging and is not included in <code>search -list --snapshot</code>. The watched tab title is prefixed with a watch mark. Unwatched pages are not read or stored for this feature. Watch data stays on your device and is not uploaded to UNRsports servers.
           </li>
           <li>
             <strong>Optional snapshot capture rules</strong> — <code>snapshot -rule-pick</code> or <code>snapshot -rule-set</code> stores chosen CSS selectors with a URL scope (<code>bmxt_snapshot_rules_v1</code>, mirrored to <code>snapshots/rules/</code>). A rule is used only when you add <code>--rule</code> to <code>snapshot -save</code> or <code>snapshot -watch</code>. <code>snapshot -rule-candidates</code> and <code>snapshot -rule-preview</code> read the page to suggest selectors or preview text without saving it. Rules stay on your device.
@@ -911,7 +911,7 @@
           </li>
           <li>
             <strong>保存済みページ snapshot</strong> — <code>snapshot -save</code>（またはタブピッカー）実行時に
-            YAML frontmatter 付き Markdown として保存。常に拡張機能内 storage（<code>bmxt_snapshots_v1</code>）へ保存し、
+            YAML frontmatter 付き Markdown として保存。常に拡張機能内 storage（IndexedDB <code>bmxt_snapshots</code>）へ保存し、
             snapshot 保存先（<code>bmxt_snapshot_storage_v1</code>）に応じて、外部設定バンドル
             （<code>bmxt-ui-settings/snapshots/</code>）、指定した Obsidian Vault 内の <code>BMXt/snapshots/</code>、
             またはローカルの BMXt CLI 経由の <code>~/.config/bmxt/bridge/&lt;browser&gt;/bmxt-ui-settings/snapshots/</code>
@@ -919,7 +919,7 @@
             <code>search -list --snapshot</code> で検索可能。UNRsports サーバーへアップロードしません。
           </li>
           <li>
-            <strong>任意の snapshot 監視</strong> — <code>snapshot -watch</code> を実行すると、その https URL に一致するタブと BMXt のプロンプト窓が開いている間、<code>document.body.innerText</code> を読み取って 1 つの統合 Markdown ファイルに保ちます（<code>bmxt_snapshot_watch_v1</code>）。最後のプロンプト窓を閉じると監視は休止し、登録は残って次にプロンプト窓を開くと再開します。<code>snapshot -scan</code> は監視中のページをスクロールし、同じファイルに取得を加えます。各取得はローカルでの統合のため <code>snapshots/cache/</code>（<code>bmxt_snapshot_watch_cache_v1</code>）にも保存され、<code>search -list --snapshot</code> の対象にはなりません。監視中のタブのタイトルには監視マークが付きます。監視していないページをこの機能のために読み取ったり保存したりはしません。監視データは端末内に留まり、UNRsports サーバーへアップロードしません。
+            <strong>任意の snapshot 監視</strong> — <code>snapshot -watch</code> を実行すると、その https URL に一致するタブと BMXt のプロンプト窓が開いている間、<code>document.body.innerText</code> を読み取って 1 つの統合 Markdown ファイルに保ちます（IndexedDB <code>bmxt_snapshots</code>）。最後のプロンプト窓を閉じると監視は休止し、登録は残って次にプロンプト窓を開くと再開します。<code>snapshot -scan</code> は監視中のページをスクロールし、同じファイルに取得を加えます。各取得はローカルでの統合のため <code>snapshots/cache/</code>（IndexedDB <code>bmxt_snapshots</code>）にも保存され、<code>search -list --snapshot</code> の対象にはなりません。監視中のタブのタイトルには監視マークが付きます。監視していないページをこの機能のために読み取ったり保存したりはしません。監視データは端末内に留まり、UNRsports サーバーへアップロードしません。
           </li>
           <li>
             <strong>任意の snapshot 取得ルール</strong> — <code>snapshot -rule-pick</code> または <code>snapshot -rule-set</code> で、選んだ CSS セレクタと URL 範囲を保存します（<code>bmxt_snapshot_rules_v1</code>。<code>snapshots/rules/</code> へ写しを置きます）。ルールは <code>snapshot -save</code> または <code>snapshot -watch</code> に <code>--rule</code> を付けたときだけ使います。<code>snapshot -rule-candidates</code> と <code>snapshot -rule-preview</code> は、セレクタの候補やプレビューを示すためにページを読み取りますが、保存はしません。ルールは端末内に留まります。

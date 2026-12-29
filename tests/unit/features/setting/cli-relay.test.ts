@@ -10,6 +10,14 @@ import {
 import { PROMPT_LINK_PORT_NAME } from "../../../../shared/lib/features/prompt-link/prompt-link-protocol.ts"
 import { classifyExtensionRealm } from "../../../../shared/lib/features/prompt-link/prompt-realm.ts"
 import {
+  cancelTransferScope,
+  createTransferScope,
+  registerTransferScope,
+  unregisterTransferScope,
+  type TransferScope
+} from "../../../../shared/lib/features/file-transfer/transfer-scope.ts"
+import {
+  RELAY_CHUNK_BYTES,
   parseCliRelayRequest,
   type CliRelayPeer
 } from "../../../../shared/lib/features/setting/cli-relay-protocol.ts"
@@ -74,14 +82,15 @@ function fakeDirect(overrides: Partial<CliRelayDirect> = {}): CliRelayDirect {
   return {
     localhostCliPeer: async () => PEER,
     bridgeResolve: async () => ({ ok: true, peer: PEER }),
-    bridgePut: async (_peer, relPath, bytes) => {
-      files.set(relPath, bytes)
+    bridgePut: async (_peer, relPath, load) => {
+      files.set(relPath, await load())
     },
     bridgeGet: async (_peer, relPath) => files.get(relPath) ?? null,
     bridgeList: async () => Array.from(files.keys()),
     fileResolve: async () => ({ ok: false, reason: "update_cli" }),
     fileStage: async () => ({ ok: true }),
     fileOpen: async (_peer, _store, path) => ({ ok: true, openedPath: `/home/u/${path}` }),
+    readStored: async () => null,
     ...overrides
   }
 }
@@ -163,6 +172,60 @@ describe("CLI relay", () => {
     assert.deepEqual(await relayFileOpen(PEER, "internal", "a.md"), { ok: true, openedPath: "/home/u/a.md" })
   })
 
+  it("carries large payloads in chunks", async () => {
+    const direct = fakeDirect()
+    const ops: string[] = []
+    connectPort({
+      serve: (body) => {
+        ops.push((body as { op: string }).op)
+        return serveCliRelay(direct, body)
+      }
+    })
+    const bytes = new Uint8Array(RELAY_CHUNK_BYTES * 2 + 17)
+    bytes[0] = 7
+    bytes[bytes.length - 1] = 9
+    await relayBridgePut(PEER, "bg.png", bytes)
+    assert.equal(ops.filter((op) => op === "stage_put").length, 3)
+    assert.deepEqual(await relayBridgeGet(PEER, "bg.png"), bytes)
+    assert.equal(ops.filter((op) => op === "stage_get").length, 3)
+  })
+
+  it("passes stored snapshots by reference", async () => {
+    const stored = new Uint8Array([1, 2, 3])
+    const direct = fakeDirect({ readStored: async (ref) => (ref.fileName === "a.md" ? stored : null) })
+    connectPort({ serve: (body) => serveCliRelay(direct, body) })
+    await relayBridgePut(PEER, "snapshots/a.md", new Uint8Array([0]), {
+      stored: { kind: "snapshot", fileName: "a.md" }
+    })
+    assert.deepEqual(await relayBridgeGet(PEER, "snapshots/a.md"), stored)
+  })
+
+  it("keeps the foreground scope and refuses a cancelled one", async () => {
+    const seen: TransferScope[] = []
+    const direct = fakeDirect({
+      bridgeList: async (_peer, scope) => {
+        seen.push(scope)
+        return []
+      }
+    })
+    connectPort({ serve: (body) => serveCliRelay(direct, body) })
+    const scope = createTransferScope("prompt")
+    registerTransferScope(scope)
+    await relayBridgeList(PEER, scope)
+    assert.equal(seen[0], scope)
+    const unknown = createTransferScope("prompt")
+    await relayBridgeList(PEER, unknown)
+    assert.equal(seen[1]?.origin, "idle")
+    cancelTransferScope(scope)
+    unregisterTransferScope(scope)
+    const reply = await serveCliRelay(direct, {
+      op: "bridge_list",
+      peer: PEER,
+      from: { id: scope.id, origin: "prompt", batch: null }
+    })
+    assert.deepEqual(reply, { ok: false, error: "transfer_cancelled" })
+  })
+
   it("returns the failure reason to the caller", async () => {
     const direct = fakeDirect({
       bridgePut: async () => {
@@ -179,15 +242,27 @@ describe("CLI relay", () => {
   })
 
   it("refuses malformed requests and foreign peers", async () => {
+    const from = { id: "idle", origin: "idle", batch: null }
+    const inline = { kind: "inline", data: "" }
+    assert.notEqual(parseCliRelayRequest({ op: "bridge_get", peer: PEER, relPath: "a.md", from }), null)
     assert.equal(parseCliRelayRequest({ op: "unknown" }), null)
-    assert.equal(parseCliRelayRequest({ op: "bridge_get", peer: PEER, relPath: "../secret" }), null)
-    assert.equal(parseCliRelayRequest({ op: "bridge_get", peer: PEER, relPath: "a".repeat(193) }), null)
-    assert.equal(parseCliRelayRequest({ op: "bridge_put", peer: PEER, relPath: "a", data: "!!" }), null)
-    assert.equal(parseCliRelayRequest({ op: "file_stage", peer: PEER, fileName: "x/a.md", data: "" }), null)
+    assert.equal(parseCliRelayRequest({ op: "bridge_get", peer: PEER, relPath: "a.md" }), null)
+    assert.equal(parseCliRelayRequest({ op: "bridge_get", peer: PEER, relPath: "../secret", from }), null)
+    assert.equal(parseCliRelayRequest({ op: "bridge_get", peer: PEER, relPath: "a".repeat(193), from }), null)
+    assert.equal(
+      parseCliRelayRequest({ op: "bridge_put", peer: PEER, relPath: "a", payload: { kind: "inline", data: "!!" }, from }),
+      null
+    )
+    assert.equal(
+      parseCliRelayRequest({ op: "bridge_put", peer: PEER, relPath: "a", payload: { kind: "snapshot", fileName: "../a.md" }, from }),
+      null
+    )
+    assert.equal(parseCliRelayRequest({ op: "file_stage", peer: PEER, fileName: "x/a.md", payload: inline, from }), null)
     assert.equal(parseCliRelayRequest({ op: "file_open", peer: PEER, store: "vault", path: "a.md" }), null)
     const reply = await serveCliRelay(fakeDirect(), {
       op: "bridge_list",
-      peer: { deviceId: "otherPeer999", browser: "firefox" }
+      peer: { deviceId: "otherPeer999", browser: "firefox" },
+      from
     })
     assert.equal(reply.ok, false)
   })

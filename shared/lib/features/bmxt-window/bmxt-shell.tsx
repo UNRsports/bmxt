@@ -145,6 +145,7 @@ import {
 } from "../translate"
 import { TRANSLATION_PAIR_IDS } from "../translate/translation-pair"
 import { tCmd } from "../setting/i18n/ns/cmd"
+import { tCommon } from "../setting/i18n/ns/common"
 import { tShell } from "../setting/i18n/ns/shell"
 import { tPrompt } from "../setting/i18n/ns/prompt"
 import { ShellSupportLinks } from "../support"
@@ -514,8 +515,9 @@ export function BmxtShell({
     updateCommandBusyMessage,
     updateCommandBusyProgress,
     endCommandBusy,
-    isBusyTokenActive
-  } = useCommandBusyIndicator()
+    isBusyTokenActive,
+    cancelCommandBusyTransfer
+  } = useCommandBusyIndicator(uiSettings.locale)
   const syncLinkStatus = useSyncLinkStatus()
   const syncConnecting = syncLinkStatus.connecting
   const isCommandBusyRef = useRef(false)
@@ -553,13 +555,16 @@ export function BmxtShell({
     if (hadRunCmd) {
       jobRunner.cancel("run-cmd")
     }
+    const hadTransfer = cancelCommandBusyTransfer()
     endCommandBusy()
-    if (hadSearch) {
+    if (hadTransfer) {
+      void appendLogLines([tCommon("common.transfer.cancelled", uiSettings.locale)])
+    } else if (hadSearch) {
       void appendLogLines([tSearch("search.cancelledCtrlC", uiSettings.locale)])
     } else {
       void appendLogLines([tShell("shell.commandBusy.cancelled", uiSettings.locale)])
     }
-  }, [appendLogLines, endCommandBusy, jobRunner, uiSettings.locale])
+  }, [appendLogLines, cancelCommandBusyTransfer, endCommandBusy, jobRunner, uiSettings.locale])
 
   const [navActive, setNavActive] = useState(false)
 
@@ -1017,7 +1022,10 @@ export function BmxtShell({
   const { runSnapshotSave } = useSnapshotSaveShell({
     sessionId,
     uiLocale: uiSettings.locale,
-    appendLogLines
+    appendLogLines,
+    beginCommandBusy,
+    endCommandBusy,
+    isBusyTokenActive
   })
   const { runSnapshotRulePick } = useSnapshotRulePickShell({
     sessionId,

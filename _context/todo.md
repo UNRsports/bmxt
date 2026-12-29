@@ -3943,7 +3943,7 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 | 項目 | 内容 |
 |------|------|
 | 対象 | CLI bridge の書き込みと読み出し、`snapshot --open-file` の配置、bridge のファイル一覧 |
-| feature | `file_transfer`（仮称）。CLI がこれを広告しない場合、bridge と `--open-file` の転送は行わず、CLI の更新を促す |
+| feature | `file_transfer`。CLI がこれを広告しない場合、bridge と `--open-file` の転送は行わず、CLI の更新を促す |
 | チャンク | base64url で 48,000 文字（元データ 36,000 バイト）。4 の倍数にし、JSON のヘッダを含めて 1 通を 60,000 バイト以下に収める |
 | チャンク数 | 最大 1,500。50 MB のファイルは約 1,400 チャンク |
 | 開始 | `transferId`、送り先、全体のバイト数、SHA-256、チャンク数を先に伝える。受信側は送り先ごとの上限をこの時点で確かめる |
@@ -4036,11 +4036,25 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 
 - 統合処理は WASM に JSON で全入力を渡している。50 MB 規模での時間とメモリを測り、実用にならなければ入力する cache の量を絞るか、処理を見直す
 - 統合の約束（§44）は変えない
+- 計測: 改修前は 5,000 行のスクロール 1 回に WASM で 23 秒 · 1.2 GB かかった。結果を変えずに二乗の処理を取り除き、改修後は 200,000 行（約 17 MB）をネイティブで 6.1 秒。1 回の統合に渡す cache は新しいものから 20,000,000 バイトまで（`SNAPSHOT_WATCH_MERGE_CACHE_MAX_BYTES`）に絞った
+- `lastFingerprint` は本文そのものだったので、SHA-256 に置き換えた
 
 **関連する修正**
 
 - `settings_apply` も送信側のチャンクを小さくする。受信側の上限はそのままなので、古い相手とも通じる
 - ほかのワイヤ型で 1 通が 65,536 バイトを超えうるものを洗い出す
+
+**洗い出しの結果（今回は直していない）**
+
+| 型 | 超えうる条件 |
+|----|--------------|
+| `tabs_list_result` | 最大 400 行を 1 通で返す。favicon を落とす判定も 180,000 バイト |
+| `tab_capture_result` · `tab_capture_chunk` | 180,000 バイト以下なら 1 通で送る。seq 0 の `inventory` が大きいとチャンクも超える |
+| `search_query_result` · `dom_list_result` | 送信予算が尽きたときの代替応答が 180,000 バイトまで |
+| CLI の `search_query_result` · `search_query_chunk` | バイト数ではなく件数（50 件以下は 1 通、以降 25 件ずつ）で分けている |
+| `open_tabs` · `open_tabs_result` · `bookmarks_import` · `bookmarks_ops`（`folder_add`） | 配列の件数と長さに上限が無い |
+| `settings_apply` | 56,000 バイト × 100 チャンクで、送れる設定文書は約 5.6 MB まで。背景画像 2 枚が大きいと `settings document too large` になる。以前の 120,000 バイトのチャンクは CLI から送れなかった |
+| `nav_control` · `nav_control_result` | 24,000 バイトの本文に制御文字が多く、JSON エスケープで膨らむ場合に限って超えうる |
 
 **分担**
 
@@ -4057,15 +4071,17 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 **工程（チェックリスト）**
 
 - [x] **51.0 方針確定:** 自動転送、複数ファイルの中断、内部の正本、容量、互換を決める
-- [ ] **51.1 ワイヤ:** `file_transfer` と転送メッセージ、チャンク長、feature 判定
-- [ ] **51.2 転送の状態遷移:** Rust コアの状態機械と WASM からの呼び出し
-- [ ] **51.3 CLI:** 組み立て · 照合 · 確定 · index 更新 · 中止と切断時の破棄 · 分割した読み出しと一覧
-- [ ] **51.4 拡張の送信:** 待ち行列、流れの制御、失敗理由、中継の見直し
-- [ ] **51.5 進捗と中止:** ビジー表示への接続、`snapshot -save` のロック、Ctrl+C での中止
-- [ ] **51.6 内部保存:** IndexedDB への移行と 1 件ずつの読み書き
-- [ ] **51.7 容量と取得:** 上限の引き上げ、snapshot 用の取得経路、watch の統合の計測
-- [ ] **51.8 検索 · 表示:** 1 件ずつの検索、表示と遠隔読み出しの上限
-- [ ] **51.9 文書 · テスト:** `bmxt-wire` · `bmxt-snapshot` · snapshot · setting · cli · changelog の EN + JA、unit、`cargo test`、door e2e `bridge-relay` で 64 KiB 超の往復と中断
+- [x] **51.1 ワイヤ:** `file_transfer` と転送メッセージ、チャンク長、feature 判定
+- [x] **51.2 転送の状態遷移:** Rust コアの状態機械と WASM からの呼び出し
+- [x] **51.3 CLI:** 組み立て · 照合 · 確定 · index 更新 · 中止と切断時の破棄 · 分割した読み出しと一覧
+- [x] **51.4 拡張の送信:** 待ち行列、流れの制御、失敗理由、中継の見直し
+- [x] **51.5 進捗と中止:** ビジー表示への接続、`snapshot -save` のロック、Ctrl+C での中止
+- [x] **51.6 内部保存:** IndexedDB への移行と 1 件ずつの読み書き
+- [x] **51.7 容量と取得:** 上限の引き上げ、snapshot 用の取得経路、watch の統合の計測
+- [x] **51.8 検索 · 表示:** 1 件ずつの検索、表示と遠隔読み出しの上限
+- [x] **51.9 文書 · テスト:** `bmxt-wire` · `bmxt-snapshot` · snapshot · setting · cli · changelog の EN + JA、unit、`cargo test`、door e2e `bridge-relay` で 64 KiB 超の往復と中断
+  - 単体で `pnpm run test:e2e:bridge-relay` を実行するときは `BMXT_E2E_BMXT_BIN` に作業ツリーのビルドを指定する（未指定だと PATH 上の `bmxt` を使う）。
+  - Firefox の中断ケースで一度だけ「BMXt-CLI is not connected」になった。以後 5 回は再現せず原因は未特定。再発時はエラーに `daemon.log` の末尾が出る。
 
 **手元スモーク**
 

@@ -63,8 +63,7 @@ describe("snapshot rules", () => {
       fileName: buildSnapshotWatchFileName(URL_A, "rule"),
       title: "Chat",
       capture: "rule",
-      bodyText: "",
-      lastFullText: "",
+      lastCacheFileName: "",
       lastFingerprint: "",
       updatedAt: "2026-12-28T00:00:00.000Z",
       capped: false

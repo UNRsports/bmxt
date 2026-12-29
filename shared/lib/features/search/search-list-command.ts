@@ -26,7 +26,8 @@ function stubSearchDispatchCtx(
     focusInfo: async () => [],
     resolveTabArg: async () => undefined,
     commandSessionId: deps?.sessionId ?? "",
-    uiLocale: locale
+    uiLocale: locale,
+    transferScope: deps?.transferScope
   }
 }
 

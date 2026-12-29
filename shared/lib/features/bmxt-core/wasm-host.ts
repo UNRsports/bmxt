@@ -29,6 +29,7 @@ import init, {
   send_payload_plan,
   setting_set_patch,
   log_level_visible,
+  file_transfer,
   snapshot_remote,
   snapshot_rule,
   snapshot_watch_merge,
@@ -472,6 +473,12 @@ export function wasmUiActionRefusal(kind: string, syncEnabled: boolean): string 
   assertReady()
   const key = ui_action_refusal(kind, syncEnabled)
   return key === "" ? null : key
+}
+
+/** EN: File transfer progress and queue decisions (Rust `file_transfer`). */
+export function wasmFileTransfer(payloadJson: string): string {
+  assertReady()
+  return file_transfer(payloadJson)
 }
 
 /** EN: Local effect for a peer snapshot request (Rust `snapshot_remote`). */

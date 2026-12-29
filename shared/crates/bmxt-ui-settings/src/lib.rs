@@ -2,6 +2,7 @@
 //! JA: BMXtCLI 向けポータブル UI 設定（`settings.json` v2）と共有契約。
 
 mod bridge;
+mod bridge_index;
 mod normalize;
 mod paths;
 mod set_args;
@@ -13,6 +14,10 @@ pub use bridge::{
     is_snapshot_md_name, list_bridge_files, max_bytes_for_rel_path, read_bridge_file,
     resolve_bridge_file, write_bridge_file, BridgePathError, BRIDGE_BROWSERS,
     BRIDGE_BUNDLE_DIR_NAME, BRIDGE_DIR_NAME, LIST_MAX_FILES, SNAPSHOT_MD_MAX_BYTES,
+};
+pub use bridge_index::{
+    check_bridge_overwrite, index_entry_from_frontmatter, read_bridge_head,
+    record_snapshot_in_index, repair_snapshot_index, SnapshotIndexEntry, SNAPSHOT_INDEX_REL_PATH,
 };
 pub use normalize::{
     default_ui_settings, normalize_search_legend_mode, normalize_ui_settings, parse_ui_locale,

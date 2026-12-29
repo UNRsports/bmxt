@@ -6,6 +6,7 @@
  *     background の入口と background-services は別バンドルなので、状態は `globalThis` に置く。
  */
 
+import { cancelTransferScopeById, isTransferScopeId } from "../file-transfer/transfer-scope.ts"
 import { isTrustedBmxtUiSender } from "../extension-permissions/trusted-ui-sender.ts"
 import {
   PROMPT_LINK_PORT_NAME,
@@ -116,12 +117,22 @@ function handleReply(port: chrome.runtime.Port, raw: unknown): void {
     console.warn("[bmxt-prompt-link] dropped a malformed reply")
     return
   }
+  if (envelope.signal === "cancel") {
+    if (isTransferScopeId(envelope.body)) {
+      cancelTransferScopeById(envelope.body)
+    }
+    return
+  }
   const state = holder()
   const pending = state.pending.get(envelope.id)
   if (pending === undefined || pending.port !== port) {
     return
   }
   clearTimeout(pending.timer)
+  if (envelope.signal === "progress") {
+    pending.timer = timeoutFor(envelope.id, pending.reject)
+    return
+  }
   state.pending.delete(envelope.id)
   pending.resolve(envelope.body)
 }
@@ -215,6 +226,13 @@ export function recheckPromptPresence(): void {
   })
 }
 
+function timeoutFor(id: string, reject: (error: Error) => void): ReturnType<typeof setTimeout> {
+  return setTimeout(() => {
+    holder().pending.delete(id)
+    reject(new Error("BMXt prompt window did not answer in time"))
+  }, PROMPT_LINK_REQUEST_TIMEOUT_MS)
+}
+
 /** EN: Send one request to the prompt document and wait for its reply body. */
 export async function requestFromPrompt(body: unknown): Promise<unknown> {
   const port = await acquirePort()
@@ -225,10 +243,7 @@ export async function requestFromPrompt(body: unknown): Promise<unknown> {
   const id = String(state.nextId)
   state.nextId += 1
   return await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      state.pending.delete(id)
-      reject(new Error("BMXt prompt window did not answer in time"))
-    }, PROMPT_LINK_REQUEST_TIMEOUT_MS)
+    const timer = timeoutFor(id, reject)
     state.pending.set(id, { port, resolve, reject, timer })
     try {
       port.postMessage({ id, body })

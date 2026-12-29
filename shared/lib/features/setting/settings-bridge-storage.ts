@@ -1,3 +1,4 @@
+import { setTransferBatch, type TransferScope } from "../file-transfer/transfer-scope.ts"
 import { loadUiSettingsStorageConfig, saveUiSettingsStorageConfig } from "./settings-storage-config"
 import {
   buildUiSettingsStorageEntries,
@@ -27,7 +28,7 @@ export async function probeStorageBridgeCli(): Promise<
   return { ok: true }
 }
 
-export async function trySaveUiSettingsToBridge(settings: UiSettings): Promise<void> {
+export async function trySaveUiSettingsToBridge(settings: UiSettings, scope?: TransferScope): Promise<void> {
   const config = await loadUiSettingsStorageConfig()
   if (config.mode !== "bridge") {
     return
@@ -38,18 +39,25 @@ export async function trySaveUiSettingsToBridge(settings: UiSettings): Promise<v
   }
   const entries = buildUiSettingsStorageEntries(settings)
   const current = new Set(entries.map((entry) => entry.name))
-  for (const entry of entries) {
-    await storageBridgePutFile(resolved.peer, entry.name, entry.data)
+  const previousBatch = scope?.batch ?? null
+  for (const [index, entry] of entries.entries()) {
+    if (previousBatch === null) {
+      setTransferBatch(scope, index + 1, entries.length)
+    }
+    await storageBridgePutFile(resolved.peer, entry.name, entry.data, { scope })
   }
-  const listed = await storageBridgeListFiles(resolved.peer)
+  if (scope !== undefined) {
+    scope.batch = previousBatch
+  }
+  const listed = await storageBridgeListFiles(resolved.peer, scope)
   for (const name of listKnownBundleImageFileNames()) {
     if (listed.includes(name) && !current.has(name)) {
-      await storageBridgePutFile(resolved.peer, name, new Uint8Array())
+      await storageBridgePutFile(resolved.peer, name, new Uint8Array(), { scope })
     }
   }
 }
 
-export async function reloadUiSettingsFromBridge(): Promise<
+export async function reloadUiSettingsFromBridge(scope?: TransferScope): Promise<
   { ok: true; settings: UiSettings } | { ok: false; message: string }
 > {
   const resolved = await resolveStorageBridgePeer()
@@ -57,14 +65,14 @@ export async function reloadUiSettingsFromBridge(): Promise<
     return { ok: false, message: resolved.message }
   }
   try {
-    const jsonBytes = await storageBridgeGetFile(resolved.peer, SETTINGS_JSON_NAME)
+    const jsonBytes = await storageBridgeGetFile(resolved.peer, SETTINGS_JSON_NAME, scope)
     if (jsonBytes === null) {
       return { ok: false, message: "settings.json missing" }
     }
     const jsonText = new TextDecoder().decode(jsonBytes)
     const files = new Map<string, Uint8Array>()
     for (const name of listKnownBundleImageFileNames()) {
-      const bytes = await storageBridgeGetFile(resolved.peer, name)
+      const bytes = await storageBridgeGetFile(resolved.peer, name, scope)
       if (bytes !== null && bytes.length > 0) {
         files.set(name, bytes)
       }

@@ -1,3 +1,7 @@
+import { errorMessageOf, transferFailureReason } from "../../../file-transfer/transfer-failure.ts"
+import { isTransferCancelledError } from "../../../file-transfer/transfer-scope.ts"
+import { tCommon } from "../../../setting/i18n/ns/common.ts"
+import { getRunLocale } from "../../../setting/i18n/run-locale"
 import type { HostEffect } from "../../effect-types"
 import type { DispatchHostContext } from "../../dispatch-context"
 import { loadSnapshotDocument } from "../../../snapshot/snapshot-load-document"
@@ -18,6 +22,13 @@ type E = Extract<HostEffect, { kind: "snapshot_open" }>
 
 function encodeUtf8(text: string): Uint8Array {
   return new TextEncoder().encode(text)
+}
+
+function openFailed(ctx: DispatchHostContext, path: string, reason: string): string {
+  return effectT(ctx, "effect.snapshotOpen.fileFailedReason", {
+    path,
+    reason: transferFailureReason(reason, ctx.uiLocale ?? getRunLocale())
+  })
 }
 
 async function applySnapshotOpenFile(
@@ -48,7 +59,8 @@ async function applySnapshotOpenFile(
     }
 
     const doc = await loadSnapshotDocument(store, path, {
-      includeCliBridge: ctx.searchIncludeCliBridgeSnapshots === true || store === "bridge"
+      includeCliBridge: ctx.searchIncludeCliBridgeSnapshots === true || store === "bridge",
+      scope: ctx.transferScope
     })
     if (doc === null) {
       if (store === "bridge" && /^bridge\/(chrome|brave|firefox)\//.test(path)) {
@@ -64,18 +76,26 @@ async function applySnapshotOpenFile(
     const staged = await snapshotFileStageOnCli(
       resolved.peer,
       fileName,
-      encodeUtf8(doc.markdown)
+      encodeUtf8(doc.markdown),
+      {
+        scope: ctx.transferScope,
+        stored: doc.store === "internal" ? { kind: "snapshot", fileName: doc.fileName } : undefined
+      }
     )
     if (staged.ok === false) {
-      return [effectT(ctx, "effect.snapshotOpen.fileFailed", { path: doc.path })]
+      return [openFailed(ctx, doc.path, staged.detail)]
     }
     const opened = await snapshotFileOpenOnCli(resolved.peer, "internal", fileName)
     if (opened.ok === false) {
       return [effectT(ctx, "effect.snapshotOpen.fileFailed", { path: doc.path })]
     }
     return [effectT(ctx, "effect.snapshotOpen.fileOpened", { path: opened.openedPath })]
-  } catch {
-    return [effectT(ctx, "effect.snapshotOpen.fileFailed", { path })]
+  } catch (error) {
+    const locale = ctx.uiLocale ?? getRunLocale()
+    if (isTransferCancelledError(error)) {
+      return [tCommon("common.transfer.cancelled", locale)]
+    }
+    return [openFailed(ctx, path, errorMessageOf(error))]
   }
 }
 
@@ -98,7 +118,8 @@ export async function applySnapshotOpenEffect(
     return await applySnapshotOpenFile(ctx, store, path)
   }
   const doc = await loadSnapshotDocument(store, path, {
-    includeCliBridge: ctx.searchIncludeCliBridgeSnapshots === true || store === "bridge"
+    includeCliBridge: ctx.searchIncludeCliBridgeSnapshots === true || store === "bridge",
+      scope: ctx.transferScope
   })
   if (doc === null) {
     if (store === "bridge" && /^bridge\/(chrome|brave|firefox)\//.test(path)) {

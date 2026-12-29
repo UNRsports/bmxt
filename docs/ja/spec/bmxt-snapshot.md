@@ -23,6 +23,7 @@ snapshot は、Web ページのテキストを 1 つの Markdown ファイルと
 | `shared/crates/bmxt-core/src/snapshot_spec.rs` | CLI が使う Rust の読み取りと命名規則 |
 | `shared/crates/bmxt-core/src/snapshot_rule.rs` | 取得ルールの検証、URL 範囲の一致判定、候補の並び順。拡張機能も WASM 経由で使う |
 | `shared/crates/bmxt-core/src/snapshot_remote.rs` | Family ピアからの snapshot 要求を再検証し、ローカルの effect に写す |
+| `shared/crates/bmxt-core/src/file_transfer.rs` | ファイル転送の状態、表示と検索の上限 |
 | `shared/lib/features/snapshot/snapshot-markdown.ts`, `snapshot-watch-filename.ts`, `snapshot-bundle-layout.ts` | TS の読み取りと命名規則 |
 | `shared/manifest/snapshot-fixtures/conformance.json` | **適合 fixture** — 両言語が同じ結果を出さなければならない |
 
@@ -33,8 +34,8 @@ snapshot は、Web ページのテキストを 1 つの Markdown ファイルと
 | 区分 | 対象 | 既定の扱い |
 |------|------|------------|
 | **永続** | 保存済み Markdown、frontmatter の共通項目、ファイル名、配置、`snapshot://store/path`、取得ルールのファイル | 互換性を保つ。壊す変更では規格の版を上げ、移行手段を用意する |
-| **状態** | 監視登録 `bmxt_snapshot_watch_v1`、保存先設定 `bmxt_snapshot_storage_v1`、`index.json`、内部ストア `bmxt_snapshots_v1` | 原則として引き継ぐ。読めない場合は利用者に知らせる |
-| **一時** | `snapshots/cache/`、`bmxt_snapshot_watch_cache_v1`、タブの title マーク、open-cache の写し | 破棄してよい |
+| **状態** | IndexedDB `bmxt_snapshots` 内の監視登録と内部ストア、保存先設定 `bmxt_snapshot_storage_v1`、`index.json` | 原則として引き継ぐ。読めない場合は利用者に知らせる |
+| **一時** | `snapshots/cache/`、`bmxt_snapshots` 内の cache ストア、タブの title マーク、open-cache の写し | 破棄してよい |
 
 この規格を変えるたびに、対象要素の区分、版を上げるか、旧データをどう扱うかを記録します。
 
@@ -177,6 +178,8 @@ snapshot の絶対パスは `snapshot://<store>/<path>` で、`<store>` は `int
 3. 一度書いた行は、その取得が cache から落ちたあとも残す。
 4. 前後関係を決められない区間どうしは `<!-- bmxt watch gap -->` の行で区切る。
 
+1 回の統合が読む cache は新しいものから 20 000 000 バイトまでです（§8）。それより古い内容は保存済みの本文を通じて残ります。
+
 共通の末尾だけを共有する取得は gap 無しでつなぎ、重なりのある本文のまとまりはそれぞれひと続きに保ちます。
 
 **再開。** `snapshot -unwatch` のあと、同じ URL を同じ版・同じ方式で再び監視すると、残っている統合ファイルを引き継ぎます。引き継げないファイルには触れず、エラーを返します。
@@ -191,18 +194,22 @@ snapshot の絶対パスは `snapshot://<store>/<path>` で、`<store>` は `int
 
 | 上限 | 値 | 超えたとき |
 |------|----|------------|
-| `-save` の本文 | 600 000 | 切り詰める |
-| watch 統合本文 | 2 000 000 | 追記を止め、上限到達として記録する |
-| watch の取得 1 回 | 1 500 000 | 切り詰める |
-| CLI bridge と open-cache の `snapshots/*.md` | 2 100 000 | 拒否する |
-| CLI bridge の `snapshots/cache/*.md` | 1 600 000 | 拒否する |
+| `-save` の本文 | 50 000 000 | 切り詰める |
+| watch 統合本文 | 50 000 000 | 追記を止め、上限到達として記録する |
+| watch の取得 1 回 | 50 000 000 | 切り詰める |
+| CLI bridge · open-cache · 外部フォルダ · Vault の `snapshots/*.md` | 50 100 000 | 拒否する |
+| CLI bridge の `snapshots/cache/*.md` | 50 100 000 | 拒否する |
 | CLI bridge の `snapshots/index.json` | 600 000 | 拒否する |
 | ファイル名 | 184 | 拒否する |
 | 監視する URL | 2 048 | 拒否する |
 | 内部ストアのファイル数 | 500 | 古いファイルから消す。監視中のファイルは残す |
 | 監視する URL 数 | 20 | 新しい監視を断る |
 | URL ごとの cache ファイル数 | 48 | 古い cache から捨てる |
-| URL ごとの cache 合計 | 50 000 000 | 古い cache から捨てる |
+| URL ごとの cache 合計 | 100 000 000 | 古い cache から捨てる |
+| 1 回の統合が読む cache | 20 000 000 | 古い cache はその統合に入れない。最新の 1 件は常に使う |
+| `snapshot -read` · `-rule-preview` の表示量 | 2 000 000 | 残りを省き、その旨を添える |
+| 検索で 1 つの snapshot から出す一致行 | 100 | それ以降の行は出さない |
+| 空のパターンの検索で 1 つの snapshot から出す行 | 3 | 先頭の行だけを出す |
 | 取得ルールの数 | 100 | 新しいルールを拒否する |
 | `include`・`exclude` それぞれのセレクタ数 | 8 | 拒否する |
 | セレクタ 1 個 | 512 | 拒否する |
@@ -211,15 +218,27 @@ snapshot の絶対パスは `snapshot://<store>/<path>` で、`<store>` は `int
 
 ## 9. ストア
 
+拡張機能は snapshot、監視登録、watch の cache を IndexedDB のデータベース `bmxt_snapshots` に置きます。ファイルごとに別のレコードにし、一覧で本体を読まないようメタデータと本体を分けます。
+
+| オブジェクトストア | キー | 値 |
+|--------------------|------|----|
+| `meta` | `version` | `1` |
+| `snapshot_meta` | ファイル名 | `{ id, fileName, title, url, savedAt, bytes, writable }` |
+| `snapshot_body` | ファイル名 | Markdown 本文 — 正本 |
+| `watch` | `entries` | `{ version: 1, entries: [{ url, fileName, title, capture, lastCacheFileName, lastFingerprint, updatedAt, capped, rule?, ruleMissing? }] }` |
+| `cache_meta` | cache のファイル名 | `{ url, fileName, capturedAt, bytes }` |
+| `cache_body` | cache のファイル名 | cache の Markdown 本文 |
+
+監視登録は統合ファイルを `fileName`、直前の取得を `lastCacheFileName` で参照します。`lastFingerprint` は、空白を詰めた直前の取得の SHA-256 です。
+
 | ストア | 形 |
 |--------|----|
-| `bmxt_snapshots_v1` | `{ version: 1, entries, files }` — 正本 |
-| `bmxt_snapshot_watch_v1` | `{ version: 1, entries: [{ url, fileName, title, capture, bodyText, lastFullText, lastFingerprint, updatedAt, capped, rule?, ruleMissing? }] }` |
 | `bmxt_snapshot_rules_v1` | `{ version: 1, rules: [<rule>] }` — 取得ルールの正本 |
-| `bmxt_snapshot_watch_cache_v1` | `{ version: 1, byUrl: { <url>: [{ fileName, capturedAt, markdown }] } }` |
 | `snapshots/index.json` | `{ version: 1, entries }` |
 
 ストアが 1 以外の `version` を持つ場合、BMXt はそれを上書きしてはなりません。`snapshot -watch`・`-unwatch`・`-watch-list` はそのことを利用者に知らせます。
+
+**`chrome.storage.local` からの移行。** 初回の利用時に `bmxt_snapshots_v1` と `bmxt_snapshot_watch_v1` を `bmxt_snapshots` へ写します。旧キーは写しを読み戻して確かめてから消すので、途中で止まっても再実行されます。統合ファイルが無い監視の本文は、そのファイルとして書き出します。旧 cache `bmxt_snapshot_watch_cache_v1` は破棄します。知らない版の旧キーには触れません。
 
 ## 10. 検索と CLI
 
@@ -227,6 +246,8 @@ snapshot の絶対パスは `snapshot://<store>/<path>` で、`<store>` は `int
 2. CLI bridge は `snapshots/index.json`、`snapshots/<safe>.md`、`snapshots/cache/<safe>.md`、`snapshots/rules/<id>.json` を受け付けます。`<safe>` は `A-Z a-z 0-9 . _ -` だけを使います。
 3. CLI は拡張機能と同じ規則（§4.5）で frontmatter を読みます。
 4. `snapshot -read --path <path>` は内部ストアの snapshot を表示します。`--device <id>` を付けると、snapshot コマンドは `snapshot_query` と `snapshot_ops`（BMXT-WIRE/2 §8）でその Family ブラウザ上で実行されます。保存形式は変わりません。
+5. 検索は snapshot を 1 件ずつ読みます。ブラウザのローカル検索は、CLI bridge の snapshot のうち内部ストアに無いものだけを読みます。
+6. CLI bridge では、CLI が snapshot を確定するたびに `snapshots/index.json` を更新し、知らない版の文書 · ルール · index の上書きを拒否します。
 
 ## 11. 履歴
 
@@ -234,3 +255,4 @@ snapshot の絶対パスは `snapshot://<store>/<path>` で、`<store>` は `int
 |----|------|
 | 1 | 初版。`snapshotSpec` を追加。公開前の watch 方式（`full-document`・`viewport-stitch`・`body-diff`）を廃止。それらが保存した Markdown は通常の snapshot として読め、監視登録は停止中として表示する |
 | 1 | 取得ルールを追加（`capture: rule`、任意項目 `rule` と `ruleHash`、`snapshots/rules/`、`bmxt_snapshot_rules_v1`）。版は 1 のままで、既存データは変わりません |
+| 1 | 容量の上限を約 50 MB に上げ、内部ストアを IndexedDB へ移す（§9）。版は 1 のまま。保存済みの Markdown は変わらず、旧 `chrome.storage.local` のストアは移行する |

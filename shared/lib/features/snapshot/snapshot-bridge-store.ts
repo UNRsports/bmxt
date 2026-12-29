@@ -1,18 +1,27 @@
-import { assertSnapshotOverwritable, canOverwriteSnapshot } from "./snapshot-markdown.ts"
+import type { TransferWriteOptions } from "../file-transfer/transfer-options.ts"
+import {
+  isTransferCancelledError,
+  setTransferBatch,
+  throwIfTransferCancelled,
+  type TransferScope
+} from "../file-transfer/transfer-scope.ts"
 import {
   SNAPSHOTS_BUNDLE_DIR,
   SNAPSHOTS_INDEX_JSON_NAME,
-  hasUnknownSnapshotIndexVersion,
   isListedSnapshotFileName,
   UnknownSnapshotStoreVersionError
 } from "./snapshot-bundle-layout.ts"
-import type { SnapshotEntryMeta, SnapshotsIndexJson } from "./snapshot-types"
+import type { SnapshotEntryMeta, SnapshotSource, SnapshotsIndexJson } from "./snapshot-types"
 import {
   resolveStorageBridgePeer,
   storageBridgeGetFile,
   storageBridgeListFiles,
-  storageBridgePutFile
+  storageBridgePutFile,
+  type StorageBridgePeer
 } from "../setting/storage-bridge-client.ts"
+
+const UNKNOWN_SPEC_VERSION = "unknown_spec_version"
+const UNKNOWN_STORE_VERSION = "unknown_store_version"
 
 function snapshotRelPath(fileName: string): string {
   return `${SNAPSHOTS_BUNDLE_DIR}/${fileName}`
@@ -59,100 +68,98 @@ function parseIndexJson(raw: unknown): SnapshotsIndexJson {
   return { version: 1, entries }
 }
 
-async function loadBridgeIndex(): Promise<SnapshotsIndexJson> {
+async function bridgePeer(): Promise<StorageBridgePeer> {
   const resolved = await resolveStorageBridgePeer()
   if (resolved.ok === false) {
     throw new Error(resolved.message)
   }
-  const bytes = await storageBridgeGetFile(resolved.peer, indexRelPath())
-  if (bytes === null) {
-    return { version: 1, entries: [] }
-  }
-  const text = new TextDecoder().decode(bytes)
-  if (hasUnknownSnapshotIndexVersion(text)) {
-    throw new UnknownSnapshotStoreVersionError(indexRelPath())
+  return resolved.peer
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/**
+ * EN: The CLI checks the stored version and records the index entry itself (todo §51).
+ * JA: 保存済みの版の確認と index への記録は CLI が行う（todo §51）。
+ */
+async function putSnapshot(
+  peer: StorageBridgePeer,
+  fileName: string,
+  markdown: string,
+  meta: SnapshotEntryMeta,
+  scope: TransferScope | undefined
+): Promise<void> {
+  const options: TransferWriteOptions = {
+    scope,
+    stored: { kind: "snapshot", fileName },
+    index: { title: meta.title, url: meta.url, savedAt: meta.savedAt }
   }
   try {
-    return parseIndexJson(JSON.parse(text))
-  } catch {
-    return { version: 1, entries: [] }
+    await storageBridgePutFile(peer, snapshotRelPath(fileName), encodeUtf8(markdown), options)
+  } catch (error) {
+    const message = errorMessage(error)
+    if (message === UNKNOWN_SPEC_VERSION) {
+      throw new Error(`snapshot has an unknown spec version: ${fileName}`)
+    }
+    if (message === UNKNOWN_STORE_VERSION) {
+      throw new UnknownSnapshotStoreVersionError(indexRelPath())
+    }
+    throw error
   }
 }
 
 export async function mirrorSnapshotToBridge(
   fileName: string,
   markdown: string,
-  meta: SnapshotEntryMeta
+  meta: SnapshotEntryMeta,
+  scope?: TransferScope
 ): Promise<void> {
-  const resolved = await resolveStorageBridgePeer()
-  if (resolved.ok === false) {
-    throw new Error(resolved.message)
-  }
-  const index = await loadBridgeIndex()
-  const existing = await storageBridgeGetFile(resolved.peer, snapshotRelPath(fileName))
-  assertSnapshotOverwritable(
-    existing === null ? null : new TextDecoder().decode(existing),
-    markdown,
-    fileName
-  )
-  await storageBridgePutFile(resolved.peer, snapshotRelPath(fileName), encodeUtf8(markdown))
-  const withoutDup = index.entries.filter((e) => e.fileName !== fileName)
-  const entries = [meta, ...withoutDup]
-  await storageBridgePutFile(
-    resolved.peer,
-    indexRelPath(),
-    encodeUtf8(`${JSON.stringify({ version: 1, entries }, null, 2)}\n`)
-  )
+  await putSnapshot(await bridgePeer(), fileName, markdown, meta, scope)
 }
 
 export async function mirrorAllSnapshotsToBridge(
-  docs: Array<{ fileName: string; markdown: string; meta: SnapshotEntryMeta }>
+  sources: readonly SnapshotSource[],
+  scope?: TransferScope
 ): Promise<number> {
-  const resolved = await resolveStorageBridgePeer()
-  if (resolved.ok === false) {
-    throw new Error(resolved.message)
-  }
-  const previous = await loadBridgeIndex()
-  const present = new Set(await storageBridgeListFiles(resolved.peer))
-  const entries: SnapshotEntryMeta[] = []
+  const peer = await bridgePeer()
   let written = 0
-  for (const doc of docs) {
-    const rel = snapshotRelPath(doc.fileName)
-    if (present.has(rel)) {
-      const existing = await storageBridgeGetFile(resolved.peer, rel)
-      const text = existing === null ? null : new TextDecoder().decode(existing)
-      if (!canOverwriteSnapshot(text, doc.markdown)) {
-        const kept = previous.entries.find((entry) => entry.fileName === doc.fileName)
-        entries.push(kept ?? doc.meta)
+  for (const [position, source] of sources.entries()) {
+    throwIfTransferCancelled(scope)
+    setTransferBatch(scope, position + 1, sources.length)
+    const markdown = await source.read()
+    if (markdown === null) {
+      continue
+    }
+    try {
+      await putSnapshot(peer, source.meta.fileName, markdown, source.meta, scope)
+      written += 1
+    } catch (error) {
+      if (errorMessage(error).startsWith("snapshot has an unknown spec version")) {
         continue
       }
+      throw error
     }
-    await storageBridgePutFile(
-      resolved.peer,
-      snapshotRelPath(doc.fileName),
-      encodeUtf8(doc.markdown)
-    )
-    entries.push(doc.meta)
-    written += 1
   }
-  entries.sort((a, b) => b.savedAt.localeCompare(a.savedAt))
-  await storageBridgePutFile(
-    resolved.peer,
-    indexRelPath(),
-    encodeUtf8(`${JSON.stringify({ version: 1, entries }, null, 2)}\n`)
-  )
+  setTransferBatch(scope, 1, 1)
   return written
 }
 
-export async function listBridgeSnapshotDocuments(): Promise<
-  Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }>
-> {
-  const resolved = await resolveStorageBridgePeer()
-  if (resolved.ok === false) {
-    throw new Error(resolved.message)
-  }
-  const files = await storageBridgeListFiles(resolved.peer)
-  const indexBytes = await storageBridgeGetFile(resolved.peer, indexRelPath())
+async function readBridgeSnapshot(
+  peer: StorageBridgePeer,
+  rel: string,
+  scope: TransferScope | undefined
+): Promise<string | null> {
+  const bytes = await storageBridgeGetFile(peer, rel, scope)
+  return bytes === null ? null : new TextDecoder().decode(bytes)
+}
+
+/** EN: Bridge snapshots listed in the index. Bodies are fetched by `read`. */
+export async function listBridgeSnapshotSources(scope?: TransferScope): Promise<SnapshotSource[]> {
+  const peer = await bridgePeer()
+  const files = new Set(await storageBridgeListFiles(peer, scope))
+  const indexBytes = await storageBridgeGetFile(peer, indexRelPath(), scope)
   let index: SnapshotsIndexJson = { version: 1, entries: [] }
   if (indexBytes !== null) {
     try {
@@ -161,24 +168,35 @@ export async function listBridgeSnapshotDocuments(): Promise<
       index = { version: 1, entries: [] }
     }
   }
-  const out: Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }> = []
+  const out: SnapshotSource[] = []
   for (const meta of index.entries) {
     if (!isListedSnapshotFileName(meta.fileName)) {
       continue
     }
     const rel = snapshotRelPath(meta.fileName)
-    if (!files.includes(rel)) {
+    if (!files.has(rel)) {
       continue
     }
-    const bytes = await storageBridgeGetFile(resolved.peer, rel)
-    if (bytes === null) {
-      continue
-    }
-    out.push({
-      meta,
-      markdown: new TextDecoder().decode(bytes),
-      path: rel
-    })
+    out.push({ meta, path: rel, read: () => readBridgeSnapshot(peer, rel, scope) })
   }
   return out
+}
+
+/** EN: One bridge snapshot by file name, without fetching any other body. */
+export async function readBridgeSnapshotSource(
+  fileName: string,
+  scope?: TransferScope
+): Promise<SnapshotSource | null> {
+  if (!isListedSnapshotFileName(fileName)) {
+    return null
+  }
+  try {
+    const sources = await listBridgeSnapshotSources(scope)
+    return sources.find((source) => source.meta.fileName === fileName) ?? null
+  } catch (error) {
+    if (isTransferCancelledError(error)) {
+      throw error
+    }
+    return null
+  }
 }

@@ -27,7 +27,14 @@
     { "name": "SECURITY_MUTATE_REPLY_TIMEOUT_MS", "rust": "u64", "value": 90000, "doc": "Sender wait for a mutate reply from security_grants peers (exceeds the hold TTL)." },
     { "name": "SECURITY_HOLD_PAUSE_MAX_MS", "rust": "u64", "value": 300000, "doc": "Longest total time a receiver stops the hold clock while the user answers that request in the approval picker. Only for requests sent with `waitExtends`." },
     { "name": "SNAPSHOT_QUERY_CHUNK_BYTES", "rust": "usize", "value": 30000, "doc": "snapshot_query_result / snapshot_query_chunk text cap (UTF-8 bytes; JSON escaping stays within WIRE_SOFT_CAP_BYTES)." },
-    { "name": "SNAPSHOT_QUERY_MAX_BYTES", "rust": "usize", "value": 2200000, "doc": "Total text of one snapshot_query reply (UTF-8 bytes; covers SNAPSHOT_FILE_MAX_BYTES)." },
+    { "name": "SNAPSHOT_QUERY_MAX_BYTES", "rust": "usize", "value": 2200000, "doc": "Total text of one snapshot_query reply (UTF-8 bytes; covers SNAPSHOT_READ_MAX_BYTES and its notice)." },
+    { "name": "DATA_CHANNEL_FRAME_MAX_BYTES", "rust": "usize", "value": 60000, "doc": "Largest frame a sender puts on the CLI DataChannel (the transport limit is 65536 bytes)." },
+    { "name": "FILE_TRANSFER_CHUNK_RAW_BYTES", "rust": "usize", "value": 36000, "doc": "Raw file bytes in one file_transfer chunk (48000 base64url characters)." },
+    { "name": "FILE_TRANSFER_CHUNK_CHARS", "rust": "usize", "value": 48000, "doc": "base64url characters in one file_transfer chunk." },
+    { "name": "FILE_TRANSFER_MAX_CHUNKS", "rust": "u32", "value": 1500, "doc": "Max chunks per file_transfer." },
+    { "name": "FILE_TRANSFER_WINDOW", "rust": "u32", "value": 8, "doc": "Max unacknowledged file_transfer_chunk frames." },
+    { "name": "FILE_TRANSFER_IDLE_TIMEOUT_MS", "rust": "u64", "value": 60000, "doc": "A file_transfer without progress for this long is abandoned." },
+    { "name": "SETTINGS_APPLY_SEND_CHUNK_BYTES", "rust": "usize", "value": 56000, "doc": "JSON-escaped settings_apply chunk size a sender uses, so the frame fits DATA_CHANNEL_FRAME_MAX_BYTES." },
     { "name": "SNAPSHOT_OPS_RESULT_MAX_BYTES", "rust": "usize", "value": 30000, "doc": "snapshot_ops_result text cap (UTF-8 bytes)." },
     { "name": "SECURITY_HOLD_NOTICE_WAIT_MAX_MS", "rust": "u32", "value": 360000, "doc": "Upper bound of `hold_notice.waitMs` (hold TTL + pause budget)." }
   ],
@@ -58,7 +65,8 @@
     "snapshot_remote",
     "nav_scroll",
     "snapshot_scan",
-    "dom_list_paths"
+    "dom_list_paths",
+    "file_transfer"
   ],
   "capabilities": [
     { "token": "translator:ja-en", "doc": "Peer can translate ja→en locally (Chrome Translator API)." },
@@ -823,6 +831,109 @@
       "role": "response",
       "fields": [
         { "name": "openedPath", "type": "string", "optional": true, "maxBytes": 1024, "doc": "Absolute path the CLI opened, when ok." }
+      ]
+    },
+    {
+      "type": "file_transfer_begin",
+      "rust": "FileTransferBegin",
+      "role": "request",
+      "reply": "file_transfer_begin_result",
+      "idempotent": false,
+      "policyClass": "setup",
+      "doc": "Start writing one file to the localhost CLI (feature file_transfer, todo §51). CLI-only inbound; browsers refuse. size 0 deletes a bridge file at once.",
+      "fields": [
+        { "name": "browser", "type": "string", "maxBytes": 16, "enum": ["chrome", "brave", "firefox"], "doc": "Sender browser kind. Must match peer_announce.browser." },
+        { "name": "transferId", "type": "string", "maxBytes": 64, "nonEmpty": true },
+        { "name": "target", "type": "string", "maxBytes": 16, "enum": ["bridge", "open_cache"] },
+        { "name": "path", "type": "string", "maxBytes": 192, "nonEmpty": true, "doc": "bridge: allowlisted relative path. open_cache: snapshot Markdown file name." },
+        { "name": "size", "type": "u32", "max": 54000000, "doc": "Raw file bytes." },
+        { "name": "sha256", "type": "string", "maxBytes": 64, "nonEmpty": true, "doc": "Lowercase hex SHA-256 of the file bytes." },
+        { "name": "total", "type": "u32", "max": 1500, "doc": "Chunk count; 0 only when size is 0." },
+        { "name": "indexTitle", "type": "string", "optional": true, "maxBytes": 2048, "doc": "snapshots/index.json entry the CLI records after committing this snapshot." },
+        { "name": "indexUrl", "type": "string", "optional": true, "maxBytes": 8192 },
+        { "name": "indexSavedAt", "type": "string", "optional": true, "maxBytes": 64 }
+      ]
+    },
+    {
+      "type": "file_transfer_begin_result",
+      "rust": "FileTransferBeginResult",
+      "role": "response",
+      "fields": [{ "name": "written", "type": "bool", "default": false }]
+    },
+    {
+      "type": "file_transfer_chunk",
+      "rust": "FileTransferChunk",
+      "role": "request",
+      "reply": "file_transfer_chunk_result",
+      "idempotent": false,
+      "policyClass": "setup",
+      "doc": "One ordered chunk of a started file_transfer. The last chunk commits the file.",
+      "fields": [
+        { "name": "transferId", "type": "string", "maxBytes": 64, "nonEmpty": true },
+        { "name": "seq", "type": "u32", "max": 1499 },
+        { "name": "data", "type": "string", "maxBytes": 48000, "nonEmpty": true, "doc": "base64url (no padding) of at most FILE_TRANSFER_CHUNK_RAW_BYTES bytes." }
+      ]
+    },
+    {
+      "type": "file_transfer_chunk_result",
+      "rust": "FileTransferChunkResult",
+      "role": "response",
+      "fields": [
+        { "name": "received", "type": "u32", "default": 0, "max": 1500, "doc": "Chunks received so far." },
+        { "name": "written", "type": "bool", "default": false }
+      ]
+    },
+    {
+      "type": "file_transfer_abort",
+      "rust": "FileTransferAbort",
+      "role": "request",
+      "reply": "file_transfer_abort_result",
+      "idempotent": true,
+      "policyClass": "setup",
+      "doc": "Discard an unfinished file_transfer upload or stop a file_transfer_get stream.",
+      "fields": [{ "name": "transferId", "type": "string", "maxBytes": 64, "nonEmpty": true }]
+    },
+    {
+      "type": "file_transfer_abort_result",
+      "rust": "FileTransferAbortResult",
+      "role": "response",
+      "fields": []
+    },
+    {
+      "type": "file_transfer_get",
+      "rust": "FileTransferGet",
+      "role": "request",
+      "reply": "file_transfer_get_result",
+      "stream": "file_transfer_get_chunk",
+      "idempotent": true,
+      "policyClass": "setup",
+      "doc": "Read one bridge file, or the bridge file list as a JSON string array (source list). CLI-only inbound.",
+      "fields": [
+        { "name": "browser", "type": "string", "maxBytes": 16, "enum": ["chrome", "brave", "firefox"] },
+        { "name": "transferId", "type": "string", "maxBytes": 64, "nonEmpty": true },
+        { "name": "source", "type": "string", "maxBytes": 8, "enum": ["file", "list"] },
+        { "name": "path", "type": "string", "maxBytes": 192, "doc": "Allowlisted relative path for source file; empty for list." }
+      ]
+    },
+    {
+      "type": "file_transfer_get_result",
+      "rust": "FileTransferGetResult",
+      "role": "response",
+      "fields": [
+        { "name": "present", "type": "bool", "default": false },
+        { "name": "size", "type": "u32", "default": 0, "max": 54000000 },
+        { "name": "sha256", "type": "string", "default": "", "maxBytes": 64 },
+        { "name": "total", "type": "u32", "default": 0, "max": 1500 }
+      ]
+    },
+    {
+      "type": "file_transfer_get_chunk",
+      "rust": "FileTransferGetChunk",
+      "role": "stream",
+      "fields": [
+        { "name": "seq", "type": "u32", "max": 1499 },
+        { "name": "eof", "type": "bool" },
+        { "name": "data", "type": "string", "maxBytes": 48000 }
       ]
     },
     {

@@ -46,6 +46,8 @@ export type DispatchHostContext = {
    * JA: 親ジョブの協調キャンセル。長時間 effect はすべてこれを見る（第一コマンドのフラグを継承）。
    */
   shouldCancel?: () => boolean
+  /** EN: Origin of file transfers this command starts (todo §51). */
+  transferScope?: import("../file-transfer/transfer-scope.ts").TransferScope
   /** `RUN_CMD` を出したペイン（split / exit のスコープ）。 */
   commandSessionId: string
   /** EN: UI display locale from settings picker / storage (defaults to Japanese). */

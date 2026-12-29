@@ -15,13 +15,36 @@ export type SnapshotWatchHelloRequest = {
   url: string
 }
 
-export type SnapshotWatchScanRequest = {
+/** EN: UTF-16 units per capture message. Stays far below the 64 MiB extension message limit. */
+export const SNAPSHOT_CAPTURE_CHUNK_UNITS = 2_000_000
+
+/** EN: Text the page keeps until the extension has pulled every chunk. */
+export type SnapshotHeldText = { id: string; units: number }
+
+/** EN: `facts.fullText` is empty when `held` is present. */
+export type SnapshotCaptureEnvelope = {
+  facts: SnapshotWatchPageFacts
+  held?: SnapshotHeldText
+}
+
+export type SnapshotWatchScanRequest = SnapshotCaptureEnvelope & {
   channel: typeof SNAPSHOT_WATCH_CHANNEL
   op: "scan"
   url: string
-  text: string
-  facts: SnapshotWatchPageFacts
   ruleHash?: string
+}
+
+export type SnapshotCaptureChunkMessage = {
+  channel: typeof SNAPSHOT_WATCH_CHANNEL
+  op: "capture_chunk"
+  id: string
+  offset: number
+}
+
+export type SnapshotCaptureReleaseMessage = {
+  channel: typeof SNAPSHOT_WATCH_CHANNEL
+  op: "capture_release"
+  id: string
 }
 
 export type SnapshotWatchArmMessage = {
@@ -106,8 +129,38 @@ export function isSnapshotWatchHelloRequest(raw: unknown): raw is SnapshotWatchH
   )
 }
 
-export function isSnapshotWatchScanRequest(raw: unknown): raw is SnapshotWatchScanRequest {
+function isHeldId(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{24}$/.test(value)
+}
+
+function isUnitCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= SNAPSHOT_WATCH_CAPTURE_MAX_BYTES
+}
+
+function isHeldText(raw: unknown): raw is SnapshotHeldText {
   if (!raw || typeof raw !== "object") {
+    return false
+  }
+  const o = raw as Partial<SnapshotHeldText>
+  return isHeldId(o.id) && isUnitCount(o.units) && o.units > 0
+}
+
+export function isSnapshotCaptureEnvelope(raw: unknown): raw is SnapshotCaptureEnvelope {
+  if (!raw || typeof raw !== "object") {
+    return false
+  }
+  const o = raw as Partial<SnapshotCaptureEnvelope>
+  if (!isSnapshotWatchPageFacts(o.facts)) {
+    return false
+  }
+  if (o.held === undefined) {
+    return o.facts.fullText.length <= SNAPSHOT_CAPTURE_CHUNK_UNITS
+  }
+  return isHeldText(o.held) && o.facts.fullText.length === 0
+}
+
+export function isSnapshotWatchScanRequest(raw: unknown): raw is SnapshotWatchScanRequest {
+  if (!isSnapshotCaptureEnvelope(raw)) {
     return false
   }
   const o = raw as Partial<SnapshotWatchScanRequest>
@@ -115,10 +168,24 @@ export function isSnapshotWatchScanRequest(raw: unknown): raw is SnapshotWatchSc
     o.channel === SNAPSHOT_WATCH_CHANNEL &&
     o.op === "scan" &&
     isBoundedWatchUrl(o.url) &&
-    isBoundedCaptureText(o.text) &&
-    isSnapshotWatchPageFacts(o.facts) &&
     (o.ruleHash === undefined || isSnapshotRuleHash(o.ruleHash))
   )
+}
+
+export function isSnapshotCaptureChunkMessage(raw: unknown): raw is SnapshotCaptureChunkMessage {
+  if (!raw || typeof raw !== "object") {
+    return false
+  }
+  const o = raw as Partial<SnapshotCaptureChunkMessage>
+  return o.channel === SNAPSHOT_WATCH_CHANNEL && o.op === "capture_chunk" && isHeldId(o.id) && isUnitCount(o.offset)
+}
+
+export function isSnapshotCaptureReleaseMessage(raw: unknown): raw is SnapshotCaptureReleaseMessage {
+  if (!raw || typeof raw !== "object") {
+    return false
+  }
+  const o = raw as Partial<SnapshotCaptureReleaseMessage>
+  return o.channel === SNAPSHOT_WATCH_CHANNEL && o.op === "capture_release" && isHeldId(o.id)
 }
 
 export function isSnapshotWatchArmMessage(raw: unknown): raw is SnapshotWatchArmMessage {

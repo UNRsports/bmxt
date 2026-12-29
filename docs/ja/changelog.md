@@ -55,6 +55,15 @@ CLI bridge、他の端末での snapshot コマンド、他の端末への `nav 
 - Family や CLI への接続をプロンプト窓だけが持つようにし、接続の重複を防止
 - プロンプトを開いた直後などに、最初の ↑ / ↓ キーでコマンド履歴が表示されない不具合を修正
 
+#### 大きな snapshot とファイルの分割転送（§51）
+
+- snapshot 1 件に約 50 MB まで保存できるようになった。`snapshot -save` は応答の遅いページの先頭だけを保存せず、時間切れとして知らせる
+- CLI bridge とのファイルのやり取りを新しい feature `file_transfer` で分割して運び、SHA-256 で照合する。約 49 KB を超えるファイルの保存が `storage bridge send failed` で失敗する不具合を修正。古い CLI には更新を促す
+- 自分で実行した snapshot や設定のコマンドがファイルを転送している間、プロンプトは進捗を表示して待つ。Ctrl+C か窓を閉じると送信中のファイルを破棄し、完了済みのファイルと内部の snapshot は残す。watch の自動保存と CLI · MCP からの保存は裏で転送する
+- 内部の snapshot、監視登録、watch の cache を IndexedDB（`bmxt_snapshots`）へファイル単位で移した。既存のデータは初回に移行する。BMXT-SNAPSHOT は第 1 版のまま
+- `snapshot -read` の表示は 2 MB までとし、残りは `--open-file` を案内する。遠隔の読み出しも省略したことを示す。検索は 1 件の snapshot から一致行を最大 100 行、空のパターンでは 3 行を出す
+- CLI は snapshot が届くたびに `snapshots/index.json` へ記録し、知らない版の snapshot を上書きせず、`settings_apply` をより小さく分割して送る
+
 #### 活動ログの重要度（§50）
 
 - `[sync]` の活動記録に重要度（`warn` · `info` · `debug` · `trace`）を付け、プロンプトには既定で `info` 以上だけを表示する。生存確認などの定常的な通信は流れなくなる

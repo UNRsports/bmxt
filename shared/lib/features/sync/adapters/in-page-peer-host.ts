@@ -232,6 +232,14 @@ export function createInPagePeerHostStabilizer(): PeerHostStabilizer {
       return session.sendCommand(command)
     },
 
+    async sendCommandDetailed(remoteDeviceId, command) {
+      const session = sessionForRemote(remoteDeviceId)
+      if (!session) {
+        return { ok: false, reason: "not_connected" }
+      }
+      return session.sendCommandDetailed(command)
+    },
+
     async waitForSendBudget(remoteDeviceId, timeoutMs) {
       const session = sessionForRemote(remoteDeviceId)
       if (!session) {

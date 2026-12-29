@@ -9,10 +9,9 @@ import { getRememberedLocalhostCliDeviceId } from "../sync/localhost-cli-peer.ts
 import { getActiveSyncStabilizers, getSyncService } from "../sync/facade/sync-service.ts"
 import { bytesToBase64Url, randomBytes } from "../sync/crypto/bytes.ts"
 import type { SyncBusCommand } from "../sync/types.ts"
-import {
-  SETTINGS_APPLY_CHUNK_BYTES,
-  SETTINGS_APPLY_MAX_CHUNKS
-} from "../sync/wire/wire.gen.ts"
+import { cliOffersFileTransfer, sendCliFile } from "../file-transfer/cli-file-transfer.ts"
+import type { TransferWriteOptions } from "../file-transfer/transfer-options.ts"
+import { isTransferCancelledError, type TransferScope } from "../file-transfer/transfer-scope.ts"
 import type { SnapshotOpenStore } from "../snapshot/snapshot-open-path.ts"
 import { mayOwnPeerTunnels } from "../prompt-link/prompt-realm.ts"
 import { relayFileOpen, relayFileResolve, relayFileStage } from "./cli-relay.ts"
@@ -39,17 +38,6 @@ function newId(): string {
   return bytesToBase64Url(randomBytes(8))
 }
 
-function splitEncodedChunks(encoded: string): string[] {
-  if (encoded.length === 0) {
-    return [""]
-  }
-  const chunks: string[] = []
-  for (let offset = 0; offset < encoded.length; offset += SETTINGS_APPLY_CHUNK_BYTES) {
-    chunks.push(encoded.slice(offset, offset + SETTINGS_APPLY_CHUNK_BYTES))
-  }
-  return chunks
-}
-
 /*
  * EN: Background calls are relayed to the prompt document (see storage-bridge-client.ts).
  * JA: background からの呼び出しはプロンプト頁へ中継する（storage-bridge-client.ts 参照）。
@@ -65,12 +53,13 @@ export async function resolveSnapshotFileOpenPeer(): Promise<SnapshotFileOpenPee
 export async function snapshotFileStageOnCli(
   peer: SnapshotFileOpenPeer,
   fileName: string,
-  bytes: Uint8Array
+  bytes: Uint8Array,
+  options: TransferWriteOptions = {}
 ): Promise<{ ok: true } | { ok: false; detail: string }> {
   if (!mayOwnPeerTunnels()) {
-    return await relayFileStage(peer, fileName, bytes)
+    return await relayFileStage(peer, fileName, bytes, options)
   }
-  return await snapshotFileStageOnCliDirect(peer, fileName, bytes)
+  return await snapshotFileStageOnCliDirect(peer, fileName, async () => bytes, options.scope)
 }
 
 export async function snapshotFileOpenOnCli(
@@ -97,7 +86,7 @@ export async function resolveSnapshotFileOpenPeerDirect(): Promise<SnapshotFileO
   }
   const advert = getPeerCompat(deviceId)
   const features = advert?.features ?? null
-  if (features === null || !features.includes(SNAPSHOT_FILE_OPEN_FEATURE)) {
+  if (features === null || !features.includes(SNAPSHOT_FILE_OPEN_FEATURE) || !cliOffersFileTransfer(deviceId)) {
     return { ok: false, reason: "update_cli" }
   }
   const identity = await loadOrCreateDeviceIdentity()
@@ -138,49 +127,18 @@ async function waitForReply(
 export async function snapshotFileStageOnCliDirect(
   peer: SnapshotFileOpenPeer,
   fileName: string,
-  bytes: Uint8Array
+  load: () => Promise<Uint8Array>,
+  scope: TransferScope | undefined
 ): Promise<{ ok: true } | { ok: false; detail: string }> {
-  const { peerHost } = getActiveSyncStabilizers()
-  const identity = await loadOrCreateDeviceIdentity()
-  const encoded = bytesToBase64Url(bytes)
-  const chunks = splitEncodedChunks(encoded)
-  if (chunks.length > SETTINGS_APPLY_MAX_CHUNKS) {
-    return { ok: false, detail: "too_large" }
+  try {
+    await sendCliFile(peer, "open_cache", fileName, load, scope)
+    return { ok: true }
+  } catch (error) {
+    if (isTransferCancelledError(error)) {
+      throw error
+    }
+    return { ok: false, detail: error instanceof Error ? error.message : String(error) }
   }
-  const transferId = newId()
-  for (let seq = 0; seq < chunks.length; seq += 1) {
-    const id = newId()
-    const command: SyncBusCommand = {
-      type: "snapshot_file_stage",
-      id,
-      from: identity.deviceId,
-      browser: peer.browser,
-      transferId,
-      fileName,
-      seq,
-      total: chunks.length,
-      data: chunks[seq]!
-    }
-    const wait = waitForReply(
-      id,
-      peer.deviceId,
-      (reply) => reply.type === "snapshot_file_stage_result"
-    )
-    const sent = await peerHost.sendCommand(peer.deviceId, command)
-    if (!sent) {
-      return { ok: false, detail: "send_failed" }
-    }
-    const reply = await wait
-    if (reply.type !== "snapshot_file_stage_result" || !reply.ok) {
-      const detail =
-        reply.type === "snapshot_file_stage_result" ? (reply.detail ?? "stage_failed") : "bad_reply"
-      return { ok: false, detail }
-    }
-    if (seq === chunks.length - 1 && !reply.written) {
-      return { ok: false, detail: reply.detail ?? "stage_failed" }
-    }
-  }
-  return { ok: true }
 }
 
 export async function snapshotFileOpenOnCliDirect(
@@ -204,9 +162,10 @@ export async function snapshotFileOpenOnCliDirect(
     peer.deviceId,
     (reply) => reply.type === "snapshot_file_open_result"
   )
-  const sent = await peerHost.sendCommand(peer.deviceId, command)
-  if (!sent) {
-    return { ok: false, detail: "send_failed" }
+  const sent = await peerHost.sendCommandDetailed(peer.deviceId, command)
+  if (sent.ok === false) {
+    void wait.catch(() => undefined)
+    return { ok: false, detail: sent.reason }
   }
   const reply = await wait
   if (reply.type !== "snapshot_file_open_result" || !reply.ok) {

@@ -4,6 +4,8 @@
  */
 
 import { applyHostEffects } from "../../../dispatch/apply-effects.ts"
+import type { TransferScope } from "../../../file-transfer/transfer-scope.ts"
+import { transferScopeForBusy } from "../command-busy/busy-transfer.ts"
 import type { DispatchHostContext } from "../../../dispatch/dispatch-context.ts"
 import type { HostEffect } from "../../../dispatch/effect-types.ts"
 import { tError } from "../../../setting/i18n/ns/error.ts"
@@ -18,9 +20,11 @@ import {
 /** EN: Minimal host ctx for page-local effects (FSA / WebRTC live on the prompt window). */
 export function stubUiEffectDispatchCtx(
   deps: CommandDispatchDeps,
-  locale: UiLocale
+  locale: UiLocale,
+  transferScope: TransferScope | undefined = deps.transferScope
 ): DispatchHostContext {
   return {
+    transferScope,
     enqueueSessionPatch: () => {},
     clearLog: async () => {},
     exitPane: async () => [],
@@ -50,7 +54,7 @@ export function runHostEffectsOnPromptUi(
   void (async () => {
     try {
       const lines = await applyHostEffects(
-        stubUiEffectDispatchCtx(deps, locale),
+        stubUiEffectDispatchCtx(deps, locale, transferScopeForBusy(busyToken)),
         [...effects]
       )
       if (!deps.isBusyTokenActive(busyToken)) {

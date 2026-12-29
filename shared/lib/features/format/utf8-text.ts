@@ -28,21 +28,24 @@ function isLowSurrogate(unit: number): boolean {
  * EN: UTF-8 bytes of the code point starting at `index`, and how many UTF-16 units it uses.
  * JA: `index` から始まるコードポイントの UTF-8 バイト数と、使う UTF-16 単位数。
  */
-function codePointAt(text: string, index: number): { bytes: number; units: number } {
+/** EN: UTF-8 bytes of the code point starting at `index`. */
+function codePointBytesAt(text: string, index: number): number {
   const unit = text.charCodeAt(index)
   if (unit < 0x80) {
-    return { bytes: 1, units: 1 }
+    return 1
   }
   if (unit < 0x800) {
-    return { bytes: 2, units: 1 }
+    return 2
   }
-  if (isHighSurrogate(unit) && index + 1 < text.length) {
-    const next = text.charCodeAt(index + 1)
-    if (isLowSurrogate(next)) {
-      return { bytes: 4, units: 2 }
-    }
+  if (isHighSurrogate(unit) && index + 1 < text.length && isLowSurrogate(text.charCodeAt(index + 1))) {
+    return 4
   }
-  return { bytes: 3, units: 1 }
+  return 3
+}
+
+/** EN: UTF-16 units used by a code point of `bytes` UTF-8 bytes. */
+function unitsOf(bytes: number): number {
+  return bytes === 4 ? 2 : 1
 }
 
 /** EN: UTF-8 byte length of `text`. */
@@ -50,9 +53,9 @@ export function utf8ByteLength(text: string): number {
   let bytes = 0
   let index = 0
   while (index < text.length) {
-    const cp = codePointAt(text, index)
-    bytes += cp.bytes
-    index += cp.units
+    const size = codePointBytesAt(text, index)
+    bytes += size
+    index += unitsOf(size)
   }
   return bytes
 }
@@ -70,12 +73,12 @@ export function exceedsUtf8Bytes(text: string, maxBytes: number): boolean {
   let bytes = 0
   let index = 0
   while (index < text.length) {
-    const cp = codePointAt(text, index)
-    bytes += cp.bytes
+    const size = codePointBytesAt(text, index)
+    bytes += size
     if (bytes > maxBytes) {
       return true
     }
-    index += cp.units
+    index += unitsOf(size)
   }
   return false
 }
@@ -91,12 +94,12 @@ export function clipUtf8(text: string, maxBytes: number): string {
   let bytes = 0
   let index = 0
   while (index < text.length) {
-    const cp = codePointAt(text, index)
-    if (bytes + cp.bytes > maxBytes) {
+    const size = codePointBytesAt(text, index)
+    if (bytes + size > maxBytes) {
       break
     }
-    bytes += cp.bytes
-    index += cp.units
+    bytes += size
+    index += unitsOf(size)
   }
   return text.slice(0, index)
 }
@@ -161,14 +164,14 @@ export function splitUtf8(text: string, maxBytes: number): string[] {
   let bytes = 0
   let index = 0
   while (index < text.length) {
-    const cp = codePointAt(text, index)
-    if (bytes + cp.bytes > maxBytes) {
+    const size = codePointBytesAt(text, index)
+    if (bytes + size > maxBytes) {
       pieces.push(text.slice(start, index))
       start = index
       bytes = 0
     }
-    bytes += cp.bytes
-    index += cp.units
+    bytes += size
+    index += unitsOf(size)
   }
   if (start < text.length) {
     pieces.push(text.slice(start))

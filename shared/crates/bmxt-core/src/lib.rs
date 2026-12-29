@@ -8,6 +8,7 @@ pub mod complete;
 pub mod compound;
 pub mod compound_eligibility;
 pub mod dispatch;
+pub mod file_transfer;
 mod generated;
 pub mod ir;
 pub mod line_parse;
@@ -70,6 +71,12 @@ mod wasm_api {
         crate::ui_gate::ui_action_refusal(kind, sync_enabled)
             .unwrap_or("")
             .to_string()
+    }
+
+    /** EN: File transfer progress and queue decisions (`crate::file_transfer`). */
+    #[wasm_bindgen]
+    pub fn file_transfer(payload_json: &str) -> String {
+        crate::file_transfer::file_transfer_json(payload_json)
     }
 
     /** EN: Snapshot rule validation and matching JSON (`crate::snapshot_rule`). */

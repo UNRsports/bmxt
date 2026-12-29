@@ -22,19 +22,25 @@ snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元
 | **`snapshot -unwatch --url <https-url>`** | タブが閉じていても、その絶対 URL の監視を止める。 |
 | **`snapshot -watch-list`** | 監視中の URL とファイル名を出す。この版が扱えない取得方式の登録は停止中と表示する。 |
 | **`snapshot -scan [<tabId>] --up\|--down [--max <n>]`** | すでに監視中のタブで、取り込み → 100 vh スクロール → 400 ms 待ち → 再取り込みを、端に着くか位置が動かなくなるか `--max`（1–10000）に達するまで繰り返す。既定の `-watch` は自動スクロールしない。走査領域は監視ルールの先頭 `--include`、ルールが無ければ主要なスクロール領域。回数と停止理由（`edge` · `stuck` · `max`）を返す。 |
-| **`snapshot -read --path <path>`** | 内部ストアにある snapshot の Markdown を表示する。`-watch-list` や snapshot 検索に出るファイル名を使う。 |
+| **`snapshot -read --path <path>`** | 内部ストアにある snapshot の Markdown を表示する。`-watch-list` や snapshot 検索に出るファイル名を使う。表示は先頭 2 MB までで、それより長いファイルは `--open-file` で開く。 |
 | **`snapshot -rule-pick [<tabId>]`** | タブ上に要素選択 UI を開く。保存すると `snapshot -rule-set …` を実行する。 |
 | **`snapshot -rule-candidates [<tabId>]`** | タブの URL、各 `--scope` で使われる URL、安定した CSS セレクタ（最大 80 件）を一覧する。各行はセレクタ、取得サイズ、本文の抜粋をタブで区切る。 |
-| **`snapshot -rule-preview [<tabId>] --include '<selector>' [--exclude '<selector>']`** | 指定したセレクタでいまのタブから取得されるテキストを表示する。保存はしない。 |
+| **`snapshot -rule-preview [<tabId>] --include '<selector>' [--exclude '<selector>']`** | 指定したセレクタでいまのタブから取得されるテキストを表示する（先頭 2 MB まで）。保存はしない。 |
 | **`snapshot -rule-set [--id <id>] --scope <exact\|path\|host\|domain> --url <https-url> --include '<selector>' [--exclude '<selector>']`** | 取得ルールを作る。`--id` があればそのルールを更新する。`--include` と `--exclude` は繰り返して指定できる。 |
 | **`snapshot -rule-list`** | ルールの id、範囲、URL、取得するセレクタを一覧する。 |
 | **`snapshot -rule-delete --id <id>`** | ルールを削除する。 |
 | **`snapshot --open-url --store <internal\|bridge> --path <path>`** | snapshot の元ページ URL を新しいタブで開く。 |
-| **`snapshot --open-file --store <internal\|bridge> --path <path>`** | 同じ PC の CLI に、OS の既定アプリで snapshot Markdown を開かせる。拡張ホストだけではファイルを開けない。BMXt-CLI が起動していない、または未接続なら、その旨をプロンプトに出す。つながっている CLI が feature `snapshot_file_open` に未対応なら更新を求める。ディスク上に既にある bridge ファイル（他ブラウザの `bridge/<browser>/…` を含む）はその場所で開く。内部だけの snapshot と、CLI にまだ無いファイルは `~/.config/bmxt/open-cache/<browser>/snapshots/` へ写してから開く。CLI の REPL も既存の bridge ファイルを同様に開く。NonInteractive の `bmxt exec` は Markdown を表示する。 |
+| **`snapshot --open-file --store <internal\|bridge> --path <path>`** | 同じ PC の CLI に、OS の既定アプリで snapshot Markdown を開かせる。拡張ホストだけではファイルを開けない。BMXt-CLI が起動していない、または未接続なら、その旨をプロンプトに出す。つながっている CLI が feature `snapshot_file_open` と `file_transfer` に未対応なら更新を求める。ディスク上に既にある bridge ファイル（他ブラウザの `bridge/<browser>/…` を含む）はその場所で開く。内部だけの snapshot と、CLI にまだ無いファイルは `~/.config/bmxt/open-cache/<browser>/snapshots/` へ写してから開く。CLI の REPL も既存の bridge ファイルを同様に開く。NonInteractive の `bmxt exec` は Markdown を表示する。 |
 
-**tabs ピッカー**のアクションメニュー（`:snapshot`）からも起動できます。
+**tabs ピッカー**のアクションメニュー（`:snapshot`）からも起動できます。選んだタブごとに `snapshot -save <tabId>` を送ります。
 
-**監視（任意・既定オフ）:** BMXt は自動スクロールしない。その URL に旧方式の停止中の監視があるときは、`-watch` が以前のファイルを残したまま新しい監視へ置き換える。監視開始後、スクロール停止、または本文変化の debounce のあと、ページの `document.body.innerText` 全体を取る。取得ごとの全文は **`snapshots/cache/`** に Markdown として残す。統合ファイルは、保存済みの各取得と今回の全文から組み立て直し、長いページで途中が仮想化されて最新末尾が残っていても、重なる窓の前後関係を本文どおりに保つ。あとの取得から消えた行は統合ファイルに残す。表示していない仮想化ログは、手でスクロールするか `snapshot -scan` で全文に現れた分だけ取り込む。**`search -list --snapshot`** · **`--all`** · **`--peers`** は **`snapshots/cache/`** を検索しない。統合済み `watch-v1-body-*.md` は検索対象のまま。tabs ピッカーは監視中の行に印を出す。タブの操作一覧では **スナップショット監視を開始** / **スナップショット監視を停止** が `snapshot -watch <tabId>` または `snapshot -unwatch <tabId>` を送る。混在選択は監視を開始し、選択 URL がすべて監視中のときだけ停止する。CLI · `bmxt exec` · MCP からも、接続中のブラウザに対して同じ watch コマンドを実行できる（下記）。
+**大きなページと転送:** snapshot 1 件には約 50 MB までの本文を保存できます。`-save` は超えた分を切り詰め、監視は統合ファイルがその大きさに達すると追記を止めます。ページが 30 秒応答しないときは、一部だけを保存せずに `-save` を失敗させます。
+
+- 自分で実行した snapshot コマンドがページを取得したりファイルを転送したりしている間、プロンプトは進捗（ファイル名、送信済み / 全体、複数なら何件目か）を表示し、終わるまで次のコマンドを受け付けません。
+- **Ctrl+C** で中断します。送信中のファイルは破棄し、完了済みのファイルは CLI bridge に残ります。内部の snapshot はどちらの場合も残ります。プロンプト窓を閉じた場合も送信中のファイルは破棄されます。
+- `-watch` の自動保存や、CLI · MCP から実行された保存は、プロンプトを止めずに裏で転送します。
+
+**監視（任意・既定オフ）:** BMXt は自動スクロールしない。その URL に旧方式の停止中の監視があるときは、`-watch` が以前のファイルを残したまま新しい監視へ置き換える。監視開始後、スクロール停止、または本文変化の debounce のあと、ページの `document.body.innerText` 全体を取る。取得ごとの全文は **`snapshots/cache/`** に Markdown として残す。統合ファイルは、保存済みの本文、新しい cache（最大 20 MB）、今回の全文から組み立て直し、長いページで途中が仮想化されて最新末尾が残っていても、重なる窓の前後関係を本文どおりに保つ。あとの取得から消えた行は統合ファイルに残す。表示していない仮想化ログは、手でスクロールするか `snapshot -scan` で全文に現れた分だけ取り込む。**`search -list --snapshot`** · **`--all`** · **`--peers`** は **`snapshots/cache/`** を検索しない。統合済み `watch-v1-body-*.md` は検索対象のまま。tabs ピッカーは監視中の行に印を出す。タブの操作一覧では **スナップショット監視を開始** / **スナップショット監視を停止** が `snapshot -watch <tabId>` または `snapshot -unwatch <tabId>` を送る。混在選択は監視を開始し、選択 URL がすべて監視中のときだけ停止する。CLI · `bmxt exec` · MCP からも、接続中のブラウザに対して同じ watch コマンドを実行できる（下記）。
 
 **監視と BMXt 窓:** 監視が動くのは BMXt のプロンプト窓が開いている間だけ。最後のプロンプト窓を閉じると全監視を休止し、ページの監視をやめ、タイトルの `[BMXt watch]` を外し、何も保存しない。登録はブラウザを再起動しても残る。プロンプト窓を開き直すと監視を自動で再開し、その時点でページに表示されている内容を取り込む。窓を閉じている間に現れて消えた変化は記録されない。CLI bridge へのミラーは、プロンプト窓が持つ CLI への接続を使う。
 
@@ -66,12 +72,12 @@ snapshot -watch <tabId> --rule <ruleId> --device <id>
 
 **保存先**（**`setting -list`** で設定。draft 待ちではない）:
 
-保存のたびに **`bmxt_snapshots_v1`** へ書く。ディスク側はミラー。**`setting -reload`** はディスク上の Markdown を内部へ重ねる（内部だけにあるファイルは残す）。ローカルの **`search -list --snapshot`** は内部ストアに加え、localhost CLI がつながっているときはそのブラウザの CLI bridge snapshot も読む。**`search -list --peers`** は CLI へ **`search_query`** を送り、CLI は各ブラウザの bridge snapshot を検索する。
+保存のたびに内部の snapshot ストア（IndexedDB **`bmxt_snapshots`**）へ書く。ディスク側はミラー。**`setting -reload`** はディスク上の Markdown を内部へ重ねる（内部だけにあるファイルは残す）。ローカルの **`search -list --snapshot`** は内部ストアに加え、localhost CLI がつながっているときはそのブラウザの CLI bridge snapshot のうち内部に無いものも読む。1 件の snapshot からは一致行を最大 100 行、パターンが空なら先頭 3 行を出す。**`search -list --peers`** は CLI へ **`search_query`** を送り、CLI は各ブラウザの bridge snapshot を検索する。
 
 | モード | 場所 |
 |--------|------|
 | **設定と同梱**（既定） | 設定の保存先に追従。内部のみ、FSA の **`bmxt-ui-settings/snapshots/`**、または CLI の **`~/.config/bmxt/bridge/<browser>/bmxt-ui-settings/snapshots/`** |
-| **拡張機能内のみ** | **`bmxt_snapshots_v1`** のみ。ディスクへは書かない |
+| **拡張機能内のみ** | 内部ストア **`bmxt_snapshots`** のみ。ディスクへは書かない |
 | **外部フォルダ**（独立） | 内部コピーに加え FSA の **`bmxt-ui-settings/snapshots/`**（Firefox 不可） |
 | **CLI bridge**（独立） | 内部コピーに加え CLI bridge の **`snapshots/`** |
 | **Obsidian Vault** | 内部コピーに加えユーザー指定 Vault 内 **`BMXt/snapshots/`**（FSA。設定バンドルとは独立） |
@@ -79,11 +85,11 @@ snapshot -watch <tabId> --rule <ruleId> --device <id>
 **注意:**
 
 - **0.97.2 より前からの更新:** 以前の版で外部フォルダや Obsidian Vault に保存した snapshot はディスク上にしかない。**`setting -reload`** を一度実行して内部へ読み込む。
-- **アンインストール:** 内部 snapshot は **`chrome.storage.local`** にあり、**拡張機能をアンインストールすると消える**。**外部設定バンドル** · **CLI bridge ディレクトリ** · **Obsidian Vault** へミラーしたものはディスク上に残る。
+- **アンインストール:** 内部 snapshot は拡張機能の **IndexedDB** にあり、**拡張機能をアンインストールすると消える**。**外部設定バンドル** · **CLI bridge ディレクトリ** · **Obsidian Vault** へミラーしたものはディスク上に残る。
 - **アプリ内の編集・削除は未実装。** Markdown を直したいときはファイル保存先を使い、BMXt 外で編集してから **`setting -reload`** する。
 - **`--peers` で `--path` が `bridge/<他ブラウザ>/…` のヒット:** 拡張の `snapshot --open-file` は同じ PC の CLI に依頼し、CLI は `bridge/<browser>/` をすべて開ける。拡張ホストの検索は、このブラウザの内部ストアとこのブラウザの bridge 写しを読む。
 
 保存済み snapshot は **`search -list --snapshot`**（**`--all`** に含む）で検索できます。search ピッカーでは snapshot 行の **`→`** で開き方（元ページ `snapshot --open-url …` / ファイル `snapshot --open-file …`）を選べます。
 
-**実装:** **`lib/features/snapshot/`**（`snapshot-save-tab.ts`、`snapshot-markdown.ts`、`snapshot-storage.ts`、`snapshot-vault-store.ts`、`snapshot-watch-*.ts`、`snapshot-rule-*.ts`）、Effect **`search_snapshot`**、**`snapshot_ops`**、**`snapshot_query`**、**`snapshot_open`**、設定キー **`bmxt_snapshot_storage_v1`**、**`bmxt_snapshot_rules_v1`**、**`bmxt_snapshot_watch_v1`**、**`bmxt_snapshot_watch_cache_v1`**。cache の Markdown は論理パス **`snapshots/cache/`** に置き、**`search -list --snapshot`** には出さない。
+**実装:** **`lib/features/snapshot/`**（`snapshot-save-tab.ts`、`snapshot-db.ts`、`snapshot-markdown.ts`、`snapshot-storage.ts`、`snapshot-vault-store.ts`、`snapshot-watch-*.ts`、`snapshot-rule-*.ts`）、Effect **`search_snapshot`**、**`snapshot_ops`**、**`snapshot_query`**、**`snapshot_open`**、ファイル転送 **`lib/features/file-transfer/`**、設定キー **`bmxt_snapshot_storage_v1`**、**`bmxt_snapshot_rules_v1`**、ファイル · 監視登録 · watch cache を置く IndexedDB **`bmxt_snapshots`**。cache の Markdown は論理パス **`snapshots/cache/`** に置き、**`search -list --snapshot`** には出さない。
 

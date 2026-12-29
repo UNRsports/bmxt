@@ -30,15 +30,15 @@ export type SnapshotCapture = "body" | "rule"
 export type SnapshotRuleScope = "exact" | "path" | "host" | "domain"
 
 /** Body of one snapshot -save file. */
-export const SNAPSHOT_BODY_MAX_BYTES = 600000
+export const SNAPSHOT_BODY_MAX_BYTES = 50000000
 /** Body of one merged watch file. */
-export const SNAPSHOT_WATCH_BODY_MAX_BYTES = 2000000
+export const SNAPSHOT_WATCH_BODY_MAX_BYTES = 50000000
 /** Text of one watch capture. */
-export const SNAPSHOT_WATCH_CAPTURE_MAX_BYTES = 1500000
+export const SNAPSHOT_WATCH_CAPTURE_MAX_BYTES = 50000000
 /** Whole snapshots/*.md file on the CLI bridge and open-cache. */
-export const SNAPSHOT_FILE_MAX_BYTES = 2100000
+export const SNAPSHOT_FILE_MAX_BYTES = 50100000
 /** Whole snapshots/cache/*.md file on the CLI bridge. */
-export const SNAPSHOT_CACHE_FILE_MAX_BYTES = 1600000
+export const SNAPSHOT_CACHE_FILE_MAX_BYTES = 50100000
 /** snapshots/index.json on the CLI bridge. */
 export const SNAPSHOT_INDEX_MAX_BYTES = 600000
 /** Snapshot file name. */
@@ -54,7 +54,9 @@ export const SNAPSHOT_WATCH_MAX_ENTRIES = 20
 /** Cache files per watched URL. */
 export const SNAPSHOT_WATCH_CACHE_MAX_FILES = 48
 /** Total cache bytes per watched URL. */
-export const SNAPSHOT_WATCH_CACHE_MAX_TOTAL_BYTES = 50000000
+export const SNAPSHOT_WATCH_CACHE_MAX_TOTAL_BYTES = 100000000
+/** Newest cache bytes fed into one watch merge. The newest cache file is always used. */
+export const SNAPSHOT_WATCH_MERGE_CACHE_MAX_BYTES = 20000000
 /** Saved snapshot rules. */
 export const SNAPSHOT_RULE_MAX_ENTRIES = 100
 /** Selectors in each of include and exclude. */
@@ -65,3 +67,9 @@ export const SNAPSHOT_RULE_SELECTOR_MAX_BYTES = 512
 export const SNAPSHOT_RULE_FILE_MAX_BYTES = 8192
 /** Snapshot rule id. */
 export const SNAPSHOT_RULE_ID_MAX_BYTES = 64
+/** Text shown by one snapshot -read. */
+export const SNAPSHOT_READ_MAX_BYTES = 2000000
+/** Matching lines reported for one snapshot. */
+export const SNAPSHOT_SEARCH_MAX_MATCHES = 100
+/** Lines shown for one snapshot when the search pattern is empty. */
+export const SNAPSHOT_SEARCH_PREVIEW_LINES = 3

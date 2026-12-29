@@ -9,6 +9,7 @@ export async function applySearchSnapshotEffect(
   e: E
 ): Promise<string[]> {
   return searchSnapshotLines(e.pattern, ctx.shouldCancel, {
-    includeCliBridge: ctx.searchIncludeCliBridgeSnapshots === true
+    includeCliBridge: ctx.searchIncludeCliBridgeSnapshots === true,
+    scope: ctx.transferScope
   })
 }

@@ -268,6 +268,17 @@ impl PeerSession {
         }
     }
 
+    /// EN: Bytes queued on the DataChannel, or `None` when it is not open.
+    pub async fn buffered_amount(&self) -> Option<usize> {
+        let guard = self.channel.lock().await;
+        match guard.as_ref() {
+            Some(dc) if dc.ready_state() == RTCDataChannelState::Open => {
+                Some(dc.buffered_amount().await)
+            }
+            _ => None,
+        }
+    }
+
     pub async fn send_command(&self, command: &SyncBusCommand) -> Result<(), PeerRtcError> {
         let text = command.to_text()?;
         if text.len() > WIRE_SOFT_CAP_BYTES {

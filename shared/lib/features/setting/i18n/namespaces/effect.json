@@ -1,4 +1,20 @@
 {
+  "effect.snapshotRead.truncated": {
+    "ja": "（長いため先頭の {shown} バイトだけを表示しています。全体は {total} バイトです。全文は --open-file で開いてください）",
+    "en": "(Showing the first {shown} of {total} bytes. Use --open-file to view the whole file.)"
+  },
+  "effect.snapshotRead.remoteTruncated": {
+    "ja": "（遠隔での読み出しの上限を超えたため、先頭だけを返しています。全体は {total} バイトです）",
+    "en": "(This exceeds the remote read limit, so only the beginning is returned. The whole text is {total} bytes.)"
+  },
+  "effect.snapshotWatch.mirrorFailedReason": {
+    "ja": "snapshot watch: 拡張機能内には保存しましたが、ディスク側への書き込みに失敗しました — {reason}",
+    "en": "snapshot watch: saved internally but failed to write the disk mirror — {reason}"
+  },
+  "effect.snapshotOpen.fileFailedReason": {
+    "ja": "error: snapshot ファイルを開けませんでした: {path} — {reason}",
+    "en": "error: could not open snapshot file: {path} — {reason}"
+  },
   "effect.clearLog.done": {
     "ja": "(ログをクリアしました)",
     "en": "(log cleared)"

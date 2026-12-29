@@ -1,3 +1,5 @@
+import type { TransferScope } from "../file-transfer/transfer-scope.ts"
+import { transferFailureReason } from "../file-transfer/transfer-failure.ts"
 /**
  * EN: One-shot setting operations (export / import / FSA / bg / reset) for UiAction host.
  * JA: UiAction ホスト向け setting ワンショット操作（export / import / FSA / bg / reset）。
@@ -120,7 +122,8 @@ export async function runSettingExportCui(
 export async function runSettingImportCui(
   current: SettingListPickerState | null,
   replaceUiSettingsState: (settings: UiSettings) => void,
-  locale: UiLocale
+  locale: UiLocale,
+  scope?: TransferScope
 ): Promise<SettingCuiOpResult> {
   const result = await importUiSettingsZipFromFilePicker()
   if (result.ok === false) {
@@ -137,7 +140,8 @@ export async function runSettingImportCui(
   }
   const { settings, externalWriteFailed } = await commitUiSettings(
     result.settings,
-    replaceUiSettingsState
+    replaceUiSettingsState,
+    scope
   )
   const lines = [tSetting("setting.import.done", locale)]
   if (externalWriteFailed) {
@@ -155,7 +159,8 @@ export async function runSettingBgImportCui(
   committed: UiSettings,
   layer: string,
   replaceUiSettingsState: (settings: UiSettings) => void,
-  locale: UiLocale
+  locale: UiLocale,
+  scope?: TransferScope
 ): Promise<SettingCuiOpResult> {
   const result = await importBackgroundImageFromFilePicker()
   if (result.ok === false) {
@@ -172,7 +177,8 @@ export async function runSettingBgImportCui(
   const nextSettings = applySettingDraftPatchToSettings(base, patch)
   const { settings, externalWriteFailed } = await commitUiSettings(
     nextSettings,
-    replaceUiSettingsState
+    replaceUiSettingsState,
+    scope
   )
   const lines = [
     tSetting("setting.bgImage.imported", locale, {
@@ -194,13 +200,15 @@ export async function runSettingResetDefaultCui(
   current: SettingListPickerState | null,
   committed: UiSettings,
   replaceUiSettingsState: (settings: UiSettings) => void,
-  locale: UiLocale
+  locale: UiLocale,
+  scope?: TransferScope
 ): Promise<SettingCuiOpResult> {
   const base = current !== null ? current.draft : committed
   const nextSettings = applySettingDraftPatchToSettings(base, APPEARANCE_RESET_PATCH)
   const { settings, externalWriteFailed } = await commitUiSettings(
     nextSettings,
-    replaceUiSettingsState
+    replaceUiSettingsState,
+    scope
   )
   const lines = [tSetting("setting.appearance.reset", locale)]
   if (externalWriteFailed) {
@@ -220,7 +228,8 @@ export async function runSettingResetDefaultCui(
 export async function runSettingRestoreSetupCui(
   current: SettingListPickerState | null,
   replaceUiSettingsState: (settings: UiSettings) => void,
-  locale: UiLocale
+  locale: UiLocale,
+  scope?: TransferScope
 ): Promise<SettingCuiOpResult> {
   const stored = await chrome.storage.local.get(UI_SETTINGS_PRE_SETUP_BACKUP_KEY)
   const raw: unknown = stored[UI_SETTINGS_PRE_SETUP_BACKUP_KEY]
@@ -232,7 +241,7 @@ export async function runSettingRestoreSetupCui(
     return { lines: [tSetting("setting.restoreSetup.invalid", locale)] }
   }
   const restored = normalizeUiSettings(backup.settings)
-  const { settings, externalWriteFailed } = await commitUiSettings(restored, replaceUiSettingsState)
+  const { settings, externalWriteFailed } = await commitUiSettings(restored, replaceUiSettingsState, scope)
   await chrome.storage.local.remove(UI_SETTINGS_PRE_SETUP_BACKUP_KEY)
   const lines = [tSetting("setting.restoreSetup.done", locale, { savedAt: backup.savedAt })]
   if (externalWriteFailed) {
@@ -253,7 +262,8 @@ export async function runSettingStorageCui(
   current: SettingListPickerState | null,
   mode: UiSettingsStorageMode,
   replaceUiSettingsState: (settings: UiSettings) => void,
-  locale: UiLocale
+  locale: UiLocale,
+  scope?: TransferScope
 ): Promise<SettingCuiOpResult> {
   if (mode === "internal") {
     await activateInternalUiSettingsStorage()
@@ -265,16 +275,16 @@ export async function runSettingStorageCui(
   if (mode === "bridge") {
     const probed = await probeStorageBridgeCli()
     if (probed.ok === false) {
-      return { lines: [tSetting("setting.storage.bridgeUnavailable", locale, { message: probed.message })] }
+      return { lines: [tSetting("setting.storage.bridgeUnavailable", locale, { message: transferFailureReason(probed.message, locale) })] }
     }
     await activateBridgeUiSettingsStorage()
     const settings = await loadUiSettingsInternalCache()
-    const { externalWriteFailed } = await commitUiSettings(settings, replaceUiSettingsState)
+    const { externalWriteFailed } = await commitUiSettings(settings, replaceUiSettingsState, scope)
     const snapshotConfig = await loadSnapshotStorageConfig()
     const settingsConfig = await loadUiSettingsStorageConfig()
     const migrateLines =
       resolveSnapshotDestination(snapshotConfig, settingsConfig) === "bridge"
-        ? await migrateSnapshotsToBridgeWithLog(locale)
+        ? await migrateSnapshotsToBridgeWithLog(locale, scope)
         : []
     const lines = [tSetting("setting.storage.bridgeActivated", locale), ...migrateLines]
     if (externalWriteFailed) {
@@ -304,7 +314,7 @@ export async function runSettingStorageCui(
   }
   await activateExternalUiSettingsStorage(picked.handle, picked.directoryName)
   const settings = await loadUiSettingsInternalCache()
-  const { externalWriteFailed } = await commitUiSettings(settings, replaceUiSettingsState)
+  const { externalWriteFailed } = await commitUiSettings(settings, replaceUiSettingsState, scope)
   const snapshotConfig = await loadSnapshotStorageConfig()
   const settingsConfig = await loadUiSettingsStorageConfig()
   const migrateLines =
@@ -327,11 +337,11 @@ export async function runSettingStorageCui(
   }
 }
 
-async function migrateSnapshotsToBridgeWithLog(locale: UiLocale): Promise<string[]> {
-  const result = await migrateSnapshotsInternalToBridge()
+async function migrateSnapshotsToBridgeWithLog(locale: UiLocale, scope?: TransferScope): Promise<string[]> {
+  const result = await migrateSnapshotsInternalToBridge(scope)
   if (result.ok === false) {
     return expandDispatchMsgs(
-      [{ key: "cmd.snapshot.migrate.failed", params: { message: result.error } }],
+      [{ key: "cmd.snapshot.migrate.failed", params: { message: transferFailureReason(result.error, locale) } }],
       locale
     )
   }
@@ -378,7 +388,8 @@ export async function runSettingPickDirCui(locale: UiLocale): Promise<SettingCui
 export async function runSettingReloadCui(
   current: SettingListPickerState | null,
   replaceUiSettingsState: (settings: UiSettings) => void,
-  locale: UiLocale
+  locale: UiLocale,
+  scope?: TransferScope
 ): Promise<SettingCuiOpResult> {
   const settingsConfig = await loadUiSettingsStorageConfig()
   const snapshotConfig = await loadSnapshotStorageConfig()
@@ -398,32 +409,32 @@ export async function runSettingReloadCui(
         ]
       }
     }
-    const committed = await commitUiSettings(reloaded.settings, replaceUiSettingsState)
+    const committed = await commitUiSettings(reloaded.settings, replaceUiSettingsState, scope)
     settings = committed.settings
     externalWriteFailed = committed.externalWriteFailed
     lines.push(tSetting("setting.storage.reloadCommitted", locale))
   } else if (settingsConfig.mode === "bridge") {
-    const reloaded = await reloadUiSettingsFromBridge()
+    const reloaded = await reloadUiSettingsFromBridge(scope)
     if (reloaded.ok === false) {
       return {
         lines: [
           tSetting("setting.storage.reloadFailed", locale, {
-            message: reloaded.message
+            message: transferFailureReason(reloaded.message, locale)
           })
         ]
       }
     }
-    const committed = await commitUiSettings(reloaded.settings, replaceUiSettingsState)
+    const committed = await commitUiSettings(reloaded.settings, replaceUiSettingsState, scope)
     settings = committed.settings
     externalWriteFailed = committed.externalWriteFailed
     lines.push(tSetting("setting.storage.reloadCommitted", locale))
   }
 
   if (snapshotDest !== "internal") {
-    const snap = await reloadSnapshotsFromResolvedDestination()
+    const snap = await reloadSnapshotsFromResolvedDestination(scope)
     if (snap.ok === false) {
       lines.push(
-        tSetting("setting.storage.snapshotReloadFailed", locale, { message: snap.message })
+        tSetting("setting.storage.snapshotReloadFailed", locale, { message: transferFailureReason(snap.message, locale) })
       )
     } else {
       lines.push(
@@ -450,7 +461,8 @@ export async function runSettingReloadCui(
 export async function runSettingSnapshotStorageCui(
   current: SettingListPickerState | null,
   mode: SnapshotStorageDestination,
-  locale: UiLocale
+  locale: UiLocale,
+  scope?: TransferScope
 ): Promise<SettingCuiOpResult> {
   if (mode === "bundled") {
     await activateBundledSnapshotStorage()
@@ -469,10 +481,10 @@ export async function runSettingSnapshotStorageCui(
   if (mode === "bridge") {
     const probed = await probeStorageBridgeCli()
     if (probed.ok === false) {
-      return { lines: [tSetting("setting.storage.bridgeUnavailable", locale, { message: probed.message })] }
+      return { lines: [tSetting("setting.storage.bridgeUnavailable", locale, { message: transferFailureReason(probed.message, locale) })] }
     }
     await saveSnapshotStorageConfig({ destination: "bridge", vaultDirectoryName: null })
-    const migrateLines = await migrateSnapshotsToBridgeWithLog(locale)
+    const migrateLines = await migrateSnapshotsToBridgeWithLog(locale, scope)
     return {
       lines: [tSetting("setting.snapshotStorage.bridgeActivated", locale), ...migrateLines],
       nextDraft: current !== null ? settingPickerGoToView("main", current) : undefined

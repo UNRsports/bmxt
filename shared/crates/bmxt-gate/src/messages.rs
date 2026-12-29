@@ -92,6 +92,16 @@ pub fn failure_reply(request: &Envelope, self_id: &str, id: &str, detail: &str) 
         "storage_bridge_list" => ("storage_bridge_list_result", json!({ "files": [] })),
         "snapshot_file_stage" => ("snapshot_file_stage_result", json!({ "written": false })),
         "snapshot_file_open" => ("snapshot_file_open_result", json!({})),
+        "file_transfer_begin" => ("file_transfer_begin_result", json!({ "written": false })),
+        "file_transfer_chunk" => (
+            "file_transfer_chunk_result",
+            json!({ "received": 0, "written": false }),
+        ),
+        "file_transfer_abort" => ("file_transfer_abort_result", json!({})),
+        "file_transfer_get" => (
+            "file_transfer_get_result",
+            json!({ "present": false, "size": 0, "sha256": "", "total": 0 }),
+        ),
         "snapshot_query" => ("snapshot_query_result", json!({ "text": "" })),
         "snapshot_ops" => ("snapshot_ops_result", json!({ "text": "" })),
         _ => return None,

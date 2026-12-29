@@ -373,6 +373,26 @@ export function buildSnapshotWatchToggleCommandLine(
 }
 
 /**
+ * EN: `snapshot -save <tabId>` lines for the tab picker. Multiple tabs become a `;` compound.
+ * JA: タブピッカー用の `snapshot -save <tabId>`。複数タブは `;` の複合行にする。
+ */
+export function buildSnapshotSaveCommandLine(tabIds: readonly number[]): string | null {
+  const ids: number[] = []
+  for (const id of tabIds) {
+    if (!Number.isInteger(id) || id <= 0) {
+      continue
+    }
+    if (!ids.includes(id)) {
+      ids.push(id)
+    }
+  }
+  if (ids.length === 0) {
+    return null
+  }
+  return ids.map((id) => `snapshot -save ${id}`).join(" ; ")
+}
+
+/**
  * EN: `open --into-window <id> <url>` for new-tab URL panel.
  * Returns null when URL is empty or not http(s) — caller keeps Chrome create fallback.
  */

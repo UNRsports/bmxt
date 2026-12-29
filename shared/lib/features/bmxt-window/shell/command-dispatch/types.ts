@@ -1,3 +1,4 @@
+import type { TransferScope } from "../../../file-transfer/transfer-scope.ts"
 import type { SessionPatch } from "../../terminal-sessions/session-patches"
 import type { ExternalSettingsRecoveryAnswerResult } from "../../../setting/external-settings-startup"
 import type { JobRunner } from "../../../job"
@@ -32,6 +33,8 @@ export type CommandDispatchDeps = {
   isCommandBusy: () => boolean
   isBusyTokenActive: (token: CommandBusyToken) => boolean
   cancelCommandBusy: () => void
+  /** EN: Foreground transfer scope shared by the segments of one compound line. */
+  transferScope?: TransferScope
   tabPickerRef: React.MutableRefObject<any>
   searchListPickerRef: React.MutableRefObject<any>
   domListPickerRef: React.MutableRefObject<any>

@@ -15,8 +15,7 @@ describe("paused snapshot watch entries", () => {
           fileName: "watch-legacy.md",
           title: "chat",
           capture: "legacy",
-          bodyText: "old",
-          lastFullText: "old",
+          lastCacheFileName: "",
           lastFingerprint: "fp",
           updatedAt: "2026-01-01T00:00:00.000Z"
         }

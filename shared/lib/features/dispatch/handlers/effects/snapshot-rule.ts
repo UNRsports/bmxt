@@ -114,7 +114,7 @@ export async function runSnapshotRule(ctx: DispatchHostContext, e: E): Promise<S
     if (result.updated) {
       lines.push(...stoppedLines(ctx, await stopSnapshotWatchesForRule(rule.id)))
     }
-    if (!(await mirrorSnapshotRule(result.saved))) {
+    if (!(await mirrorSnapshotRule(result.saved, ctx.transferScope))) {
       lines.push(effectT(ctx, "effect.snapshotRule.mirrorFailed", {}))
     }
     return snapshotSucceeded(lines)
@@ -127,7 +127,7 @@ export async function runSnapshotRule(ctx: DispatchHostContext, e: E): Promise<S
     }
     const lines = [effectT(ctx, "effect.snapshotRule.deleted", { id: e.id })]
     lines.push(...stoppedLines(ctx, await stopSnapshotWatchesForRule(e.id)))
-    if (!(await removeMirroredSnapshotRule(result.removed))) {
+    if (!(await removeMirroredSnapshotRule(result.removed, ctx.transferScope))) {
       lines.push(effectT(ctx, "effect.snapshotRule.mirrorFailed", {}))
     }
     return snapshotSucceeded(lines)

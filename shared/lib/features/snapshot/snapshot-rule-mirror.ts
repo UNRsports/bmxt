@@ -1,3 +1,4 @@
+import type { TransferScope } from "../file-transfer/transfer-scope.ts"
 import { loadUiSettingsStorageConfig } from "../setting/settings-storage-config.ts"
 import {
   resolveStorageBridgePeer,
@@ -71,16 +72,30 @@ async function writeToDir(snapshotsDir: FileSystemDirectoryHandle, item: Snapsho
   await writable.close()
 }
 
-async function readBridgeText(peer: StorageBridgePeer, fileName: string): Promise<string | null> {
-  const bytes = await storageBridgeGetFile(peer, `${RULES_PREFIX}${fileName}`)
+async function readBridgeText(
+  peer: StorageBridgePeer,
+  fileName: string,
+  scope: TransferScope | undefined
+): Promise<string | null> {
+  const bytes = await storageBridgeGetFile(peer, `${RULES_PREFIX}${fileName}`, scope)
   return bytes === null ? null : new TextDecoder().decode(bytes)
 }
 
-async function writeToBridge(peer: StorageBridgePeer, item: SnapshotRuleItem): Promise<void> {
-  if (isUnknownRuleVersion(await readBridgeText(peer, item.fileName))) {
-    throw new Error(`snapshot rule has an unknown version: ${item.fileName}`)
+async function writeToBridge(
+  peer: StorageBridgePeer,
+  item: SnapshotRuleItem,
+  scope: TransferScope | undefined
+): Promise<void> {
+  try {
+    await storageBridgePutFile(peer, `${RULES_PREFIX}${item.fileName}`, new TextEncoder().encode(item.text), {
+      scope
+    })
+  } catch (error) {
+    if (error instanceof Error && error.message === "unknown_rule_version") {
+      throw new Error(`snapshot rule has an unknown version: ${item.fileName}`)
+    }
+    throw error
   }
-  await storageBridgePutFile(peer, `${RULES_PREFIX}${item.fileName}`, new TextEncoder().encode(item.text))
 }
 
 async function bridgePeer(): Promise<StorageBridgePeer> {
@@ -129,13 +144,13 @@ async function resolveTarget(create: boolean): Promise<Target | null> {
 }
 
 /** EN: Returns false when the disk copy could not be written. */
-export async function mirrorSnapshotRule(item: SnapshotRuleItem): Promise<boolean> {
+export async function mirrorSnapshotRule(item: SnapshotRuleItem, scope?: TransferScope): Promise<boolean> {
   try {
     const target = await resolveTarget(true)
     if (target?.kind === "dir") {
       await writeToDir(target.snapshotsDir, item)
     } else if (target?.kind === "bridge") {
-      await writeToBridge(target.peer, item)
+      await writeToBridge(target.peer, item, scope)
     }
     return true
   } catch {
@@ -143,7 +158,7 @@ export async function mirrorSnapshotRule(item: SnapshotRuleItem): Promise<boolea
   }
 }
 
-export async function removeMirroredSnapshotRule(item: SnapshotRuleItem): Promise<boolean> {
+export async function removeMirroredSnapshotRule(item: SnapshotRuleItem, scope?: TransferScope): Promise<boolean> {
   try {
     const target = await resolveTarget(false)
     if (target?.kind === "dir") {
@@ -154,7 +169,7 @@ export async function removeMirroredSnapshotRule(item: SnapshotRuleItem): Promis
         await rulesDir.removeEntry(item.fileName)
       }
     } else if (target?.kind === "bridge") {
-      await storageBridgePutFile(target.peer, `${RULES_PREFIX}${item.fileName}`, new Uint8Array())
+      await storageBridgePutFile(target.peer, `${RULES_PREFIX}${item.fileName}`, new Uint8Array(), { scope })
     }
     return true
   } catch {
@@ -168,14 +183,14 @@ export async function mirrorAllSnapshotRulesToDir(snapshotsDir: FileSystemDirect
   }
 }
 
-export async function mirrorAllSnapshotRulesToBridge(): Promise<void> {
+export async function mirrorAllSnapshotRulesToBridge(scope?: TransferScope): Promise<void> {
   const items = await listSnapshotRules()
   if (items.length === 0) {
     return
   }
   const peer = await bridgePeer()
   for (const item of items) {
-    await writeToBridge(peer, item)
+    await writeToBridge(peer, item, scope)
   }
 }
 
@@ -190,7 +205,7 @@ function acceptRule(fileName: string, text: string | null): unknown | null {
   return `${(parsed as { id?: unknown }).id}.json` === fileName ? parsed : null
 }
 
-async function readMirroredRules(): Promise<unknown[]> {
+async function readMirroredRules(scope: TransferScope | undefined): Promise<unknown[]> {
   const target = await resolveTarget(false)
   const out: unknown[] = []
   if (target?.kind === "dir") {
@@ -213,7 +228,7 @@ async function readMirroredRules(): Promise<unknown[]> {
       }
     }
   } else if (target?.kind === "bridge") {
-    for (const rel of await storageBridgeListFiles(target.peer)) {
+    for (const rel of await storageBridgeListFiles(target.peer, scope)) {
       if (out.length >= SNAPSHOT_RULE_MAX_ENTRIES) {
         break
       }
@@ -224,7 +239,7 @@ async function readMirroredRules(): Promise<unknown[]> {
       if (!RULE_FILE_RE.test(fileName)) {
         continue
       }
-      const rule = acceptRule(fileName, await readBridgeText(target.peer, fileName))
+      const rule = acceptRule(fileName, await readBridgeText(target.peer, fileName, scope))
       if (rule !== null) {
         out.push(rule)
       }
@@ -234,6 +249,6 @@ async function readMirroredRules(): Promise<unknown[]> {
 }
 
 /** EN: Read disk rules back into the internal store. Returns ids whose content changed. */
-export async function reloadMirroredSnapshotRules(): Promise<string[]> {
-  return overlaySnapshotRules(await readMirroredRules())
+export async function reloadMirroredSnapshotRules(scope?: TransferScope): Promise<string[]> {
+  return overlaySnapshotRules(await readMirroredRules(scope))
 }

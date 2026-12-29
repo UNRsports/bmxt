@@ -28,15 +28,15 @@ pub const SNAPSHOT_CAPTURES: &[&str] = &["body", "rule"];
 pub const SNAPSHOT_RULE_SCOPES: &[&str] = &["exact", "path", "host", "domain"];
 
 /// Body of one snapshot -save file.
-pub const SNAPSHOT_BODY_MAX_BYTES: usize = 600000;
+pub const SNAPSHOT_BODY_MAX_BYTES: usize = 50000000;
 /// Body of one merged watch file.
-pub const SNAPSHOT_WATCH_BODY_MAX_BYTES: usize = 2000000;
+pub const SNAPSHOT_WATCH_BODY_MAX_BYTES: usize = 50000000;
 /// Text of one watch capture.
-pub const SNAPSHOT_WATCH_CAPTURE_MAX_BYTES: usize = 1500000;
+pub const SNAPSHOT_WATCH_CAPTURE_MAX_BYTES: usize = 50000000;
 /// Whole snapshots/*.md file on the CLI bridge and open-cache.
-pub const SNAPSHOT_FILE_MAX_BYTES: usize = 2100000;
+pub const SNAPSHOT_FILE_MAX_BYTES: usize = 50100000;
 /// Whole snapshots/cache/*.md file on the CLI bridge.
-pub const SNAPSHOT_CACHE_FILE_MAX_BYTES: usize = 1600000;
+pub const SNAPSHOT_CACHE_FILE_MAX_BYTES: usize = 50100000;
 /// snapshots/index.json on the CLI bridge.
 pub const SNAPSHOT_INDEX_MAX_BYTES: usize = 600000;
 /// Snapshot file name.
@@ -52,7 +52,9 @@ pub const SNAPSHOT_WATCH_MAX_ENTRIES: usize = 20;
 /// Cache files per watched URL.
 pub const SNAPSHOT_WATCH_CACHE_MAX_FILES: usize = 48;
 /// Total cache bytes per watched URL.
-pub const SNAPSHOT_WATCH_CACHE_MAX_TOTAL_BYTES: usize = 50000000;
+pub const SNAPSHOT_WATCH_CACHE_MAX_TOTAL_BYTES: usize = 100000000;
+/// Newest cache bytes fed into one watch merge. The newest cache file is always used.
+pub const SNAPSHOT_WATCH_MERGE_CACHE_MAX_BYTES: usize = 20000000;
 /// Saved snapshot rules.
 pub const SNAPSHOT_RULE_MAX_ENTRIES: usize = 100;
 /// Selectors in each of include and exclude.
@@ -63,3 +65,9 @@ pub const SNAPSHOT_RULE_SELECTOR_MAX_BYTES: usize = 512;
 pub const SNAPSHOT_RULE_FILE_MAX_BYTES: usize = 8192;
 /// Snapshot rule id.
 pub const SNAPSHOT_RULE_ID_MAX_BYTES: usize = 64;
+/// Text shown by one snapshot -read.
+pub const SNAPSHOT_READ_MAX_BYTES: usize = 2000000;
+/// Matching lines reported for one snapshot.
+pub const SNAPSHOT_SEARCH_MAX_MATCHES: usize = 100;
+/// Lines shown for one snapshot when the search pattern is empty.
+pub const SNAPSHOT_SEARCH_PREVIEW_LINES: usize = 3;

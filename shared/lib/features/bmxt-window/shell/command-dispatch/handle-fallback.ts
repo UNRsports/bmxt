@@ -9,6 +9,7 @@ import type { HostEffect } from "../../../dispatch/effect-types"
 import { effectsRequirePromptWebRtc } from "../../../dispatch/prompt-webrtc-effects"
 import { runHostEffectsOnPromptUi } from "./prompt-webrtc-apply"
 import { shouldCancelJob } from "../../../job"
+import { transferScopeForBusy } from "../command-busy/busy-transfer.ts"
 import { tError } from "../../../setting/i18n/ns/error"
 import { tShell } from "../../../setting/i18n/ns/shell"
 import {
@@ -80,7 +81,8 @@ export function dispatchFallbackCommand(
           deps.sessionId,
           deps.sessionOrderLength,
           locale,
-          deps.hostKind
+          deps.hostKind,
+          transferScopeForBusy(busyToken)
         )
         if (shouldCancelJob(job)) {
           return

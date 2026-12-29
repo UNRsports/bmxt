@@ -19,3 +19,5 @@ export {
 } from "./use-command-busy-indicator.ts"
 
 export { yieldToUiPaint } from "./yield-to-ui-paint.ts"
+
+export { transferScopeForBusy } from "./busy-transfer.ts"

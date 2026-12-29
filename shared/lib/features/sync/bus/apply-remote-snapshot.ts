@@ -12,7 +12,10 @@ import {
   runLocalSnapshotOps,
   runLocalSnapshotQuery
 } from "../../dispatch/handlers/effects/snapshot-local.ts"
-import { clipUtf8, toWellFormedText } from "../../format/utf8-text.ts"
+import { remoteShownBytes } from "../../file-transfer/file-transfer-core.ts"
+import { REMOTE_TRANSFER_SCOPE } from "../../file-transfer/transfer-scope.ts"
+import { clipUtf8, toWellFormedText, utf8ByteLength } from "../../format/utf8-text.ts"
+import { tEffect } from "../../setting/i18n/ns/effect.ts"
 import { getRunLocale } from "../../setting/i18n/run-locale.ts"
 import type { UiLocale } from "../../setting/locale.ts"
 import type { SnapshotOutcome } from "../../snapshot/snapshot-outcome.ts"
@@ -42,7 +45,8 @@ function peerContext(locale: UiLocale): DispatchHostContext {
     focusInfo: async () => [],
     resolveTabArg: async () => undefined,
     commandSessionId: "sync-peer-snapshot",
-    uiLocale: locale
+    uiLocale: locale,
+    transferScope: REMOTE_TRANSFER_SCOPE
   }
 }
 
@@ -77,7 +81,20 @@ export async function applyRemoteSnapshotQuery(op: SyncSnapshotQueryOp, locale: 
       return { ok: false, detail: "invalid_snapshot_op", text: "" }
     }
     const outcome = await runLocalSnapshotQuery(peerContext(localeFromWire(locale)), effect)
-    return reply(outcome, SNAPSHOT_QUERY_MAX_BYTES)
+    if (!outcome.ok) {
+      return reply(outcome, SNAPSHOT_QUERY_MAX_BYTES)
+    }
+    const text = snapshotWireText(outcome.lines.join("\n"), Number.MAX_SAFE_INTEGER)
+    const total = utf8ByteLength(text)
+    const notice = tEffect("effect.snapshotRead.remoteTruncated", localeFromWire(locale), {
+      total: String(total)
+    })
+    const shown = remoteShownBytes(total, SNAPSHOT_QUERY_MAX_BYTES, utf8ByteLength(notice) + 1)
+    if (shown.ok === false) {
+      return { ok: false, detail: shown.detail, text: "" }
+    }
+    const body = shown.value.truncated ? `${clipUtf8(text, shown.value.shown)}\n${notice}` : text
+    return { ok: true, detail: null, text: body }
   } catch (err) {
     return failure(err)
   }

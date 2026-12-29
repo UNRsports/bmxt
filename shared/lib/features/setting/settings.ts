@@ -1,3 +1,4 @@
+import type { TransferScope } from "../file-transfer/transfer-scope.ts"
 import { UI_SETTINGS_KEY } from "../extension-storage/keys"
 import {
   DEFAULT_UI_APPEARANCE,
@@ -226,7 +227,10 @@ async function saveUiSettingsToChromeStorage(next: UiSettings): Promise<void> {
   })
 }
 
-async function saveUiSettings(next: UiSettings): Promise<{ externalWriteFailed: boolean }> {
+async function saveUiSettings(
+  next: UiSettings,
+  scope?: TransferScope
+): Promise<{ externalWriteFailed: boolean }> {
   const normalized = normalizeUiSettings(next)
   await saveUiSettingsToChromeStorage(normalized)
   const config = await loadUiSettingsStorageConfig()
@@ -234,7 +238,7 @@ async function saveUiSettings(next: UiSettings): Promise<{ externalWriteFailed: 
     if (config.mode === "external") {
       await trySaveUiSettingsToExternal(normalized)
     } else if (config.mode === "bridge") {
-      await trySaveUiSettingsToBridge(normalized)
+      await trySaveUiSettingsToBridge(normalized, scope)
     }
     return { externalWriteFailed: false }
   } catch {
@@ -269,8 +273,11 @@ export async function clearUiBackgroundImage(): Promise<void> {
   await saveUiAppearancePatch({ bgImageDataUrl: null })
 }
 
-export async function replaceUiSettings(next: UiSettings): Promise<{ externalWriteFailed: boolean }> {
-  return saveUiSettings(next)
+export async function replaceUiSettings(
+  next: UiSettings,
+  scope?: TransferScope
+): Promise<{ externalWriteFailed: boolean }> {
+  return saveUiSettings(next, scope)
 }
 
 export function formatUiSettingsSummary(settings: UiSettings, locale: UiLocale): string[] {

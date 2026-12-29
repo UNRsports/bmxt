@@ -892,6 +892,38 @@ export function createWebrtcCommandBusStabilizer(
               detail: "cli_only"
             }
       await replyTo(command.from, reply)
+    } else if (
+      command.type === "file_transfer_begin" ||
+      command.type === "file_transfer_chunk" ||
+      command.type === "file_transfer_abort" ||
+      command.type === "file_transfer_get"
+    ) {
+      const device = await loadOrCreateDeviceIdentity()
+      const head = {
+        id: bytesToBase64Url(randomBytes(8)),
+        replyTo: command.id,
+        from: device.deviceId,
+        ok: false,
+        detail: "cli_only"
+      }
+      let reply: SyncBusCommand
+      if (command.type === "file_transfer_begin") {
+        reply = { ...head, type: "file_transfer_begin_result", written: false }
+      } else if (command.type === "file_transfer_chunk") {
+        reply = { ...head, type: "file_transfer_chunk_result", received: 0, written: false }
+      } else if (command.type === "file_transfer_abort") {
+        reply = { ...head, type: "file_transfer_abort_result" }
+      } else {
+        reply = {
+          ...head,
+          type: "file_transfer_get_result",
+          present: false,
+          size: 0,
+          sha256: "",
+          total: 0
+        }
+      }
+      await replyTo(command.from, reply)
     } else if (command.type === "settings_apply") {
       const result = await applyRemoteSettingsChunk(command.from, command.setupSessionId, {
         transferId: command.transferId,

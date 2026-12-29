@@ -1,3 +1,4 @@
+import { transferScopeForBusy } from "./command-busy/busy-transfer.ts"
 import { useCallback, useMemo } from "react"
 import { ensureBmxtCore, runDispatch } from "../../bmxt-core"
 import type { DispatchHostContext } from "../../dispatch/dispatch-context"
@@ -118,7 +119,8 @@ export function useSearchListShell(options: UseSearchListShellOptions) {
                 focusInfo: async () => [],
                 resolveTabArg: async () => undefined,
                 commandSessionId: options.sessionId,
-                uiLocale: options.uiLocale
+                uiLocale: options.uiLocale,
+                transferScope: transferScopeForBusy(busyToken)
               },
               job,
               {

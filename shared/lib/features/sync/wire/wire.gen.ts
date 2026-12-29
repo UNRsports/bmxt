@@ -99,8 +99,29 @@ export const SECURITY_HOLD_PAUSE_MAX_MS = 300000 as const
 /** EN: snapshot_query_result / snapshot_query_chunk text cap (UTF-8 bytes; JSON escaping stays within WIRE_SOFT_CAP_BYTES). */
 export const SNAPSHOT_QUERY_CHUNK_BYTES = 30000 as const
 
-/** EN: Total text of one snapshot_query reply (UTF-8 bytes; covers SNAPSHOT_FILE_MAX_BYTES). */
+/** EN: Total text of one snapshot_query reply (UTF-8 bytes; covers SNAPSHOT_READ_MAX_BYTES and its notice). */
 export const SNAPSHOT_QUERY_MAX_BYTES = 2200000 as const
+
+/** EN: Largest frame a sender puts on the CLI DataChannel (the transport limit is 65536 bytes). */
+export const DATA_CHANNEL_FRAME_MAX_BYTES = 60000 as const
+
+/** EN: Raw file bytes in one file_transfer chunk (48000 base64url characters). */
+export const FILE_TRANSFER_CHUNK_RAW_BYTES = 36000 as const
+
+/** EN: base64url characters in one file_transfer chunk. */
+export const FILE_TRANSFER_CHUNK_CHARS = 48000 as const
+
+/** EN: Max chunks per file_transfer. */
+export const FILE_TRANSFER_MAX_CHUNKS = 1500 as const
+
+/** EN: Max unacknowledged file_transfer_chunk frames. */
+export const FILE_TRANSFER_WINDOW = 8 as const
+
+/** EN: A file_transfer without progress for this long is abandoned. */
+export const FILE_TRANSFER_IDLE_TIMEOUT_MS = 60000 as const
+
+/** EN: JSON-escaped settings_apply chunk size a sender uses, so the frame fits DATA_CHANNEL_FRAME_MAX_BYTES. */
+export const SETTINGS_APPLY_SEND_CHUNK_BYTES = 56000 as const
 
 /** EN: snapshot_ops_result text cap (UTF-8 bytes). */
 export const SNAPSHOT_OPS_RESULT_MAX_BYTES = 30000 as const
@@ -136,7 +157,8 @@ export const BMXT_COMPAT_FEATURES = [
   "snapshot_remote",
   "nav_scroll",
   "snapshot_scan",
-  "dom_list_paths"
+  "dom_list_paths",
+  "file_transfer"
 ] as const
 
 export type BmxtCompatFeature = (typeof BMXT_COMPAT_FEATURES)[number]
@@ -919,6 +941,111 @@ export type SyncBusCommand =
       /** EN: Absolute path the CLI opened, when ok. */
       openedPath?: string
     }
+  /** EN: Start writing one file to the localhost CLI (feature file_transfer, todo §51). CLI-only inbound; browsers refuse. size 0 deletes a bridge file at once. */
+  | {
+      type: "file_transfer_begin"
+      id: string
+      from: string
+      /** EN: Sender browser kind. Must match peer_announce.browser. */
+      browser: "chrome" | "brave" | "firefox"
+      transferId: string
+      target: "bridge" | "open_cache"
+      /** EN: bridge: allowlisted relative path. open_cache: snapshot Markdown file name. */
+      path: string
+      /** EN: Raw file bytes. */
+      size: number
+      /** EN: Lowercase hex SHA-256 of the file bytes. */
+      sha256: string
+      /** EN: Chunk count; 0 only when size is 0. */
+      total: number
+      /** EN: snapshots/index.json entry the CLI records after committing this snapshot. */
+      indexTitle?: string
+      indexUrl?: string
+      indexSavedAt?: string
+      /** EN: Receiver de-duplicates retries with the same key (feature idempotency_key). */
+      idempotencyKey?: string
+    }
+  | {
+      type: "file_transfer_begin_result"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      written: boolean
+    }
+  /** EN: One ordered chunk of a started file_transfer. The last chunk commits the file. */
+  | {
+      type: "file_transfer_chunk"
+      id: string
+      from: string
+      transferId: string
+      seq: number
+      /** EN: base64url (no padding) of at most FILE_TRANSFER_CHUNK_RAW_BYTES bytes. */
+      data: string
+      /** EN: Receiver de-duplicates retries with the same key (feature idempotency_key). */
+      idempotencyKey?: string
+    }
+  | {
+      type: "file_transfer_chunk_result"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      /** EN: Chunks received so far. */
+      received: number
+      written: boolean
+    }
+  /** EN: Discard an unfinished file_transfer upload or stop a file_transfer_get stream. */
+  | {
+      type: "file_transfer_abort"
+      id: string
+      from: string
+      transferId: string
+    }
+  | {
+      type: "file_transfer_abort_result"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+    }
+  /** EN: Read one bridge file, or the bridge file list as a JSON string array (source list). CLI-only inbound. */
+  | {
+      type: "file_transfer_get"
+      id: string
+      from: string
+      browser: "chrome" | "brave" | "firefox"
+      transferId: string
+      source: "file" | "list"
+      /** EN: Allowlisted relative path for source file; empty for list. */
+      path: string
+    }
+  | {
+      type: "file_transfer_get_result"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      present: boolean
+      size: number
+      sha256: string
+      total: number
+    }
+  | {
+      type: "file_transfer_get_chunk"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      seq: number
+      eof: boolean
+      data: string
+    }
   /** EN: Read peer snapshot state, bodies, selector candidates, or a rule preview (feature snapshot_remote). */
   | {
       type: "snapshot_query"
@@ -1065,6 +1192,15 @@ export const SYNC_BUS_MESSAGE_META: Readonly<Record<SyncBusCommandType, SyncBusM
   snapshot_file_stage_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
   snapshot_file_open: { role: "request", policyClass: "setup", reply: "snapshot_file_open_result", stream: null, idempotent: false },
   snapshot_file_open_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  file_transfer_begin: { role: "request", policyClass: "setup", reply: "file_transfer_begin_result", stream: null, idempotent: false },
+  file_transfer_begin_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  file_transfer_chunk: { role: "request", policyClass: "setup", reply: "file_transfer_chunk_result", stream: null, idempotent: false },
+  file_transfer_chunk_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  file_transfer_abort: { role: "request", policyClass: "setup", reply: "file_transfer_abort_result", stream: null, idempotent: true },
+  file_transfer_abort_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  file_transfer_get: { role: "request", policyClass: "setup", reply: "file_transfer_get_result", stream: "file_transfer_get_chunk", idempotent: true },
+  file_transfer_get_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  file_transfer_get_chunk: { role: "stream", policyClass: null, reply: null, stream: null, idempotent: false },
   snapshot_query: { role: "request", policyClass: "read", reply: "snapshot_query_result", stream: "snapshot_query_chunk", idempotent: true },
   snapshot_query_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
   snapshot_query_chunk: { role: "stream", policyClass: null, reply: null, stream: null, idempotent: false },
@@ -1901,6 +2037,105 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         ok: wireReq(o, "ok", p, wireBool),
         detail: wireNul(o, "detail", p, wireStr()),
         openedPath: wireOpt(o, "openedPath", p, wireStr({ maxBytes: 1024 }))
+      }
+    case "file_transfer_begin":
+      return {
+        type: "file_transfer_begin",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        browser: wireReq(o, "browser", p, wireStrEnum(["chrome", "brave", "firefox"] as const)),
+        transferId: wireReq(o, "transferId", p, wireStr({ maxBytes: 64, nonEmpty: true })),
+        target: wireReq(o, "target", p, wireStrEnum(["bridge", "open_cache"] as const)),
+        path: wireReq(o, "path", p, wireStr({ maxBytes: 192, nonEmpty: true })),
+        size: wireReq(o, "size", p, wireU32({ max: 54000000 })),
+        sha256: wireReq(o, "sha256", p, wireStr({ maxBytes: 64, nonEmpty: true })),
+        total: wireReq(o, "total", p, wireU32({ max: 1500 })),
+        indexTitle: wireOpt(o, "indexTitle", p, wireStr({ maxBytes: 2048 })),
+        indexUrl: wireOpt(o, "indexUrl", p, wireStr({ maxBytes: 8192 })),
+        indexSavedAt: wireOpt(o, "indexSavedAt", p, wireStr({ maxBytes: 64 })),
+        idempotencyKey: wireOpt(o, "idempotencyKey", p, wireStr({ maxBytes: 192 }))
+      }
+    case "file_transfer_begin_result":
+      return {
+        type: "file_transfer_begin_result",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        written: wireDef(o, "written", p, wireBool, false)
+      }
+    case "file_transfer_chunk":
+      return {
+        type: "file_transfer_chunk",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        transferId: wireReq(o, "transferId", p, wireStr({ maxBytes: 64, nonEmpty: true })),
+        seq: wireReq(o, "seq", p, wireU32({ max: 1499 })),
+        data: wireReq(o, "data", p, wireStr({ maxBytes: 48000, nonEmpty: true })),
+        idempotencyKey: wireOpt(o, "idempotencyKey", p, wireStr({ maxBytes: 192 }))
+      }
+    case "file_transfer_chunk_result":
+      return {
+        type: "file_transfer_chunk_result",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        received: wireDef(o, "received", p, wireU32({ max: 1500 }), 0),
+        written: wireDef(o, "written", p, wireBool, false)
+      }
+    case "file_transfer_abort":
+      return {
+        type: "file_transfer_abort",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        transferId: wireReq(o, "transferId", p, wireStr({ maxBytes: 64, nonEmpty: true }))
+      }
+    case "file_transfer_abort_result":
+      return {
+        type: "file_transfer_abort_result",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr())
+      }
+    case "file_transfer_get":
+      return {
+        type: "file_transfer_get",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        browser: wireReq(o, "browser", p, wireStrEnum(["chrome", "brave", "firefox"] as const)),
+        transferId: wireReq(o, "transferId", p, wireStr({ maxBytes: 64, nonEmpty: true })),
+        source: wireReq(o, "source", p, wireStrEnum(["file", "list"] as const)),
+        path: wireReq(o, "path", p, wireStr({ maxBytes: 192 }))
+      }
+    case "file_transfer_get_result":
+      return {
+        type: "file_transfer_get_result",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        present: wireDef(o, "present", p, wireBool, false),
+        size: wireDef(o, "size", p, wireU32({ max: 54000000 }), 0),
+        sha256: wireDef(o, "sha256", p, wireStr({ maxBytes: 64 }), ""),
+        total: wireDef(o, "total", p, wireU32({ max: 1500 }), 0)
+      }
+    case "file_transfer_get_chunk":
+      return {
+        type: "file_transfer_get_chunk",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        seq: wireReq(o, "seq", p, wireU32({ max: 1499 })),
+        eof: wireReq(o, "eof", p, wireBool),
+        data: wireReq(o, "data", p, wireStr({ maxBytes: 48000 }))
       }
     case "snapshot_query":
       return {

@@ -692,8 +692,8 @@
     "en": "extension internal only"
   },
   "setting.picker.snapshotStorageInternalRow": {
-    "ja": "拡張機能内のみ — bmxt_snapshots_v1 に保存（ディスクへは書かない）",
-    "en": "extension internal only — save in bmxt_snapshots_v1 (no disk mirror)"
+    "ja": "拡張機能内のみ — bmxt_snapshots に保存（ディスクへは書かない）",
+    "en": "extension internal only — save in bmxt_snapshots (no disk mirror)"
   },
   "setting.picker.snapshotStorageExternal": {
     "ja": "外部フォルダ（独立）",

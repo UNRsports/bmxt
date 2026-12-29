@@ -81,6 +81,10 @@ const ALLOWED_READ_LEVELS: &[(&str, LogLevel)] = &[
     ("storage_bridge_list", LogLevel::Debug),
     ("snapshot_file_stage", LogLevel::Debug),
     ("snapshot_file_open", LogLevel::Debug),
+    ("file_transfer_begin", LogLevel::Debug),
+    ("file_transfer_chunk", LogLevel::Trace),
+    ("file_transfer_abort", LogLevel::Debug),
+    ("file_transfer_get", LogLevel::Debug),
 ];
 
 /// EN: Successful responses, streams and broadcasts (`hold_notice` depends on its state).
@@ -113,6 +117,11 @@ const TRAFFIC_LEVELS: &[(&str, LogLevel)] = &[
     ("tab_capture_chunk", LogLevel::Trace),
     ("storage_bridge_get_chunk", LogLevel::Trace),
     ("snapshot_query_chunk", LogLevel::Trace),
+    ("file_transfer_begin_result", LogLevel::Debug),
+    ("file_transfer_chunk_result", LogLevel::Trace),
+    ("file_transfer_abort_result", LogLevel::Debug),
+    ("file_transfer_get_result", LogLevel::Debug),
+    ("file_transfer_get_chunk", LogLevel::Trace),
 ];
 
 const NOTICE_LEVELS: &[(&str, LogLevel)] = &[

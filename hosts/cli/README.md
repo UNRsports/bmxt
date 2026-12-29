@@ -29,7 +29,7 @@ cargo test -p bmxt-family -p bmxt-sync-wire
 `~/.config/bmxt/config.json` — device id, display name (`terminal@…`), password **`vault`** (Family key encrypted with Argon2id → AES-256-GCM, todo §36; no plain seed), optional **`handshakeDelivery`** (`code`|`file`) and **`handshakeTicketDir`**. Written owner-only (Unix **0600**, config dir **0700**; looser files are tightened on load).  
 `~/.config/bmxt/door-token` — local door token for CLI-only routes (see **Door security**).  
 Command history: `~/.config/bmxt/history`.  
-`~/.config/bmxt/bridge/<chrome|brave|firefox>/bmxt-ui-settings/` — CLI bridge mirror of a browser's settings and snapshots (feature `storage_bridge`).  
+`~/.config/bmxt/bridge/<chrome|brave|firefox>/bmxt-ui-settings/` — CLI bridge mirror of a browser's settings and snapshots (feature `file_transfer`).  
 `~/.config/bmxt/open-cache/<browser>/snapshots/` — staged copies for `snapshot --open-file`.
 
 ## Door security
@@ -265,7 +265,7 @@ cargo test -p bmxt-family -p bmxt-sync-wire
 `~/.config/bmxt/config.json` — device id · 表示名（`terminal@…`）· パスワード **`vault`**（Family 鍵を Argon2id → AES-256-GCM で暗号化。todo §36。平文のシードは持たない）· 任意の **`handshakeDelivery`**（`code`|`file`）と **`handshakeTicketDir`**。所有者のみ読み書き可能な状態で保存する（Unix は **0600**、config ディレクトリは **0700**。権限が緩い既存ファイルは読み込み時に直す）。  
 `~/.config/bmxt/door-token` — CLI 専用経路のためのローカル door トークン（**door のセキュリティ**を参照）。  
 コマンド履歴: `~/.config/bmxt/history`。  
-`~/.config/bmxt/bridge/<chrome|brave|firefox>/bmxt-ui-settings/` — ブラウザの設定と snapshot の CLI bridge ミラー（feature `storage_bridge`）。  
+`~/.config/bmxt/bridge/<chrome|brave|firefox>/bmxt-ui-settings/` — ブラウザの設定と snapshot の CLI bridge ミラー（feature `file_transfer`）。  
 `~/.config/bmxt/open-cache/<browser>/snapshots/` — `snapshot --open-file` 用に配置する写し。
 
 ## door のセキュリティ

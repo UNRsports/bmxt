@@ -207,6 +207,15 @@
         "requestType": "open_tabs",
         "state": "granted_forever"
       }
+    },
+    {
+      "name": "file_transfer_chunk over FILE_TRANSFER_CHUNK_CHARS",
+      "repeat": { "path": ["data"], "char": "a", "count": 48001 },
+      "message": { "type": "file_transfer_chunk", "id": "x15", "from": "dev-a", "transferId": "t1", "seq": 0, "data": "" }
+    },
+    {
+      "name": "file_transfer_begin unknown target",
+      "message": { "type": "file_transfer_begin", "id": "x16", "from": "dev-a", "browser": "chrome", "transferId": "t1", "target": "home", "path": "settings.json", "size": 0, "sha256": "00", "total": 0 }
     }
   ]
 }

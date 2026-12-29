@@ -1,3 +1,4 @@
+import { throwIfTransferCancelled, type TransferScope } from "../file-transfer/transfer-scope.ts"
 /**
  * EN: `snapshot -scan` — scroll a watched tab, wait for settle, and capture.
  *     Default `-watch` still does not auto-scroll. The scan region comes from the
@@ -59,17 +60,19 @@ export async function runSnapshotWatchScan(input: {
   tabId: number
   direction: "up" | "down"
   maxSteps: number
+  scope?: TransferScope
 }): Promise<SnapshotScanResult> {
   const target = await selectorForTab(input.tabId)
   if (target.ok === false) {
     return target
   }
-  if (!(await captureSnapshotWatchNow(input.tabId))) {
+  if (!(await captureSnapshotWatchNow(input.tabId, input.scope))) {
     return { ok: false, reason: "capture_failed" }
   }
   let steps = 0
   let reason: SnapshotScanStopReason = "edge"
   for (;;) {
+    throwIfTransferCancelled(input.scope)
     if (input.maxSteps > 0 && steps >= input.maxSteps) {
       reason = "max"
       break
@@ -80,7 +83,7 @@ export async function runSnapshotWatchScan(input: {
     }
     steps += 1
     await sleepMs(SNAPSHOT_WATCH_SCROLL_SETTLE_MS)
-    if (!(await captureSnapshotWatchNow(input.tabId))) {
+    if (!(await captureSnapshotWatchNow(input.tabId, input.scope))) {
       return { ok: false, reason: "capture_failed" }
     }
     if (!scrolled.moved) {

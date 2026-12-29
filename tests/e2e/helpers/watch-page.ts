@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 import type { WebDriver } from "selenium-webdriver"
 import { openBmxtPageAgain, seedHttpsTab, type BmxtSession } from "../harness.ts"
 import { queryExtensionTabs } from "./chrome-state.ts"
+import { readStoredSnapshots, readStoredWatchEntries } from "./snapshot-db.ts"
 
 export const WATCH_MARK = "[BMXt watch] "
 
@@ -51,13 +52,9 @@ export async function waitWatchMark(driver: WebDriver, page: string, present: bo
 }
 
 export async function readStoredWatches(driver: WebDriver): Promise<StoredWatch[]> {
-  const entries = await driver.executeAsyncScript(
-    `const done = arguments[arguments.length - 1];
-     chrome.storage.local.get("bmxt_snapshot_watch_v1").then(
-       (r) => done((r.bmxt_snapshot_watch_v1 && r.bmxt_snapshot_watch_v1.entries) || []),
-       () => done([]));`
-  )
-  return entries as StoredWatch[]
+  const entries = await readStoredWatchEntries(driver)
+  const files = await readStoredSnapshots(driver)
+  return entries.map((entry) => ({ fileName: entry.fileName, bodyText: files[entry.fileName] ?? "" }))
 }
 
 export async function closePrompt(driver: WebDriver, watched: WatchedPage): Promise<void> {

@@ -3,7 +3,7 @@ import {
   clearPrompt,
   recordCommandHistory
 } from "../bmxt-window/shell/command-dispatch/types.ts"
-import { yieldToUiPaint } from "../bmxt-window/shell/command-busy"
+import { transferScopeForBusy, yieldToUiPaint } from "../bmxt-window/shell/command-busy"
 import type { DispatchHostContext } from "../dispatch"
 import { mergeJobIntoDispatchContext, shouldCancelJob } from "../job"
 import type { UiLocale } from "../setting/locale.ts"
@@ -69,6 +69,7 @@ export async function runSearchListPlainOnUi(
 
       try {
         const baseCtx = buildSearchDispatchCtx(deps, locale, dispatchLine, onProgress)
+        baseCtx.transferScope = transferScopeForBusy(busyToken)
         const ctx = mergeJobIntoDispatchContext(baseCtx, job, {
           onSearchPageProgress: onProgress,
           searchPageProgressLabel: searchPageProgressLabel(dispatchLine)

@@ -10,6 +10,7 @@ mod dom_nav_host;
 mod door;
 mod door_auth;
 mod exec_client;
+mod file_transfer;
 mod handshake;
 mod handshake_delivery;
 mod hub_label;

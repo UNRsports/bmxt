@@ -23,6 +23,7 @@ Command usage is in [snapshot](../commands/snapshot.md).
 | `shared/crates/bmxt-core/src/snapshot_spec.rs` | Rust reader and naming rules, used by the CLI |
 | `shared/crates/bmxt-core/src/snapshot_rule.rs` | Capture rule validation, URL scope matching, and candidate order, shared with the extension through WASM |
 | `shared/crates/bmxt-core/src/snapshot_remote.rs` | Maps snapshot requests from a Family peer onto local effects after revalidation |
+| `shared/crates/bmxt-core/src/file_transfer.rs` | File transfer state, read and search limits |
 | `shared/lib/features/snapshot/snapshot-markdown.ts`, `snapshot-watch-filename.ts`, `snapshot-bundle-layout.ts` | TS reader and naming rules |
 | `shared/manifest/snapshot-fixtures/conformance.json` | **Conformance fixtures** — both languages MUST produce the same results |
 
@@ -33,8 +34,8 @@ Do not hand-edit generated files; `pnpm run check:generated` fails on drift.
 | Class | Elements | Default handling |
 |-------|----------|------------------|
 | **Persistent** | Saved Markdown, common frontmatter fields, file names, layout, `snapshot://store/path`, capture rule files | Keep compatibility. A breaking change bumps the spec version and provides a migration path |
-| **State** | Watch registry `bmxt_snapshot_watch_v1`, storage config `bmxt_snapshot_storage_v1`, `index.json`, internal store `bmxt_snapshots_v1` | Carry over in principle. Tell the user when it cannot be read |
-| **Transient** | `snapshots/cache/`, `bmxt_snapshot_watch_cache_v1`, the tab title mark, open-cache copies | May be discarded |
+| **State** | Watch registry and internal store in the IndexedDB `bmxt_snapshots`, storage config `bmxt_snapshot_storage_v1`, `index.json` | Carry over in principle. Tell the user when it cannot be read |
+| **Transient** | `snapshots/cache/`, the cache stores in `bmxt_snapshots`, the tab title mark, open-cache copies | May be discarded |
 
 Every change to this spec records the class of the element, whether the version is bumped, and how old data is handled.
 
@@ -177,6 +178,8 @@ The merge takes the saved body and the cached captures of the same URL, capture 
 3. Keep lines that were once written, even after their captures leave the cache.
 4. Separate passages whose relative position cannot be determined with the line `<!-- bmxt watch gap -->`.
 
+One merge reads the newest cache files up to 20 000 000 bytes (§8); older content is kept through the saved body.
+
 Captures that share only a common tail are joined without a gap, and each group of overlapping content stays together.
 
 **Resume.** After `snapshot -unwatch`, watching the same URL again with the same version and capture mode continues the existing merged file. If that file cannot be resumed, it is left untouched and the command reports an error.
@@ -191,18 +194,22 @@ Sizes are UTF-8 bytes.
 
 | Limit | Value | On excess |
 |-------|-------|-----------|
-| `-save` body | 600 000 | Truncated |
-| Merged watch body | 2 000 000 | Watching stops appending and the entry is marked capped |
-| One watch capture | 1 500 000 | Clipped |
-| `snapshots/*.md` on the CLI bridge and open-cache | 2 100 000 | Rejected |
-| `snapshots/cache/*.md` on the CLI bridge | 1 600 000 | Rejected |
+| `-save` body | 50 000 000 | Truncated |
+| Merged watch body | 50 000 000 | Watching stops appending and the entry is marked capped |
+| One watch capture | 50 000 000 | Clipped |
+| `snapshots/*.md` on the CLI bridge, open-cache, external folder, and Vault | 50 100 000 | Rejected |
+| `snapshots/cache/*.md` on the CLI bridge | 50 100 000 | Rejected |
 | `snapshots/index.json` on the CLI bridge | 600 000 | Rejected |
 | File name | 184 | Rejected |
 | Watched URL | 2 048 | Rejected |
 | Internal store files | 500 | Oldest files are dropped. Files of running watches are kept |
 | Watched URLs | 20 | New watches are refused |
 | Cache files per URL | 48 | Oldest cache files are dropped |
-| Cache total per URL | 50 000 000 | Oldest cache files are dropped |
+| Cache total per URL | 100 000 000 | Oldest cache files are dropped |
+| Cache read by one merge | 20 000 000 | Older cache files are left out of that merge. The newest one is always used |
+| Text shown by `snapshot -read` or `-rule-preview` | 2 000 000 | The rest is left out with a notice |
+| Matching lines per snapshot in search | 100 | Further lines are not reported |
+| Lines per snapshot in a search with an empty pattern | 3 | Only the first lines are shown |
 | Capture rules | 100 | New rules are refused |
 | Selectors per `include` or `exclude` | 8 | Rejected |
 | One selector | 512 | Rejected |
@@ -211,15 +218,27 @@ Sizes are UTF-8 bytes.
 
 ## 9. Stores
 
+The extension keeps snapshots, watch registrations, and the watch cache in the IndexedDB database `bmxt_snapshots`. Each file is its own record, and metadata is kept apart from the body so that listing does not read bodies.
+
+| Object store | Key | Value |
+|--------------|-----|-------|
+| `meta` | `version` | `1` |
+| `snapshot_meta` | file name | `{ id, fileName, title, url, savedAt, bytes, writable }` |
+| `snapshot_body` | file name | Markdown text — canonical copy |
+| `watch` | `entries` | `{ version: 1, entries: [{ url, fileName, title, capture, lastCacheFileName, lastFingerprint, updatedAt, capped, rule?, ruleMissing? }] }` |
+| `cache_meta` | cache file name | `{ url, fileName, capturedAt, bytes }` |
+| `cache_body` | cache file name | Cache Markdown text |
+
+A watch entry refers to its merged file by `fileName` and to its latest capture by `lastCacheFileName`. `lastFingerprint` is the SHA-256 of the latest capture with whitespace collapsed.
+
 | Store | Shape |
 |-------|-------|
-| `bmxt_snapshots_v1` | `{ version: 1, entries, files }` — canonical copy |
-| `bmxt_snapshot_watch_v1` | `{ version: 1, entries: [{ url, fileName, title, capture, bodyText, lastFullText, lastFingerprint, updatedAt, capped, rule?, ruleMissing? }] }` |
 | `bmxt_snapshot_rules_v1` | `{ version: 1, rules: [<rule>] }` — canonical copy of the capture rules |
-| `bmxt_snapshot_watch_cache_v1` | `{ version: 1, byUrl: { <url>: [{ fileName, capturedAt, markdown }] } }` |
 | `snapshots/index.json` | `{ version: 1, entries }` |
 
 When a store declares a `version` other than 1, BMXt MUST NOT overwrite it. `snapshot -watch`, `-unwatch`, and `-watch-list` report this to the user.
+
+**Migration from `chrome.storage.local`.** On first use, `bmxt_snapshots_v1` and `bmxt_snapshot_watch_v1` are copied into `bmxt_snapshots`. Each old key is removed only after the copy was read back, so an interrupted move runs again. A watch body whose merged file is missing is written as that file. The old cache `bmxt_snapshot_watch_cache_v1` is discarded. An old key of an unknown version is left untouched.
 
 ## 10. Search and CLI
 
@@ -227,6 +246,8 @@ When a store declares a `version` other than 1, BMXt MUST NOT overwrite it. `sna
 2. The CLI bridge accepts `snapshots/index.json`, `snapshots/<safe>.md`, `snapshots/cache/<safe>.md`, and `snapshots/rules/<id>.json`. `<safe>` uses only `A-Z a-z 0-9 . _ -`.
 3. The CLI reads frontmatter with the same rules as the extension (§4.5).
 4. `snapshot -read --path <path>` prints a snapshot from the internal store. With `--device <id>`, snapshot commands run on that Family browser through `snapshot_query` and `snapshot_ops` (BMXT-WIRE/2 §8). The stored format does not change.
+5. Search reads one snapshot at a time. A browser's local search reads only the CLI bridge snapshots that are not in its internal store.
+6. On the CLI bridge, the CLI updates `snapshots/index.json` after each snapshot it commits and refuses to overwrite a document, rule, or index of an unknown version.
 
 ## 11. History
 
@@ -234,3 +255,4 @@ When a store declares a `version` other than 1, BMXt MUST NOT overwrite it. `sna
 |---------|--------|
 | 1 | First edition. Adds `snapshotSpec`. Pre-release watch modes (`full-document`, `viewport-stitch`, `body-diff`) are dropped. Markdown saved by them remains readable as an ordinary snapshot, and their watch entries are listed as paused |
 | 1 | Adds capture rules: `capture: rule`, optional `rule` and `ruleHash`, `snapshots/rules/`, and `bmxt_snapshot_rules_v1`. The version stays 1 and existing data is unchanged |
+| 1 | Raises the size limits to about 50 MB and moves the internal stores into IndexedDB (§9). The version stays 1. Saved Markdown is unchanged, and the old `chrome.storage.local` stores are migrated |

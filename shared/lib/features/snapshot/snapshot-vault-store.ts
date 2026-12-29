@@ -6,7 +6,12 @@ import {
   snapshotVaultRelativePath
 } from "./snapshot-vault-layout"
 import { getSnapshotVaultDirectoryHandle } from "./snapshot-vault-persistence"
-import type { SnapshotEntryMeta, SnapshotsIndexJson } from "./snapshot-types"
+import type { SnapshotEntryMeta, SnapshotSource, SnapshotsIndexJson } from "./snapshot-types"
+import {
+  SnapshotFileTooLargeError,
+  assertSnapshotFileFits,
+  isSnapshotFileWithinLimit
+} from "./snapshot-file-limit.ts"
 import {
   hasUnknownSnapshotIndexVersion,
   isListedSnapshotFileName,
@@ -78,8 +83,14 @@ async function readFileText(dir: FileSystemDirectoryHandle, name: string): Promi
   try {
     const fileHandle = await dir.getFileHandle(name)
     const file = await fileHandle.getFile()
+    if (!isSnapshotFileWithinLimit(file.size)) {
+      throw new SnapshotFileTooLargeError(name)
+    }
     return await file.text()
-  } catch {
+  } catch (error) {
+    if (error instanceof SnapshotFileTooLargeError) {
+      throw error
+    }
     return null
   }
 }
@@ -89,6 +100,7 @@ async function writeFileText(
   name: string,
   text: string
 ): Promise<void> {
+  assertSnapshotFileFits(text)
   const fileHandle = await dir.getFileHandle(name, { create: true })
   const writable = await fileHandle.createWritable()
   await writable.write(text)
@@ -148,9 +160,7 @@ export async function writeSnapshotToVaultDir(
   return snapshotVaultRelativePath(fileName)
 }
 
-export async function listVaultSnapshotDocuments(): Promise<
-  Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }> | null
-> {
+export async function listVaultSnapshotSources(): Promise<SnapshotSource[] | null> {
   const vaultRoot = await getSnapshotVaultDirectoryHandle()
   if (!vaultRoot) {
     return null
@@ -166,18 +176,14 @@ export async function listVaultSnapshotDocuments(): Promise<
     return []
   }
   const index = await loadVaultSnapshotsIndex(snapshotsDir)
-  const out: Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }> = []
+  const out: SnapshotSource[] = []
   for (const meta of index.entries) {
     if (!isListedSnapshotFileName(meta.fileName)) {
       continue
     }
-    const markdown = await readFileText(snapshotsDir, meta.fileName)
-    if (markdown === null) {
-      continue
-    }
     out.push({
       meta,
-      markdown,
+      read: () => readFileText(snapshotsDir, meta.fileName),
       path: snapshotVaultRelativePath(meta.fileName)
     })
   }
@@ -186,7 +192,7 @@ export async function listVaultSnapshotDocuments(): Promise<
 
 export async function writeAllSnapshotsToVault(
   vaultRoot: FileSystemDirectoryHandle,
-  docs: Array<{ fileName: string; markdown: string; meta: SnapshotEntryMeta }>
+  sources: readonly SnapshotSource[]
 ): Promise<number> {
   const allowed = await verifyReadWritePermission(vaultRoot)
   if (!allowed) {
@@ -197,7 +203,12 @@ export async function writeAllSnapshotsToVault(
   const previous = await loadVaultSnapshotsIndex(snapshotsDir)
   const entries: SnapshotEntryMeta[] = []
   let written = 0
-  for (const doc of docs) {
+  for (const source of sources) {
+    const markdown = await source.read()
+    if (markdown === null) {
+      continue
+    }
+    const doc = { fileName: source.meta.fileName, markdown, meta: source.meta }
     const existing = await readFileText(snapshotsDir, doc.fileName)
     if (!canOverwriteSnapshot(existing, doc.markdown)) {
       const kept = previous.entries.find((entry) => entry.fileName === doc.fileName)

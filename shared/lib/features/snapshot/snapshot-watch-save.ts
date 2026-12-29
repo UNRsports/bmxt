@@ -1,9 +1,13 @@
+import type { TransferScope } from "../file-transfer/transfer-scope.ts"
 import { clipUtf8, exceedsUtf8Bytes } from "../format/utf8-text.ts"
 import { MAX_SNAPSHOT_WATCH_BODY_BYTES } from "../extension-storage/keys"
 import { loadUiSettingsStorageConfig } from "../setting/settings-storage-config"
 import { snapshotIdForFileName } from "./snapshot-bundle-layout.ts"
-import { isWritableSnapshot } from "./snapshot-markdown.ts"
-import { loadSnapshotsInternalStore, writeSnapshotToInternalStore } from "./snapshot-internal-store"
+import {
+  readInternalSnapshotBody,
+  readInternalSnapshotRecord,
+  writeSnapshotToInternalStore
+} from "./snapshot-internal-store"
 import { getExternalBundleHandleForSnapshots, writeSnapshotToExternalDir } from "./snapshot-external-store"
 import { loadSnapshotStorageConfig } from "./snapshot-storage-config"
 import { resolveSnapshotDestination } from "./snapshot-destination"
@@ -16,19 +20,18 @@ import type { SnapshotRuleStamp } from "./snapshot-rule-types.ts"
 import type { SnapshotEntryMeta } from "./snapshot-types"
 
 export type SnapshotWatchSaveResult =
-  | { ok: true; fileName: string; mirrorWriteFailed: boolean; capped: boolean }
+  | { ok: true; fileName: string; mirrorWriteFailed: boolean; mirrorFailureReason?: string; capped: boolean }
   | { ok: false; reason: "capped" | "save_failed"; message: string }
 
 export async function loadStoredSnapshotWatchMarkdown(fileName: string): Promise<string | null> {
-  const store = await loadSnapshotsInternalStore()
-  const markdown = store.files[fileName]
-  return typeof markdown === "string" ? markdown : null
+  return await readInternalSnapshotBody(fileName)
 }
 
 async function mirrorWatchSnapshot(
   fileName: string,
   markdown: string,
-  meta: SnapshotEntryMeta
+  meta: SnapshotEntryMeta,
+  scope: TransferScope | undefined
 ): Promise<void> {
   const snapshotConfig = await loadSnapshotStorageConfig()
   const settingsConfig = await loadUiSettingsStorageConfig()
@@ -52,7 +55,7 @@ async function mirrorWatchSnapshot(
     await writeSnapshotToExternalDir(bundle, fileName, markdown, meta)
     return
   }
-  await mirrorSnapshotToBridge(fileName, markdown, meta)
+  await mirrorSnapshotToBridge(fileName, markdown, meta, scope)
 }
 
 export async function saveSnapshotWatchDocument(input: {
@@ -62,6 +65,7 @@ export async function saveSnapshotWatchDocument(input: {
   bodyText: string
   capture?: string
   rule?: SnapshotRuleStamp
+  scope?: TransferScope
 }): Promise<SnapshotWatchSaveResult> {
   if (exceedsUtf8Bytes(input.bodyText, MAX_SNAPSHOT_WATCH_BODY_BYTES)) {
     return {
@@ -89,8 +93,8 @@ export async function saveSnapshotWatchDocument(input: {
     savedAt
   }
   try {
-    const stored = await loadStoredSnapshotWatchMarkdown(input.fileName)
-    if (stored !== null && !isWritableSnapshot(stored)) {
+    const stored = await readInternalSnapshotRecord(input.fileName)
+    if (stored !== null && !stored.writable) {
       throw new Error("stored snapshot has an unknown spec version")
     }
     await writeSnapshotToInternalStore(input.fileName, markdown, meta, { protect: true })
@@ -102,11 +106,13 @@ export async function saveSnapshotWatchDocument(input: {
     }
   }
   let mirrorWriteFailed = false
+  let mirrorFailureReason: string | undefined
   try {
-    await mirrorWatchSnapshot(input.fileName, markdown, meta)
+    await mirrorWatchSnapshot(input.fileName, markdown, meta, input.scope)
   } catch (error) {
     console.warn(`[bmxt-snapshot-watch] mirror write failed for ${input.fileName}:`, error)
     mirrorWriteFailed = true
+    mirrorFailureReason = error instanceof Error ? error.message : String(error)
   }
-  return { ok: true, fileName: input.fileName, mirrorWriteFailed, capped: false }
+  return { ok: true, fileName: input.fileName, mirrorWriteFailed, mirrorFailureReason, capped: false }
 }

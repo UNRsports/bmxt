@@ -1,12 +1,14 @@
+import { holdCapture, readHeldCaptureChunk, releaseHeldCapture } from "./snapshot-capture-hold.ts"
 import type { SnapshotRuleSelection } from "./snapshot-rule-types.ts"
 import { bmxtSnapshotSelectorCandidatesInPage } from "./snapshot-selector-candidates-in-page.ts"
 import { SNAPSHOT_WATCH_CAPTURE_MAX_BYTES } from "./snapshot-spec.gen.ts"
 import {
-  bmxtSnapshotWatchExtractInPage,
   bmxtSnapshotWatchProbeInPage
 } from "./snapshot-watch-in-page.ts"
 import {
   SNAPSHOT_WATCH_CHANNEL,
+  isSnapshotCaptureChunkMessage,
+  isSnapshotCaptureReleaseMessage,
   isSnapshotWatchArmMessage,
   isSnapshotWatchArmRule,
   isSnapshotWatchCandidatesMessage,
@@ -83,15 +85,18 @@ function sendScan(state: WatchState): void {
     disarmSnapshotWatchContent()
     return
   }
-  const extracted = bmxtSnapshotWatchExtractInPage(SNAPSHOT_WATCH_CAPTURE_MAX_BYTES, state.rule)
-  const missing = extracted.facts.ruleMissing === true
+  const facts = bmxtSnapshotWatchProbeInPage(SNAPSHOT_WATCH_CAPTURE_MAX_BYTES, state.rule)
+  if (!facts.probeOk) {
+    return
+  }
+  const missing = facts.ruleMissing === true
   const missingChanged = missing !== state.ruleMissing
   if (missingChanged) {
     state.ruleMissing = missing
     state.lastFingerprint = ""
     applyTitle()
   }
-  const fingerprint = snapshotWatchTextFingerprint(extracted.text)
+  const fingerprint = snapshotWatchTextFingerprint(facts.fullText)
   if (!missingChanged && (fingerprint.length === 0 || fingerprint === state.lastFingerprint)) {
     return
   }
@@ -100,8 +105,7 @@ function sendScan(state: WatchState): void {
     channel: SNAPSHOT_WATCH_CHANNEL,
     op: "scan",
     url: state.url,
-    text: extracted.text,
-    facts: extracted.facts,
+    ...holdCapture(facts),
     ruleHash: state.ruleHash
   })
 }
@@ -216,7 +220,16 @@ export function handleSnapshotWatchContentMessage(
   }
   if (isSnapshotWatchProbeMessage(raw)) {
     const maxBytes = Math.min(Math.max(1, Math.floor(raw.maxBytes)), SNAPSHOT_WATCH_CAPTURE_MAX_BYTES)
-    sendResponse(bmxtSnapshotWatchProbeInPage(maxBytes, raw.rule))
+    sendResponse(holdCapture(bmxtSnapshotWatchProbeInPage(maxBytes, raw.rule)))
+    return true
+  }
+  if (isSnapshotCaptureChunkMessage(raw)) {
+    sendResponse(readHeldCaptureChunk(raw.id, raw.offset))
+    return true
+  }
+  if (isSnapshotCaptureReleaseMessage(raw)) {
+    releaseHeldCapture(raw.id)
+    sendResponse({ ok: true })
     return true
   }
   if (isSnapshotWatchArmMessage(raw)) {

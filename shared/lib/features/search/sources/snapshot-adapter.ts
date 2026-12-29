@@ -1,11 +1,15 @@
 import { clipUtf8 } from "../../format/utf8-text.ts"
 import type { SearchPageMatch } from "../../side-picker/model/picker-entry"
-import { snapshotMarkdownBodyLines } from "../../snapshot/snapshot-markdown"
-import { listSnapshotDocumentsForSearch } from "../../snapshot/snapshot-storage"
+import { ensureTransferCore, searchMatchLimit } from "../../file-transfer/file-transfer-core.ts"
+import { isTransferCancelledError, type TransferScope } from "../../file-transfer/transfer-scope.ts"
+import { stripSnapshotFrontmatter } from "../../snapshot/snapshot-markdown"
+import { listSnapshotSourcesForSearch } from "../../snapshot/snapshot-storage"
 import { pollSearchCancel, type SearchShouldCancel } from "../cooperative-cancel"
 import { linesForSearchElement, matchesNeedle } from "../index"
 
 const SNIPPET_MAX_BYTES = 1500
+/** EN: Large snapshots have many lines; yield by time rather than by line count. */
+const YIELD_EVERY_MS = 30
 
 function lineMatches(pattern: string, line: string, matchAll: boolean): boolean {
   if (matchAll) {
@@ -14,19 +18,38 @@ function lineMatches(pattern: string, line: string, matchAll: boolean): boolean 
   return matchesNeedle(line, pattern)
 }
 
+function* linesOf(text: string): Generator<string> {
+  let start = 0
+  while (start <= text.length) {
+    const end = text.indexOf("\n", start)
+    if (end < 0) {
+      yield text.slice(start)
+      return
+    }
+    const stop = end > start && text.charCodeAt(end - 1) === 13 ? end - 1 : end
+    yield text.slice(start, stop)
+    start = end + 1
+  }
+}
+
 async function buildSnapshotMatches(
   markdown: string,
   pattern: string,
   matchAll: boolean,
+  limit: number,
   shouldCancel?: SearchShouldCancel
 ): Promise<SearchPageMatch[] | null> {
-  const lines = snapshotMarkdownBodyLines(markdown)
   const matches: SearchPageMatch[] = []
-  for (let i = 0; i < lines.length; i += 1) {
-    if (await pollSearchCancel(shouldCancel, i)) {
-      return null
+  let lineNo = 0
+  let lastYield = Date.now()
+  for (const line of linesOf(stripSnapshotFrontmatter(markdown))) {
+    lineNo += 1
+    if (lineNo % 1024 === 0 && Date.now() - lastYield >= YIELD_EVERY_MS) {
+      if (await pollSearchCancel(shouldCancel, 1, 1)) {
+        return null
+      }
+      lastYield = Date.now()
     }
-    const line = lines[i] ?? ""
     if (!lineMatches(pattern, line, matchAll)) {
       continue
     }
@@ -35,30 +58,52 @@ async function buildSnapshotMatches(
       continue
     }
     matches.push({
-      lineNo: i + 1,
+      lineNo,
       snippet: snippet.length > 0 ? snippet : "(blank line)",
       occurrence: 0
     })
+    if (matches.length >= limit) {
+      break
+    }
   }
   return matches
+}
+
+async function readSource(read: () => Promise<string | null>): Promise<string | null> {
+  try {
+    return await read()
+  } catch (error) {
+    if (isTransferCancelledError(error)) {
+      throw error
+    }
+    console.warn("[bmxt-snapshot-search] could not read a snapshot:", error)
+    return null
+  }
 }
 
 /** EN: Search saved Markdown snapshots. Local UI search also reads CLI bridge copies. */
 export async function searchSnapshotLines(
   pattern: string,
   shouldCancel?: SearchShouldCancel,
-  options?: { includeCliBridge?: boolean }
+  options?: { includeCliBridge?: boolean; scope?: TransferScope }
 ): Promise<string[]> {
   if (shouldCancel?.()) {
     return []
   }
-  const docs = await listSnapshotDocumentsForSearch({
-    includeCliBridge: options?.includeCliBridge === true
+  await ensureTransferCore()
+  const docs = await listSnapshotSourcesForSearch({
+    includeCliBridge: options?.includeCliBridge === true,
+    scope: options?.scope
   })
   if (shouldCancel?.()) {
     return []
   }
   const matchAll = !pattern.trim()
+  const limitReply = searchMatchLimit(matchAll)
+  if (limitReply.ok === false) {
+    throw new Error(limitReply.detail)
+  }
+  const limit = limitReply.value.limit
   const matches: string[] = []
   let hitCount = 0
 
@@ -67,7 +112,11 @@ export async function searchSnapshotLines(
       return []
     }
     const doc = docs[docIndex]!
-    const lineHits = await buildSnapshotMatches(doc.markdown, pattern, matchAll, shouldCancel)
+    const markdown = await readSource(doc.read)
+    if (markdown === null) {
+      continue
+    }
+    const lineHits = await buildSnapshotMatches(markdown, pattern, matchAll, limit, shouldCancel)
     if (lineHits === null) {
       return []
     }
@@ -88,11 +137,16 @@ export async function searchSnapshotLines(
       continue
     }
     if (matchAll && lineHits.length === 0) {
-      const preview = doc.markdown
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter(Boolean)
-        .slice(0, 3)
+      const preview: string[] = []
+      for (const line of linesOf(markdown)) {
+        const trimmed = line.trim()
+        if (trimmed.length > 0) {
+          preview.push(trimmed)
+        }
+        if (preview.length >= limit) {
+          break
+        }
+      }
       const fallback =
         preview.length > 0
           ? preview.map((pl, idx) => ({

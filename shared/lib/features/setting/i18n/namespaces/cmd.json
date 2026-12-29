@@ -1,4 +1,12 @@
 {
+  "cmd.snapshot.save.mirrorFailedReason": {
+    "ja": "snapshot: 拡張機能内には保存しましたが、ディスク側への書き込みに失敗しました — {reason}",
+    "en": "snapshot: saved internally but failed to write the disk mirror — {reason}"
+  },
+  "cmd.snapshot.save.captureTimeout": {
+    "ja": "ページ本文の取得が時間内に終わりませんでした",
+    "en": "reading the page text timed out"
+  },
   "cmd.back.usage": {
     "ja": "usage: back  — 操作先タブを戻る。複数タブは `tab -list | back`",
     "en": "usage: back  — go back on the target tab. For multiple tabs: `tab -list | back`"

@@ -18,6 +18,7 @@ import {
 import { queryExtensionTabs } from "./helpers/chrome-state.ts"
 import { snapshotAll } from "./helpers/dom-read.ts"
 import { expectLogContains } from "./helpers/log.ts"
+import { readStoredSnapshots, readStoredWatchEntries } from "./helpers/snapshot-db.ts"
 
 type StoredRule = { id: string; scope: string; url: string; include: string[]; exclude: string[] }
 
@@ -36,13 +37,11 @@ async function storedRules(driver: WebDriver): Promise<StoredRule[]> {
 }
 
 async function storedSnapshots(driver: WebDriver): Promise<Record<string, string>> {
-  const store = (await readStorage(driver, "bmxt_snapshots_v1")) as { files?: Record<string, string> } | null
-  return store?.files ?? {}
+  return readStoredSnapshots(driver)
 }
 
 async function watchCount(driver: WebDriver): Promise<number> {
-  const store = (await readStorage(driver, "bmxt_snapshot_watch_v1")) as { entries?: unknown[] } | null
-  return store?.entries?.length ?? 0
+  return (await readStoredWatchEntries(driver)).length
 }
 
 describe("snapshot capture rules", () => {

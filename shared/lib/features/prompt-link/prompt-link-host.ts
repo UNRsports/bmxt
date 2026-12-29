@@ -4,7 +4,12 @@
  * JA: プロンプトリンクのプロンプト側。頁の生存中ポートを 1 本保ち、background からの依頼を処理する。
  */
 
-import { PROMPT_LINK_PORT_NAME, parsePromptLinkEnvelope } from "./prompt-link-protocol.ts"
+import { watchTransferActivity } from "../file-transfer/transfer-progress.ts"
+import {
+  PROMPT_LINK_PORT_NAME,
+  PROMPT_LINK_PROGRESS_MS,
+  parsePromptLinkEnvelope
+} from "./prompt-link-protocol.ts"
 import { isPromptRealm } from "./prompt-realm.ts"
 
 const RECONNECT_MIN_MS = 250
@@ -13,6 +18,38 @@ const RECONNECT_MAX_MS = 5_000
 export type PromptLinkHandler = (body: unknown) => Promise<unknown>
 
 let running = false
+let currentPort: chrome.runtime.Port | null = null
+
+/** EN: Tell the background that the user cancelled this transfer scope. */
+export function sendPromptLinkCancel(scopeId: string): void {
+  try {
+    currentPort?.postMessage({ id: "0", body: scopeId, signal: "cancel" })
+  } catch {
+    /* EN: The background is gone, and so is the command it was running. */
+  }
+}
+
+function keepAlive(port: chrome.runtime.Port, id: string): () => void {
+  let moved = false
+  const stop = watchTransferActivity(() => {
+    moved = true
+  })
+  const timer = setInterval(() => {
+    if (!moved) {
+      return
+    }
+    moved = false
+    try {
+      port.postMessage({ id, body: null, signal: "progress" })
+    } catch {
+      /* EN: The background went away. */
+    }
+  }, PROMPT_LINK_PROGRESS_MS)
+  return () => {
+    clearInterval(timer)
+    stop()
+  }
+}
 
 async function serve(port: chrome.runtime.Port, raw: unknown, handler: PromptLinkHandler): Promise<void> {
   const envelope = parsePromptLinkEnvelope(raw)
@@ -21,10 +58,13 @@ async function serve(port: chrome.runtime.Port, raw: unknown, handler: PromptLin
     return
   }
   let body: unknown = null
+  const stopKeepAlive = keepAlive(port, envelope.id)
   try {
     body = await handler(envelope.body)
   } catch (error) {
     console.warn("[bmxt-prompt-link] request handler failed", error)
+  } finally {
+    stopKeepAlive()
   }
   try {
     port.postMessage({ id: envelope.id, body })
@@ -46,11 +86,15 @@ function connect(handler: PromptLinkHandler, reconnectMs: number): void {
     return
   }
   const openedAt = Date.now()
+  currentPort = port
   port.onMessage.addListener((raw: unknown) => {
     void serve(port, raw, handler)
   })
   port.onDisconnect.addListener(() => {
     void chrome.runtime.lastError
+    if (currentPort === port) {
+      currentPort = null
+    }
     // EN: MV3 backgrounds are suspended when idle. Reconnect so closing this page is noticed.
     // JA: MV3 の background は休止する。頁を閉じたことが伝わるよう再接続する。
     const livedLongEnough = Date.now() - openedAt > RECONNECT_MAX_MS

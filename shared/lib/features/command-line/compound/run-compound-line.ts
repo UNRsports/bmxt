@@ -3,7 +3,9 @@ import {
   clearPrompt,
   recordCommandHistory
 } from "../../bmxt-window/shell/command-dispatch/types.ts"
-import { yieldToUiPaint } from "../../bmxt-window/shell/command-busy"
+import { transferScopeForBusy, yieldToUiPaint } from "../../bmxt-window/shell/command-busy"
+import { countTransferLines } from "../../file-transfer/file-transfer-core.ts"
+import { setTransferBatch } from "../../file-transfer/transfer-scope.ts"
 import { shouldCancelJob } from "../../job"
 import { parseSearchListLine } from "../list-commands/list-line-match.ts"
 import type { UiLocale } from "../../setting/locale.ts"
@@ -44,6 +46,16 @@ function compoundInvolvesSearchList(segments: readonly string[]): boolean {
   return false
 }
 
+function stagesOf(text: string): readonly string[] {
+  const pipeParsed = parsePipeSegments(text)
+  return pipeParsed.ok === true ? pipeParsed.segments : [text]
+}
+
+function transferLineCount(text: string): number {
+  const reply = countTransferLines(stagesOf(text))
+  return reply.ok ? reply.value.count : 0
+}
+
 /** EN: Chip-only activate — show move message without `[{segment}]` echo. */
 function formatChipOnlyActivateBlock(outcome: SegmentOutcome): CompoundLogBlock {
   return {
@@ -76,9 +88,10 @@ function formatOutcomeBlock(
 
 export async function runCompoundLine(
   fullLine: string,
-  deps: CommandDispatchDeps,
+  shellDeps: CommandDispatchDeps,
   locale: UiLocale
 ): Promise<CompoundRunResult> {
+  let deps = shellDeps
   const parsed = parseCompoundSegments(fullLine)
   if (parsed.ok === false) {
     await appendCompoundLogBlock(deps, formatParseErrorBlock(fullLine, parsed.error, locale))
@@ -98,12 +111,22 @@ export async function runCompoundLine(
   await deps.appendLogLines([`> ${fullLine}`], "stdout")
 
   const lockSearchInput = compoundInvolvesSearchList(parsed.segments)
-  const busyToken = lockSearchInput
+  const transferCounts = parsed.segments.map(transferLineCount)
+  const transferTotal = transferCounts.filter((count) => count > 0).length
+  let busyToken = lockSearchInput
     ? deps.beginCommandBusy(tShell("shell.commandBusy.searching", locale))
     : null
+  if (busyToken === null && transferTotal > 0) {
+    busyToken = deps.beginCommandBusy(tShell("shell.commandBusy.working", locale))
+  }
+  const transferScope = transferScopeForBusy(busyToken)
   if (busyToken !== null) {
+    deps = { ...shellDeps, transferScope }
     await yieldToUiPaint()
   }
+  const cancelled = (): boolean =>
+    shouldCancelJob(deps.jobRunner.getActive("search-list")) || transferScope?.cancelled === true
+  let transferIndex = 0
 
   const results: CompoundRunResult["segments"] = []
   let stoppedAt: number | null = null
@@ -112,7 +135,7 @@ export async function runCompoundLine(
 
   const runSegments = async (): Promise<void> => {
     for (let index = 0; index < parsed.segments.length; index += 1) {
-      if (shouldCancelJob(deps.jobRunner.getActive("search-list"))) {
+      if (cancelled()) {
         stoppedAt = index
         exitStatus = segmentFailure("cancelled", []).exitStatus
         break
@@ -151,11 +174,15 @@ export async function runCompoundLine(
         continue
       }
 
+      if ((transferCounts[index] ?? 0) > 0) {
+        transferIndex += 1
+        setTransferBatch(transferScope, transferIndex, transferTotal)
+      }
       const outcome =
         pipeParsed.segments.length > 1
           ? await runPipeChain(pipeParsed.segments, deps, locale)
           : await runSegment(text, deps, locale)
-      if (shouldCancelJob(deps.jobRunner.getActive("search-list"))) {
+      if (cancelled()) {
         const cancelledOutcome = segmentFailure("cancelled", [])
         results.push({
           index,

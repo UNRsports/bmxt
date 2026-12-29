@@ -61,8 +61,22 @@ pub const SECURITY_MUTATE_REPLY_TIMEOUT_MS: u64 = 90_000;
 pub const SECURITY_HOLD_PAUSE_MAX_MS: u64 = 300_000;
 /// EN: snapshot_query_result / snapshot_query_chunk text cap (UTF-8 bytes; JSON escaping stays within WIRE_SOFT_CAP_BYTES).
 pub const SNAPSHOT_QUERY_CHUNK_BYTES: usize = 30_000;
-/// EN: Total text of one snapshot_query reply (UTF-8 bytes; covers SNAPSHOT_FILE_MAX_BYTES).
+/// EN: Total text of one snapshot_query reply (UTF-8 bytes; covers SNAPSHOT_READ_MAX_BYTES and its notice).
 pub const SNAPSHOT_QUERY_MAX_BYTES: usize = 2_200_000;
+/// EN: Largest frame a sender puts on the CLI DataChannel (the transport limit is 65536 bytes).
+pub const DATA_CHANNEL_FRAME_MAX_BYTES: usize = 60_000;
+/// EN: Raw file bytes in one file_transfer chunk (48000 base64url characters).
+pub const FILE_TRANSFER_CHUNK_RAW_BYTES: usize = 36_000;
+/// EN: base64url characters in one file_transfer chunk.
+pub const FILE_TRANSFER_CHUNK_CHARS: usize = 48_000;
+/// EN: Max chunks per file_transfer.
+pub const FILE_TRANSFER_MAX_CHUNKS: u32 = 1_500;
+/// EN: Max unacknowledged file_transfer_chunk frames.
+pub const FILE_TRANSFER_WINDOW: u32 = 8;
+/// EN: A file_transfer without progress for this long is abandoned.
+pub const FILE_TRANSFER_IDLE_TIMEOUT_MS: u64 = 60_000;
+/// EN: JSON-escaped settings_apply chunk size a sender uses, so the frame fits DATA_CHANNEL_FRAME_MAX_BYTES.
+pub const SETTINGS_APPLY_SEND_CHUNK_BYTES: usize = 56_000;
 /// EN: snapshot_ops_result text cap (UTF-8 bytes).
 pub const SNAPSHOT_OPS_RESULT_MAX_BYTES: usize = 30_000;
 /// EN: Upper bound of `hold_notice.waitMs` (hold TTL + pause budget).
@@ -97,6 +111,7 @@ pub const BMXT_COMPAT_FEATURES: &[&str] = &[
     "nav_scroll",
     "snapshot_scan",
     "dom_list_paths",
+    "file_transfer",
 ];
 
 /// EN: Closed capability vocabulary (peer_announce.capabilities).
@@ -149,6 +164,15 @@ pub const SYNC_BUS_MESSAGE_TYPES: &[&str] = &[
     "snapshot_file_stage_result",
     "snapshot_file_open",
     "snapshot_file_open_result",
+    "file_transfer_begin",
+    "file_transfer_begin_result",
+    "file_transfer_chunk",
+    "file_transfer_chunk_result",
+    "file_transfer_abort",
+    "file_transfer_abort_result",
+    "file_transfer_get",
+    "file_transfer_get_result",
+    "file_transfer_get_chunk",
     "snapshot_query",
     "snapshot_query_result",
     "snapshot_query_chunk",
@@ -168,6 +192,8 @@ pub const SYNC_BUS_IDEMPOTENT_REQUESTS: &[&str] = &[
     "tab_capture",
     "storage_bridge_get",
     "storage_bridge_list",
+    "file_transfer_abort",
+    "file_transfer_get",
     "snapshot_query",
 ];
 
@@ -1376,6 +1402,132 @@ pub enum SyncBusCommand {
         #[serde(rename = "openedPath", default, skip_serializing_if = "Option::is_none")]
         opened_path: Option<String>,
     },
+    /// EN: Start writing one file to the localhost CLI (feature file_transfer, todo §51). CLI-only inbound; browsers refuse. size 0 deletes a bridge file at once.
+    #[serde(rename = "file_transfer_begin")]
+    FileTransferBegin {
+        id: String,
+        from: String,
+        /// EN: Sender browser kind. Must match peer_announce.browser.
+        browser: String,
+        #[serde(rename = "transferId")]
+        transfer_id: String,
+        target: String,
+        /// EN: bridge: allowlisted relative path. open_cache: snapshot Markdown file name.
+        path: String,
+        /// EN: Raw file bytes.
+        size: u32,
+        /// EN: Lowercase hex SHA-256 of the file bytes.
+        sha256: String,
+        /// EN: Chunk count; 0 only when size is 0.
+        total: u32,
+        /// EN: snapshots/index.json entry the CLI records after committing this snapshot.
+        #[serde(rename = "indexTitle", default, skip_serializing_if = "Option::is_none")]
+        index_title: Option<String>,
+        #[serde(rename = "indexUrl", default, skip_serializing_if = "Option::is_none")]
+        index_url: Option<String>,
+        #[serde(rename = "indexSavedAt", default, skip_serializing_if = "Option::is_none")]
+        index_saved_at: Option<String>,
+        /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
+        #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
+        idempotency_key: Option<String>,
+    },
+    #[serde(rename = "file_transfer_begin_result")]
+    FileTransferBeginResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        #[serde(default)]
+        written: bool,
+    },
+    /// EN: One ordered chunk of a started file_transfer. The last chunk commits the file.
+    #[serde(rename = "file_transfer_chunk")]
+    FileTransferChunk {
+        id: String,
+        from: String,
+        #[serde(rename = "transferId")]
+        transfer_id: String,
+        seq: u32,
+        /// EN: base64url (no padding) of at most FILE_TRANSFER_CHUNK_RAW_BYTES bytes.
+        data: String,
+        /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
+        #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
+        idempotency_key: Option<String>,
+    },
+    #[serde(rename = "file_transfer_chunk_result")]
+    FileTransferChunkResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        /// EN: Chunks received so far.
+        #[serde(default)]
+        received: u32,
+        #[serde(default)]
+        written: bool,
+    },
+    /// EN: Discard an unfinished file_transfer upload or stop a file_transfer_get stream.
+    #[serde(rename = "file_transfer_abort")]
+    FileTransferAbort {
+        id: String,
+        from: String,
+        #[serde(rename = "transferId")]
+        transfer_id: String,
+    },
+    #[serde(rename = "file_transfer_abort_result")]
+    FileTransferAbortResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+    },
+    /// EN: Read one bridge file, or the bridge file list as a JSON string array (source list). CLI-only inbound.
+    #[serde(rename = "file_transfer_get")]
+    FileTransferGet {
+        id: String,
+        from: String,
+        browser: String,
+        #[serde(rename = "transferId")]
+        transfer_id: String,
+        source: String,
+        /// EN: Allowlisted relative path for source file; empty for list.
+        path: String,
+    },
+    #[serde(rename = "file_transfer_get_result")]
+    FileTransferGetResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        #[serde(default)]
+        present: bool,
+        #[serde(default)]
+        size: u32,
+        #[serde(default = "default_str_")]
+        sha256: String,
+        #[serde(default)]
+        total: u32,
+    },
+    #[serde(rename = "file_transfer_get_chunk")]
+    FileTransferGetChunk {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        seq: u32,
+        eof: bool,
+        data: String,
+    },
     /// EN: Read peer snapshot state, bodies, selector candidates, or a rule preview (feature snapshot_remote).
     #[serde(rename = "snapshot_query")]
     SnapshotQuery {
@@ -1704,6 +1856,79 @@ impl SyncBusCommand {
                 if from.is_empty() { return Err(WireError::Invalid); }
                 if let Some(value) = opened_path { if value.len() > 1024 { return Err(WireError::TooLarge); } }
             }
+            SyncBusCommand::FileTransferBegin { id, from, browser, transfer_id, target, path, size, sha256, total, index_title, index_url, index_saved_at, idempotency_key, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if browser.len() > 16 { return Err(WireError::TooLarge); }
+                if !["chrome", "brave", "firefox"].contains(&browser.as_str()) { return Err(WireError::Invalid); }
+                if transfer_id.is_empty() { return Err(WireError::Invalid); }
+                if transfer_id.len() > 64 { return Err(WireError::TooLarge); }
+                if target.len() > 16 { return Err(WireError::TooLarge); }
+                if !["bridge", "open_cache"].contains(&target.as_str()) { return Err(WireError::Invalid); }
+                if path.is_empty() { return Err(WireError::Invalid); }
+                if path.len() > 192 { return Err(WireError::TooLarge); }
+                if *size > 54000000 { return Err(WireError::Invalid); }
+                if sha256.is_empty() { return Err(WireError::Invalid); }
+                if sha256.len() > 64 { return Err(WireError::TooLarge); }
+                if *total > 1500 { return Err(WireError::Invalid); }
+                if let Some(value) = index_title { if value.len() > 2048 { return Err(WireError::TooLarge); } }
+                if let Some(value) = index_url { if value.len() > 8192 { return Err(WireError::TooLarge); } }
+                if let Some(value) = index_saved_at { if value.len() > 64 { return Err(WireError::TooLarge); } }
+                if let Some(value) = idempotency_key { if value.len() > 192 { return Err(WireError::TooLarge); } }
+            }
+            SyncBusCommand::FileTransferBeginResult { id, from, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+            }
+            SyncBusCommand::FileTransferChunk { id, from, transfer_id, seq, data, idempotency_key, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if transfer_id.is_empty() { return Err(WireError::Invalid); }
+                if transfer_id.len() > 64 { return Err(WireError::TooLarge); }
+                if *seq > 1499 { return Err(WireError::Invalid); }
+                if data.is_empty() { return Err(WireError::Invalid); }
+                if data.len() > 48000 { return Err(WireError::TooLarge); }
+                if let Some(value) = idempotency_key { if value.len() > 192 { return Err(WireError::TooLarge); } }
+            }
+            SyncBusCommand::FileTransferChunkResult { id, from, received, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if *received > 1500 { return Err(WireError::Invalid); }
+            }
+            SyncBusCommand::FileTransferAbort { id, from, transfer_id, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if transfer_id.is_empty() { return Err(WireError::Invalid); }
+                if transfer_id.len() > 64 { return Err(WireError::TooLarge); }
+            }
+            SyncBusCommand::FileTransferAbortResult { id, from, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+            }
+            SyncBusCommand::FileTransferGet { id, from, browser, transfer_id, source, path, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if browser.len() > 16 { return Err(WireError::TooLarge); }
+                if !["chrome", "brave", "firefox"].contains(&browser.as_str()) { return Err(WireError::Invalid); }
+                if transfer_id.is_empty() { return Err(WireError::Invalid); }
+                if transfer_id.len() > 64 { return Err(WireError::TooLarge); }
+                if source.len() > 8 { return Err(WireError::TooLarge); }
+                if !["file", "list"].contains(&source.as_str()) { return Err(WireError::Invalid); }
+                if path.len() > 192 { return Err(WireError::TooLarge); }
+            }
+            SyncBusCommand::FileTransferGetResult { id, from, size, sha256, total, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if *size > 54000000 { return Err(WireError::Invalid); }
+                if sha256.len() > 64 { return Err(WireError::TooLarge); }
+                if *total > 1500 { return Err(WireError::Invalid); }
+            }
+            SyncBusCommand::FileTransferGetChunk { id, from, seq, data, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if *seq > 1499 { return Err(WireError::Invalid); }
+                if data.len() > 48000 { return Err(WireError::TooLarge); }
+            }
             SyncBusCommand::SnapshotQuery { id, from, op, locale, .. } => {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
@@ -1796,6 +2021,15 @@ impl SyncBusCommand {
             SyncBusCommand::SnapshotFileStageResult { id, .. } => id,
             SyncBusCommand::SnapshotFileOpen { id, .. } => id,
             SyncBusCommand::SnapshotFileOpenResult { id, .. } => id,
+            SyncBusCommand::FileTransferBegin { id, .. } => id,
+            SyncBusCommand::FileTransferBeginResult { id, .. } => id,
+            SyncBusCommand::FileTransferChunk { id, .. } => id,
+            SyncBusCommand::FileTransferChunkResult { id, .. } => id,
+            SyncBusCommand::FileTransferAbort { id, .. } => id,
+            SyncBusCommand::FileTransferAbortResult { id, .. } => id,
+            SyncBusCommand::FileTransferGet { id, .. } => id,
+            SyncBusCommand::FileTransferGetResult { id, .. } => id,
+            SyncBusCommand::FileTransferGetChunk { id, .. } => id,
             SyncBusCommand::SnapshotQuery { id, .. } => id,
             SyncBusCommand::SnapshotQueryResult { id, .. } => id,
             SyncBusCommand::SnapshotQueryChunk { id, .. } => id,
@@ -1849,6 +2083,15 @@ impl SyncBusCommand {
             SyncBusCommand::SnapshotFileStageResult { from, .. } => from,
             SyncBusCommand::SnapshotFileOpen { from, .. } => from,
             SyncBusCommand::SnapshotFileOpenResult { from, .. } => from,
+            SyncBusCommand::FileTransferBegin { from, .. } => from,
+            SyncBusCommand::FileTransferBeginResult { from, .. } => from,
+            SyncBusCommand::FileTransferChunk { from, .. } => from,
+            SyncBusCommand::FileTransferChunkResult { from, .. } => from,
+            SyncBusCommand::FileTransferAbort { from, .. } => from,
+            SyncBusCommand::FileTransferAbortResult { from, .. } => from,
+            SyncBusCommand::FileTransferGet { from, .. } => from,
+            SyncBusCommand::FileTransferGetResult { from, .. } => from,
+            SyncBusCommand::FileTransferGetChunk { from, .. } => from,
             SyncBusCommand::SnapshotQuery { from, .. } => from,
             SyncBusCommand::SnapshotQueryResult { from, .. } => from,
             SyncBusCommand::SnapshotQueryChunk { from, .. } => from,
@@ -1902,6 +2145,15 @@ impl SyncBusCommand {
             SyncBusCommand::SnapshotFileStageResult { .. } => "snapshot_file_stage_result",
             SyncBusCommand::SnapshotFileOpen { .. } => "snapshot_file_open",
             SyncBusCommand::SnapshotFileOpenResult { .. } => "snapshot_file_open_result",
+            SyncBusCommand::FileTransferBegin { .. } => "file_transfer_begin",
+            SyncBusCommand::FileTransferBeginResult { .. } => "file_transfer_begin_result",
+            SyncBusCommand::FileTransferChunk { .. } => "file_transfer_chunk",
+            SyncBusCommand::FileTransferChunkResult { .. } => "file_transfer_chunk_result",
+            SyncBusCommand::FileTransferAbort { .. } => "file_transfer_abort",
+            SyncBusCommand::FileTransferAbortResult { .. } => "file_transfer_abort_result",
+            SyncBusCommand::FileTransferGet { .. } => "file_transfer_get",
+            SyncBusCommand::FileTransferGetResult { .. } => "file_transfer_get_result",
+            SyncBusCommand::FileTransferGetChunk { .. } => "file_transfer_get_chunk",
             SyncBusCommand::SnapshotQuery { .. } => "snapshot_query",
             SyncBusCommand::SnapshotQueryResult { .. } => "snapshot_query_result",
             SyncBusCommand::SnapshotQueryChunk { .. } => "snapshot_query_chunk",
@@ -1955,6 +2207,15 @@ impl SyncBusCommand {
             SyncBusCommand::SnapshotFileStageResult { reply_to, .. } => Some(reply_to.as_str()),
             SyncBusCommand::SnapshotFileOpen { .. } => None,
             SyncBusCommand::SnapshotFileOpenResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::FileTransferBegin { .. } => None,
+            SyncBusCommand::FileTransferBeginResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::FileTransferChunk { .. } => None,
+            SyncBusCommand::FileTransferChunkResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::FileTransferAbort { .. } => None,
+            SyncBusCommand::FileTransferAbortResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::FileTransferGet { .. } => None,
+            SyncBusCommand::FileTransferGetResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::FileTransferGetChunk { reply_to, .. } => Some(reply_to.as_str()),
             SyncBusCommand::SnapshotQuery { .. } => None,
             SyncBusCommand::SnapshotQueryResult { reply_to, .. } => Some(reply_to.as_str()),
             SyncBusCommand::SnapshotQueryChunk { reply_to, .. } => Some(reply_to.as_str()),
@@ -2008,6 +2269,15 @@ impl SyncBusCommand {
             SyncBusCommand::SnapshotFileStageResult { .. } => None,
             SyncBusCommand::SnapshotFileOpen { idempotency_key, .. } => idempotency_key.as_deref(),
             SyncBusCommand::SnapshotFileOpenResult { .. } => None,
+            SyncBusCommand::FileTransferBegin { idempotency_key, .. } => idempotency_key.as_deref(),
+            SyncBusCommand::FileTransferBeginResult { .. } => None,
+            SyncBusCommand::FileTransferChunk { idempotency_key, .. } => idempotency_key.as_deref(),
+            SyncBusCommand::FileTransferChunkResult { .. } => None,
+            SyncBusCommand::FileTransferAbort { .. } => None,
+            SyncBusCommand::FileTransferAbortResult { .. } => None,
+            SyncBusCommand::FileTransferGet { .. } => None,
+            SyncBusCommand::FileTransferGetResult { .. } => None,
+            SyncBusCommand::FileTransferGetChunk { .. } => None,
             SyncBusCommand::SnapshotQuery { .. } => None,
             SyncBusCommand::SnapshotQueryResult { .. } => None,
             SyncBusCommand::SnapshotQueryChunk { .. } => None,
@@ -2062,6 +2332,15 @@ impl SyncBusCommand {
             SyncBusCommand::SnapshotFileStageResult { .. } => None,
             SyncBusCommand::SnapshotFileOpen { .. } => Some("setup"),
             SyncBusCommand::SnapshotFileOpenResult { .. } => None,
+            SyncBusCommand::FileTransferBegin { .. } => Some("setup"),
+            SyncBusCommand::FileTransferBeginResult { .. } => None,
+            SyncBusCommand::FileTransferChunk { .. } => Some("setup"),
+            SyncBusCommand::FileTransferChunkResult { .. } => None,
+            SyncBusCommand::FileTransferAbort { .. } => Some("setup"),
+            SyncBusCommand::FileTransferAbortResult { .. } => None,
+            SyncBusCommand::FileTransferGet { .. } => Some("setup"),
+            SyncBusCommand::FileTransferGetResult { .. } => None,
+            SyncBusCommand::FileTransferGetChunk { .. } => None,
             SyncBusCommand::SnapshotQuery { .. } => Some("read"),
             SyncBusCommand::SnapshotQueryResult { .. } => None,
             SyncBusCommand::SnapshotQueryChunk { .. } => None,
@@ -2116,6 +2395,15 @@ impl SyncBusCommand {
             SyncBusCommand::SnapshotFileStageResult { .. } => {}
             SyncBusCommand::SnapshotFileOpen { .. } => {}
             SyncBusCommand::SnapshotFileOpenResult { .. } => {}
+            SyncBusCommand::FileTransferBegin { .. } => {}
+            SyncBusCommand::FileTransferBeginResult { .. } => {}
+            SyncBusCommand::FileTransferChunk { .. } => {}
+            SyncBusCommand::FileTransferChunkResult { .. } => {}
+            SyncBusCommand::FileTransferAbort { .. } => {}
+            SyncBusCommand::FileTransferAbortResult { .. } => {}
+            SyncBusCommand::FileTransferGet { .. } => {}
+            SyncBusCommand::FileTransferGetResult { .. } => {}
+            SyncBusCommand::FileTransferGetChunk { .. } => {}
             SyncBusCommand::SnapshotQuery { .. } => {}
             SyncBusCommand::SnapshotQueryResult { .. } => {}
             SyncBusCommand::SnapshotQueryChunk { .. } => {}
@@ -2170,6 +2458,15 @@ impl SyncBusCommand {
             SyncBusCommand::SnapshotFileStageResult { .. } => false,
             SyncBusCommand::SnapshotFileOpen { .. } => false,
             SyncBusCommand::SnapshotFileOpenResult { .. } => false,
+            SyncBusCommand::FileTransferBegin { .. } => false,
+            SyncBusCommand::FileTransferBeginResult { .. } => false,
+            SyncBusCommand::FileTransferChunk { .. } => false,
+            SyncBusCommand::FileTransferChunkResult { .. } => false,
+            SyncBusCommand::FileTransferAbort { .. } => false,
+            SyncBusCommand::FileTransferAbortResult { .. } => false,
+            SyncBusCommand::FileTransferGet { .. } => false,
+            SyncBusCommand::FileTransferGetResult { .. } => false,
+            SyncBusCommand::FileTransferGetChunk { .. } => false,
             SyncBusCommand::SnapshotQuery { .. } => false,
             SyncBusCommand::SnapshotQueryResult { .. } => false,
             SyncBusCommand::SnapshotQueryChunk { .. } => false,

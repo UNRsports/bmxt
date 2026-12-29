@@ -55,6 +55,15 @@ Update together with CLI 0.4.7 to use the CLI bridge, remote snapshot commands, 
 - Only the prompt window now holds connections to the Family and the CLI, which prevents duplicate connections
 - Fixed the first ↑ / ↓ key not showing command history, for example right after opening the prompt
 
+#### Large snapshots and chunked file transfer (§51)
+
+- A snapshot now holds up to about 50 MB. `snapshot -save` no longer saves only the beginning of a slow page; it reports a timeout instead
+- Files sent to and read from the CLI bridge travel in chunks with the new `file_transfer` feature and are checked with SHA-256. This fixes saves of files over about 49 KB failing with `storage bridge send failed`. An older CLI is reported as needing an update
+- While a snapshot or settings command you ran moves files, the prompt shows progress and waits. Ctrl+C or closing the window discards the file in transit and keeps finished files and the internal snapshot. Automatic watch saves and CLI / MCP saves transfer in the background
+- Internal snapshots, watch registrations, and the watch cache moved to IndexedDB (`bmxt_snapshots`), one record per file. Existing data is migrated on first use. BMXT-SNAPSHOT stays at version 1
+- `snapshot -read` shows at most 2 MB and points to `--open-file` for the rest. Remote reads say when text was left out. Search reports up to 100 matching lines per snapshot, or 3 lines for an empty pattern
+- The CLI records each snapshot in `snapshots/index.json` as it lands, refuses to overwrite snapshots of an unknown version, and sends `settings_apply` in smaller chunks
+
 #### Activity log levels (§50)
 
 - `[sync]` activity lines now have a severity (`warn` · `info` · `debug` · `trace`), and the prompt shows `info` and above by default, so keepalives and other routine traffic no longer scroll by

@@ -1,3 +1,5 @@
+import { transferFailureReason } from "../file-transfer/transfer-failure.ts"
+import { tCommon } from "../setting/i18n/ns/common.ts"
 import { expandDispatchMsgs } from "../bmxt-core/expand-msgs.ts"
 import type { UiLocale } from "../setting/locale"
 import type { SnapshotSaveFromTabResult } from "./snapshot-save-tab"
@@ -15,10 +17,15 @@ export function snapshotSaveLogLinesForResult(
       }
     ]
     if (result.result.mirrorWriteFailed === true) {
-      return expandDispatchMsgs(
-        [...msgs, { key: "cmd.snapshot.save.mirrorFailed" }],
-        locale
-      )
+      const reason = result.result.mirrorFailureReason
+      const mirror =
+        reason === undefined
+          ? { key: "cmd.snapshot.save.mirrorFailed" }
+          : {
+              key: "cmd.snapshot.save.mirrorFailedReason",
+              params: { reason: transferFailureReason(reason, locale) }
+            }
+      return expandDispatchMsgs([...msgs, mirror], locale)
     }
     return expandDispatchMsgs(msgs, locale)
   }
@@ -44,7 +51,14 @@ export function snapshotSaveLogLinesForResult(
       locale
     )
   }
-  const msgs = [{ key: "cmd.snapshot.save.failed", params: { message: result.message } }]
+  if (result.code === "cancelled") {
+    return [tCommon("common.transfer.cancelled", locale)]
+  }
+  let message = transferFailureReason(result.message, locale)
+  if (result.code === "capture_timeout") {
+    message = expandDispatchMsgs([{ key: "cmd.snapshot.save.captureTimeout" }], locale).join("")
+  }
+  const msgs = [{ key: "cmd.snapshot.save.failed", params: { message } }]
   if (result.code === "empty_body") {
     return expandDispatchMsgs(
       [...msgs, { key: "cmd.snapshot.save.reloadAdvice" }],

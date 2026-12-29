@@ -9,8 +9,19 @@ import assert from "node:assert/strict"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { after, before, describe, it } from "node:test"
-import type { WebDriver } from "selenium-webdriver"
-import { launchBmxtSession, openBmxtPage, runPromptLine, type BmxtSession } from "./harness.ts"
+import { Key, type WebDriver } from "selenium-webdriver"
+import {
+  dismissPromptPickers,
+  launchBmxtSession,
+  openBmxtPage,
+  pressPromptKey,
+  runPromptLine,
+  setPromptLine,
+  waitPromptIdle,
+  type BmxtSession
+} from "./harness.ts"
+import { readTexts } from "./helpers/dom-read.ts"
+import { readSnapshotDbStore, readStoredSnapshots } from "./helpers/snapshot-db.ts"
 import { connectedDeviceIds } from "./helpers/cli-setup.ts"
 import {
   createMeshHome,
@@ -23,7 +34,7 @@ import {
   waitSyncPeerConnected,
   type MeshHome
 } from "./helpers/family-mesh.ts"
-import { countLogLinesWithAny, i18nVariants } from "./helpers/i18n.ts"
+import { countLogLinesWithAny, i18nVariants, waitLogContainsAny } from "./helpers/i18n.ts"
 import { readOutLineTexts } from "./helpers/log.ts"
 import {
   appendToWatchedPage,
@@ -40,6 +51,28 @@ async function waitFor(driver: WebDriver, what: string, check: () => boolean | P
     const lines = await readOutLineTexts(driver).catch(() => [])
     throw new Error(`timed out waiting for ${what}; log: ${lines.slice(-8).join(" | ")}`)
   })
+}
+
+async function fillPage(driver: WebDriver, watched: WatchedPage, marker: string, bytes: number): Promise<void> {
+  await driver.switchTo().window(watched.page)
+  await driver.executeScript(
+    `const marker = arguments[0];
+     const bytes = arguments[1];
+     const lines = [marker];
+     let size = marker.length;
+     for (let i = 0; size < bytes; i += 1) {
+       const line = marker + " line " + i + " " + "x".repeat(200);
+       lines.push(line);
+       size += line.length + 1;
+     }
+     lines.push(marker + " end");
+     const pre = document.createElement("pre");
+     pre.textContent = lines.join("\\n");
+     document.body.replaceChildren(pre);`,
+    marker,
+    bytes
+  )
+  await driver.switchTo().window(watched.shell)
 }
 
 describe(
@@ -132,6 +165,73 @@ describe(
       await reopenPrompt(session, watched)
       await waitFor(driver, text, () => readMirror(fileName).includes(text))
       await waitWatchMark(driver, watched.page, true)
+    })
+
+    function mirroredFiles(): string[] {
+      return readdirSync(join(bundleDir(), "snapshots")).filter((name) => name.endsWith(".md"))
+    }
+
+    it("round-trips a snapshot larger than one DataChannel message", async () => {
+      const { driver } = session
+      await driver.switchTo().window(watched.shell)
+      await runPromptLine(driver, `snapshot -unwatch ${watched.tabId}`)
+      await fillPage(driver, watched, "large-transfer", 3_000_000)
+      const before = new Set(mirroredFiles())
+      await runPromptLine(driver, `snapshot -save ${watched.tabId}`)
+      const addedFiles = () => mirroredFiles().filter((name) => !before.has(name))
+      await waitFor(driver, "large snapshot on the bridge", () => addedFiles().length === 1)
+      await waitPromptIdle(driver)
+      const name = addedFiles()[0]!
+      const mirrored = readMirror(name)
+      assert.ok(mirrored.length > 3_000_000)
+      assert.ok(mirrored.includes("large-transfer end"))
+      assert.equal((await readStoredSnapshots(driver))[name], mirrored)
+      const indexPath = join(bundleDir(), "snapshots", "index.json")
+      await waitFor(driver, "index entry", () => existsSync(indexPath) && readFileSync(indexPath, "utf8").includes(name))
+
+      // EN: Drop the internal copy so the reload has to read it back from the bridge.
+      await driver.executeAsyncScript(
+        `const done = arguments[arguments.length - 1];
+         const name = arguments[0];
+         const open = indexedDB.open("bmxt_snapshots");
+         open.onsuccess = () => {
+           const db = open.result;
+           const tx = db.transaction(["snapshot_meta", "snapshot_body"], "readwrite");
+           tx.objectStore("snapshot_meta").delete(name);
+           tx.objectStore("snapshot_body").delete(name);
+           tx.oncomplete = () => { db.close(); done(true); };
+         };`,
+        name
+      )
+      await runPromptLine(driver, "setting -reload")
+      await waitFor(driver, "reloaded snapshot", async () => name in (await readSnapshotDbStore(driver, "snapshot_meta")))
+      await waitPromptIdle(driver)
+      assert.equal((await readStoredSnapshots(driver))[name], mirrored)
+    })
+
+    it("discards the file in transit on Ctrl+C and keeps the internal copy", async () => {
+      const { driver } = session
+      await fillPage(driver, watched, "cancelled-transfer", 20_000_000)
+      const before = new Set(mirroredFiles())
+      await runPromptLine(driver, "clear")
+      await setPromptLine(driver, `snapshot -save ${watched.tabId}`)
+      await dismissPromptPickers(driver)
+      await pressPromptKey(driver, Key.ENTER)
+      const sending = i18nVariants("shell", "shell.commandBusy.transferSend").map((text) => text.split("{name}")[0]!)
+      await waitFor(driver, "transfer progress", async () => {
+        const labels = await readTexts(driver, ".bmxt-prompt-busy")
+        return labels.some((label) => sending.some((prefix) => label.includes(prefix)))
+      }).catch((error: unknown) => {
+        const daemonLog = readFileSync(join(configDir(), "daemon.log"), "utf8").split("\n").slice(-30).join("\n")
+        throw new Error(`${String(error)}\ndaemon log:\n${daemonLog}`)
+      })
+      await driver.actions().keyDown(Key.CONTROL).sendKeys("c").keyUp(Key.CONTROL).perform()
+      await waitLogContainsAny(driver, i18nVariants("common", "common.transfer.cancelled"))
+      await waitPromptIdle(driver)
+      await driver.sleep(2_000)
+      assert.deepEqual(mirroredFiles().filter((name) => !before.has(name)), [])
+      const internal = Object.values(await readStoredSnapshots(driver))
+      assert.ok(internal.some((markdown) => markdown.includes("cancelled-transfer end")))
     })
   }
 )

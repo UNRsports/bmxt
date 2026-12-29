@@ -1,3 +1,5 @@
+import { transferFailureReason } from "../../../file-transfer/transfer-failure.ts"
+import { getRunLocale } from "../../../setting/i18n/run-locale"
 import { snapshotFailed, snapshotSucceeded, type SnapshotOutcome } from "../../../snapshot/snapshot-outcome.ts"
 import type { DispatchHostContext } from "../../dispatch-context"
 import { resolveSnapshotTargetTab } from "../../../snapshot/snapshot-resolve-tab"
@@ -60,7 +62,7 @@ export async function runSnapshotWatch(ctx: DispatchHostContext, e: E): Promise<
       if (!normalized) {
         return snapshotFailed([effectT(ctx, "effect.snapshotWatch.badUrl", { url })])
       }
-      const stopped = await stopSnapshotWatch({ url: normalized })
+      const stopped = await stopSnapshotWatch({ url: normalized, scope: ctx.transferScope })
       if (stopped.ok === false) {
         return snapshotFailed([effectT(ctx, "effect.snapshotWatch.notWatching", { url: normalized })])
       }
@@ -71,7 +73,7 @@ export async function runSnapshotWatch(ctx: DispatchHostContext, e: E): Promise<
     if (!tab || tab.id === undefined) {
       return snapshotFailed([effectT(ctx, "effect.snapshotWatch.noTab", {})])
     }
-    const stopped = await stopSnapshotWatch({ tabId: tab.id })
+    const stopped = await stopSnapshotWatch({ tabId: tab.id, scope: ctx.transferScope })
     if (stopped.ok === false) {
       return snapshotFailed([effectT(ctx, "effect.snapshotWatch.notWatching", { url: tab.url ?? "" })])
     }
@@ -91,7 +93,11 @@ export async function runSnapshotWatch(ctx: DispatchHostContext, e: E): Promise<
   if (ruleId.length > 0 && !isSnapshotRuleId(ruleId)) {
     return snapshotFailed([effectT(ctx, "effect.snapshotRule.invalid", {})])
   }
-  const started = await startSnapshotWatchForTab(tab.id, ruleId.length > 0 ? ruleId : undefined)
+  const started = await startSnapshotWatchForTab(
+    tab.id,
+    ruleId.length > 0 ? ruleId : undefined,
+    ctx.transferScope
+  )
   if (started.ok === false) {
     if (started.reason.startsWith("rule_")) {
       return snapshotFailed([snapshotRuleFailureLine(ctx, started.reason.slice("rule_".length), ruleId)])
@@ -123,7 +129,15 @@ export async function runSnapshotWatch(ctx: DispatchHostContext, e: E): Promise<
     })
   ]
   if (started.mirrorWriteFailed) {
-    lines.push(effectT(ctx, "effect.snapshotWatch.mirrorFailed", {}))
+    if (started.mirrorFailureReason === undefined) {
+      lines.push(effectT(ctx, "effect.snapshotWatch.mirrorFailed", {}))
+    } else {
+      lines.push(
+        effectT(ctx, "effect.snapshotWatch.mirrorFailedReason", {
+          reason: transferFailureReason(started.mirrorFailureReason, ctx.uiLocale ?? getRunLocale())
+        })
+      )
+    }
   }
   if (ruleId.length > 0) {
     lines.push(effectT(ctx, "effect.snapshotWatch.usingRule", { rule: ruleId }))

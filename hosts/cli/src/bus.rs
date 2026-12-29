@@ -501,7 +501,8 @@ impl BusClient {
             rows
         };
         let closed = sessions.len();
-        for (_id, session) in sessions {
+        for (id, session) in sessions {
+            crate::file_transfer::drop_peer(&id).await;
             session.close().await;
         }
         closed
@@ -523,6 +524,13 @@ impl BusClient {
     pub async fn peer_browser(&self, remote_id: &str) -> Option<String> {
         let guard = self.inner.lock().await;
         guard.peer_browser.get(remote_id.trim()).cloned()
+    }
+
+    /// EN: This hub's device id and the live session to `remote_id`.
+    pub(crate) async fn session_for(&self, remote_id: &str) -> Option<(String, Arc<PeerSession>)> {
+        let guard = self.inner.lock().await;
+        let session = guard.by_remote.get(remote_id).cloned()?;
+        Some((guard.self_id.clone(), session))
     }
 
     pub async fn reply_storage_bridge_put(
@@ -1152,8 +1160,7 @@ impl BusClient {
         if remote.is_empty() {
             return Err(anyhow!("settings_apply: empty remote device id"));
         }
-        let chunks = bmxt_text::split_utf8(document, bmxt_sync_wire::SETTINGS_APPLY_CHUNK_BYTES)
-            .map_err(|err| anyhow!("settings_apply: {err}"))?;
+        let chunks = crate::file_transfer::split_settings_document(document);
         let total =
             u32::try_from(chunks.len()).map_err(|_| anyhow!("settings document too large"))?;
         if total == 0 || total > bmxt_sync_wire::SETTINGS_APPLY_MAX_CHUNKS {
@@ -2421,6 +2428,20 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
             )
             .await;
         }
+        SyncBusCommand::FileTransferBegin { .. }
+        | SyncBusCommand::FileTransferChunk { .. }
+        | SyncBusCommand::FileTransferAbort { .. }
+        | SyncBusCommand::FileTransferGet { .. } => {
+            let hub = BusClient {
+                inner: Arc::clone(&inner),
+                tabs_changed_tx: {
+                    let guard = inner.lock().await;
+                    guard.tabs_changed_tx.clone()
+                },
+                daemon_proxy: None,
+            };
+            crate::file_transfer::handle(&hub, via_remote, cmd).await;
+        }
         SyncBusCommand::SnapshotFileOpen {
             id,
             browser,
@@ -2943,6 +2964,9 @@ async fn on_connected_set_changed(inner: Arc<Mutex<HubInner>>) {
     if newcomers.is_empty() && dropped.is_empty() {
         return;
     }
+    for peer in &dropped {
+        crate::file_transfer::drop_peer(peer).await;
+    }
     crate::repl_log::line(&format!(
         "mesh: connected set changed; newcomers={} dropped={}",
         newcomers.join(","),
@@ -3308,7 +3332,7 @@ fn reply_to_of(cmd: &SyncBusCommand) -> Option<&str> {
     }
 }
 
-fn new_id(prefix: &str) -> String {
+pub(crate) fn new_id(prefix: &str) -> String {
     let mut bytes = [0u8; 8];
     rand::thread_rng().fill_bytes(&mut bytes);
     let suffix = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { SNAPSHOT_WATCH_STORAGE_KEY } from "../extension-storage/keys"
+import { SNAPSHOT_WATCH_REVISION_KEY } from "../extension-storage/keys"
 import { isSnapshotWatchEntryActive, loadSnapshotWatchStore } from "./snapshot-watch-store.ts"
 import { normalizeSnapshotWatchUrl } from "./snapshot-watch-url.ts"
 
@@ -24,7 +24,7 @@ export function useSnapshotWatchModes(): ReadonlyMap<string, string> {
     }
     void reload()
     const onChanged: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
-      if (area !== "local" || changes[SNAPSHOT_WATCH_STORAGE_KEY] === undefined) {
+      if (area !== "local" || changes[SNAPSHOT_WATCH_REVISION_KEY] === undefined) {
         return
       }
       void reload()
