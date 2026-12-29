@@ -31,7 +31,7 @@
 
 **ターミナルセッションとピッカー列:** **2 つ以上**のターミナルセッションがあるとき、BMXt ウィンドウにフォーカスがあれば **Ctrl+← / Ctrl+→** でアクティブセッションを循環します。アクティブセッション内では **Ctrl+← / Ctrl+→** で **ターミナル → tabs → search → dom → setting**（開いている列のみ）を移動します。詳細は **[ピッカー UI（横並び列）](picker-and-tabs.md#picker-ui-ja)** と **[`session`](session.md#session-ja)**。
 
-**Family 接続と snapshot 監視**は、BMXt ウィンドウが開いている間だけ動きます。Family / CLI への接続を持つのはプロンプト頁だけで、background の処理が CLI bridge や `snapshot --open-file` を使うときはプロンプト頁に依頼します。ウィンドウを閉じると接続が切れ、[`snapshot -watch`](snapshot.md) は休止します。監視の登録は残り、開き直すと再開します。ウィンドウを閉じると CLI への[一括許可](sync.md#sync-prompt-session)も終わります。
+**Family 接続と snapshot 監視**は、BMXt ウィンドウが開いている間だけ動きます。Family / CLI への接続を持つのはプロンプト頁だけで、background の処理が CLI bridge や `snapshot --open-file` を使うときはプロンプト頁に依頼します。ウィンドウを閉じると接続が切れ、[`snapshot -watch`](snapshot.md) は休止します。監視の登録は残り、開き直すと再開します。ウィンドウを閉じると CLI への[一括許可](sync.md#sync-prompt-session)も終わり、転送中のファイルは破棄されます。
 
 <a id="terminal-session-state-ja"></a>
 
@@ -46,7 +46,8 @@ BMXt ウィンドウが開いている間、**拡張 UI ページがターミナ
 | 開いているピッカー、`paneFocus`、詳細バー、nav armed | **BMXt UI**（`useProcessUiPersistence`） | ウィンドウ存続中 |
 | タブピッカー開閉／ハイライト（セッション内） | **BMXt UI**（メモリヘルパ） | ウィンドウ存続中 |
 | プロンプトコマンド履歴 | **`chrome.storage.local`**（`bmxt_cmd_history`） | ウィンドウ close 後も保持 |
-| UI 設定、snapshot、page-active | **`chrome.storage.local`** | ウィンドウ close 後も保持 |
+| UI 設定、page-active | **`chrome.storage.local`** | ウィンドウ close 後も保持 |
+| snapshot、監視登録、watch の cache | **IndexedDB**（`bmxt_snapshots`） | ウィンドウ close 後も保持 |
 
 **理由:** Manifest V3 では Service Worker はアイドルで停止しうる。**長寿命の UI ページ**にログを置くことで、SW コールドスタート後も状態が消えません。将来の **マルチウィンドウ**化でも境界が明確になります。
 

@@ -32,7 +32,7 @@ snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元
 | **`snapshot --open-url --store <internal\|bridge> --path <path>`** | snapshot の元ページ URL を新しいタブで開く。 |
 | **`snapshot --open-file --store <internal\|bridge> --path <path>`** | 同じ PC の CLI に、OS の既定アプリで snapshot Markdown を開かせる。拡張ホストだけではファイルを開けない。BMXt-CLI が起動していない、または未接続なら、その旨をプロンプトに出す。つながっている CLI が feature `snapshot_file_open` と `file_transfer` に未対応なら更新を求める。ディスク上に既にある bridge ファイル（他ブラウザの `bridge/<browser>/…` を含む）はその場所で開く。内部だけの snapshot と、CLI にまだ無いファイルは `~/.config/bmxt/open-cache/<browser>/snapshots/` へ写してから開く。CLI の REPL も既存の bridge ファイルを同様に開く。NonInteractive の `bmxt exec` は Markdown を表示する。 |
 
-**tabs ピッカー**のアクションメニュー（`:snapshot`）からも起動できます。選んだタブごとに `snapshot -save <tabId>` を送ります。
+**tabs ピッカー**のアクションメニュー（`:snapshot`）からも起動できます。選んだタブごとの `snapshot -save <tabId>` を `;` でつないで送ります。
 
 **大きなページと転送:** snapshot 1 件には約 50 MB までの本文を保存できます。`-save` は超えた分を切り詰め、監視は統合ファイルがその大きさに達すると追記を止めます。ページが 30 秒応答しないときは、一部だけを保存せずに `-save` を失敗させます。
 
@@ -54,7 +54,7 @@ snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元
 
 **別のブラウザで実行する（`--device <id>`）:** `-rule-pick` · `--open-url` · `--open-file` 以外のサブコマンドは `--device <id>` を付けると、接続中のその Family ブラウザで実行する。CLI · `bmxt exec` · MCP の `bmxt_run` でも同じ行を使う。CLI では、接続中のブラウザが 1 台だけなら `--device` を省ける。
 
-- 読み取り（`-watch-list` · `-rule-list` · `-read` · `-rule-candidates` · `-rule-preview`）は、search と同じく接続中の Family メンバーに応答する。
+- 読み取り（`-watch-list` · `-rule-list` · `-read` · `-rule-candidates` · `-rule-preview`）は、search と同じく接続中の Family メンバーに応答する。`-read` と `-rule-preview` はここでも先頭 2 MB までを返し、省略したときはその旨を添える。
 - 変更（`-save` · `-watch` · `-unwatch` · `-scan` · `-rule-set` · `-rule-delete`）は、受信側のブラウザでユーザーがその要求を承認するまで保留する。CLI への[一括許可](sync.md#sync-prompt-session)の対象になるが、`-rule-delete` は常に一件ずつ承認する。別のブラウザへの期限付きの許可はすべてを対象にする。受信側は実行前に Rust コアで要求を再検証する。
 - 受信側のブラウザが feature `snapshot_remote` に対応している必要がある。`-scan` はさらに feature `snapshot_scan` が必要。
 

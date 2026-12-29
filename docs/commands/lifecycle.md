@@ -31,7 +31,7 @@
 
 **Terminal sessions and picker columns:** With **two or more** terminal sessions, **Ctrl+← / Ctrl+→** (BMXt window focused) cycles the active session. Inside the active session, **Ctrl+Left / Ctrl+Right** moves focus along **terminal → tabs → search → dom → setting** (only among open columns). See **[Picker UI (side columns)](picker-and-tabs.md#picker-ui)** and **[`session`](session.md#session)**.
 
-**Family connections and snapshot watches** live only while a BMXt window is open. The prompt page owns the only Family / CLI connection; when background work needs the CLI bridge or `snapshot --open-file`, it asks the prompt page to do it. Closing the window disconnects and pauses [`snapshot -watch`](snapshot.md). Watch registrations are kept and resume on reopen. Closing the window also ends any [standing allow](sync.md#sync-prompt-session) for a CLI.
+**Family connections and snapshot watches** live only while a BMXt window is open. The prompt page owns the only Family / CLI connection; when background work needs the CLI bridge or `snapshot --open-file`, it asks the prompt page to do it. Closing the window disconnects and pauses [`snapshot -watch`](snapshot.md). Watch registrations are kept and resume on reopen. Closing the window also ends any [standing allow](sync.md#sync-prompt-session) for a CLI and discards a file transfer in transit.
 
 <a id="terminal-session-state"></a>
 
@@ -46,7 +46,8 @@ While a BMXt window is open, **the extension page owns terminal session state**.
 | Open picker slots, `paneFocus`, detail bars, nav armed | **BMXt UI** (`useProcessUiPersistence`) | BMXt window open |
 | Tab-picker fold / highlight (in-session) | **BMXt UI** (in-memory helpers) | BMXt window open |
 | Prompt command history | **`chrome.storage.local`** (`bmxt_cmd_history`) | Survives window close |
-| UI settings, snapshots, page-active prefs | **`chrome.storage.local`** | Survives window close |
+| UI settings, page-active prefs | **`chrome.storage.local`** | Survives window close |
+| Snapshots, watch registrations, watch cache | **IndexedDB** (`bmxt_snapshots`) | Survives window close |
 
 **Why:** Service Workers can stop after idle time (Manifest V3). Keeping logs in the **long-lived UI page** avoids losing state when the worker cold-starts. This also keeps a clear boundary for future **multi-window** support (one UI instance per window).
 

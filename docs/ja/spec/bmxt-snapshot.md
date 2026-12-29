@@ -208,8 +208,8 @@ snapshot の絶対パスは `snapshot://<store>/<path>` で、`<store>` は `int
 | URL ごとの cache 合計 | 100 000 000 | 古い cache から捨てる |
 | 1 回の統合が読む cache | 20 000 000 | 古い cache はその統合に入れない。最新の 1 件は常に使う |
 | `snapshot -read` · `-rule-preview` の表示量 | 2 000 000 | 残りを省き、その旨を添える |
-| 検索で 1 つの snapshot から出す一致行 | 100 | それ以降の行は出さない |
-| 空のパターンの検索で 1 つの snapshot から出す行 | 3 | 先頭の行だけを出す |
+| ブラウザの検索で 1 つの snapshot から出す一致行 | 100 | それ以降の行は出さない |
+| ブラウザの空のパターンの検索で 1 つの snapshot から出す行 | 3 | 先頭の行だけを出す |
 | 取得ルールの数 | 100 | 新しいルールを拒否する |
 | `include`・`exclude` それぞれのセレクタ数 | 8 | 拒否する |
 | セレクタ 1 個 | 512 | 拒否する |
@@ -229,7 +229,7 @@ snapshot の絶対パスは `snapshot://<store>/<path>` で、`<store>` は `int
 | `cache_meta` | cache のファイル名 | `{ url, fileName, capturedAt, bytes }` |
 | `cache_body` | cache のファイル名 | cache の Markdown 本文 |
 
-監視登録は統合ファイルを `fileName`、直前の取得を `lastCacheFileName` で参照します。`lastFingerprint` は、空白を詰めた直前の取得の SHA-256 です。
+監視登録は統合ファイルを `fileName`、直前の取得を `lastCacheFileName` で参照します。`lastFingerprint` は、空白を詰めた直前の取得の SHA-256 です。`chrome.storage.local` の `bmxt_snapshot_watch_revision_v1` は登録が変わるたびに更新される時刻で、開いているページがこれを見て読み直します。
 
 | ストア | 形 |
 |--------|----|
@@ -245,7 +245,7 @@ snapshot の絶対パスは `snapshot://<store>/<path>` で、`<store>` は `int
 1. 検索・reload・`index.json` の対象は `snapshots/` 直下の `.md` です。`snapshots/cache/`、`snapshots/rules/`、`watchcache-` で始まる名前は対象外です。
 2. CLI bridge は `snapshots/index.json`、`snapshots/<safe>.md`、`snapshots/cache/<safe>.md`、`snapshots/rules/<id>.json` を受け付けます。`<safe>` は `A-Z a-z 0-9 . _ -` だけを使います。
 3. CLI は拡張機能と同じ規則（§4.5）で frontmatter を読みます。
-4. `snapshot -read --path <path>` は内部ストアの snapshot を表示します。`--device <id>` を付けると、snapshot コマンドは `snapshot_query` と `snapshot_ops`（BMXT-WIRE/2 §8）でその Family ブラウザ上で実行されます。保存形式は変わりません。
+4. `snapshot -read --path <path>` は内部ストアの snapshot を §8 の上限まで表示します。`--device <id>` を付けると、snapshot コマンドは `snapshot_query` と `snapshot_ops`（BMXT-WIRE/2 §8）でその Family ブラウザ上で実行されます。保存形式は変わりません。
 5. 検索は snapshot を 1 件ずつ読みます。ブラウザのローカル検索は、CLI bridge の snapshot のうち内部ストアに無いものだけを読みます。
 6. CLI bridge では、CLI が snapshot を確定するたびに `snapshots/index.json` を更新し、知らない版の文書 · ルール · index の上書きを拒否します。
 

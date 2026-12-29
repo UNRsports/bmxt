@@ -182,7 +182,8 @@ WASM 予算: **`bmxt_core_bg.wasm` ≤ 2048 KiB（2 MiB）**。
 - **`lib/features/side-picker/`** — 横並びピッカー列の共有 UI（パネルホスト、`PickerListShell`、`usePlainPickerKeyboard`、interaction kernel、ラッパ）
 - **`lib/features/extension-storage/`** — ストレージキーと上限
 - **`lib/features/page-dom/`** — DOM 注入ヘルパー（`dom -list`）
-- **`lib/features/snapshot/`** — Markdown snapshot（`snapshot -save`、`-watch`、`-scan`、`-read`、取得ルール、`--open-url` / `--open-file`）、vault／同梱／CLI bridge 保存、**`search -list --snapshot`**。拡張の `--open-file` は同じ PC の CLI が実行する
+- **`lib/features/snapshot/`** — Markdown snapshot（`snapshot -save`、`-watch`、`-scan`、`-read`、取得ルール、`--open-url` / `--open-file`）、IndexedDB の保存先（`snapshot-db.ts`）と vault／同梱／CLI bridge の写し、**`search -list --snapshot`**。拡張の `--open-file` は同じ PC の CLI が実行する
+- **`lib/features/file-transfer/`** — CLI とのファイル分割転送（`file_transfer`）。待ち行列、進捗、中止、失敗理由。状態機械は Rust の `crates/bmxt-core/src/file_transfer.rs`、CLI 側は `hosts/cli/src/file_transfer.rs`
 - **`lib/features/bmxt-rule/`** — **bmxtRule** ストリーム（`bmxt-rule/1`、検証、serialize、adapter）
 - **`manifest/bmxt-rule.json`** — bmxtRule kind カタログ
 - **`lib/features/bmxt-candidate/`** — **bmxtCandidate** 規格（catalog、validate、provider registry）
@@ -228,7 +229,7 @@ manifest やコマンド実装を変えたら **`pnpm run codegen`** のあと *
 | `run-cmd` | `__background__` | parallel | `entrypoints/background/index.ts` |
 | `tab-picker-refresh` | `__terminal__` | coalesce-latest | タブピッカー追従更新 |
 
-**キャンセル:** プロンプトの **`Ctrl+C`**、走査中の **`* -exit -list`**、同一スコープで同種ジョブを再開始（**cancel-previous** 種別）。
+**キャンセル:** プロンプトの **`Ctrl+C`**、走査中の **`* -exit -list`**、同一スコープで同種ジョブを再開始（**cancel-previous** 種別）。ビジー中のプロンプトでの **`Ctrl+C`** は、そのコマンドのファイル転送も中止する（`command-busy/busy-transfer.ts`）。
 
 **任意の監査ログ:** BMXt UI タブでのみ、完了ジョブをメモリ内トレイル（`job-audit-memory`、スコープごとに間引き）へ保持することがある。Service Worker はこのモジュールを読み込まない — バックグラウンド **`run-cmd`** は **`persist: false`**。
 

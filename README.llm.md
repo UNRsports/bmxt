@@ -153,6 +153,7 @@ Prefer reuse of existing Effect / UiAction / ListRecordKind / pipe `acceptsKinds
 - **Sessions:** tmux-style multiple terminal sessions in one window; logs/pickers/pane focus live in React UI memory (not SW).
 - **Storage:** prompt history `bmxt_cmd_history` (cap 300); UI settings / page-active prefs in `chrome.storage.local` (`extension-storage/keys.ts`). `bmxt_ui_settings_v1` and the IndexedDB snapshot store `bmxt_snapshots` are always canonical; FSA external folder, Obsidian Vault, and CLI bridge (`~/.config/bmxt/bridge/<browser>/bmxt-ui-settings/`) are mirrors, read back only by `setting -reload`.
 - **Window lifetime:** Family / CLI connections and `snapshot -watch` run only while a BMXt prompt window is open. Only `bmxt.html` owns connections; background work relays CLI bridge and `snapshot --open-file` through it (`prompt-link/`).
+- **File transfer:** CLI bridge files and `snapshot --open-file` copies travel in chunks with SHA-256 checks (feature `file_transfer`, `file-transfer/`). Commands run in the prompt show progress and hold input; Ctrl+C or closing the window discards the file in transit. Automatic watch saves and CLI / MCP saves transfer in the background. An older CLI is reported as needing an update.
 - **Permissions:** tabs, tabGroups, storage, windows, scripting, history, bookmarks, …; **host_permissions** `https://*/*` (inject without reload since 0.8.5); loopback `127.0.0.1:17653` / `localhost:17653` for CLI door. Static content scripts: nav overlay on `https://*/*`; `bmxt setup` claim on `http://127.0.0.1:17653/setup*` / `http://localhost:17653/setup*` only (top frame, `textContent` only). In-page ops (**nav** / **dom** / **search --page** / **snapshot**) = **https only**. Privileged SW messages **`RUN_CMD`** / **`NAV_CONTROL`** only from extension UI `bmxt.html`.
 - **CSP:** `script-src 'self' 'wasm-unsafe-eval'`; `connect-src` includes loopback door; no `'unsafe-inline'`.
 - **Extension URLs:** never hard-code `chrome-extension://`; use `runtime.getURL` / `extension-url` helpers (Chrome + `moz-extension:`).
@@ -186,7 +187,7 @@ Prefer reuse of existing Effect / UiAction / ListRecordKind / pipe `acceptsKinds
 | `exit` | Close session; last session closes window / ends process |
 | `tab …` | Tabs: `-list` [`-url`] [`--device`/`--peers`], `\| picker`, `-send`, `-pull`, `-activate`, `-new`, `-shot`, `-pin-on`/`-pin-off` [`<tabId>…`] [`--device`] (pipe consumer too), `-moveurl`, `-nowurl`, `-setting -page-active`, `-exit -list`, activate, … |
 | `dom -list …` | DOM inventory [`--normal`/`--with`] [`--html`/`--react`] [`--paths`] [`--scroll-scan`…]; `\| picker`; paths for nav (`--paths` locally; remote lists include paths by default) |
-| `search -list …` | `--all`/`--history`/`--bookmark`/`--page`/`--snapshot`; peers; `\| picker`. One row per channel with its location; `--snapshot` also covers CLI bridge copies |
+| `search -list …` | `--all`/`--history`/`--bookmark`/`--page`/`--snapshot`; peers; `\| picker`. One row per channel with its location; `--snapshot` also covers CLI bridge copies (up to 100 matching lines per snapshot, or 3 for an empty pattern) |
 | `bookmark` / `history` | list / add / remove / move / send / backup-restore (backup-restore extension-focused) |
 | `nav -enter` / `-exit` / `-windowclose` | Interactive HUD (extension/REPL). Extension: `nav -enter --device <id> --tab <tabId>` = remote nav on a Family peer's tab over BMXT-WIRE/2 (`docs/spec/bmxt-wire.md`) |
 | `nav -click\|-move\|-type --tab --path …` | Discrete path ops (**MCP / exec use these**) |
@@ -194,7 +195,7 @@ Prefer reuse of existing Effect / UiAction / ListRecordKind / pipe `acceptsKinds
 | `back` / `forward` / `reload` / `close` | Tab ops; pipe batch from `tab -list` |
 | `translate` | `-on`/`-off`/`-setting --ja-en|--en-ja` |
 | `setting` | `-list` [`\| picker`], `-set`, `-set log-level warn\|info\|debug\|trace` (`[sync]` activity shown; default `info`), `-log-export` (save the prompt window's log; browser only), `-storage internal\|external\|bridge`, `-snapshot-storage bundled\|vault\|internal\|external\|bridge`, `-reload`, export/import/sync-guide, `-reset-default`, `-restore-setup` (undo the last `bmxt setup` push), … |
-| `snapshot` | Markdown snapshots (BMXT-SNAPSHOT/1, `docs/spec/bmxt-snapshot.md`): `-save`, `-watch` / `-unwatch` / `-watch-list`, `-scan --up\|--down [--max]`, `-read --path`, `-rule-pick` / `-rule-candidates` / `-rule-preview` / `-rule-set` / `-rule-list` / `-rule-delete` (apply with `--rule <id>`), `--open-url` / `--open-file --store --path`. `--device <id>` runs on a peer browser (not `-rule-pick` / `--open-*`) |
+| `snapshot` | Markdown snapshots (BMXT-SNAPSHOT/1, `docs/spec/bmxt-snapshot.md`): `-save`, `-watch` / `-unwatch` / `-watch-list`, `-scan --up\|--down [--max]`, `-read --path`, `-rule-pick` / `-rule-candidates` / `-rule-preview` / `-rule-set` / `-rule-list` / `-rule-delete` (apply with `--rule <id>`), `--open-url` / `--open-file --store --path`. `--device <id>` runs on a peer browser (not `-rule-pick` / `--open-*`). Up to about 50 MB per snapshot; `-read` and `-rule-preview` show the first 2 MB |
 | `session` | `-new`/`-list`/`-switch`/`-next`/`-prev`/`-setting-name` |
 | `sync` | Family: `-setup`/`-pair`/`-status`/`-members`/`-connect`/`-offer`/`-accept`/`-ping`, `-remote-nav [--on\|--off]` (accept peer remote nav; default on), `-allow` / `-deny` (page reads), `-audit`, `-setname`, … |
 | `password` | `-status` / `-set` / `-unlock` / `-lock` / `-change` / `-session 5\|15` / `-join` / `-purge-legacy` / `-reset`; typed only in a dedicated field |
@@ -209,7 +210,7 @@ Prefer reuse of existing Effect / UiAction / ListRecordKind / pipe `acceptsKinds
 
 Prompt focused:
 
-- **←/→/Home/End** — caret · **Tab** — completion · **↑/↓** — history · **Ctrl+R** — reverse search · **Enter** — run · **Shift+Enter** — newline · **Esc** — cancel reverse search.
+- **←/→/Home/End** — caret · **Tab** — completion · **↑/↓** — history · **Ctrl+R** — reverse search · **Enter** — run · **Shift+Enter** — newline · **Esc** — cancel reverse search · **Ctrl+C** — cancel a running command or file transfer.
 
 Nav armed (`nav -enter`):
 
@@ -283,13 +284,13 @@ By default every change is approved by a person: read tools run read-only; state
 
 **Visual loop:** `tab_shot` → `nav -click|-type` with paths → optional re-`tab_shot`. Use `dom_list` for fuller inventory (with paths) / scroll_scan. Inner scroll regions: `bmxt_run` `nav -scroll --tab <id> --up|--down [--selector …] --device <id>`. Do **not** drive Interactive `nav -enter` HUD from MCP.
 
-**Snapshot loop** (via `bmxt_run`, each with `--device <id>`): `snapshot -watch <tab>` → `snapshot -watch-list` → `snapshot -read --path <file>`. Lazy or virtualized pages: `snapshot -scan <tab> --up|--down [--max <n>]` after `-watch`. Narrow capture: `snapshot -rule-candidates <tab>` → `snapshot -rule-preview <tab> --include '<selector>'` → `snapshot -rule-set --scope path --url <url> --include '<selector>'` → `snapshot -unwatch <tab>` → `snapshot -watch <tab> --rule <ruleId>`.
+**Snapshot loop** (via `bmxt_run`, each with `--device <id>`): `snapshot -watch <tab>` → `snapshot -watch-list` → `snapshot -read --path <file>`. Lazy or virtualized pages: `snapshot -scan <tab> --up|--down [--max <n>]` after `-watch`. Narrow capture: `snapshot -rule-candidates <tab>` → `snapshot -rule-preview <tab> --include '<selector>'` → `snapshot -rule-set --scope path --url <url> --include '<selector>'` → `snapshot -unwatch <tab>` → `snapshot -watch <tab> --rule <ruleId>`. `-read` and `-rule-preview` return at most the first 2 MB and add a notice when text was left out.
 
 **Google Search (soft rule):** do **not** open SERP URLs (`google.*/search?q=…`) via `open_url` / `tab_send` / `bookmark_send --open` / bare URL `bmxt_run`. Reuse/open Google **homepage** only if needed → shot/dom for search box → `nav -type` → `nav -click` submit.
 
 ### CLI limitations (summary)
 
-No local Chrome APIs: bare bookmark/history list fans out to peers. No peer history delete on CLI. Backup/restore stay extension-oriented. Settings `| picker` / FSA unsupported on CLI. `snapshot -rule-pick` and `setting -log-export` are extension-only. The CLI stores bridge mirrors, answers inbound `search_query` from bridge snapshots, and opens bridge snapshot files (`snapshot --open-file --store bridge --path <path>`; `bmxt exec` prints the Markdown). `nav -scroll` on the CLI requires `--device`. One door `:17653` for now.
+No local Chrome APIs: bare bookmark/history list fans out to peers. No peer history delete on CLI. Backup/restore stay extension-oriented. Settings `| picker` / FSA unsupported on CLI. `snapshot -rule-pick` and `setting -log-export` are extension-only. The CLI stores bridge mirrors (snapshots up to about 50 MB, chunked `file_transfer`), answers inbound `search_query` from bridge snapshots, and opens bridge snapshot files (`snapshot --open-file --store bridge --path <path>`; `bmxt exec` prints the Markdown). `nav -scroll` on the CLI requires `--device`. One door `:17653` for now.
 
 ---
 
@@ -365,17 +366,17 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 | B7 | 2026-11 late | BMXtCLI, daemon, MCP (`cli-v0.1`–`0.3.3`); pickers/system check on extension |
 | B8 | 2026-12 | Command normalization, multi-peer, mesh harden, `tab -shot` / MCP visual loop, `bmxt setup` wizard (0.96.3–0.96.6 / CLI 0.3.4–0.4.0) |
 | B9 | 2026-12 mid–late | BMXT-WIRE/2 (manifest → generated TS/Rust, conformance fixtures, UTF-8 byte lengths), remote nav, password vault, human approval for every peer change, BMXt-gate + audit log, fuzzing / Kani / TLA+, desktop-only, tab pin / pull, quoted args, `| picker` (**0.97.1** / CLI **0.4.6**) |
-| B10 | 2026-12 late | Snapshot watch / scan / capture rules and BMXT-SNAPSHOT/1, remote snapshot commands, CLI bridge storage with internal canonical copies, channel-based search identity, `nav -scroll`, optional standing allow for CLI / MCP, `[sync]` activity log and `setting -log-export` (**0.97.2** / CLI **0.4.7**) |
+| B10 | 2026-12 late | Snapshot watch / scan / capture rules and BMXT-SNAPSHOT/1, remote snapshot commands, CLI bridge storage with internal canonical copies, channel-based search identity, `nav -scroll`, optional standing allow for CLI / MCP, `[sync]` activity log and `setting -log-export`, 50 MB snapshots with chunked CLI file transfer (**0.97.2** / CLI **0.4.7**) |
 
 ### C — Themes
 
 - **C1 Core:** TS↔Rust/WASM command meaning (trial → drop → restore → shared SoT with CLI).
 - **C2 Pickers / pipes:** list columns; `| picker` consumer (was `| browse` until 0.97.1); bookmark/history reuse; approval picker with its own prompt.
-- **C3 In-page:** nav / dom / search --page / snapshot / tab -shot; https + host_permissions; snapshot watch and capture rules, `nav -scroll` since 0.97.2.
+- **C3 In-page:** nav / dom / search --page / snapshot / tab -shot; https + host_permissions; snapshot watch and capture rules, snapshots up to about 50 MB, `nav -scroll` since 0.97.2.
 - **C4 Settings / i18n / welcome / release notes.** Internal storage canonical with FSA / CLI bridge mirrors since 0.97.2.
 - **C5 Build / verify / multi-browser.**
 - **C6 Family / WebRTC / sync** (reconnect, mesh, banner; BMXT-WIRE/2 normative spec since 0.97.1; prompt window owns connections since 0.97.2).
-- **C7 CLI / daemon / MCP.** CLI bridge storage and remote snapshot commands since 0.4.7.
+- **C7 CLI / daemon / MCP.** CLI bridge storage with chunked file transfer and remote snapshot commands since 0.4.7.
 - **C8 Desktop-only UI.** Phone / mobile browsers are unsupported. The old `host-ui` switch and mobile chrome were retired; leftover `hostUiMode` / `extraKeysMode` values are ignored on import.
 - **C9 Security:** password vault for the Family key; every change from another device, the CLI, or MCP held until a person approves in the receiving browser; page reads refused by default (`sync -allow`); one Rust gatekeeper (BMXt-gate) with an audit log (`sync -audit`). Since 0.97.2 a person may allow a CLI's non-destructive changes until the prompt window closes, and activity appears in the prompt log.
 
@@ -383,7 +384,7 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 
 **Extension**
 
-- **0.97.2** — internal storage canonical for settings and snapshots (`setting -reload` reads disk mirrors); CLI bridge storage; `snapshot -watch` / `-scan` / `-read` / `--open-url` / `--open-file`; capture rules; remote snapshot commands; BMXT-SNAPSHOT/1; search rows per channel with location; optional standing allow for CLI / MCP until the prompt window closes; `[sync]` activity log + `log-level` + `setting -log-export`; `nav -scroll`; `dom -list --paths`; connections owned by the prompt window; history-key fix.
+- **0.97.2** — internal storage canonical for settings and snapshots (`setting -reload` reads disk mirrors); CLI bridge storage; `snapshot -watch` / `-scan` / `-read` / `--open-url` / `--open-file`; capture rules; remote snapshot commands; BMXT-SNAPSHOT/1; snapshots up to about 50 MB in IndexedDB; chunked CLI file transfer with progress and Ctrl+C cancel; `snapshot -read` capped at 2 MB; search rows per channel with location; optional standing allow for CLI / MCP until the prompt window closes; `[sync]` activity log + `log-level` + `setting -log-export`; `nav -scroll`; `dom -list --paths`; connections owned by the prompt window; history-key fix.
 - **0.97.1** — **breaking:** Family key in a password vault (old plain-text Family discarded, every device re-joins; `password` command); every peer / CLI / MCP change held for human approval in the approval picker; page reads denied by default (`sync -allow` / `-deny`); BMXt-gate + `sync -audit`; `sync -setup` / `-connect` as prompt dialogues; `tab -pull`; `tab -pin-on` / `-pin-off`; `| browse` → `| picker`; substring candidate matching; quoted / escaped arguments (tab-group-name fix); BMXT-WIRE/2 (strict frames, `from` must equal the DataChannel peer, idempotency keys, `capabilities`, UTF-8 byte lengths; `wireProtocol` 2); remote nav `nav -enter --device --tab` + `sync -remote-nav` (with lease for late ops); control-character URLs refused; `nav help`; phone / mobile support ended (`host-ui` removed); Firefox `translate -on` guidance and launch-shortcut fallback. Planned as 0.96.7; 0.97.0 was not released.
 - **0.96.6** — `bmxt setup` claim page script + one-time settings receiver; `setting -restore-setup`; `setup` command (guidance + `setup help`); envelope v2 only; Firefox door permission; window-focus fix after restart.
 - **0.96.4** — `tab -shot` schematic + paths (incl. Family peers) for agent loops.
@@ -402,7 +403,7 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 
 **CLI**
 
-- **0.4.7** — remote snapshot commands (`--device`); CLI bridge storage and bridge snapshot search; `snapshot --open-file` / `--open-url` for bridge files; BMXT-SNAPSHOT/1; search hit locations; `nav -scroll`; DOM paths by default; MCP text for the standing allow (pairs with extension 0.97.2).
+- **0.4.7** — remote snapshot commands (`--device`); CLI bridge storage with chunked `file_transfer` (up to about 50 MB) and bridge snapshot search; smaller `settings_apply` chunks; `snapshot --open-file` / `--open-url` for bridge files; BMXT-SNAPSHOT/1; search hit locations; `nav -scroll`; DOM paths by default; MCP text for the standing allow (pairs with extension 0.97.2).
 - **0.4.6** — **breaking:** password vault (asked on the terminal; login autostart stays locked); MCP / `bmxt exec` changes held for approval in the browser (`--allow-mutations` removed; CLI-changing lines refused from the door); `tab -pin-on` / `-pin-off` (`--device`, pipes); substring REPL candidates; quoted arguments; `host-ui` removed; `| picker`; BMXT-WIRE/2; nav lease; control-character URLs refused; fuzz-found crash fix on malformed Family expiry (pairs with extension 0.97.1; 0.4.1 was not released and the 0.4.5 release build failed).
 - **0.4.0** — `bmxt setup` wizard (also `setup` in the REPL); envelope v2 only (pairs with extension 0.96.6).
 - **0.3.6** — security fix: door token for CLI routes, CORS limited to extension origins, loopback `Host` only (extension 0.96.4 unchanged).

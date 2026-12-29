@@ -131,8 +131,8 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 | `nav_result_typing` | `nav_control_result` の任意詳細フィールド（§6.3） |
 | `capabilities` | `peer_announce.capabilities` |
 | `security_grants` | 受信側の承認と読み取り許可（§9） |
-| `storage_bridge` | CLI bridge ミラー用の `storage_bridge_*` メッセージ（§8） |
-| `snapshot_file_open` | `snapshot_file_stage` と `snapshot_file_open`（§8） |
+| `storage_bridge` | CLI bridge ミラー。現在のブラウザもこの feature を要求するが、ファイルは `file_transfer` で運ぶ。`storage_bridge_*` メッセージは旧方式（§8） |
+| `snapshot_file_open` | `snapshot_file_open` と旧方式の `snapshot_file_stage`（§8） |
 | `snapshot_remote` | `snapshot_query` と `snapshot_ops`（§8） |
 | `nav_scroll` | `nav_control` の op `scroll`（`policyPassive`）。告知していない peer へは送ってはならない |
 | `snapshot_scan` | `snapshot_ops` の op `scan`。告知していない peer へは送ってはならない |

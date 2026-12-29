@@ -32,7 +32,7 @@ The file format, file names, limits, and compatibility rules are defined in **[B
 | **`snapshot --open-url --store <internal\|bridge> --path <path>`** | Opens the snapshot's origin page URL in a new tab. |
 | **`snapshot --open-file --store <internal\|bridge> --path <path>`** | Asks the same-PC CLI to open the snapshot Markdown with the OS default app. The extension host cannot open the file by itself. If BMXt-CLI is not running or not connected, the prompt says so. If the connected CLI is too old for features `snapshot_file_open` and `file_transfer`, the prompt asks for an update. Bridge files that already exist on disk, including another browser's `bridge/<browser>/…` path, are opened in place. Internal-only snapshots, and files the CLI does not already have, are copied to `~/.config/bmxt/open-cache/<browser>/snapshots/` and then opened. The CLI REPL opens an existing bridge file the same way; NonInteractive `bmxt exec` still prints the Markdown. |
 
-You can also start a save from the **tabs picker** action menu (`:snapshot`), which submits one `snapshot -save <tabId>` per selected tab.
+You can also start a save from the **tabs picker** action menu (`:snapshot`), which submits one `snapshot -save <tabId>` per selected tab, joined with `;`.
 
 **Large pages and transfers:** One snapshot holds up to about 50 MB of text. `-save` truncates longer text, and a watch stops appending when its merged file reaches that size. If the page does not answer within 30 seconds, `-save` fails instead of saving a partial copy.
 
@@ -54,7 +54,7 @@ You can also start a save from the **tabs picker** action menu (`:snapshot`), wh
 
 **Running on another browser (`--device <id>`):** Every subcommand except `-rule-pick`, `--open-url`, and `--open-file` accepts `--device <id>` and then runs on that connected Family browser. The CLI, `bmxt exec`, and MCP `bmxt_run` use the same lines. On the CLI, `--device` may be omitted when exactly one browser is connected.
 
-- Reads (`-watch-list`, `-rule-list`, `-read`, `-rule-candidates`, `-rule-preview`) are answered for any connected Family member, like search.
+- Reads (`-watch-list`, `-rule-list`, `-read`, `-rule-candidates`, `-rule-preview`) are answered for any connected Family member, like search. `-read` and `-rule-preview` return at most the first 2 MB here too, with a notice when text was left out.
 - Changes (`-save`, `-watch`, `-unwatch`, `-scan`, `-rule-set`, `-rule-delete`) are held on the receiving browser until the user approves that request. A [standing allow](sync.md#sync-prompt-session) for a CLI covers them except `-rule-delete`, which is always approved one at a time. A time-limited window for another browser covers all of them. The receiver checks the request again in the Rust core before running it.
 - The receiving browser must support feature `snapshot_remote`. `-scan` also needs feature `snapshot_scan`.
 

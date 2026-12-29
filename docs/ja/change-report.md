@@ -76,7 +76,7 @@ Family の DataChannel を流れるメッセージを **BMXT-WIRE** として規
 
 ### B10. 2026-12下旬 — snapshot の収集・CLI bridge・一括許可（0.97.2）
 
-**snapshot** は一度きりの保存から、ページの本文を集め続ける仕組みへ広がった。**`snapshot -watch`** は繰り返しの取得を 1 つの Markdown にまとめ、**`snapshot -scan`** は遅延読み込みのページをスクロールしながら取り込み、**取得ルール**は選んだ要素だけを取る。形式は **[BMXT-SNAPSHOT/1](spec/bmxt-snapshot.md)** で定め、同じコマンドを CLI や MCP から別のブラウザでも実行できる。設定と snapshot の正本は常に拡張機能内に置き、新しい **CLI bridge** で CLI 経由のディスク保存ができるようになった（Firefox でも可）。検索は同じ URL でも出どころごとに別の行で示す。CLI / MCP からの変更は、人が選べばプロンプト窓を閉じるまで一括で許可でき、他の端末からの活動はプロンプトのログに残る。
+**snapshot** は一度きりの保存から、ページの本文を集め続ける仕組みへ広がった。**`snapshot -watch`** は繰り返しの取得を 1 つの Markdown にまとめ、**`snapshot -scan`** は遅延読み込みのページをスクロールしながら取り込み、**取得ルール**は選んだ要素だけを取る。形式は **[BMXT-SNAPSHOT/1](spec/bmxt-snapshot.md)** で定め、同じコマンドを CLI や MCP から別のブラウザでも実行できる。設定と snapshot の正本は常に拡張機能内に置き、新しい **CLI bridge** で CLI 経由のディスク保存ができるようになった（Firefox でも可）。snapshot は 1 件約 50 MB まで保存でき、CLI へは照合付きの分割転送で運び、進捗をプロンプトに表示する。検索は同じ URL でも出どころごとに別の行で示す。CLI / MCP からの変更は、人が選べばプロンプト窓を閉じるまで一括で許可でき、他の端末からの活動はプロンプトのログに残る。
 
 - 代表版: 拡張 **0.97.2**、CLI **0.4.7**
 
@@ -132,7 +132,7 @@ Android 版 Vivaldi 等で拡張が使える前提で、タップで候補確定
 
 #### 0.97.2
 
-- **changelog 要約:** 設定と snapshot の正本を内部に統一し、ディスクの写しは `setting -reload` で読み戻す。CLI bridge 保存先。`snapshot -watch`・`-scan`・`-read`・`--open-url`・`--open-file`。取得ルール。他のブラウザでの snapshot コマンド。BMXT-SNAPSHOT/1。出どころごとの検索行と所在表示。CLI / MCP への任意の一括許可。`[sync]` 活動ログ、`log-level`、`setting -log-export`。`nav -scroll`。`dom -list --paths`。
+- **changelog 要約:** 設定と snapshot の正本を内部に統一し、ディスクの写しは `setting -reload` で読み戻す。CLI bridge 保存先。`snapshot -watch`・`-scan`・`-read`・`--open-url`・`--open-file`。取得ルール。他のブラウザでの snapshot コマンド。BMXT-SNAPSHOT/1。約 50 MB までの snapshot。進捗表示と Ctrl+C での中断ができる CLI との分割転送。出どころごとの検索行と所在表示。CLI / MCP への任意の一括許可。`[sync]` 活動ログ、`log-level`、`setting -log-export`。`nav -scroll`。`dom -list --paths`。
 - **解説:** ページの本文を時間をかけて集められ、人が打つのと同じコマンドでエージェントも読める。正本を拡張機能内に置いたので起動がフォルダに依存せず、CLI bridge で Firefox でもディスクに写しを残せる。`wireProtocol` は 2 のまま。
 
 #### 0.97.1
@@ -231,7 +231,7 @@ Android 版 Vivaldi 等で拡張が使える前提で、タップで候補確定
 
 #### 0.4.7（対応拡張 0.97.2）
 
-- **解説:** 拡張 0.97.2 と対になる CLI 側。`--device` を付けた snapshot コマンドを REPL・`bmxt exec`・MCP から接続中のブラウザで実行できる。CLI は bridge の写しを保管し、その snapshot を検索して開く。ほかに `nav -scroll`、`dom -list` の既定の DOM パス表示、検索結果の所在表示。
+- **解説:** 拡張 0.97.2 と対になる CLI 側。`--device` を付けた snapshot コマンドを REPL・`bmxt exec`・MCP から接続中のブラウザで実行できる。CLI は bridge の写しを保管し（約 50 MB までの snapshot を分割転送）、その snapshot を検索して開く。ほかに `nav -scroll`、`dom -list` の既定の DOM パス表示、検索結果の所在表示。
 
 #### 0.4.6（対応拡張 0.97.1）
 

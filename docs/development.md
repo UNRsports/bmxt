@@ -114,7 +114,7 @@ Prepare once: stop your own resident (`bmxt daemon -close`, or `quit` in a REPL 
 
 | Command | Runs |
 |---------|------|
-| `pnpm run test:e2e:bridge-relay` | Background CLI bridge work goes through the prompt window's connection (Chrome, then Firefox; needs both builds) |
+| `pnpm run test:e2e:bridge-relay` | Background CLI bridge work goes through the prompt window's connection (Chrome, then Firefox; needs both builds). Also covers transfers over 64 KiB and cancellation |
 | `pnpm run test:e2e:family-mesh` | Two Chrome profiles + daemon: Family mesh A↔B |
 | `pnpm run test:e2e:picker-peer` | Family mesh + peer rows in the pickers |
 | `pnpm run test:e2e:cli-setup` | `bmxt setup`: claim → 6-digit code → join → settings push |
@@ -139,6 +139,7 @@ Prepare once: stop your own resident (`bmxt daemon -close`, or `quit` in a REPL 
 | Manifest (`shared/manifest/*.json`) | `pnpm run codegen` · `pnpm run check:generated` · `pnpm run verify:manifest` · the Rust and TS tests of the touched area |
 | Wire (`bmxt-sync-wire.json`, fixtures) | the above + `cargo test -p bmxt-sync-wire` · `node --experimental-strip-types --test tests/unit/features/sync/wire-conformance.test.ts` · `pnpm run tla` when receiver rules change |
 | Snapshot format (`bmxt-snapshot.json`, fixtures) | the manifest checks + `cargo test -p bmxt-core --test snapshot_conformance` · `node --experimental-strip-types --test tests/unit/features/snapshot/snapshot-conformance.test.ts` |
+| File transfer (`file-transfer/`, `file_transfer.rs`) | `cargo test -p bmxt-core file_transfer` · `cargo test -p bmxt-cli file_transfer` · `node --experimental-strip-types --test tests/unit/features/file-transfer/file-transfer.test.ts` · `pnpm run test:e2e:bridge-relay` |
 | UI / picker / content script | `pnpm run build:chrome` → `pnpm run test:e2e:chrome` (and Firefox) |
 | Family / door / CLI hub | the door e2e (E) |
 
@@ -247,7 +248,8 @@ Shared specs under **`tests/e2e/`** run on both Chrome and Firefox: command smok
 - `lib/features/search/` — Search mode (`search -list`), cross-scope **`--all`**, in-memory metadata cache for **`--history`** / **`--bookmark`** (`search-cache-store`; rows carry `bookmarkId` / visit metadata)
 - `lib/features/sync/bus/apply-remote-bookmarks-ops.ts` — Peer **`bookmarks_ops`** handler
 - `lib/features/backup/` — Browser bookmark/history ZIP backup & restore (`bmxt-browser-backup/`)
-- `lib/features/snapshot/` — Markdown snapshots (`snapshot -save`, `-watch`, `-scan`, `-read`, capture rules, `--open-url` / `--open-file`), internal storage with Vault / external / CLI bridge mirrors, **`search -list --snapshot`**
+- `lib/features/snapshot/` — Markdown snapshots (`snapshot -save`, `-watch`, `-scan`, `-read`, capture rules, `--open-url` / `--open-file`), IndexedDB storage (`snapshot-db.ts`) with Vault / external / CLI bridge mirrors, **`search -list --snapshot`**
+- `lib/features/file-transfer/` — Chunked CLI file transfer (queue, progress, cancellation); Rust `crates/bmxt-core/src/file_transfer.rs`, CLI `hosts/cli/src/file_transfer.rs`
 - `lib/features/bmxt-rule/` — **bmxtRule** stream (`bmxt-rule/1`, validate, serialize, adapters)
 - `manifest/bmxt-rule.json` — bmxtRule kind catalog
 - `lib/features/command-line/list-output/` — `-list` schema and plain formatters (`ListResult`, `bmxt-list/1`)

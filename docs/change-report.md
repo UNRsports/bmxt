@@ -76,7 +76,7 @@ Messages on the Family DataChannel were standardized as **BMXT-WIRE** (first ver
 
 ### B10. Late Dec 2026 — Snapshot capture, CLI bridge, standing allow (0.97.2)
 
-**snapshot** grew from a one-off save into a way to keep collecting page text: **`snapshot -watch`** merges repeated captures into one Markdown file, **`snapshot -scan`** scrolls through lazy pages, and **capture rules** limit capture to chosen elements. The format is fixed in **[BMXT-SNAPSHOT/1](spec/bmxt-snapshot.md)**, and the same commands run on another browser from the CLI or MCP. Settings and snapshots now always have their main copy inside the extension, and the new **CLI bridge** mirrors them to disk through the CLI, also in Firefox. Search lists each source of a URL as its own row. For CLI / MCP work, a person can allow one CLI's changes until the prompt window closes, and activity from other devices is written to the prompt log.
+**snapshot** grew from a one-off save into a way to keep collecting page text: **`snapshot -watch`** merges repeated captures into one Markdown file, **`snapshot -scan`** scrolls through lazy pages, and **capture rules** limit capture to chosen elements. The format is fixed in **[BMXT-SNAPSHOT/1](spec/bmxt-snapshot.md)**, and the same commands run on another browser from the CLI or MCP. Settings and snapshots now always have their main copy inside the extension, and the new **CLI bridge** mirrors them to disk through the CLI, also in Firefox. One snapshot holds up to about 50 MB, and files move to the CLI in verified chunks with progress shown in the prompt. Search lists each source of a URL as its own row. For CLI / MCP work, a person can allow one CLI's changes until the prompt window closes, and activity from other devices is written to the prompt log.
 
 - Versions: extension **0.97.2**, CLI **0.4.7**
 
@@ -132,7 +132,7 @@ Headings match the changelog. Each entry pairs a short summary with a plain tech
 
 #### 0.97.2
 
-- **Summary:** Internal storage canonical for settings and snapshots, with `setting -reload` for disk mirrors; CLI bridge storage; `snapshot -watch`, `-scan`, `-read`, `--open-url`, `--open-file`; capture rules; snapshot commands on other browsers; BMXT-SNAPSHOT/1; search rows per source with location; optional standing allow for CLI / MCP; `[sync]` activity log, `log-level`, and `setting -log-export`; `nav -scroll`; `dom -list --paths`.
+- **Summary:** Internal storage canonical for settings and snapshots, with `setting -reload` for disk mirrors; CLI bridge storage; `snapshot -watch`, `-scan`, `-read`, `--open-url`, `--open-file`; capture rules; snapshot commands on other browsers; BMXT-SNAPSHOT/1; snapshots up to about 50 MB; chunked CLI file transfer with progress and Ctrl+C cancel; search rows per source with location; optional standing allow for CLI / MCP; `[sync]` activity log, `log-level`, and `setting -log-export`; `nav -scroll`; `dom -list --paths`.
 - **Note:** Page text can now be gathered over time and read by an agent through the same commands a person types. Keeping the main copy inside the extension means startup no longer depends on a folder, and the CLI bridge gives Firefox a disk copy too. `wireProtocol` stays 2.
 
 #### 0.97.1
@@ -231,7 +231,7 @@ Tags `cli-v*`. See GitHub Releases.
 
 #### 0.4.7 (paired extension 0.97.2)
 
-- **Note:** CLI counterpart to extension 0.97.2. Snapshot commands run on a connected browser with `--device` from the REPL, `bmxt exec`, and MCP. The CLI stores the bridge mirror, searches those snapshots, and opens them. Also `nav -scroll`, DOM paths in `dom -list` by default, and locations in search results.
+- **Note:** CLI counterpart to extension 0.97.2. Snapshot commands run on a connected browser with `--device` from the REPL, `bmxt exec`, and MCP. The CLI stores the bridge mirror (snapshots up to about 50 MB over chunked transfers), searches those snapshots, and opens them. Also `nav -scroll`, DOM paths in `dom -list` by default, and locations in search results.
 
 #### 0.4.6 (paired extension 0.97.1)
 

@@ -68,7 +68,7 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `dom -list … \| picker` | Open a read-only DOM picker column (same picker chrome as `search -list … \| picker`); mode **`--normal`** or **`--with`**; flavor **`--html`** or **`--react`** |
 | `dom -exit -list` | Close DOM list picker column in this session |
 | `search` | Print usage and restore the prompt to `search ` for `-list` |
-| `search -list [--all\|--history\|--bookmark\|--page\|--snapshot] [--device <id>\|--peers] [<pattern>]` | Plain search hit list (default scopes = **`--all`** when no scope token). `--peers` merges connected Family peers. Case-insensitive substring (no regex in v1). Each hit is a separate row per absolute path + channel + instance key, and shows where it lives |
+| `search -list [--all\|--history\|--bookmark\|--page\|--snapshot] [--device <id>\|--peers] [<pattern>]` | Plain search hit list (default scopes = **`--all`** when no scope token). `--peers` merges connected Family peers. Case-insensitive substring (no regex in v1). Each hit is a separate row per absolute path + channel + instance key, and shows where it lives. Each snapshot reports up to 100 matching lines |
 | `search -list … \| picker` | Open a search picker column with in-picker progress, detail view (**→**), **`[history]` / `[bookmark]`** open-target tree, and **`[snapshot]`** → origin page / snapshot file. **`--all`** (default when you run **`search -list `** with no scope token) searches history, bookmarks, open **https** tab text, and saved snapshots in parallel |
 | `search -exit -list` | Close search list picker column in this session (cancels an in-flight **`search-list`** job via the session job runner) |
 | `bookmark -list [--folder <id>] [--device <id>\|--peers]` | Local: folder-tree list (`open_plain_list`); `| picker` opens bookmark picker. Peers: `search -list --bookmark` path |
@@ -102,12 +102,12 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `setting -log-export` | Download this window's whole log (including cleared lines and activity from other devices) as a text file. Browser window only (the CLI refuses it) |
 | `setting -export` / `-import` / `-bg-import` / `-reset-default` / `-restore-setup` / `-storage` / `-pick-dir` / `-reload` / `-snapshot-storage` / `-snapshot-pick-dir` / `-sync-guide` | One-shot setting ops (same path as picker applies; see **[`setting`](commands/setting.md#setting)**) |
 | `setting -exit -list` | Close the settings picker column in this session |
-| `snapshot -save [<tabId>] [--rule <id>]` | Save the active tab (or given tab) as a Markdown snapshot with YAML frontmatter (Obsidian-compatible); storage destination follows **setting** snapshot storage; `--rule` saves only the text selected by that capture rule |
+| `snapshot -save [<tabId>] [--rule <id>]` | Save the active tab (or given tab) as a Markdown snapshot with YAML frontmatter (Obsidian-compatible); storage destination follows **setting** snapshot storage; `--rule` saves only the text selected by that capture rule Up to about 50 MB per snapshot |
 | `snapshot -watch [<tabId>] [--rule <id>]` | Watch the tab's exact absolute URL, cache each full-page capture under `snapshots/cache/`, and keep one merged Markdown file; `--rule` limits capture to that rule. Watches run only while a BMXt prompt window is open |
 | `snapshot -unwatch [<tabId>]` / `snapshot -unwatch --url <https-url>` | Stop watching; the merged file is kept |
 | `snapshot -watch-list` | List watched URLs and file name |
 | `snapshot -scan [<tabId>] --up\|--down [--max <n>]` | Scan a watched tab: scroll, wait, and capture until the edge or `--max` |
-| `snapshot -read --path <path>` | Print the Markdown of a saved snapshot |
+| `snapshot -read --path <path>` | Print the Markdown of a saved snapshot (up to the first 2 MB) |
 | `snapshot -rule-pick` / `-rule-candidates` / `-rule-preview` / `-rule-set` / `-rule-list` / `-rule-delete` | Create and manage capture rules (see **[`snapshot`](commands/snapshot.md)**) |
 | `snapshot … --device <id>` | Run a snapshot command on another connected browser (except `-rule-pick`, `--open-url`, and `--open-file`) |
 | `snapshot --open-url --store <internal\|bridge> --path <path>` | Open the snapshot's origin page URL |

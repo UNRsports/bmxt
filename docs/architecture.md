@@ -200,7 +200,8 @@ Canonical catalog: **`manifest/bmxt-rule.json`** (and **`LIST_KIND_TO_BMXT_RULE_
 - **`lib/features/side-picker/`** — shared side-column picker UI (panel host, `PickerListShell`, `usePlainPickerKeyboard`, interaction kernel, wrappers)
 - **`lib/features/extension-storage/`** — `chrome.storage.local` keys and log/history caps
 - **`lib/features/page-dom/`** — injected DOM helpers and formatters (`dom -list`)
-- **`lib/features/snapshot/`** — Markdown snapshots (`snapshot -save`, `-watch`, `-scan`, `-read`, capture rules, `--open-url` / `--open-file`), vault/bundled/CLI-bridge storage, **`search -list --snapshot`**. `--open-file` on the extension is executed by the same-PC CLI
+- **`lib/features/snapshot/`** — Markdown snapshots (`snapshot -save`, `-watch`, `-scan`, `-read`, capture rules, `--open-url` / `--open-file`), IndexedDB store (`snapshot-db.ts`) with vault/bundled/CLI-bridge mirrors, **`search -list --snapshot`**. `--open-file` on the extension is executed by the same-PC CLI
+- **`lib/features/file-transfer/`** — chunked file transfer with the CLI (`file_transfer`): queue, progress, cancellation, and failure reasons. The state machine is Rust `crates/bmxt-core/src/file_transfer.rs`; the CLI side is `hosts/cli/src/file_transfer.rs`
 - **`lib/features/bmxt-rule/`** — **bmxtRule** stream (`bmxt-rule/1`, validate, serialize, adapters)
 - **`manifest/bmxt-rule.json`** — bmxtRule kind catalog (extensible entry arrays)
 - **`lib/features/bmxt-candidate/`** — **bmxtCandidate** prompt menu spec (catalog loader, validate, provider registry)
@@ -244,7 +245,7 @@ Long-running or cancelable work runs through **`lib/features/job/`** — a **`Jo
 | `run-cmd` | `__background__` | parallel | `entrypoints/background/index.ts` (most `RUN_CMD` lines) |
 | `tab-picker-refresh` | `__terminal__` | coalesce-latest | tab-picker follow-tab refresh |
 
-**Cancel:** **`Ctrl+C`** on the prompt, **`* -exit -list`** while a picker job is loading, or starting a new job of the same kind in the same scope (for **cancel-previous** kinds).
+**Cancel:** **`Ctrl+C`** on the prompt, **`* -exit -list`** while a picker job is loading, or starting a new job of the same kind in the same scope (for **cancel-previous** kinds). **`Ctrl+C`** on a busy prompt also cancels that command's file transfers (`command-busy/busy-transfer.ts`).
 
 **Optional audit log:** In the BMXt UI tab only, completed job records may be kept in an in-memory trail (`job-audit-memory`, pruned per scope). The Service Worker never loads this module — background **`run-cmd`** jobs use **`persist: false`**.
 

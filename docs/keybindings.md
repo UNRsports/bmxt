@@ -14,6 +14,7 @@ Applies when the prompt `textarea` is focused.
 - **Enter** — Execute command (when **nav** overlay is **ON** and the nav detail bar has focus, **Enter** sends a **click** to the page instead — see **[Nav mode](commands/nav.md#nav-mode)**)
 - **Shift+Enter** — Insert newline
 - **Esc** — Cancel reverse search
+- **Ctrl+C** — Cancel a running command. During a file transfer, the file in transit is discarded
 
 **While nav is armed** (`nav -enter`):
 

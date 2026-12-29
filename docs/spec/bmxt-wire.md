@@ -135,8 +135,8 @@ History:
 | `nav_result_typing` | Optional detail fields on `nav_control_result` (§6.3) |
 | `capabilities` | `peer_announce.capabilities` |
 | `security_grants` | Receiver approval and read grants (§9) |
-| `storage_bridge` | `storage_bridge_*` messages for the CLI bridge mirror (§8) |
-| `snapshot_file_open` | `snapshot_file_stage` and `snapshot_file_open` (§8) |
+| `storage_bridge` | CLI bridge mirror. Current browsers still require it but transfer files with `file_transfer`; the `storage_bridge_*` messages are legacy (§8) |
+| `snapshot_file_open` | `snapshot_file_open` and the legacy `snapshot_file_stage` (§8) |
 | `snapshot_remote` | `snapshot_query` and `snapshot_ops` (§8) |
 | `nav_scroll` | `nav_control` op `scroll` (`policyPassive`). Senders MUST NOT send it to a peer that does not advertise the feature |
 | `snapshot_scan` | `snapshot_ops` op `scan`. Senders MUST NOT send it to a peer that does not advertise the feature |

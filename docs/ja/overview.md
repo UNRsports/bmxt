@@ -43,7 +43,8 @@
 - **バックグラウンド**: Service Worker（**`shared/entrypoints/background/index.ts`**）がアイコンクリックでウィンドウを開き、コマンド実行・タブ操作を処理します。
 - **グローバルショートカット**（Chrome: `chrome://extensions/shortcuts`、Firefox: **about:addons** → ショートカット管理）: **`launch-bmxt`**（Chrome 既定 **Shift+Alt+C**、Firefox は **Alt+Shift+C**）で BMXt を開く／既存ウィンドウを最前面へ。**`reset-bmxt`**（既定 **Shift+Alt+R**）でプロセススコープのセッション状態 **と** コマンド履歴を消去してから BMXt を開く／最前面へ（**[BMXt プロセスのライフサイクル](commands/lifecycle.md#bmxt-process-lifecycle-ja)** 参照）。
 - **資源の同一性**: search や一覧のヒットは、事実の **絶対パス**、次に **チャンネル**（`page` / `history` / `bookmark` / `snapshot`）、次に **インスタンス鍵**（`tabId`、`lastVisitTime`、名前と登録日付きの `bookmarkId`、snapshot の `store`+`path`）で識別します。同じ URL でもチャンネルごとに別行です。search 行は **所在**（開いているタブ、履歴、ブックマークの名前と登録日、内部 snapshot、CLI bridge）を示します。**`url`** は URL 操作の参照です。snapshot の絶対パスは `snapshot://store/path` です。**[bmxtRule](architecture.md#bmxt-rule-ja)** と **[`search`](commands/search.md)** を参照。
-- **snapshot を開く**: **`snapshot --open-url`** は拡張が元ページを開きます。**`snapshot --open-file`** は同じ PC の BMXt-CLI（feature **`snapshot_file_open`**）に Markdown を OS の既定アプリで開かせます。CLI が起動していない、未接続、または古いときは、プロンプトがその旨を説明します。**[`snapshot`](commands/snapshot.md)** を参照。
+- **snapshot を開く**: **`snapshot --open-url`** は拡張が元ページを開きます。**`snapshot --open-file`** は同じ PC の BMXt-CLI（feature **`snapshot_file_open`** と **`file_transfer`**）に Markdown を OS の既定アプリで開かせます。CLI が起動していない、未接続、または古いときは、プロンプトがその旨を説明します。**[`snapshot`](commands/snapshot.md)** を参照。
+- **snapshot の容量と転送**: snapshot は 1 件あたり約 50 MB までです。拡張機能と CLI の間ではファイルを照合付きで分割して運びます。プロンプトから始めた転送は進捗を表示し、**Ctrl+C** で中断できます。
 
 <a id="permissions-manifest-ja"></a>
 

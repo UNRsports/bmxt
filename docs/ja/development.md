@@ -113,7 +113,7 @@ pnpm run dev
 
 | コマンド | 実行するもの |
 |----------|--------------|
-| `pnpm run test:e2e:bridge-relay` | バックグラウンドの CLI bridge 処理がプロンプト窓の接続を通る（Chrome → Firefox。両方のビルドが必要） |
+| `pnpm run test:e2e:bridge-relay` | バックグラウンドの CLI bridge 処理がプロンプト窓の接続を通る（Chrome → Firefox。両方のビルドが必要）。64 KiB を超える転送と中断も確かめる |
 | `pnpm run test:e2e:family-mesh` | Chrome プロファイル 2 つ + daemon で Family の網（A↔B） |
 | `pnpm run test:e2e:picker-peer` | Family の網 + picker のピア行 |
 | `pnpm run test:e2e:cli-setup` | `bmxt setup`: 引き換え → 6 桁コード → 参加 → 設定送信 |
@@ -138,6 +138,7 @@ pnpm run dev
 | manifest（`shared/manifest/*.json`） | `pnpm run codegen` · `pnpm run check:generated` · `pnpm run verify:manifest` · 触った部分の Rust と TS のテスト |
 | wire（`bmxt-sync-wire.json`・fixture） | 上記 + `cargo test -p bmxt-sync-wire` · `node --experimental-strip-types --test tests/unit/features/sync/wire-conformance.test.ts` · 受信側の規則を変えたら `pnpm run tla` |
 | snapshot 形式（`bmxt-snapshot.json`・fixture） | マニフェストの検査 + `cargo test -p bmxt-core --test snapshot_conformance` · `node --experimental-strip-types --test tests/unit/features/snapshot/snapshot-conformance.test.ts` |
+| ファイル転送（`file-transfer/`・`file_transfer.rs`） | `cargo test -p bmxt-core file_transfer` · `cargo test -p bmxt-cli file_transfer` · `node --experimental-strip-types --test tests/unit/features/file-transfer/file-transfer.test.ts` · `pnpm run test:e2e:bridge-relay` |
 | UI・picker・content script | `pnpm run build:chrome` → `pnpm run test:e2e:chrome`（Firefox も） |
 | Family・door・CLI の hub | door e2e（E） |
 
@@ -247,7 +248,8 @@ pnpm run fuzz -- all --time 300   # 任意。ターゲットごとに 5 分
 - `lib/features/search/` — search モード（`search -list`）、横断 **`--all`**、**`--history`** / **`--bookmark`** 用のメモリ内メタデータキャッシュ（`search-cache-store`；行に `bookmarkId`／訪問メタデータを保持）
 - `lib/features/sync/bus/apply-remote-bookmarks-ops.ts` — ピア **`bookmarks_ops`** ハンドラ
 - `lib/features/backup/` — ブラウザのブックマーク／履歴 ZIP バックアップ＆復元（`bmxt-browser-backup/`）
-- `lib/features/snapshot/` — Markdown snapshot（`snapshot -save`、`-watch`、`-scan`、`-read`、取得ルール、`--open-url` / `--open-file`）、内部保存と Vault／外部／CLI bridge の写し、**`search -list --snapshot`**
+- `lib/features/snapshot/` — Markdown snapshot（`snapshot -save`、`-watch`、`-scan`、`-read`、取得ルール、`--open-url` / `--open-file`）、IndexedDB の保存先（`snapshot-db.ts`）と Vault／外部／CLI bridge の写し、**`search -list --snapshot`**
+- `lib/features/file-transfer/` — CLI とのファイル分割転送（待ち行列、進捗、中止）。Rust は `crates/bmxt-core/src/file_transfer.rs`、CLI は `hosts/cli/src/file_transfer.rs`
 - `lib/features/bmxt-rule/` — **bmxtRule** 規格（`bmxt-rule/1`）と adapter
 - `lib/features/command-line/list-output/` — **`-list`** 規格と plain 整形（`ListResult`、`bmxt-list/1`）
 - `lib/features/command-line/inter-command/` — 閉じたコマンド間語彙の索引

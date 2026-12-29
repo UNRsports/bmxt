@@ -109,11 +109,13 @@ BMXt のターミナル画面に入力します。\
 | `snapshot -watch [<tabId>]` | タブの絶対 URL を監視し、取得ごとの全文を `snapshots/cache/` へ残して Markdown 1 ファイルへ統合します。cache は検索しません。監視中はタブ title に監視マークを出します。監視が動くのは BMXt の窓が開いている間だけです。 |
 | `snapshot -scan [<tabId>] --up\|--down [--max <n>]` | 監視中のタブをスクロールしながら取り込みます。遅延読み込みや仮想化されたページ向けです。 |
 | `snapshot -rule-pick [<tabId>]` | ページ上で要素を選んで取得ルールを作ります。`snapshot -save --rule <id>` と `snapshot -watch --rule <id>` でその要素だけを取得します。 |
-| `snapshot -read --path <path>` | 保存済みの snapshot を表示します。`snapshot -rule-candidates` と `snapshot -rule-preview` で取得ルールを検討できます。`--device <id>` を付けると、接続中の別のブラウザで snapshot コマンドを実行します。 |
+| `snapshot -read --path <path>` | 保存済みの snapshot を表示します（先頭 2 MB まで）。`snapshot -rule-candidates` と `snapshot -rule-preview` で取得ルールを検討できます。`--device <id>` を付けると、接続中の別のブラウザで snapshot コマンドを実行します。 |
 
 ヒットの同一性は、事実の **絶対パス**、次に **チャンネル**（`page` / `history` / `bookmark` / `snapshot`）、次に **インスタンス鍵**（タブ id、訪問時刻、ブックマーク id と名前・登録日、snapshot の store+path）です。snapshot の絶対パスは `snapshot://store/path` であり、元ページの `https` URL ではありません。search ピッカーでは `[snapshot]` 行の **`→`** で、元ページか snapshot ファイルかを選びます。ファイルを開くには、同じ PC で BMXt-CLI を起動し、同じ Family に参加している必要があります。詳細: [`docs/ja/commands/search.md`](docs/ja/commands/search.md)、[`docs/ja/commands/snapshot.md`](docs/ja/commands/snapshot.md)。
 
 設定と snapshot の正本は常に拡張機能内にあり、外部フォルダ・Obsidian Vault・CLI bridge はその写しです。写しは `setting -reload` で読み戻します。0.97.2 より前に外部フォルダや Vault へ snapshot を保存していた場合は、`setting -reload` を一度実行してください。詳細: [`docs/ja/commands/setting.md`](docs/ja/commands/setting.md)。
+
+snapshot は 1 件あたり約 50 MB まで保存できます。自分で実行した snapshot や設定のコマンドが CLI bridge とファイルをやり取りしている間は、プロンプトが進捗を表示して待ちます。**Ctrl+C** で中断すると送信中のファイルは破棄され、完了済みのファイルと内部の snapshot は残ります。
 
 ### CLI
 
@@ -163,7 +165,7 @@ CLI や MCP のエージェントからの変更は、既定では一件ずつ�
 | `bmxt` / `bmxt repl` | 対話 peer。daemon 起動中はコントローラとして attach し、端末からブラウザを操作できます。 |
 | `tab -list --peers` | 接続 peer のタブを一覧します（REPL 内。`\| picker` でピッカーも可）。 |
 | `snapshot --open-file --store bridge --path <path>` | CLI が管轄する snapshot Markdown を OS の既定アプリで開きます（Linux では `xdg-open`）。拡張の `--open-file` も、同じ PC のこの CLI が実行します。 |
-| `snapshot -watch <tabId> --device <id>` | 接続中のブラウザで snapshot コマンド（`-save` · `-watch` · `-unwatch` · `-watch-list` · `-scan` · `-read` · `-rule-pick` 以外の `-rule-*`）を実行します。変更はそのブラウザでの承認を待ちます。 |
+| `snapshot -watch <tabId> --device <id>` | 接続中のブラウザで snapshot コマンド（`-save` · `-watch` · `-unwatch` · `-watch-list` · `-scan` · `-read` · `-rule-pick` 以外の `-rule-*`）を実行します。変更はそのブラウザでの承認を待ちます。`-read` と `-rule-preview` は先頭 2 MB までを表示します。 |
 | `nav -scroll --tab <tabId> --up\|--down --device <id>` | 接続中のブラウザのページ領域を、クリックせずにスクロールします。 |
 | `bmxt exec -- 'tab -list --peers'` | 非対話ワンショット（スクリプト / LLM）。常駐 door へ `POST /v1/exec` します。 |
 | `bmxt mcp` | stdio MCP ファサード。Cursor などから同じ常駐へ接続します。 |

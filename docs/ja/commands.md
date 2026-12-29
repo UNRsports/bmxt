@@ -68,7 +68,7 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `dom -list … \| picker` | DOM 読み取り専用ピッカー列（`search -list … \| picker` と同系 UI）。mode **`--normal`**／**`--with`**、flavor **`--html`**／**`--react`** |
 | `dom -exit -list` | 当該セッションの DOM ピッカー列を閉じる |
 | `search` | 利用案内を表示し、続けて `search ` へ入力復元（`-list`） |
-| `search -list [--all\|--history\|--bookmark\|--page\|--snapshot] [--device <id>\|--peers] [<pattern>]` | 検索結果のプレーン一覧（スコープ無し時は **`--all`** 相当）。`--peers` は接続ピア横断。部分一致（v1 正規表現なし）。ヒットは絶対パス + チャンネル + インスタンス鍵ごとに別行で、所在を表示する |
+| `search -list [--all\|--history\|--bookmark\|--page\|--snapshot] [--device <id>\|--peers] [<pattern>]` | 検索結果のプレーン一覧（スコープ無し時は **`--all`** 相当）。`--peers` は接続ピア横断。部分一致（v1 正規表現なし）。ヒットは絶対パス + チャンネル + インスタンス鍵ごとに別行で、所在を表示する。snapshot 1 件からは一致行を最大 100 行出す |
 | `search -list … \| picker` | 検索ピッカー列。走査進捗はピッカー内表示。**→** で詳細一覧、**`[history]` / `[bookmark]`** 開き先ツリー、または **`[snapshot]`** の元ページ / ファイル |
 | `search -exit -list` | 当該セッションの search ピッカー列を閉じる（走査中ならセッション job runner 経由で **`search-list`** をキャンセル） |
 | `bookmark -list [--folder <id>] [--device <id>\|--peers]` | ローカル: フォルダツリー一覧（`open_plain_list`）。`| picker` で bookmark picker。ピア: `search -list --bookmark` 経路 |
@@ -102,12 +102,12 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `setting -log-export` | この窓のログ全体（消した行と他の端末からの活動を含む）をテキストファイルでダウンロードする。ブラウザの窓のみ（CLI は断る） |
 | `setting -export` / `-import` / `-bg-import` / `-reset-default` / `-restore-setup` / `-storage` / `-pick-dir` / `-reload` / `-snapshot-storage` / `-snapshot-pick-dir` / `-sync-guide` | 設定ワンショット操作（ピッカー適用と同じ経路。**[`setting`](commands/setting.md#setting-ja)** 参照） |
 | `setting -exit -list` | 当該セッションの設定ピッカー列を閉じる |
-| `snapshot -save [<tabId>] [--rule <id>]` | アクティブタブ（または指定 tabId）を YAML frontmatter 付き Markdown snapshot として保存（Obsidian 連携向け）。保存先は **setting** の snapshot 保存先設定に従う。`--rule` で取得ルールが選ぶ本文だけを保存する |
+| `snapshot -save [<tabId>] [--rule <id>]` | アクティブタブ（または指定 tabId）を YAML frontmatter 付き Markdown snapshot として保存（Obsidian 連携向け）。保存先は **setting** の snapshot 保存先設定に従う。`--rule` で取得ルールが選ぶ本文だけを保存する。1 件あたり約 50 MB まで |
 | `snapshot -watch [<tabId>] [--rule <id>]` | タブの絶対 URL を監視し、全文取得を `snapshots/cache/` へ残して Markdown 1 ファイルへ統合する。`--rule` で取得範囲をそのルールに限る。監視は BMXt のプロンプト窓が開いている間だけ動く |
 | `snapshot -unwatch [<tabId>]` / `snapshot -unwatch --url <https-url>` | 監視を止める。統合ファイルは残す |
 | `snapshot -watch-list` | 監視中の URL とファイル名を出す |
 | `snapshot -scan [<tabId>] --up\|--down [--max <n>]` | 監視中タブを走査する。スクロールして待ち、端または `--max` まで取り込む |
-| `snapshot -read --path <path>` | 保存済み snapshot の Markdown を表示する |
+| `snapshot -read --path <path>` | 保存済み snapshot の Markdown を表示する（先頭 2 MB まで） |
 | `snapshot -rule-pick` / `-rule-candidates` / `-rule-preview` / `-rule-set` / `-rule-list` / `-rule-delete` | 取得ルールを作成 · 管理する（**[`snapshot`](commands/snapshot.md)** 参照） |
 | `snapshot … --device <id>` | 接続中の別のブラウザで snapshot コマンドを実行する（`-rule-pick`・`--open-url`・`--open-file` を除く） |
 | `snapshot --open-url --store <internal\|bridge> --path <path>` | snapshot の元ページ URL を開く |

@@ -208,8 +208,8 @@ Sizes are UTF-8 bytes.
 | Cache total per URL | 100 000 000 | Oldest cache files are dropped |
 | Cache read by one merge | 20 000 000 | Older cache files are left out of that merge. The newest one is always used |
 | Text shown by `snapshot -read` or `-rule-preview` | 2 000 000 | The rest is left out with a notice |
-| Matching lines per snapshot in search | 100 | Further lines are not reported |
-| Lines per snapshot in a search with an empty pattern | 3 | Only the first lines are shown |
+| Matching lines per snapshot in the browser's search | 100 | Further lines are not reported |
+| Lines per snapshot in the browser's search with an empty pattern | 3 | Only the first lines are shown |
 | Capture rules | 100 | New rules are refused |
 | Selectors per `include` or `exclude` | 8 | Rejected |
 | One selector | 512 | Rejected |
@@ -229,7 +229,7 @@ The extension keeps snapshots, watch registrations, and the watch cache in the I
 | `cache_meta` | cache file name | `{ url, fileName, capturedAt, bytes }` |
 | `cache_body` | cache file name | Cache Markdown text |
 
-A watch entry refers to its merged file by `fileName` and to its latest capture by `lastCacheFileName`. `lastFingerprint` is the SHA-256 of the latest capture with whitespace collapsed.
+A watch entry refers to its merged file by `fileName` and to its latest capture by `lastCacheFileName`. `lastFingerprint` is the SHA-256 of the latest capture with whitespace collapsed. `bmxt_snapshot_watch_revision_v1` in `chrome.storage.local` holds a timestamp that changes with the registry, so open pages reload it.
 
 | Store | Shape |
 |-------|-------|
@@ -245,7 +245,7 @@ When a store declares a `version` other than 1, BMXt MUST NOT overwrite it. `sna
 1. Search, reload, and `index.json` cover `.md` files directly under `snapshots/`. `snapshots/cache/`, `snapshots/rules/`, and names starting with `watchcache-` are excluded.
 2. The CLI bridge accepts `snapshots/index.json`, `snapshots/<safe>.md`, `snapshots/cache/<safe>.md`, and `snapshots/rules/<id>.json`. `<safe>` uses only `A-Z a-z 0-9 . _ -`.
 3. The CLI reads frontmatter with the same rules as the extension (§4.5).
-4. `snapshot -read --path <path>` prints a snapshot from the internal store. With `--device <id>`, snapshot commands run on that Family browser through `snapshot_query` and `snapshot_ops` (BMXT-WIRE/2 §8). The stored format does not change.
+4. `snapshot -read --path <path>` prints a snapshot from the internal store, up to the limit in §8. With `--device <id>`, snapshot commands run on that Family browser through `snapshot_query` and `snapshot_ops` (BMXT-WIRE/2 §8). The stored format does not change.
 5. Search reads one snapshot at a time. A browser's local search reads only the CLI bridge snapshots that are not in its internal store.
 6. On the CLI bridge, the CLI updates `snapshots/index.json` after each snapshot it commits and refuses to overwrite a document, rule, or index of an unknown version.
 
