@@ -3907,6 +3907,181 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 
 ---
 
+### 51. 大容量ファイルの分割転送と snapshot の容量拡大（2026-12-29）
+
+**前提:** §34（BMXT-WIRE）· §41（CLI bridge）· §43（watch）· §44（BMXT-SNAPSHOT/1）· §46（snapshot の遠隔操作）· §48（接続の持ち主はプロンプト窓）。
+
+**現状**
+
+- `storage_bridge_put` · `storage_bridge_get_chunk` · `snapshot_file_stage` · `settings_apply` は `SETTINGS_APPLY_CHUNK_BYTES`（120,000 バイト）ずつ送る
+- CLI の `webrtc` 0.13.0 は SDP に `a=max-message-size` を書かないため、ブラウザ側の送信上限は 65,536 バイトになる。CLI 側も送信は 65,536 バイト、受信バッファは 65,535 バイトまで
+- 元のファイルが約 49,000 バイトを超えると `RTCDataChannel.send()` が例外を投げ、`WebrtcPeerSession.sendCommand` がそれを隠して `false` を返す。画面には `storage bridge send failed` とだけ出る
+- `storage_bridge_list_result` は分割されず、最大 520 件を 1 通で返す
+- CLI は送り手ごとに組み立て中のファイルを 1 つだけ持つ。watch の自動保存と手動の保存が重なると `out_of_order` になる。切断しても組み立て中のデータは残る
+- `snapshot -save` はビジー表示を使わず、実行中も次のコマンドを入力できる
+- Ctrl+C はビジー表示を止めて結果を捨てるだけで、裏の転送は続く
+- background からプロンプト窓への中継は、ファイル全体を 1 通で運び、120 秒で打ち切る
+- snapshot の上限は `-save` 本文 600,000、watch 統合本文 2,000,000、1 回の取得 1,500,000 バイト。`-save` の取得は検索用の `MAX_PAGE_TEXT_BYTES`（1,500,000）を使い、1.2 秒で終わらないと先頭 240,000 バイトだけを読み直す
+- 内部の snapshot、watch の登録、watch の cache は、それぞれ `chrome.storage.local` の 1 つのキーに全件を持ち、1 件の更新で全体を書き直す。watch の登録は `bodyText` と `lastFullText` を重ねて持つ
+- 1 件を読む `loadSnapshotDocument` も全件を読み込む。検索は bridge 上の全ファイルを取り寄せてから重複を除く。bridge へ書く前には、版を確かめるためだけに既存ファイル全体を取り寄せる
+
+**目標:** LLM の会話ログのような大きなページを 1 ファイル 50 MB 程度まで保存し、CLI bridge とやり取りできるようにする。利用者が実行した転送は進捗を表示し、終わるまで次のコマンドを受け付けない。途中で中断したら、送信中のファイルを破棄する。
+
+**方針（2026-12-29 確定、利用者の選択）**
+
+| 項目 | 決定 |
+|------|------|
+| 自動 · 遠隔の転送 | `snapshot -watch` の自動保存や、CLI · MCP から実行された保存は入力をロックしない。裏で順番待ちにして送る |
+| 複数ファイルの中断 | 送信中の 1 件だけを破棄する。完了済みのファイルは残し、`index.json` もその時点まで更新しておく |
+| 内部の正本 | bridge への送信を中断しても、拡張機能内の snapshot は残す |
+| 容量 | 1 ファイル 50 MB 程度に上げ、内部保存をファイル単位に変える |
+| 互換 | 新しい feature 名で判定し、対応していない古い CLI には更新を促すエラーを出す |
+| 進め方 | 先に本節へ仕様を書く |
+
+**転送の仕様**
+
+| 項目 | 内容 |
+|------|------|
+| 対象 | CLI bridge の書き込みと読み出し、`snapshot --open-file` の配置、bridge のファイル一覧 |
+| feature | `file_transfer`（仮称）。CLI がこれを広告しない場合、bridge と `--open-file` の転送は行わず、CLI の更新を促す |
+| チャンク | base64url で 48,000 文字（元データ 36,000 バイト）。4 の倍数にし、JSON のヘッダを含めて 1 通を 60,000 バイト以下に収める |
+| チャンク数 | 最大 1,500。50 MB のファイルは約 1,400 チャンク |
+| 開始 | `transferId`、送り先、全体のバイト数、SHA-256、チャンク数を先に伝える。受信側は送り先ごとの上限をこの時点で確かめる |
+| 流れ | 順番どおりに送る。受信側は受け取った位置を返し、送信側は未確認のチャンクを最大 8 個までにする。送信バッファが高水位なら待つ |
+| 確定 | 全チャンクがそろい、バイト数と SHA-256 が一致したら、一時ファイルに書いてから置き換える。一致しなければ破棄して失敗を返す |
+| 読み出し | CLI からブラウザへも同じチャンク長と照合で返す。送信バッファを見ながら流す |
+| 一覧 | ファイル一覧も分割して返す |
+| 上書きの確認 | 既存ファイル全体を取り寄せず、CLI が frontmatter から規格の版を判定し、知らない版なら上書きを拒否する |
+| `index.json` | snapshot の転送に index の 1 件分を添え、CLI がファイルの確定に続けて `index.json` を更新する。途中で止まって index に無いファイルが残った場合は、次の一覧か読み出しのときに frontmatter から補う |
+| 待ち時間 | 転送全体ではなく、チャンクが進まない時間で打ち切る（60 秒） |
+| 失敗の理由 | `sendCommand` の失敗を、未接続 · 送信バッファ超過 · サイズ超過 · その他に分けて返す。`snapshot -save` の失敗表示にも理由を添える |
+
+**中断と破棄**
+
+| きっかけ | 動作 |
+|----------|------|
+| プロンプトを閉じる | 接続が切れる。CLI はそのピアの組み立て中のデータをすべて捨てる |
+| Ctrl+C | 送信側は次のチャンクを送らず、中止メッセージを CLI へ送る。CLI はその `transferId` のデータを捨てる。同じ操作の残りのファイルも送らない |
+| 接続断 · 時間切れ · 検証失敗 | 受信側が組み立て中のデータを捨てる。自動で再開はしない |
+| 保険 | 最後のチャンクから 60 秒進まない組み立ては CLI が捨てる |
+
+- 破棄の単位は 1 ファイル。確定済みのファイルと、上書き前の古いファイルはそのまま残る
+- 最後のチャンクが CLI に届いた後の中止は間に合わない。その場合は確定済みとして扱う
+- 読み出しの中断では、ブラウザ側が受け取り途中のデータを捨て、CLI に送信の停止を伝える
+- 中断したことはプロンプトに 1 行で知らせる
+
+**順番待ち**
+
+- プロンプト窓に転送の待ち行列を 1 つ置き、同時に流す転送は 1 本にする
+- 利用者が実行した転送（前面）を、裏の転送より先に流す。実行中の裏の転送は、そのファイルが終わるまで待つ
+- 裏の転送で同じ送り先が待っている場合は、新しい内容に置き換える
+- 前面の転送かどうかは、コマンドの実行元から明示的に渡す。background から中継するときは、実行元の識別子を中継メッセージに載せる
+
+**進捗表示と入力ロック**
+
+- 前面の転送は既存の `command-busy` に進捗を流す。表示はファイル名、送信済み / 全体、複数ファイルなら何件目か
+- 対象は `snapshot -save`（タブ picker からの複数保存を含む）、`snapshot -watch` の開始、`snapshot -scan`、`snapshot --open-file`、`setting -storage bridge`、`setting -snapshot-storage bridge`、`setting -reload`、設定変更に伴う bridge への書き込み
+- `snapshot -save` にもビジー表示を付け、ページの取得から転送の完了まで入力をロックする
+- 進捗はプロンプト窓の送信処理から、その実行元のビジー表示へ直接渡す
+- 裏の転送は表示しない。失敗は従来どおりコンソールか結果の行に残す
+- 文言は EN + JA
+
+**background との中継**
+
+- 大きなファイルの本体は中継メッセージに載せない。内部ストアの参照を渡し、プロンプト窓が直接読み書きする
+- 参照で渡せないもの（設定の画像など）は分割して運ぶ
+- 中継の待ち時間も、進捗が止まった時間で判定する
+- Ctrl+C による中止を background 側の実行にも伝え、残りのファイルの転送を始めない
+
+**snapshot の容量**
+
+| 上限 | 現在 | 変更後 |
+|------|------|--------|
+| `SNAPSHOT_BODY_MAX_BYTES` | 600,000 | 50,000,000 |
+| `SNAPSHOT_WATCH_BODY_MAX_BYTES` | 2,000,000 | 50,000,000 |
+| `SNAPSHOT_WATCH_CAPTURE_MAX_BYTES` | 1,500,000 | 50,000,000 |
+| `SNAPSHOT_FILE_MAX_BYTES` | 2,100,000 | 50,100,000 |
+| `SNAPSHOT_CACHE_FILE_MAX_BYTES` | 1,600,000 | 50,100,000 |
+| `SNAPSHOT_WATCH_CACHE_MAX_TOTAL_BYTES` | 50,000,000 | 100,000,000 |
+
+- 上限の変更だけなので、`snapshotSpec` とファイル名の版は上げない。保存済みのファイルはそのまま読める
+- 上限を超えたときの扱い（`-save` は切り詰め、watch は停止）は変えない
+- 外部フォルダと Vault も同じ上限に従う
+
+**ページの取得**
+
+- `-save` は検索用の上限と切り離し、snapshot 用の取得経路を使う。検索の `MAX_PAGE_TEXT_BYTES` と `ABSOLUTE_MAX_PAGE_EXTRACT_BYTES` は変えない
+- 時間切れのときに短い先頭だけを黙って保存しない。失敗として知らせる
+- Chrome の拡張メッセージは 1 通 64 MiB までなので、取得した本文はページ側に一時保持し、分割して受け取る
+- watch の取得メッセージで `text` と `facts.fullText` に同じ本文を重ねているのを 1 つにする
+
+**内部保存**
+
+- snapshot の本体と watch の cache は IndexedDB にファイル単位で保存する。一覧用のメタデータと本体を分け、件数や名前の確認では本体を読まない
+- watch の登録からは `bodyText` と `lastFullText` を外し、統合ファイルと最新の cache を参照する
+- 旧キー `bmxt_snapshots_v1` と `bmxt_snapshot_watch_v1` の内容は、初回に IndexedDB へ移す。移し終えたことを確かめてから旧キーを片付ける。途中で止まっても再実行できる
+- 旧 cache `bmxt_snapshot_watch_cache_v1` は一時データなので破棄する
+- 知らない版のストアを上書きしない規則は引き継ぐ
+- 1 件の読み込みは、そのファイルだけを読む
+
+**検索 · 表示 · 遠隔読み出し**
+
+- 検索は 1 ファイルずつ読んで手放す。bridge 上のファイルは、内部に無いものだけを対象にする
+- 空のパターンでの検索は、全行ではなく先頭の数行だけを返す。1 ファイルあたりの一致行にも上限を置く
+- `snapshot -read` は表示する量に上限（2,000,000 バイト）を置き、超えた分は省略したことと `--open-file` での閲覧を案内する
+- 遠隔の `snapshot -read` は `SNAPSHOT_QUERY_MAX_BYTES` を据え置き、省略したことを明示する。今のように黙って切り詰めない
+- 移行と `setting -reload` は全件をメモリに載せず、1 件ずつ処理する
+
+**watch の統合**
+
+- 統合処理は WASM に JSON で全入力を渡している。50 MB 規模での時間とメモリを測り、実用にならなければ入力する cache の量を絞るか、処理を見直す
+- 統合の約束（§44）は変えない
+
+**関連する修正**
+
+- `settings_apply` も送信側のチャンクを小さくする。受信側の上限はそのままなので、古い相手とも通じる
+- ほかのワイヤ型で 1 通が 65,536 バイトを超えうるものを洗い出す
+
+**分担**
+
+| 層 | 担当 |
+|----|------|
+| `bmxt-sync-wire` · manifest | 転送メッセージ、feature、チャンク長と上限 |
+| Rust コア（`bmxt-core`） | 転送の状態遷移（開始 · 受信 · 確定 · 中止）、前面と裏の区別、表示上限の判定 |
+| `bmxt-gate` | 新しいメッセージの許可と活動ログの重要度（チャンクは `trace`） |
+| CLI | 組み立て、照合、確定、index の更新、切断時の破棄 |
+| 拡張機能 | DataChannel の送受信、待ち行列、進捗表示、中止の伝達、IndexedDB、i18n EN + JA |
+
+**範囲外:** 中断した転送の再開、圧縮、差分転送、ブラウザ同士のファイル転送、内部保存の合計容量の上限、`webrtc` クレートの差し替え。
+
+**工程（チェックリスト）**
+
+- [x] **51.0 方針確定:** 自動転送、複数ファイルの中断、内部の正本、容量、互換を決める
+- [ ] **51.1 ワイヤ:** `file_transfer` と転送メッセージ、チャンク長、feature 判定
+- [ ] **51.2 転送の状態遷移:** Rust コアの状態機械と WASM からの呼び出し
+- [ ] **51.3 CLI:** 組み立て · 照合 · 確定 · index 更新 · 中止と切断時の破棄 · 分割した読み出しと一覧
+- [ ] **51.4 拡張の送信:** 待ち行列、流れの制御、失敗理由、中継の見直し
+- [ ] **51.5 進捗と中止:** ビジー表示への接続、`snapshot -save` のロック、Ctrl+C での中止
+- [ ] **51.6 内部保存:** IndexedDB への移行と 1 件ずつの読み書き
+- [ ] **51.7 容量と取得:** 上限の引き上げ、snapshot 用の取得経路、watch の統合の計測
+- [ ] **51.8 検索 · 表示:** 1 件ずつの検索、表示と遠隔読み出しの上限
+- [ ] **51.9 文書 · テスト:** `bmxt-wire` · `bmxt-snapshot` · snapshot · setting · cli · changelog の EN + JA、unit、`cargo test`、door e2e `bridge-relay` で 64 KiB 超の往復と中断
+
+**手元スモーク**
+
+- [ ] 約 150 KB のページを `snapshot -save` すると bridge に保存される
+- [ ] 数十 MB のページを保存すると進捗が表示され、終わるまで次のコマンドを入力できない
+- [ ] 転送中に Ctrl+C を押すと、送信中のファイルは bridge に残らず、内部の snapshot は残る
+- [ ] 転送中にプロンプトを閉じると、送信中のファイルは bridge に残らない
+- [ ] 移行の途中で中断すると、完了済みのファイルは `index.json` に載っている
+- [ ] watch の自動保存中もプロンプトに入力でき、手動の保存と重なっても失敗しない
+- [ ] 古い CLI につなぐと更新を促す表示が出る
+- [ ] 更新前に保存した snapshot がそのまま読める
+
+**参照:** §34 · §41 · §43 · §44 · §46 · §48 · `shared/manifest/bmxt-sync-wire.json` · `shared/manifest/bmxt-snapshot.json` · `shared/lib/features/setting/storage-bridge-client.ts` · `shared/lib/features/setting/snapshot-file-open-client.ts` · `shared/lib/features/setting/cli-relay.ts` · `shared/lib/features/prompt-link/` · `shared/lib/features/sync/peer/webrtc-session.ts` · `shared/lib/features/bmxt-window/shell/command-busy/` · `shared/lib/features/bmxt-window/shell/useSnapshotSaveShell.ts` · `shared/lib/features/snapshot/` · `shared/lib/features/search/sources/snapshot-adapter.ts` · `hosts/cli/src/storage_bridge.rs` · `hosts/cli/src/snapshot_file_open.rs` · `shared/crates/bmxt-ui-settings/src/bridge.rs` · `shared/crates/bmxt-core/src/snapshot_watch_merge.rs`
+
+---
+
 ## Archive（ポインタのみ）
 
 | 旧節 | 要約 |
