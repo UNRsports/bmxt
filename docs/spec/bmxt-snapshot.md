@@ -6,7 +6,7 @@ Status: **normative** for every BMXt host that writes, stores, searches, or open
 
 ## 0. Purpose and design stance
 
-A snapshot is the text of a web page saved as one Markdown file. `snapshot -save` writes one file per save. `snapshot -watch` keeps one merged file per watched URL and capture mode.
+A snapshot is the text of a web page saved as one Markdown file. `snapshot -save` writes one file per save. `snapshot -watch` keeps one merged file per watched URL and capture mode. `snapshot -scan` adds captures to that same watch file. Watches capture only while a BMXt prompt window is open; registrations persist.
 
 This document fixes the file format, naming, layout, capture modes, watch merge promises, limits, and search scope. Each element has a compatibility class so that a later change can decide whether backward compatibility is required.
 

@@ -4,7 +4,7 @@
 
 ### `setting`（`setting -list` / `setting -set` / `setting -exit -list`）
 
-UI 表示言語と **ターミナル＋ピッカー列の外観**は、専用の **設定ピッカー**列または **ワンショット `setting …` 行**で編集します。**既定の永続化**は **`chrome.storage.local`** の **`bmxt_ui_settings_v1`**（`lib/features/extension-storage/keys.ts`）。**任意の外部保存**は File System Access API（ユーザーが選んだフォルダ）；モードは **`bmxt_ui_settings_storage_v1`** に保存。
+UI 表示言語と **ターミナル＋ピッカー列の外観**は、専用の **設定ピッカー**列または **ワンショット `setting …` 行**で編集します。**正本**は常に **`chrome.storage.local`** の **`bmxt_ui_settings_v1`**（`lib/features/extension-storage/keys.ts`）。**任意のディスクミラー**は File System Access API（ユーザーが選んだフォルダ）または **CLI bridge**（同じ PC の BMXt-CLI）；モードは **`bmxt_ui_settings_storage_v1`** に保存。
 
 **コマンド経路（ワンショット／CUI 移行後）:** Rust **`cmd/setting.rs`** が第二トークンを解釈し **UiAction**（`setting_set`、`setting_export` など）を返す。設定ピッカーはストレージを直接書き換えず、同じ行を組み立て（`lib/features/picker/build-setting-command-line.ts`）て **`submitConstructedLine`** する。適用は **`apply-ui-action.ts`** → **`setting-cui-apply.ts`** / **`setting-cui-ops.ts`**。
 
@@ -18,7 +18,7 @@ UI 表示言語と **ターミナル＋ピッカー列の外観**は、専用の
 | **`setting -log-export`** | この窓を開いてからのログ全体を平文（`bmxt-prompt-log-YYYYMMDD-HHMMSS.txt`）でダウンロードする。`clear` で消した行、表示上限 5000 行から外れた行、閉じたセッション、`[sync]` の[活動記録](sync.md#sync-prompt-session)（`log-level` で隠した行を含む）も含む。セッションが複数あれば番号付きの見出しで区切る。記録は上限なしで窓のメモリにだけ持つため、長く開くほどメモリを使い、閉じると消える。パスワードと確認用の符号はログに残らず、招待 · 接続の符号は伏せるが、URL や題名は含まれることがある。複合行の中でも使える。ブラウザの窓専用で、door と MCP は拒否し、CLI の REPL は拡張での実行を案内する。 |
 | **`setting -bg-import [--picker]`** | 背景画像ファイルピッカー（任意 **`--picker`** レイヤ）。 |
 | **`setting -reset-default`** | 外観を既定に戻して保存。 |
-| **`setting -restore-setup`** | 直近の `bmxt setup` の設定送信で上書きされる前に退避した UI 設定を復元し、退避を削除する（拡張機能のみ）。外部フォルダへ書けずに setup が保存先を内部へ切り替えた場合、戻すには `setting -storage external` を実行する。 |
+| **`setting -restore-setup`** | 直近の `bmxt setup` の設定送信で上書きされる前に退避した UI 設定を復元し、退避を削除する（拡張機能のみ）。setup の設定送信は内部へ書いたあとディスクミラーへ書く。ミラーへ書けなくても保存先のモードは変わらない。 |
 | **`setting -storage internal\|external\|bridge`** | UI 設定の保存先モード切替。正本は常に **`internal`**。**`external`** は選択フォルダへミラー（File System Access API。Firefox 不可）。**`bridge`** は同一 PC の BMXt-CLI へミラー。 |
 | **`setting -pick-dir`** / **`-reload`** | FSA の親フォルダ再選択（`-pick-dir`、FSA 専用）。**`-reload`** はディスク（FSA · CLI bridge · Vault）から設定と snapshot を内部へ読み戻す。 |
 | **`setting -snapshot-storage bundled\|vault\|internal\|external\|bridge`** / **`-snapshot-pick-dir`** | snapshot 保存先。**`bundled`** は設定モードに追従。独立指定も **`bmxt_snapshots_v1`** を残し、ディスクはミラー。vault モード時の Vault 再選択。 |
@@ -61,9 +61,9 @@ UI 表示言語と **ターミナル＋ピッカー列の外観**は、専用の
 
 **ピッカー行（storage）:** **storage** — 内部 / 外部（FSA 利用可能時のみ） / bridge；外部時は **storage-pick-dir**；ディスク保存先が有効なとき **storage-reload**。保存先の切り替えは即時確定。**manifest 権限の追加なし** — FSA のフォルダアクセスはブラウザのピッカーでランタイム許可。CLI bridge は localhost CLI への既存 Family 接続を使う。
 
-**バックアップバンドル形式（zip export/import と外部ディレクトリ共通）**
+**バックアップバンドル形式（zip export/import・外部ディレクトリ・CLI bridge 共通）**
 
-zip **export**、zip **import**、**外部 save** は**同一のオンディスクレイアウト**（**`settings-export.ts`**、**`settings-bundle-layout.ts`**）:
+zip **export**、zip **import**、**外部 save**、**CLI bridge** は**同一のオンディスクレイアウト**（**`settings-export.ts`**、**`settings-bundle-layout.ts`**）:
 
 ```
 bmxt-ui-settings/          ← 選んだ親フォルダの下（既に settings.json があるフォルダを選んだ場合はそのフォルダ自体）
@@ -75,6 +75,7 @@ bmxt-ui-settings/          ← 選んだ親フォルダの下（既に settings.
 - **export** — 同じファイル構成の zip をダウンロード（ポータブルバックアップ）。
 - **import** — zip を読み込み **即保存**。
 - **外部 save** — 適用のたびにバンドルディレクトリへ同じファイルを書き込み；画像削除・差し替え時は古い `background-image.*` / `picker-background-image.*` を削除。
+- **CLI bridge** — 同じ PC の CLI が同じレイアウトを `~/.config/bmxt/bridge/<chrome|brave|firefox>/bmxt-ui-settings/` に書き込む。
 
 **後方互換**
 
@@ -121,5 +122,5 @@ bmxt-ui-settings/          ← 選んだ親フォルダの下（既に settings.
 
 全サイドピッカー共通契約: **←** = 戻る／列を離れる · **→** = 進む／選択（`side-picker/interaction/picker-exit-to-detail-bar.ts`、`picker-key-event.ts`）。色（hex）は編集中にリアルタイムプレビュー（未確定のキー入力はストレージへ書かない）。
 
-**実装:** Rust **`cmd/setting.rs`**；TS 適用 **`setting-cui-apply.ts`** / **`setting-cui-ops.ts`** / **`setting-set-args.ts`**；ピッカー→行組み立て **`build-setting-command-line.ts`**；永続化 **`settings.ts`**、**`settings-export.ts`**、**`settings-external-storage.ts`**、**`settings-bundle-layout.ts`**；打鍵 FX **`lib/features/prompt-effects/`**；ピッカースロット **`setting`**（**`lib/features/side-picker/`**）；シェル配線 **`bmxt-shell.tsx`** / **`useSettingPickerShell.ts`** / **`apply-ui-action.ts`**。
+**実装:** Rust **`cmd/setting.rs`**；TS 適用 **`setting-cui-apply.ts`** / **`setting-cui-ops.ts`** / **`setting-set-args.ts`**；ピッカー→行組み立て **`build-setting-command-line.ts`**；永続化 **`settings.ts`**、**`settings-export.ts`**、**`settings-external-storage.ts`**、**`settings-bundle-layout.ts`**、**`settings-bridge-storage.ts`**、**`storage-bridge-client.ts`**、**`cli-relay.ts`**；ログ **`log-level.ts`** と **`lib/features/prompt-log/`**；打鍵 FX **`lib/features/prompt-effects/`**；ピッカースロット **`setting`**（**`lib/features/side-picker/`**）；シェル配線 **`bmxt-shell.tsx`** / **`useSettingPickerShell.ts`** / **`apply-ui-action.ts`**。
 

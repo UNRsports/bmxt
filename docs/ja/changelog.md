@@ -21,7 +21,8 @@
 
 | CLI | 拡張 | 備考 |
 |-----|------|------|
-| **0.4.6** | **0.97.1** | パスワード保護（旧 Family は破棄し全端末が参加し直す）、他の端末からの変更はすべて人が承認（BMXt-gate）、`| browse` → `| picker`、BMXT-WIRE/2（`wireProtocol` 2）。両方を同時に更新 |
+| **0.4.7** | **0.97.2** | snapshot の監視と取得ルール、CLI bridge 保存先、`nav -scroll`、CLI / MCP への任意の一括許可。`wireProtocol` は 2 のまま。端末間の新機能を使うには両方を同時に更新する |
+| 0.4.6 | 0.97.1 | パスワード保護（旧 Family は破棄し全端末が参加し直す）、他の端末からの変更はすべて人が承認（BMXt-gate）、`| browse` → `| picker`、BMXT-WIRE/2（`wireProtocol` 2）。両方を同時に更新 |
 | 0.4.5 | 0.97.0 | *（リリースのビルドに失敗。CLI 0.4.6 / 拡張 0.97.1 として公開）* |
 | 0.4.1 | 0.96.7 | *（未リリース。CLI 0.4.6 / 拡張 0.97.1 として公開）* |
 | 0.4.0 | 0.96.6 | `bmxt setup` ウィザード。Family の envelope は v2 のみ — 両方を一緒に更新 |
@@ -31,13 +32,36 @@
 
 ## 拡張機能
 
-### 未リリース（§50 — 活動ログの重要度）
+### 0.97.2
+
+CLI bridge、他の端末での snapshot コマンド、他の端末への `nav -scroll` を使うには CLI 0.4.7 と同時に更新すること。`wireProtocol` は 2 のままで、新しいメッセージは対応を告知した端末にだけ送る。
+
+- 【動作変更】設定と snapshot の正本を常に拡張機能内に置き、外部フォルダや Obsidian Vault はその写しとして扱うように変更。ディスク上の内容は `setting -reload` で読み戻せます。以前の版で外部フォルダや Vault に保存していた snapshot を検索するには、`setting -reload` を一度実行してください
+- 設定と snapshot の保存先に「CLI bridge」を追加（`setting -storage bridge` / `setting -snapshot-storage bridge`）。同じ PC の CLI（0.4.7 以降）が管理するフォルダへ写しを保存でき、Firefox でも使えます。snapshot の保存先は設定とは別に `internal` / `external` / `bridge` から選べるように
+- ページの内容を継続して記録する `snapshot -watch` を追加。取得した本文を前後関係を保って URL ごとに 1 つの Markdown ファイルへまとめます。監視は BMXt の窓が開いている間だけ動き、`snapshot -unwatch` で停止、`snapshot -watch-list` で一覧を確認できます。タブの一覧画面のメニューからも開始・停止できます
+- 監視中のページを自動でスクロールしながら取り込む `snapshot -scan` を追加。遅延読み込みや仮想化されたページの内容を集められます
+- ページ上の選んだ要素だけを取得する snapshot の取得ルールを追加。`snapshot -rule-pick` でページ上から要素を選ぶか、`snapshot -rule-candidates` / `-rule-preview` / `-rule-set` で作成し、`snapshot -save` や `snapshot -watch` に `--rule <ルールID>` を付けて使います
+- 保存済みの snapshot を表示する `snapshot -read`、元のページを開く `snapshot --open-url`、同じ PC の CLI を通して Markdown ファイルを開く `snapshot --open-file` を追加
+- snapshot コマンドに `--device <端末ID>` を付けると、接続中の他のブラウザで実行できるように（保存や監視の開始などは相手のブラウザでの承認が必要）
+- snapshot のファイル形式や保存場所を定める BMXT-SNAPSHOT 第 1 版を制定。以前に保存した snapshot もそのまま読めます
+- 検索結果を、同じ URL でも開いているタブ・閲覧履歴・ブックマーク・snapshot ごとに別の行で表示し、それぞれの所在を示すように。snapshot の行では → キーで元のページかファイルを開くかを選べます
+- 検索の対象に、CLI bridge に保存された snapshot を追加。`--peers` を付けると CLI が保管する各ブラウザ分の snapshot も検索します
+- CLI や MCP からの変更操作を承認するとき、このプロンプト窓を閉じるまでその端末からの変更を確認なしで許可できるように。既定は従来どおり一件ずつの承認で、閉じる操作と削除は引き続き一件ずつ承認します。許可中は窓が赤い枠で囲まれ、「継続中の許可」のバーから取り消せます
+- 他の端末から届いた要求と、その判定・結果を `[sync]` の行としてプロンプトのログに表示するように。表示する量は `setting -set log-level`（`warn` / `info` / `debug` / `trace`、既定は `info`）で変えられます
+- 窓を開いてからのログ全体をテキストファイルに保存する `setting -log-export` を追加。`clear` で消した行や、`log-level` で隠した行も含まれます
+- クリックせずにページのスクロール領域を動かす `nav -scroll` を追加（`nav -scroll --tab <タブID> --up|--down`）。他の端末のタブにも使えます
+- `dom -list` に `--paths` を追加し、各行に DOM パスを付けられるように。他の端末のタブを一覧するときは既定でパスが付きます
+- 他の端末のページ読み取りが許可されていないときの案内に、`sync -allow` で指定するこの端末の ID を表示するように
+- Family や CLI への接続をプロンプト窓だけが持つようにし、接続の重複を防止
+- プロンプトを開いた直後などに、最初の ↑ / ↓ キーでコマンド履歴が表示されない不具合を修正
+
+#### 活動ログの重要度（§50）
 
 - `[sync]` の活動記録に重要度（`warn` · `info` · `debug` · `trace`）を付け、プロンプトには既定で `info` 以上だけを表示する。生存確認などの定常的な通信は流れなくなる
 - 新しい `setting -set log-level warn|info|debug|trace|default`（設定 picker にもある）で閾値を変えられる。`setting -log-export` は従来どおり全行を保存する
 - CLI は `log-level` の保存と一覧表示に対応する。ワイヤの変更はない
 
-### 未リリース（§49 — CLI · MCP への一括許可と活動ログ）
+#### CLI · MCP への一括許可と活動ログ（§49）
 
 - CLI peer（MCP を含む）と不明な端末からの変更を承認するとき、`1` 今回だけ実行か `2` **このプロンプト窓を閉じるまで** その端末の変更を許可、を選べるようになった。既定は一件ずつの承認のまま。許可はその CLI を通るすべての経路に効き、窓を閉じる · 再読み込み · 切断 · 鍵のロック · 取り消しで終わる。閉じる · 削除する操作は引き続き一件ずつ承認する
 - 許可中は窓を赤い枠で囲む。変更が確認なしで実行される接続中の端末は名前の前に `*` が付き、許可のバー（表示名を「継続中の許可」に変更）から取り消せる。付与 · 利用 · 取り消しは `sync -audit` に残る
@@ -278,6 +302,24 @@
 - 各コマンドにおけるpicker操作を変更し、より直感的かつ操作と視線移動が減るように実装
 - picker操作変更に伴う関係各種の操作体系も見直し
 - searchモードの大幅刷新
+
+### 0.4.7
+
+対応拡張: **0.97.2**
+
+- 接続中のブラウザで snapshot コマンドを実行できるように（`snapshot -watch <tabId> --device <id>` など）。`-save` · `-watch` · `-unwatch` · `-watch-list` · `-scan` · `-read` と、`-rule-pick` 以外の `-rule-*` に対応し、REPL · `bmxt exec` · MCP の `bmxt_run` で使える。接続中のブラウザが 1 台だけなら `--device` は省略可。保存や監視の開始などの変更は、そのブラウザでの承認を待つ
+- 「CLI bridge」に対応。同じ PC の拡張機能で `setting -storage bridge` または `setting -snapshot-storage bridge` を選ぶと、設定と snapshot の写しを `~/.config/bmxt/bridge/<browser>/bmxt-ui-settings/` に保存する
+- 拡張機能からの検索に対し、CLI bridge に保管している各ブラウザの snapshot を検索して返すように
+- 拡張機能の `snapshot --open-file` を受けて、snapshot の Markdown ファイルを OS の既定アプリで開くように
+- CLI からも bridge 上の snapshot を開けるように。`snapshot --open-file --store bridge --path <path>` は REPL では既定アプリで開き、`bmxt exec` では本文を表示する。`snapshot --open-url` は元のページを接続中のブラウザで開く
+- snapshot のファイル形式や保存場所を定める BMXT-SNAPSHOT 第 1 版に対応
+- `search -list` の結果に、各ヒットの所在（開いているタブ、閲覧履歴、ブックマーク、snapshot の保存先など）を表示するように
+- `nav -scroll --tab <tabId> --up|--down [--selector <selector>] [--step <vh>] --device <id>` を追加。クリックせずにページのスクロール領域を動かし、承認待ちにはならない
+- `dom -list` と MCP の `dom_list` の各行に、既定で DOM パスを付けるように（拡張機能 0.97.2 以降）
+- 拡張機能 0.97.2 では、CLI や MCP からの変更を承認するときに、そのプロンプト窓を閉じるまでこの CLI からの変更を確認なしで許可することを選べる。既定は一件ずつの承認のままで、閉じる操作と削除は常に一件ずつ承認する。MCP の説明文もこれに合わせて更新
+- ページ読み取りが許可されていないときの案内に、ブラウザ側の `sync -allow` で指定するこの CLI の端末 ID を表示するように
+- `setting -set log-level` の保存と一覧表示に対応（ブラウザのプロンプトの `[sync]` ログを絞り込む設定）。`setting -log-export` を REPL で実行すると、拡張機能での実行を案内する
+- 新しい snapshot 機能や `nav -scroll` を使うには、拡張機能 0.97.2 と同時に更新し、`bmxt daemon` を再起動すること
 
 ### 0.4.6
 

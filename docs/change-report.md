@@ -12,7 +12,7 @@
 | **B** Eras | [B. Era milestones](#b-era-milestones) | Multi-month arcs |
 | **C** Themes | [C. Cross-cutting themes](#c-cross-cutting-themes) | How one capability evolved across versions |
 
-**Product versions:** Extension (`package.json`) and CLI (`hosts/cli`, tags `cli-v*`) semvers are **independent**. Runtime compatibility is `wireProtocol` + `features` (`sync -status`), not matching product numbers. Current pairing: CLI **0.4.6** ↔ extension **0.97.1**.
+**Product versions:** Extension (`package.json`) and CLI (`hosts/cli`, tags `cli-v*`) semvers are **independent**. Runtime compatibility is `wireProtocol` + `features` (`sync -status`), not matching product numbers. Current pairing: CLI **0.4.7** ↔ extension **0.97.2**.
 
 ---
 
@@ -74,6 +74,12 @@ Messages on the Family DataChannel were standardized as **BMXT-WIRE** (first ver
 
 - Versions: extension **0.97.1**, CLI **0.4.6**
 
+### B10. Late Dec 2026 — Snapshot capture, CLI bridge, standing allow (0.97.2)
+
+**snapshot** grew from a one-off save into a way to keep collecting page text: **`snapshot -watch`** merges repeated captures into one Markdown file, **`snapshot -scan`** scrolls through lazy pages, and **capture rules** limit capture to chosen elements. The format is fixed in **[BMXT-SNAPSHOT/1](spec/bmxt-snapshot.md)**, and the same commands run on another browser from the CLI or MCP. Settings and snapshots now always have their main copy inside the extension, and the new **CLI bridge** mirrors them to disk through the CLI, also in Firefox. Search lists each source of a URL as its own row. For CLI / MCP work, a person can allow one CLI's changes until the prompt window closes, and activity from other devices is written to the prompt log.
+
+- Versions: extension **0.97.2**, CLI **0.4.7**
+
 ---
 
 ## C. Cross-cutting themes
@@ -90,11 +96,11 @@ Side-by-side list columns for tabs, DOM, search hits, etc. UX refreshed several 
 
 ### C3. In-page ops (nav / dom / search --page / snapshot)
 
-**nav** = virtual cursor; **dom** = inventory; **snapshot** = Markdown save; **search --page** = in-page find. From 0.8.5 mostly **https**, with **host_permissions** aiming at no-reload inject. Delayed/infinite-scroll dom and **tab -shot** extend this for LLM control. **Remote nav** (`nav -enter --device … --tab …`, 0.97.1) points the nav HUD at a Family peer's tab.
+**nav** = virtual cursor; **dom** = inventory; **snapshot** = Markdown save; **search --page** = in-page find. From 0.8.5 mostly **https**, with **host_permissions** aiming at no-reload inject. Delayed/infinite-scroll dom and **tab -shot** extend this for LLM control. **Remote nav** (`nav -enter --device … --tab …`, 0.97.1) points the nav HUD at a Family peer's tab. 0.97.2 added snapshot watch, scan, and capture rules, remote snapshot commands, `nav -scroll`, and DOM paths in `dom -list`.
 
 ### C4. Settings, i18n, welcome / release notes
 
-**setting** for appearance and export targets; bilingual UI. Welcome hosted outside the package (0.6.9). Roles split across `release-notes.json`, `welcome-content.json`, and changelog (see changelog “sources of truth”).
+**setting** for appearance and export targets; bilingual UI. Welcome hosted outside the package (0.6.9). Roles split across `release-notes.json`, `welcome-content.json`, and changelog (see changelog “sources of truth”). Since 0.97.2 the internal copy is always canonical, and an external folder or the CLI bridge is a mirror that `setting -reload` reads back.
 
 ### C5. Build, verify, multi-browser
 
@@ -102,11 +108,11 @@ Side-by-side list columns for tabs, DOM, search hits, etc. UX refreshed several 
 
 ### C6. Family / WebRTC / sync
 
-Join browsers and CLI in one Family for tab send and peer ops. Auto-reconnect, sync ON/OFF, mesh recovery, and the connection banner invest in staying connected (0.9.0–0.96.3). 0.97.1 turned the traffic itself into a spec, **[BMXT-WIRE/2](spec/bmxt-wire.md)**: strict frame validation, sender checks, idempotency keys, disconnect rules, runtime `capabilities`, and lengths in UTF-8 bytes are now shared rules for every host.
+Join browsers and CLI in one Family for tab send and peer ops. Auto-reconnect, sync ON/OFF, mesh recovery, and the connection banner invest in staying connected (0.9.0–0.96.3). 0.97.1 turned the traffic itself into a spec, **[BMXT-WIRE/2](spec/bmxt-wire.md)**: strict frame validation, sender checks, idempotency keys, disconnect rules, runtime `capabilities`, and lengths in UTF-8 bytes are now shared rules for every host. 0.97.2 added new features without changing `wireProtocol` and made the prompt window the only owner of connections.
 
 ### C7. BMXtCLI, daemon, MCP
 
-Terminal peer with the same command vocabulary. Long-lived connectivity via **daemon**; agents via **MCP** (typed tools + `bmxt_run`). `tab_shot` for visual feedback. **`bmxt setup`** (0.4.0) walks first-time users through Family, browser link, and settings push. Pairing recorded in CLI notes `extension` from 0.3.5.
+Terminal peer with the same command vocabulary. Long-lived connectivity via **daemon**; agents via **MCP** (typed tools + `bmxt_run`). `tab_shot` for visual feedback. **`bmxt setup`** (0.4.0) walks first-time users through Family, browser link, and settings push. Pairing recorded in CLI notes `extension` from 0.3.5. 0.4.7 lets the CLI keep the bridge mirror of settings and snapshots and run snapshot commands on a connected browser.
 
 ### C8. Mobile / touch UI (retired)
 
@@ -114,7 +120,7 @@ Terminal peer with the same command vocabulary. Long-lived connectivity via **da
 
 ### C9. Security: password, approval, BMXt-gate
 
-Until 0.96.6 the Family key was kept as plain text and peers could change a browser directly. 0.97.1 encrypts the key with a password (Argon2id → AES-256-GCM; earlier data is discarded, not migrated), holds every change from another device, the CLI, or MCP until a person approves it in the receiving browser (typing `approve` and a confirmation code in the approval picker), refuses page reads from other devices by default (`sync -allow`), and records each decision in an audit log (`sync -audit`). One Rust gatekeeper, **BMXt-gate**, makes these decisions; CI checks fail when TypeScript tries to decide them again.
+Until 0.96.6 the Family key was kept as plain text and peers could change a browser directly. 0.97.1 encrypts the key with a password (Argon2id → AES-256-GCM; earlier data is discarded, not migrated), holds every change from another device, the CLI, or MCP until a person approves it in the receiving browser (typing `approve` and a confirmation code in the approval picker), refuses page reads from other devices by default (`sync -allow`), and records each decision in an audit log (`sync -audit`). One Rust gatekeeper, **BMXt-gate**, makes these decisions; CI checks fail when TypeScript tries to decide them again. In 0.97.2 a person approving a CLI / MCP change may allow that CLI's non-destructive changes until the prompt window closes; closing and deleting are still approved one at a time. Requests and decisions also appear in the prompt log.
 
 ---
 
@@ -123,6 +129,11 @@ Until 0.96.6 the Family key was kept as plain text and peers could change a brow
 Headings match the changelog. Each entry pairs a short summary with a plain technical note.
 
 ### Extension
+
+#### 0.97.2
+
+- **Summary:** Internal storage canonical for settings and snapshots, with `setting -reload` for disk mirrors; CLI bridge storage; `snapshot -watch`, `-scan`, `-read`, `--open-url`, `--open-file`; capture rules; snapshot commands on other browsers; BMXT-SNAPSHOT/1; search rows per source with location; optional standing allow for CLI / MCP; `[sync]` activity log, `log-level`, and `setting -log-export`; `nav -scroll`; `dom -list --paths`.
+- **Note:** Page text can now be gathered over time and read by an agent through the same commands a person types. Keeping the main copy inside the extension means startup no longer depends on a folder, and the CLI bridge gives Firefox a disk copy too. `wireProtocol` stays 2.
 
 #### 0.97.1
 
@@ -218,6 +229,10 @@ Headings match the changelog. Each entry pairs a short summary with a plain tech
 
 Tags `cli-v*`. See GitHub Releases.
 
+#### 0.4.7 (paired extension 0.97.2)
+
+- **Note:** CLI counterpart to extension 0.97.2. Snapshot commands run on a connected browser with `--device` from the REPL, `bmxt exec`, and MCP. The CLI stores the bridge mirror, searches those snapshots, and opens them. Also `nav -scroll`, DOM paths in `dom -list` by default, and locations in search results.
+
 #### 0.4.6 (paired extension 0.97.1)
 
 - **Note:** CLI counterpart to extension 0.97.1 (0.4.1 was not released and the 0.4.5 release build failed; their changes are included). The Family key lives in a password vault and the password is asked on the terminal (login autostart stays locked); changes sent through MCP or `bmxt exec` wait for a person's approval in the browser, `--allow-mutations` is gone, and lines that change the CLI itself are refused from the door. Also `tab -pin-on` / `-pin-off` for tabs in a connected browser, substring REPL candidates, quoted arguments, `host-ui` removed, `| picker`, BMXT-WIRE/2, a nav lease for `nav -enter`, and a fuzz-found crash fix on a malformed Family expiry. Prebuilt binaries are now Linux x86_64 and Windows x86_64 only (no macOS). Update the extension together.
@@ -260,6 +275,7 @@ Tags `cli-v*`. See GitHub Releases.
 | [Overview](overview.md) | Current technical overview / permissions |
 | [Architecture](architecture.md) | Command semantics / IR |
 | [BMXT-WIRE/2](spec/bmxt-wire.md) | Normative Family wire spec (0.97.1+) |
+| [BMXT-SNAPSHOT/1](spec/bmxt-snapshot.md) | Normative snapshot format spec (0.97.2+) |
 | [Development](development.md) | How to update release notes |
 | [README.llm.md](../README.llm.md) | Consolidated LLM README (includes this overview inline) |
 

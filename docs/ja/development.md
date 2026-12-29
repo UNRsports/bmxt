@@ -14,7 +14,7 @@ pnpm run dev
 
 `pnpm run dev` は **`wxt`**（ウォッチ付き開発ビルド）で、**`.output/chrome-mv3-dev`** を更新します。作業中はターミナル上のプロセスを止めずに置いておきます。
 
-**`shared/manifest/bmxt-codegen.json`** を編集したときは、拡張を再読み込みする前に **`pnpm run codegen`** を実行し、生成 TypeScript を揃えてください。
+**`shared/manifest/bmxt-codegen.json`**・**`bmxt-sync-wire.json`**・**`bmxt-snapshot.json`** を編集したときは、拡張を再読み込みする前に **`pnpm run codegen`** を実行し、生成された TypeScript と Rust を揃えてください。
 
 <a id="development-startup-ja"></a>
 
@@ -22,7 +22,7 @@ pnpm run dev
 
 1. **依存関係（JS）:** 初回は **`corepack enable`** のあと、リポジトリ直下で **`pnpm install --frozen-lockfile`**（**`pnpm-lock.yaml`** があるときはこちらを優先）。依存を更新して lockfile を書き換えるときだけ **`pnpm install`**。**postinstall** で **`wxt prepare -c hosts/chrome/wxt.config.ts`** を実行（**`shared/.wxt/types/`** を生成）。**[pnpm 依存関係とセキュリティ](overview.md#pnpm-dependencies-ja)** を参照。
 2. **Rust ツールチェーン（コマンドコア）:** `rustup target add wasm32-unknown-unknown` と **`bash scripts/install-wasm-pack.sh`**（wasm-pack **0.15.0** 固定；CI も同じ）。ローカル確認（任意）: **`cargo test -p bmxt-core`**。
-3. **Codegen（必要なとき）:** **`shared/manifest/bmxt-codegen.json`** を編集したときは、**`pnpm run codegen`** で **`lib/features/bmxt-core/registry/`**・**`lib/features/dispatch/`**・**`lib/features/builtin-commands/`** の生成物を揃える。
+3. **Codegen（必要なとき）:** **`shared/manifest/bmxt-codegen.json`**・**`bmxt-sync-wire.json`**・**`bmxt-snapshot.json`** を編集したときは、**`pnpm run codegen`** で TS と Rust の生成物をマニフェストに揃える。
 4. **開発サーバ:** リポジトリ直下で **`pnpm run dev`** を実行する（**`build:wasm`** → バックグラウンドサービス → **`wxt`** の順で起動）。**`.output/chrome-mv3-dev`** をウォッチビルドする。**プロセスは終了させず**ターミナルに置いておく。
 5. **Chrome に読み込み:** `chrome://extensions` を開き、**デベロッパーモード**をオンにして「パッケージ化されていない拡張機能を読み込む」から **`.output/chrome-mv3-dev`** を指定する（WXT dev が出力するディレクトリ）。
 6. **BMXt を開く:** ツールバーの拡張機能アイコンから BMXt ウィンドウを開く。
@@ -73,6 +73,7 @@ pnpm run dev
 | `pnpm run check:cli-command-io` | CLI のコマンド結果の経路で `println!` / `eprintln!` を直接使わない |
 | `pnpm run check:security-host-blind` · `check:sync-host-blind` · `check:dispatch-host-blind` | TS ホストがセキュリティ・同期・コマンド実行の意味を自分で決めない |
 | `pnpm run check:wire-destructive` | 破壊的な wire 操作は、利用者が明示したときだけ送る（BMXT-WIRE §9.1） |
+| `pnpm run check:e2e-dom-reads` | e2e が DOM の文字・属性を `tests/e2e/helpers/dom-read.ts` 経由で読む |
 | `pnpm run verify:host-blind` | TS ホストがコマンド名で分岐しない（`verify` には**含まない**） |
 | `pnpm exec tsc --noEmit` | TypeScript の型（WASM の glue のため、一度 `pnpm run build:wasm` が必要） |
 
@@ -112,6 +113,7 @@ pnpm run dev
 
 | コマンド | 実行するもの |
 |----------|--------------|
+| `pnpm run test:e2e:bridge-relay` | バックグラウンドの CLI bridge 処理がプロンプト窓の接続を通る（Chrome → Firefox。両方のビルドが必要） |
 | `pnpm run test:e2e:family-mesh` | Chrome プロファイル 2 つ + daemon で Family の網（A↔B） |
 | `pnpm run test:e2e:picker-peer` | Family の網 + picker のピア行 |
 | `pnpm run test:e2e:cli-setup` | `bmxt setup`: 引き換え → 6 桁コード → 参加 → 設定送信 |
@@ -135,6 +137,7 @@ pnpm run dev
 | Rust の crate | `cargo fmt --all --check` · `cargo clippy …` · `cargo test -p <crate>` |
 | manifest（`shared/manifest/*.json`） | `pnpm run codegen` · `pnpm run check:generated` · `pnpm run verify:manifest` · 触った部分の Rust と TS のテスト |
 | wire（`bmxt-sync-wire.json`・fixture） | 上記 + `cargo test -p bmxt-sync-wire` · `node --experimental-strip-types --test tests/unit/features/sync/wire-conformance.test.ts` · 受信側の規則を変えたら `pnpm run tla` |
+| snapshot 形式（`bmxt-snapshot.json`・fixture） | マニフェストの検査 + `cargo test -p bmxt-core --test snapshot_conformance` · `node --experimental-strip-types --test tests/unit/features/snapshot/snapshot-conformance.test.ts` |
 | UI・picker・content script | `pnpm run build:chrome` → `pnpm run test:e2e:chrome`（Firefox も） |
 | Family・door・CLI の hub | door e2e（E） |
 
@@ -150,12 +153,12 @@ pnpm run verify
 
 最初の失敗で止まります。実行する順番は次のとおりです。
 
-1. 静的検査: `verify:manifest` → `check:no-fetch` → `check:generated` → `check:cli-command-io` → `check:security-host-blind` → `check:sync-host-blind` → `check:dispatch-host-blind` → `check:wire-destructive`
+1. 静的検査: `verify:manifest` → `check:no-fetch` → `check:generated` → `check:cli-command-io` → `check:security-host-blind` → `check:sync-host-blind` → `check:dispatch-host-blind` → `check:wire-destructive` → `check:e2e-dom-reads`
 2. Rust: `cargo fmt --all --check` → `cargo clippy --workspace --all-targets -- -D warnings` → `RUST_TEST_PACKAGES` の全 crate の `cargo test` → `fuzz:smoke`
 3. TS: `build:wasm`（WASM 境界テストを含む）→ `tsc --noEmit` → `pnpm test`
 4. Chrome: `build:chrome` → `test:e2e:chrome`
-5. door e2e（**`127.0.0.1:17653` が空いているときだけ**）: `cargo build -p bmxt-cli` → `pty_password`（door の場合）→ `family-mesh` → `picker-peer` → `cli-setup` → `security-hold`
-6. Firefox: `build:firefox` → `test:e2e:firefox`
+5. door e2e（**`127.0.0.1:17653` が空いているときだけ**）: `cargo build -p bmxt-cli` → `pty_password`（door の場合）→ `bridge-relay` → `family-mesh` → `picker-peer` → `cli-setup` → `security-hold`
+6. Firefox: `build:firefox` → `test:e2e:firefox` → Firefox の `bridge-relay`（door が空いているときだけ）
 
 door e2e を実行できるよう、始める前に自分の常駐 `bmxt` を止めてください。スキップしたスイートは最後に `skipped:` の下へ並びます。ローカルでは警告ですが、CI（`CI=true`）では失敗になります。成功すると **`verify: ok`** で終わります。
 
@@ -187,7 +190,7 @@ pnpm run fuzz -- all --time 300   # 任意。ターゲットごとに 5 分
 
 #### E2E がカバーすること
 
-**`tests/e2e/`** の共有仕様を Chrome / Firefox の両方で実行します（command smoke、`command-matrix.ts`、prompt integrity、CJK キャレット）。ライフサイクルと環境変数は **[`tests/README.md`](../../tests/README.md)**。ブラウザを使わない Effect の golden 契約は **[`scripts/fixtures/dispatch/`](../../scripts/fixtures/dispatch/)**（**[`README`](../../scripts/fixtures/dispatch/README.md)**）。
+**`tests/e2e/`** の共有仕様を Chrome / Firefox の両方で実行します（command smoke、`command-matrix.ts`、prompt integrity、CJK キャレット、picker、パスワード金庫、snapshot（`snapshot-collect`・`snapshot-rule`・`snapshot-watch-presence`））。ライフサイクルと環境変数は **[`tests/README.md`](../../tests/README.md)**。ブラウザを使わない Effect の golden 契約は **[`scripts/fixtures/dispatch/`](../../scripts/fixtures/dispatch/)**（**[`README`](../../scripts/fixtures/dispatch/README.md)**）。
 
 <a id="project-layout-ja"></a>
 
@@ -197,22 +200,24 @@ pnpm run fuzz -- all --time 300   # 任意。ターゲットごとに 5 分
 |------|------|
 | **`shared/entrypoints/background/`** | Service Worker（`index.ts`）— ウィンドウ起動・`runDispatch`・Effect |
 | **`shared/entrypoints/bmxt/`** | 拡張 UI ページ → ビルド後 **`bmxt.html`**（`main.tsx` + `index.html`） |
-| **`shared/entrypoints/bmxt-nav-overlay.content/`** | https 向け Nav コンテンツスクリプト |
+| **`shared/entrypoints/bmxt-nav-overlay.content/`** | https 向けコンテンツスクリプト（nav、snapshot 監視、snapshot ルール選択） |
 | **`shared/entrypoints/bmxt-setup.content/`** | door の `/setup` ページ専用の `bmxt setup` 用コンテンツスクリプト |
 | **`shared/public/`** | 静的アセット（そのまま同梱）: **`_locales/`**, **`icon.png`**, **`background-services.js`**, **`bmxt_core_bg.wasm`**（**`build:wasm`** で生成） |
 | **`shared/crates/bmxt-core/`** | Rust/WASM コマンドコア（parse、レジストリ、cmd `run`、compound/pipe 計画、tabs-picker 計画） |
+| **`shared/crates/`**（その他） | `bmxt-gate`、`bmxt-security`、`bmxt-vault`、`bmxt-sync`、`bmxt-sync-wire`、`bmxt-family`、`bmxt-peer-rtc`、`bmxt-ui-settings`、`bmxt-cli-input`、`bmxt-text`、`bmxt-fuzz` |
 | **`shared/lib/wasm/bmxt-core/`** | wasm-pack グルー（`bmxt_core.js` + `.wasm`） |
 | **`hosts/chrome/`**, **`hosts/firefox/`**, **`hosts/cli/`** | ホスト別 WXT 設定（Firefox AMO キット含む）と端末 Family peer — **[`hosts/README.md`](../../hosts/README.md)** · **[端末 CLI peer](commands/cli.md#terminal-cli-peer-ja)** |
 | **`shared/lib/features/`** | 機能モジュール（下表参照） |
-| **`tests/`** | JS/TS テストのみ（unit / property / headless WebDriver E2E。**[テスト](#testing-ja)**・**[`tests/README.md`](../../tests/README.md)**）。Rust は **`shared/crates/bmxt-core/`** |
+| **`tests/`** | JS/TS テストのみ（unit / property / headless WebDriver E2E。**[テスト](#testing-ja)**・**[`tests/README.md`](../../tests/README.md)**）。Rust のテストは **`shared/crates/*`** と **`hosts/cli/`** |
 | **`shared/manifest/bmxt-codegen.json`** | コマンドレジストリ + Effect スキーマ（単一ソース。**`pnpm run codegen`**）。テンプレート: **[`shared/manifest/templates/README.md`](../../shared/manifest/templates/README.md)** |
+| **`shared/manifest/bmxt-sync-wire.json`**、**`bmxt-snapshot.json`** | Family 通信と snapshot 形式の仕様と fixture フォルダ（**`pnpm run codegen`**） |
 | **`scripts/fixtures/dispatch/`** | WASM `run` 向け Effect golden — **[`README`](../../scripts/fixtures/dispatch/README.md)** |
 | **`pnpm-lock.yaml`** | lockfile — **`pnpm install --frozen-lockfile`** でインストール |
 | **`site/`** | GitHub Pages — プライバシーポリシー（`index.html`）、ウェルカム（`welcome.html`, `welcome-content.json`, `welcome/` 画像） |
 | **`docs/`** | プロジェクト文書（コマンド仕様、アーキテクチャ、開発） |
 | **`.output/`** | ビルド出力（gitignore）: **`chrome-mv3`** / **`firefox-mv3`**, **`bmxt-<ver>-chrome.zip`** / **`bmxt-<ver>-firefox.zip`**（**`package`** / **`package:chrome`** / **`package:firefox`**） |
 
-**ビルドスクリプト:** **`pnpm run build`** は Chrome と Firefox の**両方**をビルドします（WASM は一度だけ）。単一ターゲットには **`build:chrome`** / **`build:firefox`** を使ってください。**`package`** は両方を zip；**`package:chrome`** / **`package:firefox`** は片方のみ。**`verify`** は **`build:chrome`** → Chromium E2E。**`postinstall`** は **`wxt prepare -c hosts/chrome/wxt.config.ts`** を実行します。WASM バイナリ上限: **≤ 2048 KiB（2 MiB）**（`scripts/build-wasm.mjs` / `benchmark:launch`）。気づかないうちの肥大化を防ぐプロジェクトの取り決めで、ブラウザやストアの上限ではありません。
+**ビルドスクリプト:** **`pnpm run build`** は Chrome と Firefox の**両方**をビルドします（WASM は一度だけ）。単一ターゲットには **`build:chrome`** / **`build:firefox`** を使ってください。**`package`** は両方を zip；**`package:chrome`** / **`package:firefox`** は片方のみ。**`verify`** は **`build:chrome`** → Chrome E2E のあと、**`build:firefox`** → Firefox E2E も実行します。**`postinstall`** は **`wxt prepare -c hosts/chrome/wxt.config.ts`** を実行します。WASM バイナリ上限: **≤ 2048 KiB（2 MiB）**（`scripts/build-wasm.mjs` / `benchmark:launch`）。気づかないうちの肥大化を防ぐプロジェクトの取り決めで、ブラウザやストアの上限ではありません。
 
 <a id="main-sources-ja"></a>
 
@@ -222,7 +227,7 @@ pnpm run fuzz -- all --time 300   # 任意。ターゲットごとに 5 分
 - `entrypoints/background/` — Service Worker
 - `entrypoints/bmxt-nav-overlay.content/` — https 向け content script
 - `entrypoints/bmxt-setup.content/` — door の `/setup` ページ専用（`bmxt setup`）
-- `bmxt-ui.css` — ウィンドウ用スタイル
+- `bmxt-ui.css` — `shared/` 配下のウィンドウ用スタイル
 - `wxt.config.ts` — manifest オーバーライド
 - `lib/features/bmxt-window/` — BMXt ウィンドウのメイン UI（`bmxt-terminal.tsx`、セッションログ／履歴フックなど）
 - `lib/features/cli-setup/` — 拡張側の `bmxt setup`（引き換え、セットアップセッション、設定受信、セットアップ前の退避）
@@ -242,7 +247,7 @@ pnpm run fuzz -- all --time 300   # 任意。ターゲットごとに 5 分
 - `lib/features/search/` — search モード（`search -list`）、横断 **`--all`**、**`--history`** / **`--bookmark`** 用のメモリ内メタデータキャッシュ（`search-cache-store`；行に `bookmarkId`／訪問メタデータを保持）
 - `lib/features/sync/bus/apply-remote-bookmarks-ops.ts` — ピア **`bookmarks_ops`** ハンドラ
 - `lib/features/backup/` — ブラウザのブックマーク／履歴 ZIP バックアップ＆復元（`bmxt-browser-backup/`）
-- `lib/features/snapshot/` — Markdown snapshot（`snapshot -save`）、Vault／bundled 保存、**`search -list --snapshot`**
+- `lib/features/snapshot/` — Markdown snapshot（`snapshot -save`、`-watch`、`-scan`、`-read`、取得ルール、`--open-url` / `--open-file`）、内部保存と Vault／外部／CLI bridge の写し、**`search -list --snapshot`**
 - `lib/features/bmxt-rule/` — **bmxtRule** 規格（`bmxt-rule/1`）と adapter
 - `lib/features/command-line/list-output/` — **`-list`** 規格と plain 整形（`ListResult`、`bmxt-list/1`）
 - `lib/features/command-line/inter-command/` — 閉じたコマンド間語彙の索引
@@ -254,13 +259,16 @@ pnpm run fuzz -- all --time 300   # 任意。ターゲットごとに 5 分
 - `hosts/cli/src/shell.rs` — CLI REPL メイン画面行編集 + 候補オーバーレイ（todo §20）
 - `hosts/cli/src/picker/` — CLI ratatui picker（tab / URL / peer / oneshot。拡張 `features/picker/` を独立ミラー）
 - `hosts/cli/src/dom_nav_host.rs` — CLI peer の `dom_list` / `nav_control` / `probe_capabilities` host
-- `lib/features/sync/bus/apply-remote-dom-list.ts` / `apply-remote-nav-control.ts` / `apply-remote-probe-capabilities.ts` — CLI §17 向け peer RPC ハンドラ
+- `lib/features/sync/bus/apply-remote-dom-list.ts` / `apply-remote-nav-control.ts` / `apply-remote-probe-capabilities.ts` / `apply-remote-snapshot.ts` — CLI §17 と遠隔 snapshot 向け peer RPC ハンドラ
 - `lib/features/command-line/pipe/` — パイプ（`|`）チェーンと閉じた consumer レジストリ
 - `lib/features/command-line/compound/` — リスト演算子（`&&` / `||` / `;`）、exit status（`EXIT_*`）、逐次実行
 - `lib/features/job/` — スコープ別 **`JobRunner`**、キャンセルハンドル、任意のメモリ内監査ログ（`job-audit-memory`）
 - `lib/features/nav/` — Nav オーバーレイ機能パッケージ
 - `lib/features/translate/` — 翻訳アシスト（`translate -on` / `-off` / `-setting`、`translation-pair.ts`）
-- `lib/features/setting/` — 設定ピッカー（`setting -list`、`appearance.ts`、`settings-export.ts`、`settings-external-storage.ts`、`settings-bundle-layout.ts`）
+- `lib/features/setting/` — 設定ピッカー（`setting -list`、`appearance.ts`、`settings-export.ts`、`settings-external-storage.ts`、`settings-bundle-layout.ts`、`settings-bridge-storage.ts`、`storage-bridge-client.ts`、`cli-relay.ts`、`log-level.ts`）
+- `lib/features/security/` — BMXt-gate のホスト、パスワード金庫、承認待ち、読み取り許可、監査記録、`[sync]` 活動
+- `lib/features/prompt-link/` — バックグラウンドから接続を持つプロンプト窓への中継
+- `lib/features/prompt-log/` — ログ記録と `setting -log-export`
 - `lib/features/session/` — ターミナルセッション（`session-input.ts`、インライン候補、`session-bar.tsx`）
 - `scripts/build-background-services.mjs` — Service Worker ヘルパーを **`public/background-services.js`** にバンドル
 

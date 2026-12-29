@@ -46,27 +46,30 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `aboutbmxt` | Open the welcome page, or **`aboutbmxt -system`** for API capability check (see **[`aboutbmxt`](commands/aboutbmxt.md#aboutbmxt)**) |
 | `tutorial` | Interactive coach for `tab -list \| picker` (`tutorial` / `tutorial -start` / `tutorial -skip`; auto-starts on first launch) (**since 0.8.7**) |
 | `setup` / `setup --answers <file>` / `setup help` | Setup wizard (extension 0.96.6+ / CLI 0.4.0+). Runs in a terminal: `bmxt setup`, or `setup` typed in the `bmxt` REPL. In the extension prompt it only prints guidance; `setup help` shows the manual. See **[CLI](commands/cli.md)** |
-| `clear` | Clear logs |
+| `clear` | Clear the on-screen log (`setting -log-export` still includes cleared lines) |
 | `exit` | Close the **active terminal session**; when it is the **last** session, close the BMXt window and **end the BMXt process** (all persisted process state is cleared — see [BMXt process lifecycle](commands/lifecycle.md#bmxt-process-lifecycle)) |
 | `tab` | Show available options, then restore prompt to `tab ` for option input |
 | `tab -list [-url] [--device <id>\|--peers]` | List open tabs as a plain tree (IDs included); `-url` adds URLs; `--peers` merges connected Family peers |
-| `tab -list [-url] | picker` | Open tab picker column; supports search, multi-select marker `#`, and bulk modes |
+| `tab -list [-url] \| picker` | Open tab picker column; supports search, multi-select marker `#`, and bulk modes |
 | `tab -list \| tab -send <deviceId> [--close]` | Copy listed tabs (group titles preserved) to a connected peer; `--close` closes only successfully opened **local** source tabs |
 | `tab -send <deviceId> <url…> [--group <title>] [--close]` | Send URLs to a connected Family peer (command bus); `--close` closes successful local sources |
 | `tab -exit -list` | Close tab picker column in this session (including `group new` picker) |
 | `tab -setting -page-active --auto \| --manual` | Tab picker: toggle whether moving the highlight auto-activates the tab (`--auto` default; `--manual` uses Alt+↑↓); saved in `chrome.storage.local` |
 | `tab -pin-on` / `tab -pin-off [<tabId>…] [--device <id>]` | Pin / unpin tabs (no id = operation-target tab); also a pipe consumer (`tab -list \| tab -pin-on`). Tab picker action menu offers the same (**since 0.97.1**) |
 | `tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>\|--ungroup] [--close]` | Open a Family peer's tabs on this browser at the given spot (http(s) only, background tabs). The peer tabs stay open unless `--close` is typed; then only the tabs that opened here are closed, as a separate request held for approval on the peer (BMXT-WIRE §9.1). Tab picker `move` from a peer onto a local row builds this line. Browser window only (the CLI refuses it) |
+| `tab -activate <tabId> [--device <id>] [--focus]` | Activate a tab; `--focus` brings its window forward |
+| `tab -new [--window <id>] [--device <id>]` | Open a blank tab |
+| `tab -shot --device <id> --tab <n> [--quality <0-100>]` | DOM schematic JPEG and path inventory of a peer tab (for MCP / LLM visual ops) |
 | `tab -moveurl <url>` | Focus matching URL tab or open new tab (http/https) |
 | `tab -nowurl` | Print current tab URL |
 | `tab help` | Show the `tab` manual section |
 | `dom` | Print usage and restore the prompt to `dom ` (trailing space) so you can enter `-list` |
 | `dom -list [--normal\|--with] [--html\|--react] [--tag] [--paths] [<pattern>]` | List DOM nodes from the active tab as plain lines (default **`--normal --html`**); optional case-insensitive substring filter; scriptable **https** only. **`--paths`** appends the DOM path on each row. **Inventory** for later **`nav -click\|-move\|-type --path`** |
-| `dom -list … | picker` | Open a read-only DOM picker column (same picker chrome as `search -list … | picker`); mode **`--normal`** or **`--with`**; flavor **`--html`** or **`--react`** |
+| `dom -list … \| picker` | Open a read-only DOM picker column (same picker chrome as `search -list … \| picker`); mode **`--normal`** or **`--with`**; flavor **`--html`** or **`--react`** |
 | `dom -exit -list` | Close DOM list picker column in this session |
 | `search` | Print usage and restore the prompt to `search ` for `-list` |
 | `search -list [--all\|--history\|--bookmark\|--page\|--snapshot] [--device <id>\|--peers] [<pattern>]` | Plain search hit list (default scopes = **`--all`** when no scope token). `--peers` merges connected Family peers. Case-insensitive substring (no regex in v1). Each hit is a separate row per absolute path + channel + instance key, and shows where it lives |
-| `search -list … | picker` | Open a search picker column with in-picker progress, detail view (**→**), **`[history]` / `[bookmark]`** open-target tree, and **`[snapshot]`** → origin page / snapshot file. **`--all`** (default when you run **`search -list `** with no scope token) searches history, bookmarks, open **https** tab text, and saved snapshots in parallel |
+| `search -list … \| picker` | Open a search picker column with in-picker progress, detail view (**→**), **`[history]` / `[bookmark]`** open-target tree, and **`[snapshot]`** → origin page / snapshot file. **`--all`** (default when you run **`search -list `** with no scope token) searches history, bookmarks, open **https** tab text, and saved snapshots in parallel |
 | `search -exit -list` | Close search list picker column in this session (cancels an in-flight **`search-list`** job via the session job runner) |
 | `bookmark -list [--folder <id>] [--device <id>\|--peers]` | Local: folder-tree list (`open_plain_list`); `| picker` opens bookmark picker. Peers: `search -list --bookmark` path |
 | `bookmark -add` / `-folder` / `-remove` / `-move` | Create URL or folder; remove/move by bookmark id (pipe: `… \| bookmark -remove` / `… \| bookmark -move --parent <id>`) |
@@ -94,21 +97,21 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `translate -setting --en-ja` | Save **en → ja** pair; round-trip preview and nav commit use Japanese on Alt hold |
 | `setting` | Print usage and restore the prompt to `setting ` for `-list` |
 | `setting -list` | Plain list of current UI settings (locale, appearance, storage mode summary) |
-| `setting -list | picker` | Open the **settings picker** column (UI locale, appearance, **storage** internal/external, **snapshot storage** bundled/Obsidian vault, **Family sync** display name + setup guide, export/import zip); **each apply submits a one-shot `setting …` line and saves immediately** |
-| `setting -set <key> <value>` | Save one setting immediately (closed key set: locale / toggles / appearance scalars / highlight colors / sync timing; image **clear** via `-set`, image **import** via `setting -bg-import`) |
+| `setting -list \| picker` | Open the **settings picker** column (UI locale, appearance, **storage** internal/external/CLI bridge, **snapshot storage** bundled/internal/external/Obsidian Vault/CLI bridge, **Family sync** display name + setup guide, export/import zip); **each apply submits a one-shot `setting …` line and saves immediately** |
+| `setting -set <key> <value>` | Save one setting immediately (closed key set: locale / toggles / appearance scalars / highlight colors / sync timing / `log-level`; image **clear** via `-set`, image **import** via `setting -bg-import`) |
 | `setting -log-export` | Download this window's whole log (including cleared lines and activity from other devices) as a text file. Browser window only (the CLI refuses it) |
 | `setting -export` / `-import` / `-bg-import` / `-reset-default` / `-restore-setup` / `-storage` / `-pick-dir` / `-reload` / `-snapshot-storage` / `-snapshot-pick-dir` / `-sync-guide` | One-shot setting ops (same path as picker applies; see **[`setting`](commands/setting.md#setting)**) |
-| `snapshot -save [<tabId>]` | Save the active tab (or given tab) as a Markdown snapshot with YAML frontmatter (Obsidian-compatible); storage destination follows **setting** snapshot storage |
-| `snapshot -watch [<tabId>]` | Watch the tab's exact absolute URL, cache each full-page capture under `snapshots/cache/`, and keep one merged Markdown file |
+| `setting -exit -list` | Close the settings picker column in this session |
+| `snapshot -save [<tabId>] [--rule <id>]` | Save the active tab (or given tab) as a Markdown snapshot with YAML frontmatter (Obsidian-compatible); storage destination follows **setting** snapshot storage; `--rule` saves only the text selected by that capture rule |
+| `snapshot -watch [<tabId>] [--rule <id>]` | Watch the tab's exact absolute URL, cache each full-page capture under `snapshots/cache/`, and keep one merged Markdown file; `--rule` limits capture to that rule. Watches run only while a BMXt prompt window is open |
 | `snapshot -unwatch [<tabId>]` / `snapshot -unwatch --url <https-url>` | Stop watching; the merged file is kept |
 | `snapshot -watch-list` | List watched URLs and file name |
 | `snapshot -scan [<tabId>] --up\|--down [--max <n>]` | Scan a watched tab: scroll, wait, and capture until the edge or `--max` |
 | `snapshot -read --path <path>` | Print the Markdown of a saved snapshot |
 | `snapshot -rule-pick` / `-rule-candidates` / `-rule-preview` / `-rule-set` / `-rule-list` / `-rule-delete` | Create and manage capture rules (see **[`snapshot`](commands/snapshot.md)**) |
-| `snapshot … --device <id>` | Run a snapshot command on another connected browser |
+| `snapshot … --device <id>` | Run a snapshot command on another connected browser (except `-rule-pick`, `--open-url`, and `--open-file`) |
 | `snapshot --open-url --store <internal\|bridge> --path <path>` | Open the snapshot's origin page URL |
 | `snapshot --open-file --store <internal\|bridge> --path <path>` | Open the snapshot Markdown file via the same-PC CLI (prompt explains if the CLI is missing) |
-| `setting -exit -list` | Close the settings picker column in this session |
 | `session` | Print usage and restore the prompt to `session ` for second tokens (see **[`session`](commands/session.md#session)**) |
 | `session -new [name]` | Create a new **terminal session** and switch to it; optional display name |
 | `session -list` | Plain list of terminal sessions (index, display name, active marker) |
@@ -126,6 +129,9 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `sync -offer` / `sync -answer <code>` / `sync -accept <code>` | Advanced CLI handshake (`bmxt-rtc1.`); prefer the `sync -setup` / `-connect` dialogue |
 | `sync -ping <deviceId>` | Ping a connected peer over the DataChannel |
 | `sync -remote-nav [--on\|--off]` | Allow / refuse remote nav from Family peers (default **on**; no flag prints the current state) (**since 0.97.1**) |
+| `sync -allow <deviceId> --dom\|--capture\|--all` | Let that device run `dom -list` and/or `tab -shot` on this browser |
+| `sync -deny <deviceId> [--dom\|--capture\|--all]` | Revoke those read grants (default `--all`) |
+| `sync -setname <name>` | Set the Family display name |
 | `sync -audit` | BMXt-gate audit log: newest 50 inbound verdicts, approvals and refusals (tokens only; see **[audit log](commands/sync.md#sync-audit)**) |
 | `password -status` / `-set` / `-unlock` / `-lock` / `-change` / `-session 5\|15` / `-join` / `-purge-legacy` / `-reset` | Password vault (todo §37). Never takes the password as an argument: a dedicated password field appears instead (see **[`password`](commands/sync.md#password)**) |
 | `close` / `c <tabId>` | Close tab by id (no confirm) |

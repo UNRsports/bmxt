@@ -14,7 +14,7 @@ pnpm run dev
 
 `pnpm run dev` runs **`wxt`**: a watch build that updates **`.output/chrome-mv3-dev`**. Keep the terminal process running while you work.
 
-If you change **`shared/manifest/bmxt-codegen.json`**, run **`pnpm run codegen`** before reloading the extension so generated TypeScript stays in sync.
+If you change **`shared/manifest/bmxt-codegen.json`**, **`bmxt-sync-wire.json`**, or **`bmxt-snapshot.json`**, run **`pnpm run codegen`** before reloading the extension so generated TypeScript and Rust stay in sync.
 
 <a id="development-startup"></a>
 
@@ -23,7 +23,7 @@ If you change **`shared/manifest/bmxt-codegen.json`**, run **`pnpm run codegen`*
 
 1. **Install JS dependencies:** **`corepack enable`** (first time), then **`pnpm install --frozen-lockfile`** when **`pnpm-lock.yaml`** is present (preferred). Use **`pnpm install`** only when you are updating dependencies and will refresh the lockfile. **postinstall** runs **`wxt prepare -c hosts/chrome/wxt.config.ts`** (generates **`shared/.wxt/types/`**). See **[pnpm dependencies and security](overview.md#pnpm-dependencies)**.
 2. **Rust toolchain (command core):** `rustup target add wasm32-unknown-unknown` and **`bash scripts/install-wasm-pack.sh`** (pinned **wasm-pack 0.15.0**; CI uses the same). Optional local check: **`cargo test -p bmxt-core`**.
-3. **Codegen (when needed):** After editing **`shared/manifest/bmxt-codegen.json`**, run **`pnpm run codegen`** so TS + Rust generated files match the manifest.
+3. **Codegen (when needed):** After editing **`shared/manifest/bmxt-codegen.json`**, **`bmxt-sync-wire.json`**, or **`bmxt-snapshot.json`**, run **`pnpm run codegen`** so TS + Rust generated files match the manifest.
 4. **Start dev:** From the repo root, run **`pnpm run dev`** (runs **`build:wasm`** then background-services then WXT). Leave this process running; it rebuilds the extension on file changes.
 5. **Load in Chrome:** Open `chrome://extensions`, enable **Developer mode**, **Load unpacked**, and select **`.output/chrome-mv3-dev`** (created by WXT dev).
 6. **Open BMXt:** Click the extension toolbar icon to open the BMXt window.
@@ -74,6 +74,7 @@ Each command below runs on its own. Run the group that matches what you changed;
 | `pnpm run check:cli-command-io` | The CLI command-result path does not use raw `println!` / `eprintln!` |
 | `pnpm run check:security-host-blind` · `check:sync-host-blind` · `check:dispatch-host-blind` | The TS host does not decide security / sync / dispatch meaning itself |
 | `pnpm run check:wire-destructive` | Destructive wire operations are sent only on an explicit user declaration (BMXT-WIRE §9.1) |
+| `pnpm run check:e2e-dom-reads` | e2e reads DOM text and attributes through `tests/e2e/helpers/dom-read.ts` |
 | `pnpm run verify:host-blind` | The TS host does not branch on command names (**not** part of `verify`) |
 | `pnpm exec tsc --noEmit` | TypeScript types (needs `pnpm run build:wasm` once for the WASM glue) |
 
@@ -113,6 +114,7 @@ Prepare once: stop your own resident (`bmxt daemon -close`, or `quit` in a REPL 
 
 | Command | Runs |
 |---------|------|
+| `pnpm run test:e2e:bridge-relay` | Background CLI bridge work goes through the prompt window's connection (Chrome, then Firefox; needs both builds) |
 | `pnpm run test:e2e:family-mesh` | Two Chrome profiles + daemon: Family mesh A↔B |
 | `pnpm run test:e2e:picker-peer` | Family mesh + peer rows in the pickers |
 | `pnpm run test:e2e:cli-setup` | `bmxt setup`: claim → 6-digit code → join → settings push |
@@ -136,6 +138,7 @@ Prepare once: stop your own resident (`bmxt daemon -close`, or `quit` in a REPL 
 | Rust crate | `cargo fmt --all --check` · `cargo clippy …` · `cargo test -p <crate>` |
 | Manifest (`shared/manifest/*.json`) | `pnpm run codegen` · `pnpm run check:generated` · `pnpm run verify:manifest` · the Rust and TS tests of the touched area |
 | Wire (`bmxt-sync-wire.json`, fixtures) | the above + `cargo test -p bmxt-sync-wire` · `node --experimental-strip-types --test tests/unit/features/sync/wire-conformance.test.ts` · `pnpm run tla` when receiver rules change |
+| Snapshot format (`bmxt-snapshot.json`, fixtures) | the manifest checks + `cargo test -p bmxt-core --test snapshot_conformance` · `node --experimental-strip-types --test tests/unit/features/snapshot/snapshot-conformance.test.ts` |
 | UI / picker / content script | `pnpm run build:chrome` → `pnpm run test:e2e:chrome` (and Firefox) |
 | Family / door / CLI hub | the door e2e (E) |
 
@@ -151,12 +154,12 @@ pnpm run verify
 
 It stops at the first failure. In order it runs:
 
-1. Static checks: `verify:manifest` → `check:no-fetch` → `check:generated` → `check:cli-command-io` → `check:security-host-blind` → `check:sync-host-blind` → `check:dispatch-host-blind` → `check:wire-destructive`
+1. Static checks: `verify:manifest` → `check:no-fetch` → `check:generated` → `check:cli-command-io` → `check:security-host-blind` → `check:sync-host-blind` → `check:dispatch-host-blind` → `check:wire-destructive` → `check:e2e-dom-reads`
 2. Rust: `cargo fmt --all --check` → `cargo clippy --workspace --all-targets -- -D warnings` → `cargo test` for every crate in `RUST_TEST_PACKAGES` → `fuzz:smoke`
 3. TS: `build:wasm` (with the WASM boundary tests) → `tsc --noEmit` → `pnpm test`
 4. Chrome: `build:chrome` → `test:e2e:chrome`
-5. Door e2e, **only when `127.0.0.1:17653` is free**: `cargo build -p bmxt-cli` → `pty_password` (door case) → `family-mesh` → `picker-peer` → `cli-setup` → `security-hold`
-6. Firefox: `build:firefox` → `test:e2e:firefox`
+5. Door e2e, **only when `127.0.0.1:17653` is free**: `cargo build -p bmxt-cli` → `pty_password` (door case) → `bridge-relay` → `family-mesh` → `picker-peer` → `cli-setup` → `security-hold`
+6. Firefox: `build:firefox` → `test:e2e:firefox` → `bridge-relay` on Firefox (only when the door is free)
 
 Before you start, stop your own resident `bmxt` so the door e2e can run. Skipped suites are listed at the end under `skipped:`; locally that is a warning, in CI (`CI=true`) it fails. Success ends with **`verify: ok`**.
 
@@ -188,7 +191,7 @@ Test layout and how to add tests: **[`tests/README.md`](../tests/README.md)**.
 
 #### What E2E covers
 
-Shared specs under **`tests/e2e/`** run on both Chrome and Firefox: command smoke (`commands-smoke.test.ts` + `command-matrix.ts`), prompt integrity, and CJK caret behavior. Lifecycle details and env vars: **[`tests/README.md`](../tests/README.md)**. Effect-level golden contracts (no browser): **[`scripts/fixtures/dispatch/`](../scripts/fixtures/dispatch/)** — see **[`scripts/fixtures/dispatch/README.md`](../scripts/fixtures/dispatch/README.md)**.
+Shared specs under **`tests/e2e/`** run on both Chrome and Firefox: command smoke (`commands-smoke.test.ts` + `command-matrix.ts`), prompt integrity, CJK caret behavior, pickers, the password vault, and snapshots (`snapshot-collect`, `snapshot-rule`, `snapshot-watch-presence`). Lifecycle details and env vars: **[`tests/README.md`](../tests/README.md)**. Effect-level golden contracts (no browser): **[`scripts/fixtures/dispatch/`](../scripts/fixtures/dispatch/)** — see **[`scripts/fixtures/dispatch/README.md`](../scripts/fixtures/dispatch/README.md)**.
 
 <a id="project-layout"></a>
 
@@ -198,29 +201,32 @@ Shared specs under **`tests/e2e/`** run on both Chrome and Firefox: command smok
 |------|------|
 | **`shared/entrypoints/background/`** | Service Worker (`index.ts`) — window launch, `runDispatch`, effects |
 | **`shared/entrypoints/bmxt/`** | Extension UI page → built as **`bmxt.html`** (`main.tsx` + `index.html`) |
-| **`shared/entrypoints/bmxt-nav-overlay.content/`** | Nav content script on https pages |
+| **`shared/entrypoints/bmxt-nav-overlay.content/`** | Content script on https pages (nav, snapshot watch, snapshot rule picker) |
 | **`shared/entrypoints/bmxt-setup.content/`** | `bmxt setup` content script on the door's `/setup` page only |
 | **`shared/public/`** | Static assets: **`_locales/`**, **`icon.png`**, **`background-services.js`**, **`bmxt_core_bg.wasm`** (from **`build:wasm`**) |
 | **`shared/crates/bmxt-core/`** | Rust/WASM command core (parse, registry, cmd `run`, compound/pipe plan, tabs-picker plan) |
+| **`shared/crates/`** (others) | `bmxt-gate`, `bmxt-security`, `bmxt-vault`, `bmxt-sync`, `bmxt-sync-wire`, `bmxt-family`, `bmxt-peer-rtc`, `bmxt-ui-settings`, `bmxt-cli-input`, `bmxt-text`, `bmxt-fuzz` |
 | **`shared/lib/wasm/bmxt-core/`** | wasm-pack glue (`bmxt_core.js` + `.wasm`) |
 | **`hosts/chrome/`**, **`hosts/firefox/`**, **`hosts/cli/`** | Per-browser WXT configs (+ Firefox AMO kit) and the terminal Family peer — see **[`hosts/README.md`](../hosts/README.md)** · **[Terminal CLI peer](commands/cli.md#terminal-cli-peer)** |
 | **`shared/lib/features/`** | Feature modules (see table below) |
-| **`tests/`** | JS/TS tests only — unit, property (fast-check), headless WebDriver E2E (see **[Testing](#testing)** and **[`tests/README.md`](../tests/README.md)**). Rust stays under **`shared/crates/bmxt-core/`**. |
+| **`tests/`** | JS/TS tests only — unit, property (fast-check), headless WebDriver E2E (see **[Testing](#testing)** and **[`tests/README.md`](../tests/README.md)**). Rust tests stay in **`shared/crates/*`** and **`hosts/cli/`**. |
 | **`shared/manifest/bmxt-codegen.json`** | Command registry + Effect schema (single source; run **`pnpm run codegen`**). Templates: **[`shared/manifest/templates/README.md`](../shared/manifest/templates/README.md)** |
+| **`shared/manifest/bmxt-sync-wire.json`**, **`bmxt-snapshot.json`** | Family wire and snapshot format specs with their fixture folders (run **`pnpm run codegen`**) |
 | **`scripts/fixtures/dispatch/`** | Golden Effect contracts for WASM `run` — **[`README`](../scripts/fixtures/dispatch/README.md)** |
 | **`pnpm-lock.yaml`** | Lockfile — install with **`pnpm install --frozen-lockfile`** |
 | **`site/`** | GitHub Pages — privacy policy (`index.html`), welcome page (`welcome.html`, `welcome-content.json`, `welcome/` images) |
 | **`docs/`** | Project documentation (command reference, architecture, development) |
 | **`.output/`** | Build output (gitignored): **`chrome-mv3`**, **`firefox-mv3`**, zips from **`package`** / **`package:chrome`** / **`package:firefox`** (`bmxt-<ver>-chrome.zip`, `bmxt-<ver>-firefox.zip`) |
 
-**Build scripts:** **`pnpm run build`** builds **both** Chrome and Firefox (wasm once). Prefer **`build:chrome`** / **`build:firefox`** for a single target. **`package`** zips **both**; **`package:chrome`** / **`package:firefox`** zip one host. **`verify`** uses **`build:chrome`** then Chromium e2e. **`postinstall`** runs **`wxt prepare -c hosts/chrome/wxt.config.ts`**. WASM binary budget: **≤ 2048 KiB (2 MiB)** (`scripts/build-wasm.mjs` / `benchmark:launch`) — a project ceiling against unnoticed growth, not a browser or store limit.
+**Build scripts:** **`pnpm run build`** builds **both** Chrome and Firefox (wasm once). Prefer **`build:chrome`** / **`build:firefox`** for a single target. **`package`** zips **both**; **`package:chrome`** / **`package:firefox`** zip one host. **`verify`** runs **`build:chrome`** and Chrome e2e, then later **`build:firefox`** and Firefox e2e. **`postinstall`** runs **`wxt prepare -c hosts/chrome/wxt.config.ts`**. WASM binary budget: **≤ 2048 KiB (2 MiB)** (`scripts/build-wasm.mjs` / `benchmark:launch`) — a project ceiling against unnoticed growth, not a browser or store limit.
 
 <a id="main-sources"></a>
 
 ### Main Sources
 
 - `entrypoints/bmxt/main.tsx` — Extension page entry (thin wrapper around `BmxtTerminal`)
-- `bmxt-ui.css` — Window styles at repo root (imported from `entrypoints/bmxt/main.tsx`)
+- `entrypoints/bmxt-nav-overlay.content/` — Content script on https pages
+- `bmxt-ui.css` — Window styles under `shared/` (imported from `entrypoints/bmxt/main.tsx`)
 - `lib/features/bmxt-window/` — Main BMXt window UI (`bmxt-terminal.tsx`, session log/history hooks, etc.)
 - `lib/features/cli-setup/` — `bmxt setup` extension side (claim, setup session, settings receiver, pre-setup backup)
 - `lib/features/side-picker/` — Shared side-column picker UI (panels, keyboard kernel, wrappers, **`tree/`** for bookmark/history)
@@ -241,7 +247,7 @@ Shared specs under **`tests/e2e/`** run on both Chrome and Firefox: command smok
 - `lib/features/search/` — Search mode (`search -list`), cross-scope **`--all`**, in-memory metadata cache for **`--history`** / **`--bookmark`** (`search-cache-store`; rows carry `bookmarkId` / visit metadata)
 - `lib/features/sync/bus/apply-remote-bookmarks-ops.ts` — Peer **`bookmarks_ops`** handler
 - `lib/features/backup/` — Browser bookmark/history ZIP backup & restore (`bmxt-browser-backup/`)
-- `lib/features/snapshot/` — Markdown snapshots (`snapshot -save`), vault/bundled storage, **`search -list --snapshot`**
+- `lib/features/snapshot/` — Markdown snapshots (`snapshot -save`, `-watch`, `-scan`, `-read`, capture rules, `--open-url` / `--open-file`), internal storage with Vault / external / CLI bridge mirrors, **`search -list --snapshot`**
 - `lib/features/bmxt-rule/` — **bmxtRule** stream (`bmxt-rule/1`, validate, serialize, adapters)
 - `manifest/bmxt-rule.json` — bmxtRule kind catalog
 - `lib/features/command-line/list-output/` — `-list` schema and plain formatters (`ListResult`, `bmxt-list/1`)
@@ -254,13 +260,16 @@ Shared specs under **`tests/e2e/`** run on both Chrome and Firefox: command smok
 - `hosts/cli/src/shell.rs` — CLI REPL main-screen line editor + candidate overlay (todo §20)
 - `hosts/cli/src/picker/` — CLI ratatui pickers (tab / URL / peer / oneshot; mirrors extension `features/picker/` independently)
 - `hosts/cli/src/dom_nav_host.rs` — CLI peer `dom_list` / `nav_control` / `probe_capabilities` host
-- `lib/features/sync/bus/apply-remote-dom-list.ts` / `apply-remote-nav-control.ts` / `apply-remote-probe-capabilities.ts` — peer RPC handlers for CLI §17
+- `lib/features/sync/bus/apply-remote-dom-list.ts` / `apply-remote-nav-control.ts` / `apply-remote-probe-capabilities.ts` / `apply-remote-snapshot.ts` — peer RPC handlers for CLI §17 and remote snapshots
 - `lib/features/command-line/pipe/` — pipe (`|`) chains and closed consumer registry
 - `lib/features/command-line/compound/` — list operators (`&&` / `||` / `;`), exit status (`EXIT_*`), sequential execution
 - `lib/features/job/` — Per-scope **`JobRunner`**, cancel handles, optional in-memory audit log (`job-audit-memory`)
 - `lib/features/nav/` — Nav overlay feature package
 - `lib/features/translate/` — Translation assist (`translate -on` / `-off` / `-setting`, `translation-pair.ts`)
-- `lib/features/setting/` — UI settings picker (`setting -list`, `appearance.ts`, `settings-export.ts`, `settings-external-storage.ts`, `settings-bundle-layout.ts`)
+- `lib/features/setting/` — UI settings picker (`setting -list`, `appearance.ts`, `settings-export.ts`, `settings-external-storage.ts`, `settings-bundle-layout.ts`, `settings-bridge-storage.ts`, `storage-bridge-client.ts`, `cli-relay.ts`, `log-level.ts`)
+- `lib/features/security/` — BMXt-gate host, password vault, approval holds, read grants, audit log, `[sync]` activity
+- `lib/features/prompt-link/` — Relay from the background to the prompt window that owns connections
+- `lib/features/prompt-log/` — Log archive and `setting -log-export`
 - `lib/features/session/` — Terminal sessions (`session-input.ts`, inline pickers, `session-bar.tsx`)
 - `scripts/build-background-services.mjs` — Bundles Service Worker helpers into **`public/background-services.js`**
 

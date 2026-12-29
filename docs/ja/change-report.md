@@ -12,7 +12,7 @@
 | **B** 時代 | [B. 時代別マイルストーン](#b-時代別マイルストーン) | 月〜四半期単位で大きな流れを掴む |
 | **C** 機能テーマ | [C. 機能テーマ横断](#c-機能テーマ横断) | 同じテーマが版をまたいでどう育ったかを辿る |
 
-**製品版の関係:** 拡張（`package.json`）と CLI（`hosts/cli` · タグ `cli-v*`）のセマンバーは独立です。実行時の互換は版番号の一致ではなく `wireProtocol` + `features`（`sync -status`）です。現行対応は CLI **0.4.6** ↔ 拡張 **0.97.1**。
+**製品版の関係:** 拡張（`package.json`）と CLI（`hosts/cli` · タグ `cli-v*`）のセマンバーは独立です。実行時の互換は版番号の一致ではなく `wireProtocol` + `features`（`sync -status`）です。現行対応は CLI **0.4.7** ↔ 拡張 **0.97.2**。
 
 ---
 
@@ -74,6 +74,12 @@ Family の DataChannel を流れるメッセージを **BMXT-WIRE** として規
 
 - 代表版: 拡張 **0.97.1**、CLI **0.4.6**
 
+### B10. 2026-12下旬 — snapshot の収集・CLI bridge・一括許可（0.97.2）
+
+**snapshot** は一度きりの保存から、ページの本文を集め続ける仕組みへ広がった。**`snapshot -watch`** は繰り返しの取得を 1 つの Markdown にまとめ、**`snapshot -scan`** は遅延読み込みのページをスクロールしながら取り込み、**取得ルール**は選んだ要素だけを取る。形式は **[BMXT-SNAPSHOT/1](spec/bmxt-snapshot.md)** で定め、同じコマンドを CLI や MCP から別のブラウザでも実行できる。設定と snapshot の正本は常に拡張機能内に置き、新しい **CLI bridge** で CLI 経由のディスク保存ができるようになった（Firefox でも可）。検索は同じ URL でも出どころごとに別の行で示す。CLI / MCP からの変更は、人が選べばプロンプト窓を閉じるまで一括で許可でき、他の端末からの活動はプロンプトのログに残る。
+
+- 代表版: 拡張 **0.97.2**、CLI **0.4.7**
+
 ---
 
 ## C. 機能テーマ横断
@@ -90,11 +96,11 @@ Family の DataChannel を流れるメッセージを **BMXT-WIRE** として規
 
 ### C3. ページ内操作（nav / dom / search --page / snapshot）
 
-**nav** はタブ上の仮想カーソル、**dom** は要素インベントリ、**snapshot** は Markdown 保存、**search --page** はページ内検索。0.8.5 以降は主に **https** で、コンテンツスクリプト注入は **host_permissions** により再読込なしを狙う。dom の遅延スキャン／無限スクロールと **tab -shot**（模式図 JPEG + path）は LLM 操作向けの延長線。0.97.1 の **リモート nav**（`nav -enter --device … --tab …`）で、nav の HUD を Family ピアのタブにも向けられるようになった。
+**nav** はタブ上の仮想カーソル、**dom** は要素インベントリ、**snapshot** は Markdown 保存、**search --page** はページ内検索。0.8.5 以降は主に **https** で、コンテンツスクリプト注入は **host_permissions** により再読込なしを狙う。dom の遅延スキャン／無限スクロールと **tab -shot**（模式図 JPEG + path）は LLM 操作向けの延長線。0.97.1 の **リモート nav**（`nav -enter --device … --tab …`）で、nav の HUD を Family ピアのタブにも向けられるようになった。0.97.2 では snapshot の監視・走査・取得ルール、他のブラウザでの snapshot コマンド、`nav -scroll`、`dom -list` の DOM パス表示を加えた。
 
 ### C4. 設定・i18n・ウェルカム／リリースノート
 
-**setting** で外観や保存先を変え、日英切替を徹底。ウェルカムはパッケージ肥大化を避けるためホスト済みページへ外出し（0.6.9）。版ごとの案内は `release-notes.json` / `welcome-content.json` / changelog の役割分担（changelog 冒頭の「正本」表）。
+**setting** で外観や保存先を変え、日英切替を徹底。ウェルカムはパッケージ肥大化を避けるためホスト済みページへ外出し（0.6.9）。版ごとの案内は `release-notes.json` / `welcome-content.json` / changelog の役割分担（changelog 冒頭の「正本」表）。0.97.2 からは内部が常に正本で、外部フォルダや CLI bridge はその写しとなり、`setting -reload` で読み戻す。
 
 ### C5. ビルド・検証・マルチブラウザ
 
@@ -102,11 +108,11 @@ Plasmo→**WXT**、npm→**pnpm**（0.6.9）。Chrome に加え **Firefox** ホ�
 
 ### C6. Family / WebRTC / sync
 
-別プロファイルや CLI を同じ Family に繋ぎ、タブ送信やピア操作を行う。ローカルハブへの自動再接続、sync ON/OFF、メッシュ復帰の堅牢化、接続先の帯表示は「繋がり続けること」への投資（0.9.0〜0.96.3）。0.97.1 では通信内容そのものを **[BMXT-WIRE/2](spec/bmxt-wire.md)** として規格化し、フレームの厳格な検証・送信元照合・冪等キー・切断時の扱い・実行時 `capabilities` の申告・UTF-8 バイトでの長さを全ホスト共通の約束にした。
+別プロファイルや CLI を同じ Family に繋ぎ、タブ送信やピア操作を行う。ローカルハブへの自動再接続、sync ON/OFF、メッシュ復帰の堅牢化、接続先の帯表示は「繋がり続けること」への投資（0.9.0〜0.96.3）。0.97.1 では通信内容そのものを **[BMXT-WIRE/2](spec/bmxt-wire.md)** として規格化し、フレームの厳格な検証・送信元照合・冪等キー・切断時の扱い・実行時 `capabilities` の申告・UTF-8 バイトでの長さを全ホスト共通の約束にした。0.97.2 では `wireProtocol` を変えずに機能を追加し、接続の持ち主をプロンプト窓だけにした。
 
 ### C7. BMXtCLI・daemon・MCP
 
-端末から同じコマンド語彙でブラウザを触る CLI。常駐接続は **daemon**、エージェント連携は **MCP**（型付き tools + `bmxt_run`）。`tab_shot` は視覚フィードバック用。**`bmxt setup`**（0.4.0）は Family・ブラウザ連携・設定送信までの初回設定を案内する。拡張版との対応は CLI ノートの `extension` 欄（0.3.5〜）。
+端末から同じコマンド語彙でブラウザを触る CLI。常駐接続は **daemon**、エージェント連携は **MCP**（型付き tools + `bmxt_run`）。`tab_shot` は視覚フィードバック用。**`bmxt setup`**（0.4.0）は Family・ブラウザ連携・設定送信までの初回設定を案内する。拡張版との対応は CLI ノートの `extension` 欄（0.3.5〜）。0.4.7 では設定と snapshot の bridge 写しを保管し、接続中のブラウザで snapshot コマンドを実行できるようになった。
 
 ### C8. モバイル／タッチ UI（廃止）
 
@@ -114,7 +120,7 @@ Android 版 Vivaldi 等で拡張が使える前提で、タップで候補確定
 
 ### C9. セキュリティ（パスワード・承認・BMXt-gate）
 
-0.96.6 までは Family 鍵を平文で持ち、ピアはブラウザを直接変更できた。0.97.1 では鍵をパスワードで暗号化し（Argon2id → AES-256-GCM。以前のデータは移行せず破棄）、他の端末・CLI・MCP からの変更はすべて受け取ったブラウザで人が承認するまで保留し（承認 picker で `approve` と確認用の符号を入力）、他の端末からのページの読み取りは既定で拒否し（`sync -allow`）、判定ごとに監査記録を残す（`sync -audit`）。判定は Rust の門番 **BMXt-gate** 1 か所で行い、TypeScript が再び判断しようとすると CI のチェックが落ちる。
+0.96.6 までは Family 鍵を平文で持ち、ピアはブラウザを直接変更できた。0.97.1 では鍵をパスワードで暗号化し（Argon2id → AES-256-GCM。以前のデータは移行せず破棄）、他の端末・CLI・MCP からの変更はすべて受け取ったブラウザで人が承認するまで保留し（承認 picker で `approve` と確認用の符号を入力）、他の端末からのページの読み取りは既定で拒否し（`sync -allow`）、判定ごとに監査記録を残す（`sync -audit`）。判定は Rust の門番 **BMXt-gate** 1 か所で行い、TypeScript が再び判断しようとすると CI のチェックが落ちる。0.97.2 では、CLI / MCP からの変更を承認する人が、プロンプト窓を閉じるまでその CLI の破壊的でない変更を許可できる。閉じる・削除する操作は引き続き一件ずつ承認する。要求と判定はプロンプトのログにも出る。
 
 ---
 
@@ -123,6 +129,11 @@ Android 版 Vivaldi 等で拡張が使える前提で、タップで候補確定
 各見出しは changelog と同じ版番号です。箇条書きの要約に加え、**平易な解説**を一文〜数文で付けています。
 
 ### 拡張機能
+
+#### 0.97.2
+
+- **changelog 要約:** 設定と snapshot の正本を内部に統一し、ディスクの写しは `setting -reload` で読み戻す。CLI bridge 保存先。`snapshot -watch`・`-scan`・`-read`・`--open-url`・`--open-file`。取得ルール。他のブラウザでの snapshot コマンド。BMXT-SNAPSHOT/1。出どころごとの検索行と所在表示。CLI / MCP への任意の一括許可。`[sync]` 活動ログ、`log-level`、`setting -log-export`。`nav -scroll`。`dom -list --paths`。
+- **解説:** ページの本文を時間をかけて集められ、人が打つのと同じコマンドでエージェントも読める。正本を拡張機能内に置いたので起動がフォルダに依存せず、CLI bridge で Firefox でもディスクに写しを残せる。`wireProtocol` は 2 のまま。
 
 #### 0.97.1
 
@@ -218,6 +229,10 @@ Android 版 Vivaldi 等で拡張が使える前提で、タップで候補確定
 
 タグは `cli-v*`。GitHub Releases 参照。
 
+#### 0.4.7（対応拡張 0.97.2）
+
+- **解説:** 拡張 0.97.2 と対になる CLI 側。`--device` を付けた snapshot コマンドを REPL・`bmxt exec`・MCP から接続中のブラウザで実行できる。CLI は bridge の写しを保管し、その snapshot を検索して開く。ほかに `nav -scroll`、`dom -list` の既定の DOM パス表示、検索結果の所在表示。
+
 #### 0.4.6（対応拡張 0.97.1）
 
 - **解説:** 拡張 0.97.1 と対になる CLI 側（0.4.1 は公開せず、0.4.5 はリリースのビルドに失敗したため、それらの変更も含む）。Family 鍵はパスワードの金庫に入り、パスワードは端末で尋ねる（ログイン時の自動起動ではロックのまま）。MCP や `bmxt exec` から送った変更はブラウザで人が承認するまで待ち、`--allow-mutations` は廃止、CLI 自身を変える行は door から断る。ほかに、接続中ブラウザのタブを対象にする `tab -pin-on` / `-pin-off`、REPL 候補の部分一致、引数のクォート解釈、`host-ui` の削除、`| picker`、BMXT-WIRE/2、`nav -enter` のリース、ファジングで見つかった不正な有効期限での異常終了の修正。ビルド済みバイナリは Linux x86_64 と Windows x86_64 のみ（macOS 版は公開終了）。拡張機能も一緒に更新すること。
@@ -260,6 +275,7 @@ Android 版 Vivaldi 等で拡張が使える前提で、タップで候補確定
 | [概要](overview.md) | 現行技術概要・権限 |
 | [アーキテクチャ](architecture.md) | コマンド意味論・IR |
 | [BMXT-WIRE/2](spec/bmxt-wire.md) | Family 通信の規範仕様（0.97.1〜） |
+| [BMXT-SNAPSHOT/1](spec/bmxt-snapshot.md) | snapshot 形式の規範仕様（0.97.2〜） |
 | [開発](development.md) | リリースノート更新手順 |
 | [README.llm.md](../../README.llm.md) | LLM 向け統合 README（本俯瞰をインライン収録） |
 

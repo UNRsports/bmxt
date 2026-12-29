@@ -134,6 +134,10 @@ History:
 | `nav_lease_ctl` | As a controller, this host always arms a lease before overlay ops; receivers refuse its overlay ops without one (§6.2) |
 | `nav_result_typing` | Optional detail fields on `nav_control_result` (§6.3) |
 | `capabilities` | `peer_announce.capabilities` |
+| `security_grants` | Receiver approval and read grants (§9) |
+| `storage_bridge` | `storage_bridge_*` messages for the CLI bridge mirror (§8) |
+| `snapshot_file_open` | `snapshot_file_stage` and `snapshot_file_open` (§8) |
+| `snapshot_remote` | `snapshot_query` and `snapshot_ops` (§8) |
 | `nav_scroll` | `nav_control` op `scroll` (`policyPassive`). Senders MUST NOT send it to a peer that does not advertise the feature |
 | `snapshot_scan` | `snapshot_ops` op `scan`. Senders MUST NOT send it to a peer that does not advertise the feature |
 | `dom_list_paths` | `dom_list.paths`. Senders MUST NOT set the field for a peer that does not advertise the feature |
@@ -221,7 +225,7 @@ Result `detail` tokens: `hold_denied`, `hold_expired`, `hold_rejected`, `securit
 
 ### 9.1 Destructive operations are explicit opt-in
 
-An op is **destructive** when it closes or removes browser state: in BMXT-WIRE/2 the union variants marked `destructive: true` in `bmxt-sync-wire.json` — `tabs_ops` `close_tabs` / `close_windows` / `close_group` `bookmarks_ops` `remove`, and `snapshot_ops` `rule_delete`. The same rules govern the host-local close that may follow a wire operation (for example closing the local tabs after `open_tabs`). These rules are normative for every host; "MUST" / "MUST NOT" are as in RFC 2119.
+An op is **destructive** when it closes or removes browser state: in BMXT-WIRE/2 the union variants marked `destructive: true` in `bmxt-sync-wire.json` — `tabs_ops` `close_tabs` / `close_windows` / `close_group`, `bookmarks_ops` `remove`, and `snapshot_ops` `rule_delete`. The same rules govern the host-local close that may follow a wire operation (for example closing the local tabs after `open_tabs`). These rules are normative for every host; "MUST" / "MUST NOT" are as in RFC 2119.
 
 | # | Rule |
 |---|------|

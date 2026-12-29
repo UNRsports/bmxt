@@ -4,7 +4,7 @@
 
 ### `snapshot`
 
-scriptable な **https** タブを **YAML frontmatter** 付き **Markdown snapshot**（`title` / `url` / `savedAt` / `source: bmxt` / `snapshotSpec: 1`）として保存し、**Obsidian** 等と連携できる形式にします。保存済み snapshot は store + path で開けます。**`snapshot -save`** と **`snapshot -rule-pick`** は UI 処理です。**`-watch`** · **`-unwatch`** · **`-rule-set`** · **`-rule-delete`** と **`-save --device`** は HostEffect **`snapshot_ops`** です。**`-watch-list`** · **`-rule-list`** · **`-read`** · **`-rule-candidates`** · **`-rule-preview`** は読み取り専用の HostEffect **`snapshot_query`** です。**`snapshot --open-url`** / **`--open-file`** は HostEffect **`snapshot_open`** です。
+scriptable な **https** タブを **YAML frontmatter** 付き **Markdown snapshot**（`title` / `url` / `savedAt` / `source: bmxt` / `snapshotSpec: 1`）として保存し、**Obsidian** 等と連携できる形式にします。保存済み snapshot は store + path で開けます。**`snapshot -save`** と **`snapshot -rule-pick`** は UI 処理です。**`-watch`** · **`-unwatch`** · **`-scan`** · **`-rule-set`** · **`-rule-delete`** と **`-save --device`** は HostEffect **`snapshot_ops`** です。**`-watch-list`** · **`-rule-list`** · **`-read`** · **`-rule-candidates`** · **`-rule-preview`** は読み取り専用の HostEffect **`snapshot_query`** です。**`snapshot --open-url`** / **`--open-file`** は HostEffect **`snapshot_open`** です。
 
 snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元ページの `https` URL ではありません。元 URL は **`--open-url`** が使う参照です。
 
@@ -34,7 +34,7 @@ snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元
 
 **tabs ピッカー**のアクションメニュー（`:snapshot`）からも起動できます。
 
-**監視（任意・既定オフ）:** BMXt は自動スクロールしない。その URL に旧方式の停止中の監視があるときは、`-watch` が以前のファイルを残したまま新しい監視へ置き換える。監視開始後、スクロール停止、または本文変化の debounce のあと、ページの `document.body.innerText` 全体を取る。取得ごとの全文は **`snapshots/cache/`** に Markdown として残す。統合ファイルは、保存済みの各取得と今回の全文から組み立て直し、長いページで途中が仮想化されて最新末尾が残っていても、重なる窓の前後関係を本文どおりに保つ。あとの取得から消えた行は統合ファイルに残す。表示していない仮想化ログは、利用者がそこまで動かして全文に現れた分だけ取り込む。**`search -list --snapshot`** · **`--all`** · **`--peers`** は **`snapshots/cache/`** を検索しない。統合済み `watch-v1-body-*.md` は検索対象のまま。tabs ピッカーは監視中の行に印を出す。タブの操作一覧では **スナップショット監視を開始** / **スナップショット監視を停止** が `snapshot -watch <tabId>` または `snapshot -unwatch <tabId>` を送る。混在選択は監視を開始し、選択 URL がすべて監視中のときだけ停止する。CLI · `bmxt exec` · MCP からも、接続中のブラウザに対して同じ watch コマンドを実行できる（下記）。
+**監視（任意・既定オフ）:** BMXt は自動スクロールしない。その URL に旧方式の停止中の監視があるときは、`-watch` が以前のファイルを残したまま新しい監視へ置き換える。監視開始後、スクロール停止、または本文変化の debounce のあと、ページの `document.body.innerText` 全体を取る。取得ごとの全文は **`snapshots/cache/`** に Markdown として残す。統合ファイルは、保存済みの各取得と今回の全文から組み立て直し、長いページで途中が仮想化されて最新末尾が残っていても、重なる窓の前後関係を本文どおりに保つ。あとの取得から消えた行は統合ファイルに残す。表示していない仮想化ログは、手でスクロールするか `snapshot -scan` で全文に現れた分だけ取り込む。**`search -list --snapshot`** · **`--all`** · **`--peers`** は **`snapshots/cache/`** を検索しない。統合済み `watch-v1-body-*.md` は検索対象のまま。tabs ピッカーは監視中の行に印を出す。タブの操作一覧では **スナップショット監視を開始** / **スナップショット監視を停止** が `snapshot -watch <tabId>` または `snapshot -unwatch <tabId>` を送る。混在選択は監視を開始し、選択 URL がすべて監視中のときだけ停止する。CLI · `bmxt exec` · MCP からも、接続中のブラウザに対して同じ watch コマンドを実行できる（下記）。
 
 **監視と BMXt 窓:** 監視が動くのは BMXt のプロンプト窓が開いている間だけ。最後のプロンプト窓を閉じると全監視を休止し、ページの監視をやめ、タイトルの `[BMXt watch]` を外し、何も保存しない。登録はブラウザを再起動しても残る。プロンプト窓を開き直すと監視を自動で再開し、その時点でページに表示されている内容を取り込む。窓を閉じている間に現れて消えた変化は記録されない。CLI bridge へのミラーは、プロンプト窓が持つ CLI への接続を使う。
 
@@ -49,7 +49,7 @@ snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元
 **別のブラウザで実行する（`--device <id>`）:** `-rule-pick` · `--open-url` · `--open-file` 以外のサブコマンドは `--device <id>` を付けると、接続中のその Family ブラウザで実行する。CLI · `bmxt exec` · MCP の `bmxt_run` でも同じ行を使う。CLI では、接続中のブラウザが 1 台だけなら `--device` を省ける。
 
 - 読み取り（`-watch-list` · `-rule-list` · `-read` · `-rule-candidates` · `-rule-preview`）は、search と同じく接続中の Family メンバーに応答する。
-- 変更（`-save` · `-watch` · `-unwatch` · `-scan` · `-rule-set` · `-rule-delete`）は、受信側のブラウザでユーザーがその要求を承認するまで保留する。受信側は実行前に Rust コアで要求を再検証する。
+- 変更（`-save` · `-watch` · `-unwatch` · `-scan` · `-rule-set` · `-rule-delete`）は、受信側のブラウザでユーザーがその要求を承認するまで保留する。CLI への[一括許可](sync.md#sync-prompt-session)の対象になるが、`-rule-delete` は常に一件ずつ承認する。別のブラウザへの期限付きの許可はすべてを対象にする。受信側は実行前に Rust コアで要求を再検証する。
 - 受信側のブラウザが feature `snapshot_remote` に対応している必要がある。`-scan` はさらに feature `snapshot_scan` が必要。
 
 ```text
@@ -78,11 +78,12 @@ snapshot -watch <tabId> --rule <ruleId> --device <id>
 
 **注意:**
 
+- **0.97.2 より前からの更新:** 以前の版で外部フォルダや Obsidian Vault に保存した snapshot はディスク上にしかない。**`setting -reload`** を一度実行して内部へ読み込む。
 - **アンインストール:** 内部 snapshot は **`chrome.storage.local`** にあり、**拡張機能をアンインストールすると消える**。**外部設定バンドル** · **CLI bridge ディレクトリ** · **Obsidian Vault** へミラーしたものはディスク上に残る。
 - **アプリ内の編集・削除は未実装。** Markdown を直したいときはファイル保存先を使い、BMXt 外で編集してから **`setting -reload`** する。
 - **`--peers` で `--path` が `bridge/<他ブラウザ>/…` のヒット:** 拡張の `snapshot --open-file` は同じ PC の CLI に依頼し、CLI は `bridge/<browser>/` をすべて開ける。拡張ホストの検索は、このブラウザの内部ストアとこのブラウザの bridge 写しを読む。
 
 保存済み snapshot は **`search -list --snapshot`**（**`--all`** に含む）で検索できます。search ピッカーでは snapshot 行の **`→`** で開き方（元ページ `snapshot --open-url …` / ファイル `snapshot --open-file …`）を選べます。
 
-**実装:** **`lib/features/snapshot/`**（`snapshot-save-tab.ts`、`snapshot-markdown.ts`、`snapshot-storage.ts`、`snapshot-vault-store.ts`、`snapshot-watch-*.ts`、`snapshot-rule-*.ts`）、Effect **`search_snapshot`**、**`snapshot_ops`**、**`snapshot_query`**、設定キー **`bmxt_snapshot_storage_v1`**、**`bmxt_snapshot_rules_v1`**、**`bmxt_snapshot_watch_v1`**、**`bmxt_snapshot_watch_cache_v1`**。cache の Markdown は論理パス **`snapshots/cache/`** に置き、**`search -list --snapshot`** には出さない。
+**実装:** **`lib/features/snapshot/`**（`snapshot-save-tab.ts`、`snapshot-markdown.ts`、`snapshot-storage.ts`、`snapshot-vault-store.ts`、`snapshot-watch-*.ts`、`snapshot-rule-*.ts`）、Effect **`search_snapshot`**、**`snapshot_ops`**、**`snapshot_query`**、**`snapshot_open`**、設定キー **`bmxt_snapshot_storage_v1`**、**`bmxt_snapshot_rules_v1`**、**`bmxt_snapshot_watch_v1`**、**`bmxt_snapshot_watch_cache_v1`**。cache の Markdown は論理パス **`snapshots/cache/`** に置き、**`search -list --snapshot`** には出さない。
 

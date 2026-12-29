@@ -130,6 +130,10 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 | `nav_lease_ctl` | 操作側として、overlay 操作の前に必ずリースを張る。受信側はリースのない overlay 操作を断る（§6.2） |
 | `nav_result_typing` | `nav_control_result` の任意詳細フィールド（§6.3） |
 | `capabilities` | `peer_announce.capabilities` |
+| `security_grants` | 受信側の承認と読み取り許可（§9） |
+| `storage_bridge` | CLI bridge ミラー用の `storage_bridge_*` メッセージ（§8） |
+| `snapshot_file_open` | `snapshot_file_stage` と `snapshot_file_open`（§8） |
+| `snapshot_remote` | `snapshot_query` と `snapshot_ops`（§8） |
 | `nav_scroll` | `nav_control` の op `scroll`（`policyPassive`）。告知していない peer へは送ってはならない |
 | `snapshot_scan` | `snapshot_ops` の op `scan`。告知していない peer へは送ってはならない |
 | `dom_list_paths` | `dom_list.paths`。告知していない peer にはこの欄を付けてはならない |
@@ -217,7 +221,7 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 
 ### 9.1 破壊的な操作は明示した場合だけ
 
-ブラウザの状態を閉じる · 消す op を **破壊的** と呼ぶ。BMXT-WIRE/2 では `bmxt-sync-wire.json` で `destructive: true` を付けた union の variant が該当する — `tabs_ops` の `close_tabs` / `close_windows` / `close_group` 、`bookmarks_ops` の `remove`、`snapshot_ops` の `rule_delete`。ワイヤ操作の後に続くホスト内の「閉じる」（例: `open_tabs` の後にローカルのタブを閉じる）にも同じ規則を適用する。以下はすべてのホストに対する規範で、「しなければならない（MUST）」「してはならない（MUST NOT）」は RFC 2119 の意味で用いる。
+ブラウザの状態を閉じる · 消す op を **破壊的** と呼ぶ。BMXT-WIRE/2 では `bmxt-sync-wire.json` で `destructive: true` を付けた union の variant が該当する — `tabs_ops` の `close_tabs` / `close_windows` / `close_group`、`bookmarks_ops` の `remove`、`snapshot_ops` の `rule_delete`。ワイヤ操作の後に続くホスト内の「閉じる」（例: `open_tabs` の後にローカルのタブを閉じる）にも同じ規則を適用する。以下はすべてのホストに対する規範で、「しなければならない（MUST）」「してはならない（MUST NOT）」は RFC 2119 の意味で用いる。
 
 | # | 規則 |
 |---|------|

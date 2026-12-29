@@ -50,9 +50,9 @@
 ### 権限（ホスト `wxt.config.ts` の manifest）
 
 
-manifest の上書きは **`hosts/chrome/wxt.config.ts`** / **`hosts/firefox/wxt.config.ts`**（**`hosts/create-host-wxt-config.ts`** 経由、WXT がビルド時に **`manifest.json`** にマージします）。Chrome は **`favicon`**、**`tabs`**、**`tabGroups`**、**`storage`**、**`unlimitedStorage`**、**`windows`**、**`scripting`**、**`history`**、**`bookmarks`** を宣言します。Firefox は **`favicon`** を省略し、**`commands.*.global`** も設定しません（未サポート）。**0.8.5 以降:** 必須 **`host_permissions`** に **`https://*/*`** を含め、インストール／更新時に既に開いている **https** タブへ **ページ再読み込みなし** でコンテンツスクリプトを注入できます（**`shared/lib/features/page-scripting/`**）。**todo §11:** 同一 PC 上の BMXt CLI との Family 認証付き接続確立用に **`http://127.0.0.1:17653/*`** · **`http://localhost:17653/*`** も追加（一般 `http://` ページ操作には使わない）。**`bmxt setup`** 用に、静的コンテンツスクリプトを **`http://127.0.0.1:17653/setup*`** / **`http://localhost:17653/setup*`**（トップフレームのみ）で動かします。URL フラグメントの 1 回限りの引き換え券を service worker に渡し、ページ状態の切り替えと 6 桁コードの `textContent` 書き込みだけを行います。door はセットアップの受付中だけこのページを配信します。ページ内操作（**nav**・**`dom`**・**`search -list --page`**・**`snapshot -save`**）は **https のみ**。タブを開く・履歴・ブックマーク上の **http://** URL の扱いは従来どおり。特権 SW メッセージ **`RUN_CMD`** / **`NAV_CONTROL`** は拡張 UI（**`bmxt.html`**）からのみ受け付けます（コンテンツスクリプトや他拡張は拒否）。`chrome://extensions` でサイトアクセスを後からオフにした場合は、ページ内コマンドが再有効化の案内を出します。
+manifest の上書きは **`hosts/chrome/wxt.config.ts`** / **`hosts/firefox/wxt.config.ts`**（**`hosts/create-host-wxt-config.ts`** 経由、WXT がビルド時に **`manifest.json`** にマージします）。Chrome は **`favicon`**、**`tabs`**、**`tabGroups`**、**`storage`**、**`unlimitedStorage`**、**`windows`**、**`scripting`**、**`history`**、**`bookmarks`** を宣言します。Firefox は **`favicon`** を省略し、**`commands.*.global`** も設定しません（未サポート）。**0.8.5 以降:** 必須 **`host_permissions`** に **`https://*/*`** を含め、インストール／更新時に既に開いている **https** タブへ **ページ再読み込みなし** でコンテンツスクリプトを注入できます（**`shared/lib/features/page-scripting/`**）。**todo §11:** 同一 PC 上の BMXt CLI との Family 認証付き接続確立用に **`http://127.0.0.1:17653/*`** · **`http://localhost:17653/*`** も追加（一般 `http://` ページ操作には使わない）。**`bmxt setup`** 用に、静的コンテンツスクリプトを **`http://127.0.0.1:17653/setup*`** / **`http://localhost:17653/setup*`**（トップフレームのみ）で動かします。URL フラグメントの 1 回限りの引き換え券を service worker に渡し、ページ状態の切り替えと 6 桁コードの `textContent` 書き込みだけを行います。door はセットアップの受付中だけこのページを配信します。ページ内操作（**nav**・**`dom`**・**`search -list --page`**・**`snapshot`** の取得・監視・走査・ルール）は **https のみ**。タブを開く・履歴・ブックマーク上の **http://** URL の扱いは従来どおり。特権 SW メッセージ **`RUN_CMD`** / **`NAV_CONTROL`** は拡張 UI（**`bmxt.html`**）からのみ受け付けます（コンテンツスクリプトや他拡張は拒否）。`chrome://extensions` でサイトアクセスを後からオフにした場合は、ページ内コマンドが再有効化の案内を出します。
 
-**データの扱い（プライバシーポリシー・ストア説明と揃えた一文）:** **ターミナルセッションの出力とピッカー UI** は BMXt ウィンドウが開いている間 **拡張 UI ページのメモリ**に保持（Service Worker には載せない）。**コマンド履歴**と **UI 設定**は上限付き **`chrome.storage.local`**（**`lib/features/extension-storage/keys.ts`**）。**`bmxt_terminal_sessions_v1`** 等の旧プロセスキーは **終了時の掃除**で削除されうるが、**実行中のログ正本ではない**。拡張ページ・SW から **`fetch()`** で任意の第三者 HTTPS に取りに行く設計にはしておらず、**`pnpm run check:no-fetch`**（allowlist: **`shared/lib/features/sync/handshake/localhost/`** のみ）で CI からも固定し、manifest の **CSP** は補助線です（ストア配信・ブラウザ更新は別）。
+**データの扱い（プライバシーポリシー・ストア説明と揃えた一文）:** **ターミナルセッションの出力とピッカー UI** は BMXt ウィンドウが開いている間 **拡張 UI ページのメモリ**に保持（Service Worker には載せない）。**コマンド履歴**と **UI 設定**は上限付き **`chrome.storage.local`**（**`lib/features/extension-storage/keys.ts`**）。**snapshot**（`bmxt_snapshots_v1`）・取得ルール・監視登録も同じ場所に保存する。設定と snapshot は任意で外部フォルダ・Obsidian Vault・CLI bridge（`~/.config/bmxt/bridge/`）に写しを置ける。`setting -log-export` は利用者が実行したときだけウィンドウのログを保存する。**`bmxt_terminal_sessions_v1`** 等の旧プロセスキーは **終了時の掃除**で削除されうるが、**実行中のログ正本ではない**。拡張ページ・SW から **`fetch()`** で任意の第三者 HTTPS に取りに行く設計にはしておらず、**`pnpm run check:no-fetch`**（allowlist: **`shared/lib/features/sync/handshake/localhost/`** のみ）で CI からも固定し、manifest の **CSP** は補助線です（ストア配信・ブラウザ更新は別）。
 
 **`content_security_policy.extension_pages`** では **`default-src 'self'`**、**`script-src 'self' 'wasm-unsafe-eval'`**（WASM コンパイル）、**`connect-src 'self' http://127.0.0.1:17653 http://localhost:17653`**、**`object-src 'self'`**、**`style-src 'self'`**、**`img-src 'self' data: blob:`**、**`font-src 'self' data:`**、**`worker-src 'self'`** を宣言しています。拡張 UI の動的レイアウトは外部 CSS と Constructable Stylesheet で行い、`'unsafe-inline'` は使いません。正確な文字列は **`hosts/manifest-base.ts`** / **`hosts/chrome/wxt.config.ts`** / **`hosts/firefox/wxt.config.ts`** を参照してください。
 
@@ -70,7 +70,7 @@ manifest の上書きは **`hosts/chrome/wxt.config.ts`** / **`hosts/firefox/wxt
 
 本リポジトリは **pnpm のみ**（**`package.json`** → **`packageManager`**、lockfile **`pnpm-lock.yaml`**）。**`npm install`** / **`npm run`** / **`npx`** および **`package-lock.json`** の生成は**禁止**。CI と README の手順も **pnpm** のみです。
 
-**直接依存**（**`package.json`**）は **`react@18.2.0`**、**`react-dom@18.2.0`**、**`sql.js@1.12.0`** です。**WXT**（`wxt`、`@wxt-dev/module-react`）等は **devDependencies**。その他は **間接依存**（Vite ツールチェーン等）です。
+**直接依存**（**`package.json`**）は **`react@18.2.0`**、**`react-dom@18.2.0`** です。**WXT**（`wxt`、`@wxt-dev/module-react`）等は **devDependencies**。その他は **間接依存**（Vite ツールチェーン等）です。
 
 **再現性のあるインストール**
 
@@ -79,7 +79,7 @@ manifest の上書きは **`hosts/chrome/wxt.config.ts`** / **`hosts/firefox/wxt
 | **`pnpm install --frozen-lockfile`** | **通常はこちら**（clone 後・CI・リリースビルド前）。**`pnpm-lock.yaml`** どおりのツリーのみ入る。 |
 | **`pnpm install`** | **`package.json`** を意図的に変えるとき（devDependency・直接依存の版上げなど）のみ。更新した lockfile をコミットする。 |
 
-**Lockfile 方針** — **`package.json`** では **`overrides` を使わない**。推移依存の版は **`pnpm-lock.yaml`** に exact + integrity で固定する。プロジェクト **`.npmrc`** は **`save-exact=true`** のみコミット（registry トークンは含めない）。直接依存を足すときは **`pnpm add`** で **`package.json`** に **`^` なしで版を明示する。
+**Lockfile 方針** — **`package.json` → `pnpm.overrides`** は少数の exact 固定（`shell-quote`、`vite`、`@vitejs/plugin-react`）に限る。推移依存の版は **`pnpm-lock.yaml`** に exact + integrity で固定する。プロジェクト **`.npmrc`** は **`save-exact=true`** のみコミット（registry トークンは含めない）。直接依存を足すときは **`pnpm add`** で **`package.json`** に **`^` なしで版を明示する。
 
 lockfile 更新を pull したあとの推奨手順:
 
@@ -89,7 +89,7 @@ pnpm install --frozen-lockfile
 pnpm run build
 ```
 
-**Node.js 版** — **`.nvmrc` は 24（LTS）**。**`package.json` → `engines.node`** は **`>=24`**（推奨ではなく契約）。**`@types/node`** も対応する **24.x の exact** ピンに揃える。**`packageManager`** で pnpm 版を固定する。初回 clone 時は **`corepack enable`** を一度実行する。
+**Node.js 版** — **`.nvmrc` は 24（LTS）**。**`package.json` → `engines.node`** は **`>=24`**（推奨ではなく契約）。**`@types/node`** は exact で固定している（現在 **26.6.12**）。**`packageManager`** で pnpm 版を固定する。初回 clone 時は **`corepack enable`** を一度実行する。
 
 **CI**（**.github/workflows/ci.yml`**）は **`pnpm install --frozen-lockfile`**、**`pnpm exec wxt prepare`**、**`pnpm audit --audit-level=critical`**、続けて **`pnpm run verify`** を実行する。PR では **`.github/workflows/dependency-review.yml`**（`dependency-review-action`、**critical** のみ fail）を、Dependency graph の compare API が使えるときだけ動かす（graph 有効な公開リポジトリ、または GitHub Code Security 付き private）。使えないときはスキップ記録し、critical ゲートは **`pnpm audit`** が担う。**`pnpm audit fix --force`** は **使わない**。
 

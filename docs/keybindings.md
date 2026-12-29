@@ -24,5 +24,13 @@ Applies when the prompt `textarea` is focused.
 - **Ctrl** (tap, overlay **ON**) — Open the nav **context menu** at the cursor (**↑ / ↓** choose, **Enter** run, **← / →** history, **Ctrl** / **Esc** close). See **[Nav mode](commands/nav.md#nav-mode)**.
 - **Esc hold** (~500ms, **typing mode**) — Cancel typing and restore the previous field value.
 
+**In the snapshot rule picker** (`snapshot -rule-pick`):
+
+- **Wheel / arrows** — Move to the parent or child element.
+- **Click / Enter** — Select the element.
+- **X** — Switch between including and excluding.
+- **Shift+wheel** — Scroll the page.
+- **Ctrl+Enter** — Save the rule. **Esc** — Cancel.
+
 During IME composition, composition events are prioritized to avoid conflicts with shortcuts until commit.
 

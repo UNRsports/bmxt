@@ -46,27 +46,30 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `aboutbmxt` | ウェルカムページを開く。**`aboutbmxt -system`** で API 機能チェック（**[`aboutbmxt`](commands/aboutbmxt.md#aboutbmxt-ja)** 参照） |
 | `tutorial` | `tab -list \| picker` の対話チュートリアル（`tutorial` / `tutorial -start` / `tutorial -skip`；初回起動で自動開始）（**0.8.7 以降**） |
 | `setup` / `setup --answers <ファイル>` / `setup help` | セットアップウィザード（拡張 0.96.6 以降 / CLI 0.4.0 以降）。端末で実行する: `bmxt setup`、または `bmxt` の REPL で `setup`。拡張機能のプロンプトでは案内を表示するだけ。`setup help` でマニュアル表示。**[CLI](commands/cli.md)** 参照 |
-| `clear` | ログをクリア |
+| `clear` | 画面上のログをクリア（`setting -log-export` には消した行も残る） |
 | `exit` | **アクティブなターミナルセッション**を閉じる。**最後の 1 セッション**なら BMXt ウィンドウを閉じ **BMXt プロセスを終了**（永続化されたプロセス状態をすべて消去 — **[BMXt プロセスのライフサイクル](commands/lifecycle.md#bmxt-process-lifecycle-ja)** 参照） |
 | `tab` | 利用可能オプションを表示し、続けて `tab `（末尾スペース付き）へ入力復元 |
 | `tab -list [-url] [--device <id>\|--peers]` | 開いているタブを ID 付きプレーン一覧（`-url` で URL）。`--peers` は接続ピア横断 |
-| `tab -list [-url] | picker` | タブピッカー列を開き、検索・複数選択 `#`・バルクモードに対応 |
+| `tab -list [-url] \| picker` | タブピッカー列を開き、検索・複数選択 `#`・バルクモードに対応 |
 | `tab -list \| tab -send <deviceId> [--close]` | 一覧タブをグループ維持でピアへコピー。`--close` は open 成功した**ローカル**送信元だけ閉じる |
 | `tab -send <deviceId> <url…> [--group <title>] [--close]` | 接続 Family ピアへ URL 送信。`--close` は成功したローカル元を閉じる |
 | `tab -exit -list` | 当該セッションのタブピッカー列を閉じる（`group new` 含む） |
 | `tab -setting -page-active --auto \| --manual` | タブピッカー：ハイライト移動時のタブ自動アクティブ化を切替（`--auto` 既定、`--manual` は Alt+↑↓）。`chrome.storage.local` に保存 |
 | `tab -pin-on` / `tab -pin-off [<tabId>…] [--device <id>]` | タブをピン留め／解除（ID 省略時は操作先タブ）。パイプの受け手にもなる（`tab -list \| tab -pin-on`）。タブピッカーの操作メニューからも可（**0.97.1 以降**） |
 | `tab -pull --device <id> --tab <tabId…> [--window <id>] [--before <tabId>] [--group <groupId>\|--ungroup] [--close]` | Family peer のタブをこのブラウザの指定位置に開く（http(s) のみ · 背面タブ）。`--close` を入力しない限り peer 側のタブは残す。`--close` のときは、ここで開けたタブだけを別の要求で閉じ、peer 側で承認待ちになる（BMXT-WIRE §9.1）。タブピッカーで peer のタブをローカルの行へ `move` すると、この行を組み立てる。ブラウザの窓のみ（CLI は断る） |
+| `tab -activate <tabId> [--device <id>] [--focus]` | 指定タブをアクティブにする。`--focus` でウィンドウを前面へ |
+| `tab -new [--window <id>] [--device <id>]` | 空白タブを開く |
+| `tab -shot --device <id> --tab <n> [--quality <0-100>]` | ピアのタブの DOM 模式図 JPEG とパス一覧（MCP / LLM の視覚操作向け） |
 | `tab -moveurl <url>` | 指定 URL タブがあれば前面化、なければ新規タブを開く（http/https）。 |
 | `tab -nowurl` | 現在タブの URL を表示。 |
 | `tab help` | `tab` のマニュアル節を表示 |
 | `dom` | 利用案内を表示し、続けて `dom `（末尾スペース付き）へ入力復元（`-list` など第二トークン入力用） |
 | `dom -list [--normal\|--with] [--html\|--react] [--tag] [--paths] [<pattern>]` | アクティブタブの DOM をプレーン一覧（既定 **`--normal --html`**）。任意の部分一致フィルタ。scriptable な **https** のみ。**`--paths`** で各行に DOM パスを付ける。後続の **`nav -click\|-move\|-type --path`** 向け **インベントリ** |
-| `dom -list … | picker` | DOM 読み取り専用ピッカー列（`search -list … | picker` と同系 UI）。mode **`--normal`**／**`--with`**、flavor **`--html`**／**`--react`** |
+| `dom -list … \| picker` | DOM 読み取り専用ピッカー列（`search -list … \| picker` と同系 UI）。mode **`--normal`**／**`--with`**、flavor **`--html`**／**`--react`** |
 | `dom -exit -list` | 当該セッションの DOM ピッカー列を閉じる |
 | `search` | 利用案内を表示し、続けて `search ` へ入力復元（`-list`） |
 | `search -list [--all\|--history\|--bookmark\|--page\|--snapshot] [--device <id>\|--peers] [<pattern>]` | 検索結果のプレーン一覧（スコープ無し時は **`--all`** 相当）。`--peers` は接続ピア横断。部分一致（v1 正規表現なし）。ヒットは絶対パス + チャンネル + インスタンス鍵ごとに別行で、所在を表示する |
-| `search -list … | picker` | 検索ピッカー列。走査進捗はピッカー内表示。**→** で詳細一覧、**`[history]` / `[bookmark]`** 開き先ツリー、または **`[snapshot]`** の元ページ / ファイル |
+| `search -list … \| picker` | 検索ピッカー列。走査進捗はピッカー内表示。**→** で詳細一覧、**`[history]` / `[bookmark]`** 開き先ツリー、または **`[snapshot]`** の元ページ / ファイル |
 | `search -exit -list` | 当該セッションの search ピッカー列を閉じる（走査中ならセッション job runner 経由で **`search-list`** をキャンセル） |
 | `bookmark -list [--folder <id>] [--device <id>\|--peers]` | ローカル: フォルダツリー一覧（`open_plain_list`）。`| picker` で bookmark picker。ピア: `search -list --bookmark` 経路 |
 | `bookmark -add` / `-folder` / `-remove` / `-move` | URL／フォルダ作成、id 指定の削除／移動（パイプ: `… \| bookmark -remove` / `… \| bookmark -move --parent <id>`） |
@@ -94,21 +97,21 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `translate -setting --en-ja` | ペア **en-ja** を保存。往復プレビュー・nav Alt 確定は日本語 |
 | `setting` | 利用案内を表示し、続けて `setting ` へ入力復元（`-list` 用） |
 | `setting -list` | 現在の UI 設定をプレーン一覧 |
-| `setting -list | picker` | **設定ピッカー**列（UI 言語・外観・保存先・snapshot 保存先・**Family sync** 表示名＋セットアップ案内・zip 入出力）。**適用のたびにワンショット `setting …` 行を submit して即保存** |
-| `setting -set <key> <value>` | 設定を1件即保存（閉集合キー: locale／トグル／外観スカラー／ハイライト色／sync タイミング。画像の**クリア**は `-set`、**取込**は `setting -bg-import`） |
+| `setting -list \| picker` | **設定ピッカー**列（UI 言語・外観・**保存先** internal / external / CLI bridge・**snapshot 保存先** bundled / internal / external / Obsidian Vault / CLI bridge・**Family sync** 表示名＋セットアップ案内・zip 入出力）。**適用のたびにワンショット `setting …` 行を submit して即保存** |
+| `setting -set <key> <value>` | 設定を1件即保存（閉集合キー: locale／トグル／外観スカラー／ハイライト色／sync タイミング／`log-level`。画像の**クリア**は `-set`、**取込**は `setting -bg-import`） |
 | `setting -log-export` | この窓のログ全体（消した行と他の端末からの活動を含む）をテキストファイルでダウンロードする。ブラウザの窓のみ（CLI は断る） |
 | `setting -export` / `-import` / `-bg-import` / `-reset-default` / `-restore-setup` / `-storage` / `-pick-dir` / `-reload` / `-snapshot-storage` / `-snapshot-pick-dir` / `-sync-guide` | 設定ワンショット操作（ピッカー適用と同じ経路。**[`setting`](commands/setting.md#setting-ja)** 参照） |
-| `snapshot -save [<tabId>]` | アクティブタブ（または指定 tabId）を YAML frontmatter 付き Markdown snapshot として保存（Obsidian 連携向け）。保存先は **setting** の snapshot 保存先設定に従う |
-| `snapshot -watch [<tabId>]` | タブの絶対 URL を監視し、全文取得を `snapshots/cache/` へ残して Markdown 1 ファイルへ統合する |
+| `setting -exit -list` | 当該セッションの設定ピッカー列を閉じる |
+| `snapshot -save [<tabId>] [--rule <id>]` | アクティブタブ（または指定 tabId）を YAML frontmatter 付き Markdown snapshot として保存（Obsidian 連携向け）。保存先は **setting** の snapshot 保存先設定に従う。`--rule` で取得ルールが選ぶ本文だけを保存する |
+| `snapshot -watch [<tabId>] [--rule <id>]` | タブの絶対 URL を監視し、全文取得を `snapshots/cache/` へ残して Markdown 1 ファイルへ統合する。`--rule` で取得範囲をそのルールに限る。監視は BMXt のプロンプト窓が開いている間だけ動く |
 | `snapshot -unwatch [<tabId>]` / `snapshot -unwatch --url <https-url>` | 監視を止める。統合ファイルは残す |
 | `snapshot -watch-list` | 監視中の URL とファイル名を出す |
 | `snapshot -scan [<tabId>] --up\|--down [--max <n>]` | 監視中タブを走査する。スクロールして待ち、端または `--max` まで取り込む |
 | `snapshot -read --path <path>` | 保存済み snapshot の Markdown を表示する |
 | `snapshot -rule-pick` / `-rule-candidates` / `-rule-preview` / `-rule-set` / `-rule-list` / `-rule-delete` | 取得ルールを作成 · 管理する（**[`snapshot`](commands/snapshot.md)** 参照） |
-| `snapshot … --device <id>` | 接続中の別のブラウザで snapshot コマンドを実行する |
+| `snapshot … --device <id>` | 接続中の別のブラウザで snapshot コマンドを実行する（`-rule-pick`・`--open-url`・`--open-file` を除く） |
 | `snapshot --open-url --store <internal\|bridge> --path <path>` | snapshot の元ページ URL を開く |
 | `snapshot --open-file --store <internal\|bridge> --path <path>` | 同じ PC の CLI で snapshot の Markdown ファイルを開く（CLI が無いときはその旨を表示） |
-| `setting -exit -list` | 当該セッションの設定ピッカー列を閉じる |
 | `session` | 利用案内を表示し、続けて `session ` へ入力復元（第二トークン用。**[`session`](commands/session.md#session-ja)** 参照） |
 | `session -new [name]` | 新しい **ターミナルセッション** を作成して切り替え。表示名は任意 |
 | `session -list` | ターミナルセッションのプレーン一覧 |
@@ -125,6 +128,9 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `sync -offer` / `sync -answer <code>` / `sync -accept <code>` | 上級向け CLI 握手（`bmxt-rtc1.`）。通常は `sync -setup` / `-connect` の対話 |
 | `sync -ping <deviceId>` | 接続済みピアへ DataChannel ping |
 | `sync -remote-nav [--on\|--off]` | Family ピアからのリモート nav を許可／拒否（既定 **on**。フラグなしで現在の状態を表示）（**0.97.1 以降**） |
+| `sync -allow <deviceId> --dom\|--capture\|--all` | その端末に、このブラウザでの `dom -list` や `tab -shot` を許可する |
+| `sync -deny <deviceId> [--dom\|--capture\|--all]` | その読み取り許可を取り消す（既定 `--all`） |
+| `sync -setname <name>` | Family の表示名を設定する |
 | `sync -audit` | BMXt-gate の監査記録。受信の判定 · 承認 · 却下を新しい順に 50 件（記号のみ。**[監査記録](commands/sync.md#sync-audit-ja)**） |
 | `password -status` / `-set` / `-unlock` / `-lock` / `-change` / `-session 5\|15` / `-join` / `-purge-legacy` / `-reset` | パスワード金庫（todo §37）。パスワードは引数で受け取らず、専用のパスワード欄で尋ねる（**[`password`](commands/sync.md#password)** を参照） |
 | `session <n>` | ターミナルセッション番号 **n**（1 始まり）へ切り替え |

@@ -174,13 +174,15 @@ WASM 予算: **`bmxt_core_bg.wasm` ≤ 2048 KiB（2 MiB）**。
 **`exit`:** **`exit_pane`** Effect → **`exitSession`** / **`closeWindow`** patch。最後の 1 セッションでは BMXt ウィンドウ close + 旧 storage 掃除（**[BMXt プロセスのライフサイクル](commands/lifecycle.md#bmxt-process-lifecycle-ja)**）。
 
 - **`manifest/bmxt-codegen.json`** — コマンド一覧・**`commands[].subcommands`**・Effect スキーマ・TS ハンドラ配線の単一ソース（**`pnpm run codegen`**）
+- **`manifest/bmxt-sync-wire.json`** — [BMXT-WIRE/2](spec/bmxt-wire.md) の Family 通信スキーマ（codegen）
+- **`manifest/bmxt-snapshot.json`** — [BMXT-SNAPSHOT/1](spec/bmxt-snapshot.md) の snapshot 形式と上限（codegen）
 - **`crates/bmxt-core/`** — Rust `cmd/*.rs` + 計画；**`lib/features/bmxt-core/`** — TS WASM ホスト（`registry/` メタデータ、tabs-picker ラッパ）
 - **`lib/features/bmxt-window/`** — BMXt ウィンドウのメイン UI（ログ、プロンプト、IME、ピッカー起動）
 - **`lib/features/cli-setup/`** — 拡張側の `bmxt setup`: 引き換えプロトコル（ECDH P-256 / SAS）、SW のセットアップ用ポート、セットアップセッション、1 回限りの設定受信、`setting -restore-setup` 用の退避
 - **`lib/features/side-picker/`** — 横並びピッカー列の共有 UI（パネルホスト、`PickerListShell`、`usePlainPickerKeyboard`、interaction kernel、ラッパ）
 - **`lib/features/extension-storage/`** — ストレージキーと上限
 - **`lib/features/page-dom/`** — DOM 注入ヘルパー（`dom -list`）
-- **`lib/features/snapshot/`** — Markdown snapshot（`snapshot -save`、`snapshot -watch`、`snapshot --open-url` / `--open-file`）、vault／同梱／CLI bridge 保存、**`search -list --snapshot`**。拡張の `--open-file` は同じ PC の CLI が実行する
+- **`lib/features/snapshot/`** — Markdown snapshot（`snapshot -save`、`-watch`、`-scan`、`-read`、取得ルール、`--open-url` / `--open-file`）、vault／同梱／CLI bridge 保存、**`search -list --snapshot`**。拡張の `--open-file` は同じ PC の CLI が実行する
 - **`lib/features/bmxt-rule/`** — **bmxtRule** ストリーム（`bmxt-rule/1`、検証、serialize、adapter）
 - **`manifest/bmxt-rule.json`** — bmxtRule kind カタログ
 - **`lib/features/bmxt-candidate/`** — **bmxtCandidate** 規格（catalog、validate、provider registry）
@@ -193,15 +195,18 @@ WASM 予算: **`bmxt_core_bg.wasm` ≤ 2048 KiB（2 MiB）**。
 - **`lib/features/command-line/command-output.ts`** — stdout/stderr チャネルとセッションログ符号化（Rust: **`bmxt_core::CommandOutput`**）
 - **`hosts/cli/src/command_io.rs`** — CLI 集約シンク + **`InteractionMode`**（Interactive REPL / NonInteractive `exec`）
 - **`hosts/cli/src/shell.rs`** / **`picker/`** / **`dom_nav_host.rs`** — CLI REPL 候補オーバーレイ · ratatui picker · peer `dom`/`nav` RPC（todo §17–§20）
-- **`lib/features/sync/bus/apply-remote-dom-list.ts`** / **`apply-remote-nav-control.ts`** / **`apply-remote-probe-capabilities.ts`** — CLI 遠隔 `dom` / `nav` / probe 用 peer ハンドラ
+- **`lib/features/sync/bus/apply-remote-dom-list.ts`** / **`apply-remote-nav-control.ts`** / **`apply-remote-probe-capabilities.ts`** / **`apply-remote-snapshot.ts`** — 遠隔 `dom` / `nav` / probe / `snapshot` 用 peer ハンドラ
 - **`lib/features/command-line/pipe/`** — パイプ（`|`）チェーン（**`pipe/consumers/`** レジストリ · 閉じた語彙）
 - **`lib/features/command-line/compound/`** — リスト演算子 **`&&` / `||` / `;`**、exit status（`EXIT_*`）、逐次実行
 - **`lib/features/nav/`** — nav オーバーレイ（**[Nav モード](commands/nav.md#nav-mode-ja)**）
 - **`lib/features/translate/`** — 翻訳アシスト（**[`translate`](commands/translate.md#translate-ja)**）
-- **`lib/features/setting/`** — UI 言語・外観（`setting -list`、zip 入出力、外部バンドル、`bmxt_ui_settings_v1`、`bmxt_ui_settings_storage_v1`）；**[`setting`](commands/setting.md#setting-ja)** 参照
+- **`lib/features/setting/`** — UI 言語・外観（`setting -list`、zip 入出力、外部バンドル、CLI bridge（`settings-bridge-storage.ts`、`storage-bridge-client.ts`、`cli-relay.ts`）、`log-level.ts`、`bmxt_ui_settings_v1`、`bmxt_ui_settings_storage_v1`）；**[`setting`](commands/setting.md#setting-ja)** 参照
+- **`lib/features/security/`** — BMXt-gate のホスト、パスワード金庫、承認待ちと一括許可、読み取り許可、監査記録、`[sync]` 活動
+- **`lib/features/prompt-link/`** — Family / CLI 接続を持つプロンプト窓へバックグラウンドの処理を中継する
+- **`lib/features/prompt-log/`** — メモリ上のログ記録と `setting -log-export`
 - **`lib/features/session/`** — ターミナルセッション（`session -list` / `-switch` インライン候補、セッションバー）；**[`session`](commands/session.md#session-ja)** 参照
 - **`lib/features/job/`** — スコープ別 **`JobRunner`**、キャンセルハンドル、任意のメモリ内監査ログ；**[ジョブ実行](#job-execution-ja)** 参照
-- **`entrypoints/bmxt-nav-overlay.content/`** — https 向け nav 用 WXT コンテンツスクリプト
+- **`entrypoints/bmxt-nav-overlay.content/`** — https 向け WXT コンテンツスクリプト（nav オーバーレイ、snapshot 監視、snapshot ルール選択）
 - **`entrypoints/bmxt-setup.content/`** — door の `/setup` ページ用の静的コンテンツスクリプト（`bmxt setup` の引き換え。機能コードは `lib/features/cli-setup/`）
 - **`lib/features/dispatch/`** — 生成ディスパッチ + **`handlers/effects/`**
 - **`lib/features/builtin-commands/`** — Tab 補完・IME/eligibility 用生成物（Enter continuation の正本は Rust `promptPrefix`）
@@ -257,7 +262,7 @@ manifest やコマンド実装を変えたら **`pnpm run codegen`** のあと *
   - **Effect:** `effects[]` → codegen → **`handlers/effects/<tsHandlerFile>.ts`**
   - **UiAction:** `uiActions[]` → codegen → **`crates/bmxt-core/src/generated/ui_action.rs`** / **`ui-action-types.ts`** + 手書き **`apply-ui-action.ts`**（`ir.rs` は生成 `UiAction` の re-export のみ。enum をそこに足さない）
   - **List / pipe kind:** `list-output/types.ts` + **`inter-command/vocabulary.ts`** + **`manifest/bmxt-rule.json`** + adapter / consumer
-- **検証:** **`verify:manifest`** / **`verify:host-blind`** / **`check:generated`** / **`check:cli-command-io`**（todo §15.4）/ **`check:security-host-blind`**（todo §38.I）/ **`cargo test -p bmxt-core`** / **`build:wasm`** / **`tsc`** / **`pnpm test`** / **`pnpm run build`**。
+- **検証:** **`verify:manifest`** / **`verify:host-blind`** / **`check:generated`** / **`check:cli-command-io`**（todo §15.4）/ **`check:security-host-blind`**（todo §38.I）/ **`check:sync-host-blind`** / **`check:dispatch-host-blind`** / **`check:wire-destructive`** / **`cargo test -p bmxt-core`** / **`build:wasm`** / **`tsc`** / **`pnpm test`** / **`pnpm run build`**。
 - **BMXt POSIX Profile（todo §15）:** **`EXIT_*`** のみ · 成功→stdout / 診断→stderr · picker / ask は Interactive のみ · CLI は **`CommandIo`** · パイプは閉じた consumer + **`bmxtRule`**。Built-in Commands の Profile 節と [`new-command.checklist.md`](../../shared/manifest/templates/new-command.checklist.md) を参照。
 - **compound / pipe:** 計画は WASM、実行ループは **`command-line/`**。パイプ段間は **bmxtRule のみ**（コマンド名直結禁止）。
 

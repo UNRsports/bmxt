@@ -192,13 +192,15 @@ Canonical catalog: **`manifest/bmxt-rule.json`** (and **`LIST_KIND_TO_BMXT_RULE_
 **Main directories:**
 
 - **`manifest/bmxt-codegen.json`** — single source for command registry + **`commands[].subcommands`** (second/third fixed tokens, tail kinds) + Effect schema + TS handler wiring (see **`pnpm run codegen`**)
+- **`manifest/bmxt-sync-wire.json`** — Family wire schema for [BMXT-WIRE/2](spec/bmxt-wire.md) (codegen)
+- **`manifest/bmxt-snapshot.json`** — snapshot format and limits for [BMXT-SNAPSHOT/1](spec/bmxt-snapshot.md) (codegen)
 - **`crates/bmxt-core/`** — Rust `cmd/*.rs` + plans; **`lib/features/bmxt-core/`** — TS WASM host, registry metadata, tabs-picker wrappers
 - **`lib/features/bmxt-window/`** — main BMXt window UI (log, prompt, IME, picker launch)
 - **`lib/features/cli-setup/`** — `bmxt setup` on the extension side: claim protocol (ECDH P-256 / SAS), setup port in the SW, setup session, one-time settings receiver, pre-setup backup for `setting -restore-setup`
 - **`lib/features/side-picker/`** — shared side-column picker UI (panel host, `PickerListShell`, `usePlainPickerKeyboard`, interaction kernel, wrappers)
 - **`lib/features/extension-storage/`** — `chrome.storage.local` keys and log/history caps
 - **`lib/features/page-dom/`** — injected DOM helpers and formatters (`dom -list`)
-- **`lib/features/snapshot/`** — Markdown snapshots (`snapshot -save`, `snapshot -watch`, `snapshot --open-url` / `--open-file`), vault/bundled/CLI-bridge storage, **`search -list --snapshot`**. `--open-file` on the extension is executed by the same-PC CLI
+- **`lib/features/snapshot/`** — Markdown snapshots (`snapshot -save`, `-watch`, `-scan`, `-read`, capture rules, `--open-url` / `--open-file`), vault/bundled/CLI-bridge storage, **`search -list --snapshot`**. `--open-file` on the extension is executed by the same-PC CLI
 - **`lib/features/bmxt-rule/`** — **bmxtRule** stream (`bmxt-rule/1`, validate, serialize, adapters)
 - **`manifest/bmxt-rule.json`** — bmxtRule kind catalog (extensible entry arrays)
 - **`lib/features/bmxt-candidate/`** — **bmxtCandidate** prompt menu spec (catalog loader, validate, provider registry)
@@ -211,15 +213,18 @@ Canonical catalog: **`manifest/bmxt-rule.json`** (and **`LIST_KIND_TO_BMXT_RULE_
 - **`lib/features/command-line/command-output.ts`** — stdout/stderr channels and session-log encoding (Rust mirror: **`bmxt_core::CommandOutput`**)
 - **`hosts/cli/src/command_io.rs`** — CLI aggregated sink + **`InteractionMode`** (Interactive REPL / NonInteractive `exec`)
 - **`hosts/cli/src/shell.rs`** / **`picker/`** / **`dom_nav_host.rs`** — CLI REPL candidate overlay · ratatui pickers · peer `dom`/`nav` RPC (todo §17–§20)
-- **`lib/features/sync/bus/apply-remote-dom-list.ts`** / **`apply-remote-nav-control.ts`** / **`apply-remote-probe-capabilities.ts`** — peer handlers for CLI remote `dom` / `nav` / probe
+- **`lib/features/sync/bus/apply-remote-dom-list.ts`** / **`apply-remote-nav-control.ts`** / **`apply-remote-probe-capabilities.ts`** / **`apply-remote-snapshot.ts`** — peer handlers for remote `dom` / `nav` / probe / `snapshot`
 - **`lib/features/command-line/pipe/`** — **`|`** pipe chains (`run-pipe-chain.ts`, **`pipe/consumers/`** registry · closed vocabulary)
 - **`lib/features/command-line/compound/`** — list operators **`&&` / `||` / `;`**, exit status (`EXIT_*`), sequential execution
 - **`lib/features/nav/`** — nav overlay (`nav -enter` / Alt toggle); see **[Nav mode](commands/nav.md#nav-mode)**
 - **`lib/features/translate/`** — translation assist (`translate -on` / `-off` / `-setting`, nav typing commit); see **[`translate`](commands/translate.md#translate)**
-- **`lib/features/setting/`** — UI locale and appearance (`setting -list`, export/import zip, external bundle, `bmxt_ui_settings_v1`, `bmxt_ui_settings_storage_v1`); see **[`setting`](commands/setting.md#setting)**
+- **`lib/features/setting/`** — UI locale and appearance (`setting -list`, export/import zip, external bundle, CLI bridge (`settings-bridge-storage.ts`, `storage-bridge-client.ts`, `cli-relay.ts`), `log-level.ts`, `bmxt_ui_settings_v1`, `bmxt_ui_settings_storage_v1`); see **[`setting`](commands/setting.md#setting)**
+- **`lib/features/security/`** — BMXt-gate host, password vault, approval holds and standing allows, read grants, audit log, and `[sync]` activity
+- **`lib/features/prompt-link/`** — relays background work to the prompt window, which owns the Family / CLI connections
+- **`lib/features/prompt-log/`** — in-memory log archive and `setting -log-export`
 - **`lib/features/session/`** — terminal sessions (`session -list` / `-switch` inline pickers, session bar); see **[`session`](commands/session.md#session)**
 - **`lib/features/job/`** — per-scope **`JobRunner`**, cancel handles, optional in-memory audit log; see **[Job execution](#job-execution)**
-- **`entrypoints/bmxt-nav-overlay.content/`** — WXT content script on https pages for nav overlay
+- **`entrypoints/bmxt-nav-overlay.content/`** — WXT content script on https pages for nav overlay, snapshot watch, and the snapshot rule picker
 - **`entrypoints/bmxt-setup.content/`** — static content script for the door's `/setup` page (`bmxt setup` claim; feature code in `lib/features/cli-setup/`)
 - **`lib/features/dispatch/`** — **`effect-types.ts`** / **`apply-dispatch.gen.ts`** (generated) + hand-written **`handlers/effects/*`**
 - **`lib/features/builtin-commands/`** — generated Tab / IME helpers (`completion-fallback.ts`, `command-subcommands.gen.ts`); Enter continuation SoT is Rust `promptPrefix`
@@ -275,7 +280,7 @@ Start with **[`shared/manifest/templates/new-command.checklist.md`](../shared/ma
   - **Effect:** `effects[]` → codegen → **`handlers/effects/<tsHandlerFile>.ts`**
   - **UiAction:** `uiActions[]` → codegen → **`crates/bmxt-core/src/generated/ui_action.rs`** / **`ui-action-types.ts`** + hand-written **`apply-ui-action.ts`** (`ir.rs` only re-exports generated `UiAction`; do **not** edit the enum there)
   - **List / pipe kinds:** `list-output/types.ts` + **`inter-command/vocabulary.ts`** + **`manifest/bmxt-rule.json`** + adapter / consumer registry
-- **Checks:** **`verify:manifest`**, **`verify:host-blind`**, **`check:generated`**, **`check:cli-command-io`** (todo §15.4), **`check:security-host-blind`** (todo §38.I), **`cargo test -p bmxt-core`**, **`build:wasm`**, **`tsc`**, **`pnpm test`**, **`pnpm run build`**.
+- **Checks:** **`verify:manifest`**, **`verify:host-blind`**, **`check:generated`**, **`check:cli-command-io`** (todo §15.4), **`check:security-host-blind`** (todo §38.I), **`check:sync-host-blind`**, **`check:dispatch-host-blind`**, **`check:wire-destructive`**, **`cargo test -p bmxt-core`**, **`build:wasm`**, **`tsc`**, **`pnpm test`**, **`pnpm run build`**.
 - **BMXt POSIX Profile (todo §15):** Use **`EXIT_*`** only; route success → stdout / diagnostics → stderr; keep picker / ask Interactive-only; CLI results via **`CommandIo`**; pipes = closed consumers + **`bmxtRule`**. See the **BMXt POSIX Profile** paragraph under Built-in Commands and [`new-command.checklist.md`](../shared/manifest/templates/new-command.checklist.md).
 - **Compound / pipe:** Planning is WASM; the host loop is **`command-line/`** (`runDispatch` per segment → UiAction apply or background `RUN_CMD`). Pipe handoff is **bmxtRule** only (not command-name coupling).
 

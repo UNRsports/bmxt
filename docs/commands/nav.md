@@ -10,8 +10,9 @@ BMXt splits **Interactive HUD** from **discrete path ops**:
 |---------|------------|-------------|
 | **`nav -enter`** | Page **pseudo-cursor HUD** (spatial snap / free-move / Enter click) | Human in the extension or CLI Interactive key loop |
 | **`nav -click\|-move\|-type --tab … --path … [--device …]`** | Oneshot path → element → action (live coords stay in-page; **no HUD**) | Extension prompt, CLI `exec`, **MCP** |
+| **`nav -scroll --tab … --up\|--down [--selector …] [--device …]`** | Oneshot scroll of a page region (no HUD, no approval hold) | Extension prompt, CLI `exec`, **MCP** |
 
-**Inventory first:** acquire paths with **`dom -list`** (optionally **`--scroll-scan`** for lazy-load), then operate with discrete **`nav`**. Coordinates are never command tokens.
+**Inventory first:** acquire paths with **`dom -list --paths`** (remote lists include paths by default; optionally **`--scroll-scan`** for lazy-load), then operate with discrete **`nav`**. Coordinates are never command tokens.
 
 #### Interactive HUD (`nav -enter`)
 
@@ -33,7 +34,7 @@ BMXt splits **Interactive HUD** from **discrete path ops**:
 | **`nav -click --tab <id> --path <dotted> [--device <id>]`** | Resolve path → scroll into view → click |
 | **`nav -move --tab <id> --path <dotted> [--device <id>]`** | Resolve path → scroll into view (no click) |
 | **`nav -type --tab <id> --path <dotted> --text <…> [--device <id>]`** | Resolve path → type into editable |
-| **`nav -scroll --tab <id> --up\|--down [--selector <selector>] [--step <vh>] [--device <id>]`** | Move a scroll region. With `--selector`, scroll that element or its nearest scrollable ancestor. Without it, scroll the primary region (largest inner overflow scroller, otherwise the document). Default `--step` is **100** vh (1–200). Prints position, max, whether the edge was reached, and the target. Peer ops use `nav_control` **`scroll`** (feature `nav_scroll`) and are not held for approval (`policyPassive`). |
+| **`nav -scroll --tab <id> --up\|--down [--selector <selector>] [--step <vh>] [--device <id>]`** | Move a scroll region. With `--selector`, scroll that element or its nearest scrollable ancestor. Without it, scroll the primary region (largest inner overflow scroller, otherwise the document). Default `--step` is **100** vh (1–200). Prints position, max, whether the edge was reached, and the target. Peer ops use `nav_control` **`scroll`** (feature `nav_scroll`) and are not held for approval (`policyPassive`). The CLI requires `--device <id>`. |
 
 Peer path ops use `nav_control` **`click_path` / `move_path` / `type_path`** (no overlay). Prefer **`bmxt_run`** on MCP when assembling long lines.
 

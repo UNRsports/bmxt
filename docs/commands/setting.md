@@ -4,7 +4,7 @@
 
 ### `setting` (`setting -list` / `setting -set` / `setting -exit -list`)
 
-UI locale and **terminal + picker appearance** are edited in a dedicated **settings picker** side column or via **one-shot `setting …` lines**. **Default persistence** is **`chrome.storage.local`** under **`bmxt_ui_settings_v1`** (`lib/features/extension-storage/keys.ts`). **Optional external storage** uses the File System Access API (user-chosen folder); mode is stored in **`bmxt_ui_settings_storage_v1`**.
+UI locale and **terminal + picker appearance** are edited in a dedicated **settings picker** side column or via **one-shot `setting …` lines**. The **canonical copy** is always **`chrome.storage.local`** under **`bmxt_ui_settings_v1`** (`lib/features/extension-storage/keys.ts`). **Optional disk mirrors** use the File System Access API (user-chosen folder) or the **CLI bridge** (same-PC BMXt-CLI); mode is stored in **`bmxt_ui_settings_storage_v1`**.
 
 **Command path (since one-shot / CUI migration):** Rust **`cmd/setting.rs`** parses second tokens and returns **UiActions** (`setting_set`, `setting_export`, …). The settings picker does **not** mutate storage itself — it builds the same lines (`lib/features/picker/build-setting-command-line.ts`) and **`submitConstructedLine`**s them through normal command dispatch. Apply lives in **`apply-ui-action.ts`** → **`setting-cui-apply.ts`** / **`setting-cui-ops.ts`**.
 
@@ -18,7 +18,7 @@ UI locale and **terminal + picker appearance** are edited in a dedicated **setti
 | **`setting -log-export`** | Download this window's whole log since it opened as plain text (`bmxt-prompt-log-YYYYMMDD-HHMMSS.txt`), including lines removed by `clear`, lines dropped from the 5000-line view, closed sessions, and `[sync]` [activity](sync.md#sync-prompt-session) (also lines hidden by `log-level`). Several sessions get numbered headings. The record is unlimited and kept in window memory only, so a long-lived window uses more memory and closing it discards the record. Passwords and confirmation codes are never logged, and invite / connection codes are masked; the file can still hold URLs and titles. Works inside compound lines. Browser window only: the door and MCP refuse it and the CLI REPL points to the extension. |
 | **`setting -bg-import [--picker]`** | Background image file picker (optional **`--picker`** layer). |
 | **`setting -reset-default`** | Reset appearance to defaults and save. |
-| **`setting -restore-setup`** | Restore the UI settings saved right before the last `bmxt setup` push overwrote them, then delete that backup (extension only). If setup switched storage to internal because the external folder could not be written, run `setting -storage external` to switch back. |
+| **`setting -restore-setup`** | Restore the UI settings saved right before the last `bmxt setup` push overwrote them, then delete that backup (extension only). A setup push writes the internal copy and then the disk mirror; if the mirror cannot be written, the storage mode is kept. |
 | **`setting -storage internal\|external\|bridge`** | Switch UI settings storage mode. **`internal`** is always the canonical copy. **`external`** mirrors to a picked folder (File System Access API; not available in Firefox). **`bridge`** mirrors to the same-PC BMXt-CLI. |
 | **`setting -pick-dir`** / **`-reload`** | Re-pick the FSA parent folder (`-pick-dir`, FSA only). **`-reload`** reads settings and snapshots from disk (FSA, CLI bridge, or Vault) back into internal storage. |
 | **`setting -snapshot-storage bundled\|vault\|internal\|external\|bridge`** / **`-snapshot-pick-dir`** | Snapshot destination. **`bundled`** follows the settings mode. Independent destinations keep **`bmxt_snapshots_v1`** and add a disk mirror. Vault re-pick when vault mode is on. |
@@ -61,9 +61,9 @@ The canonical copy is always **`bmxt_ui_settings_v1`**. Mode is stored only in *
 
 **Picker rows (storage):** **storage** — choose internal, external (shown only when FSA is available), or bridge; **storage-pick-dir** when external; **storage-reload** when a disk destination is active. Switching storage mode commits immediately. **No new manifest permission** — FSA folder access is granted at runtime via the browser picker. CLI bridge uses the existing Family connection to the localhost CLI.
 
-**Backup bundle format (zip export/import and external directory)**
+**Backup bundle format (zip export/import, external directory, and CLI bridge)**
 
-Zip **export**, zip **import**, and **external save** share one **canonical on-disk layout** (implemented in **`settings-export.ts`**, **`settings-bundle-layout.ts`**):
+Zip **export**, zip **import**, **external save**, and the **CLI bridge** share one **canonical on-disk layout** (implemented in **`settings-export.ts`**, **`settings-bundle-layout.ts`**):
 
 ```
 bmxt-ui-settings/          ← subdirectory under the picked parent (or the picked folder if it already contains settings.json)
@@ -75,6 +75,7 @@ bmxt-ui-settings/          ← subdirectory under the picked parent (or the pick
 - **export** — downloads a zip with the same files (portable backup).
 - **import** — reads a zip and **saves immediately**.
 - **External save** — writes the same files into the bundle directory on each apply; removes stale `background-image.*` / `picker-background-image.*` files when images are cleared or replaced.
+- **CLI bridge** — the same-PC CLI writes the same layout under `~/.config/bmxt/bridge/<chrome|brave|firefox>/bmxt-ui-settings/`.
 
 **Backward compatibility**
 
@@ -121,5 +122,5 @@ When changing UI settings shape or on-disk format in a release:
 
 Shared contract for all side pickers: **←** = step back / leave column · **→** = step forward / select (`side-picker/interaction/picker-exit-to-detail-bar.ts`, `picker-key-event.ts`). Hex colors support live preview while typing in edit mode.
 
-**Implementation:** Rust **`cmd/setting.rs`**; TS apply **`setting-cui-apply.ts`** / **`setting-cui-ops.ts`** / **`setting-set-args.ts`**; picker → line builder **`build-setting-command-line.ts`**; persistence **`settings.ts`**, **`settings-export.ts`**, **`settings-external-storage.ts`**, **`settings-bundle-layout.ts`**; prompt FX **`lib/features/prompt-effects/`**; picker slot **`setting`** in **`lib/features/side-picker/`**; shell wiring **`bmxt-shell.tsx`** / **`useSettingPickerShell.ts`** / **`apply-ui-action.ts`**.
+**Implementation:** Rust **`cmd/setting.rs`**; TS apply **`setting-cui-apply.ts`** / **`setting-cui-ops.ts`** / **`setting-set-args.ts`**; picker → line builder **`build-setting-command-line.ts`**; persistence **`settings.ts`**, **`settings-export.ts`**, **`settings-external-storage.ts`**, **`settings-bundle-layout.ts`**, **`settings-bridge-storage.ts`**, **`storage-bridge-client.ts`**, **`cli-relay.ts`**; log **`log-level.ts`** and **`lib/features/prompt-log/`**; prompt FX **`lib/features/prompt-effects/`**; picker slot **`setting`** in **`lib/features/side-picker/`**; shell wiring **`bmxt-shell.tsx`** / **`useSettingPickerShell.ts`** / **`apply-ui-action.ts`**.
 

@@ -6,7 +6,7 @@ English: [docs/spec/bmxt-snapshot.md](../../spec/bmxt-snapshot.md)
 
 ## 0. 目的と設計方針
 
-snapshot は、Web ページのテキストを 1 つの Markdown ファイルとして保存したものです。`snapshot -save` は保存ごとに 1 ファイルを書きます。`snapshot -watch` は監視する URL と取得方式ごとに 1 つの統合ファイルを保ちます。
+snapshot は、Web ページのテキストを 1 つの Markdown ファイルとして保存したものです。`snapshot -save` は保存ごとに 1 ファイルを書きます。`snapshot -watch` は監視する URL と取得方式ごとに 1 つの統合ファイルを保ちます。`snapshot -scan` は同じ watch ファイルに取得を加えます。watch が取得するのは BMXt のプロンプト窓が開いている間だけで、登録は残ります。
 
 この文書は、ファイル形式、命名、配置、取得方式、watch 統合の約束、上限、検索範囲を定めます。各要素に互換性の区分を付け、後から仕様を変えるときに後方互換が必要かどうかを判断できるようにします。
 
