@@ -266,7 +266,8 @@ export function createWebrtcCommandBusStabilizer(
   const idempotency = createIdempotencyCache<SyncBusCommand>()
   const securityGate = installSecurityGate({
     selfId: async () => (await loadOrCreateDeviceIdentity()).deviceId,
-    reply: (to, command) => replyTo(to, command),
+    // EN: The gate already logged why it refuses.
+    reply: (to, command) => replyTo(to, command, { fromGate: true }),
     notify: async (to, command) => {
       await peerHost.sendCommand(to, command)
     },
@@ -302,6 +303,7 @@ export function createWebrtcCommandBusStabilizer(
       return
     }
     // EN: Rust built it from the request's own vocabulary (see `failure_reply`).
+    void securityGate.recordReply(command.from, parsed as SyncBusCommand)
     await sendOrQueueReply(command.from, parsed as SyncBusCommand)
   }
 
@@ -362,8 +364,11 @@ export function createWebrtcCommandBusStabilizer(
   async function replyTo(
     remoteDeviceId: SyncDeviceId,
     command: SyncBusCommand,
-    options?: { nothingRan?: boolean }
+    options?: { nothingRan?: boolean; fromGate?: boolean }
   ): Promise<void> {
+    if (options?.fromGate !== true) {
+      void securityGate.recordReply(remoteDeviceId, command)
+    }
     await sendOrQueueReply(remoteDeviceId, command)
     if (!("replyTo" in command)) {
       return
@@ -1456,6 +1461,10 @@ export function createWebrtcCommandBusStabilizer(
     }
   }
 
+  function endPeerGrant(remoteDeviceId: SyncDeviceId): void {
+    void securityGate.peerGone(remoteDeviceId)
+  }
+
   function clearDisconnectGrace(remoteDeviceId: SyncDeviceId): void {
     const timer = disconnectGraceTimers.get(remoteDeviceId)
     if (timer !== undefined) {
@@ -1467,6 +1476,9 @@ export function createWebrtcCommandBusStabilizer(
   peerHost.setHandlers({
     onCommand: (command, via) => {
       void handleIncoming(command, via)
+    },
+    onSessionEnded: (deviceId) => {
+      endPeerGrant(deviceId)
     },
     onConnectionState: (deviceId, state) => {
       setMappedState(deviceId, mapPeerState(state))
@@ -1481,6 +1493,7 @@ export function createWebrtcCommandBusStabilizer(
             disconnectGraceTimers.delete(deviceId)
             if (peerHost.getConnectionState(deviceId) !== "connected") {
               failPendingForRemote(deviceId, "disconnected")
+              endPeerGrant(deviceId)
             }
           }, DISCONNECTED_GRACE_MS)
         )
@@ -1490,6 +1503,7 @@ export function createWebrtcCommandBusStabilizer(
       if (state === "failed" || state === "closed") {
         clearDisconnectGrace(deviceId)
         failPendingForRemote(deviceId, "disconnected")
+        endPeerGrant(deviceId)
         void peerHost.closeSession(deviceId).then(() => {
           setMappedState(deviceId, "disconnected")
         })
@@ -1582,6 +1596,7 @@ export function createWebrtcCommandBusStabilizer(
     },
 
     async disconnect(remoteDeviceId: SyncDeviceId) {
+      await securityGate.peerGone(remoteDeviceId)
       await peerHost.closeSession(remoteDeviceId)
       setMappedState(remoteDeviceId, "disconnected")
     },

@@ -5,4 +5,5 @@
 
 export { WindowGrantBar } from "./WindowGrantBar.tsx"
 export { VaultStatusBar } from "./VaultStatusBar.tsx"
+export { useGrantedPeers, useSessionGrants } from "./use-granted-peers.ts"
 export { useApprovalActive } from "./use-approval-active.ts"

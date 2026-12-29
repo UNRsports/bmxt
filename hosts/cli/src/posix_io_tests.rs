@@ -282,6 +282,28 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn log_export_is_only_for_the_extension() {
+        let mut cfg = test_cfg();
+        let mut draft = None;
+        let mut adapter = noninteractive_adapter(&mut cfg, &mut draft);
+        let refused = adapter
+            .run_line("setting -log-export")
+            .await
+            .expect("run_line");
+        assert_eq!(refused.exit_status, EXIT_FAILURE);
+        let prefix = refusal_prefix("security.exec.localRefused");
+        assert!(refused.output.stderr.iter().any(|l| l.starts_with(&prefix)));
+        adapter.origin = ExecOrigin::Repl;
+        let guided = adapter
+            .run_line("setting -log-export")
+            .await
+            .expect("run_line");
+        assert_eq!(guided.exit_status, EXIT_MISUSE);
+        let hint = t_cli("cmd.cli.setting.logExportHint", &[]);
+        assert!(guided.output.stderr.iter().any(|l| l == &hint));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn door_passes_snapshot_commands_to_the_bus() {
         for line in [
             "snapshot -save 3",

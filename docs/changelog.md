@@ -31,6 +31,14 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 
 ## Extension
 
+### Unreleased (§49 — standing allow for CLI / MCP and the activity log)
+
+- Approving a change from a CLI peer (including MCP) or an unknown device now offers `1` run once or `2` allow that device's changes **until this prompt window closes**. One-at-a-time approval stays the default. The allow covers every route through that CLI and ends when the window closes or reloads, the device disconnects, the key is locked, or you revoke it. Closing and deleting are still approved one at a time
+- A red frame marks the window while such an allow is active, `*` precedes the name of each connected device whose changes run without asking, and the grant bar (now "Standing allows") revokes it. Granting, use, and revocation are recorded in `sync -audit`
+- The prompt log shows `[sync]` activity lines for everything received from other devices: the request, the decision, and the result. Passwords, confirmation codes, typed page text, and page contents are left out
+- New `setting -log-export` saves the window's whole log, including cleared lines, as `bmxt-prompt-log-YYYYMMDD-HHMMSS.txt`
+- The CLI's MCP description explains the new choice, and the REPL points `setting -log-export` to the extension. No wire change
+
 ### 0.97.1
 
 **Breaking — back up first, then update the extension and CLI 0.4.6 together** (see [sync → Password protection](commands/sync.md#sync-password)). 0.96.7 and 0.97.0 were not released (the 0.97.0 AMO submission could not be redone under the same version); their changes are included here.

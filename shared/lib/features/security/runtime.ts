@@ -6,6 +6,7 @@
  */
 
 import type { SyncBusCommand } from "../sync/types.ts"
+import { createActivityHub, type ActivityListener } from "./activity/activity-log.ts"
 import {
   createSecurityGate,
   type GateStateCell,
@@ -13,9 +14,14 @@ import {
   type SecurityGate
 } from "./gate/gate.ts"
 import { createHeldViewStore, type HeldViewStore } from "./hold/held-view.ts"
+import { createSessionGrantStore, type SessionGrantStore } from "./hold/session-grant-view.ts"
 import type { SecurityGrantDuration } from "./policy/policy-glue.ts"
+import { subscribeVaultChangesIfAvailable } from "./vault/vault-io.ts"
 
 const heldViews: HeldViewStore = createHeldViewStore()
+const sessionGrants: SessionGrantStore = createSessionGrantStore()
+const activity = createActivityHub()
+let stopWatchingVault: (() => void) | null = null
 let gateStateText = ""
 const gateState: GateStateCell = {
   get: () => gateStateText,
@@ -27,6 +33,30 @@ let activeGate: SecurityGate | null = null
 
 export function getHoldStore(): HeldViewStore {
   return heldViews
+}
+
+export function getSessionGrantStore(): SessionGrantStore {
+  return sessionGrants
+}
+
+/** EN: One listener per window; entries published before it subscribes are delivered then. */
+export function subscribeSecurityActivity(listener: ActivityListener): () => void {
+  return activity.subscribe(listener)
+}
+
+export async function notifyVaultChanged(): Promise<void> {
+  if (activeGate === null) {
+    return
+  }
+  await activeGate.vaultChanged()
+}
+
+/** EN: Revoke button of the grant bar. Ending a grant needs no approval. */
+export async function revokeSessionGrant(deviceId: string): Promise<void> {
+  if (activeGate === null) {
+    return
+  }
+  await activeGate.revokeSession(deviceId)
 }
 
 export type InstallSecurityGateDeps = {
@@ -47,8 +77,15 @@ export function installSecurityGate(deps: InstallSecurityGateDeps): SecurityGate
     notify: deps.notify,
     execute: deps.execute,
     onView: (holds) => heldViews.publish(holds),
+    onSessions: (sessions, watch) => sessionGrants.publish(sessions, watch),
+    onLog: (entry) => activity.publish(entry),
     state: gateState
   })
+  if (stopWatchingVault === null) {
+    stopWatchingVault = subscribeVaultChangesIfAvailable(() => {
+      void notifyVaultChanged()
+    })
+  }
   return activeGate
 }
 

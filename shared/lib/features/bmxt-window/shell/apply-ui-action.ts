@@ -1,3 +1,4 @@
+import { runLogExport } from "../../prompt-log/export-log.ts"
 import { listMatchForUiAction } from "../../command-line/list-commands/list-line-match"
 import { buildHelpLines } from "../../bmxt-core/registry/help"
 import { clearCandidateMenuSuppressedUntilTab } from "../../command-line/candidate-menu-open-policy.ts"
@@ -276,6 +277,8 @@ export function applyUiAction(action: UiActionIR, ctx: CommandDispatchContext): 
       return applySettingSet(ctx, action.key, action.value)
     case "setting_export":
       return applySettingExport(ctx)
+    case "setting_log_export":
+      return applySettingLogExport(ctx)
     case "setting_import":
       return applySettingImport(ctx)
     case "setting_bg_import":
@@ -406,6 +409,8 @@ export async function applyUiActionForSegment(
       return applySettingSetSegment(ctx, action.key, action.value)
     case "setting_export":
       return applySettingExportSegment(ctx)
+    case "setting_log_export":
+      return applySettingLogExportSegment(ctx)
     case "setting_import":
       return applySettingImportSegment(ctx)
     case "setting_bg_import":
@@ -623,6 +628,29 @@ function applySettingExport(ctx: CommandDispatchContext): boolean {
 async function applySettingExportSegment(ctx: CommandDispatchContext): Promise<SegmentOutcome> {
   const result = await runSettingExportCui(ctx.deps.uiSettings, ctx.locale)
   return segmentSuccess(result.lines)
+}
+
+function applySettingLogExport(ctx: CommandDispatchContext): boolean {
+  finishCommand(ctx)
+  void (async () => {
+    const outcome = runLogExport(ctx.locale)
+    if (outcome.ok) {
+      await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, outcome.line])
+    } else {
+      await ctx.deps.appendLogLines([`> ${ctx.trimmed}`])
+      await ctx.deps.appendLogLines([outcome.line], "stderr")
+    }
+    ctx.deps.focusPrompt()
+  })()
+  return true
+}
+
+function applySettingLogExportSegment(ctx: CommandDispatchContext): SegmentOutcome {
+  const outcome = runLogExport(ctx.locale)
+  if (!outcome.ok) {
+    return segmentFailure("runtime", [outcome.line])
+  }
+  return segmentSuccess([outcome.line])
 }
 
 function applySettingImport(ctx: CommandDispatchContext): boolean {

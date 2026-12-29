@@ -479,6 +479,14 @@
     "ja": "       setting -restore-setup — bmxt setup で上書きされる前の UI 設定を復元",
     "en": "       setting -restore-setup — restore UI settings from before bmxt setup overwrote them"
   },
+  "cmd.setting.usage.line10": {
+    "en": "       setting -log-export — save this window's whole log as a text file",
+    "ja": "       setting -log-export — この窓のログ全体をテキストファイルに保存"
+  },
+  "cmd.cli.setting.logExportHint": {
+    "en": "setting -log-export saves the log of a browser prompt window. Run it in the BMXt window whose log you want.",
+    "ja": "setting -log-export はブラウザのプロンプト窓のログを保存します。ログを保存したい BMXt ウィンドウで実行してください。"
+  },
   "cmd.setting.error.setUsage": {
     "ja": "error: usage: setting -set <key> <value>",
     "en": "error: usage: setting -set <key> <value>"

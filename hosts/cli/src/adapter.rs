@@ -1681,6 +1681,10 @@ impl<'a> CliHostAdapter<'a> {
                 self.err(t_cli("security.password.cliHint", &[]));
                 Ok(RunOutcome::status(EXIT_MISUSE))
             }
+            UiAction::SettingLogExport => {
+                self.err(t_cli("cmd.cli.setting.logExportHint", &[]));
+                Ok(RunOutcome::status(EXIT_MISUSE))
+            }
             UiAction::SyncAudit => {
                 self.err(t_cli("security.audit.cliHint", &[]));
                 Ok(RunOutcome::status(EXIT_MISUSE))

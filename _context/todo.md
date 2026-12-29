@@ -2301,6 +2301,8 @@ Chrome: tab ピッカーで Firefox メンバーのタブを選択 → nav 開�
 
 ### 35. 混乱した代理人対策（受信側ポリシー · Rust 判定 · 書き換えの保留承認）
 
+**追補（2026-12-29）:** CLI に包括許可を出さないという本節の方針は §49 で改めた。既定は都度承認のまま、人が明示して選んだときだけ「プロンプト窓を閉じるまで」の許可を与えられる。
+
 **前提:** §14（ワンショット `/v1/exec`）· §21（daemon · door Bearer）· §25 / §32（MCP 離散 nav · `tab -shot`）· §34（送信元照合 `from === via` · `sync -remote-nav`）· plan `mcp_and_peer_hardening`（第 3 版）。
 
 **目標:** 次の 2 つを防ぐ。(1) LLM エージェントがページ等に仕込まれた指示で予期しない操作をする。(2) BMXt の処理に侵入され、Family メッシュ内で攻撃が伝播する。防波堤は **人だけが操作できる受信側の拡張** と **Rust の判定コア**（`bmxt-security`）。直接の侵入口（`RUN_CMD` 送信元検証 · door の Host / Origin / Bearer · Family envelope）は既に塞がっているため、本節は正規の資格を持つ側が悪用される経路が対象。
@@ -3754,7 +3756,7 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 | 内部通信 | `ping` · `probe_capabilities` · 受け身の nav 操作 · `tabs_list` を含め、すべて記録する |
 | 記録の上限 | 上限を設けず、すべて記録して保存する（`clear` で消した分 · 閉じたセッションの分を含む） |
 
-**既定として工程案で置いた点**
+**既定として置いた点**
 
 | 項目 | 内容 |
 |------|------|
@@ -3763,12 +3765,12 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 | 赤ボーダーの対象 | CLI の「1 度の認証」が 1 件以上有効なとき。承認中の `!!!>` とは別に出す |
 | `password -session` との関係 | 許可を与える時点でだけ必要。5 / 15 分の期限が切れても許可は続く |
 | 終了条件 | プロンプト窓を閉じる · 再読み込み · ピアの切断 · `password -lock` · 利用者が取り消す |
-| 保持場所 | 保留キューと同じ `GateState`（窓メモリ）。storage にも設定の書き出しにも入れない |
+| 保持場所 | 保留キューと同じ `GateState`（窓メモリ、最大 32 件）。storage にも設定の書き出しにも入れない |
 | ブラウザの期限付き許可 | 破壊的操作と切断の扱いは従来のまま |
 | 応答などの通信 | 応答や通知も記録対象に入れる。判定に許可を使わない通信では、ログのために storage を読みに行かない |
 | 表示と記録 | 表示は従来どおり 1 セッション 5000 行まで。保存用には別の控えを上限なしで窓メモリに持つ。窓を長く開くほどメモリを使い、窓を閉じると消える |
 
-**仕様案（名前は仮称）**
+**仕様**（実装は 2026-12-29）
 
 - **承認の流れ:** `approve` →（承認が閉じていれば分数とパスワード）→ 確認用の符号 → `1` 今回だけ / `2` プロンプト窓を閉じるまで。許可トークンは `prompt_session`。付与は承認 picker のプロンプトからだけで、メインのプロンプト · 複合行 · door · MCP · peer からは与えられない
 - **判定:** 送信元に合わないトークン（CLI への `hour1`、ブラウザへの `prompt_session`）は gate が捨てる。破壊的操作は許可中も保留し、「今回だけ」の承認に限る。`sync -remote-nav --off`、`dom` / `capture` の永続許可、非推移性、CLI 内部を変える行の拒否はそのまま
@@ -3791,24 +3793,24 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 **工程（チェックリスト）**
 
 - [x] **49.0 方針確定:** 未決事項を決める
-- [ ] **49.1 契約:** `CONTRACT.md` と wire 仕様 §9 に反映する。§35 に本節への参照を付ける
-- [ ] **49.2 Rust の判定:** `grant.rs` · `policy.rs` · `gate.rs` に `prompt_session` の付与 · 判定 · 取り消し · 監査を足す（破壊的操作は保留のまま）
-- [ ] **49.3 承認対話:** `hold_prompt.rs` に選択肢と候補を足し、ホスト側の復号を追従させる
-- [ ] **49.4 寿命と取り消し:** 切断 · ロック · 取り消しで許可を消し、表示用の一覧を配る
-- [ ] **49.5 要注視表示:** `.bmxt-shell-root` の赤ボーダー、接続ピア名の `*`、`WindowGrantBar`、i18n EN + JA
-- [ ] **49.6 活動ログ:** gate の出来事と実行結果をプロンプトのログへ出し、保存用の控えを上限なしで持つ
-- [ ] **49.7 ログ保存:** manifest · codegen · `setting -log-export` · 平文化とダウンロード。複合行にも対応する
-- [ ] **49.8 検査:** `security_evaluate` · `security_gate_step` · `security_hold_prompt` のファズと `check:security-host-blind` を更新し、WASM の大きさ（上限 2048 KiB）を記録する
-- [ ] **49.9 文書 · テスト:** EN + JA の文書（sync · cli · setting · changelog · README）· `_context/map_command.csv` · MCP の説明文 · unit · `cargo test` · door e2e `security-hold`
+- [x] **49.1 契約:** `CONTRACT.md` と wire 仕様 §9 に反映する。§35 に本節への参照を付ける
+- [x] **49.2 Rust の判定:** `grant.rs` · `policy.rs` · `gate.rs` に `prompt_session` の付与 · 判定 · 取り消し · 監査を足す（破壊的操作は保留のまま）
+- [x] **49.3 承認対話:** `hold_prompt.rs` に選択肢と候補を足し、ホスト側の復号を追従させる
+- [x] **49.4 寿命と取り消し:** 切断 · ロック · 取り消しで許可を消し、表示用の一覧を配る
+- [x] **49.5 要注視表示:** `.bmxt-shell-root` の赤ボーダー、接続ピア名の `*`、`WindowGrantBar`、i18n EN + JA
+- [x] **49.6 活動ログ:** gate の出来事と実行結果をプロンプトのログへ出し、保存用の控えを上限なしで持つ
+- [x] **49.7 ログ保存:** manifest · codegen · `setting -log-export` · 平文化とダウンロード。複合行にも対応する
+- [x] **49.8 検査:** `security_evaluate` · `security_gate_step` · `security_hold_prompt` のファズと `check:security-host-blind` を更新し、WASM の大きさ（上限 2048 KiB）を記録する — 1,282,298 → 1,310,628 バイト（約 1280 KiB、+28 KiB）
+- [x] **49.9 文書 · テスト:** EN + JA の文書（sync · cli · setting · changelog · README）· `_context/map_command.csv` · MCP の説明文 · unit · `cargo test` · door e2e `security-hold`
 
-**手元スモーク**
+**手元スモーク**（door e2e `security-hold` で `bmxt exec` を使って確認。`password -lock` による失効は Rust と unit で確認）
 
-- [ ] MCP の書き換えを「今回だけ」で承認すると、次の要求は再び保留される
-- [ ] 「プロンプト窓を閉じるまで」で承認すると赤ボーダーと `*` が出て、次の要求は保留されずに実行され、ログに残る
-- [ ] 許可中でも破壊的操作は保留される
-- [ ] 取り消し、CLI の再起動、または窓を開き直すと、表示が消えて再び保留になる
-- [ ] `clear` の後でも、それ以前のログが保存ファイルに入る
-- [ ] `setting -log-export` のファイルにパスワードと確認用の符号が入っていない
+- [x] MCP の書き換えを「今回だけ」で承認すると、次の要求は再び保留される
+- [x] 「プロンプト窓を閉じるまで」で承認すると赤ボーダーと `*` が出て、次の要求は保留されずに実行され、ログに残る
+- [x] 許可中でも破壊的操作は保留される
+- [x] 取り消し、CLI の再起動、または窓を開き直すと、表示が消えて再び保留になる
+- [x] `clear` の後でも、それ以前のログが保存ファイルに入る
+- [x] `setting -log-export` のファイルにパスワードと確認用の符号が入っていない
 
 **参照:** §35 · §36 · §38 · §48 · `shared/crates/bmxt-security/src/grant.rs` · `shared/crates/bmxt-security/src/policy.rs` · `shared/crates/bmxt-gate/src/gate.rs` · `shared/crates/bmxt-gate/src/hold_prompt.rs` · `shared/lib/features/security/runtime.ts` · `shared/lib/features/security/ui/WindowGrantBar.tsx` · `shared/lib/features/sync/link/sync-link-status-bar.tsx` · `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/lib/features/bmxt-window/terminal-sessions/use-terminal-sessions.ts` · `shared/crates/bmxt-core/src/cmd/setting.rs` · `hosts/cli/src/mcp/mod.rs`
 

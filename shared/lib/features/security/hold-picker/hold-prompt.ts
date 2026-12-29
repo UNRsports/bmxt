@@ -225,6 +225,7 @@ export function holdPromptContextJson(
       holdId: hold.holdId,
       confirmCode: hold.confirmCode,
       offersWindowGrant: hold.offersWindowGrant,
+      offersPromptSession: hold.offersPromptSession === true,
       createdAtMs: hold.createdAtMs
     })),
     selectedHoldId,

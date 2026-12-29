@@ -27,6 +27,8 @@ export type HeldRequestView = {
   senderLabel: string
   senderKind: SecuritySenderKind
   offersWindowGrant: boolean
+  /** EN: Rust offers the grant that lasts until this prompt window closes (todo §49). */
+  offersPromptSession?: boolean
   reason: string | null
   summary: HeldSummary
   /** EN: Shown in the approval picker only; approval must repeat it (checked by Rust). */
@@ -92,6 +94,7 @@ export function decodeHeldView(raw: unknown): HeldRequestView | null {
     senderLabel: senderLabelOf(displayName, raw.from),
     senderKind,
     offersWindowGrant: raw.offersWindowGrant,
+    offersPromptSession: raw.offersPromptSession === true,
     reason: typeof raw.reason === "string" ? raw.reason : null,
     summary,
     confirmCode: raw.confirmCode,

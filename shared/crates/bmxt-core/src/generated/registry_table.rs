@@ -103,7 +103,7 @@ pub const COMMANDS: &[CmdMeta] = &[
     CmdMeta {
         name: "setting",
         aliases: &[],
-        usage_primary: "setting -list | setting -set <key> <value> | setting -export | setting -import | setting -bg-import [--picker] | setting -reset-default | setting -restore-setup | setting -storage internal|external|bridge | setting -pick-dir | setting -reload | setting -snapshot-storage bundled|vault|internal|external|bridge | setting -snapshot-pick-dir | setting -sync-guide | setting -save | setting -cancel | setting -exit -list | setting help",
+        usage_primary: "setting -list | setting -set <key> <value> | setting -export | setting -import | setting -log-export | setting -bg-import [--picker] | setting -reset-default | setting -restore-setup | setting -storage internal|external|bridge | setting -pick-dir | setting -reload | setting -snapshot-storage bundled|vault|internal|external|bridge | setting -snapshot-pick-dir | setting -sync-guide | setting -save | setting -cancel | setting -exit -list | setting help",
     },
     CmdMeta {
         name: "tutorial",
@@ -439,6 +439,10 @@ static BRANCHES_SETTING: &[SubcommandBranch] = &[
         trailing_tokens: &[],
     },
     SubcommandBranch {
+        head: "-log-export",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
         head: "-bg-import",
         trailing_tokens: &["--picker"],
     },
@@ -744,7 +748,7 @@ pub fn is_second_token(canonical: &str, token: &str) -> bool {
         "session" => matches!(lower.as_str(), "-new" | "-list" | "-switch" | "-next" | "-prev" | "-setting-name" | "help"),
         "snapshot" => matches!(lower.as_str(), "-save" | "-watch" | "-unwatch" | "-watch-list" | "-scan" | "-read" | "-rule-pick" | "-rule-candidates" | "-rule-preview" | "-rule-set" | "-rule-list" | "-rule-delete" | "--open-url" | "--open-file"),
         "picker" => false,
-        "setting" => matches!(lower.as_str(), "-list" | "-set" | "-export" | "-import" | "-bg-import" | "-reset-default" | "-restore-setup" | "-storage" | "-pick-dir" | "-reload" | "-snapshot-storage" | "-snapshot-pick-dir" | "-sync-guide" | "-save" | "-cancel" | "-exit" | "help"),
+        "setting" => matches!(lower.as_str(), "-list" | "-set" | "-export" | "-import" | "-log-export" | "-bg-import" | "-reset-default" | "-restore-setup" | "-storage" | "-pick-dir" | "-reload" | "-snapshot-storage" | "-snapshot-pick-dir" | "-sync-guide" | "-save" | "-cancel" | "-exit" | "help"),
         "tutorial" => matches!(lower.as_str(), "-start" | "-skip" | "help"),
         "password" => matches!(lower.as_str(), "-status" | "-set" | "-unlock" | "-lock" | "-change" | "-session" | "-join" | "-purge-legacy" | "-reset" | "help"),
         "sync" => matches!(lower.as_str(), "-setup" | "-status" | "-pair" | "-members" | "-connect" | "-setname" | "-offer" | "-answer" | "-accept" | "-ping" | "-remote-nav" | "-allow" | "-deny" | "-audit" | "help"),

@@ -3,6 +3,7 @@
  *     drives a tab on browser B without a window grant, so B holds the request: denying it never
  *     runs it; approving walks minutes → masked password (approval session) → confirmation code,
  *     where a wrong code runs nothing and only the shown code runs the request.
+ *     Requests from the CLI may also be allowed until the prompt window closes (todo §49).
  *     Skipped unless `BMXT_E2E_SECURITY_HOLD=1`. Requires free :17653 and a `bmxt` binary.
  * JA: 受信側の承認の列から行う BMXt-gate の保留承認（todo §38 / §39.A4）。ブラウザ A が窓の許可なしに
  *     ブラウザ B のタブを操作し、B が要求を保留する。拒否すれば実行されない。承認は 分 → 伏せ字の
@@ -17,20 +18,23 @@ import {
   launchBmxtSession,
   openBmxtPage,
   pressPromptKey,
+  reloadBmxtPage,
   resetShellBetweenTests,
+  runPromptLine,
   seedHttpsTab,
   setPromptLine,
   waitPromptIdle,
   type BmxtSession
 } from "./harness.ts"
 import { queryExtensionTabs } from "./helpers/chrome-state.ts"
-import { snapshotFirst } from "./helpers/dom-read.ts"
+import { readTexts, snapshotFirst } from "./helpers/dom-read.ts"
 import {
   createMeshHome,
   disposeMeshHome,
   generateMeshDeviceIdentity,
   MESH_VAULT_PASSWORD,
   prepareMeshShell,
+  runBmxt,
   startMeshDaemon,
   stopMeshDaemon,
   waitSyncPeerConnected,
@@ -45,6 +49,8 @@ const CONFIRM_ALPHABET = "ACDEFHJKMNPRTUVWXY3479"
 /** EN: A request cannot be approved sooner than `HOLD_PROMPT_ARM_DELAY_MS` (800) after arrival. */
 const ARM_DELAY_MS = 1_200
 
+const WATCH_CSS = ".bmxt-shell-root[data-bmxt-watch]"
+const REVOKE_CSS = ".bmxt-security-window-entry button"
 const HOLD_COLUMN_CSS = ".bmxt-side-picker"
 const HOLD_INPUT_CSS = ".bmxt-side-picker .bmxt-picker-hidden-ime"
 const HOLD_GLYPH_CSS = ".bmxt-side-picker .bmxt-subprompt-line .bmxt-prompt-glyph"
@@ -145,6 +151,119 @@ function otherCode(code: string): string {
   return out
 }
 
+type ExecResult = { code: number | null; stdout: string; stderr: string }
+
+/** EN: Send from the CLI without waiting: `bmxt exec` returns only after the receiver answers. */
+function sendFromCli(home: MeshHome, line: string): Promise<ExecResult> {
+  return runBmxt(home.homeDir, ["exec", "--", line], 120_000).catch((err: unknown) => ({
+    code: null,
+    stdout: "",
+    stderr: String(err)
+  }))
+}
+
+async function expectExecOk(pending: Promise<ExecResult>): Promise<void> {
+  const result = await pending
+  assert.equal(result.code, 0, `bmxt exec failed (${String(result.code)}): ${result.stdout}\n${result.stderr}`)
+}
+
+/** EN: The longest text of each rendering that lies between placeholders. */
+function fixedParts(namespace: string, key: string): string[] {
+  return i18nVariants(namespace, key).map((text) => {
+    let longest = ""
+    for (const part of text.split(/\{[a-zA-Z]+\}/)) {
+      if (part.trim().length > longest.length) {
+        longest = part.trim()
+      }
+    }
+    assert.ok(longest.length > 0, `${key} has no fixed text`)
+    return longest
+  })
+}
+
+async function isShown(driver: WebDriver, css: string): Promise<boolean> {
+  return (await driver.findElements(By.css(css))).length > 0
+}
+
+async function peerBarText(driver: WebDriver): Promise<string> {
+  return (await snapshotFirst(driver, ".bmxt-sync-link-status-body"))?.text ?? ""
+}
+
+/** EN: Approves the shown hold up to and including its confirmation code; returns the code. */
+async function approveWithCode(driver: WebDriver): Promise<string> {
+  await waitHoldShown(driver)
+  const code = await shownConfirmCode(driver)
+  await sleep(ARM_DELAY_MS)
+  await typeHoldLine(driver, "approve")
+  const minutesLabels = i18nVariants("security", "security.holdPrompt.ask.minutes")
+  const codeLabels = i18nVariants("security", "security.holdPrompt.ask.code")
+  await waitHoldAsk(driver, [...minutesLabels, ...codeLabels])
+  const asked = (await snapshotFirst(driver, HOLD_GLYPH_CSS))?.text ?? ""
+  if (minutesLabels.some((label) => asked.includes(label))) {
+    await typeHoldLine(driver, "5")
+    await driver.wait(async () => isShown(driver, HOLD_SECRET_CSS), 30_000)
+    const secret = await driver.findElement(By.css(HOLD_SECRET_CSS))
+    await secret.sendKeys(MESH_VAULT_PASSWORD)
+    await secret.sendKeys(Key.ENTER)
+  }
+  await waitHoldAsk(driver, codeLabels)
+  await typeHoldLine(driver, code)
+  return code
+}
+
+async function chooseForCli(driver: WebDriver, choice: "1" | "2"): Promise<string> {
+  const code = await approveWithCode(driver)
+  await waitHoldAsk(driver, i18nVariants("security", "security.holdPrompt.ask.sessionGrant"))
+  await typeHoldLine(driver, choice)
+  await driver
+    .wait(async () => !(await isShown(driver, HOLD_COLUMN_CSS)), 30_000)
+    .catch(async () => {
+      const shown = await readTexts(driver, `${HOLD_COLUMN_CSS}, .bmxt-out-line`)
+      throw new Error(`approval column stayed open after ${choice}: ${shown.join(" | ")}`)
+    })
+  return code
+}
+
+/** EN: Typing needs the BMXt tab in front, as for a person (a request may have switched away). */
+async function showBmxtTab(driver: WebDriver): Promise<void> {
+  await driver.executeAsyncScript(`
+    const done = arguments[arguments.length - 1];
+    chrome.tabs.getCurrent().then((tab) => chrome.tabs.update(tab.id, { active: true })).finally(() => done());
+  `)
+  await driver.switchTo().window(await driver.getWindowHandle())
+}
+
+async function denyForCli(driver: WebDriver): Promise<void> {
+  await waitHoldShown(driver)
+  await showBmxtTab(driver)
+  await sleep(ARM_DELAY_MS)
+  await typeHoldLine(driver, "deny")
+  await waitHoldClosed(driver)
+}
+
+/** EN: Keeps the next downloaded blob in the page so the test can read it. */
+async function captureNextDownload(driver: WebDriver): Promise<void> {
+  await driver.executeScript(`
+    window.__bmxtE2eDownload = null;
+    const create = URL.createObjectURL.bind(URL);
+    const blobs = new Map();
+    URL.createObjectURL = (blob) => {
+      const url = create(blob);
+      blobs.set(url, blob);
+      return url;
+    };
+    HTMLAnchorElement.prototype.click = function () {
+      const blob = blobs.get(this.href);
+      const filename = this.download;
+      if (blob) {
+        blob.text().then((text) => {
+          window.__bmxtE2eDownload = { filename, text };
+        });
+      }
+    };
+  `)
+}
+
 describe(
   "BMXt-gate hold approval (approval column)",
   { skip: holdE2eEnabled ? false : "set BMXT_E2E_SECURITY_HOLD=1 for the hold approval e2e" },
@@ -243,5 +362,102 @@ describe(
       await driverB.wait(async () => isTabActive(driverB, target), 30_000)
       await waitPromptIdle(sessionA.driver)
     })
+
+    it("cli-session: once asks again; until-close auto-approves, holds destructive, ends on revoke", async () => {
+      assert.ok(sessionB && mesh)
+      const home = mesh
+      const driverB = sessionB.driver
+      // EN: A fresh page gives this test a log of its own.
+      await reloadBmxtPage(sessionB)
+      await waitSyncPeerConnected(driverB, home.cliDevice.deviceId)
+      const activate = (tabId: number): string => `tab -activate ${String(tabId)} --device ${deviceB.deviceId}`
+
+      const first = await seedInactiveTarget(sessionB, "cli-once")
+      const once = sendFromCli(home, activate(first))
+      await chooseForCli(driverB, "1")
+      await expectExecOk(once)
+      assert.equal(await isTabActive(driverB, first), true)
+      assert.equal(await isShown(driverB, WATCH_CSS), false, "a one-time approval gives no standing allow")
+
+      const second = await seedInactiveTarget(sessionB, "cli-grant")
+      const grant = sendFromCli(home, activate(second))
+      const code = await chooseForCli(driverB, "2")
+      await expectExecOk(grant)
+      await driverB.wait(async () => isShown(driverB, WATCH_CSS), 15_000)
+      const border = await driverB.executeScript(
+        `return getComputedStyle(document.querySelector(arguments[0]), "::after").borderTopWidth;`,
+        WATCH_CSS
+      )
+      assert.equal(border, "3px")
+      await driverB.wait(async () => (await peerBarText(driverB)).includes("*"), 15_000)
+      assert.equal(await isShown(driverB, REVOKE_CSS), true)
+      await waitLogContainsAny(driverB, fixedParts("security", "security.activity.sessionStarted"))
+
+      const third = await seedInactiveTarget(sessionB, "cli-auto")
+      await expectExecOk(sendFromCli(home, activate(third)))
+      assert.equal(await isTabActive(driverB, third), true)
+      await waitLogContainsAny(driverB, fixedParts("security", "security.activity.autoPassed"))
+
+      const destructive = sendFromCli(home, `close --device ${deviceB.deviceId} --tab ${String(third)}`)
+      await denyForCli(driverB)
+      await destructive
+      assert.ok((await queryExtensionTabs(driverB)).some((tab) => tab.id === third), "a denied close must not run")
+
+      const revoke = await driverB.findElement(By.css(REVOKE_CSS))
+      await revoke.click()
+      await driverB.wait(async () => !(await isShown(driverB, WATCH_CSS)), 15_000)
+      await driverB.wait(async () => !(await peerBarText(driverB)).includes("*"), 15_000)
+      await waitLogContainsAny(driverB, fixedParts("security", "security.activity.sessionRevoked"))
+
+      await runPromptLine(driverB, "clear")
+      await captureNextDownload(driverB)
+      await runPromptLine(driverB, "setting -log-export")
+      await waitLogContainsAny(driverB, fixedParts("setting", "setting.logExport.done"))
+      await driverB.wait(async () => (await driverB.executeScript("return window.__bmxtE2eDownload;")) !== null, 15_000)
+      const saved = (await driverB.executeScript("return window.__bmxtE2eDownload;")) as {
+        filename: string
+        text: string
+      }
+      assert.match(saved.filename, /^bmxt-prompt-log-\d{8}-\d{6}\.txt$/)
+      assert.ok(
+        fixedParts("security", "security.activity.autoPassed").some((part) => saved.text.includes(part)),
+        "lines cleared from the screen are still saved"
+      )
+      assert.equal(saved.text.includes(MESH_VAULT_PASSWORD), false)
+      assert.equal(new RegExp(`(^|[^A-Za-z0-9])${code}([^A-Za-z0-9]|$)`).test(saved.text), false)
+
+      const after = sendFromCli(home, activate(first))
+      await denyForCli(driverB)
+      await after
+    })
+
+    it("cli-session: reloading the window or losing the CLI ends the standing allow", async () => {
+      assert.ok(sessionB && mesh)
+      const home = mesh
+      const driverB = sessionB.driver
+      const activate = (tabId: number): string => `tab -activate ${String(tabId)} --device ${deviceB.deviceId}`
+
+      const first = await seedInactiveTarget(sessionB, "cli-reload")
+      const grant = sendFromCli(home, activate(first))
+      await chooseForCli(driverB, "2")
+      await expectExecOk(grant)
+      await driverB.wait(async () => isShown(driverB, WATCH_CSS), 15_000)
+
+      await showBmxtTab(driverB)
+      await reloadBmxtPage(sessionB)
+      await waitSyncPeerConnected(driverB, home.cliDevice.deviceId)
+      assert.equal(await isShown(driverB, WATCH_CSS), false, "the allow does not survive a reload")
+
+      const second = await seedInactiveTarget(sessionB, "cli-gone")
+      const again = sendFromCli(home, activate(second))
+      await chooseForCli(driverB, "2")
+      await expectExecOk(again)
+      await driverB.wait(async () => isShown(driverB, WATCH_CSS), 15_000)
+
+      await stopMeshDaemon(home)
+      await driverB.wait(async () => !(await isShown(driverB, WATCH_CSS)), 60_000)
+      await waitLogContainsAny(driverB, fixedParts("security", "security.activity.sessionDisconnected"))
+    })
+
   }
 )

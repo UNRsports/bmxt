@@ -97,6 +97,7 @@ export type UiActionIR =
   | { kind: "setting_cancel" }
   | { kind: "setting_set"; key: string; value: string }
   | { kind: "setting_export" }
+  | { kind: "setting_log_export" }
   | { kind: "setting_import" }
   | { kind: "setting_bg_import"; layer: string }
   | { kind: "setting_reset_default" }

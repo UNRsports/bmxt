@@ -73,7 +73,8 @@ import {
 import { setSyncMasterEnabled } from "../sync/sync-master-gate.ts"
 import { startCliRelayHost } from "../setting/cli-relay-host.ts"
 import { SyncLinkStatusBar } from "../sync/link/sync-link-status-bar"
-import { VaultStatusBar, WindowGrantBar, useApprovalActive } from "../security/ui/index.ts"
+import { hasOnlyActivityLines } from "../security/activity/activity-log.ts"
+import { VaultStatusBar, WindowGrantBar, useApprovalActive, useSessionGrants } from "../security/ui/index.ts"
 import { useHoldPickerAutoOpen } from "../security/hold-picker/use-hold-picker-auto-open"
 import type { HoldPickerState } from "../security/hold-picker/hold-picker-state"
 import { setPromptEchoApproval } from "../command-line/prompt-echo.ts"
@@ -264,6 +265,7 @@ export function BmxtShell({
 }: Props) {
   const { settings: uiSettings, replaceSettings: replaceUiSettingsState } = useUiSettings()
   const approvalActive = useApprovalActive()
+  const sessionGrants = useSessionGrants()
   useEffect(() => {
     setPromptEchoApproval(approvalActive)
     return () => {
@@ -1590,9 +1592,11 @@ export function BmxtShell({
   /** EN: Controlled `value` fights browser/IME inserts during nav page-field typing. */
   const shellScrollClassName = `bmxt-scroll bmxt-shell ${logScrollable ? "bmxt-scroll--scrollable" : "bmxt-scroll--noscroll"}`
 
+  const showWelcome = useMemo(() => hasOnlyActivityLines(lines), [lines])
+
   const shellContent = (
     <>
-        {upgradeBannerReady && (lines.length === 0 || postUpgradeBanner) ? (
+        {upgradeBannerReady && (showWelcome || postUpgradeBanner) ? (
           <div className="bmxt-hint">
             {tShell("shell.welcome", uiSettings.locale)}
             <br />
@@ -1768,7 +1772,7 @@ export function BmxtShell({
   )
 
   return (
-    <div className="bmxt-shell-root">
+    <div className="bmxt-shell-root" data-bmxt-watch={sessionGrants.watch ? "" : undefined}>
       <div
         className="bmxt-terminal-split"
         data-bmxt-session-id={sessionId}

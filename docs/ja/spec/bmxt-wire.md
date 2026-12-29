@@ -104,7 +104,7 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 
 未知のトークンは受信時に捨てます。`capabilities` を省略したピアは「なし」ではなく「不明」として扱います。
 
-受け側のブラウザは `from` · `browser` · `displayName` を BMXt-gate に渡し、BMXt-gate が封印済みの Family 名簿に記録します（金庫が Family つきで解錠中のときだけ）。これらは Family の端末の自己申告で、`from` は DataChannel の相手と照合済みです。`browser` が無い · `unknown` · 知らない値なら記録済みの種類を消さず、`displayName` が無い · 空なら記録済みの名前を残します。こうして記録された種類で受け側ができるのは、期限付き許可を **選択肢に出す** ことだけで、保留ごとの承認は人が行います。
+受け側のブラウザは `from` · `browser` · `displayName` を BMXt-gate に渡し、BMXt-gate が封印済みの Family 名簿に記録します（金庫が Family つきで解錠中のときだけ）。これらは Family の端末の自己申告で、`from` は DataChannel の相手と照合済みです。`browser` が無い · `unknown` · 知らない値なら記録済みの種類を消さず、`displayName` が無い · 空なら記録済みの名前を残します。こうして記録された種類は、受け側がどの継続許可を **選択肢に出す** か（§9）を決めるだけで、保留の承認は人が行います。
 
 ### 5.1 版の規則
 
@@ -203,7 +203,8 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 |------|------|
 | `policyClass`（スキーマ） | 全要求メッセージを `bmxt-sync-wire.json` で `read` / `mutate` / `dom` / `capture` / `setup` に分類。codegen が両言語へ表を出力（`policy_table.rs`）。未分類は codegen 失敗 |
 | `reason` | `mutate` 要求に任意で付く。≤ `SECURITY_REASON_MAX_BYTES`（UTF-8 で 900 バイト）、制御文字・bidi 文字は拒否。表示専用で判定には使わない |
-| Mutate | 受信側が送信元を評価。有効な期限付き許可（ブラウザ送信元のみ）があれば実行、なければ **保留**（≤ `SECURITY_HOLD_TTL_MS` 60 000、キュー `SECURITY_HOLD_MAX` 20、`SECURITY_HOLD_MAX_PER_SENDER` 5。満杯時は新規を拒否し、既存を追い出さない） |
+| Mutate | 受信側が送信元を評価。有効な期限付き許可（ブラウザ送信元のみ）かプロンプト窓の許可（それ以外の送信元のみ）があれば実行、なければ **保留**（≤ `SECURITY_HOLD_TTL_MS` 60 000、キュー `SECURITY_HOLD_MAX` 20、`SECURITY_HOLD_MAX_PER_SENDER` 5。満杯時は新規を拒否し、既存を追い出さない） |
+| プロンプト窓の許可（ローカルのみ、§49） | ワイヤには載らない。ブラウザ以外の送信元（CLI · 不明）について、保留を承認する人が `prompt_session` を選ぶと、以降その `from` からの破壊的でない `mutate` 要求を保留せずに実行する。破壊的な op（§9.1）と、破壊的な op を持つ型で op の無い要求は常に保留し、この許可を選択肢にも出さず対象にもしない。受信側のプロンプト窓の gate のメモリにだけ持ち（最大 32 件）、保存しない。承認セッションが必要なのは付与のときだけ。窓を閉じる · 再読み込み、送信元のセッション終了（`disconnected` は `DISCONNECTED_GRACE_MS` 後）、鍵のロック、利用者の取り消しで終わる。後から名簿でブラウザと記録された送信元には効かない |
 | `hold_notice` | 受信側 → 送信側: `{ holdFor, requestType, state: held \| approved \| denied \| expired \| rejected \| paused, waitMs? }`。最終結果は通常の `*_result` で届く。送信側は要求先の peer からのものだけ受理 |
 | `waitExtends` / `paused` | `mutate` 要求に任意で付く `waitExtends: true` は「送信側は `paused` で応答待ちを延ばす」という意味。受信側の承認 picker で利用者がその要求に答えている間（承認を開く · パスワード · 確認用の符号 · 許可の選択）、受信側は保留の時計を止めて `paused` と `waitMs`（≤ `SECURITY_HOLD_NOTICE_WAIT_MAX_MS` 360 000）を送り、送信側は `waitMs` + 30 000 待つ。止めた時間は要求ごとに合計 `SECURITY_HOLD_PAUSE_MAX_MS`（300 000）まで。対話が終われば止めた時点の残り時間で再開する。`waitExtends` の無い要求は通常の TTL のまま |
 | `dom` / `capture` | 受信側の peer ごとの永続許可（既定拒否）。無ければ結果 `detail: "peer_grant_denied:dom"` / `"peer_grant_denied:capture"` |
@@ -224,7 +225,7 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 | D2 既定は非破壊 | 最後に破壊的な段を持ちうる複合操作（デバイス間の送信 · 移動 · 取り込み）は、既定で元を残さなければならない。`--close` 型のオプションは入力しない限りオフで、設定でオンにしてはならない |
 | D3 別の要求 | 破壊的な op は常に単独の `mutate` 要求（1 要求に 1 `op`）として送り、非破壊の要求に混ぜてはならない。例: `tab -pull`（peer のタブ → このブラウザ。タブ picker はこの行を組み立てるだけ）はタブをここに開く。`--close` のときだけ、続けて別の要求として peer へ `tabs_ops` の `close_tabs` を送る |
 | D4 成功した分だけ | 非破壊の段の後に破壊的な段が続く場合、最初の段で完了した項目（`open_tabs_result` の `openedUrls`、取り込みで実際に開いたタブ）だけを指定しなければならない。一部が失敗しても「閉じる」範囲を広げてはならない |
-| D5 常に保留 | 破壊的な op は `mutate` であり、`policyPassive` にしてはならない（codegen がこの組み合わせを拒否する）。受信側は他の変更と同じく §9 を適用する |
+| D5 常に保留 | 破壊的な op は `mutate` であり、`policyPassive` にしてはならない（codegen がこの組み合わせを拒否する）。受信側は他の変更と同じく §9 を適用する。ただしプロンプト窓の許可の対象にはならない |
 | D6 印付け | 利用者の状態を閉じる · 消す · 削除する · 空にする variant を新しく足す場合は `destructive: true` を付けなければならない。codegen が両言語に一覧を出力する（`wire.gen.ts` の `SYNC_BUS_DESTRUCTIVE_OPS`、`policy_table.rs` の `DESTRUCTIVE_OPS`） |
 
 強制: `pnpm run check:wire-destructive`（`verify` に含む）は、明示コマンドの送信元（`close` · `tab -pull --close` の effect 処理と CLI アダプタ）以外で破壊的な op を組み立てた場合と、明示の `--close` を読むパーサ以外で close-after を true にした場合に CI を落とす。`destructive` はスキーマ上の印で、ワイヤのバイト列を変えず `wireProtocol` も上げない（§5.1）。

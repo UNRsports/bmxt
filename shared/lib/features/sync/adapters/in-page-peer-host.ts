@@ -43,6 +43,12 @@ export function createInPagePeerHostStabilizer(): PeerHostStabilizer {
     void handlers?.onCommand(command, via)
   }
 
+  function endSession(remoteDeviceId: SyncDeviceId | null): void {
+    if (remoteDeviceId !== null) {
+      handlers?.onSessionEnded?.(remoteDeviceId)
+    }
+  }
+
   function makeCallbacks(sessionId: string, fallbackRemote: SyncDeviceId) {
     return {
       onCommand: (command: SyncBusCommand) => {
@@ -51,6 +57,9 @@ export function createInPagePeerHostStabilizer(): PeerHostStabilizer {
       onConnectionState: (state: string) => {
         const remote = resolveRemoteForSession(sessionId) ?? fallbackRemote
         handlers?.onConnectionState(remote, state)
+      },
+      onChannelClosed: () => {
+        endSession(resolveRemoteForSession(sessionId))
       }
     }
   }
@@ -82,6 +91,7 @@ export function createInPagePeerHostStabilizer(): PeerHostStabilizer {
     if (pendingOfferSessionId === sessionId) {
       pendingOfferSessionId = null
     }
+    endSession(remoteDeviceId)
   }
 
   return {
@@ -102,6 +112,7 @@ export function createInPagePeerHostStabilizer(): PeerHostStabilizer {
         for (const [remote, sid] of sessionIdByRemote) {
           if (sid === pendingOfferSessionId) {
             sessionIdByRemote.delete(remote)
+            endSession(remote)
           }
         }
         pendingOfferSessionId = null
@@ -115,6 +126,9 @@ export function createInPagePeerHostStabilizer(): PeerHostStabilizer {
         onConnectionState: (state) => {
           const remote = resolveRemoteForSession(session.sessionId) ?? placeholderRemote
           handlers?.onConnectionState(remote, state)
+        },
+        onChannelClosed: () => {
+          endSession(resolveRemoteForSession(session.sessionId))
         }
       })
       bySessionId.set(session.sessionId, session)
@@ -144,6 +158,9 @@ export function createInPagePeerHostStabilizer(): PeerHostStabilizer {
         onConnectionState: (state) => {
           const remote = resolveRemoteForSession(sessionIdHolder) ?? trimmed
           handlers?.onConnectionState(remote, state)
+        },
+        onChannelClosed: () => {
+          endSession(resolveRemoteForSession(sessionIdHolder))
         }
       })
       sessionIdHolder = session.sessionId
@@ -195,6 +212,7 @@ export function createInPagePeerHostStabilizer(): PeerHostStabilizer {
         bySessionId.get(priorId)?.close()
         bySessionId.delete(priorId)
         sessionIdByRemote.delete(plain.fromDeviceId)
+        endSession(plain.fromDeviceId)
       }
       await session.applyAnswer(plain.sdp, plain.ice)
       rememberRemote(plain.fromDeviceId, session.sessionId)

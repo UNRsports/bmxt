@@ -96,6 +96,7 @@ Press Tab in the terminal to open a command-candidate menu with help—use it as
 | Command | Description |
 | ------- | ----------- |
 | `setting -list \| picker` | Open BMXt and run this to open the settings GUI. Choose language to switch the UI language. |
+| `setting -log-export` | Save this window's whole log, including activity received from other devices, as a text file. |
 | `tab -list` | List open tabs. |
 | `tab -list \| picker` | Show open tabs in an intuitive list UI you can browse and operate. |
 | `search -list --history` | Search browsing history as text. |
@@ -142,6 +143,8 @@ If the setup page cannot be used (old extension, missing permission), press `f` 
 #### Password (required)
 
 BMXt keeps the Family key encrypted under a password that only you know, and asks for it before anything can join, sync, or approve changes. Use the same password on every browser and the CLI. In the extension, manage it with the `password` command (`password -set`, `-unlock`, `-session 5`, …): the password is typed only in the dedicated password field that replaces the prompt line for that question, or when the CLI asks on the terminal — never give it to an agent. The key is Locked again when the browser restarts (while it is Open, Family sync runs), and the daemon started at login stays locked until you run `bmxt daemon -start` in a terminal. Approving held changes needs a short approval session (5 or 15 minutes) opened with the password; closing the BMXt window ends it. While approval is active the prompt sign is `!!!>` instead of `>`. Every request from another device passes the browser's gatekeeper, **BMXt-gate**, which decides, enforces, and records it; `sync -audit` shows the audit log.
+
+Changes from the CLI or an MCP agent are approved one at a time by default. When approving one, you can instead allow that CLI's changes without asking **until the prompt window closes** (or the CLI disconnects, the key is locked, or you revoke it). This covers everything sent through that CLI. While it is on, the window has a red frame and the device's name starts with `*`. Closing and deleting are still approved one at a time. Every request and decision appears in the prompt log. Details: [sync → standing allow](docs/commands/sync.md#sync-prompt-session).
 
 **Updating from an earlier version (to extension 0.97.1 / CLI 0.4.6):** the old plain-text Family is discarded (after you confirm) and every device re-joins with a new `bmxt-inv2.` invite or `bmxt setup`. Back up UI settings first with `setting -export` if you like. A forgotten password cannot be recovered. See [sync → Password protection](docs/commands/sync.md#sync-password).
 

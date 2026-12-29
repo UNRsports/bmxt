@@ -23,6 +23,10 @@ import {
   type SecurityGate
 } from "../../../../shared/lib/features/security/gate/gate.ts"
 import {
+  createSessionGrantStore,
+  type SessionGrantStore
+} from "../../../../shared/lib/features/security/hold/session-grant-view.ts"
+import {
   createHeldViewStore,
   type HeldViewStore
 } from "../../../../shared/lib/features/security/hold/held-view.ts"
@@ -51,6 +55,8 @@ type Sent = { to: string; command: SyncBusCommand }
 type Harness = {
   gate: SecurityGate
   views: HeldViewStore
+  sessions: SessionGrantStore
+  logs: { key: string; from: string }[]
   replies: Sent[]
   notices: Sent[]
   executed: SyncBusCommand[]
@@ -62,6 +68,8 @@ const gates: SecurityGate[] = []
 
 function harness(): Harness {
   const views = createHeldViewStore()
+  const sessions = createSessionGrantStore()
+  const logs: { key: string; from: string }[] = []
   const replies: Sent[] = []
   const notices: Sent[] = []
   const executed: SyncBusCommand[] = []
@@ -81,6 +89,10 @@ function harness(): Harness {
       executed.push(command)
     },
     onView: (holds) => views.publish(holds),
+    onSessions: (grants, watch) => sessions.publish(grants, watch),
+    onLog: (entry) => {
+      logs.push(entry as { key: string; from: string })
+    },
     state: {
       get: () => state,
       set: (next) => {
@@ -90,7 +102,7 @@ function harness(): Harness {
     now: () => clock.now
   })
   gates.push(gate)
-  return { gate, views, replies, notices, executed, clock }
+  return { gate, views, sessions, logs, replies, notices, executed, clock }
 }
 
 async function sealRoster(browser: string, familyId = "fam"): Promise<void> {
@@ -206,6 +218,50 @@ describe("security gate host (todo §38.H)", () => {
     assert.equal(h.views.list().length, 0)
     assert.equal(await h.gate.approve(view.holdId, null, view.confirmCode), false, "second click is a no-op")
     assert.equal(h.executed.length, 1)
+  })
+
+  it("carries out prompt session grants and their activity log (todo §49)", async () => {
+    const h = harness()
+    const grant = async (id: string): Promise<void> => {
+      assert.equal((await h.gate.admit(openTabs(id))).kind, "handled")
+      const view = h.views.list()[0]
+      assert.ok(view)
+      assert.equal(view.offersPromptSession, true)
+      assert.equal(h.sessions.get().watch, false)
+      assert.equal(await h.gate.approve(view.holdId, "prompt_session", view.confirmCode), true)
+      assert.equal(h.sessions.get().watch, true)
+      assert.deepEqual(h.sessions.get().grants.map((g) => g.deviceId), [PEER])
+    }
+    await grant("s1")
+    await h.gate.vaultChanged()
+    assert.equal((await h.gate.admit(openTabs("s2"))).kind, "run")
+    await h.gate.recordReply(PEER, {
+      type: "open_tabs_result",
+      id: "r1",
+      replyTo: "s2",
+      from: "self-device",
+      ok: true,
+      detail: null,
+      openedUrls: []
+    } as SyncBusCommand)
+    await h.gate.peerGone(PEER)
+    assert.equal(h.sessions.get().watch, false)
+    assert.deepEqual(
+      h.logs.map((l) => l.key.replace("security.activity.", "")),
+      ["held", "sessionStarted", "approved", "autoPassed", "resultOk", "sessionDisconnected"]
+    )
+    assert.ok(h.logs.every((l) => l.from === PEER))
+
+    await grant("s3")
+    await h.gate.revokeSession(PEER)
+    assert.equal(h.sessions.get().watch, false)
+    await grant("s4")
+    await closeApprovalSession()
+    await h.gate.vaultChanged()
+    assert.equal(h.sessions.get().watch, true, "approval is needed only to grant")
+    await lockVault()
+    await h.gate.vaultChanged()
+    assert.equal(h.sessions.get().watch, false)
   })
 
   it("refuses an approval whose confirmation code does not match (todo §38.L)", async () => {

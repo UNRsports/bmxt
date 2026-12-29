@@ -4,6 +4,7 @@ import {
   type LogChannel
 } from "../../command-line/command-output.ts"
 import { applyPromptEchoSign, applyPromptEchoSignToFirst } from "../../command-line/prompt-echo.ts"
+import { archiveLogLines } from "../../prompt-log/log-archive.ts"
 import { deriveDefaultSessionName } from "../../session/session-summary"
 import {
   applySessionPatch,
@@ -36,6 +37,17 @@ function withPromptEchoSign(patch: SessionPatch): SessionPatch {
   return patch
 }
 
+function archivePatch(patch: SessionPatch): void {
+  if (patch.type === "appendLog") {
+    const lines = patch.channel === undefined ? patch.lines : encodeLogLines(patch.lines, patch.channel)
+    archiveLogLines(patch.sessionId, lines)
+  } else if (patch.type === "setLog") {
+    archiveLogLines(patch.sessionId, patch.lines)
+  } else if (patch.type === "exitSession" && patch.appendExitLog === true) {
+    archiveLogLines(patch.sessionId, applyPromptEchoSign(["> exit"]))
+  }
+}
+
 export function useTerminalSessions(
   sessionContext?: ApplySessionPatchContext,
   hostKind: BmxtHostKind = "popup"
@@ -46,6 +58,8 @@ export function useTerminalSessions(
   setActiveSession: (sessionId: string) => void
   setSessionDisplayName: (sessionId: string, name: string) => void
   applyRunCmdPatches: (patches: readonly SessionPatch[]) => void
+  /** EN: Appends to whichever session is active when the update applies. */
+  appendLogLinesToActive: (lines: string[], channel?: LogChannel) => void
   resetSessions: () => void
 } {
   const [state, setState] = useState<TerminalSessionsStateV1>(() =>
@@ -90,6 +104,7 @@ export function useTerminalSessions(
         return
       }
       const encoded = encodeLogLines(applyPromptEchoSign(lines), channel)
+      archiveLogLines(sessionId, encoded)
       setState((prev) => {
         const next = appendLinesToSessionState(prev, sessionId, encoded)
         stateRef.current = next
@@ -98,6 +113,19 @@ export function useTerminalSessions(
     },
     []
   )
+
+  const appendLogLinesToActive = useCallback((lines: string[], channel: LogChannel = "stdout") => {
+    if (lines.length === 0) {
+      return
+    }
+    const encoded = encodeLogLines(lines, channel)
+    archiveLogLines(stateRef.current.activeId, encoded)
+    setState((prev) => {
+      const next = appendLinesToSessionState(prev, prev.activeId, encoded)
+      stateRef.current = next
+      return next
+    })
+  }, [])
 
   const setActiveSession = useCallback((sessionId: string) => {
     setState((prev) => {
@@ -119,6 +147,9 @@ export function useTerminalSessions(
         return
       }
       const signed = patches.map(withPromptEchoSign)
+      for (const patch of signed) {
+        archivePatch(patch)
+      }
       setState((prev) => {
         const next = applySessionPatches(prev, signed, sessionContextRef.current)
         stateRef.current = next
@@ -139,6 +170,7 @@ export function useTerminalSessions(
     setActiveSession,
     setSessionDisplayName,
     applyRunCmdPatches,
+    appendLogLinesToActive,
     resetSessions
   }
 }

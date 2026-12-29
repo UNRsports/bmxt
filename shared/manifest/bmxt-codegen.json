@@ -468,7 +468,7 @@
       "module": "setting",
       "canonicalName": "setting",
       "aliases": [],
-      "usagePrimary": "setting -list | setting -set <key> <value> | setting -export | setting -import | setting -bg-import [--picker] | setting -reset-default | setting -restore-setup | setting -storage internal|external|bridge | setting -pick-dir | setting -reload | setting -snapshot-storage bundled|vault|internal|external|bridge | setting -snapshot-pick-dir | setting -sync-guide | setting -save | setting -cancel | setting -exit -list | setting help",
+      "usagePrimary": "setting -list | setting -set <key> <value> | setting -export | setting -import | setting -log-export | setting -bg-import [--picker] | setting -reset-default | setting -restore-setup | setting -storage internal|external|bridge | setting -pick-dir | setting -reload | setting -snapshot-storage bundled|vault|internal|external|bridge | setting -snapshot-pick-dir | setting -sync-guide | setting -save | setting -cancel | setting -exit -list | setting help",
       "subcommands": [
         {
           "head": "-list",
@@ -484,6 +484,10 @@
         },
         {
           "head": "-import",
+          "tail": "none"
+        },
+        {
+          "head": "-log-export",
           "tail": "none"
         },
         {
@@ -1921,6 +1925,13 @@
     {
       "kind": "setting_export",
       "rustVariant": "SettingExport",
+      "access": "write",
+      "scope": "local",
+      "shape": "unit"
+    },
+    {
+      "kind": "setting_log_export",
+      "rustVariant": "SettingLogExport",
       "access": "write",
       "scope": "local",
       "shape": "unit"

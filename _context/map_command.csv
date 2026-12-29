@@ -94,6 +94,7 @@ setting,-list,,none,,setting -list,プレーン `setting.field`（読み取り�
 setting,-set,,rest,,setting -set <key> <value>,UiAction `setting_set`。即永続化（locale / edit-picker / ime-candidate-help / prompt-fire / search-legend / sync-enabled / fg / bg-color / size / font / search-*-highlight / picker-* / bg-image clear）。列ピッカーは同形行を `submitConstructedLine`。,§7 CUI wizard。0.96.1: prompt-fire・コマンド実装改善。0.96.1: DEFAULT_UI_LOCALE=en。0.96.3: sync-enabled（即時反映）
 setting,-export,,none,,setting -export,UiAction `setting_export`。設定 zip 書き出し。,§7
 setting,-import,,none,,setting -import,UiAction `setting_import`。zip ファイルピッカー→即保存。,§7
+setting,-log-export,,none,,setting -log-export,UiAction `setting_log_export`。この窓のログ全体を `bmxt-prompt-log-YYYYMMDD-HHMMSS.txt` で保存。,§49: ブラウザの窓のみ
 setting,-bg-import,,rest,,setting -bg-import [--picker],UiAction `setting_bg_import`。背景画像ファイルピッカー（`--picker` はピッカー列レイヤ）。,§7
 setting,-reset-default,,none,,setting -reset-default,UiAction `setting_reset_default`。外観既定へ戻す。,§7
 setting,-restore-setup,,none,,setting -restore-setup,UiAction `setting_restore_setup`。bmxt setup 送信前の退避から UI 設定を復元。,§33。0.96.6

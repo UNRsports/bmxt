@@ -111,6 +111,18 @@
     "ja": "setting: 設定を {filename} として保存しました",
     "en": "setting: settings saved as {filename}"
   },
+  "setting.logExport.done": {
+    "en": "setting: saved {count} log lines as {filename}",
+    "ja": "setting: ログ {count} 行を {filename} として保存しました"
+  },
+  "setting.logExport.empty": {
+    "en": "setting: there is no log to save yet",
+    "ja": "setting: 保存するログがまだありません"
+  },
+  "setting.logExport.session": {
+    "en": "===== session {index} =====",
+    "ja": "===== セッション {index} ====="
+  },
   "setting.import.cancelled": {
     "ja": "setting: インポートをキャンセルしました",
     "en": "setting: import cancelled"

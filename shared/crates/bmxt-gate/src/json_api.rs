@@ -8,7 +8,7 @@ pub use bmxt_vault::clock::now_from_js;
 use bmxt_vault::storage_state::vault_storage_state;
 
 use crate::effect::Effect;
-use crate::gate::{step, GateEvent, GateState};
+use crate::gate::{abandon_sessions, ends_sessions, step, GateEvent, GateState};
 use crate::hold_prompt::{prompt_candidates, prompt_step, PromptContext, PromptEvent, PromptState};
 use crate::ids::IdSource;
 use crate::messages::{failure_reply, Envelope, IDEMPOTENCY_BUSY_DETAIL};
@@ -75,10 +75,18 @@ pub fn gate_step_json(
     } else {
         match parse_snapshot(snapshot_json) {
             Some(s) => Some(s),
+            None if ends_sessions(&event) => {
+                let result = abandon_sessions(&mut state);
+                return step_out(&state, &result.effects, None);
+            }
             None => return step_out(&state, &[], None),
         }
     };
     let ids = IdSource::from_b64(entropy_b64);
+    if ids.is_none() && snapshot.is_some() && ends_sessions(&event) {
+        let result = abandon_sessions(&mut state);
+        return step_out(&state, &result.effects, None);
+    }
     let result = step(&mut state, event, snapshot.as_ref(), ids, now);
     step_out(&state, &result.effects, result.accepted)
 }

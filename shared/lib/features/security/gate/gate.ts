@@ -65,6 +65,10 @@ export type SecurityGateDeps = {
   execute: HeldExecute
   /** EN: Latest held-request list for the UI (Rust `view` effect). */
   onView: (holds: readonly unknown[]) => void
+  /** EN: Active prompt session grants and the red frame (Rust `view` effect, todo §49). */
+  onSessions?: (sessions: readonly unknown[], watch: boolean) => void
+  /** EN: One activity entry for the prompt log (Rust `log` effect). */
+  onLog?: (entry: unknown) => void
   state: GateStateCell
   now?: () => number
 }
@@ -80,6 +84,12 @@ export type SecurityGate = {
   /** EN: The approval picker started / ended a dialogue on this request (Rust stops / restarts its clock). */
   engage(holdId: string): Promise<void>
   release(holdId: string): Promise<void>
+  /** EN: The following never throw: when storage fails, Rust drops every prompt session grant. */
+  revokeSession(deviceId: string): Promise<void>
+  peerGone(deviceId: string): Promise<void>
+  vaultChanged(): Promise<void>
+  /** EN: Record a reply this browser is sending (activity log only; never throws). */
+  recordReply(to: string, command: SyncBusCommand): Promise<void>
   dispose(): void
 }
 
@@ -90,6 +100,25 @@ type GateEvent =
   | { kind: "engage"; holdId: string }
   | { kind: "release"; holdId: string }
   | { kind: "tick" }
+  | { kind: "session_revoke"; deviceId: string }
+  | { kind: "peer_gone"; deviceId: string }
+  | { kind: "vault_changed" }
+  | { kind: "abandon_sessions" }
+  | { kind: "replied"; to: string; command: ReplyHead }
+
+/** EN: Envelope and outcome of a reply; result bodies are not copied into WASM for the log. */
+type ReplyHead = { type: string; id: string; from: string; ok?: boolean; detail?: string }
+
+function replyHeadOf(command: SyncBusCommand): ReplyHead {
+  const head: ReplyHead = { type: command.type, id: command.id, from: command.from }
+  if ("ok" in command && typeof command.ok === "boolean") {
+    head.ok = command.ok
+  }
+  if ("detail" in command && typeof command.detail === "string") {
+    head.detail = command.detail
+  }
+  return head
+}
 
 /**
  * EN: A command object from a Rust effect. Rust only emits the inbound command it was given or
@@ -170,6 +199,14 @@ export function createSecurityGate(deps: SecurityGateDeps): SecurityGate {
           break
         case "view":
           deps.onView(effect.holds)
+          deps.onSessions?.(effect.sessions, effect.watch)
+          break
+        case "log":
+          try {
+            deps.onLog?.(effect.entry)
+          } catch (err) {
+            console.warn("[bmxt-security] activity log failed", err)
+          }
           break
         default:
           break
@@ -185,6 +222,23 @@ export function createSecurityGate(deps: SecurityGateDeps): SecurityGate {
     }
     const runs = await perform(reply.effects)
     return { runs, accepted: reply.accepted === true }
+  }
+
+  async function runEndingEvent(event: GateEvent): Promise<void> {
+    try {
+      await runEvent(event)
+      return
+    } catch (err) {
+      console.warn("[bmxt-security] could not end a grant normally", err)
+    }
+    try {
+      await runEvent({ kind: "abandon_sessions" })
+    } catch (err) {
+      console.warn("[bmxt-security] could not drop grants; clearing gate state", err)
+      deps.state.set("")
+      deps.onView([])
+      deps.onSessions?.([], false)
+    }
   }
 
   return {
@@ -224,6 +278,29 @@ export function createSecurityGate(deps: SecurityGateDeps): SecurityGate {
 
     async release(holdId) {
       await runEvent({ kind: "release", holdId })
+    },
+
+    revokeSession(deviceId) {
+      return runEndingEvent({ kind: "session_revoke", deviceId })
+    },
+
+    peerGone(deviceId) {
+      return runEndingEvent({ kind: "peer_gone", deviceId })
+    },
+
+    vaultChanged() {
+      return runEndingEvent({ kind: "vault_changed" })
+    },
+
+    async recordReply(to, command) {
+      if (deps.onLog === undefined) {
+        return
+      }
+      try {
+        await runEvent({ kind: "replied", to, command: replyHeadOf(command) })
+      } catch (err) {
+        console.warn("[bmxt-security] activity log failed", err)
+      }
     },
 
     dispose() {

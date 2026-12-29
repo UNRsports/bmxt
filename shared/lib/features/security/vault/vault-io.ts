@@ -277,6 +277,14 @@ export function runPasswordDialogueStep(
   })
 }
 
+/** EN: Same as `subscribeVaultChanges`; does nothing in a context without storage events. */
+export function subscribeVaultChangesIfAvailable(listener: () => void): () => void {
+  if (typeof chrome === "undefined" || chrome.storage?.onChanged === undefined) {
+    return () => {}
+  }
+  return subscribeVaultChanges(listener)
+}
+
 /**
  * EN: Fires when the vault, unlocked state or legacy membership changes in any context.
  * JA: いずれかのコンテキストで金庫 · 解錠状態 · 旧参加情報が変わったときに呼ばれる。

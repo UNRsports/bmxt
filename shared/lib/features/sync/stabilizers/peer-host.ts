@@ -9,6 +9,8 @@ export type PeerHostSessionHandlers = {
    */
   onCommand: (command: SyncBusCommand, via: SyncDeviceId) => void | Promise<void>
   onConnectionState: (deviceId: SyncDeviceId, state: string) => void
+  /** EN: A bound session was dropped or replaced, or its DataChannel closed. */
+  onSessionEnded?: (deviceId: SyncDeviceId) => void
 }
 
 /**

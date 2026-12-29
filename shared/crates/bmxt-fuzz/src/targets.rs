@@ -1106,9 +1106,33 @@ pub fn security_evaluate(data: &[u8]) {
         assert_eq!(verdict, "deny", "unparseable meta must deny");
         return;
     };
-    if serde_json::from_str::<PolicyState>(fields[1]).is_err() {
+    let Ok(mut granted) = serde_json::from_str::<PolicyState>(fields[1]) else {
         assert_eq!(verdict, "deny", "unparseable state must deny");
         return;
+    };
+    assert!(
+        granted.prompt_session_grants.is_empty(),
+        "prompt session grants read from JSON"
+    );
+    let at = now.max(0.0) as u64;
+    let without_grant = bmxt_security::evaluate(&meta, &granted, at);
+    granted.prompt_session_grants.push(meta.from.clone());
+    let with_grant = bmxt_security::evaluate(&meta, &granted, at);
+    let destructive = bmxt_security::DESTRUCTIVE_OPS
+        .iter()
+        .any(|(t, tag)| *t == meta.command_type && Some(*tag) == meta.op_kind.as_deref());
+    if destructive && meta.sender_kind != SenderKind::Browser {
+        assert_ne!(
+            with_grant,
+            bmxt_security::Verdict::Allow,
+            "prompt session grant let a destructive op through"
+        );
+    }
+    if without_grant != bmxt_security::Verdict::Hold || meta.sender_kind == SenderKind::Browser {
+        assert_eq!(
+            with_grant, without_grant,
+            "prompt session grant may only lift a non-browser hold"
+        );
     }
     if verdict != "allow" {
         return;
@@ -1312,7 +1336,7 @@ pub fn security_hold_queue(data: &[u8]) {
     }
 }
 
-const GATE_EFFECT_KINDS: [&str; 7] = [
+const GATE_EFFECT_KINDS: [&str; 8] = [
     "need_snapshot",
     "run",
     "reply",
@@ -1320,6 +1344,7 @@ const GATE_EFFECT_KINDS: [&str; 7] = [
     "store",
     "timer",
     "view",
+    "log",
 ];
 
 /// EN: BMXt-gate state machine over JSON (`state \0 event \0 snapshot \0 entropy \0 now`).
@@ -1350,7 +1375,35 @@ pub fn security_gate_step(data: &[u8]) {
         if kind == "store" && fields[2].is_empty() {
             panic!("store without a snapshot");
         }
+        if kind == "log" {
+            let entry = &effect["entry"];
+            let key = entry["key"].as_str().expect("log key");
+            assert!(
+                bmxt_gate::activity::ACTIVITY_KEYS.contains(&key),
+                "unknown log key {key}"
+            );
+            for value in [
+                &entry["from"],
+                &entry["params"]["request"],
+                &entry["params"]["detail"],
+            ] {
+                let shown = value.as_str().expect("log text");
+                assert!(
+                    !shown.chars().any(char::is_control),
+                    "control character in a log line"
+                );
+            }
+        }
+        if kind == "view" {
+            let sessions = effect["sessions"].as_array().expect("sessions");
+            assert_eq!(
+                effect["watch"],
+                serde_json::Value::Bool(!sessions.is_empty()),
+                "the red frame follows the grants"
+            );
+        }
     }
+    gate_session_invariants(fields[0], fields[1], state, &out["accepted"]);
     assert!(runs.len() <= 1, "more than one run effect");
     if let Ok(parsed_event) = serde_json::from_str::<serde_json::Value>(fields[1]) {
         gate_engage_invariants(state, &parsed_event, effects);
@@ -1398,6 +1451,37 @@ pub fn security_gate_step(data: &[u8]) {
             );
         }
         other => panic!("run effect for event {other:?}"),
+    }
+}
+
+fn session_ids(state: &str) -> Vec<String> {
+    let Ok(parsed) = serde_json::from_str::<bmxt_gate::gate::GateState>(state) else {
+        return Vec::new();
+    };
+    parsed
+        .prompt_sessions
+        .into_iter()
+        .map(|s| s.device_id)
+        .collect()
+}
+
+/// EN: A prompt session grant appears only through an accepted approval that asked for it.
+fn gate_session_invariants(before: &str, event: &str, after: &str, accepted: &serde_json::Value) {
+    let old = session_ids(before);
+    let new = session_ids(after);
+    let Ok(event) = serde_json::from_str::<bmxt_gate::gate::GateEvent>(event) else {
+        assert_eq!(old, new, "an unreadable event changed grants");
+        return;
+    };
+    let asked = match &event {
+        bmxt_gate::gate::GateEvent::Approve { grant, .. } => {
+            grant.as_deref() == Some(bmxt_security::PROMPT_SESSION_TOKEN)
+                && accepted == &serde_json::Value::Bool(true)
+        }
+        _ => false,
+    };
+    for id in &new {
+        assert!(asked || old.contains(id), "grant appeared without approval");
     }
 }
 
@@ -1579,7 +1663,13 @@ pub fn security_hold_prompt(data: &[u8]) {
                 now_ms.saturating_sub(created) >= bmxt_gate::hold_prompt::HOLD_PROMPT_ARM_DELAY_MS,
                 "approval before the arm delay"
             );
-            if let Some(grant) = action["grant"].as_str() {
+            if action["grant"] == "prompt_session" {
+                assert_eq!(
+                    hold["offersPromptSession"],
+                    serde_json::Value::Bool(true),
+                    "prompt session grant that was not offered"
+                );
+            } else if let Some(grant) = action["grant"].as_str() {
                 assert!(
                     hold["offersWindowGrant"] == serde_json::Value::Bool(true),
                     "grant offered to a one-shot sender"

@@ -104,6 +104,7 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
     { head: "-set", trailingTokens: [] as const, tail: "rest" },
     { head: "-export", trailingTokens: [] as const, tail: "none" },
     { head: "-import", trailingTokens: [] as const, tail: "none" },
+    { head: "-log-export", trailingTokens: [] as const, tail: "none" },
     { head: "-bg-import", trailingTokens: ["--picker"] as const, tail: "none" },
     { head: "-reset-default", trailingTokens: [] as const, tail: "none" },
     { head: "-restore-setup", trailingTokens: [] as const, tail: "none" },
@@ -286,7 +287,7 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
       return false
     case "setting": {
       const lower = token.toLowerCase()
-      return lower === "-list" || lower === "-set" || lower === "-export" || lower === "-import" || lower === "-bg-import" || lower === "-reset-default" || lower === "-restore-setup" || lower === "-storage" || lower === "-pick-dir" || lower === "-reload" || lower === "-snapshot-storage" || lower === "-snapshot-pick-dir" || lower === "-sync-guide" || lower === "-save" || lower === "-cancel" || lower === "-exit" || lower === "help"
+      return lower === "-list" || lower === "-set" || lower === "-export" || lower === "-import" || lower === "-log-export" || lower === "-bg-import" || lower === "-reset-default" || lower === "-restore-setup" || lower === "-storage" || lower === "-pick-dir" || lower === "-reload" || lower === "-snapshot-storage" || lower === "-snapshot-pick-dir" || lower === "-sync-guide" || lower === "-save" || lower === "-cancel" || lower === "-exit" || lower === "help"
     }
     case "tutorial": {
       const lower = token.toLowerCase()

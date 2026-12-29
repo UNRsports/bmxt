@@ -60,6 +60,16 @@ function listLines(
   return out
 }
 
+function grantNoteOf(hold: HeldRequestView, locale: UiLocale): string {
+  if (hold.offersWindowGrant) {
+    return tSecurity("security.hold.windowNote", locale)
+  }
+  if (hold.offersPromptSession === true) {
+    return tSecurity("security.hold.sessionNote", locale)
+  }
+  return tSecurity("security.hold.oneShotNote", locale)
+}
+
 function detailLines(hold: HeldRequestView, nowMs: number, locale: UiLocale): SubPromptLogLine[] {
   const out: SubPromptLogLine[] = []
   const title = tSecurity("security.hold.title", locale, { sender: hold.senderLabel })
@@ -94,9 +104,7 @@ function detailLines(hold: HeldRequestView, nowMs: number, locale: UiLocale): Su
     tone: "muted"
   })
   out.push({
-    text: hold.offersWindowGrant
-      ? tSecurity("security.hold.windowNote", locale)
-      : tSecurity("security.hold.oneShotNote", locale),
+    text: grantNoteOf(hold, locale),
     tone: "muted"
   })
   out.push(BLANK)

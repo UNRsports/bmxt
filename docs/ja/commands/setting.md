@@ -15,6 +15,7 @@ UI 表示言語と **ターミナル＋ピッカー列の外観**は、専用の
 | **`setting -list | picker`** + **Enter** | **setting** ピッカー列を開く（committed 設定のミラー）。適用はワンショット行を submit。 |
 | **`setting -set <key> <value>`** + **Enter** | 検証のうえ **即保存**（下記の閉集合キー）。 |
 | **`setting -export`** / **`-import`** | zip バックアップ書き出し／zip ファイルピッカー→即保存。 |
+| **`setting -log-export`** | この窓を開いてからのログ全体を平文（`bmxt-prompt-log-YYYYMMDD-HHMMSS.txt`）でダウンロードする。`clear` で消した行、表示上限 5000 行から外れた行、閉じたセッション、`[sync]` の[活動記録](sync.md#sync-prompt-session)も含む。セッションが複数あれば番号付きの見出しで区切る。記録は上限なしで窓のメモリにだけ持つため、長く開くほどメモリを使い、閉じると消える。パスワードと確認用の符号はログに残らず、招待 · 接続の符号は伏せるが、URL や題名は含まれることがある。複合行の中でも使える。ブラウザの窓専用で、door と MCP は拒否し、CLI の REPL は拡張での実行を案内する。 |
 | **`setting -bg-import [--picker]`** | 背景画像ファイルピッカー（任意 **`--picker`** レイヤ）。 |
 | **`setting -reset-default`** | 外観を既定に戻して保存。 |
 | **`setting -restore-setup`** | 直近の `bmxt setup` の設定送信で上書きされる前に退避した UI 設定を復元し、退避を削除する（拡張機能のみ）。外部フォルダへ書けずに setup が保存先を内部へ切り替えた場合、戻すには `setting -storage external` を実行する。 |

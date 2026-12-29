@@ -11,12 +11,14 @@ use serde_json::{json, Value};
 
 use bmxt_security::audit::audit_worthy;
 use bmxt_security::{
-    authorize, evaluate, is_valid_id, normalize_reason, offers_window_grant, AdmitOutcome,
+    authorize, classify, evaluate, is_passive_op, is_valid_id, normalize_reason,
+    offers_prompt_session_grant, offers_window_grant, prompt_session_grant_covers, AdmitOutcome,
     ApprovalState, AuditVerdict, AuthorizeVerdict, DenyReason, GateAction, GrantDuration,
-    HoldEntry, HoldQueue, InboundMeta, Verdict, PASS_THROUGH_TYPES,
-    SECURITY_HOLD_NOTICE_WAIT_MAX_MS,
+    HoldEntry, HoldQueue, InboundMeta, PolicyClass, Verdict, PASS_THROUGH_TYPES,
+    PROMPT_SESSION_TOKEN, SECURITY_HOLD_NOTICE_WAIT_MAX_MS,
 };
 
+use crate::activity::{self, grant_entry, request_entry, verdict_entry};
 use crate::audit_log::AuditWriter;
 use crate::effect::{Effect, Slot};
 use crate::hold_prompt::{confirm_code_from, confirm_matches, CONFIRM_CODE_LEN};
@@ -35,6 +37,12 @@ use crate::summary::{summarize, HeldSummary};
 const TIMER_SLACK_MS: i64 = 5;
 /// EN: Audit reason when an approval carries the wrong confirmation code.
 const CONFIRM_MISMATCH_REASON: &str = "confirm_mismatch";
+/// EN: Upper bound of prompt session grants kept at once.
+pub const PROMPT_SESSION_MAX: usize = 32;
+const SESSION_PASSED_REASON: &str = "prompt_session";
+const SESSION_GRANTED_REASON: &str = "grant:prompt_session";
+const SESSION_REVOKED_REASON: &str = "prompt_session:revoked";
+const SESSION_DISCONNECTED_REASON: &str = "prompt_session:disconnected";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -44,6 +52,8 @@ pub struct HeldRecord {
     pub command: Value,
     pub sender_kind: String,
     pub offers_window_grant: bool,
+    #[serde(default)]
+    pub offers_prompt_session: bool,
     pub reason: Option<String>,
     pub display_name: Option<String>,
     pub summary: HeldSummary,
@@ -64,6 +74,17 @@ pub struct GateState {
     pub queue: HoldQueue,
     #[serde(default)]
     pub held: Vec<HeldRecord>,
+    /// EN: Senders whose changes run without a hold until the prompt window closes (todo §49).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prompt_sessions: Vec<PromptSession>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptSession {
+    pub device_id: String,
+    #[serde(default)]
+    pub display_name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -96,6 +117,25 @@ pub enum GateEvent {
         hold_id: String,
     },
     Tick,
+    /// EN: The user ended a prompt session grant.
+    SessionRevoke {
+        #[serde(rename = "deviceId")]
+        device_id: String,
+    },
+    /// EN: The connection to this peer ended.
+    PeerGone {
+        #[serde(rename = "deviceId")]
+        device_id: String,
+    },
+    /// EN: Vault state changed; grants end when the key is locked.
+    VaultChanged,
+    /// EN: Storage could not be read while a grant had to end or be re-checked: drop them all.
+    AbandonSessions,
+    /// EN: This browser replied to a request (activity log only).
+    Replied {
+        to: String,
+        command: Value,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -172,11 +212,60 @@ impl Work {
         }
     }
 
+    fn verdict(&mut self, key: &str, command: &Value, env: &Envelope, detail: &str, failed: bool) {
+        let name = self.ctx.roster.display_name(&env.from);
+        let effect = verdict_entry(key, command, env, name.as_deref(), detail, failed);
+        self.effects.push(effect);
+    }
+
+    fn arrived(&mut self, key: &str, command: &Value, env: &Envelope) {
+        let name = self.ctx.roster.display_name(&env.from);
+        let effect = request_entry(key, command, env, name.as_deref());
+        self.effects.push(effect);
+    }
+
+    /// EN: A sender that arrived while locked looks `unknown`; withdraw the offer once the
+    ///     verified roster shows it is a browser.
+    fn withdraw_browser_offers(&self, state: &mut GateState) {
+        for record in state.held.iter_mut() {
+            if !record.offers_prompt_session {
+                continue;
+            }
+            let Some(from) = record.command.get("from").and_then(Value::as_str) else {
+                record.offers_prompt_session = false;
+                continue;
+            };
+            if offers_window_grant(self.ctx.roster.sender_kind(from)) {
+                record.offers_prompt_session = false;
+            }
+        }
+    }
+
+    /// EN: Drop grants that outlived their key, and any beyond the bound.
+    fn settle_sessions(&mut self, state: &mut GateState) {
+        self.withdraw_browser_offers(state);
+        if state.prompt_sessions.is_empty() {
+            return;
+        }
+        if self.ctx.grants_key().is_none() {
+            for session in state.prompt_sessions.drain(..) {
+                self.effects.push(grant_entry(
+                    activity::LOG_SESSION_LOCKED,
+                    &session.device_id,
+                    session.display_name.as_deref(),
+                ));
+            }
+            return;
+        }
+        state.prompt_sessions.truncate(PROMPT_SESSION_MAX);
+    }
+
     fn finish_expired(&mut self, records: Vec<HeldRecord>) {
         for record in records {
             let Some(env) = Envelope::of(&record.command) else {
                 continue;
             };
+            self.verdict(activity::LOG_EXPIRED, &record.command, &env, "", true);
             self.audit
                 .record(&env.from, &env.command_type, AuditVerdict::Expire, None);
             self.notice(&env, NoticeState::Expired);
@@ -233,6 +322,7 @@ fn view_effect(state: &GateState) -> Effect {
             "displayName": record.display_name,
             "senderKind": record.sender_kind,
             "offersWindowGrant": record.offers_window_grant,
+            "offersPromptSession": record.offers_prompt_session,
             "reason": record.reason,
             "summary": record.summary,
             "confirmCode": record.confirm_code,
@@ -241,7 +331,16 @@ fn view_effect(state: &GateState) -> Effect {
             "paused": entry.paused_at_ms.is_some(),
         }));
     }
-    Effect::View { holds }
+    let sessions: Vec<Value> = state
+        .prompt_sessions
+        .iter()
+        .map(|s| json!({ "deviceId": s.device_id, "displayName": s.display_name }))
+        .collect();
+    Effect::View {
+        holds,
+        watch: !sessions.is_empty(),
+        sessions,
+    }
 }
 
 fn timer_effect(state: &GateState) -> Effect {
@@ -282,6 +381,13 @@ fn hold(state: &mut GateState, work: &mut Work, command: Value, env: &Envelope) 
                 AuditVerdict::Reject,
                 Some(SECURITY_INVALID_REASON_DETAIL),
             );
+            work.verdict(
+                activity::LOG_REJECTED,
+                &command,
+                env,
+                SECURITY_INVALID_REASON_DETAIL,
+                true,
+            );
             work.failure(env, SECURITY_INVALID_REASON_DETAIL);
             return;
         }
@@ -308,11 +414,15 @@ fn hold(state: &mut GateState, work: &mut Work, command: Value, env: &Envelope) 
             let kind = work.ctx.roster.sender_kind(&env.from);
             let summary = summarize(&command, &env.command_type);
             let wait_extends = command.get("waitExtends") == Some(&Value::Bool(true));
+            let offers_prompt_session =
+                offers_prompt_session_grant(kind, &env.command_type, summary.op_kind.as_deref());
+            work.arrived(activity::LOG_HELD, &command, env);
             state.held.push(HeldRecord {
                 hold_id,
                 command,
                 sender_kind: sender_kind_token(kind).to_string(),
                 offers_window_grant: offers_window_grant(kind),
+                offers_prompt_session,
                 reason,
                 display_name: work.ctx.roster.display_name(&env.from),
                 summary,
@@ -323,7 +433,9 @@ fn hold(state: &mut GateState, work: &mut Work, command: Value, env: &Envelope) 
                 .record(&env.from, &env.command_type, AuditVerdict::Hold, None);
             work.notice(env, NoticeState::Held);
         }
-        AdmitOutcome::Duplicate => {}
+        AdmitOutcome::Duplicate => {
+            work.verdict(activity::LOG_DUPLICATE, &command, env, "", false);
+        }
         other => {
             work.audit.record(
                 &env.from,
@@ -331,6 +443,7 @@ fn hold(state: &mut GateState, work: &mut Work, command: Value, env: &Envelope) 
                 AuditVerdict::Reject,
                 Some(other.token()),
             );
+            work.verdict(activity::LOG_REJECTED, &command, env, other.token(), true);
             work.notice(env, NoticeState::Rejected);
             work.failure(env, HOLD_REJECTED_DETAIL);
         }
@@ -348,7 +461,8 @@ fn inbound(
         return StepResult::effects(Vec::new());
     };
     if PASS_THROUGH_TYPES.contains(&env.command_type.as_str()) {
-        return StepResult::effects(vec![Effect::Run { command }]);
+        let log = activity::traffic_entry(&command, &env);
+        return StepResult::effects(vec![log, Effect::Run { command }]);
     }
     let Some(snapshot) = snapshot else {
         return StepResult::effects(vec![Effect::NeedSnapshot]);
@@ -357,19 +471,37 @@ fn inbound(
         return StepResult::effects(Vec::new());
     };
     let mut work = Work::new(Context::derive(snapshot, now_ms), ids);
+    work.settle_sessions(state);
     let meta = InboundMeta {
         command_type: env.command_type.clone(),
         from: env.from.clone(),
         sender_kind: work.ctx.roster.sender_kind(&env.from),
         op_kind: op_kind_of(&command),
     };
-    let verdict = evaluate(&meta, &work.ctx.policy_state(), now_u64(now_ms));
+    let mut policy = work.ctx.policy_state();
+    for session in &state.prompt_sessions {
+        policy.prompt_session_grants.push(session.device_id.clone());
+    }
+    let verdict = evaluate(&meta, &policy, now_u64(now_ms));
+    let granted_change = classify(&meta.command_type) == Some(PolicyClass::Mutate)
+        && !is_passive_op(&meta.command_type, meta.op_kind.as_deref());
     match verdict {
         Verdict::Allow => {
             if audit_worthy(&meta, verdict) {
+                let reason = if granted_change && prompt_session_grant_covers(&meta, &policy) {
+                    Some(SESSION_PASSED_REASON)
+                } else {
+                    None
+                };
                 work.audit
-                    .record(&env.from, &env.command_type, AuditVerdict::Allow, None);
+                    .record(&env.from, &env.command_type, AuditVerdict::Allow, reason);
             }
+            let key = if granted_change {
+                activity::LOG_AUTO_PASSED
+            } else {
+                activity::LOG_ALLOWED
+            };
+            work.arrived(key, &command, &env);
             work.effects.push(Effect::Run { command });
         }
         Verdict::Deny(reason) => {
@@ -380,6 +512,7 @@ fn inbound(
                 AuditVerdict::Deny,
                 Some(detail),
             );
+            work.verdict(activity::LOG_BLOCKED_BY_GATE, &command, &env, detail, true);
             if reason != DenyReason::InvalidInput {
                 work.failure(&env, detail);
             }
@@ -432,6 +565,156 @@ fn save_window_grant(work: &mut Work, device_id: &str, expires_at_ms: Option<i64
     true
 }
 
+/// EN: Re-checks the sender now: the roster may have changed while the request waited.
+fn start_session(
+    state: &mut GateState,
+    work: &mut Work,
+    record: &HeldRecord,
+    env: &Envelope,
+) -> bool {
+    let op = op_kind_of(&record.command);
+    let kind = work.ctx.roster.sender_kind(&env.from);
+    if !record.offers_prompt_session
+        || !offers_prompt_session_grant(kind, &env.command_type, op.as_deref())
+        || !is_valid_id(&env.from)
+    {
+        return false;
+    }
+    if state
+        .prompt_sessions
+        .iter()
+        .any(|s| s.device_id == env.from)
+    {
+        return true;
+    }
+    if state.prompt_sessions.len() >= PROMPT_SESSION_MAX {
+        return false;
+    }
+    let display_name = work.ctx.roster.display_name(&env.from);
+    work.effects.push(grant_entry(
+        activity::LOG_SESSION_STARTED,
+        &env.from,
+        display_name.as_deref(),
+    ));
+    state.prompt_sessions.push(PromptSession {
+        device_id: env.from.clone(),
+        display_name,
+    });
+    true
+}
+
+fn end_session(
+    state: &mut GateState,
+    mut work: Work,
+    device_id: &str,
+    key: &str,
+    reason: &str,
+) -> StepResult {
+    if let Some(index) = state
+        .prompt_sessions
+        .iter()
+        .position(|s| s.device_id == device_id)
+    {
+        let session = state.prompt_sessions[index].clone();
+        state.prompt_sessions.retain(|s| s.device_id != device_id);
+        work.audit.record(
+            device_id,
+            PROMPT_SESSION_TOKEN,
+            AuditVerdict::Revoke,
+            Some(reason),
+        );
+        work.effects
+            .push(grant_entry(key, device_id, session.display_name.as_deref()));
+    }
+    StepResult::effects(work.finish(state))
+}
+
+/// EN: A request that arrived before its peer disconnected cannot start a grant afterwards.
+fn forget_peer_offers(state: &mut GateState, device_id: &str) -> bool {
+    let mut changed = false;
+    for record in state.held.iter_mut() {
+        if !record.offers_prompt_session {
+            continue;
+        }
+        if record.command.get("from").and_then(Value::as_str) == Some(device_id) {
+            record.offers_prompt_session = false;
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// EN: Fail closed without storage: no grant and no open offer survives.
+pub fn abandon_sessions(state: &mut GateState) -> StepResult {
+    let mut effects = Vec::new();
+    let mut changed = !state.prompt_sessions.is_empty();
+    for session in state.prompt_sessions.drain(..) {
+        effects.push(grant_entry(
+            activity::LOG_SESSION_REVOKED,
+            &session.device_id,
+            session.display_name.as_deref(),
+        ));
+    }
+    for record in state.held.iter_mut() {
+        if record.offers_prompt_session {
+            record.offers_prompt_session = false;
+            changed = true;
+        }
+    }
+    if changed {
+        effects.push(view_effect(state));
+    }
+    StepResult::effects(effects)
+}
+
+pub fn ends_sessions(event: &GateEvent) -> bool {
+    matches!(
+        event,
+        GateEvent::SessionRevoke { .. } | GateEvent::PeerGone { .. } | GateEvent::VaultChanged
+    )
+}
+
+/// EN: Events settled without storage; `None` when a snapshot is needed.
+fn without_snapshot(state: &mut GateState, event: &GateEvent) -> Option<StepResult> {
+    match event {
+        GateEvent::AbandonSessions => Some(abandon_sessions(state)),
+        GateEvent::Replied { to, command } => match Envelope::of(command) {
+            Some(env) => Some(StepResult::effects(vec![activity::result_entry(
+                to, command, &env,
+            )])),
+            None => Some(StepResult::effects(Vec::new())),
+        },
+        GateEvent::PeerGone { device_id } => {
+            let changed = forget_peer_offers(state, device_id);
+            if state
+                .prompt_sessions
+                .iter()
+                .any(|s| &s.device_id == device_id)
+            {
+                return None;
+            }
+            if changed {
+                return Some(StepResult::effects(vec![view_effect(state)]));
+            }
+            Some(StepResult::effects(Vec::new()))
+        }
+        GateEvent::VaultChanged => {
+            let pending = state.held.iter().any(|r| r.offers_prompt_session);
+            if state.prompt_sessions.is_empty() && !pending {
+                return Some(StepResult::effects(Vec::new()));
+            }
+            None
+        }
+        GateEvent::SessionRevoke { .. } => {
+            if state.prompt_sessions.is_empty() {
+                return Some(StepResult::effects(Vec::new()));
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
 fn approve(
     state: &mut GateState,
     mut work: Work,
@@ -450,11 +733,20 @@ fn approve(
                 AuditVerdict::Blocked,
                 Some(CONFIRM_MISMATCH_REASON),
             );
+            work.verdict(
+                activity::LOG_BLOCKED,
+                &pending.command,
+                &env,
+                CONFIRM_MISMATCH_REASON,
+                true,
+            );
         }
         return StepResult::click(work.finish(state), false);
     }
+    let wants_session = grant == Some(PROMPT_SESSION_TOKEN);
     let duration = match grant {
         None => None,
+        Some(_) if wants_session => None,
         Some(token) => match GrantDuration::from_token(token) {
             Some(d) => Some((d, token)),
             None => return StepResult::click(work.finish(state), false),
@@ -463,7 +755,7 @@ fn approve(
     let Some(env) = Envelope::of(&pending.command) else {
         return StepResult::click(work.finish(state), false);
     };
-    let action = if duration.is_some() {
+    let action = if duration.is_some() || wants_session {
         GateAction::GrantWindow
     } else {
         GateAction::ApproveHold
@@ -476,6 +768,13 @@ fn approve(
             &env.command_type,
             AuditVerdict::Blocked,
             Some(reason.token()),
+        );
+        work.verdict(
+            activity::LOG_BLOCKED,
+            &pending.command,
+            &env,
+            reason.token(),
+            true,
         );
         return StepResult::click(work.finish(state), false);
     }
@@ -494,9 +793,18 @@ fn approve(
                 .and_then(|ms| i64::try_from(ms).ok());
             if save_window_grant(&mut work, &env.from, expires) {
                 granted = Some(format!("grant:{token}"));
+                work.effects.push(grant_entry(
+                    activity::LOG_WINDOW_GRANTED,
+                    &env.from,
+                    record.display_name.as_deref(),
+                ));
             }
         }
     }
+    if wants_session && start_session(state, &mut work, &record, &env) {
+        granted = Some(SESSION_GRANTED_REASON.to_string());
+    }
+    work.verdict(activity::LOG_APPROVED, &record.command, &env, "", false);
     work.audit.record(
         &env.from,
         &env.command_type,
@@ -527,6 +835,7 @@ fn deny(state: &mut GateState, mut work: Work, hold_id: &str) -> StepResult {
     if let Some(env) = Envelope::of(&record.command) {
         work.audit
             .record(&env.from, &env.command_type, AuditVerdict::Refuse, None);
+        work.verdict(activity::LOG_DENIED, &record.command, &env, "", true);
         work.notice(&env, NoticeState::Denied);
         work.failure(&env, HOLD_DENIED_DETAIL);
     }
@@ -596,13 +905,17 @@ pub fn step(
     if let GateEvent::Inbound { command } = event {
         return inbound(state, command, snapshot, ids, now_ms);
     }
+    if let Some(result) = without_snapshot(state, &event) {
+        return result;
+    }
     let Some(snapshot) = snapshot else {
         return StepResult::effects(vec![Effect::NeedSnapshot]);
     };
     let Some(ids) = ids else {
         return StepResult::effects(Vec::new());
     };
-    let work = Work::new(Context::derive(snapshot, now_ms), ids);
+    let mut work = Work::new(Context::derive(snapshot, now_ms), ids);
+    work.settle_sessions(state);
     match event {
         GateEvent::Approve {
             hold_id,
@@ -612,7 +925,23 @@ pub fn step(
         GateEvent::Deny { hold_id } => deny(state, work, &hold_id),
         GateEvent::Engage { hold_id } => engage(state, work, &hold_id),
         GateEvent::Release { hold_id } => release(state, work, &hold_id),
-        GateEvent::Tick => tick(state, work),
-        GateEvent::Inbound { .. } => StepResult::effects(Vec::new()),
+        GateEvent::Tick | GateEvent::VaultChanged => tick(state, work),
+        GateEvent::SessionRevoke { device_id } => end_session(
+            state,
+            work,
+            &device_id,
+            activity::LOG_SESSION_REVOKED,
+            SESSION_REVOKED_REASON,
+        ),
+        GateEvent::PeerGone { device_id } => end_session(
+            state,
+            work,
+            &device_id,
+            activity::LOG_SESSION_DISCONNECTED,
+            SESSION_DISCONNECTED_REASON,
+        ),
+        GateEvent::Inbound { .. } | GateEvent::Replied { .. } | GateEvent::AbandonSessions => {
+            StepResult::effects(Vec::new())
+        }
     }
 }

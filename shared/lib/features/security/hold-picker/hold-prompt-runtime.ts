@@ -17,6 +17,7 @@ import {
   denyHeldRequest,
   engageHeldRequest,
   getHoldStore,
+  notifyVaultChanged,
   releaseHeldRequest
 } from "../runtime.ts"
 import { openApprovalSession } from "../vault/vault-actions.ts"
@@ -133,6 +134,7 @@ async function perform(action: HoldPromptAction, password: string | null): Promi
       if ("error" in opened) {
         return { kind: "result", action: "session", accepted: false, error: opened.error }
       }
+      await notifyVaultChanged()
       return { kind: "result", action: "session", accepted: opened.ok, error: null }
     } catch {
       return { kind: "result", action: "session", accepted: false, error: "io" }

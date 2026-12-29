@@ -4,6 +4,7 @@
 use serde::Deserialize;
 
 use crate::policy::SenderKind;
+use crate::DESTRUCTIVE_OPS;
 
 /// EN: 15 minutes in milliseconds.
 pub const GRANT_MIN15_MS: u64 = 15 * 60 * 1_000;
@@ -59,9 +60,41 @@ impl WindowGrant {
     }
 }
 
-/// EN: CLI / unknown senders never get a window option — every mutate is a one-shot approval.
+/// EN: CLI / unknown senders never get a time-limited window option.
 pub fn offers_window_grant(kind: SenderKind) -> bool {
     kind == SenderKind::Browser
+}
+
+/// EN: Token of the grant that lasts until the receiving prompt window closes (todo §49).
+pub const PROMPT_SESSION_TOKEN: &str = "prompt_session";
+
+/**
+ * EN: Non-browser senders may receive a prompt session grant. Destructive ops are always approved
+ *     one at a time, so they neither offer nor use it.
+ * JA: ブラウザ以外の送信元はプロンプト窓のあいだの許可を受けられる。破壊的操作は常に一件ずつ承認する。
+ */
+pub fn offers_prompt_session_grant(
+    kind: SenderKind,
+    command_type: &str,
+    op_kind: Option<&str>,
+) -> bool {
+    kind != SenderKind::Browser && is_prompt_session_op(command_type, op_kind)
+}
+
+/// EN: Whether a prompt session grant may cover this request.
+pub fn is_prompt_session_op(command_type: &str, op_kind: Option<&str>) -> bool {
+    for (t, tag) in DESTRUCTIVE_OPS {
+        if *t != command_type {
+            continue;
+        }
+        match op_kind {
+            // EN: A request of a type that has destructive ops must name its op (fail closed).
+            None => return false,
+            Some(op) if op == *tag => return false,
+            Some(_) => {}
+        }
+    }
+    true
 }
 
 #[cfg(test)]
@@ -104,5 +137,37 @@ mod tests {
         assert!(offers_window_grant(SenderKind::Browser));
         assert!(!offers_window_grant(SenderKind::Cli));
         assert!(!offers_window_grant(SenderKind::Unknown));
+    }
+
+    #[test]
+    fn prompt_session_offered_to_non_browsers_only() {
+        assert!(offers_prompt_session_grant(
+            SenderKind::Cli,
+            "open_tabs",
+            None
+        ));
+        assert!(offers_prompt_session_grant(
+            SenderKind::Unknown,
+            "nav_control",
+            Some("click_path")
+        ));
+        assert!(!offers_prompt_session_grant(
+            SenderKind::Browser,
+            "open_tabs",
+            None
+        ));
+        assert_eq!(GrantDuration::from_token(PROMPT_SESSION_TOKEN), None);
+    }
+
+    #[test]
+    fn prompt_session_never_covers_destructive_ops() {
+        for (t, tag) in DESTRUCTIVE_OPS {
+            assert!(!offers_prompt_session_grant(
+                SenderKind::Unknown,
+                t,
+                Some(tag)
+            ));
+            assert!(!is_prompt_session_op(t, None));
+        }
     }
 }

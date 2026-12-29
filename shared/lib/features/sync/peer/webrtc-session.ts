@@ -16,6 +16,7 @@ export type WebrtcSessionCallbacks = {
   /** EN: Called only for messages that pass BMXT-WIRE/2 structural validation. */
   onCommand: (command: SyncBusCommand) => void
   onConnectionState: (state: string) => void
+  onChannelClosed?: () => void
 }
 
 export type WebrtcLocalDescriptionBundle = {
@@ -67,6 +68,10 @@ export class WebrtcPeerSession {
   private bindChannel(channel: RTCDataChannel): void {
     this.channel = channel
     channel.binaryType = "arraybuffer"
+    channel.onclose = () => {
+      // EN: The local `close()` detaches this handler first.
+      this.callbacks.onChannelClosed?.()
+    }
     channel.bufferedAmountLowThreshold = SEARCH_WIRE_BUFFERED_AMOUNT_HIGH
     channel.onmessage = (ev) => {
       const text = typeof ev.data === "string" ? ev.data : ""
@@ -204,6 +209,9 @@ export class WebrtcPeerSession {
 
   close(): void {
     try {
+      if (this.channel) {
+        this.channel.onclose = null
+      }
       this.channel?.close()
     } catch {
       /* ignore */

@@ -26,11 +26,14 @@ pub use generated::policy_table::{
     SECURITY_HOLD_MAX_PER_SENDER, SECURITY_HOLD_NOTICE_WAIT_MAX_MS, SECURITY_HOLD_PAUSE_MAX_MS,
     SECURITY_HOLD_TTL_MS, SECURITY_REASON_MAX_BYTES,
 };
-pub use grant::{offers_window_grant, GrantDuration, WindowGrant};
+pub use grant::{
+    is_prompt_session_op, offers_prompt_session_grant, offers_window_grant, GrantDuration,
+    WindowGrant, PROMPT_SESSION_TOKEN,
+};
 pub use hold::{AdmitOutcome, HoldEntry, HoldQueue};
 pub use policy::{
-    classify, evaluate, is_passive_op, DenyReason, InboundMeta, PeerGrant, PolicyState, SenderKind,
-    Verdict,
+    classify, evaluate, is_passive_op, prompt_session_grant_covers, DenyReason, InboundMeta,
+    PeerGrant, PolicyState, SenderKind, Verdict,
 };
 pub use reason::{normalize_reason, ReasonError};
 

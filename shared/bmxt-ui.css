@@ -294,6 +294,17 @@ body {
   position: relative;
 }
 
+/* EN: Red frame while a prompt session grant lets changes run unasked (todo §49). */
+.bmxt-shell-root[data-bmxt-watch]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 3px solid #e5484d;
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: 40;
+}
+
 .bmxt-picker-hidden-ime {
   position: absolute;
   width: 1px;

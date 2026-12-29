@@ -99,6 +99,8 @@ pub enum UiAction {
     SettingExport,
     #[serde(rename = "setting_import")]
     SettingImport,
+    #[serde(rename = "setting_log_export")]
+    SettingLogExport,
     #[serde(rename = "setting_pick_dir")]
     SettingPickDir,
     #[serde(rename = "setting_reload")]
@@ -220,6 +222,7 @@ impl UiAction {
             Self::SettingCancel => Access::Write,
             Self::SettingExport => Access::Write,
             Self::SettingImport => Access::Write,
+            Self::SettingLogExport => Access::Write,
             Self::SettingPickDir => Access::Write,
             Self::SettingReload => Access::Write,
             Self::SettingResetDefault => Access::Write,
@@ -276,6 +279,7 @@ impl UiAction {
             Self::SettingCancel => Some(Scope::Local),
             Self::SettingExport => Some(Scope::Local),
             Self::SettingImport => Some(Scope::Local),
+            Self::SettingLogExport => Some(Scope::Local),
             Self::SettingPickDir => Some(Scope::Local),
             Self::SettingReload => Some(Scope::Local),
             Self::SettingResetDefault => Some(Scope::Local),

@@ -15,6 +15,7 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.setting.usage.line7",
     "cmd.setting.usage.line8",
     "cmd.setting.usage.line9",
+    "cmd.setting.usage.line10",
 ];
 
 fn require_no_extra(args: &[String], option: &str) -> Result<(), DispatchBundle> {
@@ -62,6 +63,12 @@ pub fn run(args: &[String]) -> DispatchBundle {
                 return bundle;
             }
             ui(UiAction::SettingExport)
+        }
+        "-log-export" => {
+            if let Err(bundle) = require_no_extra(args, "-log-export") {
+                return bundle;
+            }
+            ui(UiAction::SettingLogExport)
         }
         "-import" => {
             if let Err(bundle) = require_no_extra(args, "-import") {
@@ -188,6 +195,23 @@ pub fn run(args: &[String]) -> DispatchBundle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn log_export_emits_ui_and_rejects_extra_args() {
+        let args = [
+            "setting".to_string(),
+            "-log-export".to_string(),
+            "x".to_string(),
+        ];
+        assert!(matches!(
+            run(&args[..2]),
+            DispatchBundle::Ui {
+                action: UiAction::SettingLogExport,
+                ..
+            }
+        ));
+        assert!(!matches!(run(&args), DispatchBundle::Ui { .. }));
+    }
 
     #[test]
     fn restore_setup_emits_ui_and_rejects_extra_args() {

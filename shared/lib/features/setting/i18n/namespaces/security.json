@@ -52,8 +52,8 @@
     "ja": "期限付きで許可すると、この要求と、期限までにこのブラウザから届く変更を確認なしで実行します。"
   },
   "security.hold.oneShotNote": {
-    "en": "Requests from a CLI or unknown device are approved one at a time.",
-    "ja": "CLI や不明な端末からの要求は一件ずつ承認します。"
+    "en": "This request can only be approved on its own.",
+    "ja": "この要求は単独でのみ承認できます。"
   },
   "security.holdPicker.headline": {
     "en": "Approvals — {count} waiting",
@@ -127,6 +127,10 @@
     "en": "Run it, and allow changes from this browser without asking until the browser closes.",
     "ja": "実行し、このブラウザからの変更をブラウザを閉じるまで確認なしで許可します。"
   },
+  "security.holdPrompt.cand.grantPromptSession": {
+    "en": "Run it, and allow changes from this device without asking until this prompt window closes.",
+    "ja": "実行し、このプロンプト窓を閉じるまで、この端末からの変更を確認なしで許可します。"
+  },
   "security.holdPicker.intro": {
     "en": "Answer the request above here: approve, deny or help.",
     "ja": "上の要求にここで答えてください: approve（承認）/ deny（拒否）/ help（説明）"
@@ -150,6 +154,10 @@
   "security.holdPrompt.ask.grant": {
     "en": "allow 1-4",
     "ja": "許可 1-4"
+  },
+  "security.holdPrompt.ask.sessionGrant": {
+    "en": "allow 1-2",
+    "ja": "許可 1-2"
   },
   "security.holdPrompt.ask.minutes": {
     "en": "minutes 5/15",
@@ -239,6 +247,14 @@
     "en": "Type 1, 2, 3 or 4 (q cancels).",
     "ja": "1 · 2 · 3 · 4 のいずれかを打ってください（q で中止）。"
   },
+  "security.holdPrompt.sessionGrantChoices": {
+    "en": "1 run once · 2 allow until this prompt window closes (q cancels). With 2, later changes sent through this device, including by scripts and agents, run without asking.",
+    "ja": "1 今回だけ実行 · 2 このプロンプト窓を閉じるまで許可（q で中止）。2 を選ぶと、スクリプトやエージェントの分も含め、以降この端末経由で届く変更を確認なしで実行します。"
+  },
+  "security.holdPrompt.sessionGrantInvalid": {
+    "en": "Type 1 or 2 (q cancels).",
+    "ja": "1 か 2 を打ってください（q で中止）。"
+  },
   "security.holdPrompt.approved": {
     "en": "Approved: the held request was run.",
     "ja": "承認しました。保留中の要求を実行しました。"
@@ -256,8 +272,8 @@
     "ja": "その要求はもう待機していませんでした。"
   },
   "security.window.label": {
-    "en": "Time-limited allows",
-    "ja": "期限付きの許可"
+    "en": "Standing allows",
+    "ja": "継続中の許可"
   },
   "security.window.entry": {
     "en": "{sender}: {remaining}",
@@ -274,6 +290,18 @@
   "security.window.revoke": {
     "en": "Revoke",
     "ja": "取り消す"
+  },
+  "security.window.untilPromptClose": {
+    "en": "until this prompt window closes",
+    "ja": "このプロンプト窓を閉じるまで"
+  },
+  "security.window.peerMark": {
+    "en": "*{name}",
+    "ja": "*{name}"
+  },
+  "security.window.peerMarkHint": {
+    "en": "* changes from this device run without asking",
+    "ja": "* の付いた端末からの変更は確認なしで実行されます"
   },
   "security.sender.held": {
     "en": "{device}: waiting for approval on the receiving browser (up to 60 s)…",
@@ -1002,5 +1030,81 @@
   "security.audit.verdict.tamper": {
     "ja": "改ざん検知",
     "en": "tampered"
+  },
+  "security.hold.sessionNote": {
+    "en": "Allowing until this prompt window closes also runs later changes from this device without asking. Closing or deleting things still asks every time.",
+    "ja": "このプロンプト窓を閉じるまで許可すると、以降この端末から届く変更も確認なしで実行します。ただし、タブを閉じる · 削除するなどの操作は毎回確認します。"
+  },
+  "security.activity.received": {
+    "en": "received from {sender}: {request}{detail}",
+    "ja": "{sender} から受信: {request}{detail}"
+  },
+  "security.activity.allowed": {
+    "en": "allowed {sender}: {request}{detail}",
+    "ja": "{sender} を許可: {request}{detail}"
+  },
+  "security.activity.autoPassed": {
+    "en": "auto-approved {sender}: {request}{detail}",
+    "ja": "{sender} を自動承認: {request}{detail}"
+  },
+  "security.activity.held": {
+    "en": "held for approval {sender}: {request}{detail}",
+    "ja": "{sender} を承認待ちで保留: {request}{detail}"
+  },
+  "security.activity.refusedByGate": {
+    "en": "refused {sender}: {request}{detail}",
+    "ja": "{sender} を拒否（安全判定）: {request}{detail}"
+  },
+  "security.activity.rejected": {
+    "en": "rejected {sender}: {request}{detail}",
+    "ja": "{sender} の要求を受理せず: {request}{detail}"
+  },
+  "security.activity.duplicate": {
+    "en": "ignored duplicate from {sender}: {request}",
+    "ja": "{sender} の重複要求を無視: {request}"
+  },
+  "security.activity.approved": {
+    "en": "approved {sender}: {request}",
+    "ja": "{sender} を承認: {request}"
+  },
+  "security.activity.denied": {
+    "en": "denied {sender}: {request}",
+    "ja": "{sender} を拒否: {request}"
+  },
+  "security.activity.expired": {
+    "en": "expired {sender}: {request}",
+    "ja": "{sender} の要求が期限切れ: {request}"
+  },
+  "security.activity.blocked": {
+    "en": "approval not accepted for {sender}: {request}{detail}",
+    "ja": "{sender} の承認を受け付けず: {request}{detail}"
+  },
+  "security.activity.resultOk": {
+    "en": "done for {sender}: {request}{detail}",
+    "ja": "{sender} へ応答（成功）: {request}{detail}"
+  },
+  "security.activity.resultFailed": {
+    "en": "failed for {sender}: {request}{detail}",
+    "ja": "{sender} へ応答（失敗）: {request}{detail}"
+  },
+  "security.activity.windowGranted": {
+    "en": "time-limited allow started for {sender}",
+    "ja": "{sender} の期限付き許可を開始しました"
+  },
+  "security.activity.sessionStarted": {
+    "en": "changes from {sender} now run without asking until this prompt window closes",
+    "ja": "このプロンプト窓を閉じるまで、{sender} からの変更を確認なしで実行します"
+  },
+  "security.activity.sessionRevoked": {
+    "en": "allow for {sender} revoked",
+    "ja": "{sender} への許可を取り消しました"
+  },
+  "security.activity.sessionDisconnected": {
+    "en": "allow for {sender} ended: disconnected",
+    "ja": "{sender} への許可を終了しました（切断）"
+  },
+  "security.activity.sessionLocked": {
+    "en": "allow for {sender} ended: key locked",
+    "ja": "{sender} への許可を終了しました（ロック）"
   }
 }

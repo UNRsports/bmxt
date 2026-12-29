@@ -260,6 +260,11 @@ pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
             let state = r#"{"remoteNavAccept":true,"peerGrants":[{"deviceId":"dev-a","dom":true}],"windowGrants":[{"deviceId":"dev-a","expiresAtMs":1800000000000}]}"#;
             vec![
                 join_fields(&[
+                    r#"{"commandType":"tabs_ops","from":"dev-a","senderKind":"unknown","opKind":"close_tabs"}"#,
+                    r#"{"promptSessionGrants":["dev-a"]}"#,
+                    "1768478400000",
+                ]),
+                join_fields(&[
                     r#"{"commandType":"open_tabs","from":"dev-a","senderKind":"browser"}"#,
                     state,
                     "1768478400000",
@@ -333,7 +338,60 @@ pub fn seeds_for(target: &str) -> Vec<Vec<u8>> {
                 r#"{"selfId":"self","legacyMembership":false,"remoteNav":{"accept":true}}"#;
             let entropy = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
             let paused_state = r#"{"queue":{"entries":[{"holdId":"h1","requestId":"r1","from":"dev-a","requestType":"open_tabs","createdAtMs":1768478390000,"expiresAtMs":1768478450000}]},"held":[{"holdId":"h1","command":{"type":"open_tabs","id":"r1","from":"dev-a","urls":["https://a.example/"],"waitExtends":true},"senderKind":"cli","offersWindowGrant":false,"reason":null,"displayName":null,"summary":{"requestType":"open_tabs","opKind":null,"fields":[],"hiddenFieldCount":0},"confirmCode":"K7PF","waitExtends":true}]}"#;
+            let granted_state = r#"{"queue":{"entries":[]},"held":[],"promptSessions":[{"deviceId":"dev-a","displayName":"cli"}]}"#;
+            let unlocked = format!(
+                r#"{{"selfId":"self","vaultRecord":{{"version":1,"joinedAt":"","doc":{{"v":1,"keyGen":2,"familyId":"fam","kdf":{{"alg":"argon2id","mKib":19456,"t":2,"p":1,"salt":"AAAAAAAAAAAAAAAAAAAAAA"}},"nonce":"AAAAAAAAAAAAAAAA","ct":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}}},"unlocked":{{"v":1,"keyGen":2,"familyId":"fam","seedB64":"{entropy}","keys":{{"vault":"{entropy}","grants":"{entropy}","invite":"{entropy}"}},"approvalExpiresAtMs":1768478460000,"unlockedAt":1}}}}"#
+            );
+            let offering_state = paused_state.replace(
+                r#""offersWindowGrant":false"#,
+                r#""offersWindowGrant":false,"offersPromptSession":true"#,
+            );
+            let close = r#"{"kind":"inbound","command":{"type":"tabs_ops","id":"r2","from":"dev-a","op":{"kind":"close_tabs","tabIds":[1]}}}"#;
             vec![
+                join_fields(&[
+                    &offering_state,
+                    r#"{"kind":"approve","holdId":"h1","grant":"prompt_session","confirm":"K7PF"}"#,
+                    &unlocked,
+                    entropy,
+                    "1768478400000",
+                ]),
+                join_fields(&[
+                    granted_state,
+                    &format!(r#"{{"kind":"inbound","command":{open}}}"#),
+                    &unlocked,
+                    entropy,
+                    "1768478400000",
+                ]),
+                join_fields(&[granted_state, close, &unlocked, entropy, "1768478400000"]),
+                join_fields(&[
+                    granted_state,
+                    r#"{"kind":"session_revoke","deviceId":"dev-a"}"#,
+                    &unlocked,
+                    entropy,
+                    "1768478400000",
+                ]),
+                join_fields(&[
+                    granted_state,
+                    r#"{"kind":"peer_gone","deviceId":"dev-a"}"#,
+                    &unlocked,
+                    entropy,
+                    "1768478400000",
+                ]),
+                join_fields(&[
+                    granted_state,
+                    r#"{"kind":"vault_changed"}"#,
+                    snapshot,
+                    entropy,
+                    "1768478400000",
+                ]),
+                join_fields(&[granted_state, r#"{"kind":"abandon_sessions"}"#, "", "", "1"]),
+                join_fields(&[
+                    "",
+                    &format!(r#"{{"kind":"replied","to":"dev-a","command":{ack}}}"#),
+                    "",
+                    "",
+                    "1",
+                ]),
                 join_fields(&[
                     "",
                     &format!(r#"{{"kind":"inbound","command":{ack}}}"#),
@@ -643,6 +701,7 @@ fn password_dialogue_seeds() -> Vec<Vec<u8>> {
 fn hold_prompt_seeds() -> Vec<Vec<u8>> {
     let now = "1768478400000";
     let contexts = [
+        r#"{"holds":[{"holdId":"h1","confirmCode":"K7PF","offersWindowGrant":false,"offersPromptSession":true,"createdAtMs":1768478390000}],"selectedHoldId":"h1","approvalExpiresAtMs":1768478460000}"#,
         r#"{"holds":[{"holdId":"h1","confirmCode":"K7PF","offersWindowGrant":true,"createdAtMs":1768478390000}],"selectedHoldId":"h1","approvalExpiresAtMs":1768478460000}"#,
         r#"{"holds":[{"holdId":"h1","confirmCode":"K7PF","offersWindowGrant":false,"createdAtMs":1768478399900}],"selectedHoldId":"h1","approvalExpiresAtMs":null}"#,
         r#"{"holds":[],"selectedHoldId":null}"#,
