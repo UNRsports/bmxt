@@ -12,7 +12,7 @@ snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元
 
 | 入力 | 動作 |
 |------|------|
-| 裸の **`snapshot`** + **Enter** | 利用案内を表示し **`snapshot `** に復帰（continuation）。Tab で **`-save`** · **`-watch`** · **`-unwatch`** · **`-watch-list`** · **`-read`** · **`-rule-pick`** · **`-rule-candidates`** · **`-rule-preview`** · **`-rule-set`** · **`-rule-list`** · **`-rule-delete`** · **`--open-url`** · **`--open-file`** を補完。 |
+| 裸の **`snapshot`** + **Enter** | 利用案内を表示し **`snapshot `** に復帰（continuation）。Tab で **`-save`** · **`-watch`** · **`-unwatch`** · **`-watch-list`** · **`-scan`** · **`-read`** · **`-rule-pick`** · **`-rule-candidates`** · **`-rule-preview`** · **`-rule-set`** · **`-rule-list`** · **`-rule-delete`** · **`--open-url`** · **`--open-file`** を補完。 |
 | **`snapshot -save`** + **Enter** | **直前にフォーカスした通常ウィンドウのアクティブタブ**を保存（タブ解決は **`dom -list`** と同系）。 |
 | **`snapshot -save <tabId>`** + **Enter** | 指定 tabId を保存。 |
 | **`snapshot -save [<tabId>] --rule <id>`** | 取得ルールが選んだテキストだけを保存する。 |
@@ -21,6 +21,7 @@ snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元
 | **`snapshot -unwatch [<tabId>]`** | タブの現在 URL の監視を止め、title を戻す。統合ファイルは残し、同じ URL を再び監視するとその続きから書く。 |
 | **`snapshot -unwatch --url <https-url>`** | タブが閉じていても、その絶対 URL の監視を止める。 |
 | **`snapshot -watch-list`** | 監視中の URL とファイル名を出す。この版が扱えない取得方式の登録は停止中と表示する。 |
+| **`snapshot -scan [<tabId>] --up\|--down [--max <n>]`** | すでに監視中のタブで、取り込み → 100 vh スクロール → 400 ms 待ち → 再取り込みを、端に着くか位置が動かなくなるか `--max`（1–10000）に達するまで繰り返す。既定の `-watch` は自動スクロールしない。走査領域は監視ルールの先頭 `--include`、ルールが無ければ主要なスクロール領域。回数と停止理由（`edge` · `stuck` · `max`）を返す。 |
 | **`snapshot -read --path <path>`** | 内部ストアにある snapshot の Markdown を表示する。`-watch-list` や snapshot 検索に出るファイル名を使う。 |
 | **`snapshot -rule-pick [<tabId>]`** | タブ上に要素選択 UI を開く。保存すると `snapshot -rule-set …` を実行する。 |
 | **`snapshot -rule-candidates [<tabId>]`** | タブの URL、各 `--scope` で使われる URL、安定した CSS セレクタ（最大 80 件）を一覧する。各行はセレクタ、取得サイズ、本文の抜粋をタブで区切る。 |
@@ -33,7 +34,7 @@ snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元
 
 **tabs ピッカー**のアクションメニュー（`:snapshot`）からも起動できます。
 
-**監視（任意・既定オフ）:** BMXt は自動スクロールしない。監視開始後、スクロール停止、または本文変化の debounce のあと、ページの `document.body.innerText` 全体を取る。取得ごとの全文は **`snapshots/cache/`** に Markdown として残す。統合ファイルは、保存済みの各取得と今回の全文から組み立て直し、長いページで途中が仮想化されて最新末尾が残っていても、重なる窓の前後関係を本文どおりに保つ。あとの取得から消えた行は統合ファイルに残す。表示していない仮想化ログは、利用者がそこまで動かして全文に現れた分だけ取り込む。**`search -list --snapshot`** · **`--all`** · **`--peers`** は **`snapshots/cache/`** を検索しない。統合済み `watch-v1-body-*.md` は検索対象のまま。tabs ピッカーは監視中の行に印を出す。タブの操作一覧では **スナップショット監視を開始** / **スナップショット監視を停止** が `snapshot -watch <tabId>` または `snapshot -unwatch <tabId>` を送る。混在選択は監視を開始し、選択 URL がすべて監視中のときだけ停止する。CLI · `bmxt exec` · MCP からも、接続中のブラウザに対して同じ watch コマンドを実行できる（下記）。
+**監視（任意・既定オフ）:** BMXt は自動スクロールしない。その URL に旧方式の停止中の監視があるときは、`-watch` が以前のファイルを残したまま新しい監視へ置き換える。監視開始後、スクロール停止、または本文変化の debounce のあと、ページの `document.body.innerText` 全体を取る。取得ごとの全文は **`snapshots/cache/`** に Markdown として残す。統合ファイルは、保存済みの各取得と今回の全文から組み立て直し、長いページで途中が仮想化されて最新末尾が残っていても、重なる窓の前後関係を本文どおりに保つ。あとの取得から消えた行は統合ファイルに残す。表示していない仮想化ログは、利用者がそこまで動かして全文に現れた分だけ取り込む。**`search -list --snapshot`** · **`--all`** · **`--peers`** は **`snapshots/cache/`** を検索しない。統合済み `watch-v1-body-*.md` は検索対象のまま。tabs ピッカーは監視中の行に印を出す。タブの操作一覧では **スナップショット監視を開始** / **スナップショット監視を停止** が `snapshot -watch <tabId>` または `snapshot -unwatch <tabId>` を送る。混在選択は監視を開始し、選択 URL がすべて監視中のときだけ停止する。CLI · `bmxt exec` · MCP からも、接続中のブラウザに対して同じ watch コマンドを実行できる（下記）。
 
 **取得ルール（任意）:** 取得する内容を、選んだページ要素に絞る。`--rule <id>` を付けたときだけ使う。`--rule` のあとには、対象タブに一致するルールが範囲の狭い順に候補として出る。
 
@@ -46,11 +47,12 @@ snapshot の事実の絶対パスは **`snapshot://store/path`** であり、元
 **別のブラウザで実行する（`--device <id>`）:** `-rule-pick` · `--open-url` · `--open-file` 以外のサブコマンドは `--device <id>` を付けると、接続中のその Family ブラウザで実行する。CLI · `bmxt exec` · MCP の `bmxt_run` でも同じ行を使う。CLI では、接続中のブラウザが 1 台だけなら `--device` を省ける。
 
 - 読み取り（`-watch-list` · `-rule-list` · `-read` · `-rule-candidates` · `-rule-preview`）は、search と同じく接続中の Family メンバーに応答する。
-- 変更（`-save` · `-watch` · `-unwatch` · `-rule-set` · `-rule-delete`）は、受信側のブラウザでユーザーがその要求を承認するまで保留する。受信側は実行前に Rust コアで要求を再検証する。
-- 受信側のブラウザが feature `snapshot_remote` に対応している必要がある。
+- 変更（`-save` · `-watch` · `-unwatch` · `-scan` · `-rule-set` · `-rule-delete`）は、受信側のブラウザでユーザーがその要求を承認するまで保留する。受信側は実行前に Rust コアで要求を再検証する。
+- 受信側のブラウザが feature `snapshot_remote` に対応している必要がある。`-scan` はさらに feature `snapshot_scan` が必要。
 
 ```text
 snapshot -watch <tabId> --device <id>
+snapshot -scan <tabId> --up|--down [--max <n>] --device <id>
 snapshot -watch-list --device <id>
 snapshot -read --path <file> --device <id>
 snapshot -rule-candidates <tabId> --device <id>

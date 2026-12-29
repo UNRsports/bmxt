@@ -30,7 +30,7 @@
       "module": "dom",
       "canonicalName": "dom",
       "aliases": [],
-      "usagePrimary": "dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>] | dom -exit -list | dom -setting -page-active | dom help",
+      "usagePrimary": "dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--paths] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>] | dom -exit -list | dom -setting -page-active | dom help",
       "subcommands": [
         {
           "head": "-list",
@@ -47,7 +47,8 @@
             "--scroll-scan",
             "--scroll-step-vh",
             "--scroll-max",
-            "--scroll-stable"
+            "--scroll-stable",
+            "--paths"
           ],
           "tail": "rest"
         },
@@ -265,7 +266,7 @@
       "module": "nav",
       "canonicalName": "nav",
       "aliases": [],
-      "usagePrimary": "nav -enter [--device <id> --tab <id>] | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>] | nav help",
+      "usagePrimary": "nav -enter [--device <id> --tab <id>] | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>] | nav -scroll --tab <id> --up|--down [--selector <selector>] [--step <vh>] [--device <id>] | nav help",
       "subcommands": [
         {
           "head": "-enter",
@@ -291,6 +292,11 @@
         {
           "head": "-type",
           "tail": "rest"
+        },
+        {
+          "head": "-scroll",
+          "tail": "rest",
+          "trailingTokens": ["--tab", "--up", "--down", "--selector", "--step", "--device"]
         },
         {
           "head": "help",
@@ -378,7 +384,7 @@
       "module": "snapshot",
       "canonicalName": "snapshot",
       "aliases": [],
-      "usagePrimary": "snapshot -save [<tabId>] [--rule <id>] [--device <id>] | snapshot -watch [<tabId>] [--rule <id>] [--device <id>] | snapshot -unwatch [<tabId>|--url <https-url>] [--device <id>] | snapshot -watch-list [--device <id>] | snapshot -read --path <path> [--device <id>] | snapshot -rule-pick [<tabId>] | snapshot -rule-candidates [<tabId>] [--device <id>] | snapshot -rule-preview [<tabId>] --include <selector> [--exclude <selector>] [--device <id>] | snapshot -rule-set [--id <id>] --scope <scope> --url <https-url> --include <selector> [--exclude <selector>] [--device <id>] | snapshot -rule-list [--device <id>] | snapshot -rule-delete --id <id> [--device <id>] | snapshot --open-url --store <internal|bridge> --path <path> | snapshot --open-file --store <internal|bridge> --path <path>",
+      "usagePrimary": "snapshot -save [<tabId>] [--rule <id>] [--device <id>] | snapshot -watch [<tabId>] [--rule <id>] [--device <id>] | snapshot -unwatch [<tabId>|--url <https-url>] [--device <id>] | snapshot -watch-list [--device <id>] | snapshot -scan [<tabId>] --up|--down [--max <n>] [--device <id>] | snapshot -read --path <path> [--device <id>] | snapshot -rule-pick [<tabId>] | snapshot -rule-candidates [<tabId>] [--device <id>] | snapshot -rule-preview [<tabId>] --include <selector> [--exclude <selector>] [--device <id>] | snapshot -rule-set [--id <id>] --scope <scope> --url <https-url> --include <selector> [--exclude <selector>] [--device <id>] | snapshot -rule-list [--device <id>] | snapshot -rule-delete --id <id> [--device <id>] | snapshot --open-url --store <internal|bridge> --path <path> | snapshot --open-file --store <internal|bridge> --path <path>",
       "subcommands": [
         {
           "head": "-save",
@@ -399,6 +405,11 @@
           "head": "-watch-list",
           "tail": "rest",
           "trailingTokens": ["--device"]
+        },
+        {
+          "head": "-scan",
+          "tail": "rest",
+          "trailingTokens": ["--up", "--down", "--max", "--device"]
         },
         {
           "head": "-read",
@@ -910,7 +921,8 @@
         "scroll_scan": "string",
         "scroll_step_vh": "i32",
         "scroll_max": "i32",
-        "scroll_stable": "i32"
+        "scroll_stable": "i32",
+        "show_paths": "string"
       },
       "tsHandlerFile": "dom-list",
       "tsHandlerExport": "applyDomListEffect"
@@ -1184,6 +1196,22 @@
       },
       "tsHandlerFile": "nav-type",
       "tsHandlerExport": "applyNavTypeEffect"
+    },
+    {
+      "kind": "nav_scroll",
+      "rustVariant": "NavScroll",
+      "access": "write",
+      "scope": "peer",
+      "shape": "record",
+      "fields": {
+        "tab_id": "i32",
+        "direction": "string",
+        "selector": "string",
+        "step_vh": "i32",
+        "device_id": "string"
+      },
+      "tsHandlerFile": "nav-scroll",
+      "tsHandlerExport": "applyNavScrollEffect"
     },
     {
       "kind": "navigate_current_tab",

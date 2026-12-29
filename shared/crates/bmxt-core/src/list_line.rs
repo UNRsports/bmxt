@@ -159,7 +159,9 @@ fn dom_match(parts: &[&str]) -> Option<Value> {
     let mut flavor = "--html";
     let mut show_tag = false;
     let mut pattern_parts = Vec::new();
-    for raw in &parts[2..] {
+    let mut index = 2usize;
+    while index < parts.len() {
+        let raw = parts[index];
         let token = lower(&strip_invisible_format_chars(raw));
         match token.as_str() {
             "--normal" => picker_mode = "normal",
@@ -167,9 +169,17 @@ fn dom_match(parts: &[&str]) -> Option<Value> {
             "--html" => flavor = "--html",
             "--react" => flavor = "--react",
             "--tag" => show_tag = true,
+            "--paths" | "--document" | "--viewport" | "--scroll-scan" => {}
+            "--scroll-step-vh" | "--scroll-max" | "--scroll-stable" | "--tab" => {
+                if parts.get(index + 1).is_none() {
+                    return None;
+                }
+                index += 1;
+            }
             _ if token.starts_with("--") => return None,
-            _ => pattern_parts.push(*raw),
+            _ => pattern_parts.push(raw),
         }
+        index += 1;
     }
     Some(object(vec![
         ("flavor", Value::from(flavor)),
@@ -301,6 +311,10 @@ mod tests {
             r#"{"flavor":"--html","pattern":"x","pickerMode":"normal","showTag":false}"#
         );
         assert_eq!(m("dom", "dom -list --bogus"), "null");
+        assert_eq!(
+            m("dom", "dom -list --html --paths"),
+            r#"{"flavor":"--html","pattern":"","pickerMode":"normal","showTag":false}"#
+        );
         assert_eq!(
             m("search", "search -list"),
             r#"{"dispatchLine":"search -list --all","peerDispatchLine":"search -list --all","scope":{"kind":"local"}}"#

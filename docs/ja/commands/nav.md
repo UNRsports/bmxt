@@ -33,8 +33,9 @@
 | **`nav -click --tab <id> --path <dotted> [--device <id>]`** | path 解決 → 表示領域へスクロール → click |
 | **`nav -move --tab <id> --path <dotted> [--device <id>]`** | path 解決 → 表示領域へスクロール（click なし） |
 | **`nav -type --tab <id> --path <dotted> --text <…> [--device <id>]`** | path 解決 → 編集可能要素へ入力 |
+| **`nav -scroll --tab <id> --up\|--down [--selector <selector>] [--step <vh>] [--device <id>]`** | スクロール領域を動かす。`--selector` があればその要素か最も近いスクロール可能な祖先。無ければ主要な領域（内側の overflow が最大のスクローラ、なければ文書）。`--step` の既定は **100** vh（1–200）。位置・上限・端に着いたか・対象を返す。peer は `nav_control` の **`scroll`**（feature `nav_scroll`）で、承認待ちにはしない（`policyPassive`）。 |
 
-peer 操作は `nav_control` の **`click_path` / `move_path` / `type_path`**（オーバーレイなし）。長い行は MCP では **`bmxt_run`** を優先。
+peer の path 操作は `nav_control` の **`click_path` / `move_path` / `type_path`**（オーバーレイなし）。長い行は MCP では **`bmxt_run`** を優先。
 
 **`nav -enter` 後 — Alt でオーバーレイ ON/OFF**
 

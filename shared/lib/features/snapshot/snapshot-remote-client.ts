@@ -15,6 +15,7 @@ import { snapshotWireText } from "./snapshot-remote-wire.ts"
 import { isSnapshotRuleSelection, type SnapshotRule } from "./snapshot-rule-types.ts"
 
 const SNAPSHOT_REMOTE_FEATURE = "snapshot_remote"
+const SNAPSHOT_SCAN_FEATURE = "snapshot_scan"
 
 type OpsEffect = Extract<HostEffect, { kind: "snapshot_ops" }>
 type QueryEffect = Extract<HostEffect, { kind: "snapshot_query" }>
@@ -63,6 +64,16 @@ function changeOp(e: OpsEffect): SyncSnapshotOp | null {
       return { kind: "watch", tabId: e.tab_id, rule: e.rule }
     case "unwatch":
       return { kind: "unwatch", tabId: e.tab_id, url: e.url }
+    case "scan": {
+      if (e.url !== "up" && e.url !== "down") {
+        return null
+      }
+      const maxSteps = e.rule.length === 0 ? 0 : Number(e.rule)
+      if (!Number.isInteger(maxSteps) || maxSteps < 0 || maxSteps > 10_000) {
+        return null
+      }
+      return { kind: "scan", tabId: e.tab_id, direction: e.url, maxSteps }
+    }
     case "rule_set": {
       const raw = parseJson(e.rule_json)
       if (!isSnapshotRuleSelection(raw)) {
@@ -97,6 +108,15 @@ function peerSupportsSnapshot(deviceId: string): boolean {
   }
   const features = advert.features ?? null
   return features !== null && features.includes(SNAPSHOT_REMOTE_FEATURE)
+}
+
+function peerSupportsScan(deviceId: string): boolean {
+  const advert = getPeerCompat(deviceId)
+  if (advert === null) {
+    return true
+  }
+  const features = advert.features ?? null
+  return features !== null && features.includes(SNAPSHOT_SCAN_FEATURE)
 }
 
 function outcomeOf(
@@ -135,6 +155,9 @@ export async function runRemoteSnapshotOps(e: OpsEffect, locale: UiLocale): Prom
   }
   const deviceId = e.device_id.trim()
   if (!peerSupportsSnapshot(deviceId)) {
+    return { kind: "update_peer" }
+  }
+  if (op.kind === "scan" && !peerSupportsScan(deviceId)) {
     return { kind: "update_peer" }
   }
   const reply = await getSyncService().snapshotOps(deviceId, op, locale)

@@ -27,6 +27,7 @@ describe("remote snapshot", () => {
     assert.equal(hostEffectRequiresPromptWebRtc(onlyEffect("snapshot -watch 3")), false)
     assert.equal(hostEffectRequiresPromptWebRtc(onlyEffect("snapshot -watch 3 --device peer1")), true)
     assert.equal(hostEffectRequiresPromptWebRtc(onlyEffect("snapshot -read --path a.md --device peer1")), true)
+    assert.equal(hostEffectRequiresPromptWebRtc(onlyEffect("snapshot -scan 3 --down --device peer1")), true)
   })
 
   it("classifies queries as reads and changes as mutations", () => {
@@ -53,6 +54,23 @@ describe("remote snapshot", () => {
       wasmSnapshotRemote(JSON.stringify({ type: "snapshot_query", op: { kind: "read", path: "/etc/passwd" } }))
     ) as { ok: boolean }
     assert.equal(bad.ok, false)
+    const scan = JSON.parse(
+      wasmSnapshotRemote(
+        JSON.stringify({ type: "snapshot_ops", op: { kind: "scan", tabId: 4, direction: "down", maxSteps: 0 } })
+      )
+    ) as { ok: boolean; effect: HostEffect }
+    assert.equal(scan.ok, true)
+    assert.equal(scan.effect.kind, "snapshot_ops")
+    if (scan.effect.kind === "snapshot_ops") {
+      assert.equal(scan.effect.op, "scan")
+      assert.equal(scan.effect.tab_id, 4)
+      assert.equal(scan.effect.url, "down")
+      assert.equal(scan.effect.rule, "0")
+    }
+    const badScan = JSON.parse(
+      wasmSnapshotRemote(JSON.stringify({ type: "snapshot_ops", op: { kind: "scan", tabId: 4, direction: "side" } }))
+    ) as { ok: boolean }
+    assert.equal(badScan.ok, false)
   })
 
   it("splits large bodies into valid wire chunks", () => {

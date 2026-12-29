@@ -188,6 +188,12 @@ enum ChangeOp {
     RuleDelete {
         id: String,
     },
+    Scan {
+        tab_id: i64,
+        direction: String,
+        #[serde(default)]
+        max_steps: i64,
+    },
 }
 
 fn local_query(op: &str, tab_id: i64, path: String, selection_json: String) -> HostEffect {
@@ -316,6 +322,33 @@ fn change_from_wire(op: ChangeOp) -> Option<HostEffect> {
                 String::new(),
             ))
         }
+        ChangeOp::Scan {
+            tab_id,
+            direction,
+            max_steps,
+        } => {
+            if !is_tab_id(tab_id) {
+                return None;
+            }
+            if direction != "up" && direction != "down" {
+                return None;
+            }
+            if !(0..=10_000).contains(&max_steps) {
+                return None;
+            }
+            let rule_json = serde_json::json!({
+                "direction": direction,
+                "maxSteps": max_steps,
+            })
+            .to_string();
+            Some(local_ops(
+                "scan",
+                tab_id,
+                direction,
+                max_steps.to_string(),
+                rule_json,
+            ))
+        }
     }
 }
 
@@ -390,6 +423,27 @@ mod tests {
         assert_eq!(device_id, "");
         let rule: SnapshotRule = serde_json::from_str(&rule_json).unwrap();
         assert_eq!(rule.url, "https://example.com/app");
+        let scan = effect(
+            "snapshot_ops",
+            json!({ "kind": "scan", "tabId": 4, "direction": "down", "maxSteps": 0 }),
+        );
+        assert_eq!(
+            scan,
+            Some(local_ops(
+                "scan",
+                4,
+                "down".into(),
+                "0".into(),
+                serde_json::json!({ "direction": "down", "maxSteps": 0 }).to_string(),
+            ))
+        );
+        assert_eq!(
+            effect(
+                "snapshot_ops",
+                json!({ "kind": "scan", "tabId": 4, "direction": "side" })
+            ),
+            None
+        );
     }
 
     #[test]

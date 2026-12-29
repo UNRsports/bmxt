@@ -987,6 +987,16 @@ impl<'a> CliHostAdapter<'a> {
                 self.apply_nav_path_action("type_path", tab_id, &path, &device_id, &text)
                     .await
             }
+            HostEffect::NavScroll {
+                tab_id,
+                direction,
+                selector,
+                step_vh,
+                device_id,
+            } => {
+                self.apply_nav_scroll(tab_id, &direction, &selector, step_vh, &device_id)
+                    .await
+            }
             HostEffect::HistoryDeleteUrl { .. }
             | HostEffect::HistoryDeleteRange { .. } => Err(anyhow!(
                 "history delete is not supported on CLI (peer history delete is out of scope)"
@@ -1062,6 +1072,7 @@ impl<'a> CliHostAdapter<'a> {
                 scroll_step_vh,
                 scroll_max,
                 scroll_stable,
+                show_paths: _,
             } => {
                 let device_id = device_id.trim();
                 if device_id.is_empty() || tab_id < 0 {
@@ -1086,6 +1097,9 @@ impl<'a> CliHostAdapter<'a> {
                 } else {
                     None
                 };
+                // EN: Remote and MCP default to showing paths (todo §47).
+                // JA: 遠隔と MCP は既定でパスを付ける（todo §47）。
+                let paths = client.peer_supports(&remote, "dom_list_paths").await;
                 let lines = client
                     .dom_list_on(
                         &self.cfg.device_id,
@@ -1099,6 +1113,7 @@ impl<'a> CliHostAdapter<'a> {
                         step,
                         max_steps,
                         stable,
+                        paths,
                     )
                     .await?;
                 for line in lines {
@@ -1971,6 +1986,47 @@ impl<'a> CliHostAdapter<'a> {
             .nav_control_on(&self.cfg.device_id, &remote, tab_id, op)
             .await?;
         self.out("ok");
+        Ok(())
+    }
+
+    /**
+     * EN: `nav -scroll` via peer `nav_control` `scroll` (policyPassive).
+     * JA: peer `nav_control` の `scroll`（policyPassive）で `nav -scroll` を実行する。
+     */
+    async fn apply_nav_scroll(
+        &mut self,
+        tab_id: i64,
+        direction: &str,
+        selector: &str,
+        step_vh: i64,
+        device_id: &str,
+    ) -> Result<()> {
+        if tab_id < 0 {
+            return Err(anyhow!("nav -scroll: bad tab id"));
+        }
+        let device = device_id.trim();
+        if device.is_empty() {
+            return Err(anyhow!(t_cli("cmd.cli.nav.scrollNeedDevice", &[])));
+        }
+        let step = u32::try_from(step_vh).unwrap_or(100);
+        let client = self.require_client()?;
+        let remote = client.resolve_remote_id(device).await?;
+        let detail = client
+            .nav_control_on(
+                &self.cfg.device_id,
+                &remote,
+                tab_id,
+                SyncNavControlOp::Scroll {
+                    direction: direction.to_string(),
+                    selector: selector.to_string(),
+                    step_vh: step,
+                },
+            )
+            .await?;
+        match detail {
+            Some(text) if !text.is_empty() => self.out(text),
+            _ => self.out("ok"),
+        }
         Ok(())
     }
 
@@ -2928,6 +2984,7 @@ fn effect_kind(effect: &HostEffect) -> &'static str {
         HostEffect::NavClick { .. } => "nav_click",
         HostEffect::NavMove { .. } => "nav_move",
         HostEffect::NavType { .. } => "nav_type",
+        HostEffect::NavScroll { .. } => "nav_scroll",
         _ => "other_host_effect",
     }
 }

@@ -330,6 +330,7 @@ pub async fn dom_list_on(
     scroll_step_vh: Option<u32>,
     scroll_max: Option<u32>,
     scroll_stable: Option<u32>,
+    paths: bool,
 ) -> Result<Vec<String>> {
     let result = call(
         "dom_list_on",
@@ -345,6 +346,7 @@ pub async fn dom_list_on(
             "scrollStepVh": scroll_step_vh,
             "scrollMax": scroll_max,
             "scrollStable": scroll_stable,
+            "paths": paths,
         }),
     )
     .await?;
@@ -384,8 +386,8 @@ pub async fn nav_control_on(
     remote: &str,
     tab_id: i64,
     op: SyncNavControlOp,
-) -> Result<()> {
-    let _ = call(
+) -> Result<Option<String>> {
+    let result = call(
         "nav_control_on",
         serde_json::json!({
             "from": from,
@@ -395,7 +397,7 @@ pub async fn nav_control_on(
         }),
     )
     .await?;
-    Ok(())
+    Ok(result.as_str().map(str::to_string))
 }
 
 pub async fn ping_one(from: &str, remote_id: &str) -> Result<bmxt_sync_wire::SyncBusCommand> {
@@ -733,6 +735,10 @@ async fn dispatch_local_inner(
                 .get("scrollStable")
                 .and_then(|v| v.as_u64())
                 .and_then(|n| u32::try_from(n).ok());
+            let paths = params
+                .get("paths")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             let lines = hub
                 .dom_list_on(
                     from,
@@ -746,6 +752,7 @@ async fn dispatch_local_inner(
                     scroll_step_vh,
                     scroll_max,
                     scroll_stable,
+                    paths,
                 )
                 .await?;
             Ok(serde_json::to_value(lines)?)
@@ -773,8 +780,8 @@ async fn dispatch_local_inner(
             let op: SyncNavControlOp = serde_json::from_value(
                 params.get("op").cloned().unwrap_or(serde_json::Value::Null),
             )?;
-            hub.nav_control_on(from, remote, tab_id, op).await?;
-            Ok(serde_json::Value::Null)
+            let detail = hub.nav_control_on(from, remote, tab_id, op).await?;
+            Ok(serde_json::to_value(detail)?)
         }
         "ping_one" => {
             let from = params.get("from").and_then(|v| v.as_str()).unwrap_or("");

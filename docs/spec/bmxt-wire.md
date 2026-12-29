@@ -134,6 +134,9 @@ History:
 | `nav_lease_ctl` | As a controller, this host always arms a lease before overlay ops; receivers refuse its overlay ops without one (§6.2) |
 | `nav_result_typing` | Optional detail fields on `nav_control_result` (§6.3) |
 | `capabilities` | `peer_announce.capabilities` |
+| `nav_scroll` | `nav_control` op `scroll` (`policyPassive`). Senders MUST NOT send it to a peer that does not advertise the feature |
+| `snapshot_scan` | `snapshot_ops` op `scan`. Senders MUST NOT send it to a peer that does not advertise the feature |
+| `dom_list_paths` | `dom_list.paths`. Senders MUST NOT set the field for a peer that does not advertise the feature |
 
 | Capability | Meaning |
 |------------|---------|
@@ -154,7 +157,7 @@ Receiver policy: `sync -remote-nav --on|--off` (default **on**, so existing CLI 
 - The lease is keyed by (sender, tab). Any later `nav_control` from the same sender for that tab renews it; `heartbeat` renews it without other effects (`detail: "no_lease"` when none is active); `stop` releases it.
 - On expiry the receiver clears pending typing and stops the overlay, so a vanished controller never leaves a page half-edited.
 - Controllers send `heartbeat` at roughly a third of the lease (`NAV_LEASE_DEFAULT_MS` 15 s lease, `NAV_HEARTBEAT_MS` 5 s heartbeat).
-- **Late ops.** Overlay ops are `move`, `click`, `key`, `jump_query`, `apply_typing`. When the sender advertised `nav_lease_ctl` and no lease is active for (sender, tab), the receiver MUST answer them `ok: false, detail: "no_lease"` (`NAV_NO_LEASE_DETAIL`) and MUST NOT run them; otherwise a late op could re-create typing or an overlay that no controller will clean up (`docs/spec/tla/BmxtNavLease`). `start`, `stop`, `heartbeat`, `clear_typing` and the path ops (`click_path`, `move_path`, `type_path`, which use no overlay) are not affected. Senders that do not advertise `nav_lease_ctl` (older CLI and extension builds) keep the former behaviour.
+- **Late ops.** Overlay ops are `move`, `click`, `key`, `jump_query`, `apply_typing`. When the sender advertised `nav_lease_ctl` and no lease is active for (sender, tab), the receiver MUST answer them `ok: false, detail: "no_lease"` (`NAV_NO_LEASE_DETAIL`) and MUST NOT run them; otherwise a late op could re-create typing or an overlay that no controller will clean up (`docs/spec/tla/BmxtNavLease`). `start`, `stop`, `heartbeat`, `clear_typing`, `scroll` (feature `nav_scroll`), and the path ops (`click_path`, `move_path`, `type_path`, which use no overlay) are not affected. Senders that do not advertise `nav_lease_ctl` (older CLI and extension builds) keep the former behaviour.
 - A `no_lease` refusal ran nothing, so the receiver does not remember it in the idempotency table (§4.2): the same `idempotencyKey` re-sent after a new lease executes.
 - A controller that receives `no_lease` re-sends `start` with `leaseMs` (even if it has not seen the peer's `nav_lease` advert yet, since the refusal proves support), then re-sends the op once with the same options. The re-started overlay begins from its start position; a second `no_lease` is reported to the user.
 
@@ -194,7 +197,7 @@ Receiver policy: `sync -remote-nav --on|--off` (default **on**, so existing CLI 
 | `snapshot_file_stage` | Feature `snapshot_file_open`. `transferId` and `fileName` non-empty; `fileName` is a snapshot Markdown name with no slashes; `browser` is `chrome` \| `brave` \| `firefox` and MUST match the sender's `peer_announce.browser`; `0 < total ≤ 100`; `seq < total`; `data` ≤ `SETTINGS_APPLY_CHUNK_BYTES`. The CLI writes the assembled bytes to `~/.config/bmxt/open-cache/<browser>/snapshots/<fileName>` (size ≤ `SNAPSHOT_MD_MAX_BYTES`). CLI-only inbound; browsers reply `cli_only`. Adding this type does not bump `wireProtocol` |
 | `snapshot_file_open` | Feature `snapshot_file_open`. Same `browser` closed set. `store` is `internal` \| `bridge`. `path` is non-empty, ≤ 192 bytes, and jailed: `internal` opens the sender's open-cache file; `bridge` opens an existing jailed snapshot Markdown under `bridge/<browser>/`, including another browser's subdirectory. The CLI opens the file with the OS default app and replies `openedPath` on success. CLI-only inbound; browsers reply `cli_only`. Senders MUST check the feature and MUST NOT send these types to a peer that does not advertise it |
 | `snapshot_query` | Feature `snapshot_remote`, class `read`. `tabId` 0 means the receiver's current target tab. The receiver revalidates `op` in the Rust core. The reply is one `snapshot_query_result` when it fits in `SNAPSHOT_QUERY_CHUNK_BYTES` (30 000), otherwise `snapshot_query_chunk` frames whose `text` is concatenated. Failures are always a single frame. The sender ends the request with a failure when a chunk is out of order or the total exceeds `SNAPSHOT_QUERY_MAX_BYTES` (2 200 000) |
-| `snapshot_ops` | Feature `snapshot_remote`, class `mutate`. `tabId` 0 means the receiver's current target tab; an empty `rule` or `id` means none. The receiver revalidates `op` in the Rust core and runs the same local effect as its own prompt. The reply `text` is ≤ `SNAPSHOT_OPS_RESULT_MAX_BYTES` (30 000) |
+| `snapshot_ops` | Feature `snapshot_remote`, class `mutate`. `tabId` 0 means the receiver's current target tab; an empty `rule` or `id` means none. The receiver revalidates `op` in the Rust core and runs the same local effect as its own prompt. The reply `text` is ≤ `SNAPSHOT_OPS_RESULT_MAX_BYTES` (30 000). `scan` (feature `snapshot_scan`) scrolls a watched tab, waits, and captures until the edge, a stuck position, or `maxSteps` (`0` = no step cap) |
 
 ## 9. Security grants (§35, feature `security_grants`)
 
@@ -211,7 +214,7 @@ Policy lives in `shared/crates/bmxt-security`, and the receiver state machine th
 | `setup` | Passes the gate. `settings_apply` still requires the active, human-approved setup session (`setupSessionId`). `storage_bridge_*` and `snapshot_file_*` are sent only to the localhost CLI; the CLI accepts Family-authenticated requests with a jailed path. Browsers refuse inbound `storage_bridge_*` and `snapshot_file_*` with `cli_only` |
 | Passive / remote nav | Overlay-only nav ops (`policyPassive` in the manifest) never hold. `nav_control` while `sync -remote-nav` is off is denied before any hold |
 | Non-transitivity | A grant is keyed by the **direct** sender (`from` bound to the DataChannel). Forwarded or relayed requests never inherit the original requester's grants |
-| Sender timeout | `SECURITY_MUTATE_REPLY_TIMEOUT_MS` (90 000) for peers announcing `security_grants`; senders refuse mutations to peers without the feature |
+| Sender timeout | `SECURITY_MUTATE_REPLY_TIMEOUT_MS` (90 000) for peers announcing `security_grants`; senders refuse mutations to peers without the feature. `snapshot_ops` `scan` waits 400 000 ms so an unbounded scan can finish (still under the hub RPC wait of 420 000) |
 
 Result `detail` tokens: `hold_denied`, `hold_expired`, `hold_rejected`, `security_invalid_reason`, `security_unknown_request`, `security_invalid_request`, `peer_grant_denied:dom`, `peer_grant_denied:capture`. Senders map them to localized guidance (never shown raw).
 

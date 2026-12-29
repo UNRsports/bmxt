@@ -94,6 +94,9 @@ pub const BMXT_COMPAT_FEATURES: &[&str] = &[
     "storage_bridge",
     "snapshot_file_open",
     "snapshot_remote",
+    "nav_scroll",
+    "snapshot_scan",
+    "dom_list_paths",
 ];
 
 /// EN: Closed capability vocabulary (peer_announce.capabilities).
@@ -594,6 +597,15 @@ pub enum SyncNavControlOp {
     /// EN: Renew the nav lease without other effects (feature nav_lease).
     #[serde(rename = "heartbeat")]
     Heartbeat,
+    /// EN: Scroll a page region without clicking (feature nav_scroll).
+    #[serde(rename = "scroll")]
+    Scroll {
+        direction: String,
+        #[serde(default = "default_str_")]
+        selector: String,
+        #[serde(rename = "stepVh", default)]
+        step_vh: u32,
+    },
 }
 
 impl SyncNavControlOp {
@@ -627,6 +639,13 @@ impl SyncNavControlOp {
                 if text.len() > 24000 { return Err(WireError::TooLarge); }
             }
             SyncNavControlOp::Heartbeat => {}
+            SyncNavControlOp::Scroll { direction, selector, step_vh, .. } => {
+                if direction.len() > 8 { return Err(WireError::TooLarge); }
+                if !["up", "down"].contains(&direction.as_str()) { return Err(WireError::Invalid); }
+                if selector.len() > 512 { return Err(WireError::TooLarge); }
+                if *step_vh < 1 { return Err(WireError::Invalid); }
+                if *step_vh > 200 { return Err(WireError::Invalid); }
+            }
         }
         Ok(())
     }
@@ -645,6 +664,7 @@ impl SyncNavControlOp {
             SyncNavControlOp::MovePath { .. } => "move_path",
             SyncNavControlOp::TypePath { .. } => "type_path",
             SyncNavControlOp::Heartbeat => "heartbeat",
+            SyncNavControlOp::Scroll { .. } => "scroll",
         }
     }
 }
@@ -754,6 +774,17 @@ pub enum SyncSnapshotOp {
     RuleDelete {
         id: String,
     },
+    /// EN: Scroll a watched tab and capture after each step (feature snapshot_scan).
+    #[serde(rename = "scan")]
+    Scan {
+        /// EN: 0 = the receiver's current target tab.
+        #[serde(rename = "tabId")]
+        tab_id: u32,
+        direction: String,
+        /// EN: 0 = no step cap; stop at the edge or when the position does not move.
+        #[serde(rename = "maxSteps", default)]
+        max_steps: u32,
+    },
 }
 
 impl SyncSnapshotOp {
@@ -786,6 +817,12 @@ impl SyncSnapshotOp {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if id.len() > 64 { return Err(WireError::TooLarge); }
             }
+            SyncSnapshotOp::Scan { tab_id, direction, max_steps, .. } => {
+                if *tab_id > 2147483647 { return Err(WireError::Invalid); }
+                if direction.len() > 8 { return Err(WireError::TooLarge); }
+                if !["up", "down"].contains(&direction.as_str()) { return Err(WireError::Invalid); }
+                if *max_steps > 10000 { return Err(WireError::Invalid); }
+            }
         }
         Ok(())
     }
@@ -797,6 +834,7 @@ impl SyncSnapshotOp {
             SyncSnapshotOp::Unwatch { .. } => "unwatch",
             SyncSnapshotOp::RuleSet { .. } => "rule_set",
             SyncSnapshotOp::RuleDelete { .. } => "rule_delete",
+            SyncSnapshotOp::Scan { .. } => "scan",
         }
     }
 }
@@ -1057,6 +1095,9 @@ pub enum SyncBusCommand {
         scroll_max: Option<u32>,
         #[serde(rename = "scrollStable", default, skip_serializing_if = "Option::is_none")]
         scroll_stable: Option<u32>,
+        /// EN: Append the dotted DOM path to each captured row (feature dom_list_paths).
+        #[serde(default)]
+        paths: bool,
     },
     #[serde(rename = "dom_list_result")]
     DomListResult {

@@ -92,6 +92,7 @@ pub enum HostEffect {
 
     #[serde(rename = "showTag")]
     show_tag: String,
+    show_paths: String,
     tab_id: i64,
     },
     #[serde(rename = "exit_pane")]
@@ -137,6 +138,14 @@ pub enum HostEffect {
     NavMove {
     device_id: String,
     path: String,
+    tab_id: i64,
+    },
+    #[serde(rename = "nav_scroll")]
+    NavScroll {
+    device_id: String,
+    direction: String,
+    selector: String,
+    step_vh: i64,
     tab_id: i64,
     },
     #[serde(rename = "nav_type")]
@@ -334,6 +343,7 @@ impl HostEffect {
             Self::HistoryDeleteUrl { .. } => Access::Write,
             Self::NavClick { .. } => Access::Write,
             Self::NavMove { .. } => Access::Write,
+            Self::NavScroll { .. } => Access::Write,
             Self::NavType { .. } => Access::Write,
             Self::NavigateCurrentTab { .. } => Access::Write,
             Self::OpenUrlIntoGroup { .. } => Access::Write,
@@ -395,6 +405,7 @@ impl HostEffect {
             Self::HistoryDeleteUrl { .. } => Some(Scope::Peer),
             Self::NavClick { .. } => Some(Scope::Peer),
             Self::NavMove { .. } => Some(Scope::Peer),
+            Self::NavScroll { .. } => Some(Scope::Peer),
             Self::NavType { .. } => Some(Scope::Peer),
             Self::NavigateCurrentTab { .. } => Some(Scope::Peer),
             Self::OpenUrlIntoGroup { .. } => Some(Scope::Peer),

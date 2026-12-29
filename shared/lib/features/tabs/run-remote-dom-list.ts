@@ -15,6 +15,7 @@ export type RemoteDomListClientRequest = {
   scrollStepVh?: number | null
   scrollMax?: number | null
   scrollStable?: number | null
+  paths?: boolean
 }
 
 export async function runRemoteDomList(

@@ -27,6 +27,7 @@ import { applyHistoryDeleteRangeEffect } from "./effects/history-delete-range"
 import { applyHistoryDeleteUrlEffect } from "./effects/history-delete-url"
 import { applyNavClickEffect } from "./effects/nav-click"
 import { applyNavMoveEffect } from "./effects/nav-move"
+import { applyNavScrollEffect } from "./effects/nav-scroll"
 import { applyNavTypeEffect } from "./effects/nav-type"
 import { applyNavigateCurrentTabEffect } from "./effects/navigate-current-tab"
 import { applyOpenUrlIntoGroupEffect } from "./effects/open-url-into-group"
@@ -110,6 +111,8 @@ export async function applyOne(
       return applyNavClickEffect(ctx, e)
     case "nav_move":
       return applyNavMoveEffect(ctx, e)
+    case "nav_scroll":
+      return applyNavScrollEffect(ctx, e)
     case "nav_type":
       return applyNavTypeEffect(ctx, e)
     case "navigate_current_tab":

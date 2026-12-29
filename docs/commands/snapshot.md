@@ -12,7 +12,7 @@ The file format, file names, limits, and compatibility rules are defined in **[B
 
 | Input | Effect |
 |-------|--------|
-| Bare **`snapshot`** + **Enter** | Prints usage and restores **`snapshot `** (continuation). Tab completes **`-save`**, **`-watch`**, **`-unwatch`**, **`-watch-list`**, **`-read`**, **`-rule-pick`**, **`-rule-candidates`**, **`-rule-preview`**, **`-rule-set`**, **`-rule-list`**, **`-rule-delete`**, **`--open-url`**, **`--open-file`**. |
+| Bare **`snapshot`** + **Enter** | Prints usage and restores **`snapshot `** (continuation). Tab completes **`-save`**, **`-watch`**, **`-unwatch`**, **`-watch-list`**, **`-scan`**, **`-read`**, **`-rule-pick`**, **`-rule-candidates`**, **`-rule-preview`**, **`-rule-set`**, **`-rule-list`**, **`-rule-delete`**, **`--open-url`**, **`--open-file`**. |
 | **`snapshot -save`** + **Enter** | Saves the **active tab of the last-focused normal browser window** (same target resolution as **`dom -list`**). |
 | **`snapshot -save <tabId>`** + **Enter** | Saves the given tab id. |
 | **`snapshot -save [<tabId>] --rule <id>`** | Saves only the text selected by that capture rule. |
@@ -21,6 +21,7 @@ The file format, file names, limits, and compatibility rules are defined in **[B
 | **`snapshot -unwatch [<tabId>]`** | Stops watching the tab's current URL and restores the title. The merged file is kept, and watching the same URL again continues it. |
 | **`snapshot -unwatch --url <https-url>`** | Stops watching that absolute URL even if the tab is closed. |
 | **`snapshot -watch-list`** | Lists watched URLs and file names. An entry whose capture mode this version does not support is shown as paused. |
+| **`snapshot -scan [<tabId>] --up\|--down [--max <n>]`** | On a tab that is already watched, capture, scroll 100 vh, wait 400 ms, and capture again until the edge, the position stops moving, or `--max` (1–10000) is reached. Default `-watch` still does not auto-scroll. The scan region is the watch rule's first `--include`, otherwise the primary scroller. Prints the step count and stop reason (`edge`, `stuck`, `max`). |
 | **`snapshot -read --path <path>`** | Prints the Markdown of a snapshot in the internal store. Use the file name shown by `-watch-list` or a snapshot search hit. |
 | **`snapshot -rule-pick [<tabId>]`** | Opens the element picker on the tab. Saving from the picker runs `snapshot -rule-set …`. |
 | **`snapshot -rule-candidates [<tabId>]`** | Lists the tab's URL, the URL each `--scope` would use, and up to 80 stable CSS selectors. Each row is `selector`, captured size, and a text sample, separated by tabs. |
@@ -33,7 +34,7 @@ The file format, file names, limits, and compatibility rules are defined in **[B
 
 You can also start a save from the **tabs picker** action menu (`:snapshot`).
 
-**Watch (opt-in):** Default off. BMXt does not auto-scroll. After watch starts, a settled scroll, or a debounced text change, BMXt reads the page's full `document.body.innerText`. Each capture is stored as Markdown under **`snapshots/cache/`**. The merged file is rebuilt from every cached capture plus the current full text, so overlapping windows keep the original before/after order even when a long page virtualizes the middle and the latest tail stays visible. Lines that left later captures stay in the merged file. Unseen virtualized history is recovered only after the user scrolls it into the page text. **`search -list --snapshot`**, **`--all`**, and **`--peers`** skip **`snapshots/cache/`**. The merged `watch-v1-body-*.md` file stays searchable. The tabs picker marks watched rows. On a tab action menu, **Start snapshot watch** / **Stop snapshot watch** submits `snapshot -watch <tabId>` or `snapshot -unwatch <tabId>`. Mixed selections start watch; watch stops only when every selected URL is already watched. CLI, `bmxt exec`, and MCP run the same watch commands on a connected browser (see below).
+**Watch (opt-in):** Default off. BMXt does not auto-scroll. If a paused watch from an older capture mode is still registered for the URL, `-watch` replaces it with a new watch and leaves the previous file in place. After watch starts, a settled scroll, or a debounced text change, BMXt reads the page's full `document.body.innerText`. Each capture is stored as Markdown under **`snapshots/cache/`**. The merged file is rebuilt from every cached capture plus the current full text, so overlapping windows keep the original before/after order even when a long page virtualizes the middle and the latest tail stays visible. Lines that left later captures stay in the merged file. Unseen virtualized history is recovered only after the user scrolls it into the page text. **`search -list --snapshot`**, **`--all`**, and **`--peers`** skip **`snapshots/cache/`**. The merged `watch-v1-body-*.md` file stays searchable. The tabs picker marks watched rows. On a tab action menu, **Start snapshot watch** / **Stop snapshot watch** submits `snapshot -watch <tabId>` or `snapshot -unwatch <tabId>`. Mixed selections start watch; watch stops only when every selected URL is already watched. CLI, `bmxt exec`, and MCP run the same watch commands on a connected browser (see below).
 
 **Capture rules (opt-in):** A rule narrows what is captured to chosen page elements. It is used only with `--rule <id>`. After `--rule`, the prompt offers the rules that cover the target tab, narrowest scope first.
 
@@ -46,11 +47,12 @@ You can also start a save from the **tabs picker** action menu (`:snapshot`).
 **Running on another browser (`--device <id>`):** Every subcommand except `-rule-pick`, `--open-url`, and `--open-file` accepts `--device <id>` and then runs on that connected Family browser. The CLI, `bmxt exec`, and MCP `bmxt_run` use the same lines. On the CLI, `--device` may be omitted when exactly one browser is connected.
 
 - Reads (`-watch-list`, `-rule-list`, `-read`, `-rule-candidates`, `-rule-preview`) are answered for any connected Family member, like search.
-- Changes (`-save`, `-watch`, `-unwatch`, `-rule-set`, `-rule-delete`) are held on the receiving browser until the user approves that request. The receiver checks the request again in the Rust core before running it.
-- The receiving browser must support feature `snapshot_remote`.
+- Changes (`-save`, `-watch`, `-unwatch`, `-scan`, `-rule-set`, `-rule-delete`) are held on the receiving browser until the user approves that request. The receiver checks the request again in the Rust core before running it.
+- The receiving browser must support feature `snapshot_remote`. `-scan` also needs feature `snapshot_scan`.
 
 ```text
 snapshot -watch <tabId> --device <id>
+snapshot -scan <tabId> --up|--down [--max <n>] --device <id>
 snapshot -watch-list --device <id>
 snapshot -read --path <file> --device <id>
 snapshot -rule-candidates <tabId> --device <id>

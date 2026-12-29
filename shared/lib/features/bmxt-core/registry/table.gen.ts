@@ -24,7 +24,7 @@ export const COMMANDS: readonly CmdMeta[] = [
   {
     name: "dom",
     aliases: [] as const,
-    usagePrimary: "dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>] | dom -exit -list | dom -setting -page-active | dom help"
+    usagePrimary: "dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--paths] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>] | dom -exit -list | dom -setting -page-active | dom help"
   },
   {
     name: "exit",
@@ -64,7 +64,7 @@ export const COMMANDS: readonly CmdMeta[] = [
   {
     name: "nav",
     aliases: [] as const,
-    usagePrimary: "nav -enter [--device <id> --tab <id>] | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>] | nav help"
+    usagePrimary: "nav -enter [--device <id> --tab <id>] | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>] | nav -scroll --tab <id> --up|--down [--selector <selector>] [--step <vh>] [--device <id>] | nav help"
   },
   {
     name: "translate",
@@ -84,7 +84,7 @@ export const COMMANDS: readonly CmdMeta[] = [
   {
     name: "snapshot",
     aliases: [] as const,
-    usagePrimary: "snapshot -save [<tabId>] [--rule <id>] [--device <id>] | snapshot -watch [<tabId>] [--rule <id>] [--device <id>] | snapshot -unwatch [<tabId>|--url <https-url>] [--device <id>] | snapshot -watch-list [--device <id>] | snapshot -read --path <path> [--device <id>] | snapshot -rule-pick [<tabId>] | snapshot -rule-candidates [<tabId>] [--device <id>] | snapshot -rule-preview [<tabId>] --include <selector> [--exclude <selector>] [--device <id>] | snapshot -rule-set [--id <id>] --scope <scope> --url <https-url> --include <selector> [--exclude <selector>] [--device <id>] | snapshot -rule-list [--device <id>] | snapshot -rule-delete --id <id> [--device <id>] | snapshot --open-url --store <internal|bridge> --path <path> | snapshot --open-file --store <internal|bridge> --path <path>"
+    usagePrimary: "snapshot -save [<tabId>] [--rule <id>] [--device <id>] | snapshot -watch [<tabId>] [--rule <id>] [--device <id>] | snapshot -unwatch [<tabId>|--url <https-url>] [--device <id>] | snapshot -watch-list [--device <id>] | snapshot -scan [<tabId>] --up|--down [--max <n>] [--device <id>] | snapshot -read --path <path> [--device <id>] | snapshot -rule-pick [<tabId>] | snapshot -rule-candidates [<tabId>] [--device <id>] | snapshot -rule-preview [<tabId>] --include <selector> [--exclude <selector>] [--device <id>] | snapshot -rule-set [--id <id>] --scope <scope> --url <https-url> --include <selector> [--exclude <selector>] [--device <id>] | snapshot -rule-list [--device <id>] | snapshot -rule-delete --id <id> [--device <id>] | snapshot --open-url --store <internal|bridge> --path <path> | snapshot --open-file --store <internal|bridge> --path <path>"
   },
   {
     name: "picker",

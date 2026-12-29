@@ -29,4 +29,13 @@ describe("parseDomListLine", () => {
   it("rejects unknown option tokens such as --picker", () => {
     assert.equal(parseDomListLine("dom -list --picker"), null)
   })
+
+  it("ignores --paths for picker match fields", () => {
+    assert.deepEqual(parseDomListLine("dom -list --html --paths"), {
+      pickerMode: "normal",
+      flavor: "--html",
+      showTag: false,
+      pattern: ""
+    })
+  })
 })

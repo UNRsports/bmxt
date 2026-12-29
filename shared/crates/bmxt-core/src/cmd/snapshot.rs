@@ -18,6 +18,7 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.snapshot.usage.line7",
     "cmd.snapshot.usage.line8",
     "cmd.snapshot.usage.line9",
+    "cmd.snapshot.usage.lineScan",
 ];
 
 const MAX_PATH_BYTES: usize = 192;
@@ -134,6 +135,67 @@ pub fn is_https_watch_url(url: &str) -> bool {
         .unwrap_or(false)
 }
 
+const MAX_SCAN_STEPS: i64 = 10_000;
+
+/// EN: `[<tabId>] --up|--down [--max <n>]`. `max` 0 means no step cap.
+/// JA: `[<tabId>] --up|--down [--max <n>]`。`max` 0 は回数上限なし。
+fn parse_scan_args(args: &[String]) -> Result<(i64, String, i64), DispatchBundle> {
+    let mut tab_id: Option<i64> = None;
+    let mut direction: Option<String> = None;
+    let mut max_steps: i64 = 0;
+    let mut saw_max = false;
+    let mut i = 2usize;
+    while i < args.len() {
+        let token = args[i].as_str();
+        if token == "--up" || token == "--down" {
+            if direction.is_some() {
+                return Err(usage());
+            }
+            direction = Some(if token == "--up" {
+                "up".to_string()
+            } else {
+                "down".to_string()
+            });
+            i += 1;
+            continue;
+        }
+        if token == "--max" {
+            let Some(raw) = args.get(i + 1) else {
+                return Err(usage());
+            };
+            if saw_max || !raw.chars().all(|c| c.is_ascii_digit()) {
+                return Err(usage_error("cmd.snapshot.error.badScanMax", "max", raw));
+            }
+            let Ok(n) = raw.parse::<i64>() else {
+                return Err(usage_error("cmd.snapshot.error.badScanMax", "max", raw));
+            };
+            if n < 1 || n > MAX_SCAN_STEPS {
+                return Err(usage_error("cmd.snapshot.error.badScanMax", "max", raw));
+            }
+            max_steps = n;
+            saw_max = true;
+            i += 2;
+            continue;
+        }
+        if tab_id.is_some() {
+            return Err(usage());
+        }
+        let raw = unquote_token(token).trim().to_string();
+        if raw.is_empty() || !raw.chars().all(|c| c.is_ascii_digit()) {
+            return Err(usage_error("cmd.snapshot.error.badTabId", "tabId", &raw));
+        }
+        match raw.parse::<i64>() {
+            Ok(id) if id > 0 && id <= i64::from(i32::MAX) => tab_id = Some(id),
+            _ => return Err(usage_error("cmd.snapshot.error.badTabId", "tabId", &raw)),
+        }
+        i += 1;
+    }
+    let Some(direction) = direction else {
+        return Err(usage());
+    };
+    Ok((tab_id.unwrap_or(0), direction, max_steps))
+}
+
 fn parse_unwatch_args(args: &[String]) -> Result<(i64, String), DispatchBundle> {
     if args.len() <= 2 {
         return Ok((0, String::new()));
@@ -180,7 +242,14 @@ fn take_device(args: &[String]) -> Result<(String, Vec<String>), DispatchBundle>
         rest.push(args[i].clone());
         if matches!(
             token,
-            "--rule" | "--url" | "--id" | "--scope" | "--include" | "--exclude" | "--path"
+            "--rule"
+                | "--url"
+                | "--id"
+                | "--scope"
+                | "--include"
+                | "--exclude"
+                | "--path"
+                | "--max"
         ) {
             if let Some(value) = args.get(i + 1) {
                 rest.push(value.clone());
@@ -433,6 +502,7 @@ pub fn run(args: &[String]) -> DispatchBundle {
             | "-watch"
             | "-unwatch"
             | "-watch-list"
+            | "-scan"
             | "-read"
             | "-rule-candidates"
             | "-rule-preview"
@@ -487,6 +557,22 @@ fn run_on_device(
         "-unwatch" => {
             let (tab_id, url) = parse_unwatch_args(args)?;
             Ok(ops_effect("unwatch", tab_id, url, String::new(), device))
+        }
+        "-scan" => {
+            let (tab_id, direction, max_steps) = parse_scan_args(args)?;
+            let rule_json = serde_json::json!({
+                "direction": direction,
+                "maxSteps": max_steps,
+            })
+            .to_string();
+            Ok(effects(vec![snapshot_remote::ops_effect(
+                "scan",
+                tab_id,
+                direction,
+                max_steps.to_string(),
+                rule_json,
+                device,
+            )]))
         }
         "-watch-list" | "-rule-list" => {
             if args.len() > 2 {
@@ -597,6 +683,37 @@ mod tests {
             }
             other => panic!("unexpected bundle {other:?}"),
         }
+    }
+
+    #[test]
+    fn scan_emits_snapshot_ops() {
+        let bundle = run(&args(&["snapshot", "-scan", "9", "--up", "--max", "3"]));
+        match bundle {
+            DispatchBundle::Effects { effects, .. } => match &effects[0] {
+                HostEffect::SnapshotOps {
+                    op,
+                    tab_id,
+                    url,
+                    rule,
+                    ..
+                } => {
+                    assert_eq!(op, "scan");
+                    assert_eq!(*tab_id, 9);
+                    assert_eq!(url, "up");
+                    assert_eq!(rule, "3");
+                }
+                other => panic!("unexpected effect {other:?}"),
+            },
+            other => panic!("unexpected bundle {other:?}"),
+        }
+        assert!(matches!(
+            run(&args(&["snapshot", "-scan", "--down"])),
+            DispatchBundle::Effects { .. }
+        ));
+        assert!(matches!(
+            run(&args(&["snapshot", "-scan", "9"])),
+            DispatchBundle::Msgs { .. }
+        ));
     }
 
     #[test]

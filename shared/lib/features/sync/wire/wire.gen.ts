@@ -133,7 +133,10 @@ export const BMXT_COMPAT_FEATURES = [
   "security_grants",
   "storage_bridge",
   "snapshot_file_open",
-  "snapshot_remote"
+  "snapshot_remote",
+  "nav_scroll",
+  "snapshot_scan",
+  "dom_list_paths"
 ] as const
 
 export type BmxtCompatFeature = (typeof BMXT_COMPAT_FEATURES)[number]
@@ -386,6 +389,13 @@ export type SyncNavControlOp =
   | {
       kind: "heartbeat"
     }
+  /** EN: Scroll a page region without clicking (feature nav_scroll). */
+  | {
+      kind: "scroll"
+      direction: "up" | "down"
+      selector?: string
+      stepVh?: number
+    }
 
 /** EN: Peer snapshot reads (feature snapshot_remote). */
 export type SyncSnapshotQueryOp =
@@ -449,6 +459,15 @@ export type SyncSnapshotOp =
   | {
       kind: "rule_delete"
       id: string
+    }
+  /** EN: Scroll a watched tab and capture after each step (feature snapshot_scan). */
+  | {
+      kind: "scan"
+      /** EN: 0 = the receiver's current target tab. */
+      tabId: number
+      direction: "up" | "down"
+      /** EN: 0 = no step cap; stop at the edge or when the position does not move. */
+      maxSteps?: number
     }
 
 export type SyncBusCommand =
@@ -665,6 +684,8 @@ export type SyncBusCommand =
       scrollStepVh?: number | null
       scrollMax?: number | null
       scrollStable?: number | null
+      /** EN: Append the dotted DOM path to each captured row (feature dom_list_paths). */
+      paths?: boolean
     }
   | {
       type: "dom_list_result"
@@ -1060,7 +1081,8 @@ export const SYNC_BUS_PASSIVE_OPS: readonly (readonly [SyncBusCommandType, strin
   ["nav_control", "move"],
   ["nav_control", "jump_query"],
   ["nav_control", "move_path"],
-  ["nav_control", "heartbeat"]
+  ["nav_control", "heartbeat"],
+  ["nav_control", "scroll"]
 ]
 
 /** EN: (request type, op tag) pairs that close / remove browser state (§9.1). Sent only on an explicit user declaration. */
@@ -1074,7 +1096,9 @@ export const SYNC_BUS_DESTRUCTIVE_OPS: readonly (readonly [SyncBusCommandType, s
 
 /** EN: Union variants that may only be sent to peers advertising the feature. */
 export const SYNC_WIRE_VARIANT_FEATURE: Readonly<Record<string, BmxtCompatFeature>> = {
-  "SyncNavControlOp.heartbeat": "nav_lease"
+  "SyncNavControlOp.heartbeat": "nav_lease",
+  "SyncNavControlOp.scroll": "nav_scroll",
+  "SyncSnapshotOp.scan": "snapshot_scan"
 }
 
 export function readTabsChangedReason(v: unknown, p: string): TabsChangedReason {
@@ -1352,6 +1376,13 @@ export function readSyncNavControlOp(v: unknown, p: string): SyncNavControlOp {
       return {
         kind: "heartbeat"
       }
+    case "scroll":
+      return {
+        kind: "scroll",
+        direction: wireReq(o, "direction", p, wireStrEnum(["up", "down"] as const)),
+        selector: wireDef(o, "selector", p, wireStr({ maxBytes: 512 }), ""),
+        stepVh: wireDef(o, "stepVh", p, wireU32({ min: 1, max: 200 }), 100)
+      }
     default:
       throw new WireValidationError(`${p}.kind`, "unknown_variant")
   }
@@ -1426,6 +1457,13 @@ export function readSyncSnapshotOp(v: unknown, p: string): SyncSnapshotOp {
       return {
         kind: "rule_delete",
         id: wireReq(o, "id", p, wireStr({ maxBytes: 64, nonEmpty: true }))
+      }
+    case "scan":
+      return {
+        kind: "scan",
+        tabId: wireReq(o, "tabId", p, wireU32({ max: 2147483647 })),
+        direction: wireReq(o, "direction", p, wireStrEnum(["up", "down"] as const)),
+        maxSteps: wireDef(o, "maxSteps", p, wireU32({ max: 10000 }), 0)
       }
     default:
       throw new WireValidationError(`${p}.kind`, "unknown_variant")
@@ -1641,7 +1679,8 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         scrollScan: wireDef(o, "scrollScan", p, wireBool, false),
         scrollStepVh: wireOptNul(o, "scrollStepVh", p, wireU32()),
         scrollMax: wireOptNul(o, "scrollMax", p, wireU32()),
-        scrollStable: wireOptNul(o, "scrollStable", p, wireU32())
+        scrollStable: wireOptNul(o, "scrollStable", p, wireU32()),
+        paths: wireDef(o, "paths", p, wireBool, false)
       }
     case "dom_list_result":
       return {

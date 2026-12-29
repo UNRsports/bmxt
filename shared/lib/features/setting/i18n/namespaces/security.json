@@ -296,12 +296,12 @@
     "ja": "{device}: 理由の文が受け付けられませんでした（UTF-8 で最大 900 バイト（日本語ならおよそ 300 文字） · 1 行 · 制御文字なし）。"
   },
   "security.sender.peerGrantDenied.dom": {
-    "en": "{device} has not allowed page DOM access for this device. The user can allow it on {device} with `sync -allow <this device id> --dom`.",
-    "ja": "{device} はこの端末にページ DOM の読み取りを許可していません。{device} 側で `sync -allow <この端末の ID> --dom` を実行すると許可できます。"
+    "en": "{device} has not allowed page DOM access for this device. The user can allow it on {device} with `sync -allow {localDevice} --dom`.",
+    "ja": "{device} はこの端末にページ DOM の読み取りを許可していません。{device} 側で `sync -allow {localDevice} --dom` を実行すると許可できます。"
   },
   "security.sender.peerGrantDenied.capture": {
-    "en": "{device} has not allowed tab screenshots for this device. The user can allow it on {device} with `sync -allow <this device id> --capture`.",
-    "ja": "{device} はこの端末にタブのスクリーンショットを許可していません。{device} 側で `sync -allow <この端末の ID> --capture` を実行すると許可できます。"
+    "en": "{device} has not allowed tab screenshots for this device. The user can allow it on {device} with `sync -allow {localDevice} --capture`.",
+    "ja": "{device} はこの端末にタブのスクリーンショットを許可していません。{device} 側で `sync -allow {localDevice} --capture` を実行すると許可できます。"
   },
   "security.sender.unknownRequest": {
     "en": "{device} refused a request type it does not know. Update BMXt on both sides.",

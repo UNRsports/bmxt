@@ -66,6 +66,10 @@
       "message": { "type": "nav_control", "id": "n2", "from": "dev-a", "tabId": 12, "op": { "kind": "heartbeat" } }
     },
     {
+      "name": "nav_control scroll",
+      "message": { "type": "nav_control", "id": "n2s", "from": "dev-a", "tabId": 12, "op": { "kind": "scroll", "direction": "down", "selector": "main", "stepVh": 100 } }
+    },
+    {
       "name": "nav_control apply_typing",
       "message": {
         "type": "nav_control",
@@ -209,6 +213,10 @@
     {
       "name": "snapshot_ops_result",
       "message": { "type": "snapshot_ops_result", "id": "so2", "replyTo": "so1", "from": "dev-b", "ok": true, "detail": null, "text": "created" }
+    },
+    {
+      "name": "snapshot_ops scan",
+      "message": { "type": "snapshot_ops", "id": "so3", "from": "dev-a", "op": { "kind": "scan", "tabId": 4, "direction": "up", "maxSteps": 0 }, "locale": "en" }
     },
     {
       "name": "settings_apply at bounds",

@@ -188,6 +188,7 @@ export type SyncService = {
       scrollStepVh?: number | null
       scrollMax?: number | null
       scrollStable?: number | null
+      paths?: boolean
     }
   ): Promise<{ ok: boolean; detail: string | null; lines: string[] }>
   tabCapture(

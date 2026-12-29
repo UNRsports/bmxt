@@ -61,7 +61,7 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `tab -nowurl` | Print current tab URL |
 | `tab help` | Show the `tab` manual section |
 | `dom` | Print usage and restore the prompt to `dom ` (trailing space) so you can enter `-list` |
-| `dom -list [--normal\|--with] [--html\|--react] [--tag] [<pattern>]` | List DOM nodes from the active tab as plain lines (default **`--normal --html`**); optional case-insensitive substring filter; scriptable **https** only. **Inventory** for later **`nav -click\|-move\|-type --path`** |
+| `dom -list [--normal\|--with] [--html\|--react] [--tag] [--paths] [<pattern>]` | List DOM nodes from the active tab as plain lines (default **`--normal --html`**); optional case-insensitive substring filter; scriptable **https** only. **`--paths`** appends the DOM path on each row. **Inventory** for later **`nav -click\|-move\|-type --path`** |
 | `dom -list … | picker` | Open a read-only DOM picker column (same picker chrome as `search -list … | picker`); mode **`--normal`** or **`--with`**; flavor **`--html`** or **`--react`** |
 | `dom -exit -list` | Close DOM list picker column in this session |
 | `search` | Print usage and restore the prompt to `search ` for `-list` |
@@ -79,6 +79,7 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `nav -enter` | Arm **Interactive** nav mode / HUD (see **[Nav mode](commands/nav.md#nav-mode)**); does not show the page overlay until you press **Alt** |
 | `nav -enter --device <id> --tab <tabId>` | **Remote nav** on a Family peer's tab over [BMXT-WIRE/2](spec/bmxt-wire.md); typing stays in this prompt and only committed text is sent (**since 0.97.1**; see **[Nav mode](commands/nav.md#nav-mode)**) |
 | `nav -click\|-move\|-type --tab <id> --path <dotted> [--device <id>]` | **Discrete** path ops (no HUD). `-type` needs `--text`. MCP / NonInteractive use these — not `nav -enter` |
+| `nav -scroll --tab <id> --up\|--down [--selector <selector>] [--step <vh>] [--device <id>]` | Move a page scroll region without clicking. No approval hold. See **[Nav mode](commands/nav.md#nav-mode)** |
 | `nav -exit` | Disarm nav mode (turn Alt overlay **off** first) |
 | `back` | History back on the **target** active tab (immediate). Batch: `tab -list \| back` |
 | `forward` | History forward on the target active tab (immediate). Batch: `tab -list \| forward` |
@@ -100,6 +101,7 @@ BMXt’s shell is **command-line driven**. Specs and implementations should use 
 | `snapshot -watch [<tabId>]` | Watch the tab's exact absolute URL, cache each full-page capture under `snapshots/cache/`, and keep one merged Markdown file |
 | `snapshot -unwatch [<tabId>]` / `snapshot -unwatch --url <https-url>` | Stop watching; the merged file is kept |
 | `snapshot -watch-list` | List watched URLs and file name |
+| `snapshot -scan [<tabId>] --up\|--down [--max <n>]` | Scan a watched tab: scroll, wait, and capture until the edge or `--max` |
 | `snapshot -read --path <path>` | Print the Markdown of a saved snapshot |
 | `snapshot -rule-pick` / `-rule-candidates` / `-rule-preview` / `-rule-set` / `-rule-list` / `-rule-delete` | Create and manage capture rules (see **[`snapshot`](commands/snapshot.md)**) |
 | `snapshot … --device <id>` | Run a snapshot command on another connected browser |

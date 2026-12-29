@@ -48,6 +48,7 @@ pub const PASSIVE_OPS: &[(&str, &str)] = &[
     ("nav_control", "jump_query"),
     ("nav_control", "move_path"),
     ("nav_control", "heartbeat"),
+    ("nav_control", "scroll"),
 ];
 
 /// EN: (request type, op tag) pairs that close / remove browser state (§9.1). Always held; never passive.

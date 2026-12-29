@@ -69,4 +69,13 @@ describe("parseDomListCommandLine", () => {
     assert.equal(domListLineHasFlavor("dom -list --html"), true)
     assert.equal(domListLineHasFlavor("dom -list --with"), false)
   })
+
+  it("keeps flavor when --paths is present", () => {
+    assert.deepEqual(parseDomListCommandLine("dom -list --html --paths"), {
+      pickerMode: "normal",
+      flavor: "--html",
+      showTag: false,
+      pattern: ""
+    })
+  })
 })

@@ -19,7 +19,7 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
   "back": [] as const,
   "close": [] as const,
   "dom": [
-    { head: "-list", trailingTokens: ["--normal","--with","--document","--viewport","--html","--react","--tag","--device","--tab","--scroll-scan","--scroll-step-vh","--scroll-max","--scroll-stable"] as const, tail: "rest" },
+    { head: "-list", trailingTokens: ["--normal","--with","--document","--viewport","--html","--react","--tag","--device","--tab","--scroll-scan","--scroll-step-vh","--scroll-max","--scroll-stable","--paths"] as const, tail: "rest" },
     { head: "-exit", trailingTokens: ["-list"] as const, tail: "none" },
     { head: "-setting", trailingTokens: ["-page-active"] as const, tail: "none" },
     { head: "help", trailingTokens: [] as const, tail: "none" }
@@ -61,6 +61,7 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
     { head: "-click", trailingTokens: [] as const, tail: "rest" },
     { head: "-move", trailingTokens: [] as const, tail: "rest" },
     { head: "-type", trailingTokens: [] as const, tail: "rest" },
+    { head: "-scroll", trailingTokens: ["--tab","--up","--down","--selector","--step","--device"] as const, tail: "rest" },
     { head: "help", trailingTokens: [] as const, tail: "none" }
   ] as const,
   "translate": [
@@ -86,6 +87,7 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
     { head: "-watch", trailingTokens: ["--rule","--device"] as const, tail: "rest" },
     { head: "-unwatch", trailingTokens: ["--url","--device"] as const, tail: "rest" },
     { head: "-watch-list", trailingTokens: ["--device"] as const, tail: "rest" },
+    { head: "-scan", trailingTokens: ["--up","--down","--max","--device"] as const, tail: "rest" },
     { head: "-read", trailingTokens: ["--path","--device"] as const, tail: "rest" },
     { head: "-rule-pick", trailingTokens: [] as const, tail: "rest" },
     { head: "-rule-candidates", trailingTokens: ["--device"] as const, tail: "rest" },
@@ -262,7 +264,7 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
     }
     case "nav": {
       const lower = token.toLowerCase()
-      return lower === "-enter" || lower === "-exit" || lower === "-windowclose" || lower === "-click" || lower === "-move" || lower === "-type" || lower === "help"
+      return lower === "-enter" || lower === "-exit" || lower === "-windowclose" || lower === "-click" || lower === "-move" || lower === "-type" || lower === "-scroll" || lower === "help"
     }
     case "translate": {
       const lower = token.toLowerCase()
@@ -278,7 +280,7 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
     }
     case "snapshot": {
       const lower = token.toLowerCase()
-      return lower === "-save" || lower === "-watch" || lower === "-unwatch" || lower === "-watch-list" || lower === "-read" || lower === "-rule-pick" || lower === "-rule-candidates" || lower === "-rule-preview" || lower === "-rule-set" || lower === "-rule-list" || lower === "-rule-delete" || lower === "--open-url" || lower === "--open-file"
+      return lower === "-save" || lower === "-watch" || lower === "-unwatch" || lower === "-watch-list" || lower === "-scan" || lower === "-read" || lower === "-rule-pick" || lower === "-rule-candidates" || lower === "-rule-preview" || lower === "-rule-set" || lower === "-rule-list" || lower === "-rule-delete" || lower === "--open-url" || lower === "--open-file"
     }
     case "picker":
       return false

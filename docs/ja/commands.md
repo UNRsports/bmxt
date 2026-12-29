@@ -61,7 +61,7 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `tab -nowurl` | 現在タブの URL を表示。 |
 | `tab help` | `tab` のマニュアル節を表示 |
 | `dom` | 利用案内を表示し、続けて `dom `（末尾スペース付き）へ入力復元（`-list` など第二トークン入力用） |
-| `dom -list [--normal\|--with] [--html\|--react] [--tag] [<pattern>]` | アクティブタブの DOM をプレーン一覧（既定 **`--normal --html`**）。任意の部分一致フィルタ。scriptable な **https** のみ。後続の **`nav -click\|-move\|-type --path`** 向け **インベントリ** |
+| `dom -list [--normal\|--with] [--html\|--react] [--tag] [--paths] [<pattern>]` | アクティブタブの DOM をプレーン一覧（既定 **`--normal --html`**）。任意の部分一致フィルタ。scriptable な **https** のみ。**`--paths`** で各行に DOM パスを付ける。後続の **`nav -click\|-move\|-type --path`** 向け **インベントリ** |
 | `dom -list … | picker` | DOM 読み取り専用ピッカー列（`search -list … | picker` と同系 UI）。mode **`--normal`**／**`--with`**、flavor **`--html`**／**`--react`** |
 | `dom -exit -list` | 当該セッションの DOM ピッカー列を閉じる |
 | `search` | 利用案内を表示し、続けて `search ` へ入力復元（`-list`） |
@@ -79,6 +79,7 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `nav -enter` | **Interactive** nav モード / HUD を武装（**[Nav モード](commands/nav.md#nav-mode-ja)**）。ページ上のオーバーレイは **Alt** を押すまで表示しない |
 | `nav -enter --device <id> --tab <tabId>` | Family ピアのタブに対する **リモート nav**（[BMXT-WIRE/2](spec/bmxt-wire.md)）。入力はこのプロンプトに留まり、確定したテキストだけを送る（**0.97.1 以降**。**[Nav モード](commands/nav.md#nav-mode-ja)** 参照） |
 | `nav -click\|-move\|-type --tab <id> --path <dotted> [--device <id>]` | **離散** path 操作（HUD なし）。`-type` は `--text` 必須。MCP / NonInteractive はこちら — `nav -enter` ではない |
+| `nav -scroll --tab <id> --up\|--down [--selector <selector>] [--step <vh>] [--device <id>]` | クリックせずにページのスクロール領域を動かす。承認待ちなし。**[Nav モード](commands/nav.md#nav-mode-ja)** を参照 |
 | `nav -exit` | nav モードを終了（先に Alt でオーバーレイ **OFF**） |
 | `back` | 操作先アクティブタブの履歴バック（即時）。一括: `tab -list \| back` |
 | `forward` | 操作先アクティブタブの履歴を進む（即時）。一括: `tab -list \| forward` |
@@ -100,6 +101,7 @@ BMXt は **コマンドライン方式**で動作する。仕様・実装・ド�
 | `snapshot -watch [<tabId>]` | タブの絶対 URL を監視し、全文取得を `snapshots/cache/` へ残して Markdown 1 ファイルへ統合する |
 | `snapshot -unwatch [<tabId>]` / `snapshot -unwatch --url <https-url>` | 監視を止める。統合ファイルは残す |
 | `snapshot -watch-list` | 監視中の URL とファイル名を出す |
+| `snapshot -scan [<tabId>] --up\|--down [--max <n>]` | 監視中タブを走査する。スクロールして待ち、端または `--max` まで取り込む |
 | `snapshot -read --path <path>` | 保存済み snapshot の Markdown を表示する |
 | `snapshot -rule-pick` / `-rule-candidates` / `-rule-preview` / `-rule-set` / `-rule-list` / `-rule-delete` | 取得ルールを作成 · 管理する（**[`snapshot`](commands/snapshot.md)** 参照） |
 | `snapshot … --device <id>` | 接続中の別のブラウザで snapshot コマンドを実行する |

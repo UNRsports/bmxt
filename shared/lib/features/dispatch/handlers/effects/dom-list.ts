@@ -9,6 +9,7 @@ import { runPlainListForCommandId } from "../../../command-line/list-commands"
 import type { UiLocale } from "../../../setting/locale"
 import { getRunLocale } from "../../../setting/i18n/run-locale"
 import { applyRemoteDomList } from "../../../sync/bus/apply-remote-dom-list.ts"
+import { getPeerCompat } from "../../../sync/compat/peer-compat-store.ts"
 import { runRemoteDomList } from "../../../tabs/run-remote-dom-list.ts"
 import { resolveDomListTab } from "../../../dom/dom-list-fetch.ts"
 import { effectT } from "../effect-i18n"
@@ -36,6 +37,7 @@ export async function applyDomListEffect(ctx: DispatchHostContext, e: E): Promis
   const showTag = e.showTag === "true" && pickerMode === "with"
   const flavor = normalizeFlavor(e.flavor)
   const scrollScan = e.scroll_scan === "true"
+  const showPaths = e.show_paths === "true"
   const deviceId = e.device_id.trim()
   const scope = resolveScope(e, pickerMode)
 
@@ -47,6 +49,9 @@ export async function applyDomListEffect(ctx: DispatchHostContext, e: E): Promis
         })
       ]
     }
+    const advert = getPeerCompat(deviceId)
+    const features = advert?.features ?? null
+    const peerPaths = features === null || features.includes("dom_list_paths")
     const result = await runRemoteDomList(deviceId, {
       tabId: e.tab_id,
       scope,
@@ -56,7 +61,8 @@ export async function applyDomListEffect(ctx: DispatchHostContext, e: E): Promis
       scrollScan,
       scrollStepVh: e.scroll_step_vh,
       scrollMax: e.scroll_max,
-      scrollStable: e.scroll_stable
+      scrollStable: e.scroll_stable,
+      paths: peerPaths
     })
     if (!result.ok) {
       return [
@@ -70,7 +76,7 @@ export async function applyDomListEffect(ctx: DispatchHostContext, e: E): Promis
     return result.lines
   }
 
-  if (scrollScan) {
+  if (scrollScan || showPaths) {
     let tab: chrome.tabs.Tab | undefined
     if (Number.isInteger(e.tab_id) && e.tab_id >= 0) {
       try {
@@ -91,10 +97,12 @@ export async function applyDomListEffect(ctx: DispatchHostContext, e: E): Promis
       flavor,
       showTag,
       pattern: e.pattern,
-      scrollScan: true,
+      scrollScan,
       scrollStepVh: e.scroll_step_vh,
       scrollMax: e.scroll_max,
-      scrollStable: e.scroll_stable
+      scrollStable: e.scroll_stable,
+      paths: showPaths,
+      locale
     })
     if (!result.ok) {
       return [

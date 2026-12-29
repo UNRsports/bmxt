@@ -721,6 +721,10 @@ impl BusClient {
         out
     }
 
+    async fn self_id(&self) -> String {
+        self.inner.lock().await.self_id.clone()
+    }
+
     /// EN: Display name for guidance lines (falls back to the device id).
     async fn peer_label(&self, remote_id: &str) -> String {
         let guard = self.inner.lock().await;
@@ -783,7 +787,9 @@ impl BusClient {
         match self.wait_reply(&id, wait, rx).await {
             Ok(Ok(resp)) => {
                 if let Some(detail) = hold_view::security_failure_detail(&resp) {
-                    if let Some(text) = hold_view::guidance_text(&detail, &device) {
+                    if let Some(text) =
+                        hold_view::guidance_text_with_local(&detail, &device, &self.self_id().await)
+                    {
                         return Err(anyhow!(text));
                     }
                 }
@@ -795,7 +801,11 @@ impl BusClient {
                 let pending = guard.pending_rpc.remove(&id);
                 let was_held = pending.map(|p| p.held).unwrap_or(false);
                 if was_held {
-                    if let Some(text) = hold_view::guidance_text("hold_expired", &device) {
+                    if let Some(text) = hold_view::guidance_text_with_local(
+                        "hold_expired",
+                        &device,
+                        &self.self_id().await,
+                    ) {
                         return Err(anyhow!(text));
                     }
                 }
@@ -1244,6 +1254,30 @@ impl BusClient {
         self.bookmarks_ops_on(from, &remote, op).await
     }
 
+    async fn require_feature(&self, remote: &str, feature: &str) -> Result<()> {
+        let advert = self.peer_compat_for(remote).await;
+        let supported = advert
+            .and_then(|a| a.features)
+            .map(|list| list.iter().any(|f| f == feature))
+            .unwrap_or(false);
+        if supported {
+            return Ok(());
+        }
+        let device = self.peer_label(remote).await;
+        Err(anyhow!(crate::msgs::t_cli(
+            "cmd.sync.feature.needUpdate",
+            &[("device", &device), ("feature", feature)]
+        )))
+    }
+
+    pub async fn peer_supports(&self, remote: &str, feature: &str) -> bool {
+        let advert = self.peer_compat_for(remote).await;
+        advert
+            .and_then(|a| a.features)
+            .map(|list| list.iter().any(|f| f == feature))
+            .unwrap_or(false)
+    }
+
     async fn require_snapshot_remote(&self, remote: &str) -> Result<()> {
         let advert = self.peer_compat_for(remote).await;
         let supported = advert
@@ -1272,7 +1306,9 @@ impl BusClient {
         }
         let raw = detail.unwrap_or_else(|| "snapshot request failed".into());
         let device = self.peer_label(remote).await;
-        if let Some(guidance) = hold_view::guidance_text(&raw, &device) {
+        if let Some(guidance) =
+            hold_view::guidance_text_with_local(&raw, &device, &self.self_id().await)
+        {
             return Err(anyhow!(guidance));
         }
         // EN: Unknown details come from the peer, so they travel as page-derived text.
@@ -1355,6 +1391,9 @@ impl BusClient {
             return Err(anyhow!("snapshot_ops: empty remote device id"));
         }
         self.require_snapshot_remote(remote).await?;
+        if matches!(op, SyncSnapshotOp::Scan { .. }) {
+            self.require_feature(remote, "snapshot_scan").await?;
+        }
         let resp = self
             .request_on(
                 remote,
@@ -1429,6 +1468,7 @@ impl BusClient {
         scroll_step_vh: Option<u32>,
         scroll_max: Option<u32>,
         scroll_stable: Option<u32>,
+        paths: bool,
     ) -> Result<Vec<String>> {
         if self.is_daemon_proxy() {
             return hub_rpc::dom_list_on(
@@ -1443,6 +1483,7 @@ impl BusClient {
                 scroll_step_vh,
                 scroll_max,
                 scroll_stable,
+                paths,
             )
             .await;
         }
@@ -1484,6 +1525,7 @@ impl BusClient {
             scroll_step_vh,
             scroll_max,
             scroll_stable,
+            paths,
         };
         if let Err(err) = session.send_command(&cmd).await {
             let mut guard = self.inner.lock().await;
@@ -1509,7 +1551,8 @@ impl BusClient {
         if !ok {
             let raw = detail.unwrap_or_else(|| "dom_list failed".into());
             let device = self.peer_label(remote).await;
-            let text = hold_view::guidance_text(&raw, &device).unwrap_or(raw);
+            let text = hold_view::guidance_text_with_local(&raw, &device, &self.self_id().await)
+                .unwrap_or(raw);
             return Err(anyhow!(text));
         }
         Ok(lines)
@@ -1592,7 +1635,8 @@ impl BusClient {
         if !ok {
             let raw = detail.unwrap_or_else(|| "tab_capture failed".into());
             let device = self.peer_label(remote).await;
-            let text = hold_view::guidance_text(&raw, &device).unwrap_or(raw);
+            let text = hold_view::guidance_text_with_local(&raw, &device, &self.self_id().await)
+                .unwrap_or(raw);
             return Err(anyhow!(text));
         }
         Ok((mime, data, inventory))
@@ -1604,13 +1648,16 @@ impl BusClient {
         remote: &str,
         tab_id: i64,
         op: SyncNavControlOp,
-    ) -> Result<()> {
+    ) -> Result<Option<String>> {
         if self.is_daemon_proxy() {
             return hub_rpc::nav_control_on(from, remote, tab_id, op).await;
         }
         let remote = remote.trim();
         if remote.is_empty() {
             return Err(anyhow!("nav_control: empty remote device id"));
+        }
+        if matches!(op, SyncNavControlOp::Scroll { .. }) {
+            self.require_feature(remote, "nav_scroll").await?;
         }
         let id = new_id("nav");
         let resp = self
@@ -1634,7 +1681,7 @@ impl BusClient {
                         detail.unwrap_or_else(|| "nav_control failed".into())
                     ));
                 }
-                Ok(())
+                Ok(detail)
             }
             other => Err(anyhow!("unexpected reply: {other:?}")),
         }

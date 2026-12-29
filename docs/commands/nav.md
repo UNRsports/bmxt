@@ -33,8 +33,9 @@ BMXt splits **Interactive HUD** from **discrete path ops**:
 | **`nav -click --tab <id> --path <dotted> [--device <id>]`** | Resolve path → scroll into view → click |
 | **`nav -move --tab <id> --path <dotted> [--device <id>]`** | Resolve path → scroll into view (no click) |
 | **`nav -type --tab <id> --path <dotted> --text <…> [--device <id>]`** | Resolve path → type into editable |
+| **`nav -scroll --tab <id> --up\|--down [--selector <selector>] [--step <vh>] [--device <id>]`** | Move a scroll region. With `--selector`, scroll that element or its nearest scrollable ancestor. Without it, scroll the primary region (largest inner overflow scroller, otherwise the document). Default `--step` is **100** vh (1–200). Prints position, max, whether the edge was reached, and the target. Peer ops use `nav_control` **`scroll`** (feature `nav_scroll`) and are not held for approval (`policyPassive`). |
 
-Peer ops use `nav_control` **`click_path` / `move_path` / `type_path`** (no overlay). Prefer **`bmxt_run`** on MCP when assembling long lines.
+Peer path ops use `nav_control` **`click_path` / `move_path` / `type_path`** (no overlay). Prefer **`bmxt_run`** on MCP when assembling long lines.
 
 **After `nav -enter` — Alt toggles overlay ON/OFF**
 

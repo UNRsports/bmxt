@@ -934,5 +934,37 @@
   "effect.navPath.invalidTab": {
     "ja": "error: 無効な tabId です: {tabId}",
     "en": "error: invalid tabId: {tabId}"
+  },
+  "effect.navScroll.done": {
+    "ja": "スクロールしました（tab={tabId} {direction} pos={position}/{max} edge={edge} target={target}）",
+    "en": "scrolled (tab={tabId} {direction} pos={position}/{max} edge={edge} target={target})"
+  },
+  "effect.navScroll.remoteDone": {
+    "ja": "遠隔でスクロールしました（peer={device} tab={tabId} {direction} pos={position}/{max} edge={edge} target={target}）",
+    "en": "scrolled remote (peer={device} tab={tabId} {direction} pos={position}/{max} edge={edge} target={target})"
+  },
+  "effect.navScroll.remoteDoneBare": {
+    "ja": "遠隔でスクロールしました（peer={device} tab={tabId} {direction}）",
+    "en": "scrolled remote (peer={device} tab={tabId} {direction})"
+  },
+  "effect.navScroll.failed": {
+    "ja": "error: スクロール失敗（tab={tabId}）: {reason}",
+    "en": "error: scroll failed (tab={tabId}): {reason}"
+  },
+  "effect.navScroll.remoteFailed": {
+    "ja": "error: 遠隔スクロール失敗（peer={device}）: {reason}",
+    "en": "error: remote scroll failed (peer={device}): {reason}"
+  },
+  "effect.navScroll.updatePeer": {
+    "ja": "error: {device} はスクロール操作に対応していません。そのブラウザの BMXt を更新してください。",
+    "en": "error: {device} does not support scroll. Update BMXt on that browser."
+  },
+  "effect.snapshotScan.done": {
+    "ja": "走査しました（url={url} {direction} steps={steps} reason={reason}）",
+    "en": "scanned (url={url} {direction} steps={steps} reason={reason})"
+  },
+  "effect.snapshotScan.failed": {
+    "ja": "error: 走査に失敗しました: {reason}",
+    "en": "error: scan failed: {reason}"
   }
 }

@@ -52,6 +52,24 @@ pub fn change_op(
             tab_id,
             url: url.to_string(),
         }),
+        "scan" => {
+            if url != "up" && url != "down" {
+                return None;
+            }
+            let max_steps = if rule.trim().is_empty() {
+                0
+            } else {
+                rule.parse::<u32>().ok()?
+            };
+            if max_steps > 10_000 {
+                return None;
+            }
+            Some(SyncSnapshotOp::Scan {
+                tab_id,
+                direction: url.to_string(),
+                max_steps,
+            })
+        }
         "rule_set" => {
             let draft: SnapshotRule = serde_json::from_str(rule_json).ok()?;
             Some(SyncSnapshotOp::RuleSet {
@@ -114,6 +132,8 @@ mod tests {
             "snapshot -save 3 --device d1 --rule r1",
             "snapshot -watch 3 --device d1",
             "snapshot -unwatch --url https://example.com/a --device d1",
+            "snapshot -scan 3 --up --device d1",
+            "snapshot -scan 3 --down --max 4 --device d1",
             "snapshot -rule-set --scope host --url https://example.com/ --include main --device d1",
             "snapshot -rule-delete --id r1 --device d1",
             "snapshot -watch-list --device d1",

@@ -4,10 +4,13 @@
  * JA: 送信側での §35 失敗 detail の案内文（拒否 · 時間切れ · 許可なしなど）。
  */
 
-import { tSecurity } from "../../setting/i18n/ns/security"
-import type { UiLocale } from "../../setting/locale"
+import { tSecurity } from "../../setting/i18n/ns/security.ts"
+import type { UiLocale } from "../../setting/locale.ts"
 import { vaultGuidanceKey } from "../vault/vault-guidance.ts"
 import { SECURITY_GUIDANCE_TOKEN_PREFIX, securityGuidanceKey } from "./guidance-keys.ts"
+import { localDeviceId } from "./local-device-id.ts"
+
+export { rememberLocalDeviceId } from "./local-device-id.ts"
 
 export function securityGuidanceText(
   detail: string | null | undefined,
@@ -18,7 +21,7 @@ export function securityGuidanceText(
   if (key === null) {
     return null
   }
-  return tSecurity(key, locale, { device })
+  return tSecurity(key, locale, { device, localDevice: localDeviceId() })
 }
 
 /**

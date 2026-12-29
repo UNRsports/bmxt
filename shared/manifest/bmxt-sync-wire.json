@@ -55,7 +55,10 @@
     "security_grants",
     "storage_bridge",
     "snapshot_file_open",
-    "snapshot_remote"
+    "snapshot_remote",
+    "nav_scroll",
+    "snapshot_scan",
+    "dom_list_paths"
   ],
   "capabilities": [
     { "token": "translator:ja-en", "doc": "Peer can translate ja→en locally (Chrome Translator API)." },
@@ -328,7 +331,19 @@
             { "name": "text", "type": "string", "maxBytes": 24000 }
           ]
         },
-        { "tag": "heartbeat", "rust": "Heartbeat", "policyPassive": true, "fields": [], "feature": "nav_lease", "doc": "Renew the nav lease without other effects (feature nav_lease)." }
+        { "tag": "heartbeat", "rust": "Heartbeat", "policyPassive": true, "fields": [], "feature": "nav_lease", "doc": "Renew the nav lease without other effects (feature nav_lease)." },
+        {
+          "tag": "scroll",
+          "rust": "Scroll",
+          "policyPassive": true,
+          "feature": "nav_scroll",
+          "doc": "Scroll a page region without clicking (feature nav_scroll).",
+          "fields": [
+            { "name": "direction", "type": "string", "maxBytes": 8, "enum": ["up", "down"] },
+            { "name": "selector", "type": "string", "maxBytes": 512, "optional": true, "default": "" },
+            { "name": "stepVh", "type": "u32", "optional": true, "default": 100, "min": 1, "max": 200 }
+          ]
+        }
       ]
     },
     {
@@ -370,7 +385,18 @@
             { "name": "exclude", "type": "string", "array": true, "maxItems": 8, "maxBytes": 512, "nonEmpty": true }
           ]
         },
-        { "tag": "rule_delete", "rust": "RuleDelete", "destructive": true, "doc": "Destructive (§9.1): sent only by an explicit snapshot -rule-delete.", "fields": [{ "name": "id", "type": "string", "maxBytes": 64, "nonEmpty": true }] }
+        { "tag": "rule_delete", "rust": "RuleDelete", "destructive": true, "doc": "Destructive (§9.1): sent only by an explicit snapshot -rule-delete.", "fields": [{ "name": "id", "type": "string", "maxBytes": 64, "nonEmpty": true }] },
+        {
+          "tag": "scan",
+          "rust": "Scan",
+          "feature": "snapshot_scan",
+          "doc": "Scroll a watched tab and capture after each step (feature snapshot_scan).",
+          "fields": [
+            { "name": "tabId", "type": "u32", "max": 2147483647, "doc": "0 = the receiver's current target tab." },
+            { "name": "direction", "type": "string", "maxBytes": 8, "enum": ["up", "down"] },
+            { "name": "maxSteps", "type": "u32", "optional": true, "default": 0, "max": 10000, "doc": "0 = no step cap; stop at the edge or when the position does not move." }
+          ]
+        }
       ]
     }
   ],
@@ -569,7 +595,8 @@
         { "name": "scrollScan", "type": "bool", "optional": true, "default": false, "doc": "Lazy-load observe via scroll + fingerprint stability." },
         { "name": "scrollStepVh", "type": "u32", "nullable": true, "optional": true },
         { "name": "scrollMax", "type": "u32", "nullable": true, "optional": true },
-        { "name": "scrollStable", "type": "u32", "nullable": true, "optional": true }
+        { "name": "scrollStable", "type": "u32", "nullable": true, "optional": true },
+        { "name": "paths", "type": "bool", "optional": true, "default": false, "doc": "Append the dotted DOM path to each captured row (feature dom_list_paths)." }
       ]
     },
     {

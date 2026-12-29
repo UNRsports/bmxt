@@ -84,8 +84,8 @@
     "en": "       dom -setting -page-active --auto | --manual — page jump preview on highlight"
   },
   "cmd.dom.usage.listDetail": {
-    "ja": "-list はプレーン出力。列 UI は `dom -list … | picker`。`--normal`（ツリー全体）| `--with`（ビューポート連動・既定は表示テキスト、`--tag` でタグ/HTML）。`--document`/`--viewport` は取得範囲。flavor: --html (default) | --react。peer: `--device` `--tab`。任意 `--scroll-scan`（遅延ロード観測）。",
-    "en": "-list prints plain output. Open the column with `dom -list … | picker`. `--normal` (full tree) | `--with` (viewport-sync; visible text by default, `--tag` for tag/HTML). `--document`/`--viewport` set capture scope. flavor: --html (default) | --react. Peer: `--device` `--tab`. Optional `--scroll-scan` (lazy-load observe)."
+    "ja": "-list はプレーン出力。列 UI は `dom -list … | picker`。`--normal`（ツリー全体）| `--with`（ビューポート連動・既定は表示テキスト、`--tag` でタグ/HTML）。`--document`/`--viewport` は取得範囲。flavor: --html (default) | --react。`--paths` で各行に DOM パスを付ける（ローカルは指定時のみ。遠隔と MCP は既定）。peer: `--device` `--tab`。任意 `--scroll-scan`（遅延ロード観測）。",
+    "en": "-list prints plain output. Open the column with `dom -list … | picker`. `--normal` (full tree) | `--with` (viewport-sync; visible text by default, `--tag` for tag/HTML). `--document`/`--viewport` set capture scope. flavor: --html (default) | --react. `--paths` appends the DOM path on each row (local only when requested; remote and MCP default on). Peer: `--device` `--tab`. Optional `--scroll-scan` (lazy-load observe)."
   },
   "cmd.dom.usage.patternDetail": {
     "ja": "<pattern> は出力行に対する大文字小文字無視の部分一致フィルタ（正規表現なし）。",
@@ -2950,5 +2950,25 @@
   "cmd.nav.usage.line4": {
     "ja": "       nav -click|-move|-type --tab <id> --path <dotted> [--device <id>] [--text …] — 要素 path への離散操作（座標はコマンドに出さない）",
     "en": "       nav -click|-move|-type --tab <id> --path <dotted> [--device <id>] [--text …] — discrete path action (coords stay out of the command line)"
+  },
+  "cmd.nav.usage.lineScroll": {
+    "ja": "       nav -scroll --tab <id> --up|--down [--selector <selector>] [--step <vh>] [--device <id>] — スクロール領域を動かす（承認なし）",
+    "en": "       nav -scroll --tab <id> --up|--down [--selector <selector>] [--step <vh>] [--device <id>] — move a scroll region (no approval)"
+  },
+  "cmd.snapshot.usage.lineScan": {
+    "ja": "       snapshot -scan [<tabId>] --up|--down [--max <n>] [--device <id>] — 監視中タブを走査して取り込む",
+    "en": "       snapshot -scan [<tabId>] --up|--down [--max <n>] [--device <id>] — scan a watched tab and capture"
+  },
+  "cmd.snapshot.error.badScanMax": {
+    "ja": "error: snapshot -scan の --max は 1 から 10000 です: {max}",
+    "en": "error: snapshot -scan --max must be from 1 to 10000: {max}"
+  },
+  "cmd.cli.nav.scrollNeedDevice": {
+    "ja": "error: CLI の `nav -scroll` には `--device <id>` が必要です",
+    "en": "error: CLI `nav -scroll` needs `--device <id>`"
+  },
+  "cmd.sync.feature.needUpdate": {
+    "ja": "error: {device} はこの操作（{feature}）に対応していません。そのブラウザの BMXt を更新してください。",
+    "en": "error: {device} does not support this operation ({feature}). Update BMXt on that browser."
   }
 }

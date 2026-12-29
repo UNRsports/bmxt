@@ -2,6 +2,7 @@ import { clipUtf8, exceedsUtf8Bytes } from "../../format/utf8-text.ts"
 import { bytesToBase64Url, randomBytes } from "../crypto/bytes.ts"
 import type { SyncBrowserKind, SyncDeviceIdentity } from "../types"
 import { SYNC_DEVICE_IDENTITY_KEY } from "../workdir/storage-keys.ts"
+import { rememberLocalDeviceId } from "../../security/sender/local-device-id.ts"
 
 /** EN: Same as the wire limit of `peer_announce.displayName` (UTF-8 bytes). */
 const MAX_DISPLAY_NAME_BYTES = 192
@@ -91,6 +92,7 @@ export async function loadOrCreateDeviceIdentity(): Promise<SyncDeviceIdentity> 
   const stored = await chrome.storage.local.get(SYNC_DEVICE_IDENTITY_KEY)
   const raw = stored[SYNC_DEVICE_IDENTITY_KEY]
   if (isDeviceIdentity(raw)) {
+    rememberLocalDeviceId(raw.deviceId)
     return raw
   }
   const now = new Date().toISOString()
@@ -114,6 +116,7 @@ export async function loadOrCreateDeviceIdentity(): Promise<SyncDeviceIdentity> 
     updatedAt: now
   }
   await chrome.storage.local.set({ [SYNC_DEVICE_IDENTITY_KEY]: identity })
+  rememberLocalDeviceId(identity.deviceId)
   return identity
 }
 

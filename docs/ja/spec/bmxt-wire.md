@@ -130,6 +130,9 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 | `nav_lease_ctl` | 操作側として、overlay 操作の前に必ずリースを張る。受信側はリースのない overlay 操作を断る（§6.2） |
 | `nav_result_typing` | `nav_control_result` の任意詳細フィールド（§6.3） |
 | `capabilities` | `peer_announce.capabilities` |
+| `nav_scroll` | `nav_control` の op `scroll`（`policyPassive`）。告知していない peer へは送ってはならない |
+| `snapshot_scan` | `snapshot_ops` の op `scan`。告知していない peer へは送ってはならない |
+| `dom_list_paths` | `dom_list.paths`。告知していない peer にはこの欄を付けてはならない |
 
 | Capability | 意味 |
 |------------|------|
@@ -150,7 +153,7 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 - リースは（送信元, タブ）単位です。同じ送信元からそのタブへの後続 `nav_control` で延長されます。`heartbeat` は他の作用なしに延長します（有効なリースがなければ `detail: "no_lease"`）。`stop` で解放します。
 - 期限切れ時、受信側は入力中の内容を破棄して overlay を止めます。操作側が消えてもページが書きかけのまま残りません。
 - 操作側はリースの約 1/3 間隔で `heartbeat` を送ります（`NAV_LEASE_DEFAULT_MS` リース 15 秒・`NAV_HEARTBEAT_MS` heartbeat 5 秒）。
-- **遅れて届いた操作。** overlay 操作は `move`・`click`・`key`・`jump_query`・`apply_typing` です。送信元が `nav_lease_ctl` を申告していて、（送信元, タブ）に有効なリースがない場合、受信側はこれらに `ok: false, detail: "no_lease"`（`NAV_NO_LEASE_DETAIL`）で応答しなければならず、実行してはなりません。実行すると、片付ける操作側のいない入力や overlay が残り得るためです（`docs/spec/tla/BmxtNavLease`）。`start`・`stop`・`heartbeat`・`clear_typing` と path 系操作（`click_path`・`move_path`・`type_path`。overlay を使わない）は対象外です。`nav_lease_ctl` を申告しない送信元（古い CLI・拡張機能）は従来どおりです。
+- **遅れて届いた操作。** overlay 操作は `move`・`click`・`key`・`jump_query`・`apply_typing` です。送信元が `nav_lease_ctl` を申告していて、（送信元, タブ）に有効なリースがない場合、受信側はこれらに `ok: false, detail: "no_lease"`（`NAV_NO_LEASE_DETAIL`）で応答しなければならず、実行してはなりません。実行すると、片付ける操作側のいない入力や overlay が残り得るためです（`docs/spec/tla/BmxtNavLease`）。`start`・`stop`・`heartbeat`・`clear_typing`・`scroll`（feature `nav_scroll`）と path 系操作（`click_path`・`move_path`・`type_path`。overlay を使わない）は対象外です。`nav_lease_ctl` を申告しない送信元（古い CLI・拡張機能）は従来どおりです。
 - `no_lease` の断りは何も実行していないので、受信側は冪等性の表（§4.2）に記録しません。リースを張り直した後に同じ `idempotencyKey` で再送すると実行されます。
 - `no_lease` を受け取った操作側は、`leaseMs` 付きの `start` を送り直し（相手の `nav_lease` 申告をまだ受け取っていなくても、断りが来た時点で対応は確かなため）、元の操作を同じ options で一度だけ再送します。張り直した overlay は開始位置から始まります。再び `no_lease` になった場合は利用者に報告します。
 
@@ -190,7 +193,7 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 | `snapshot_file_stage` | feature `snapshot_file_open`。`transferId` と `fileName` は空でない。`fileName` はスラッシュ無しの snapshot Markdown 名。`browser` は `chrome` \| `brave` \| `firefox` で、送り手の `peer_announce.browser` と一致しなければならない。`0 < total ≤ 100`。`seq < total`。`data` ≤ `SETTINGS_APPLY_CHUNK_BYTES`。CLI は組み立てたバイトを `~/.config/bmxt/open-cache/<browser>/snapshots/<fileName>` へ書く（上限 `SNAPSHOT_MD_MAX_BYTES`）。inbound は CLI のみ。ブラウザは `cli_only` を返す。この型の追加だけでは `wireProtocol` は上げない |
 | `snapshot_file_open` | feature `snapshot_file_open`。`browser` は同じ閉集合。`store` は `internal` \| `bridge`。`path` は空でなく 192 バイト以下で jail する。`internal` は送り手の open-cache、`bridge` は `bridge/<browser>/` 配下の既存 snapshot Markdown（他ブラウザのサブディレクトリを含む）を開く。CLI は OS の既定アプリで開き、成功時に `openedPath` を返す。inbound は CLI のみ。ブラウザは `cli_only` を返す。送信側は feature を確認し、告知していない peer へは送ってはならない |
 | `snapshot_query` | feature `snapshot_remote`、区分 `read`。`tabId` 0 は受信側の現在の対象タブ。受信側は `op` を Rust コアで再検証する。応答は `SNAPSHOT_QUERY_CHUNK_BYTES`（30 000）に収まれば `snapshot_query_result` 1 件、超えれば `snapshot_query_chunk` の `text` を連結する。失敗は常に 1 件で返す。chunk の順序が崩れた場合と合計が `SNAPSHOT_QUERY_MAX_BYTES`（2 200 000）を超えた場合、送信側は要求を失敗で終える |
-| `snapshot_ops` | feature `snapshot_remote`、区分 `mutate`。`tabId` 0 は受信側の現在の対象タブ、空の `rule` と `id` は指定なし。受信側は `op` を Rust コアで再検証し、自分のプロンプトと同じローカル effect を実行する。応答の `text` は `SNAPSHOT_OPS_RESULT_MAX_BYTES`（30 000）以下 |
+| `snapshot_ops` | feature `snapshot_remote`、区分 `mutate`。`tabId` 0 は受信側の現在の対象タブ、空の `rule` と `id` は指定なし。受信側は `op` を Rust コアで再検証し、自分のプロンプトと同じローカル effect を実行する。応答の `text` は `SNAPSHOT_OPS_RESULT_MAX_BYTES`（30 000）以下。`scan`（feature `snapshot_scan`）は監視中タブをスクロールして待ち、取り込みを、端・位置不動・`maxSteps`（`0` は回数上限なし）まで繰り返す |
 
 ## 9. セキュリティ許可（§35、feature `security_grants`）
 
@@ -207,7 +210,7 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 | `setup` | ゲートは通過。`settings_apply` は人が承認した有効なセットアップセッション（`setupSessionId`）を引き続き要求する。`storage_bridge_*` と `snapshot_file_*` は localhost CLI にだけ送り、CLI は Family 認証済みかつ jail 済みパスの要求を受ける。ブラウザは inbound の `storage_bridge_*` と `snapshot_file_*` を `cli_only` で拒否する |
 | Passive / リモート nav | オーバーレイのみの nav 操作（マニフェストの `policyPassive`）は保留しない。`sync -remote-nav` オフ時の `nav_control` は保留前に拒否 |
 | 非推移性 | 許可は **直接の** 送信元（DataChannel に束縛された `from`）に紐づく。転送・中継された要求は元の要求者の許可を引き継がない |
-| 送信側タイムアウト | `security_grants` を告知する peer には `SECURITY_MUTATE_REPLY_TIMEOUT_MS`（90 000）。未対応 peer への変更は送信側で拒否 |
+| 送信側タイムアウト | `security_grants` を告知する peer には `SECURITY_MUTATE_REPLY_TIMEOUT_MS`（90 000）。未対応 peer への変更は送信側で拒否。`snapshot_ops` の `scan` は回数上限なしの走査が終わるまで 400 000 ms 待つ（ハブ RPC の 420 000 未満） |
 
 結果 `detail` トークン: `hold_denied`, `hold_expired`, `hold_rejected`, `security_invalid_reason`, `security_unknown_request`, `security_invalid_request`, `peer_grant_denied:dom`, `peer_grant_denied:capture`。送信側は多言語の案内文に変換する（生のまま表示しない）。
 

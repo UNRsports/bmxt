@@ -3660,13 +3660,16 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 | 5 | 旧方式の監視の置き換え | 停止中の旧方式の監視がある URL で `-watch` したら、以前のファイルを残して新しい監視へ置き換える |
 | 6 | 許可案内の ID 表示 | `security.sender.peerGrantDenied.dom` · `.capture` に送信側の実際の device ID を入れる |
 
-**未決事項（着手時に利用者へ確認する）**
+**決定済み（2026-12-29、利用者の選択）**
 
-- `nav -scroll` を `move_path` と同じく承認なし（`policyPassive`）にするか、承認制にするか
-- `snapshot -scan` の歩幅、待ち時間、回数と時間の上限。遠隔の応答待ち時間との兼ね合い
-- 走査の対象領域をルールの `--include` から自動で決めるか
-- `dom -list --paths` を任意にするか、遠隔では既定にするか
-- 旧方式の監視を自動で置き換えるか、明示のオプションにするか
+| 項目 | 決定 |
+|------|------|
+| `nav -scroll` | `move_path` と同じく承認なし（`policyPassive`）。表示位置だけを動かす |
+| `snapshot -scan` の歩幅 · 待ち | 既存を踏襲。歩幅は `dom --scroll-scan` と同じ既定 100vh、静止待ちは watch と同じ 400ms |
+| `snapshot -scan` の上限 | 既定の回数上限は置かない。`--max <n>` を付けたときだけその回数で止める。端に着くか位置が動かなければ止まる |
+| 走査の対象領域 | 監視中ルールの `--include` から自動で決める。ルールが無ければ主要なスクロール領域 |
+| `dom -list --paths` | ローカルは `--paths` 指定時のみ。遠隔と MCP は既定でパスを付ける |
+| 旧方式の監視 | 停止中の旧方式がある URL で `-watch` したら、以前のファイルを残して新しい監視へ自動で置き換える |
 
 **分担**
 
@@ -3679,14 +3682,14 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 
 **工程（チェックリスト）**
 
-- [ ] **47.0 方針確定:** 未決事項を決める
-- [ ] **47.1 スクロールコマンド:** `nav -scroll` と内側のスクロール領域の検出
-- [ ] **47.2 watch の走査:** `snapshot -scan`
-- [ ] **47.3 DOM パス:** `dom -list --paths` と打ち切り表示
-- [ ] **47.4 候補の整理:** `-rule-candidates` の重複削減
-- [ ] **47.5 旧方式の置き換え:** 停止中の監視からの `-watch`
-- [ ] **47.6 許可案内:** 実際の device ID を表示
-- [ ] **47.7 文書 · テスト:** EN + JA の文書、i18n、unit · `cargo test` · e2e。§46 の遠隔操作の往復も door e2e で確かめる
+- [x] **47.0 方針確定:** 未決事項を決める
+- [x] **47.1 スクロールコマンド:** `nav -scroll` と内側のスクロール領域の検出
+- [x] **47.2 watch の走査:** `snapshot -scan`
+- [x] **47.3 DOM パス:** `dom -list --paths` と打ち切り表示
+- [x] **47.4 候補の整理:** `-rule-candidates` の重複削減
+- [x] **47.5 旧方式の置き換え:** 停止中の監視からの `-watch`
+- [x] **47.6 許可案内:** 実際の device ID を表示
+- [x] **47.7 文書 · テスト:** EN + JA の文書、i18n、unit · `cargo test` · e2e。§46 の遠隔操作の往復も door e2e で確かめる
 
 **参照:** §43 · §45 · §46 · `shared/crates/bmxt-core/src/cmd/nav.rs` · `shared/crates/bmxt-core/src/cmd/dom.rs` · `shared/lib/features/page-dom/injected-dom-nav-path.ts` · `shared/lib/features/dom/dom-scroll-scan.ts` · `shared/lib/features/sync/bus/apply-remote-dom-list.ts` · `shared/lib/features/snapshot/snapshot-selector-candidates-in-page.ts` · `shared/lib/features/snapshot/snapshot-watch-runtime.ts` · `hosts/cli/src/security/hold_view.rs`
 

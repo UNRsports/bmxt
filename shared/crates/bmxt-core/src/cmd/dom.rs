@@ -34,6 +34,7 @@ struct DomListOptions {
     scroll_step_vh: i64,
     scroll_max: i64,
     scroll_stable: i64,
+    show_paths: bool,
 }
 
 fn normalize_dom_pattern(raw: &str) -> String {
@@ -133,6 +134,7 @@ fn parse_dom_list_line(trimmed: &str) -> Option<DomListOptions> {
     let mut scroll_step_vh = DEFAULT_SCROLL_STEP_VH;
     let mut scroll_max = DEFAULT_SCROLL_MAX;
     let mut scroll_stable = DEFAULT_SCROLL_STABLE;
+    let mut show_paths = false;
     let mut i = 2usize;
     while i < parts.len() {
         let token = normalize_token(&parts[i]);
@@ -216,6 +218,11 @@ fn parse_dom_list_line(trimmed: &str) -> Option<DomListOptions> {
             i += 2;
             continue;
         }
+        if token == "--paths" {
+            show_paths = true;
+            i += 1;
+            continue;
+        }
         if token == "--scroll-stable" {
             let Some(raw) = parts.get(i + 1) else {
                 return None;
@@ -256,6 +263,7 @@ fn parse_dom_list_line(trimmed: &str) -> Option<DomListOptions> {
         scroll_step_vh,
         scroll_max,
         scroll_stable,
+        show_paths,
     })
 }
 
@@ -296,6 +304,11 @@ fn run_list(args: &[String]) -> DispatchBundle {
         scroll_step_vh: parsed.scroll_step_vh,
         scroll_max: parsed.scroll_max,
         scroll_stable: parsed.scroll_stable,
+        show_paths: if parsed.show_paths {
+            "true".to_string()
+        } else {
+            "false".to_string()
+        },
     }])
 }
 
@@ -398,6 +411,7 @@ mod tests {
             scroll_step_vh,
             scroll_max,
             scroll_stable,
+            show_paths,
         } = effect_dom_list("dom -list")
         else {
             panic!("DomList");
@@ -413,6 +427,15 @@ mod tests {
         assert_eq!(scroll_step_vh, DEFAULT_SCROLL_STEP_VH);
         assert_eq!(scroll_max, DEFAULT_SCROLL_MAX);
         assert_eq!(scroll_stable, DEFAULT_SCROLL_STABLE);
+        assert_eq!(show_paths, "false");
+    }
+
+    #[test]
+    fn paths_flag() {
+        let HostEffect::DomList { show_paths, .. } = effect_dom_list("dom -list --paths") else {
+            panic!("DomList");
+        };
+        assert_eq!(show_paths, "true");
     }
 
     #[test]

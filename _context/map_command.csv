@@ -12,7 +12,7 @@ forward,,,,,forward | … | forward,引数なし=操作先即時。Effect `tab_g
 reload,,,,,reload | … | reload,引数なし=操作先即時。Effect `tab_reload`。パイプ `… | reload`。旧 `#t:` チップ候補は廃止。,独立 first。0.8.0
 （ホスト）,tab:,,,,tab: | tab:{needle} | tab::{needle} | Space後継続 | #t:… Enter,ライブタブ候補。選択→`#t:<id>` のみ（候補閉じる）。Enter=最後のチップをアクティブ。Space=候補再表示で複数選択。パイプ: `#t:… | back` 等。,`tab-chip-token.ts` + `tab-chip-producer.ts` + `tab-chip-activate.ts`。`tab` コマンドとは別トークン。0.8.0
 dom,,,,,dom …,単独 `dom` + Enter: msgs + promptPrefix `dom `（require_second_token）。第二候補に `help`。,
-dom,-list,,rest,,dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>] | dom -exit -list,**プレーン（既定）:** Effect `dom_list` → ListResult（空 device=local）。peer: `--device`+`--tab` → `dom_list` RPC。任意 `--scroll-scan`（遅延・無限スクロール観察: `--scroll-step-vh` / `--scroll-max` / `--scroll-stable`）。ピッカーは `dom -list … | picker`。**CLI Interactive のみ:** `dom -wizard` → 行組み立て → `run_line`。,語彙: ListResult→bmxtRule · §17/§28 共有文法。0.96.3: `--scroll-scan` 遅延／無限スクロール
+dom,-list,,rest,,dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--paths] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>] | dom -exit -list,**プレーン（既定）:** Effect `dom_list` → ListResult（空 device=local）。peer: `--device`+`--tab` → `dom_list` RPC。任意 `--scroll-scan`（遅延・無限スクロール観察: `--scroll-step-vh` / `--scroll-max` / `--scroll-stable`）。`--paths` で各行に path。ローカルは指定時のみ。遠隔と MCP は既定。打ち切りは出力に明示。ピッカーは `dom -list … | picker`。**CLI Interactive のみ:** `dom -wizard` → 行組み立て → `run_line`。,語彙: ListResult→bmxtRule · §17/§28 共有文法。0.96.3: `--scroll-scan` 遅延／無限スクロール。§47: `--paths`
 dom,-list,--normal,rest,,（同上）,trailingTokens。mode `--normal`。`--with` と排他。,
 dom,-list,--with,rest,,（同上）,trailingTokens。mode `--with`。`--normal` と排他。,
 dom,-list,--html,rest,,（同上）,trailingTokens。flavor `--html`。`--react` と排他。,
@@ -79,6 +79,7 @@ nav,-windowclose,,none,,nav -windowclose,UiAction confirm（操作先タブを�
 nav,-click,,rest,,nav -click --tab <id> --path <dotted> [--device <id>],Effect `nav_click`（path 解決→click）。peer は `--device`。,0.96.3: コマンド正本・拡張からも peer 操作可
 nav,-move,,rest,,nav -move --tab <id> --path <dotted> [--device <id>],Effect `nav_move`（path 解決→フォーカス／スクロール）。peer は `--device`。,0.96.3
 nav,-type,,rest,,nav -type --tab <id> --path <dotted> --text <…> [--device <id>],Effect `nav_type`（path 解決→編集可能要素へ入力）。peer は `--device`。,0.96.3
+nav,-scroll,,rest,,nav -scroll --tab <id> --up|--down [--selector <selector>] [--step <vh>] [--device <id>],Effect `nav_scroll`。`--selector` はその要素か祖先のスクロール領域、無ければ主要な領域。位置と端を返す。peer は `nav_control` `scroll`（`policyPassive` · feature `nav_scroll`）。,§47
 nav,-enter,--device,rest,,nav -enter --device <id> --tab <tabId>,**リモート nav**（拡張）: Family ピアのタブへ同じ HUD を向ける。入力（`translate -on` の翻訳含む）は手元のプロンプトに留め、確定テキストだけを `nav_control` で送る。overlay 操作の前にリース（`leaseMs` + heartbeat）を張り、リースなしで遅れて届いた操作は受信側が `no_lease` で拒否（`nav_lease_ctl` 申告時）。受信側の許可は `sync -remote-nav`。,0.97.1 / CLI 0.4.6。BMXT-WIRE/2 §6
 nav,help,,none,,nav help,msgs `help.section.nav`。拡張と CLI 共通。,0.97.1
 
@@ -110,6 +111,7 @@ snapshot,-save,,rest,--rule --device,snapshot -save [<tabId>] [--rule <id>] [--d
 snapshot,-watch,,rest,--rule --device,snapshot -watch [<tabId>] [--rule <id>] [--device <id>],Effect `snapshot_ops` op=watch。絶対 URL を監視する。`--rule` でルールの範囲だけを取る。,§43 §45 §46
 snapshot,-unwatch,,rest,--url --device,snapshot -unwatch [<tabId>\|--url <https-url>] [--device <id>],Effect `snapshot_ops` op=unwatch。,§43 §46
 snapshot,-watch-list,,rest,--device,snapshot -watch-list [--device <id>],Effect `snapshot_query` op=watch_list。,§43 §46
+snapshot,-scan,,rest,--up --down --max --device,snapshot -scan [<tabId>] --up|--down [--max <n>] [--device <id>],Effect `snapshot_ops` op=scan。監視中タブでスクロール→静止待ち→取り込み。既定上限なし。`--max` 指定時のみその回数で停止。端または位置不動で停止。feature `snapshot_scan`。,§47
 snapshot,-read,,rest,--path --device,snapshot -read --path <path> [--device <id>],Effect `snapshot_query` op=read。内部ストアの Markdown を表示する。,§46
 snapshot,-rule-pick,,rest,,snapshot -rule-pick [<tabId>],UiAction `snapshot_rule_pick`。要素選択 UI を開き `snapshot -rule-set` を組み立てる。,§45
 snapshot,-rule-candidates,,rest,--device,snapshot -rule-candidates [<tabId>] [--device <id>],Effect `snapshot_query` op=rule_candidates。安定した CSS セレクタ候補を出す。,§46

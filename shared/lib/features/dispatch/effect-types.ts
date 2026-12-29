@@ -10,7 +10,8 @@ export type HostEffect =
   | { device_id: string; device_scope: string; dispatch_line: string; kind: "search_list"; peer_dispatch_line: string }
   | { device_id: string; device_scope: string; folder_id: string; kind: "bookmark_list" }
   | { device_id: string; device_scope: string; kind: "tabs_list"; show_url: string }
-  | { device_id: string; flavor: string; kind: "dom_list"; pattern: string; pickerMode: string; scope: string; scroll_max: number; scroll_scan: string; scroll_stable: number; scroll_step_vh: number; showTag: string; tab_id: number }
+  | { device_id: string; direction: string; kind: "nav_scroll"; selector: string; step_vh: number; tab_id: number }
+  | { device_id: string; flavor: string; kind: "dom_list"; pattern: string; pickerMode: string; scope: string; scroll_max: number; scroll_scan: string; scroll_stable: number; scroll_step_vh: number; showTag: string; show_paths: string; tab_id: number }
   | { device_id: string; focus: string; kind: "tabs_activate"; tab_id: number }
   | { device_id: string; focus: string; kind: "tabs_new_blank"; window_id: number }
   | { device_id: string; group_id: number; kind: "close_group" }

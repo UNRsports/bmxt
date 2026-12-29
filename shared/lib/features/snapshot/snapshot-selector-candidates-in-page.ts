@@ -146,5 +146,47 @@ export function bmxtSnapshotSelectorCandidatesInPage(): SnapshotSelectorCandidat
       queue.push({ element: child, depth: visit.depth + 1, parentBytes: nextParentBytes })
     }
   }
-  return { url, candidates }
+  return { url, candidates: dedupeSelectorCandidates(candidates) }
+}
+
+function candidateRank(selector: string): number {
+  if (selector.includes("#") || selector.startsWith("#")) {
+    return 0
+  }
+  if (selector.includes("[data-testid=")) {
+    return 1
+  }
+  if (selector.includes("[role=")) {
+    return 2
+  }
+  if (selector.includes("[aria-label=")) {
+    return 3
+  }
+  return 4
+}
+
+/** EN: Keep one selector per captured sample. Prefer short, stable selectors. */
+export function dedupeSelectorCandidates(
+  candidates: readonly SnapshotSelectorCandidate[]
+): SnapshotSelectorCandidate[] {
+  const bestBySample = new Map<string, SnapshotSelectorCandidate>()
+  for (const candidate of candidates) {
+    const key = `${candidate.bytes}:${candidate.sample}`
+    const current = bestBySample.get(key)
+    if (current === undefined) {
+      bestBySample.set(key, candidate)
+      continue
+    }
+    const rank = candidateRank(candidate.selector)
+    const currentRank = candidateRank(current.selector)
+    if (rank < currentRank) {
+      bestBySample.set(key, candidate)
+      continue
+    }
+    if (rank === currentRank && candidate.selector.length < current.selector.length) {
+      bestBySample.set(key, candidate)
+    }
+  }
+  const kept = new Set(bestBySample.values())
+  return candidates.filter((candidate) => kept.has(candidate))
 }

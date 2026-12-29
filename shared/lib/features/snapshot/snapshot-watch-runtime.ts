@@ -294,15 +294,22 @@ export async function startSnapshotWatchForTab(
   if (!existing && store.entries.length >= MAX_SNAPSHOT_WATCH_ENTRIES) {
     return { ok: false, reason: "limit" }
   }
-  if (existing && (!isSnapshotWatchEntryActive(existing) || existing.capture !== capture)) {
+  const replacePaused = existing !== undefined && !isSnapshotWatchEntryActive(existing)
+  if (existing && !replacePaused && existing.capture !== capture) {
     return { ok: false, reason: "other_capture" }
   }
-  if (existing && (existing.rule?.id !== rule?.id || existing.rule?.hash !== rule?.hash)) {
+  if (
+    existing &&
+    !replacePaused &&
+    (existing.rule?.id !== rule?.id || existing.rule?.hash !== rule?.hash)
+  ) {
     return { ok: false, reason: "other_capture" }
   }
-  const fileName = existing?.fileName ?? buildSnapshotWatchFileName(url, capture)
-  let archive = existing?.bodyText ?? ""
-  if (!existing) {
+  const fileName = replacePaused
+    ? buildSnapshotWatchFileName(url, capture)
+    : (existing?.fileName ?? buildSnapshotWatchFileName(url, capture))
+  let archive = replacePaused ? "" : (existing?.bodyText ?? "")
+  if (!existing || replacePaused) {
     const stored = await loadStoredSnapshotWatchMarkdown(fileName)
     if (stored !== null) {
       const resumed = resumableSnapshotWatchBody(stored, url, capture, rule)
@@ -325,7 +332,7 @@ export async function startSnapshotWatchForTab(
   }
   const title = stripSnapshotWatchTitleMark(facts.title || tab.title || "")
   let bodyText = text
-  if (existing) {
+  if (existing && !replacePaused) {
     const captures = await mergeCapturesForUrl(url, capture, existing.lastFullText, text, rule)
     bodyText = await mergeSnapshotWatchArchive({
       archive,
@@ -473,6 +480,40 @@ async function onTabUpdated(tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo
     return
   }
   await sendTabMessage(tabId, { channel: SNAPSHOT_WATCH_CHANNEL, op: "disarm" })
+}
+
+/** EN: Probe the watched tab now and merge the capture. Used by `snapshot -scan`. */
+export async function captureSnapshotWatchNow(tabId: number): Promise<boolean> {
+  let tab: chrome.tabs.Tab
+  try {
+    tab = await chrome.tabs.get(tabId)
+  } catch {
+    return false
+  }
+  const url = normalizeSnapshotWatchUrl(tab.url)
+  if (!url) {
+    return false
+  }
+  const store = await loadSnapshotWatchStore()
+  const entry = findSnapshotWatchEntry(store, url)
+  if (!entry || !isSnapshotWatchEntryActive(entry)) {
+    return false
+  }
+  let selection: SnapshotRuleSelection | undefined
+  if (entry.rule) {
+    const item = await findSnapshotRule(entry.rule.id)
+    if (item === null) {
+      return false
+    }
+    selection = snapshotRuleSelectionOf(item.rule)
+  }
+  const facts = await probeSnapshotWatchTab(tabId, selection)
+  if (!facts || !facts.probeOk) {
+    return false
+  }
+  const text = clipUtf8(facts.fullText, SNAPSHOT_WATCH_CAPTURE_MAX_BYTES)
+  await applyScan(tabId, url, text, facts, entry.rule?.hash)
+  return true
 }
 
 export function registerSnapshotWatchRuntime(): void {

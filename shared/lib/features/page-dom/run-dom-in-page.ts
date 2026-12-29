@@ -8,6 +8,7 @@ import {
   DOM_CLEAR_HIGHLIGHT_CHANNEL,
   DOM_CLICK_LINK_PATH_CHANNEL,
   DOM_NAV_PATH_CHANNEL,
+  PAGE_SCROLL_CHANNEL,
   DOM_SCROLL_TO_PATH_CHANNEL,
   DOM_SEMANTIC_ENTRIES_CHANNEL,
   type DomClearHighlightRequest,
@@ -17,6 +18,8 @@ import {
   type DomNavPathAction,
   type DomNavPathRequest,
   type DomNavPathResponse,
+  type PageScrollRequest,
+  type PageScrollResponse,
   type DomScrollToPathRequest,
   type DomScrollToPathResponse,
   type DomSemanticEntriesPayload,
@@ -145,6 +148,45 @@ export async function runDomNavPathOnTab(
   const result = await sendDomInPageMessage<DomNavPathRequest, DomNavPathResponse>(tabId, request)
   if (result === null) {
     return { ok: false, reason: "no_content_script" }
+  }
+  return result
+}
+
+/** EN: Scroll a page region — content script only. */
+export async function runPageScrollOnTab(
+  tabId: number,
+  direction: "up" | "down",
+  selector: string,
+  stepVh: number
+): Promise<PageScrollResponse> {
+  if (!(await tabUrlOk(tabId))) {
+    return {
+      ok: false,
+      reason: "not_scriptable",
+      position: 0,
+      max: 0,
+      atEdge: false,
+      moved: false,
+      target: ""
+    }
+  }
+  const request: PageScrollRequest = {
+    channel: PAGE_SCROLL_CHANNEL,
+    direction,
+    selector,
+    stepVh
+  }
+  const result = await sendDomInPageMessage<PageScrollRequest, PageScrollResponse>(tabId, request)
+  if (result === null) {
+    return {
+      ok: false,
+      reason: "no_content_script",
+      position: 0,
+      max: 0,
+      atEdge: false,
+      moved: false,
+      target: ""
+    }
   }
   return result
 }

@@ -142,6 +142,14 @@
       "message": { "type": "snapshot_ops", "id": "xso2", "from": "dev-a", "op": { "kind": "rule_set", "id": "", "scope": "all", "url": "https://example.com/", "include": ["main"], "exclude": [] }, "locale": "en" }
     },
     {
+      "name": "snapshot_ops scan bad direction",
+      "message": { "type": "snapshot_ops", "id": "xso3", "from": "dev-a", "op": { "kind": "scan", "tabId": 4, "direction": "side", "maxSteps": 0 }, "locale": "en" }
+    },
+    {
+      "name": "nav_control scroll bad direction",
+      "message": { "type": "nav_control", "id": "x8s", "from": "dev-a", "tabId": 1, "op": { "kind": "scroll", "direction": "side" } }
+    },
+    {
       "name": "snapshot_file_open bad store",
       "message": {
         "type": "snapshot_file_open",

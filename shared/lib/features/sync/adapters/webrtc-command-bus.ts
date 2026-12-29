@@ -939,7 +939,8 @@ export function createWebrtcCommandBusStabilizer(
         scrollScan: command.scrollScan === true,
         scrollStepVh: command.scrollStepVh,
         scrollMax: command.scrollMax,
-        scrollStable: command.scrollStable
+        scrollStable: command.scrollStable,
+        paths: command.paths === true
       })
       const device = await loadOrCreateDeviceIdentity()
       const chunks = packRemoteDomLinesIntoChunks(result.lines)
@@ -1847,7 +1848,8 @@ export function createWebrtcCommandBusStabilizer(
         scrollScan: req.scrollScan === true,
         scrollStepVh: req.scrollStepVh ?? null,
         scrollMax: req.scrollMax ?? null,
-        scrollStable: req.scrollStable ?? null
+        scrollStable: req.scrollStable ?? null,
+        paths: req.paths === true
       }
       const resultPromise = new Promise<{
         ok: boolean
@@ -1937,7 +1939,10 @@ export function createWebrtcCommandBusStabilizer(
         op,
         locale
       }
-      const timeoutMs = senderReplyTimeoutMs("snapshot_ops", op.kind, SYNC_REMOTE_QUERY_TIMEOUT_MS)
+      const timeoutMs =
+        op.kind === "scan"
+          ? 400_000
+          : senderReplyTimeoutMs("snapshot_ops", op.kind, SYNC_REMOTE_QUERY_TIMEOUT_MS)
       return sendSnapshotRequest(remoteDeviceId, command, timeoutMs)
     },
 

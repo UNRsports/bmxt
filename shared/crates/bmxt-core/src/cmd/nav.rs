@@ -8,6 +8,7 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.nav.usage.line2",
     "cmd.nav.usage.line3",
     "cmd.nav.usage.line4",
+    "cmd.nav.usage.lineScroll",
     "cmd.nav.usage.altToggle",
     "cmd.nav.usage.navTyping",
     "cmd.nav.usage.controls",
@@ -17,6 +18,10 @@ const MAX_DEVICE_ID_BYTES: usize = 64;
 const MAX_PATH_BYTES: usize = 512;
 /// EN: Same as the wire limit `NAV_TEXT_MAX_BYTES`.
 const MAX_TEXT_BYTES: usize = 24_000;
+const MAX_SELECTOR_BYTES: usize = 512;
+const DEFAULT_SCROLL_STEP_VH: i64 = 100;
+const MIN_SCROLL_STEP_VH: i64 = 1;
+const MAX_SCROLL_STEP_VH: i64 = 200;
 
 fn sanitize_device_id(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
@@ -68,6 +73,125 @@ struct PathActionArgs {
     path: String,
     device_id: String,
     text: String,
+}
+
+fn sanitize_selector(raw: &str) -> Option<String> {
+    let value = unquote_token(raw);
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.len() > MAX_SELECTOR_BYTES {
+        return None;
+    }
+    if trimmed.chars().any(char::is_control) {
+        return None;
+    }
+    if trimmed.contains('{') || trimmed.contains('}') {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+struct ScrollArgs {
+    tab_id: i64,
+    direction: String,
+    selector: String,
+    step_vh: i64,
+    device_id: String,
+}
+
+fn parse_scroll_args(args: &[String]) -> Result<ScrollArgs, ()> {
+    let mut tab_id: Option<i64> = None;
+    let mut direction: Option<String> = None;
+    let mut selector = String::new();
+    let mut step_vh = DEFAULT_SCROLL_STEP_VH;
+    let mut saw_step = false;
+    let mut device_id = String::new();
+    let mut i = 2usize;
+    while i < args.len() {
+        let tok = args[i].as_str();
+        if tok == "--tab" {
+            let Some(raw) = args.get(i + 1) else {
+                return Err(());
+            };
+            let Ok(id) = raw.parse::<i64>() else {
+                return Err(());
+            };
+            if id < 0 || tab_id.is_some() {
+                return Err(());
+            }
+            tab_id = Some(id);
+            i += 2;
+            continue;
+        }
+        if tok == "--up" || tok == "--down" {
+            if direction.is_some() {
+                return Err(());
+            }
+            direction = Some(if tok == "--up" {
+                "up".to_string()
+            } else {
+                "down".to_string()
+            });
+            i += 1;
+            continue;
+        }
+        if tok == "--selector" {
+            let Some(raw) = args.get(i + 1) else {
+                return Err(());
+            };
+            let Some(value) = sanitize_selector(raw) else {
+                return Err(());
+            };
+            if !selector.is_empty() {
+                return Err(());
+            }
+            selector = value;
+            i += 2;
+            continue;
+        }
+        if tok == "--step" {
+            let Some(raw) = args.get(i + 1) else {
+                return Err(());
+            };
+            let Ok(n) = raw.parse::<i64>() else {
+                return Err(());
+            };
+            if saw_step || n < MIN_SCROLL_STEP_VH || n > MAX_SCROLL_STEP_VH {
+                return Err(());
+            }
+            step_vh = n;
+            saw_step = true;
+            i += 2;
+            continue;
+        }
+        if tok == "--device" {
+            let Some(raw) = args.get(i + 1) else {
+                return Err(());
+            };
+            let Some(id) = sanitize_device_id(raw) else {
+                return Err(());
+            };
+            if !device_id.is_empty() {
+                return Err(());
+            }
+            device_id = id;
+            i += 2;
+            continue;
+        }
+        return Err(());
+    }
+    let Some(tab_id) = tab_id else {
+        return Err(());
+    };
+    let Some(direction) = direction else {
+        return Err(());
+    };
+    Ok(ScrollArgs {
+        tab_id,
+        direction,
+        selector,
+        step_vh,
+        device_id,
+    })
 }
 
 fn parse_path_action_args(args: &[String], require_text: bool) -> Result<PathActionArgs, ()> {
@@ -251,6 +375,16 @@ pub fn run(args: &[String]) -> DispatchBundle {
             }]),
             Err(()) => usage(),
         },
+        "-scroll" => match parse_scroll_args(args) {
+            Ok(a) => effects(vec![HostEffect::NavScroll {
+                tab_id: a.tab_id,
+                direction: a.direction,
+                selector: a.selector,
+                step_vh: a.step_vh,
+                device_id: a.device_id,
+            }]),
+            Err(()) => usage(),
+        },
         _ => {
             let option = args.get(1).map(String::as_str).unwrap_or("");
             let mut msgs_vec = vec![msg_param("cmd.nav.error.internal", "option", option)];
@@ -370,6 +504,63 @@ mod tests {
             "0".into(),
         ]);
         assert!(matches!(bundle, DispatchBundle::Msgs { .. }));
+    }
+
+    #[test]
+    fn scroll_emits_effect() {
+        let bundle = run(&[
+            "nav".into(),
+            "-scroll".into(),
+            "--tab".into(),
+            "4".into(),
+            "--down".into(),
+            "--selector".into(),
+            "main [role=log]".into(),
+            "--step".into(),
+            "80".into(),
+        ]);
+        match bundle {
+            DispatchBundle::Effects { effects, .. } => match &effects[0] {
+                HostEffect::NavScroll {
+                    tab_id,
+                    direction,
+                    selector,
+                    step_vh,
+                    device_id,
+                } => {
+                    assert_eq!(*tab_id, 4);
+                    assert_eq!(direction, "down");
+                    assert_eq!(selector, "main [role=log]");
+                    assert_eq!(*step_vh, 80);
+                    assert!(device_id.is_empty());
+                }
+                other => panic!("unexpected: {other:?}"),
+            },
+            other => panic!("unexpected bundle: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn scroll_requires_direction_and_tab() {
+        assert!(matches!(
+            run(&["nav".into(), "-scroll".into(), "--tab".into(), "1".into()]),
+            DispatchBundle::Msgs { .. }
+        ));
+        assert!(matches!(
+            run(&["nav".into(), "-scroll".into(), "--down".into()]),
+            DispatchBundle::Msgs { .. }
+        ));
+        assert!(matches!(
+            run(&[
+                "nav".into(),
+                "-scroll".into(),
+                "--tab".into(),
+                "1".into(),
+                "--up".into(),
+                "--down".into(),
+            ]),
+            DispatchBundle::Msgs { .. }
+        ));
     }
 
     #[test]

@@ -24,6 +24,7 @@ import type { HostEffect } from "../../effect-types"
 import { effectT } from "../effect-i18n"
 import { runSnapshotRule } from "./snapshot-rule"
 import { runSnapshotWatch } from "./snapshot-watch"
+import { runSnapshotWatchScan } from "../../../snapshot/snapshot-watch-scan.ts"
 
 export type SnapshotOpsEffect = Extract<HostEffect, { kind: "snapshot_ops" }>
 export type SnapshotQueryEffect = Extract<HostEffect, { kind: "snapshot_query" }>
@@ -41,6 +42,38 @@ export async function runLocalSnapshotOps(ctx: DispatchHostContext, e: SnapshotO
     case "watch":
     case "unwatch":
       return runSnapshotWatch(ctx, { op: e.op, tab_id: e.tab_id, url: e.url, rule: e.rule })
+    case "scan": {
+      const direction = e.url === "up" || e.url === "down" ? e.url : null
+      if (direction === null) {
+        return rejected(ctx)
+      }
+      const maxSteps = e.rule.length === 0 ? 0 : Number(e.rule)
+      if (!Number.isInteger(maxSteps) || maxSteps < 0 || maxSteps > 10_000) {
+        return rejected(ctx)
+      }
+      const tab = await scriptableTab(ctx, e.tab_id)
+      if (tab.ok === false) {
+        return tab.outcome
+      }
+      const scanned = await runSnapshotWatchScan({
+        tabId: tab.tabId,
+        direction,
+        maxSteps
+      })
+      if (scanned.ok === false) {
+        return snapshotFailed([
+          effectT(ctx, "effect.snapshotScan.failed", { reason: scanned.reason })
+        ])
+      }
+      return snapshotSucceeded([
+        effectT(ctx, "effect.snapshotScan.done", {
+          url: scanned.url,
+          direction,
+          steps: String(scanned.steps),
+          reason: scanned.reason
+        })
+      ])
+    }
     case "rule_set":
       return runSnapshotRule(ctx, { op: "set", id: e.rule, rule_json: e.rule_json })
     case "rule_delete":
