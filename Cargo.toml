@@ -53,3 +53,6 @@ lto = true
 opt-level = "s"
 codegen-units = 1
 strip = true
+
+[profile.dev]
+incremental = false
