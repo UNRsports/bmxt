@@ -125,7 +125,8 @@ export function PromptInput({
       ta.removeEventListener("focus", onFocus)
       ta.removeEventListener("blur", onBlur)
     }
-  }, [promptPaneFocused, imeRef])
+    // EN: Busy lock remounts the textarea; rebind after that swap so the caret tracks the live node.
+  }, [promptPaneFocused, imeRef, isCommandBusy])
 
   // EN: Hide the mirror caret while a range is selected so the native highlight is clear.
   const caretActive =
@@ -174,9 +175,11 @@ export function PromptInput({
   }, [isCommandBusy, syncPromptFieldHeight])
 
   useLayoutEffect(() => {
-    if (!isCommandBusy || !promptPaneFocused) {
+    if (!promptPaneFocused) {
       return
     }
+    // EN: Busy / connecting lock swaps the textarea. Refocus on both lock and unlock so
+    //     the first key after the prompt is usable again reaches history / editing.
     const ta = imeRef.current
     if (ta && document.activeElement !== ta) {
       ta.focus()

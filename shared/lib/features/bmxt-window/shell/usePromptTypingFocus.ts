@@ -86,6 +86,34 @@ function isPrintableReclaimKey(e: KeyboardEvent): string | null {
   return e.key
 }
 
+/** EN: History ↑↓ must run on the same reclaim keystroke, not only after focus returns. */
+export function isHistoryNavReclaimKey(
+  e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey">
+): boolean {
+  if (e.ctrlKey || e.metaKey || e.altKey) {
+    return false
+  }
+  return e.key === "ArrowUp" || e.key === "ArrowDown"
+}
+
+function forwardKeyDownToIme(ime: HTMLTextAreaElement, e: KeyboardEvent): void {
+  ime.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: e.key,
+      code: e.code,
+      location: e.location,
+      ctrlKey: e.ctrlKey,
+      shiftKey: e.shiftKey,
+      altKey: e.altKey,
+      metaKey: e.metaKey,
+      repeat: e.repeat,
+      bubbles: true,
+      cancelable: true,
+      composed: true
+    })
+  )
+}
+
 /**
  * EN: When the terminal pane is logically focused but the IME lost DOM focus
  * (log scroll / text selection / focusable scrollport), reclaim focus on typing
@@ -164,6 +192,17 @@ export function usePromptTypingFocus(options: UsePromptTypingFocusOptions): void
         e.preventDefault()
         e.stopPropagation()
         options.deleteForwardWhenReclaiming()
+        return
+      }
+      if (isHistoryNavReclaimKey(e)) {
+        // EN: Focus alone does not retarget this keydown; replay it on the IME so
+        //     the prompt history handler sees the same first ↑/↓ the user pressed.
+        e.preventDefault()
+        e.stopPropagation()
+        const focusedIme = options.imeRef.current
+        if (focusedIme !== null && document.activeElement === focusedIme) {
+          forwardKeyDownToIme(focusedIme, e)
+        }
       }
     }
 

@@ -141,6 +141,24 @@ describe("prompt UI integrity", () => {
     await driver.wait(async () => (await promptValue(driver)) === "help", 15_000)
   })
 
+  it("history ArrowUp restores last command on the first key after DOM blur", async () => {
+    const { driver } = session
+    await resetPromptUi()
+    await runPromptLine(driver, "help")
+    await waitPromptIdle(driver)
+    await setPromptLine(driver, "")
+    await driver.executeScript(`
+      const ime = document.querySelector(".bmxt-prompt-ime");
+      if (ime instanceof HTMLElement) {
+        ime.blur();
+      }
+      document.body.setAttribute("tabindex", "-1");
+      document.body.focus();
+    `)
+    await driver.actions().sendKeys(Key.ARROW_UP).perform()
+    await driver.wait(async () => (await promptValue(driver)) === "help", 15_000)
+  })
+
   it("clicking a log line then focusing prompt keeps line editable", async () => {
     const { driver } = session
     await resetPromptUi()
