@@ -306,6 +306,13 @@ impl PeerSession {
     pub async fn close(&self) {
         let _ = self.pc.close().await;
     }
+
+    /// EN: Transient ICE disconnect — restart without tearing the session down (browser parity).
+    /// JA: ICE の一時断ではセッションを壊さず restart する（ブラウザと同じ）。
+    pub async fn restart_ice(&self) -> Result<(), PeerRtcError> {
+        self.pc.restart_ice().await?;
+        Ok(())
+    }
 }
 
 async fn bind_channel(

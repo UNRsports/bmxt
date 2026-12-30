@@ -693,8 +693,10 @@ async fn handshake_offer(
     };
 
     // EN: Replace a stale/zombie session instead of 409 — browser door retry must remesh.
+    //     A transient ICE drop keeps the session bound after it leaves `connected`.
     // JA: ゾンビセッションは 409 せず差し替え。ブラウザ door リトライで remesh できるようにする。
-    if state.hub.is_connected_to(&accepted.remote_device_id).await {
+    //     ICE の一時断では `connected` から外れてもセッションは残る。
+    if state.hub.has_session(&accepted.remote_device_id).await {
         crate::repl_log::line(&format!(
             "door: replacing prior session for {}",
             accepted.remote_device_id

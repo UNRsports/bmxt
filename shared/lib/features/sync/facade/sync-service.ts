@@ -82,6 +82,7 @@ import {
 } from "../link/sync-link-bridge.ts"
 import { doorFetch } from "../handshake/localhost/door-fetch.ts"
 import { createSingleFlight } from "../handshake/localhost/single-flight.ts"
+import { DISCONNECTED_GRACE_MS } from "../wire/wire.gen.ts"
 import {
   loadPeerGrants,
   loadVaultStatus,
@@ -381,6 +382,28 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       return { ready: false, state, detail: gate.detail }
     }
     return { ready: true, state }
+  }
+
+  /**
+   * EN: Transient ICE `disconnected` maps to signaling. Wait the wire grace before tearing the PC down.
+   * JA: ICE の一時 `disconnected` は signaling に写る。PC を捨てる前にワイヤの猶予だけ待つ。
+   */
+  async function waitForDoorPeerReady(deviceId: string, timeoutMs: number): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      const gate = await connectGate(deviceId)
+      if (gate.ready) {
+        return true
+      }
+      if (gate.state !== "signaling") {
+        return false
+      }
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 100)
+      })
+    }
+    const gate = await connectGate(deviceId)
+    return gate.ready
   }
 
   const api: SyncService = {
@@ -1081,6 +1104,20 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
             line(`sync.door.already:${hello.displayName}`),
             ...doorCompatTokens.map(line)
           ]
+        }
+      }
+      if (doorGate.state === "signaling") {
+        const recovered = await waitForDoorPeerReady(hello.deviceId, DISCONNECTED_GRACE_MS)
+        if (recovered) {
+          requestFamilyRemesh("door-already")
+          return {
+            ok: true,
+            skipped: true,
+            lines: [
+              line(`sync.door.already:${hello.displayName}`),
+              ...doorCompatTokens.map(line)
+            ]
+          }
         }
       }
       await s.peerHost.closeSession(hello.deviceId)

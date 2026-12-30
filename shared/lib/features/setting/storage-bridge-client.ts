@@ -6,6 +6,7 @@ import { loadOrCreateDeviceIdentity } from "../sync/device/device-identity.ts"
 import { getPeerCompat } from "../sync/compat/peer-compat-store.ts"
 import { getRememberedLocalhostCliDeviceId } from "../sync/localhost-cli-peer.ts"
 import { getSyncService } from "../sync/facade/sync-service.ts"
+import { DISCONNECTED_GRACE_MS } from "../sync/wire/wire.gen.ts"
 import { mayOwnPeerTunnels } from "../prompt-link/prompt-realm.ts"
 import { relayBridgeGet, relayBridgeList, relayBridgePut, relayBridgeResolve } from "./cli-relay.ts"
 import { parseRelayFileList } from "./cli-relay-protocol.ts"
@@ -82,14 +83,34 @@ export async function rememberedStorageBridgePeer(): Promise<StorageBridgePeer |
   return { deviceId, browser: identity.browser }
 }
 
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+}
+
 export async function resolveStorageBridgePeerDirect(): Promise<StorageBridgePeerResult> {
   const service = getSyncService()
-  await service.tryLocalhostDoor()
+  let door = await service.tryLocalhostDoor()
   const deviceId = getRememberedLocalhostCliDeviceId()
   if (deviceId === null) {
     return { ok: false, message: "localhost CLI peer is not connected" }
   }
-  const connected = await service.listConnectedPeerDeviceIds()
+  let connected = await service.listConnectedPeerDeviceIds()
+  const doorUnreachable = door.ok === false && door.skipped === true
+  if (!connected.includes(deviceId) && doorUnreachable === false) {
+    // EN: Door is reachable but the tunnel is still coming back from a transient drop.
+    // JA: door には届くが、一時断からの復帰途中なら猶予のあいだ再確認する。
+    const deadline = Date.now() + DISCONNECTED_GRACE_MS
+    while (!connected.includes(deviceId) && Date.now() < deadline) {
+      await sleepMs(200)
+      door = await service.tryLocalhostDoor()
+      connected = await service.listConnectedPeerDeviceIds()
+      if (door.skipped === true && door.ok === false) {
+        break
+      }
+    }
+  }
   if (!connected.includes(deviceId)) {
     return { ok: false, message: "localhost CLI peer is not connected" }
   }

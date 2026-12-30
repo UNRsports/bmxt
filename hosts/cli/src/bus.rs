@@ -13,7 +13,7 @@ use bmxt_sync_wire::{
     evaluate_compat, normalize_peer_features, BookmarkImportItem, CompatAdvert, CompatVerdict,
     MeshPeerEntry, SyncBookmarksOp, SyncBusCommand, SyncNavControlOp, SyncRemoteTabRow,
     SyncSnapshotOp, SyncSnapshotQueryOp, SyncTabsOp, BMXT_COMPAT_FEATURES, BMXT_WIRE_PROTOCOL,
-    SNAPSHOT_QUERY_MAX_BYTES,
+    DISCONNECTED_GRACE_MS, SNAPSHOT_QUERY_MAX_BYTES,
 };
 use rand::RngCore;
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex};
@@ -177,6 +177,10 @@ struct HubInner {
     /// session id → remote device id
     remote_by_session: HashMap<String, String>,
     connected: HashSet<String>,
+    /// EN: Transient `disconnected` grace generation by remote. Same id means the timer is current.
+    /// JA: 一時的な `disconnected` の猶予世代。同じ id ならそのタイマーが現行。
+    disconnect_grace: HashMap<String, u64>,
+    disconnect_grace_gen: u64,
     display_by_remote: HashMap<String, String>,
     pending_rpc: HashMap<String, PendingRpc>,
     pending_search: HashMap<String, PendingSearchRpc>,
@@ -233,6 +237,8 @@ impl BusClient {
             by_remote: HashMap::new(),
             remote_by_session: HashMap::new(),
             connected: HashSet::new(),
+            disconnect_grace: HashMap::new(),
+            disconnect_grace_gen: 0,
             display_by_remote: HashMap::new(),
             pending_rpc: HashMap::new(),
             pending_search: HashMap::new(),
@@ -274,6 +280,8 @@ impl BusClient {
             by_remote: HashMap::new(),
             remote_by_session: HashMap::new(),
             connected: HashSet::new(),
+            disconnect_grace: HashMap::new(),
+            disconnect_grace_gen: 0,
             display_by_remote: HashMap::new(),
             pending_rpc: HashMap::new(),
             pending_search: HashMap::new(),
@@ -428,6 +436,15 @@ impl BusClient {
         guard.connected.contains(remote_device_id.trim())
     }
 
+    /** EN: True when a WebRTC session is still bound, including a transient ICE drop. */
+    pub async fn has_session(&self, remote_device_id: &str) -> bool {
+        if self.is_daemon_proxy() {
+            return self.is_connected_to(remote_device_id).await;
+        }
+        let guard = self.inner.lock().await;
+        guard.by_remote.contains_key(remote_device_id.trim())
+    }
+
     /**
      * EN: Drop one peer session (door re-handshake replace). Triggers mesh set change.
      * JA: 1 peer セッションを破棄（door 再握手の差し替え）。mesh 集合変更を起こす。
@@ -444,6 +461,7 @@ impl BusClient {
         let session = {
             let mut guard = self.inner.lock().await;
             guard.connected.remove(&remote);
+            guard.disconnect_grace.remove(&remote);
             guard.offer_busy_until.remove(&remote);
             guard.peer_compat.remove(&remote);
             guard.display_by_remote.remove(&remote);
@@ -471,6 +489,7 @@ impl BusClient {
             // EN: Exit/quit path — closed events must not print "listener keeps running".
             guard.shutting_down = true;
             guard.peer_compat.clear();
+            guard.disconnect_grace.clear();
             guard.by_remote.values().cloned().collect()
         };
         for session in sessions {
@@ -492,6 +511,7 @@ impl BusClient {
             let rows: Vec<(String, Arc<PeerSession>)> = guard.by_remote.drain().collect();
             for (id, session) in &rows {
                 guard.connected.remove(id);
+                guard.disconnect_grace.remove(id);
                 guard.offer_busy_until.remove(id);
                 guard.display_by_remote.remove(id);
                 guard.peer_compat.remove(id);
@@ -1928,24 +1948,47 @@ async fn dispatch_loop(
                 let mut changed = false;
                 let mut drop_session: Option<Arc<PeerSession>> = None;
                 let mut became_idle = false;
+                let mut grace_gen: Option<u64> = None;
                 let shutting_down;
                 {
                     let mut guard = inner.lock().await;
                     shutting_down = guard.shutting_down;
                     if state == "connected" {
+                        guard.disconnect_grace.remove(&tagged.via_remote);
                         changed = guard.connected.insert(tagged.via_remote.clone());
-                    } else if state == "failed" || state == "closed" || state == "disconnected" {
+                    } else if state == "disconnected" {
+                        // EN: Keep the session and connected membership during DISCONNECTED_GRACE_MS
+                        //     (browser maps this to signaling and waits the same grace).
+                        // JA: DISCONNECTED_GRACE_MS のあいだはセッションと connected を残す
+                        //     （ブラウザは signaling に写して同じ猶予を待つ）。
+                        if !guard.disconnect_grace.contains_key(&tagged.via_remote) {
+                            guard.disconnect_grace_gen =
+                                guard.disconnect_grace_gen.saturating_add(1);
+                            let gen = guard.disconnect_grace_gen;
+                            guard
+                                .disconnect_grace
+                                .insert(tagged.via_remote.clone(), gen);
+                            grace_gen = Some(gen);
+                        }
+                    } else if state == "failed" || state == "closed" {
+                        guard.disconnect_grace.remove(&tagged.via_remote);
                         changed = guard.connected.remove(&tagged.via_remote);
-                        if state == "failed" || state == "closed" {
-                            guard.offer_busy_until.remove(&tagged.via_remote);
-                            guard.peer_compat.remove(&tagged.via_remote);
-                            if let Some(session) = guard.by_remote.remove(&tagged.via_remote) {
-                                guard.remote_by_session.remove(&session.session_id);
-                                drop_session = Some(session);
-                            }
+                        guard.offer_busy_until.remove(&tagged.via_remote);
+                        guard.peer_compat.remove(&tagged.via_remote);
+                        if let Some(session) = guard.by_remote.remove(&tagged.via_remote) {
+                            guard.remote_by_session.remove(&session.session_id);
+                            drop_session = Some(session);
                         }
                         became_idle = changed && guard.connected.is_empty();
                     }
+                }
+                if let Some(gen) = grace_gen {
+                    let inner_grace = Arc::clone(&inner);
+                    let remote = tagged.via_remote.clone();
+                    tokio::spawn(async move {
+                        tokio::time::sleep(Duration::from_millis(DISCONNECTED_GRACE_MS)).await;
+                        expire_disconnect_grace(inner_grace, remote, gen).await;
+                    });
                 }
                 if let Some(session) = drop_session {
                     session.close().await;
@@ -1966,6 +2009,17 @@ async fn dispatch_loop(
             PeerSessionEvent::IceConnectionState(state) => {
                 if state == "closed" || state == "failed" || state == "disconnected" {
                     crate::repl_log::line(&format!("ice[{}]: {state}", tagged.via_remote));
+                }
+                if state == "disconnected" {
+                    let session = {
+                        let guard = inner.lock().await;
+                        guard.by_remote.get(&tagged.via_remote).cloned()
+                    };
+                    if let Some(session) = session {
+                        // EN: Match the browser: restart ICE and keep the PC.
+                        // JA: ブラウザと同じく ICE を restart し、PC は残す。
+                        let _ = session.restart_ice().await;
+                    }
                 }
             }
             PeerSessionEvent::DataChannelOpen => {
@@ -2961,6 +3015,41 @@ fn log_compat_verdict(device_id: &str, label: &str, verdict: &CompatVerdict) {
             "cmd.sync.compat.warn.features",
             &[("features", features.as_str()), ("peer", peer)],
         ));
+    }
+}
+
+async fn expire_disconnect_grace(inner: Arc<Mutex<HubInner>>, remote: String, gen: u64) {
+    let (drop_session, changed, became_idle, shutting_down) = {
+        let mut guard = inner.lock().await;
+        if guard.disconnect_grace.get(&remote) != Some(&gen) {
+            return;
+        }
+        guard.disconnect_grace.remove(&remote);
+        let changed = guard.connected.remove(&remote);
+        guard.offer_busy_until.remove(&remote);
+        guard.peer_compat.remove(&remote);
+        let drop_session = if let Some(session) = guard.by_remote.remove(&remote) {
+            guard.remote_by_session.remove(&session.session_id);
+            Some(session)
+        } else {
+            None
+        };
+        let became_idle = changed && guard.connected.is_empty();
+        (drop_session, changed, became_idle, guard.shutting_down)
+    };
+    if let Some(session) = drop_session {
+        session.close().await;
+    }
+    if became_idle && !shutting_down {
+        let key = if crate::door::is_door_listening() {
+            "cmd.cli.door.peerTunnelClosed"
+        } else {
+            "cmd.cli.door.peerTunnelClosedPeerOnly"
+        };
+        crate::repl_log::line(&t_cli(key, &[("detail", "disconnected")]));
+    }
+    if changed {
+        on_connected_set_changed(inner).await;
     }
 }
 
