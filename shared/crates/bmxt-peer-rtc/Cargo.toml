@@ -19,6 +19,7 @@ bytes = "1"
 log = "0.4"
 base64 = "0.22"
 rand = "0.8"
+if-addrs = "0.16"
 
 [dev-dependencies]
 pretty_assertions = "1.4"

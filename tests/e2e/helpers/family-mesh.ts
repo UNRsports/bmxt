@@ -468,15 +468,29 @@ export async function waitSyncPeerConnected(
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs
   let lastJoin = ""
+  const connectionPrefix = `connection: ${peerDeviceId}`
   while (Date.now() < deadline) {
     try {
       await runPromptLine(driver, "clear")
       await runPromptLine(driver, "sync -status")
       const texts = await readOutLineTexts(driver)
-      lastJoin = texts.join(" | ")
+      const joined = texts.join(" | ")
+      // EN: After `clear`, the log is `(log cleared)` until `sync -status` prints.
+      //     Keep the last status snapshot so a timeout is not reported as only that line.
+      // JA: `clear` の直後は `(log cleared)` だけになる。タイムアウト理由がそれだけに
+      //     ならないよう、直近の status 行を残す。
+      const sawStatus = texts.some(
+        (line) =>
+          line.startsWith("device:") ||
+          line.startsWith("family:") ||
+          line.startsWith("connection:")
+      )
+      if (sawStatus || lastJoin.length === 0) {
+        lastJoin = joined
+      }
       const connected = texts.some(
         (line) =>
-          line.includes(peerDeviceId) &&
+          line.startsWith(connectionPrefix) &&
           line.includes("connected") &&
           !line.includes("connecting")
       )

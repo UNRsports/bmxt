@@ -217,9 +217,13 @@ impl PeerSession {
         sdp: &str,
         remote_ice: &[String],
     ) -> Result<LocalDescriptionBundle, PeerRtcError> {
-        let offer = RTCSessionDescription::offer(sdp.to_string())?;
+        // EN: Firefox advertises host ICE as `*.local`. Expand those names to this
+        //     host's IPs before set_remote_description; the native stack otherwise
+        //     needs multicast mDNS, which is missing on some CI networks.
+        let (sdp, remote_ice) = crate::ice_mdns::expand_inbound_mdns(sdp, remote_ice);
+        let offer = RTCSessionDescription::offer(sdp.clone())?;
         self.pc.set_remote_description(offer).await?;
-        self.apply_remote_ice(sdp, remote_ice).await?;
+        self.apply_remote_ice(&sdp, &remote_ice).await?;
         let answer = self.pc.create_answer(None).await?;
         self.pc.set_local_description(answer).await?;
         self.wait_ice_gathering().await?;
@@ -227,9 +231,10 @@ impl PeerSession {
     }
 
     pub async fn apply_answer(&self, sdp: &str, remote_ice: &[String]) -> Result<(), PeerRtcError> {
-        let answer = RTCSessionDescription::answer(sdp.to_string())?;
+        let (sdp, remote_ice) = crate::ice_mdns::expand_inbound_mdns(sdp, remote_ice);
+        let answer = RTCSessionDescription::answer(sdp.clone())?;
         self.pc.set_remote_description(answer).await?;
-        self.apply_remote_ice(sdp, remote_ice).await?;
+        self.apply_remote_ice(&sdp, &remote_ice).await?;
         Ok(())
     }
 
@@ -479,6 +484,101 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(30), run)
             .await
             .expect("loopback exchange timed out");
+    }
+
+    fn rewrite_ip_hosts_to_mdns_candidate(candidate: &str) -> String {
+        let (prefix, body) = match candidate.strip_prefix("candidate:") {
+            Some(stripped) => ("candidate:", stripped),
+            None => ("", candidate),
+        };
+        let mut tokens: Vec<String> = body.split_whitespace().map(str::to_string).collect();
+        if tokens.len() >= 8 && tokens[6] == "typ" && tokens[4].parse::<std::net::IpAddr>().is_ok()
+        {
+            tokens[4] = "bmxtpeer.local".to_string();
+        }
+        format!("{prefix}{}", tokens.join(" "))
+    }
+
+    fn rewrite_bundle_hosts_to_mdns(bundle: &LocalDescriptionBundle) -> LocalDescriptionBundle {
+        let mut sdp_lines: Vec<String> = Vec::new();
+        for line in bundle.sdp.lines() {
+            if let Some(rest) = line.strip_prefix("a=candidate:") {
+                sdp_lines.push(format!(
+                    "a=candidate:{}",
+                    rewrite_ip_hosts_to_mdns_candidate(rest)
+                ));
+            } else {
+                sdp_lines.push(line.to_string());
+            }
+        }
+        let ice = bundle
+            .ice
+            .iter()
+            .map(|raw| {
+                let Ok(mut value) = serde_json::from_str::<Value>(raw) else {
+                    return raw.clone();
+                };
+                if let Some(obj) = value.as_object_mut() {
+                    if let Some(Value::String(candidate)) = obj.get("candidate").cloned() {
+                        obj.insert(
+                            "candidate".to_string(),
+                            Value::String(rewrite_ip_hosts_to_mdns_candidate(&candidate)),
+                        );
+                    }
+                }
+                serde_json::to_string(&value).unwrap_or_else(|_| raw.clone())
+            })
+            .collect();
+        LocalDescriptionBundle {
+            sdp: sdp_lines.join("\r\n"),
+            ice,
+        }
+    }
+
+    /// EN: Same loopback path after rewriting offer IPs to `*.local` (Firefox host ICE).
+    ///     Pairing succeeds only when inbound mDNS names are expanded to local IPs.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn loopback_sessions_connect_when_offer_hosts_are_mdns_names() {
+        let run = async {
+            let (offerer, mut offerer_rx) = PeerSession::create("device-b".into(), None)
+                .await
+                .expect("offerer");
+            let (answerer, mut answerer_rx) = PeerSession::create("device-a".into(), None)
+                .await
+                .expect("answerer");
+
+            let offer = offerer.create_offer().await.expect("offer");
+            let mdns_offer = rewrite_bundle_hosts_to_mdns(&offer);
+            assert!(
+                mdns_offer.sdp.contains(".local")
+                    || mdns_offer.ice.iter().any(|c| c.contains(".local")),
+                "offer rewrite produced no mDNS host: sdp={} ice={:?}",
+                mdns_offer.sdp,
+                mdns_offer.ice
+            );
+            let answer = answerer
+                .accept_offer(&mdns_offer.sdp, &mdns_offer.ice)
+                .await
+                .expect("answer");
+            offerer
+                .apply_answer(&answer.sdp, &answer.ice)
+                .await
+                .expect("apply answer");
+
+            wait_open(&mut offerer_rx).await;
+            wait_open(&mut answerer_rx).await;
+
+            let ping = SyncBusCommand::parse_text(PING).expect("ping");
+            offerer.send_command(&ping).await.expect("send");
+            let received = next_command(&mut answerer_rx).await;
+            assert_eq!(received, ping);
+
+            offerer.close().await;
+            answerer.close().await;
+        };
+        tokio::time::timeout(Duration::from_secs(30), run)
+            .await
+            .expect("mdns-rewritten loopback timed out");
     }
 
     #[tokio::test(start_paused = true)]
