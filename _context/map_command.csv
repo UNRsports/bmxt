@@ -91,7 +91,7 @@ translate,-setting,--ja-en,none,,translate -setting --ja-en,ペア ja-en。UiAct
 translate,-setting,--en-ja,none,,translate -setting --en-ja,ペア en-ja。UiAction pair=en-ja。,
 setting,,,,,setting …,単独 `setting` + Enter: msgs + promptPrefix `setting `。第二候補に `help`。,
 setting,-list,,none,,setting -list,プレーン `setting.field`（読み取り専用・案内付き。locale / appearance / storage 等）。ピッカーは `setting -list | picker`。,
-setting,-set,,rest,,setting -set <key> <value>,UiAction `setting_set`。即永続化（locale / edit-picker / ime-candidate-help / prompt-fire / search-legend / sync-enabled / fg / bg-color / size / font / search-*-highlight / picker-* / bg-image clear）。列ピッカーは同形行を `submitConstructedLine`。,§7 CUI wizard。0.96.1: prompt-fire・コマンド実装改善。0.96.1: DEFAULT_UI_LOCALE=en。0.96.3: sync-enabled（即時反映）
+setting,-set,,rest,,setting -set <key> <value>,UiAction `setting_set`。即永続化（locale / edit-picker / ime-candidate-help / prompt-fire / search-legend / sync-enabled / log-level / fg / bg-color / size / font / search-*-highlight / picker-* / bg-image clear）。列ピッカーは同形行を `submitConstructedLine`。,§7 CUI wizard。0.96.1: prompt-fire・コマンド実装改善。0.96.1: DEFAULT_UI_LOCALE=en。0.96.3: sync-enabled（即時反映）。§50: log-level
 setting,-export,,none,,setting -export,UiAction `setting_export`。設定 zip 書き出し。,§7
 setting,-import,,none,,setting -import,UiAction `setting_import`。zip ファイルピッカー→即保存。,§7
 setting,-log-export,,none,,setting -log-export,UiAction `setting_log_export`。この窓のログ全体を `bmxt-prompt-log-YYYYMMDD-HHMMSS.txt` で保存。,§49: ブラウザの窓のみ

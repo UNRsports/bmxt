@@ -11,7 +11,8 @@ When that happens, try classic command-line style operation.
 ◆What you can do
 
 ・Use the prompt to list, search, group, move, reload, and close tabs, and more
-・Search history, bookmarks, open page text, and other browser data
+・Search history, bookmarks, open page text, saved snapshots, and other browser data
+・Save a page as Markdown, and keep recording a page while it changes
 ・Optional local sync between profiles you connect on the same PC (changes from other devices are protected by your password and need a person's approval)
 ・Japanese / English UI locale and appearance settings
 
@@ -33,13 +34,12 @@ This program is under active development and may contain bugs. UNRsports (the de
 Launch with the `launch-bmxt` shortcut (default Shift+Alt+C), then try `tutorial` or `tab -list | picker`.
 
 ◆Version history
-0.97.1:
-- [Important / breaking] The key shared between connected devices (Family) is now protected by a password that only you know. Earlier Family data is not carried over: after you confirm, it is discarded and every device must join again. Update the CLI to 0.4.6 or later at the same time
-- Changes requested by other devices, the CLI, or MCP now run only after a person approves them in this browser. Reading page content from other devices is also refused by default (allow per device with `sync -allow`)
-- Introduced BMXt-gate, which decides on and records every request from other devices (review the records with `sync -audit`)
-- Added `tab -pull` to bring in tabs from another device, remote nav to drive another device's tab (`nav -enter --device … --tab …`), and tab pinning (`tab -pin-on` / `tab -pin-off`)
-- [Breaking] The pipe `| browse` was renamed to `| picker`
-- Defined the communication spec between devices (BMXt-wire) and updated it to version 2
-- Ended support for phone / mobile browsers
+0.97.2:
+- [Behavior change] Settings and snapshots are always kept inside the extension. An external folder, Obsidian Vault, or CLI bridge holds a copy. Run `setting -reload` to read files on disk. If you saved snapshots to a folder or Vault in an earlier version, run `setting -reload` once
+- Added snapshot watch, scan, and capture rules so you can keep recording a page, including only the parts you choose. Update the CLI to 0.4.7 or later to use CLI bridge storage and snapshot commands on another connected browser
+- One snapshot can hold up to about 50 MB. Large files move to the CLI in pieces, with progress shown in the prompt
+- Search now lists the same URL separately for an open tab, history, a bookmark, and a snapshot, and shows where each hit is
+- When approving a change from the CLI or MCP, you can allow further changes from that device until this prompt window closes. Closing and deleting are still approved one at a time
+- Added `nav -scroll` to scroll a page without clicking, and `setting -log-export` to save the window log
 
 Older releases: https://github.com/UNRsports/bmxt
