@@ -6,6 +6,8 @@ import type { SyncBusCommand, SyncDeviceId } from "../types"
 import { parseSyncBusCommandText } from "../wire/parse-bus-command.ts"
 import { DATA_CHANNEL_LABEL } from "../wire/wire.gen.ts"
 import { waitForIceGatheringComplete } from "./wait-ice-gathering.ts"
+import { utf8ByteLength } from "../../format/utf8-text.ts"
+import { exceedsDataChannelLimit, type PeerSendOutcome } from "./send-outcome.ts"
 
 /** EN: Host-candidate-only RTC — no public STUN/TURN (keeps connect-src / no external send). */
 const RTC_CONFIG: RTCConfiguration = {
@@ -16,6 +18,7 @@ export type WebrtcSessionCallbacks = {
   /** EN: Called only for messages that pass BMXT-WIRE/2 structural validation. */
   onCommand: (command: SyncBusCommand) => void
   onConnectionState: (state: string) => void
+  onChannelClosed?: () => void
 }
 
 export type WebrtcLocalDescriptionBundle = {
@@ -67,6 +70,10 @@ export class WebrtcPeerSession {
   private bindChannel(channel: RTCDataChannel): void {
     this.channel = channel
     channel.binaryType = "arraybuffer"
+    channel.onclose = () => {
+      // EN: The local `close()` detaches this handler first.
+      this.callbacks.onChannelClosed?.()
+    }
     channel.bufferedAmountLowThreshold = SEARCH_WIRE_BUFFERED_AMOUNT_HIGH
     channel.onmessage = (ev) => {
       const text = typeof ev.data === "string" ? ev.data : ""
@@ -142,17 +149,32 @@ export class WebrtcPeerSession {
   }
 
   sendCommand(command: SyncBusCommand): boolean {
+    return this.sendCommandDetailed(command).ok
+  }
+
+  /** EN: `sendCommand` that also says why a frame was not sent. */
+  sendCommandDetailed(command: SyncBusCommand): PeerSendOutcome {
     if (!this.channel || this.channel.readyState !== "open") {
-      return false
+      return { ok: false, reason: "not_connected" }
     }
     if (this.channel.bufferedAmount > SEARCH_WIRE_BUFFERED_AMOUNT_HIGH) {
-      return false
+      return { ok: false, reason: "buffer_full" }
+    }
+    let text: string
+    try {
+      text = stringifyBusCommand(outboundWireCommand(command))
+    } catch {
+      return { ok: false, reason: "send_error" }
+    }
+    const limit = this.pc.sctp?.maxMessageSize
+    if (exceedsDataChannelLimit(utf8ByteLength(text), limit)) {
+      return { ok: false, reason: "too_large" }
     }
     try {
-      this.channel.send(stringifyBusCommand(outboundWireCommand(command)))
-      return true
+      this.channel.send(text)
+      return { ok: true }
     } catch {
-      return false
+      return { ok: false, reason: "send_error" }
     }
   }
 
@@ -204,6 +226,9 @@ export class WebrtcPeerSession {
 
   close(): void {
     try {
+      if (this.channel) {
+        this.channel.onclose = null
+      }
       this.channel?.close()
     } catch {
       /* ignore */

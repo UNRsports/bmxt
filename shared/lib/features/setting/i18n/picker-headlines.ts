@@ -14,6 +14,10 @@ export function searchListPickerDestinationHeadline(locale: UiLocale): string {
   return tSearch("search.picker.headline.destination", locale)
 }
 
+export function searchListPickerSnapshotActionHeadline(locale: UiLocale): string {
+  return tSearch("search.picker.headline.snapshotAction", locale)
+}
+
 export function searchListPickerLoadingHeadline(locale: UiLocale): string {
   return tSearch("search.picker.headline.loading", locale)
 }

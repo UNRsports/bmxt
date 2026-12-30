@@ -5,7 +5,7 @@
 | Key constant | chrome.storage.local key | Content |
 |--------------|--------------------------|---------|
 | `UI_SETTINGS_KEY` | `bmxt_ui_settings_v1` | Committed UI settings (cache + SW locale) |
-| `UI_SETTINGS_STORAGE_CONFIG_KEY` | `bmxt_ui_settings_storage_v1` | `{ mode: "internal" \| "external", directoryName: string \| null }` |
+| `UI_SETTINGS_STORAGE_CONFIG_KEY` | `bmxt_ui_settings_storage_v1` | `{ mode: "internal" \| "external" \| "bridge", directoryName: string \| null }` |
 
 ## settings.json versions
 
@@ -34,9 +34,9 @@ Constants: `settings-bundle-layout.ts` (`EXTERNAL_SETTINGS_BUNDLE_DIR`, known im
 
 ## Load / save flow
 
-**Load:** External bundle if readable → else `bmxt_ui_settings_v1` → normalize partial objects.
+**Load:** Always `bmxt_ui_settings_v1` → normalize partial objects. Disk (FSA / CLI bridge) is read back only by `setting -reload`.
 
-**Immediate commit:** Each validated picker apply, zip import, storage-reload, reset, or `setting -set` calls `replaceUiSettings` (writes `bmxt_ui_settings_v1` and, in external mode, the full settings bundle). There is no draft → save batch; `setting -save` / `-cancel` only close the column.
+**Immediate commit:** Each validated picker apply, zip import, storage-reload, reset, or `setting -set` calls `replaceUiSettings` (writes `bmxt_ui_settings_v1` first, then mirrors the full settings bundle in external or bridge mode). There is no draft → save batch; `setting -save` / `-cancel` only close the column.
 
 **Export (zip) / Import:** Same layout as external directory via `buildUiSettingsStorageEntries` / `parseSettingsExportJson`. Import persists immediately.
 
@@ -59,6 +59,8 @@ Constants: `settings-bundle-layout.ts` (`EXTERNAL_SETTINGS_BUNDLE_DIR`, known im
 | `settings-bundle-layout.ts` | Bundle paths and file names |
 | `settings-storage-mode.ts` | Mode read/write |
 | `settings-storage-config.ts` | Storage config normalization |
+| `settings-bridge-storage.ts` | CLI bridge mirror / reload |
+| `storage-bridge-client.ts` | Family DataChannel put/get/list to localhost CLI |
 | `settings-handle-db.ts` | IndexedDB directory handle |
 | `appearance.ts` | `normalizeUiAppearance` |
 

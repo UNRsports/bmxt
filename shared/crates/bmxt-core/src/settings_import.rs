@@ -7,6 +7,7 @@
 
 use serde_json::{Map, Value};
 
+use crate::log_level::normalize_log_level;
 use crate::setting_set::{
     normalize_search_legend_mode, parse_font_family, parse_font_size_px, parse_hex_color,
     DEFAULT_CLI_DOOR_RETRY_MS, DEFAULT_SYNC_HOLD_INTERVAL_MS, MAX_SYNC_TIMING_MS,
@@ -184,6 +185,11 @@ pub fn settings_import(raw_text: &str) -> Result<Value, &'static str> {
         "searchLegendMode".into(),
         Value::String(normalize_search_legend_mode(legend).to_string()),
     );
+    let log_level = normalize_log_level(text_field(&root, "logLevel"));
+    out.insert(
+        "logLevel".into(),
+        Value::String(log_level.token().to_string()),
+    );
     out.insert(
         "syncHoldIntervalMs".into(),
         Value::from(normalize_sync_timing_ms(
@@ -223,6 +229,18 @@ mod tests {
 
     fn refused(text: &str) -> &'static str {
         settings_import(text).err().unwrap_or("accepted")
+    }
+
+    #[test]
+    fn log_level_defaults_when_missing_or_unknown() {
+        let level = |extra: &str| {
+            let text = format!(r#"{{"version":2,"locale":"en","appearance":{{}}{extra}}}"#);
+            settings_import(&text).expect("settings")["logLevel"].clone()
+        };
+        assert_eq!(level(""), "info");
+        assert_eq!(level(r#","logLevel":"off""#), "info");
+        assert_eq!(level(r#","logLevel":3"#), "info");
+        assert_eq!(level(r#","logLevel":"trace""#), "trace");
     }
 
     #[test]

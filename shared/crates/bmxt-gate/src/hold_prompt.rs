@@ -11,6 +11,8 @@
 
 use serde_json::{json, Value};
 
+use bmxt_security::PROMPT_SESSION_TOKEN;
+
 /// EN: Characters of a confirmation code (no look-alikes such as 0/O, 1/I/L, 2/Z, 5/S, 8/B).
 const CONFIRM_ALPHABET: &[u8] = b"ACDEFHJKMNPRTUVWXY3479";
 pub const CONFIRM_CODE_LEN: usize = 4;
@@ -96,6 +98,11 @@ pub enum PromptState {
         hold_id: String,
         confirm: String,
     },
+    /// EN: Non-browser sender: once, or until the prompt window closes (todo §49).
+    SessionGrant {
+        hold_id: String,
+        confirm: String,
+    },
 }
 
 fn str_field<'a>(value: &'a Value, name: &str) -> Option<&'a str> {
@@ -148,6 +155,10 @@ impl PromptState {
                 hold_id: str_field(value, "holdId")?.to_string(),
                 confirm: str_field(value, "confirm")?.to_string(),
             }),
+            "session_grant" => Some(PromptState::SessionGrant {
+                hold_id: str_field(value, "holdId")?.to_string(),
+                confirm: str_field(value, "confirm")?.to_string(),
+            }),
             _ => None,
         }
     }
@@ -176,6 +187,9 @@ impl PromptState {
             PromptState::Grant { hold_id, confirm } => {
                 json!({ "step": "grant", "holdId": hold_id, "confirm": confirm })
             }
+            PromptState::SessionGrant { hold_id, confirm } => {
+                json!({ "step": "session_grant", "holdId": hold_id, "confirm": confirm })
+            }
         }
     }
 
@@ -187,7 +201,8 @@ impl PromptState {
             | PromptState::Password { hold_id, .. }
             | PromptState::Opening { hold_id, .. }
             | PromptState::Code { hold_id, .. }
-            | PromptState::Grant { hold_id, .. } => Some(hold_id),
+            | PromptState::Grant { hold_id, .. }
+            | PromptState::SessionGrant { hold_id, .. } => Some(hold_id),
         }
     }
 }
@@ -267,6 +282,7 @@ pub struct PromptHold {
     pub hold_id: String,
     pub confirm_code: String,
     pub offers_window_grant: bool,
+    pub offers_prompt_session: bool,
     pub created_at_ms: i64,
 }
 
@@ -290,6 +306,10 @@ impl PromptContext {
                 hold_id: str_field(raw, "holdId")?.to_string(),
                 confirm_code: str_field(raw, "confirmCode")?.to_string(),
                 offers_window_grant: raw.get("offersWindowGrant")?.as_bool()?,
+                offers_prompt_session: match raw.get("offersPromptSession") {
+                    None => false,
+                    Some(flag) => flag.as_bool()?,
+                },
                 created_at_ms: raw.get("createdAtMs")?.as_i64()?,
             });
         }
@@ -442,6 +462,12 @@ const GRANT_CANDIDATES: &[PromptCandidate] = &[
     CANDIDATE_CANCEL,
 ];
 
+const SESSION_GRANT_CANDIDATES: &[PromptCandidate] = &[
+    candidate("1", "security.holdPrompt.cand.grantOnce"),
+    candidate("2", "security.holdPrompt.cand.grantPromptSession"),
+    CANDIDATE_CANCEL,
+];
+
 const CODE_CANDIDATES: &[PromptCandidate] = &[CANDIDATE_CANCEL];
 
 /**
@@ -455,6 +481,7 @@ pub fn prompt_candidates(state: &PromptState) -> &'static [PromptCandidate] {
         PromptState::Minutes { .. } => MINUTES_CANDIDATES,
         PromptState::Code { .. } => CODE_CANDIDATES,
         PromptState::Grant { .. } => GRANT_CANDIDATES,
+        PromptState::SessionGrant { .. } => SESSION_GRANT_CANDIDATES,
         PromptState::Password { .. } | PromptState::Opening { .. } => &[],
     }
 }
@@ -471,6 +498,7 @@ pub const CANDIDATE_KEYS: &[&str] = &[
     "security.holdPrompt.cand.grantShort",
     "security.holdPrompt.cand.grantLong",
     "security.holdPrompt.cand.grantBrowserSession",
+    "security.holdPrompt.cand.grantPromptSession",
 ];
 
 /// EN: Every key this module emits (both locales must define them).
@@ -478,6 +506,7 @@ pub const PROMPT_KEYS: &[&str] = &[
     ASK_COMMAND,
     ASK_CODE,
     ASK_GRANT,
+    ASK_SESSION_GRANT,
     ASK_MINUTES,
     ASK_PASSWORD,
     ASK_WAIT,
@@ -501,6 +530,8 @@ pub const PROMPT_KEYS: &[&str] = &[
     "security.holdPrompt.cancelled",
     "security.holdPrompt.grantChoices",
     "security.holdPrompt.grantInvalid",
+    "security.holdPrompt.sessionGrantChoices",
+    "security.holdPrompt.sessionGrantInvalid",
     "security.holdPrompt.approved",
     "security.holdPrompt.approveFailed",
     "security.holdPrompt.denied",
@@ -510,6 +541,7 @@ pub const PROMPT_KEYS: &[&str] = &[
 const ASK_COMMAND: &str = "security.holdPrompt.ask.command";
 const ASK_CODE: &str = "security.holdPrompt.ask.code";
 const ASK_GRANT: &str = "security.holdPrompt.ask.grant";
+const ASK_SESSION_GRANT: &str = "security.holdPrompt.ask.sessionGrant";
 const ASK_MINUTES: &str = "security.holdPrompt.ask.minutes";
 const ASK_PASSWORD: &str = "security.holdPrompt.ask.password";
 const ASK_WAIT: &str = "security.holdPrompt.ask.wait";
@@ -525,6 +557,14 @@ fn grant_of(text: &str) -> Option<Option<&'static str>> {
         "2" | "min15" => Some(Some("min15")),
         "3" | "hour1" => Some(Some("hour1")),
         "4" | "browser_session" => Some(Some("browser_session")),
+        _ => None,
+    }
+}
+
+fn session_grant_of(text: &str) -> Option<Option<&'static str>> {
+    match text {
+        "1" | "once" => Some(None),
+        "2" | "prompt_session" => Some(Some(PROMPT_SESSION_TOKEN)),
         _ => None,
     }
 }
@@ -829,6 +869,14 @@ fn on_code_line(
             None,
         );
     }
+    if hold.offers_prompt_session {
+        *state = PromptState::SessionGrant { hold_id, confirm };
+        return turn(
+            vec![PromptLine::key("security.holdPrompt.sessionGrantChoices")],
+            ASK_SESSION_GRANT,
+            None,
+        );
+    }
     *state = PromptState::Idle;
     turn(
         Vec::new(),
@@ -845,6 +893,7 @@ fn on_grant_line(
     state: &mut PromptState,
     hold_id: String,
     confirm: String,
+    session_choice: bool,
     text: &str,
     context: &PromptContext,
 ) -> PromptTurn {
@@ -864,7 +913,29 @@ fn on_grant_line(
             vec![PromptLine::key("security.holdPrompt.cancelled")],
         );
     }
-    let Some(grant) = grant_of(text) else {
+    let still_offered = if session_choice {
+        hold.offers_prompt_session
+    } else {
+        hold.offers_window_grant
+    };
+    if !still_offered {
+        // EN: The offer was withdrawn while asking (the sender disconnected).
+        return cancelled(state);
+    }
+    let chosen = if session_choice {
+        session_grant_of(text)
+    } else {
+        grant_of(text)
+    };
+    let Some(grant) = chosen else {
+        if session_choice {
+            *state = PromptState::SessionGrant { hold_id, confirm };
+            return turn(
+                vec![PromptLine::key("security.holdPrompt.sessionGrantInvalid")],
+                ASK_SESSION_GRANT,
+                None,
+            );
+        }
         *state = PromptState::Grant { hold_id, confirm };
         return turn(
             vec![PromptLine::key("security.holdPrompt.grantInvalid")],
@@ -930,7 +1001,10 @@ fn step_inner(state: &mut PromptState, event: PromptEvent, context: &PromptConte
                     on_code_line(state, hold_id, attempts, text, context)
                 }
                 PromptState::Grant { hold_id, confirm } => {
-                    on_grant_line(state, hold_id, confirm, text, context)
+                    on_grant_line(state, hold_id, confirm, false, text, context)
+                }
+                PromptState::SessionGrant { hold_id, confirm } => {
+                    on_grant_line(state, hold_id, confirm, true, text, context)
                 }
             }
         }
@@ -970,6 +1044,7 @@ mod tests {
             hold_id: id.to_string(),
             confirm_code: "K7PF".to_string(),
             offers_window_grant: grant,
+            offers_prompt_session: false,
             created_at_ms: NOW - 5_000,
         }
     }
@@ -1041,6 +1116,44 @@ mod tests {
                 confirm: "K7PF".into(),
                 grant: Some("hour1")
             })
+        );
+    }
+
+    #[test]
+    fn other_senders_choose_once_or_prompt_session() {
+        let mut ctx = context(false, Some(NOW + 60_000));
+        ctx.holds[0].offers_prompt_session = true;
+        let mut state = PromptState::Idle;
+        prompt_step(&mut state, line("approve"), &ctx);
+        let ask = prompt_step(&mut state, line("K7PF"), &ctx);
+        assert_eq!(keys(&ask), vec!["security.holdPrompt.sessionGrantChoices"]);
+        assert_eq!(ask.ask, ASK_SESSION_GRANT);
+        assert_eq!(ask.action, None);
+        assert_eq!(
+            PromptState::from_value(&state.to_value()),
+            Some(state.clone())
+        );
+        let tokens: Vec<&str> = prompt_candidates(&state).iter().map(|c| c.token).collect();
+        assert_eq!(tokens, vec!["1", "2", "cancel"]);
+        for wrong in ["3", "hour1", "browser_session"] {
+            let bad = prompt_step(&mut state, line(wrong), &ctx);
+            assert_eq!(keys(&bad), vec!["security.holdPrompt.sessionGrantInvalid"]);
+        }
+        let mut withdrawn = ctx.clone();
+        withdrawn.holds[0].offers_prompt_session = false;
+        let mut stale = state.clone();
+        let ended = prompt_step(&mut stale, line("2"), &withdrawn);
+        assert_eq!(keys(&ended), vec!["security.holdPrompt.cancelled"]);
+        assert_eq!(ended.action, None);
+        let mut once = state.clone();
+        let granted = |chosen: PromptTurn| match chosen.action {
+            Some(PromptAction::Approve { grant, .. }) => grant,
+            other => panic!("expected approval, got {other:?}"),
+        };
+        assert_eq!(granted(prompt_step(&mut once, line("1"), &ctx)), None);
+        assert_eq!(
+            granted(prompt_step(&mut state, line("2"), &ctx)),
+            Some("prompt_session")
         );
     }
 
@@ -1307,7 +1420,11 @@ mod tests {
     fn every_key_exists_in_both_locales() {
         let text = include_str!("../../../lib/features/setting/i18n/namespaces/security.json");
         let catalog: serde_json::Value = serde_json::from_str(text).expect("security.json");
-        for key in PROMPT_KEYS.iter().chain(CANDIDATE_KEYS.iter()) {
+        for key in PROMPT_KEYS
+            .iter()
+            .chain(CANDIDATE_KEYS.iter())
+            .chain(crate::activity::ACTIVITY_KEYS.iter())
+        {
             let entry = &catalog[*key];
             assert!(entry["en"].is_string(), "{key} en");
             assert!(entry["ja"].is_string(), "{key} ja");

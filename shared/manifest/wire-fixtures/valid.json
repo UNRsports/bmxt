@@ -66,6 +66,10 @@
       "message": { "type": "nav_control", "id": "n2", "from": "dev-a", "tabId": 12, "op": { "kind": "heartbeat" } }
     },
     {
+      "name": "nav_control scroll",
+      "message": { "type": "nav_control", "id": "n2s", "from": "dev-a", "tabId": 12, "op": { "kind": "scroll", "direction": "down", "selector": "main", "stepVh": 100 } }
+    },
+    {
       "name": "nav_control apply_typing",
       "message": {
         "type": "nav_control",
@@ -131,6 +135,124 @@
         "browser": "edge-future",
         "displayName": "居間のノート"
       }
+    },
+    {
+      "name": "storage_bridge_put settings.json",
+      "message": {
+        "type": "storage_bridge_put",
+        "id": "sb1",
+        "from": "dev-a",
+        "browser": "firefox",
+        "transferId": "tr-bridge",
+        "relPath": "settings.json",
+        "seq": 0,
+        "total": 1,
+        "data": "e30="
+      }
+    },
+    {
+      "name": "storage_bridge_get",
+      "message": {
+        "type": "storage_bridge_get",
+        "id": "sb3",
+        "from": "dev-a",
+        "browser": "firefox",
+        "relPath": "snapshots/index.json"
+      }
+    },
+    {
+      "name": "storage_bridge_list",
+      "message": {
+        "type": "storage_bridge_list",
+        "id": "sb2",
+        "from": "dev-a",
+        "browser": "chrome"
+      }
+    },
+    {
+      "name": "snapshot_file_stage",
+      "message": {
+        "type": "snapshot_file_stage",
+        "id": "sfs1",
+        "from": "dev-a",
+        "browser": "firefox",
+        "transferId": "tr-snap",
+        "fileName": "note.md",
+        "seq": 0,
+        "total": 1,
+        "data": "IyBOb3Rl"
+      }
+    },
+    {
+      "name": "snapshot_file_open",
+      "message": {
+        "type": "snapshot_file_open",
+        "id": "sfo1",
+        "from": "dev-a",
+        "browser": "chrome",
+        "store": "bridge",
+        "path": "snapshots/note.md"
+      }
+    },
+    {
+      "name": "file_transfer_begin",
+      "message": { "type": "file_transfer_begin", "id": "ft1", "from": "dev-a", "browser": "firefox", "transferId": "t1", "target": "bridge", "path": "snapshots/note.md", "size": 6, "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "total": 1, "indexTitle": "Note", "indexUrl": "https://example.com/", "indexSavedAt": "2026-12-29T00:00:00.000Z" }
+    },
+    {
+      "name": "file_transfer_begin_result",
+      "message": { "type": "file_transfer_begin_result", "id": "ft2", "replyTo": "ft1", "from": "cli", "ok": true, "detail": null, "written": false }
+    },
+    {
+      "name": "file_transfer_chunk",
+      "message": { "type": "file_transfer_chunk", "id": "ft3", "from": "dev-a", "transferId": "t1", "seq": 0, "data": "IyBOb3Rl" }
+    },
+    {
+      "name": "file_transfer_chunk_result",
+      "message": { "type": "file_transfer_chunk_result", "id": "ft4", "replyTo": "ft3", "from": "cli", "ok": true, "detail": null, "received": 1, "written": true }
+    },
+    {
+      "name": "file_transfer_abort",
+      "message": { "type": "file_transfer_abort", "id": "ft5", "from": "dev-a", "transferId": "t1" }
+    },
+    {
+      "name": "file_transfer_abort_result",
+      "message": { "type": "file_transfer_abort_result", "id": "ft6", "replyTo": "ft5", "from": "cli", "ok": true, "detail": null }
+    },
+    {
+      "name": "file_transfer_get",
+      "message": { "type": "file_transfer_get", "id": "ft7", "from": "dev-a", "browser": "chrome", "transferId": "t2", "source": "list", "path": "" }
+    },
+    {
+      "name": "file_transfer_get_result",
+      "message": { "type": "file_transfer_get_result", "id": "ft8", "replyTo": "ft7", "from": "cli", "ok": true, "detail": null, "present": true, "size": 2, "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "total": 1 }
+    },
+    {
+      "name": "file_transfer_get_chunk",
+      "message": { "type": "file_transfer_get_chunk", "id": "ft9", "replyTo": "ft7", "from": "cli", "ok": true, "detail": null, "seq": 0, "eof": true, "data": "W10" }
+    },
+    {
+      "name": "snapshot_query read",
+      "message": { "type": "snapshot_query", "id": "sq1", "from": "dev-a", "op": { "kind": "read", "path": "note.md" }, "locale": "en" }
+    },
+    {
+      "name": "snapshot_query rule_preview",
+      "message": { "type": "snapshot_query", "id": "sq2", "from": "dev-a", "op": { "kind": "rule_preview", "tabId": 4, "include": ["main"], "exclude": [] }, "locale": "ja" }
+    },
+    {
+      "name": "snapshot_query_chunk",
+      "message": { "type": "snapshot_query_chunk", "id": "sq3", "replyTo": "sq1", "from": "dev-b", "ok": true, "detail": null, "seq": 0, "eof": true, "text": "# Note" }
+    },
+    {
+      "name": "snapshot_ops rule_set",
+      "message": { "type": "snapshot_ops", "id": "so1", "from": "dev-a", "op": { "kind": "rule_set", "id": "", "scope": "path", "url": "https://example.com/app", "include": ["main"], "exclude": ["#side"] }, "locale": "en" }
+    },
+    {
+      "name": "snapshot_ops_result",
+      "message": { "type": "snapshot_ops_result", "id": "so2", "replyTo": "so1", "from": "dev-b", "ok": true, "detail": null, "text": "created" }
+    },
+    {
+      "name": "snapshot_ops scan",
+      "message": { "type": "snapshot_ops", "id": "so3", "from": "dev-a", "op": { "kind": "scan", "tabId": 4, "direction": "up", "maxSteps": 0 }, "locale": "en" }
     },
     {
       "name": "settings_apply at bounds",

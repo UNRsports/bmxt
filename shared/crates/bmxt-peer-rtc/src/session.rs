@@ -268,6 +268,17 @@ impl PeerSession {
         }
     }
 
+    /// EN: Bytes queued on the DataChannel, or `None` when it is not open.
+    pub async fn buffered_amount(&self) -> Option<usize> {
+        let guard = self.channel.lock().await;
+        match guard.as_ref() {
+            Some(dc) if dc.ready_state() == RTCDataChannelState::Open => {
+                Some(dc.buffered_amount().await)
+            }
+            _ => None,
+        }
+    }
+
     pub async fn send_command(&self, command: &SyncBusCommand) -> Result<(), PeerRtcError> {
         let text = command.to_text()?;
         if text.len() > WIRE_SOFT_CAP_BYTES {
@@ -294,6 +305,13 @@ impl PeerSession {
 
     pub async fn close(&self) {
         let _ = self.pc.close().await;
+    }
+
+    /// EN: Transient ICE disconnect — restart without tearing the session down (browser parity).
+    /// JA: ICE の一時断ではセッションを壊さず restart する（ブラウザと同じ）。
+    pub async fn restart_ice(&self) -> Result<(), PeerRtcError> {
+        self.pc.restart_ice().await?;
+        Ok(())
     }
 }
 

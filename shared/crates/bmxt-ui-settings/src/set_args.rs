@@ -3,6 +3,7 @@
 
 use crate::normalize::normalize_search_legend_mode;
 use crate::types::{SearchLegendMode, UiLocale, UiSettings};
+use bmxt_core::log_level::{parse_log_level_arg, LogLevel};
 use bmxt_core::setting_set::{
     is_clear_token, parse_bool_token, parse_font_family, parse_font_size_px, parse_hex_color,
 };
@@ -19,6 +20,7 @@ pub const SETTING_SET_KEY_TOKENS: &[&str] = &[
     "sync",
     "sync-auto-reconnect",
     "search-legend",
+    "log-level",
     "fg",
     "bg-color",
     "size",
@@ -41,6 +43,7 @@ const SETTING_SET_BOOL_VALUE_TOKENS: &[&str] = &["on", "off"];
 const SETTING_SET_CLEAR_VALUE_TOKENS: &[&str] = &["default", "reset"];
 const SETTING_SET_LOCALE_VALUE_TOKENS: &[&str] = &["ja", "en"];
 const SETTING_SET_SEARCH_LEGEND_VALUE_TOKENS: &[&str] = &["text", "emoji", "text_emoji"];
+const SETTING_SET_LOG_LEVEL_VALUE_TOKENS: &[&str] = &["warn", "info", "debug", "trace", "default"];
 const SETTING_SET_TIMING_VALUE_TOKENS: &[&str] = &["default"];
 
 /**
@@ -54,6 +57,7 @@ pub fn setting_set_value_candidates(key: &str) -> Option<&'static [&'static str]
             Some(SETTING_SET_BOOL_VALUE_TOKENS)
         }
         "search-legend" => Some(SETTING_SET_SEARCH_LEGEND_VALUE_TOKENS),
+        "log-level" => Some(SETTING_SET_LOG_LEVEL_VALUE_TOKENS),
         "sync-hold-ms" | "cli-door-retry-ms" => Some(SETTING_SET_TIMING_VALUE_TOKENS),
         "fg"
         | "bg-color"
@@ -82,6 +86,7 @@ pub struct SettingSetPatch {
     pub sync_enabled: Option<bool>,
     pub sync_auto_reconnect: Option<bool>,
     pub search_legend_mode: Option<SearchLegendMode>,
+    pub log_level: Option<LogLevel>,
     pub fg: Option<OptionalString>,
     pub bg_color: Option<OptionalString>,
     pub font_size: Option<OptionalString>,
@@ -169,6 +174,10 @@ pub fn setting_set_patch_from_args(key: &str, value: &str) -> Option<SettingSetP
             patch.search_legend_mode = Some(normalize_search_legend_mode(Some(v)));
             Some(patch)
         }
+        "log-level" => {
+            patch.log_level = Some(parse_log_level_arg(v)?);
+            Some(patch)
+        }
         "fg" => {
             patch.fg = Some(parse_optional_hex(v)?);
             Some(patch)
@@ -242,6 +251,9 @@ pub fn apply_setting_set_patch(settings: &mut UiSettings, patch: &SettingSetPatc
     }
     if let Some(mode) = &patch.search_legend_mode {
         settings.search_legend_mode = mode.clone();
+    }
+    if let Some(level) = patch.log_level {
+        settings.log_level = level;
     }
     if let Some(v) = &patch.fg {
         apply_optional(&mut settings.appearance.layer.fg, v);

@@ -1,3 +1,5 @@
+import type { UiLocale } from "../../../setting/locale.ts"
+import { bindBusyTransfer, cancelBusyTransfer, releaseBusyTransfer } from "./busy-transfer.ts"
 import { useCallback, useEffect, useRef, useState } from "react"
 import {
   COMMAND_BUSY_DELAY_MS,
@@ -21,13 +23,19 @@ export type CommandBusyIndicatorApi = {
   endCommandBusy: (token?: CommandBusyToken) => void
   /** EN: False after cancel / supersede / end for this token. */
   isBusyTokenActive: (token: CommandBusyToken) => boolean
+  /** EN: Cancel file transfers of the active session. True when a transfer had started. */
+  cancelCommandBusyTransfer: () => boolean
 }
 
 /**
  * EN: Prompt busy indicator — locked input + optional determinate overall progress.
  * JA: プロンプト上ビジー — 入力ロック＋任意の全体進捗（分数／バー）。
  */
-export function useCommandBusyIndicator(): CommandBusyIndicatorApi {
+export function useCommandBusyIndicator(locale: UiLocale = "en"): CommandBusyIndicatorApi {
+  const localeRef = useRef(locale)
+  useEffect(() => {
+    localeRef.current = locale
+  }, [locale])
   const nextIdRef = useRef(1)
   const activeIdRef = useRef(0)
   const messageRef = useRef("")
@@ -78,6 +86,7 @@ export function useCommandBusyIndicator(): CommandBusyIndicatorApi {
       if (token !== undefined && token.id !== activeIdRef.current) {
         return
       }
+      releaseBusyTransfer(activeIdRef.current)
       activeIdRef.current = 0
       messageRef.current = ""
       progressRef.current = { kind: "indeterminate" }
@@ -93,6 +102,7 @@ export function useCommandBusyIndicator(): CommandBusyIndicatorApi {
   const beginCommandBusy = useCallback(
     (message: string): CommandBusyToken => {
       clearTimers()
+      releaseBusyTransfer(activeIdRef.current)
       const id = nextIdRef.current
       nextIdRef.current += 1
       activeIdRef.current = id
@@ -112,9 +122,18 @@ export function useCommandBusyIndicator(): CommandBusyIndicatorApi {
         startFrameLoop()
       }, COMMAND_BUSY_DELAY_MS)
 
-      return { id }
+      const token: CommandBusyToken = { id }
+      bindBusyTransfer(token, localeRef.current, (transferMessage, progress) => {
+        if (activeIdRef.current !== id) {
+          return
+        }
+        messageRef.current = transferMessage
+        progressRef.current = progress
+        refreshLabel()
+      })
+      return token
     },
-    [clearTimers, startFrameLoop]
+    [clearTimers, refreshLabel, startFrameLoop]
   )
 
   const updateCommandBusyMessage = useCallback(
@@ -143,9 +162,15 @@ export function useCommandBusyIndicator(): CommandBusyIndicatorApi {
     return token.id === activeIdRef.current && activeIdRef.current !== 0
   }, [])
 
+  const cancelCommandBusyTransfer = useCallback((): boolean => {
+    return cancelBusyTransfer(activeIdRef.current)
+  }, [])
+
   useEffect(() => {
     return () => {
       clearTimers()
+      cancelBusyTransfer(activeIdRef.current)
+      releaseBusyTransfer(activeIdRef.current)
     }
   }, [clearTimers])
 
@@ -157,6 +182,7 @@ export function useCommandBusyIndicator(): CommandBusyIndicatorApi {
     updateCommandBusyMessage,
     updateCommandBusyProgress,
     endCommandBusy,
-    isBusyTokenActive
+    isBusyTokenActive,
+    cancelCommandBusyTransfer
   }
 }

@@ -3,6 +3,7 @@
 import { markCapabilityReportPendingOnInstall } from "../../lib/features/capability/mark-pending-on-install"
 import { registerCliSetupPort } from "../../lib/features/cli-setup/setup-port"
 import { reinjectContentScriptsIntoOpenTabs } from "../../lib/features/page-scripting/ensure-content-script"
+import { registerPromptLinkAccept } from "../../lib/features/prompt-link/prompt-link-background"
 import { openWelcomePageOnUpdateIfNeeded } from "../../lib/features/welcome"
 import { loadBackgroundServicesAsync } from "./load-background-services"
 import { setupMessageBridge } from "./message-bridge"
@@ -13,6 +14,7 @@ export default defineBackground(() => {
   setupWindowLaunch()
   setupMessageBridge()
   registerCliSetupPort(openOrFocusBmxtWindowAsync)
+  registerPromptLinkAccept()
 
   void loadBackgroundServicesAsync().then((services) => {
     services.registerBackgroundServices()

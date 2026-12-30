@@ -74,7 +74,7 @@ Service Worker の **`run`** は `*-exit -list` で案内行を返すだけで�
 | `tab -list | picker` / `tab -list -url | picker` | タブピッカー列を開く |
 | `group new`（タブ ID なし） | **group-new** variant のタブピッカー列 |
 | `search -list` のみ（末尾スペースなし）+ **Enter** | **`search -list `** に復帰（continuation） |
-| `search -list … | picker` + **Enter** | **search** ピッカー列で検索実行 |
+| `search -list … | picker` + **Enter** | **search** ピッカー列で検索実行。**`[snapshot]`** 行の **`→`** は元ページ / snapshot ファイルの選択へ進み、**Enter** は `snapshot --open-url` または `snapshot --open-file` を送る（**[`search`](search.md#search-command-ja)** 参照） |
 | `dom -list … | picker` のみ + **Enter** | mode／flavor 未確定時は `--normal` / `--with` / `--html` / `--react` のオプションメニュー |
 | `dom -list … [--normal|--with] [--html|--react] … | picker` + **Enter** | DOM 取得後、dom 列を開く |
 | `setting -list | picker` + **Enter** | 設定ピッカー列を開く（**[`setting`](setting.md#setting-ja)** 参照） |
@@ -215,7 +215,7 @@ UI の一行ヒントは **`lib/features/side-picker/interaction/picker-headline
   - **タブに `#`:** `↑`/`↓` で **タブ間の挿入スロット**（紫のギャップ線。タブ行そのものではない）を選び `Enter`。**タブ行**＝その直前、**グループ行**＝グループ先頭タブの直前（参加）、**ウィンドウ行**＝ウィンドウ末尾。スロットが **グループ内** なら参加、**未グループ** なら外れます。組み立て行は `#t:… \| move --window … [--before-tab …]` / `--group` / `--ungroup`。
   - **タブグループ行に `#`:** 宛先は **ウィンドウ／グループ見出し行のみ**（タブ間ギャップなし。↑/↓ は見出し間をスナップ）。**グループ見出し**＝そのグループ末尾へ追加、**ウィンドウ見出し**＝マークした Chrome タブグループを**単位移動**（`chrome.tabGroups.move` をグループごとに逐次）。組み立て行に **`--as-group <gid>…`** を付与（宛先 `--group` / `--ungroup` と併用不可）。
 - **[CLOSE]** は `Enter` で `#` タブを一括で閉じます。**[GROUP]** は `↑`/`↓` でグループ選択後、`Enter` で `#` タブを追加します（**新しいグループ** を選ぶと名前・色パネルへ。**`Enter`** で作成確定、**`Esc`** でタブ一覧へ、**`Tab`** で名前↔色）。**[NEW WINDOW]** は `Enter` で実行；**グループ行マーク時**は組み立て行に **`--as-group <gid>…`** を付け、新規窓でもグループを維持します。**[NEW TAB]** は `Enter` で URL 入力パネルへ進みます。
-- **アクションメニューの対象一覧:** 選択タブが Chrome タブグループに属する場合、連続する同一グループの直前に **グループ名ヘッダ**（グループ色アクセント付き）を表示し、その下にタブ行を並べます。
+- **アクションメニューの対象一覧:** 選択タブが Chrome タブグループに属する場合、連続する同一グループの直前に **グループ名ヘッダ**（グループ色アクセント付き）を表示し、その下にタブ行を並べます。**タブ行**のメニューには **スナップショット監視を開始** / **スナップショット監視を停止** があり、`snapshot -watch <tabId>` または `snapshot -unwatch <tabId>` を送ります。`:snapshot` は選んだタブごとの `snapshot -save <tabId>` を `;` でつないで送ります。
 - **対話的 `group new`**（プロンプトで tabId なし）: **group-new** variant のタブピッカー列を開く — `Tab` でタブ選択、**`Enter`** で **[GROUP]** → 新しいグループ と同じ名前・色パネルへ、再度 **`Enter`** で作成。
 - `/` でインクリメンタル検索（`@` 接頭で URL 部分一致）。絞り込み中は **フィルタ欄にキーボードフォーカスが残り**、一覧側に入力フォーカスが移らない。**`Esc`** の解除順は `#` 全解除 → `:` コマンドモード終了 → `/` 検索終了 → バルクサブモード終了 → **BMXt プロンプトへ**（列は開いたまま）。列を閉じるには **`tab -exit -list`**。
 - バルクモードでない `Enter` は、ハイライト中タブをアクティブ化して対象ウィンドウを前面化します（ピッカーは維持）。

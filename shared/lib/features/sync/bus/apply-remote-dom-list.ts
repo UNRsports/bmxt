@@ -1,11 +1,14 @@
 /**
  * EN: Handle peer `dom_list` — capture DOM lines for a tab (document or viewport).
  *     Optional `--scroll-scan` observes lazy-load via scroll + fingerprint stability.
+ *     `--paths` (default on remote) appends the dotted path to each data row.
  * JA: peer `dom_list` — タブの DOM 行を取得。任意の `--scroll-scan` はスクロール＋
- *     fingerprint 安定で遅延ロードを観測する。wire 向け分割は command bus 側。
+ *     fingerprint 安定で遅延ロードを観測する。`--paths`（遠隔では既定）は各データ行に
+ *     path を付ける。wire 向け分割は command bus 側。
  */
 
 import { captureDomListForTab } from "../../dom/dom-list-capture.ts"
+import type { DomListCapture } from "../../dom/dom-list-capture.ts"
 import { captureDomViewportForTab } from "../../dom/dom-viewport-capture.ts"
 import type { DomListFlavor } from "../../dom/dom-picker-mode.ts"
 import {
@@ -14,7 +17,8 @@ import {
   sanitizeDomScrollScanOptions,
   type DomScrollScanOptions
 } from "../../dom/dom-scroll-scan.ts"
-import { DEFAULT_UI_LOCALE } from "../../setting/locale.ts"
+import { DEFAULT_UI_LOCALE, type UiLocale } from "../../setting/locale.ts"
+import { tDomList } from "../../setting/i18n/ns/dom-list.ts"
 
 const MAX_DOM_LIST_LINES = 4_000
 
@@ -28,10 +32,28 @@ export type RemoteDomListRequest = {
   scrollStepVh?: number | null
   scrollMax?: number | null
   scrollStable?: number | null
+  paths?: boolean
+  locale?: UiLocale
 }
 
 function normalizeFlavor(raw: string): DomListFlavor {
   return raw.trim() === "--react" ? "--react" : "--html"
+}
+
+function formatCaptureLines(capture: DomListCapture, showPaths: boolean): string[] {
+  if (!showPaths) {
+    return capture.lines
+  }
+  return capture.lines.map((line, index) => {
+    if (index < capture.headerLineCount) {
+      return line
+    }
+    const path = capture.jumpPaths[index]
+    if (path === undefined || path === null || path.length === 0) {
+      return line
+    }
+    return `${line}  ${path.join(".")}`
+  })
 }
 
 async function captureOnce(
@@ -39,22 +61,16 @@ async function captureOnce(
   flavor: DomListFlavor,
   scope: "document" | "viewport",
   pattern: string,
-  showTag: boolean
+  showTag: boolean,
+  showPaths: boolean,
+  locale: UiLocale
 ): Promise<string[]> {
-  const locale = DEFAULT_UI_LOCALE
   if (scope === "viewport") {
     const capture = await captureDomViewportForTab(tab, flavor, pattern, locale, showTag)
-    return capture.lines
+    return formatCaptureLines(capture, showPaths)
   }
-  const capture = await captureDomListForTab(
-    tab,
-    flavor,
-    pattern,
-    locale,
-    "normal",
-    showTag
-  )
-  return capture.lines
+  const capture = await captureDomListForTab(tab, flavor, pattern, locale, "normal", showTag)
+  return formatCaptureLines(capture, showPaths)
 }
 
 function prependScanMeta(lines: string[], metaLine: string): string[] {
@@ -66,6 +82,21 @@ function prependScanMeta(lines: string[], metaLine: string): string[] {
   const out = [...lines]
   out.splice(1, 0, metaLine)
   return out
+}
+
+function withTruncationNotice(
+  lines: string[],
+  detail: string | null,
+  locale: UiLocale
+): { lines: string[]; detail: string | null } {
+  if (lines.length <= MAX_DOM_LIST_LINES) {
+    return { lines, detail }
+  }
+  const trunc = tDomList("domList.truncated", locale, {
+    max: String(MAX_DOM_LIST_LINES)
+  })
+  const nextDetail = detail !== null ? `${detail};${trunc}` : trunc
+  return { lines: [...lines.slice(0, MAX_DOM_LIST_LINES), trunc], detail: nextDetail }
 }
 
 export async function applyRemoteDomList(req: RemoteDomListRequest): Promise<{
@@ -86,6 +117,8 @@ export async function applyRemoteDomList(req: RemoteDomListRequest): Promise<{
 
   const flavor = normalizeFlavor(req.flavor)
   const scope = req.scope.trim().toLowerCase() === "viewport" ? "viewport" : "document"
+  const showPaths = req.paths === true
+  const locale = req.locale ?? DEFAULT_UI_LOCALE
   const scanOpts: DomScrollScanOptions = sanitizeDomScrollScanOptions({
     enabled: req.scrollScan === true,
     stepVh: req.scrollStepVh,
@@ -103,26 +136,22 @@ export async function applyRemoteDomList(req: RemoteDomListRequest): Promise<{
         return { ok: false, detail: "tab id missing", lines: [] }
       }
       const scanned = await runDomScrollScanLoop(tabId, scanOpts, () =>
-        captureOnce(tab, flavor, scope, req.pattern, req.showTag)
+        captureOnce(tab, flavor, scope, req.pattern, req.showTag, showPaths, locale)
       )
       lines = prependScanMeta(scanned.lines, formatDomScrollScanMetaLine(scanned.meta))
       detail = `scroll_scan=${scanned.meta.reason};steps=${scanned.meta.steps}`
     } else if (scope === "viewport") {
       // EN: Same rows as extension `dom -list --with` (header includes that label).
       // JA: 拡張の `dom -list --with` と同じ行（ヘッダにその表示名が入る）。
-      lines = await captureOnce(tab, flavor, scope, req.pattern, req.showTag)
+      lines = await captureOnce(tab, flavor, scope, req.pattern, req.showTag, showPaths, locale)
     } else {
       // EN: Full-page tree like extension `dom -list --normal` (not flat --with store).
       // JA: 拡張の `dom -list --normal` と同じツリー（--with 用 flat ではない）。
-      lines = await captureOnce(tab, flavor, scope, req.pattern, req.showTag)
+      lines = await captureOnce(tab, flavor, scope, req.pattern, req.showTag, showPaths, locale)
     }
 
-    if (lines.length > MAX_DOM_LIST_LINES) {
-      const trunc = `truncated to ${MAX_DOM_LIST_LINES} lines`
-      detail = detail !== null ? `${detail};${trunc}` : trunc
-      lines = lines.slice(0, MAX_DOM_LIST_LINES)
-    }
-    return { ok: true, detail, lines }
+    const truncated = withTruncationNotice(lines, detail, locale)
+    return { ok: true, detail: truncated.detail, lines: truncated.lines }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     return { ok: false, detail: message, lines: [] }

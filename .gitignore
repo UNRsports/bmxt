@@ -32,6 +32,8 @@ dist/
 shared/.wxt/
 shared/public/background-services.js
 shared/public/background-services.mjs
+shared/public/background-services.js.map
+shared/public/background-services.mjs.map
 
 
 # --- Testing / coverage ---

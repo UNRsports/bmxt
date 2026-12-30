@@ -24,11 +24,15 @@ cargo test -p bmxt-ui-settings
 cargo test -p bmxt-family -p bmxt-sync-wire
 ```
 
+`cargo test -p bmxt-cli` is also run by `pnpm run verify`. Unit tests for `/v1/hub/rpc` and `/v1/exec` talk to a fake door on `127.0.0.1:0`. They do not bind the resident port `17653`. Storage-bridge and snapshot-file tests use a temporary config directory and a fake peer browser on an empty hub. Live WebRTC peers stay in the family-mesh e2e, which needs a free `:17653`.
+
 ## Config
 
 `~/.config/bmxt/config.json` — device id, display name (`terminal@…`), password **`vault`** (Family key encrypted with Argon2id → AES-256-GCM, todo §36; no plain seed), optional **`handshakeDelivery`** (`code`|`file`) and **`handshakeTicketDir`**. Written owner-only (Unix **0600**, config dir **0700**; looser files are tightened on load).  
 `~/.config/bmxt/door-token` — local door token for CLI-only routes (see **Door security**).  
-Command history: `~/.config/bmxt/history`.
+Command history: `~/.config/bmxt/history`.  
+`~/.config/bmxt/bridge/<chrome|brave|firefox>/bmxt-ui-settings/` — CLI bridge mirror of a browser's settings and snapshots (feature `file_transfer`).  
+`~/.config/bmxt/open-cache/<browser>/snapshots/` — staged copies for `snapshot --open-file`.
 
 ## Door security
 
@@ -51,9 +55,10 @@ Outbound sync tickets (`sync -setup` invite · `sync -offer` / `-accept` answer)
 Same grammar as the extension (`bmxt-core`):
 
 - `setting -list` — print committed (or draft) scalar fields
-- `setting -set <key> <value>` — validate and **save immediately** (same as extension): `locale` · `edit-picker` · `ime-candidate-help` · **`prompt-fire`** (default **off**) · `search-legend` · … · Tab completes keys/values. **`setting -set prompt-fire on|off`** toggles typing particles on the prompt row / overlays below only (terminal history above stays as-is; no full-screen canvas). Leftover `hostUiMode` / `extraKeysMode` in an older `settings.json` are ignored on load.
+- `setting -set <key> <value>` — validate and **save immediately** (same as extension): `locale` · `edit-picker` · `ime-candidate-help` · **`prompt-fire`** (default **off**) · `search-legend` · `log-level` (stored only) · … · Tab completes keys/values. **`setting -set prompt-fire on|off`** toggles typing particles on the prompt row / overlays below only (terminal history above stays as-is; no full-screen canvas). Leftover `hostUiMode` / `extraKeysMode` in an older `settings.json` are ignored on load.
 - `setting -save` / `setting -cancel` — commit draft to disk / discard
 - `setting -list | picker` — **not supported** on CLI (use `-set`/`-save` or the browser window)
+- `setting -log-export` — browser window only; the REPL points to the extension
 
 ## Setup wizard (`bmxt setup`, todo §33)
 
@@ -79,8 +84,11 @@ Recommended on first use. Also `setup` inside the REPL (reuses its connection ho
    - `tab -shot --device <id> --tab <n> [--quality <0-100>]` (DOM schematic JPEG + `tab-shot-target:` path inventory; MCP tool `tab_shot` returns an image ContentBlock)
    - `history -list --device <id>` (oneshot list) · `history -list --device | picker` (number-pick **source** peer, then URL picker; same for `bookmark` / `tab` / `search -list`)
    - `aboutbmxt` / `aboutbmxt -system` (welcome URL · CLI self-diag + peer `probe_capabilities`)
-   - Shared grammar: oneshot `dom -list --device <id> --tab <n> […]` (optional `--scroll-scan` / `--scroll-step-vh` / `--scroll-max` / `--scroll-stable` for lazy-load observe). **CLI-only Interactive:** `dom -wizard` / `nav -enter` (ratatui peer→tab pickers under `hosts/cli/src/picker/`; wizard assembles the typed `dom -list` line)
+   - Shared grammar: oneshot `dom -list --device <id> --tab <n> […]` (optional `--scroll-scan` / `--scroll-step-vh` / `--scroll-max` / `--scroll-stable` for lazy-load observe; DOM paths are included by default). **CLI-only Interactive:** `dom -wizard` / `nav -enter` (ratatui peer→tab pickers under `hosts/cli/src/picker/`; wizard assembles the typed `dom -list` line)
    - Discrete path ops (shared grammar · NonInteractive / MCP): `nav -click|-move|-type --tab <n> --path <dotted> [--device <id>]` (`-type` needs `--text`)
+   - `nav -scroll --tab <n> --up|--down [--selector <selector>] [--step <vh>] --device <id>` (scrolls a page region; not held for approval)
+   - `snapshot -save|-watch|-unwatch|-watch-list|-scan|-read|-rule-* … --device <id>` runs on a connected browser (`-rule-pick` is extension-only; `--device` may be omitted when one browser is connected)
+   - `snapshot --open-file --store bridge --path <path>` opens a bridge snapshot (the REPL uses the OS default app; `bmxt exec` prints the Markdown). Inbound `search_query` searches bridge snapshots, and CLI search results show where each hit lives
    - `nav -enter` (Interactive HUD: peer→tab pickers → arrows=24px free-move · Alt+arrows=72px · Enter=`click` · **keeps terminal focus**; avoid Shift+arrows — terminal scrollback) · `nav -exit`
    - After replacing the `bmxt` binary, restart **`bmxt daemon`** (or legacy resident) so door parse picks up new flags
    - URL picker: Space-mark URLs → Enter → **Tab**-mark one or more **destination** peers → Enter open (source ≠ destination OK). Typed: `tab -send <id> …` / `bookmark -send <id> --open|--save|--both …`
@@ -100,9 +108,9 @@ Recommended on first use. Also `setup` inside the REPL (reuses its connection ho
 | `shared/crates/bmxt-sync-wire` | `SyncBusCommand` |
 | `shared/crates/bmxt-peer-rtc` | Native WebRTC (host ICE) |
 | `shared/crates/bmxt-core` | Shared command grammar (`default-features = false` for CLI) |
-| `shared/crates/bmxt-ui-settings` | CLI `settings.json` v2 load/save/normalize |
+| `shared/crates/bmxt-ui-settings` | CLI `settings.json` v2 load/save/normalize; CLI bridge path jail and atomic writes |
 
-Contract: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md). Product checklist: `_context/todo.md` §10 / §12–§14 / §21. Root overview: [Terminal CLI peer](../../README.md#terminal-cli-peer).
+Contract: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md). Product checklist: `_context/todo.md` §10 / §12–§14 / §21. Overview: [Terminal CLI peer](../../docs/commands/cli.md#terminal-cli-peer).
 
 ## Release notes (GitHub `cli-v*`)
 
@@ -141,7 +149,7 @@ bmxt exec -- 'help'          # local grammar; no peer required once door is up
 
 IPC: `POST http://127.0.0.1:17653/v1/exec` with `{ "line": "…" }` → `{ stdout, stderr, exitStatus }`. Requires `Authorization: Bearer <door-token>` (see **Door security**); `bmxt exec` adds it automatically.
 
-**Agents (Gemini CLI, etc.):** `bmxt exec` is a **CLI subcommand** (new process → HTTP POST), **not** the shell builtin `exec` and **not** an attach to the resident TTY. Use your normal shell tool with the full argv above. See root README **Using BMXtCLI with an LLM**.
+**Agents (Gemini CLI, etc.):** `bmxt exec` is a **CLI subcommand** (new process → HTTP POST), **not** the shell builtin `exec` and **not** an attach to the resident TTY. Use your normal shell tool with the full argv above. See [Using BMXtCLI with an LLM](../../docs/commands/cli.md#bmxt-cli-llm).
 
 ## Daemon (todo §21)
 
@@ -188,17 +196,19 @@ bmxt mcp
 
 | Tool (examples) | Role |
 |-----------------|------|
-| `bmxt_run` | Escape hatch — raw grammar line (use for `nav -click|-move|-type`, pipes, spaced args) |
+| `bmxt_run` | Escape hatch — raw grammar line (use for `nav -click\|-move\|-type\|-scroll`, `snapshot …`, pipes, spaced args) |
 | `bmxt_help` / `sync_status` / `sync_members` / `setting_list` | Read-only local / status |
-| `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | Read-only peer lists (`dom_list` supports **`scroll_scan`** → `--scroll-scan`) |
+| `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | Read-only peer lists (`dom_list` includes DOM paths by default and supports **`scroll_scan`** → `--scroll-scan`) |
 | `tab_shot` | Read (image) — `tab -shot --device --tab` → DOM schematic JPEG as MCP **image** ContentBlock (+ meta / `tab-shot-target:` paths) |
 | `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | Mutating peer actions — held until a person approves on the receiving browser; take `reason` |
 
-**Visual + `dom` / `nav` for agents:** **`tab_shot`** returns a **DOM schematic** (labeled interactive boxes; not a photographic pixel screenshot) plus **`tab-shot-target:`** lines with **paths** for **`bmxt_run`** `nav -click|-move|-type --tab … --path …`. Use **`dom_list`** when you need a fuller inventory or **`scroll_scan`**. Re-**`tab_shot`** to verify. Do **not** expect MCP to drive Interactive **`nav -enter`** HUD. After upgrading `bmxt`, restart the **daemon** and toggle MCP off/on so door parse and tool schemas refresh.
+**Visual + `dom` / `nav` for agents:** **`tab_shot`** returns a **DOM schematic** (labeled interactive boxes; not a photographic pixel screenshot) plus **`tab-shot-target:`** lines with **paths** for **`bmxt_run`** `nav -click|-move|-type --tab … --path …`. Use **`dom_list`** when you need a fuller inventory (paths are included) or **`scroll_scan`**. For inner scroll regions, **`bmxt_run`** `nav -scroll --tab <id> --up|--down [--selector …] --device <id>` (not held). Re-**`tab_shot`** to verify. Do **not** expect MCP to drive Interactive **`nav -enter`** HUD. After upgrading `bmxt`, restart the **daemon** and toggle MCP off/on so door parse and tool schemas refresh.
+
+**Snapshots for agents:** Run the extension's snapshot commands through **`bmxt_run`** with `--device <id>`. Start with `snapshot -watch <tabId> --device <id>`, find the file with `snapshot -watch-list --device <id>`, and read it with `snapshot -read --path <file> --device <id>`. To change what is captured, use `snapshot -rule-candidates`, `snapshot -rule-preview`, and `snapshot -rule-set`, then restart the watch with `--rule <ruleId>`. For lazy or virtualized pages, after `-watch` run `snapshot -scan <tabId> --up|--down [--max <n>] --device <id>` (held for approval).
 
 **Google Search (soft):** do **not** open SERP URLs (`google.*/search?q=…`) via `open_url` / `tab_send` / `bmxt_run`. Reuse or open only the homepage, then **`dom_list` → `nav -type` → `nav -click`**.
 
-**Security (every change is approved by a person):** `bmxt mcp` lists every tool. Read tools are sent read-only. A state-changing line (open URL, close, `nav -click|-type`, `tab -send`, pipes into effects …) is delivered to the target browser, which **holds** it and opens an approval picker next to its prompt; nothing runs until a person there types `approve` and the confirmation code shown for that request (once, or a time-limited window for browser peers). Pass a short **`reason`** (shown with the request). Denied or expired requests return guidance text (exit 1); do not retry around them. Lines that change the CLI itself (`setting -set`, `sync -setname`, …) are refused from the door — run them in the human REPL. Reading another browser's page (`dom_list`, `tab_shot`) needs `sync -allow <device> --dom|--capture` typed on the browser being read. `--allow-mutations` is removed (accepted and ignored with a notice). Update the extension and the CLI together: an older resident or peer is refused with an update hint. Page-derived stdout is wrapped in `<<<BMXT_UNTRUSTED_PAGE_DATA nonce=…>>> … <<<END_BMXT_UNTRUSTED_PAGE_DATA nonce=…>>>` (fresh random nonce per call) so the client can tell web content from instructions.
+**Security (by default every change is approved by a person):** `bmxt mcp` lists every tool. Read tools are sent read-only. A state-changing line (open URL, close, `nav -click|-type`, `tab -send`, pipes into effects …) is delivered to the target browser, which **holds** it and opens an approval picker next to its prompt; nothing runs until a person there types `approve` and the confirmation code shown for that request. Approval is one request at a time by default; after the code the person may instead choose to allow later changes from this CLI without asking **until that prompt window closes**. That choice covers every route through the same CLI (`bmxt mcp`, `bmxt exec`, `curl`, hub RPC), shows a red frame on the window, and ends when the window closes or reloads, the CLI disconnects, the key is locked, or it is revoked. Closing and deleting are always approved one by one, and an agent should not ask for this allow. Pass a short **`reason`** (shown with the request). Denied or expired requests return guidance text (exit 1); do not retry around them. Lines that change the CLI itself (`setting -set`, `sync -setname`, …) are refused from the door — run them in the human REPL. Reading another browser's page (`dom_list`, `tab_shot`) needs `sync -allow <device> --dom|--capture` typed on the browser being read. `--allow-mutations` is removed (accepted and ignored with a notice). Update the extension and the CLI together: an older resident or peer is refused with an update hint. Page-derived stdout is wrapped in `<<<BMXT_UNTRUSTED_PAGE_DATA nonce=…>>> … <<<END_BMXT_UNTRUSTED_PAGE_DATA nonce=…>>>` (fresh random nonce per call) so the client can tell web content from instructions.
 
 Do **not** start a second `bmxt` / `bmxt repl` from the agent. `bmxt mcp` does **not** bind `:17653`.
 
@@ -218,7 +228,7 @@ Example MCP config:
 ## Out of scope (this host)
 
 - Painting `nav` / `dom` page overlays **inside the terminal** (peer overlay remote-control via `nav -enter` / `dom_*` RPC is in scope — todo §17)
-- `setting -list | picker` picker / FSA / chrome.storage mirror
+- `setting -list | picker` picker / FSA / direct `chrome.storage` access (the extension pushes its mirror to the CLI bridge)
 - Native messaging / CDP / Playwright
 - Public STUN/TURN on the default path
 - Replacing the extension’s in-page `RTCPeerConnection`
@@ -252,11 +262,15 @@ cargo test -p bmxt-ui-settings
 cargo test -p bmxt-family -p bmxt-sync-wire
 ```
 
+`cargo test -p bmxt-cli` は `pnpm run verify` でも実行される。`/v1/hub/rpc` と `/v1/exec` の単体テストは `127.0.0.1:0` の偽 door に接続し、常駐ポート `17653` は bind しない。storage bridge と snapshot file のテストは一時の設定ディレクトリと、空ハブに記録した偽の peer browser を使う。生きた WebRTC peer は family-mesh e2e に任せ、そちらは空いている `:17653` が必要。
+
 ## 設定
 
 `~/.config/bmxt/config.json` — device id · 表示名（`terminal@…`）· パスワード **`vault`**（Family 鍵を Argon2id → AES-256-GCM で暗号化。todo §36。平文のシードは持たない）· 任意の **`handshakeDelivery`**（`code`|`file`）と **`handshakeTicketDir`**。所有者のみ読み書き可能な状態で保存する（Unix は **0600**、config ディレクトリは **0700**。権限が緩い既存ファイルは読み込み時に直す）。  
 `~/.config/bmxt/door-token` — CLI 専用経路のためのローカル door トークン（**door のセキュリティ**を参照）。  
-コマンド履歴: `~/.config/bmxt/history`。
+コマンド履歴: `~/.config/bmxt/history`。  
+`~/.config/bmxt/bridge/<chrome|brave|firefox>/bmxt-ui-settings/` — ブラウザの設定と snapshot の CLI bridge ミラー（feature `file_transfer`）。  
+`~/.config/bmxt/open-cache/<browser>/snapshots/` — `snapshot --open-file` 用に配置する写し。
 
 ## door のセキュリティ
 
@@ -279,9 +293,10 @@ cargo test -p bmxt-family -p bmxt-sync-wire
 拡張と同じ文法（`bmxt-core`）:
 
 - `setting -list` — committed（または下書き）スカラーを印刷
-- `setting -set <key> <value>` — 検証して**即保存**（拡張と同じ）: `locale` · `edit-picker` · `ime-candidate-help` · **`prompt-fire`**（既定 **off**）· `search-legend` · … · Tab でキー／値候補。**`setting -set prompt-fire on|off`** で打鍵粒子の ON/OFF（プロンプト行と直下オーバーレイのみ。上の端末ログはそのまま・全画面キャンバスなし）。古い `settings.json` に残る `hostUiMode` / `extraKeysMode` は読み込み時に無視する。
+- `setting -set <key> <value>` — 検証して**即保存**（拡張と同じ）: `locale` · `edit-picker` · `ime-candidate-help` · **`prompt-fire`**（既定 **off**）· `search-legend` · `log-level`（保存のみ）· … · Tab でキー／値候補。**`setting -set prompt-fire on|off`** で打鍵粒子の ON/OFF（プロンプト行と直下オーバーレイのみ。上の端末ログはそのまま・全画面キャンバスなし）。古い `settings.json` に残る `hostUiMode` / `extraKeysMode` は読み込み時に無視する。
 - `setting -save` / `setting -cancel` — ディスクへ保存 / 破棄
 - `setting -list | picker` — **CLI 非対応**（`-set`/`-save` か拡張窓を使う）
+- `setting -log-export` — ブラウザの窓専用。REPL は拡張機能での実行を案内する
 
 ## セットアップウィザード（`bmxt setup`、todo §33）
 
@@ -307,8 +322,11 @@ cargo test -p bmxt-family -p bmxt-sync-wire
    - `tab -shot --device <id> --tab <n> [--quality <0-100>]`（DOM 模式図 JPEG + `tab-shot-target:` path inventory。MCP ツール `tab_shot` は image ContentBlock）
    - `history -list --device <id>`（ワンショット一覧）· `history -list --device | picker`（番号で**取得元**ピア選択→URL picker。`bookmark` / `tab` / `search -list` も同様）
    - `aboutbmxt` / `aboutbmxt -system`（welcome URL · CLI 自己診断 + peer `probe_capabilities`）
-   - 共有文法: ワンショット `dom -list --device <id> --tab <n> …`（任意 `--scroll-scan` / `--scroll-step-vh` / `--scroll-max` / `--scroll-stable` で遅延ロード観察）。**CLI 専用 Interactive:** `dom -wizard` / `nav -enter`（ratatui peer→tab picker · `hosts/cli/src/picker/`；wizard は型付き `dom -list` 行を組み立てる）
+   - 共有文法: ワンショット `dom -list --device <id> --tab <n> …`（任意 `--scroll-scan` / `--scroll-step-vh` / `--scroll-max` / `--scroll-stable` で遅延ロード観察。DOM パスは既定で付く）。**CLI 専用 Interactive:** `dom -wizard` / `nav -enter`（ratatui peer→tab picker · `hosts/cli/src/picker/`；wizard は型付き `dom -list` 行を組み立てる）
    - 離散 path ops（共有文法 · NonInteractive / MCP）: `nav -click|-move|-type --tab <n> --path <dotted> [--device <id>]`（`-type` は `--text` 必須）
+   - `nav -scroll --tab <n> --up|--down [--selector <selector>] [--step <vh>] --device <id>`（ページ領域をスクロール。承認待ちなし）
+   - `snapshot -save|-watch|-unwatch|-watch-list|-scan|-read|-rule-* … --device <id>` は接続中のブラウザで実行（`-rule-pick` は拡張専用。接続中のブラウザが 1 台なら `--device` を省ける）
+   - `snapshot --open-file --store bridge --path <path>` は bridge の snapshot を開く（REPL は OS の既定アプリ、`bmxt exec` は Markdown を表示）。inbound `search_query` は bridge の snapshot を検索し、CLI の検索結果は各ヒットの所在を示す
    - `nav -enter`（Interactive HUD: peer→tab picker → 矢印=24px 移動 · Alt+矢印=72px · Enter=`click` · **端末フォーカス維持** · Shift+矢印は端末スクロールのため非使用）· `nav -exit`
    - `bmxt` バイナリ差し替え後は **`bmxt daemon`**（または従来常駐）を再起動し、door parse に新フラグを載せる
    - URL picker: Space で URL マーク → Enter → **Tab** で**送信先**ピアを1台以上マーク → Enter で開く（取得元≠送信先可）。typed: `tab -send <id> …` / `bookmark -send <id> --open|--save|--both …`
@@ -328,9 +346,9 @@ cargo test -p bmxt-family -p bmxt-sync-wire
 | `shared/crates/bmxt-sync-wire` | `SyncBusCommand` |
 | `shared/crates/bmxt-peer-rtc` | ネイティブ WebRTC（host ICE） |
 | `shared/crates/bmxt-core` | 共有コマンド文法（CLI は `default-features = false`） |
-| `shared/crates/bmxt-ui-settings` | CLI `settings.json` v2 の load/save/normalize |
+| `shared/crates/bmxt-ui-settings` | CLI `settings.json` v2 の load/save/normalize。CLI bridge のパス jail と原子的書き込み |
 
-契約: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md)。製品チェックリスト: `_context/todo.md` §10 / §12–§14 / §21。概要: [端末 CLI peer](../../README.md#terminal-cli-peer-ja)。
+契約: [`_context/cli-peer/CONTRACT.md`](../../_context/cli-peer/CONTRACT.md)。製品チェックリスト: `_context/todo.md` §10 / §12–§14 / §21。概要: [端末 CLI peer](../../docs/ja/commands/cli.md#terminal-cli-peer-ja)。
 
 ## リリースノート（GitHub `cli-v*`）
 
@@ -363,7 +381,7 @@ bmxt exec -- 'nav -click --device <id> --tab <n> --path 0.1.2'
 
 IPC: `POST http://127.0.0.1:17653/v1/exec`（`Authorization: Bearer <door-token>` が必須。**door のセキュリティ**を参照。`bmxt exec` は自動で付ける）。CLI の `--close` はローカルタブがないため無視（相手側 open は実行）。
 
-**エージェント（Gemini CLI 等）:** `bmxt exec` は **CLI サブコマンド**（新プロセス → HTTP POST）であり、**シェル組み込み `exec` でも常駐 TTY へのアタッチでもない**。通常のシェルツールで上記のフル argv を実行すること。root README **BMXtCLI を LLM で使う** を参照。
+**エージェント（Gemini CLI 等）:** `bmxt exec` は **CLI サブコマンド**（新プロセス → HTTP POST）であり、**シェル組み込み `exec` でも常駐 TTY へのアタッチでもない**。通常のシェルツールで上記のフル argv を実行すること。[BMXtCLI を LLM で使う](../../docs/ja/commands/cli.md#bmxt-cli-llm-ja) を参照。
 
 ## Daemon（todo §21）
 
@@ -410,17 +428,19 @@ bmxt mcp
 
 | ツール（例） | 役割 |
 |--------------|------|
-| `bmxt_run` | 退避口 — 生の文法行（`nav -click|-move|-type` · パイプ · 空白入り引数向け） |
+| `bmxt_run` | 退避口 — 生の文法行（`nav -click\|-move\|-type\|-scroll` · `snapshot …` · パイプ · 空白入り引数向け） |
 | `bmxt_help` / `sync_status` / `sync_members` / `setting_list` | 読み取り（ローカル／状態） |
-| `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | 読み取り（peer 一覧。`dom_list` は **`scroll_scan`** → `--scroll-scan`） |
+| `tab_list` / `bookmark_list` / `history_list` / `search_list` / `dom_list` | 読み取り（peer 一覧。`dom_list` は既定で DOM パス付き、**`scroll_scan`** → `--scroll-scan`） |
 | `tab_shot` | 読み取り（画像）— `tab -shot --device --tab` → DOM 模式図 JPEG を MCP **image** ContentBlock（+ meta / `tab-shot-target:` path） |
 | `tab_activate` / `tab_send` / `open_url` / `bookmark_send` | 変更（peer 操作）— 受信側ブラウザで人が承認するまで保留。`reason` を受け取る |
 
-**エージェント向け視覚 + `dom` / `nav`:** **`tab_shot`** は操作要素の **DOM 模式図**（実画面の画素スクショではない）と **`tab-shot-target:`**（**path** 付き）を返す。その path で **`bmxt_run`** の `nav -click|-move|-type --tab … --path …` を実行する。より広い inventory や **`scroll_scan`** が必要なときだけ **`dom_list`** を使う。必要なら再 **`tab_shot`**。MCP から Interactive の **`nav -enter`** HUD は駆動しない。`bmxt` 更新後は **daemon** 再起動と MCP オフ→オンで door parse とツールスキーマを両方更新する。
+**エージェント向け視覚 + `dom` / `nav`:** **`tab_shot`** は操作要素の **DOM 模式図**（実画面の画素スクショではない）と **`tab-shot-target:`**（**path** 付き）を返す。その path で **`bmxt_run`** の `nav -click|-move|-type --tab … --path …` を実行する。より広い inventory（path 付き）や **`scroll_scan`** が必要なときだけ **`dom_list`** を使う。内側のスクロール領域には **`bmxt_run`** の `nav -scroll --tab <id> --up|--down [--selector …] --device <id>` を使う（承認待ちなし）。必要なら再 **`tab_shot`**。MCP から Interactive の **`nav -enter`** HUD は駆動しない。`bmxt` 更新後は **daemon** 再起動と MCP オフ→オンで door parse とツールスキーマを両方更新する。
+
+**エージェント向け snapshot:** 拡張と同じ snapshot コマンドに `--device <id>` を付けて **`bmxt_run`** で実行する。`snapshot -watch <tabId> --device <id>` で監視を始め、`snapshot -watch-list --device <id>` でファイル名を調べ、`snapshot -read --path <file> --device <id>` で本文を読む。取得範囲を変えるときは `snapshot -rule-candidates` · `snapshot -rule-preview` · `snapshot -rule-set` を使い、`--rule <ruleId>` を付けて監視を始め直す。遅延読み込みや仮想化のあるページは、`-watch` のあと `snapshot -scan <tabId> --up|--down [--max <n>] --device <id>` を実行する（承認待ち）。
 
 **Google 検索（ソフト）:** SERP URL（`google.*/search?q=…`）を `open_url` / `tab_send` / `bmxt_run` で直開きしない。ホームページ再利用／オープン後に **`dom_list` → `nav -type` → `nav -click`**。
 
-**セキュリティ（変更はすべて人が承認）:** `bmxt mcp` は全ツールを一覧に出す。読み取りツールは読み取り専用で送る。状態を変える行（URL を開く・close・`nav -click|-type`・`tab -send`・効果へのパイプ など）は対象ブラウザへ届き、そこで **保留** され、プロンプトの横に承認 picker が開く。そのブラウザで人が `approve` と、その要求に表示された確認用の符号を入力するまで何も実行されない（一回ごと、またはブラウザ相手のみ期限付き許可）。短い **`reason`** を付けること（要求と一緒に表示される）。拒否・時間切れは案内文を返す（exit 1）。回避して再試行しないこと。CLI 自身を変える行（`setting -set`・`sync -setname` など）は door から拒否される。人が REPL で実行する。他ブラウザのページ読み取り（`dom_list`・`tab_shot`）には、読まれる側のブラウザで `sync -allow <device> --dom|--capture` が必要。`--allow-mutations` は廃止（指定しても案内を出して無視）。拡張と CLI は同時に更新すること。古い常駐・peer は更新案内付きで拒否される。ページ由来の stdout は `<<<BMXT_UNTRUSTED_PAGE_DATA nonce=…>>> … <<<END_BMXT_UNTRUSTED_PAGE_DATA nonce=…>>>`（呼び出しごとに新しい乱数 nonce）で囲み、Web の内容と指示を区別できるようにする。
+**セキュリティ（既定では変更はすべて人が一件ずつ承認）:** `bmxt mcp` は全ツールを一覧に出す。読み取りツールは読み取り専用で送る。状態を変える行（URL を開く・close・`nav -click|-type`・`tab -send`・効果へのパイプ など）は対象ブラウザへ届き、そこで **保留** され、プロンプトの横に承認 picker が開く。そのブラウザで人が `approve` と、その要求に表示された確認用の符号を入力するまで何も実行されない。承認は既定では一件ずつだが、符号のあとで人が **そのプロンプト窓を閉じるまで** この CLI からの変更を確認なしで許可することもできる。この許可は同じ CLI を通るすべての経路（`bmxt mcp` · `bmxt exec` · `curl` · hub RPC）に効き、窓に赤い枠が出る。窓を閉じる · 再読み込みする · CLI が切断する · 鍵をロックする · 取り消す、のいずれかで終わる。閉じる · 削除する操作は常に一件ずつ承認する。エージェントからこの許可を求めてはならない。短い **`reason`** を付けること（要求と一緒に表示される）。拒否・時間切れは案内文を返す（exit 1）。回避して再試行しないこと。CLI 自身を変える行（`setting -set`・`sync -setname` など）は door から拒否される。人が REPL で実行する。他ブラウザのページ読み取り（`dom_list`・`tab_shot`）には、読まれる側のブラウザで `sync -allow <device> --dom|--capture` が必要。`--allow-mutations` は廃止（指定しても案内を出して無視）。拡張と CLI は同時に更新すること。古い常駐・peer は更新案内付きで拒否される。ページ由来の stdout は `<<<BMXT_UNTRUSTED_PAGE_DATA nonce=…>>> … <<<END_BMXT_UNTRUSTED_PAGE_DATA nonce=…>>>`（呼び出しごとに新しい乱数 nonce）で囲み、Web の内容と指示を区別できるようにする。
 
 エージェントから **2 本目**の `bmxt` / `bmxt repl` を起動しないこと。`bmxt mcp` は `:17653` を bind **しない**。
 
@@ -440,7 +460,7 @@ MCP 設定例:
 ## この host の対象外
 
 - **端末内**への `nav` / `dom` ページオーバーレイ描画（peer overlay の遠隔操作は todo §17 の範囲）
-- `setting -list | picker` ピッカー / FSA / chrome.storage ミラー
+- `setting -list | picker` ピッカー / FSA / `chrome.storage` への直接アクセス（CLI bridge へは拡張機能が写しを送る）
 - ネイティブメッセージング / CDP / Playwright
 - 既定経路での公開 STUN/TURN
 - 拡張のページ内 `RTCPeerConnection` の置き換え

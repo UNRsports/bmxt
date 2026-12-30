@@ -257,4 +257,31 @@ mod tests {
             VaultError::InvalidGrants
         );
     }
+
+    #[test]
+    fn empty_ids_unknown_scopes_and_oversized_maps_are_refused() {
+        assert_eq!(GrantScope::parse("audit"), Some(GrantScope::Audit));
+        assert_eq!(GrantScope::parse("roster"), Some(GrantScope::Roster));
+        assert!(GrantScope::parse("peer ").is_none());
+        let mut empty_id = BTreeMap::new();
+        empty_id.insert(String::new(), None);
+        assert_eq!(
+            canonical_window_grants(&empty_id).unwrap_err(),
+            VaultError::InvalidGrants
+        );
+        let mut too_many = BTreeMap::new();
+        for index in 0..=MAX_GRANT_ENTRIES {
+            too_many.insert(format!("dev-{index}"), None);
+        }
+        assert_eq!(
+            canonical_window_grants(&too_many).unwrap_err(),
+            VaultError::InvalidGrants
+        );
+        let mut roster = BTreeMap::new();
+        roster.insert(String::new(), "browser".to_string());
+        assert_eq!(
+            canonical_roster(&roster).unwrap_err(),
+            VaultError::InvalidGrants
+        );
+    }
 }

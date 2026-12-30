@@ -37,6 +37,8 @@ describe("inter-command vocabulary", () => {
     assert.equal(bmxtRuleKindForSearchHitSource("snapshot"), "markdown.file")
     assert.equal(bmxtRuleKindForSearchHitSource("page"), "page.open")
     assert.equal(bmxtRuleKindForSearchHitSource("other"), "search.hit")
+    assert.equal(bmxtRuleKindForSearchHitSource("page,snapshot"), "search.hit")
+    assert.equal(bmxtRuleKindForSearchHitSource("PAGE"), "page.open")
   })
 
   it("prefers reuse paths before extending vocabulary", () => {

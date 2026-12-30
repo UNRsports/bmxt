@@ -1,3 +1,4 @@
+import type { TransferScope } from "../file-transfer/transfer-scope.ts"
 import {
   applySettingDraftPatchToSettings,
   createSettingListPickerState,
@@ -28,9 +29,10 @@ export type CommitUiSettingsResult = {
  */
 export async function commitUiSettings(
   next: UiSettings,
-  replaceUiSettingsState: (settings: UiSettings) => void
+  replaceUiSettingsState: (settings: UiSettings) => void,
+  scope?: TransferScope
 ): Promise<CommitUiSettingsResult> {
-  const { externalWriteFailed } = await replaceUiSettings(next)
+  const { externalWriteFailed } = await replaceUiSettings(next, scope)
   replaceUiSettingsState(next)
   return { settings: next, externalWriteFailed }
 }
@@ -44,11 +46,12 @@ export async function commitSettingDraftPatch(
   committed: UiSettings,
   patch: SettingDraftPatch,
   replaceUiSettingsState: (settings: UiSettings) => void,
-  returnToMain: boolean
+  returnToMain: boolean,
+  scope?: TransferScope
 ): Promise<CommitUiSettingsResult & { nextDraft: SettingListPickerState | null }> {
   const baseSettings = current !== null ? current.draft : committed
   const nextSettings = applySettingDraftPatchToSettings(baseSettings, patch)
-  const result = await commitUiSettings(nextSettings, replaceUiSettingsState)
+  const result = await commitUiSettings(nextSettings, replaceUiSettingsState, scope)
   if (current === null) {
     return { ...result, nextDraft: null }
   }
@@ -81,7 +84,8 @@ export async function applySettingSetCui(
   replaceUiSettingsState: (settings: UiSettings) => void,
   unknownKeyLine: string,
   appliedLine: string,
-  externalFailedLine: string
+  externalFailedLine: string,
+  scope?: TransferScope
 ): Promise<SettingCuiApplyResult> {
   const patch = settingSetPatchFromArgs(key, value)
   if (patch === null) {
@@ -92,7 +96,8 @@ export async function applySettingSetCui(
     committed,
     patch,
     replaceUiSettingsState,
-    current !== null
+    current !== null,
+    scope
   )
   const lines = [appliedLine]
   if (externalWriteFailed) {

@@ -375,3 +375,34 @@ where
     terminal::leave();
     result
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hit(url: &str) -> PeerUrlHit {
+        PeerUrlHit {
+            source: "bookmark".into(),
+            title: "Example".into(),
+            url: url.into(),
+            bookmark_id: None,
+        }
+    }
+
+    #[test]
+    fn empty_urls_do_not_open_the_picker() {
+        run_url_picker(vec![hit("   ")], Vec::new(), |_, _| {
+            panic!("empty list must not open")
+        })
+        .expect("empty");
+    }
+
+    #[test]
+    fn open_without_a_connected_peer_is_an_error() {
+        let err = run_url_picker(vec![hit("https://example.com/")], Vec::new(), |_, _| {
+            panic!("no peer must not open")
+        })
+        .expect_err("no peers");
+        assert!(err.to_string().contains("no connected peers"));
+    }
+}

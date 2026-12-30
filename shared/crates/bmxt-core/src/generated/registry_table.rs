@@ -33,7 +33,7 @@ pub const COMMANDS: &[CmdMeta] = &[
     CmdMeta {
         name: "dom",
         aliases: &[],
-        usage_primary: "dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>] | dom -exit -list | dom -setting -page-active | dom help",
+        usage_primary: "dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--paths] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>] | dom -exit -list | dom -setting -page-active | dom help",
     },
     CmdMeta {
         name: "exit",
@@ -73,7 +73,7 @@ pub const COMMANDS: &[CmdMeta] = &[
     CmdMeta {
         name: "nav",
         aliases: &[],
-        usage_primary: "nav -enter [--device <id> --tab <id>] | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>] | nav help",
+        usage_primary: "nav -enter [--device <id> --tab <id>] | nav -exit | nav -windowclose | nav -click|--move|--type --tab <id> --path <dotted> [--device <id>] | nav -scroll --tab <id> --up|--down [--selector <selector>] [--step <vh>] [--device <id>] | nav help",
     },
     CmdMeta {
         name: "translate",
@@ -93,7 +93,7 @@ pub const COMMANDS: &[CmdMeta] = &[
     CmdMeta {
         name: "snapshot",
         aliases: &[],
-        usage_primary: "snapshot -save [<tabId>]",
+        usage_primary: "snapshot -save [<tabId>] [--rule <id>] [--device <id>] | snapshot -watch [<tabId>] [--rule <id>] [--device <id>] | snapshot -unwatch [<tabId>|--url <https-url>] [--device <id>] | snapshot -watch-list [--device <id>] | snapshot -scan [<tabId>] --up|--down [--max <n>] [--device <id>] | snapshot -read --path <path> [--device <id>] | snapshot -rule-pick [<tabId>] | snapshot -rule-candidates [<tabId>] [--device <id>] | snapshot -rule-preview [<tabId>] --include <selector> [--exclude <selector>] [--device <id>] | snapshot -rule-set [--id <id>] --scope <scope> --url <https-url> --include <selector> [--exclude <selector>] [--device <id>] | snapshot -rule-list [--device <id>] | snapshot -rule-delete --id <id> [--device <id>] | snapshot --open-url --store <internal|bridge> --path <path> | snapshot --open-file --store <internal|bridge> --path <path>",
     },
     CmdMeta {
         name: "picker",
@@ -103,7 +103,7 @@ pub const COMMANDS: &[CmdMeta] = &[
     CmdMeta {
         name: "setting",
         aliases: &[],
-        usage_primary: "setting -list | setting -set <key> <value> | setting -export | setting -import | setting -bg-import [--picker] | setting -reset-default | setting -restore-setup | setting -storage internal|external | setting -pick-dir | setting -reload | setting -snapshot-storage bundled|vault | setting -snapshot-pick-dir | setting -sync-guide | setting -save | setting -cancel | setting -exit -list | setting help",
+        usage_primary: "setting -list | setting -set <key> <value> | setting -export | setting -import | setting -log-export | setting -bg-import [--picker] | setting -reset-default | setting -restore-setup | setting -storage internal|external|bridge | setting -pick-dir | setting -reload | setting -snapshot-storage bundled|vault|internal|external|bridge | setting -snapshot-pick-dir | setting -sync-guide | setting -save | setting -cancel | setting -exit -list | setting help",
     },
     CmdMeta {
         name: "tutorial",
@@ -165,7 +165,7 @@ pub const COMMANDS: &[CmdMeta] = &[
 static BRANCHES_DOM: &[SubcommandBranch] = &[
     SubcommandBranch {
         head: "-list",
-        trailing_tokens: &["--normal", "--with", "--document", "--viewport", "--html", "--react", "--tag", "--device", "--tab", "--scroll-scan", "--scroll-step-vh", "--scroll-max", "--scroll-stable"],
+        trailing_tokens: &["--normal", "--with", "--document", "--viewport", "--html", "--react", "--tag", "--device", "--tab", "--scroll-scan", "--scroll-step-vh", "--scroll-max", "--scroll-stable", "--paths"],
     },
     SubcommandBranch {
         head: "-exit",
@@ -296,6 +296,10 @@ static BRANCHES_NAV: &[SubcommandBranch] = &[
         trailing_tokens: &[],
     },
     SubcommandBranch {
+        head: "-scroll",
+        trailing_tokens: &["--tab", "--up", "--down", "--selector", "--step", "--device"],
+    },
+    SubcommandBranch {
         head: "help",
         trailing_tokens: &[],
     },
@@ -361,7 +365,59 @@ static BRANCHES_SESSION: &[SubcommandBranch] = &[
 static BRANCHES_SNAPSHOT: &[SubcommandBranch] = &[
     SubcommandBranch {
         head: "-save",
+        trailing_tokens: &["--rule", "--device"],
+    },
+    SubcommandBranch {
+        head: "-watch",
+        trailing_tokens: &["--rule", "--device"],
+    },
+    SubcommandBranch {
+        head: "-unwatch",
+        trailing_tokens: &["--url", "--device"],
+    },
+    SubcommandBranch {
+        head: "-watch-list",
+        trailing_tokens: &["--device"],
+    },
+    SubcommandBranch {
+        head: "-scan",
+        trailing_tokens: &["--up", "--down", "--max", "--device"],
+    },
+    SubcommandBranch {
+        head: "-read",
+        trailing_tokens: &["--path", "--device"],
+    },
+    SubcommandBranch {
+        head: "-rule-pick",
         trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-rule-candidates",
+        trailing_tokens: &["--device"],
+    },
+    SubcommandBranch {
+        head: "-rule-preview",
+        trailing_tokens: &["--include", "--exclude", "--device"],
+    },
+    SubcommandBranch {
+        head: "-rule-set",
+        trailing_tokens: &["--scope", "--url", "--include", "--exclude", "--id", "--device"],
+    },
+    SubcommandBranch {
+        head: "-rule-list",
+        trailing_tokens: &["--device"],
+    },
+    SubcommandBranch {
+        head: "-rule-delete",
+        trailing_tokens: &["--id", "--device"],
+    },
+    SubcommandBranch {
+        head: "--open-url",
+        trailing_tokens: &["--store", "--path"],
+    },
+    SubcommandBranch {
+        head: "--open-file",
+        trailing_tokens: &["--store", "--path"],
     },
 ];
 
@@ -380,6 +436,10 @@ static BRANCHES_SETTING: &[SubcommandBranch] = &[
     },
     SubcommandBranch {
         head: "-import",
+        trailing_tokens: &[],
+    },
+    SubcommandBranch {
+        head: "-log-export",
         trailing_tokens: &[],
     },
     SubcommandBranch {
@@ -682,13 +742,13 @@ pub fn is_second_token(canonical: &str, token: &str) -> bool {
         "forward" => false,
         "reload" => false,
         "tab" => matches!(lower.as_str(), "-list" | "-exit" | "-setting" | "-activate" | "-shot" | "-new" | "-pin-on" | "-pin-off" | "-moveurl" | "-nowurl" | "-send" | "-pull" | "help"),
-        "nav" => matches!(lower.as_str(), "-enter" | "-exit" | "-windowclose" | "-click" | "-move" | "-type" | "help"),
+        "nav" => matches!(lower.as_str(), "-enter" | "-exit" | "-windowclose" | "-click" | "-move" | "-type" | "-scroll" | "help"),
         "translate" => matches!(lower.as_str(), "-on" | "-off" | "-setting" | "help"),
         "aboutbmxt" => matches!(lower.as_str(), "-system"),
         "session" => matches!(lower.as_str(), "-new" | "-list" | "-switch" | "-next" | "-prev" | "-setting-name" | "help"),
-        "snapshot" => matches!(lower.as_str(), "-save"),
+        "snapshot" => matches!(lower.as_str(), "-save" | "-watch" | "-unwatch" | "-watch-list" | "-scan" | "-read" | "-rule-pick" | "-rule-candidates" | "-rule-preview" | "-rule-set" | "-rule-list" | "-rule-delete" | "--open-url" | "--open-file"),
         "picker" => false,
-        "setting" => matches!(lower.as_str(), "-list" | "-set" | "-export" | "-import" | "-bg-import" | "-reset-default" | "-restore-setup" | "-storage" | "-pick-dir" | "-reload" | "-snapshot-storage" | "-snapshot-pick-dir" | "-sync-guide" | "-save" | "-cancel" | "-exit" | "help"),
+        "setting" => matches!(lower.as_str(), "-list" | "-set" | "-export" | "-import" | "-log-export" | "-bg-import" | "-reset-default" | "-restore-setup" | "-storage" | "-pick-dir" | "-reload" | "-snapshot-storage" | "-snapshot-pick-dir" | "-sync-guide" | "-save" | "-cancel" | "-exit" | "help"),
         "tutorial" => matches!(lower.as_str(), "-start" | "-skip" | "help"),
         "password" => matches!(lower.as_str(), "-status" | "-set" | "-unlock" | "-lock" | "-change" | "-session" | "-join" | "-purge-legacy" | "-reset" | "help"),
         "sync" => matches!(lower.as_str(), "-setup" | "-status" | "-pair" | "-members" | "-connect" | "-setname" | "-offer" | "-answer" | "-accept" | "-ping" | "-remote-nav" | "-allow" | "-deny" | "-audit" | "help"),

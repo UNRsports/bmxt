@@ -9,9 +9,11 @@ export {
   approveHeldRequest,
   denyHeldRequest,
   getHoldStore,
+  subscribeSecurityActivity,
   installSecurityGate,
   type InstallSecurityGateDeps
 } from "./runtime.ts"
+export type { ActivityEntry } from "./activity/activity-log.ts"
 export { takeAdmittedCommand } from "./gate/gate.ts"
 export type {
   AdmittedCommand,

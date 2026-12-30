@@ -7,6 +7,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
+  isHoldableRequest,
   outboundWireCommand,
   pausedReplyTimeoutMs
 } from "../../../../shared/lib/features/security/sender/reply-timeout.ts"
@@ -38,5 +39,17 @@ describe("sender reply wait for held requests", () => {
     assert.equal(pausedReplyTimeoutMs(1_000), 1_000 + margin)
     assert.equal(pausedReplyTimeoutMs(Number.MAX_SAFE_INTEGER), SECURITY_HOLD_NOTICE_WAIT_MAX_MS + margin)
     assert.equal(pausedReplyTimeoutMs(-5), margin)
+  })
+
+  it("does not hold nav_control scroll", () => {
+    assert.equal(isHoldableRequest("nav_control", "scroll"), false)
+    const scroll: SyncBusCommand = {
+      type: "nav_control",
+      id: "n1",
+      from: "self",
+      tabId: 2,
+      op: { kind: "scroll", direction: "down", selector: "", stepVh: 100 }
+    }
+    assert.equal(outboundWireCommand(scroll), scroll)
   })
 })

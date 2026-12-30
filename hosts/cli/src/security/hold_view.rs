@@ -25,8 +25,19 @@ pub fn guidance_key(detail: &str) -> Option<&'static str> {
 }
 
 /// EN: Guidance line for `detail` from `device`, or `None` for non-§35 details.
+#[cfg(test)]
 pub fn guidance_text(detail: &str, device: &str) -> Option<String> {
-    guidance_key(detail).map(|key| t_cli(key, &[("device", device)]))
+    guidance_text_with_local(detail, device, "")
+}
+
+/// EN: Same as `guidance_text`, and fills `{localDevice}` with this CLI's device id.
+pub fn guidance_text_with_local(detail: &str, device: &str, local_device: &str) -> Option<String> {
+    let local = if local_device.trim().is_empty() {
+        "?"
+    } else {
+        local_device.trim()
+    };
+    guidance_key(detail).map(|key| t_cli(key, &[("device", device), ("localDevice", local)]))
 }
 
 /// EN: Refusal line when the peer extension does not advertise per-change approval.
@@ -75,6 +86,14 @@ mod tests {
     fn guidance_mentions_device() {
         let text = guidance_text("hold_denied", "laptop").unwrap();
         assert!(text.contains("laptop"));
+    }
+
+    #[test]
+    fn grant_guidance_names_this_device() {
+        let text = guidance_text_with_local("peer_grant_denied:dom", "laptop", "cli-desk").unwrap();
+        assert!(text.contains("laptop"));
+        assert!(text.contains("cli-desk"));
+        assert!(!text.contains("{localDevice}"));
     }
 
     #[test]

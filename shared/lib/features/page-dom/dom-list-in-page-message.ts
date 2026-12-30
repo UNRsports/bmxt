@@ -15,6 +15,8 @@ export const DOM_CLICK_LINK_PATH_CHANNEL = "bmxt-dom-click-link-path" as const
 
 export const DOM_NAV_PATH_CHANNEL = "bmxt-dom-nav-path" as const
 
+export const PAGE_SCROLL_CHANNEL = "bmxt-page-scroll" as const
+
 export type DomSemanticEntriesPayload = {
   entries?: Array<{ line?: string; path?: number[] }>
   truncated?: boolean
@@ -62,6 +64,40 @@ export type DomNavPathRequest = {
 }
 
 export type DomNavPathResponse = { ok: boolean; reason?: string }
+
+export type PageScrollRequest = {
+  channel: typeof PAGE_SCROLL_CHANNEL
+  direction: "up" | "down"
+  selector: string
+  stepVh: number
+}
+
+export type PageScrollResponse = {
+  ok: boolean
+  reason?: string
+  position: number
+  max: number
+  atEdge: boolean
+  moved: boolean
+  target: string
+}
+
+export function isPageScrollRequest(raw: unknown): raw is PageScrollRequest {
+  if (raw === null || typeof raw !== "object") {
+    return false
+  }
+  const o = raw as Partial<PageScrollRequest>
+  return (
+    o.channel === PAGE_SCROLL_CHANNEL &&
+    (o.direction === "up" || o.direction === "down") &&
+    typeof o.selector === "string" &&
+    o.selector.length <= 512 &&
+    typeof o.stepVh === "number" &&
+    Number.isInteger(o.stepVh) &&
+    o.stepVh >= 1 &&
+    o.stepVh <= 200
+  )
+}
 
 function isDomShowMode(value: unknown): value is DomShowMode {
   return value === "html" || value === "react"

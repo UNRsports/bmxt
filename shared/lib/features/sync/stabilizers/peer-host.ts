@@ -1,4 +1,5 @@
 import type { RtcHandshakePlain } from "../handshake/common/rtc-handshake-codec.ts"
+import type { PeerSendOutcome } from "../peer/send-outcome.ts"
 import type { SyncBusCommand, SyncDeviceId } from "../types"
 
 export type PeerHostSessionHandlers = {
@@ -9,6 +10,8 @@ export type PeerHostSessionHandlers = {
    */
   onCommand: (command: SyncBusCommand, via: SyncDeviceId) => void | Promise<void>
   onConnectionState: (deviceId: SyncDeviceId, state: string) => void
+  /** EN: A bound session was dropped or replaced, or its DataChannel closed. */
+  onSessionEnded?: (deviceId: SyncDeviceId) => void
 }
 
 /**
@@ -52,6 +55,8 @@ export type PeerHostStabilizer = {
    */
   applyAnswerHandshake(plain: RtcHandshakePlain): Promise<SyncDeviceId>
   sendCommand(remoteDeviceId: SyncDeviceId, command: SyncBusCommand): Promise<boolean>
+  /** EN: `sendCommand` that also reports why the frame was not sent. */
+  sendCommandDetailed(remoteDeviceId: SyncDeviceId, command: SyncBusCommand): Promise<PeerSendOutcome>
   /**
    * EN: Wait for DataChannel send budget (bufferedAmount backpressure).
    * JA: DataChannel 送信予算待ち（bufferedAmount 背圧）。

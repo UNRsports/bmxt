@@ -3,6 +3,7 @@
 
 import { bmxtDomClickLinkAtPathInjected } from "./injected-dom-click-path.ts"
 import { bmxtDomNavPathInjected } from "./injected-dom-nav-path.ts"
+import { bmxtPageScrollInjected } from "./injected-page-scroll.ts"
 import { bmxtDomSemanticEntriesInjected } from "./injected-dom-semantic-entries.ts"
 import {
   bmxtDomClearHighlightInjected,
@@ -14,11 +15,13 @@ import {
   isDomNavPathRequest,
   isDomScrollToPathRequest,
   isDomSemanticEntriesRequest,
+  isPageScrollRequest,
   type DomClearHighlightResponse,
   type DomClickLinkPathResponse,
   type DomNavPathResponse,
   type DomScrollToPathResponse,
-  type DomSemanticEntriesPayload
+  type DomSemanticEntriesPayload,
+  type PageScrollResponse
 } from "./dom-list-in-page-message.ts"
 
 export type DomListInPageHandlerResult =
@@ -27,6 +30,7 @@ export type DomListInPageHandlerResult =
   | DomClearHighlightResponse
   | DomClickLinkPathResponse
   | DomNavPathResponse
+  | PageScrollResponse
 
 /** EN: Returns a response when handled; `null` when the message is unrelated. */
 export function handleDomListInPageMessage(raw: unknown): DomListInPageHandlerResult | null {
@@ -53,6 +57,9 @@ export function handleDomListInPageMessage(raw: unknown): DomListInPageHandlerRe
   }
   if (isDomNavPathRequest(raw)) {
     return bmxtDomNavPathInjected(raw.action, raw.path, raw.text ?? "")
+  }
+  if (isPageScrollRequest(raw)) {
+    return bmxtPageScrollInjected(raw.direction, raw.selector, raw.stepVh)
   }
   return null
 }

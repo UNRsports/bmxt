@@ -11,6 +11,8 @@ import type {
   SyncNavControlOp,
   SyncRemoteSearchHit,
   SyncRemoteTabRow,
+  SyncSnapshotOp,
+  SyncSnapshotQueryOp,
   SyncTabsOp,
   TabsChangedReason,
   TabsChangedSignal
@@ -35,7 +37,8 @@ import {
 import { createCommandHandlerFanout } from "../bus/command-handler-fanout.ts"
 import { createIdempotencyCache } from "../bus/idempotency-cache.ts"
 import { ensureBmxtCore, wasmWireIdempotencyBusyReply } from "../../bmxt-core/wasm-host.ts"
-import { DISCONNECTED_GRACE_MS } from "../wire/wire.gen.ts"
+import { DISCONNECTED_GRACE_MS, SNAPSHOT_QUERY_MAX_BYTES } from "../wire/wire.gen.ts"
+import { packSnapshotQueryChunks } from "../../snapshot/snapshot-remote-wire.ts"
 import {
   installSecurityGate,
   pausedReplyTimeoutMs,
@@ -196,6 +199,17 @@ type PendingTabCapture = {
   }) => void
 }
 
+type SnapshotReply = { ok: boolean; detail: string | null; text: string }
+
+type PendingSnapshot = {
+  kind: "snapshot"
+  at: number
+  parts: string[]
+  bytes: number
+  nextSeq: number
+  resolve: (value: SnapshotReply) => void
+}
+
 type PendingNavControl = {
   kind: "nav_control"
   at: number
@@ -213,6 +227,7 @@ type PendingWaiter =
   | PendingProbeCapabilities
   | PendingDomList
   | PendingTabCapture
+  | PendingSnapshot
   | PendingNavControl
 
 /** EN: Opaque per-request key so a receiver can de-duplicate retried non-idempotent requests. */
@@ -251,7 +266,8 @@ export function createWebrtcCommandBusStabilizer(
   const idempotency = createIdempotencyCache<SyncBusCommand>()
   const securityGate = installSecurityGate({
     selfId: async () => (await loadOrCreateDeviceIdentity()).deviceId,
-    reply: (to, command) => replyTo(to, command),
+    // EN: The gate already logged why it refuses.
+    reply: (to, command) => replyTo(to, command, { fromGate: true }),
     notify: async (to, command) => {
       await peerHost.sendCommand(to, command)
     },
@@ -287,6 +303,7 @@ export function createWebrtcCommandBusStabilizer(
       return
     }
     // EN: Rust built it from the request's own vocabulary (see `failure_reply`).
+    void securityGate.recordReply(command.from, parsed as SyncBusCommand)
     await sendOrQueueReply(command.from, parsed as SyncBusCommand)
   }
 
@@ -347,8 +364,11 @@ export function createWebrtcCommandBusStabilizer(
   async function replyTo(
     remoteDeviceId: SyncDeviceId,
     command: SyncBusCommand,
-    options?: { nothingRan?: boolean }
+    options?: { nothingRan?: boolean; fromGate?: boolean }
   ): Promise<void> {
+    if (options?.fromGate !== true) {
+      void securityGate.recordReply(remoteDeviceId, command)
+    }
     await sendOrQueueReply(remoteDeviceId, command)
     if (!("replyTo" in command)) {
       return
@@ -381,7 +401,9 @@ export function createWebrtcCommandBusStabilizer(
         command.type === "dom_list_result" ||
         command.type === "dom_list_chunk" ||
         command.type === "tab_capture_result" ||
-        command.type === "tab_capture_chunk"
+        command.type === "tab_capture_chunk" ||
+        command.type === "snapshot_query_result" ||
+        command.type === "snapshot_query_chunk"
       ) {
         return
       }
@@ -802,6 +824,106 @@ export function createWebrtcCommandBusStabilizer(
           rttMs: Math.max(0, Date.now() - waiter.at)
         })
       }
+    } else if (
+      command.type === "storage_bridge_put" ||
+      command.type === "storage_bridge_get" ||
+      command.type === "storage_bridge_list"
+    ) {
+      const device = await loadOrCreateDeviceIdentity()
+      const replyType =
+        command.type === "storage_bridge_put"
+          ? "storage_bridge_put_result"
+          : command.type === "storage_bridge_get"
+            ? "storage_bridge_get_result"
+            : "storage_bridge_list_result"
+      const reply: SyncBusCommand =
+        replyType === "storage_bridge_put_result"
+          ? {
+              type: "storage_bridge_put_result",
+              id: bytesToBase64Url(randomBytes(8)),
+              replyTo: command.id,
+              from: device.deviceId,
+              ok: false,
+              detail: "cli_only",
+              written: false
+            }
+          : replyType === "storage_bridge_get_result"
+            ? {
+                type: "storage_bridge_get_result",
+                id: bytesToBase64Url(randomBytes(8)),
+                replyTo: command.id,
+                from: device.deviceId,
+                ok: false,
+                detail: "cli_only",
+                total: 0
+              }
+            : {
+                type: "storage_bridge_list_result",
+                id: bytesToBase64Url(randomBytes(8)),
+                replyTo: command.id,
+                from: device.deviceId,
+                ok: false,
+                detail: "cli_only",
+                files: []
+              }
+      await replyTo(command.from, reply)
+    } else if (
+      command.type === "snapshot_file_stage" ||
+      command.type === "snapshot_file_open"
+    ) {
+      const device = await loadOrCreateDeviceIdentity()
+      const reply: SyncBusCommand =
+        command.type === "snapshot_file_stage"
+          ? {
+              type: "snapshot_file_stage_result",
+              id: bytesToBase64Url(randomBytes(8)),
+              replyTo: command.id,
+              from: device.deviceId,
+              ok: false,
+              detail: "cli_only",
+              written: false
+            }
+          : {
+              type: "snapshot_file_open_result",
+              id: bytesToBase64Url(randomBytes(8)),
+              replyTo: command.id,
+              from: device.deviceId,
+              ok: false,
+              detail: "cli_only"
+            }
+      await replyTo(command.from, reply)
+    } else if (
+      command.type === "file_transfer_begin" ||
+      command.type === "file_transfer_chunk" ||
+      command.type === "file_transfer_abort" ||
+      command.type === "file_transfer_get"
+    ) {
+      const device = await loadOrCreateDeviceIdentity()
+      const head = {
+        id: bytesToBase64Url(randomBytes(8)),
+        replyTo: command.id,
+        from: device.deviceId,
+        ok: false,
+        detail: "cli_only"
+      }
+      let reply: SyncBusCommand
+      if (command.type === "file_transfer_begin") {
+        reply = { ...head, type: "file_transfer_begin_result", written: false }
+      } else if (command.type === "file_transfer_chunk") {
+        reply = { ...head, type: "file_transfer_chunk_result", received: 0, written: false }
+      } else if (command.type === "file_transfer_abort") {
+        reply = { ...head, type: "file_transfer_abort_result" }
+      } else {
+        reply = {
+          ...head,
+          type: "file_transfer_get_result",
+          present: false,
+          size: 0,
+          sha256: "",
+          total: 0
+        }
+      }
+      await replyTo(command.from, reply)
     } else if (command.type === "settings_apply") {
       const result = await applyRemoteSettingsChunk(command.from, command.setupSessionId, {
         transferId: command.transferId,
@@ -854,7 +976,8 @@ export function createWebrtcCommandBusStabilizer(
         scrollScan: command.scrollScan === true,
         scrollStepVh: command.scrollStepVh,
         scrollMax: command.scrollMax,
-        scrollStable: command.scrollStable
+        scrollStable: command.scrollStable,
+        paths: command.paths === true
       })
       const device = await loadOrCreateDeviceIdentity()
       const chunks = packRemoteDomLinesIntoChunks(result.lines)
@@ -1148,6 +1271,98 @@ export function createWebrtcCommandBusStabilizer(
           }, TAB_CAPTURE_STREAM_TIMEOUT_MS)
         }
       }
+    } else if (command.type === "snapshot_query") {
+      const { applyRemoteSnapshotQuery } = await import("../bus/apply-remote-snapshot.ts")
+      const result = await applyRemoteSnapshotQuery(command.op, command.locale)
+      const device = await loadOrCreateDeviceIdentity()
+      const chunks = packSnapshotQueryChunks(result.text)
+      if (chunks.length === 1) {
+        const reply: SyncBusCommand = {
+          type: "snapshot_query_result",
+          id: bytesToBase64Url(randomBytes(8)),
+          replyTo: command.id,
+          from: device.deviceId,
+          ok: result.ok,
+          detail: result.detail,
+          text: result.text
+        }
+        await replyTo(command.from, reply)
+      } else {
+        for (const chunk of chunks) {
+          const reply: SyncBusCommand = {
+            type: "snapshot_query_chunk",
+            id: bytesToBase64Url(randomBytes(8)),
+            replyTo: command.id,
+            from: device.deviceId,
+            ok: result.ok,
+            detail: result.detail,
+            seq: chunk.seq,
+            eof: chunk.eof,
+            text: chunk.text
+          }
+          const sent = await replyDomChunk(command.from, reply)
+          if (!sent) {
+            const fail: SyncBusCommand = {
+              type: "snapshot_query_chunk",
+              id: bytesToBase64Url(randomBytes(8)),
+              replyTo: command.id,
+              from: device.deviceId,
+              ok: false,
+              detail: "send_budget",
+              seq: chunk.seq,
+              eof: true,
+              text: ""
+            }
+            await replyTo(command.from, fail)
+            break
+          }
+        }
+      }
+    } else if (command.type === "snapshot_ops") {
+      const { applyRemoteSnapshotOps } = await import("../bus/apply-remote-snapshot.ts")
+      const result = await applyRemoteSnapshotOps(command.op, command.locale)
+      const device = await loadOrCreateDeviceIdentity()
+      const reply: SyncBusCommand = {
+        type: "snapshot_ops_result",
+        id: bytesToBase64Url(randomBytes(8)),
+        replyTo: command.id,
+        from: device.deviceId,
+        ok: result.ok,
+        detail: result.detail,
+        text: result.text
+      }
+      await replyTo(command.from, reply)
+    } else if (command.type === "snapshot_query_result" || command.type === "snapshot_ops_result") {
+      const waiter = pending.get(command.replyTo)
+      if (waiter && waiter.kind === "snapshot") {
+        pending.delete(command.replyTo)
+        waiter.resolve({ ok: command.ok, detail: command.detail, text: command.text })
+      }
+    } else if (command.type === "snapshot_query_chunk") {
+      const waiter = pending.get(command.replyTo)
+      if (waiter && waiter.kind === "snapshot") {
+        const size = utf8ByteLength(command.text)
+        if (!command.ok) {
+          pending.delete(command.replyTo)
+          waiter.resolve({ ok: false, detail: command.detail, text: "" })
+        } else if (command.seq !== waiter.nextSeq) {
+          pending.delete(command.replyTo)
+          waiter.resolve({ ok: false, detail: "out_of_order", text: "" })
+        } else if (waiter.bytes + size > SNAPSHOT_QUERY_MAX_BYTES) {
+          pending.delete(command.replyTo)
+          waiter.resolve({ ok: false, detail: "too_large", text: "" })
+        } else {
+          waiter.parts.push(command.text)
+          waiter.bytes += size
+          waiter.nextSeq += 1
+          if (command.eof) {
+            pending.delete(command.replyTo)
+            waiter.resolve({ ok: true, detail: command.detail, text: waiter.parts.join("") })
+          } else {
+            rearmTimeout(command.replyTo, DOM_STREAM_TIMEOUT_MS)
+          }
+        }
+      }
     } else if (command.type === "nav_control") {
       const result = await applyRemoteNavControl(command.from, command.tabId, command.op)
       const device = await loadOrCreateDeviceIdentity()
@@ -1258,6 +1473,10 @@ export function createWebrtcCommandBusStabilizer(
       })
       return
     }
+    if (waiter.kind === "snapshot") {
+      waiter.resolve({ ok: false, detail, text: "" })
+      return
+    }
     if (waiter.kind === "nav_control") {
       waiter.resolve({ ok: false, detail, rttMs: null, extra: null })
       return
@@ -1274,6 +1493,10 @@ export function createWebrtcCommandBusStabilizer(
     }
   }
 
+  function endPeerGrant(remoteDeviceId: SyncDeviceId): void {
+    void securityGate.peerGone(remoteDeviceId)
+  }
+
   function clearDisconnectGrace(remoteDeviceId: SyncDeviceId): void {
     const timer = disconnectGraceTimers.get(remoteDeviceId)
     if (timer !== undefined) {
@@ -1285,6 +1508,9 @@ export function createWebrtcCommandBusStabilizer(
   peerHost.setHandlers({
     onCommand: (command, via) => {
       void handleIncoming(command, via)
+    },
+    onSessionEnded: (deviceId) => {
+      endPeerGrant(deviceId)
     },
     onConnectionState: (deviceId, state) => {
       setMappedState(deviceId, mapPeerState(state))
@@ -1299,6 +1525,7 @@ export function createWebrtcCommandBusStabilizer(
             disconnectGraceTimers.delete(deviceId)
             if (peerHost.getConnectionState(deviceId) !== "connected") {
               failPendingForRemote(deviceId, "disconnected")
+              endPeerGrant(deviceId)
             }
           }, DISCONNECTED_GRACE_MS)
         )
@@ -1308,6 +1535,7 @@ export function createWebrtcCommandBusStabilizer(
       if (state === "failed" || state === "closed") {
         clearDisconnectGrace(deviceId)
         failPendingForRemote(deviceId, "disconnected")
+        endPeerGrant(deviceId)
         void peerHost.closeSession(deviceId).then(() => {
           setMappedState(deviceId, "disconnected")
         })
@@ -1373,6 +1601,23 @@ export function createWebrtcCommandBusStabilizer(
     }
   }
 
+  async function sendSnapshotRequest(
+    remoteDeviceId: SyncDeviceId,
+    command: SyncBusCommand,
+    timeoutMs: number
+  ): Promise<SnapshotReply> {
+    const id = command.id
+    const resultPromise = new Promise<SnapshotReply>((resolve) => {
+      pending.set(id, { kind: "snapshot", resolve, at: Date.now(), parts: [], bytes: 0, nextSeq: 0 })
+      armTimeout(id, timeoutMs, remoteDeviceId)
+    })
+    const sent = await peerHost.sendCommand(remoteDeviceId, command)
+    if (!sent) {
+      failWaiter(id, "not_connected")
+    }
+    return resultPromise
+  }
+
   return {
     async connect(remoteDeviceId: SyncDeviceId) {
       // EN: Handshake must already have established the DataChannel (copy-paste codes).
@@ -1383,6 +1628,7 @@ export function createWebrtcCommandBusStabilizer(
     },
 
     async disconnect(remoteDeviceId: SyncDeviceId) {
+      await securityGate.peerGone(remoteDeviceId)
       await peerHost.closeSession(remoteDeviceId)
       setMappedState(remoteDeviceId, "disconnected")
     },
@@ -1649,7 +1895,8 @@ export function createWebrtcCommandBusStabilizer(
         scrollScan: req.scrollScan === true,
         scrollStepVh: req.scrollStepVh ?? null,
         scrollMax: req.scrollMax ?? null,
-        scrollStable: req.scrollStable ?? null
+        scrollStable: req.scrollStable ?? null,
+        paths: req.paths === true
       }
       const resultPromise = new Promise<{
         ok: boolean
@@ -1719,6 +1966,31 @@ export function createWebrtcCommandBusStabilizer(
         data: result.data,
         inventory: result.inventory
       }
+    },
+
+    async snapshotQuery(remoteDeviceId, op: SyncSnapshotQueryOp, locale: string) {
+      const device = await loadOrCreateDeviceIdentity()
+      const id = bytesToBase64Url(randomBytes(8))
+      const command: SyncBusCommand = { type: "snapshot_query", id, from: device.deviceId, op, locale }
+      return sendSnapshotRequest(remoteDeviceId, command, DOM_STREAM_TIMEOUT_MS)
+    },
+
+    async snapshotOps(remoteDeviceId, op: SyncSnapshotOp, locale: string) {
+      const device = await loadOrCreateDeviceIdentity()
+      const id = bytesToBase64Url(randomBytes(8))
+      const command: SyncBusCommand = {
+        type: "snapshot_ops",
+        id,
+        from: device.deviceId,
+        idempotencyKey: newIdempotencyKey(),
+        op,
+        locale
+      }
+      const timeoutMs =
+        op.kind === "scan"
+          ? 400_000
+          : senderReplyTimeoutMs("snapshot_ops", op.kind, SYNC_REMOTE_QUERY_TIMEOUT_MS)
+      return sendSnapshotRequest(remoteDeviceId, command, timeoutMs)
     },
 
     async navControl(remoteDeviceId, tabId: number, op: SyncNavControlOp, options) {

@@ -1,10 +1,18 @@
+import { assertSnapshotOverwritable, canOverwriteSnapshot } from "./snapshot-markdown.ts"
 import { loadUiSettingsDirectoryHandle } from "../setting/settings-handle-db"
-import { loadUiSettingsStorageConfig } from "../setting/settings-storage-config"
 import {
   SNAPSHOTS_BUNDLE_DIR,
-  SNAPSHOTS_INDEX_JSON_NAME
-} from "./snapshot-bundle-layout"
-import type { SnapshotEntryMeta, SnapshotsIndexJson } from "./snapshot-types"
+  SNAPSHOTS_INDEX_JSON_NAME,
+  hasUnknownSnapshotIndexVersion,
+  isListedSnapshotFileName,
+  UnknownSnapshotStoreVersionError
+} from "./snapshot-bundle-layout.ts"
+import type { SnapshotEntryMeta, SnapshotSource, SnapshotsIndexJson } from "./snapshot-types"
+import {
+  SnapshotFileTooLargeError,
+  assertSnapshotFileFits,
+  isSnapshotFileWithinLimit
+} from "./snapshot-file-limit.ts"
 
 async function verifyReadPermission(handle: FileSystemDirectoryHandle): Promise<boolean> {
   if ((await handle.queryPermission({ mode: "read" })) === "granted") {
@@ -70,8 +78,14 @@ async function readFileText(dir: FileSystemDirectoryHandle, name: string): Promi
   try {
     const fileHandle = await dir.getFileHandle(name)
     const file = await fileHandle.getFile()
+    if (!isSnapshotFileWithinLimit(file.size)) {
+      throw new SnapshotFileTooLargeError(name)
+    }
     return await file.text()
-  } catch {
+  } catch (error) {
+    if (error instanceof SnapshotFileTooLargeError) {
+      throw error
+    }
     return null
   }
 }
@@ -81,6 +95,7 @@ async function writeFileText(
   name: string,
   text: string
 ): Promise<void> {
+  assertSnapshotFileFits(text)
   const fileHandle = await dir.getFileHandle(name, { create: true })
   const writable = await fileHandle.createWritable()
   await writable.write(text)
@@ -101,10 +116,20 @@ export async function loadExternalSnapshotsIndex(
   }
 }
 
+async function assertExternalSnapshotsIndexWritable(
+  snapshotsDir: FileSystemDirectoryHandle
+): Promise<void> {
+  const current = await readFileText(snapshotsDir, SNAPSHOTS_INDEX_JSON_NAME)
+  if (hasUnknownSnapshotIndexVersion(current)) {
+    throw new UnknownSnapshotStoreVersionError(SNAPSHOTS_INDEX_JSON_NAME)
+  }
+}
+
 export async function saveExternalSnapshotsIndex(
   snapshotsDir: FileSystemDirectoryHandle,
   index: SnapshotsIndexJson
 ): Promise<void> {
+  await assertExternalSnapshotsIndexWritable(snapshotsDir)
   const text = `${JSON.stringify(index, null, 2)}\n`
   await writeFileText(snapshotsDir, SNAPSHOTS_INDEX_JSON_NAME, text)
 }
@@ -120,6 +145,8 @@ export async function writeSnapshotToExternalDir(
     throw new Error("permission denied")
   }
   const snapshotsDir = await resolveExternalSnapshotsDir(bundle, true)
+  await assertExternalSnapshotsIndexWritable(snapshotsDir)
+  assertSnapshotOverwritable(await readFileText(snapshotsDir, fileName), markdown, fileName)
   await writeFileText(snapshotsDir, fileName, markdown)
   const index = await loadExternalSnapshotsIndex(snapshotsDir)
   const withoutDup = index.entries.filter((e) => e.fileName !== fileName)
@@ -128,13 +155,7 @@ export async function writeSnapshotToExternalDir(
   return `${SNAPSHOTS_BUNDLE_DIR}/${fileName}`
 }
 
-export async function listExternalSnapshotDocuments(): Promise<
-  Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }> | null
-> {
-  const config = await loadUiSettingsStorageConfig()
-  if (config.mode !== "external") {
-    return null
-  }
+export async function listExternalSnapshotSources(): Promise<SnapshotSource[] | null> {
   const bundle = await loadUiSettingsDirectoryHandle()
   if (!bundle) {
     return null
@@ -150,15 +171,14 @@ export async function listExternalSnapshotDocuments(): Promise<
     return []
   }
   const index = await loadExternalSnapshotsIndex(snapshotsDir)
-  const out: Array<{ meta: SnapshotEntryMeta; markdown: string; path: string }> = []
+  const out: SnapshotSource[] = []
   for (const meta of index.entries) {
-    const markdown = await readFileText(snapshotsDir, meta.fileName)
-    if (markdown === null) {
+    if (!isListedSnapshotFileName(meta.fileName)) {
       continue
     }
     out.push({
       meta,
-      markdown,
+      read: () => readFileText(snapshotsDir, meta.fileName),
       path: `${SNAPSHOTS_BUNDLE_DIR}/${meta.fileName}`
     })
   }
@@ -166,30 +186,41 @@ export async function listExternalSnapshotDocuments(): Promise<
 }
 
 export async function getExternalBundleHandleForSnapshots(): Promise<FileSystemDirectoryHandle | null> {
-  const config = await loadUiSettingsStorageConfig()
-  if (config.mode !== "external") {
-    return null
-  }
   return loadUiSettingsDirectoryHandle()
 }
 
 export async function writeAllSnapshotsToExternalBundle(
   bundle: FileSystemDirectoryHandle,
-  docs: Array<{ fileName: string; markdown: string; meta: SnapshotEntryMeta }>
+  sources: readonly SnapshotSource[]
 ): Promise<number> {
   const allowed = await verifyReadWritePermission(bundle)
   if (!allowed) {
     throw new Error("permission denied")
   }
   const snapshotsDir = await resolveExternalSnapshotsDir(bundle, true)
+  await assertExternalSnapshotsIndexWritable(snapshotsDir)
+  const previous = await loadExternalSnapshotsIndex(snapshotsDir)
   const entries: SnapshotEntryMeta[] = []
-  for (const doc of docs) {
+  let written = 0
+  for (const source of sources) {
+    const markdown = await source.read()
+    if (markdown === null) {
+      continue
+    }
+    const doc = { fileName: source.meta.fileName, markdown, meta: source.meta }
+    const existing = await readFileText(snapshotsDir, doc.fileName)
+    if (!canOverwriteSnapshot(existing, doc.markdown)) {
+      const kept = previous.entries.find((entry) => entry.fileName === doc.fileName)
+      entries.push(kept ?? doc.meta)
+      continue
+    }
     await writeFileText(snapshotsDir, doc.fileName, doc.markdown)
     entries.push(doc.meta)
+    written += 1
   }
   entries.sort((a, b) => b.savedAt.localeCompare(a.savedAt))
   await saveExternalSnapshotsIndex(snapshotsDir, { version: 1, entries })
-  return docs.length
+  return written
 }
 
 export function externalSnapshotPath(fileName: string): string {

@@ -92,13 +92,13 @@ const RULES = [
   {
     id: "setting-set-value",
     applies: (rel) => rel === SETTING_SET_ARGS,
-    re: /\b(parseHexColor|parseFontSizePx|parseFontFamily|parseSyncTimingMsToken|parseBoolToken|isClearToken|normalizeSearchLegendMode)\b/,
+    re: /\b(parseHexColor|parseFontSizePx|parseFontFamily|parseSyncTimingMsToken|parseBoolToken|isClearToken|normalizeSearchLegendMode|normalizeLogLevel)\b/,
     message: "setting -set values are decided by Rust (bmxt_core::setting_set)"
   },
   {
     id: "settings-import-value",
     applies: (rel) => SETTINGS_IMPORT_FILES.has(rel),
-    re: /\b(parseHexColor|parseFontSizePx|parseFontFamily|normalizeSyncTimingMs|normalizeSearchLegendMode|sanitizeBundleBgImageFileName|safeBundleImageFileName|isSettingsExportVersion|isUiLocale|normalizeUiAppearance)\b|\.version\s*!==/,
+    re: /\b(parseHexColor|parseFontSizePx|parseFontFamily|normalizeSyncTimingMs|normalizeSearchLegendMode|normalizeLogLevel|sanitizeBundleBgImageFileName|safeBundleImageFileName|isSettingsExportVersion|isUiLocale|normalizeUiAppearance)\b|\.version\s*!==/,
     message: "settings.json import is validated by Rust (bmxt_core::settings_import)"
   },
   {

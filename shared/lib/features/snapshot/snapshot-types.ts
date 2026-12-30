@@ -21,6 +21,7 @@ export type SnapshotSaveInput = {
   title: string
   url: string
   bodyText: string
+  rule?: { id: string; hash: string }
 }
 
 export type SnapshotSaveResult = {
@@ -29,6 +30,15 @@ export type SnapshotSaveResult = {
   path: string
   title: string
   url: string
+  mirrorWriteFailed?: boolean
+  mirrorFailureReason?: string
+}
+
+/** EN: A snapshot whose body is read only when asked for. */
+export type SnapshotSource = {
+  meta: SnapshotEntryMeta
+  path: string
+  read: () => Promise<string | null>
 }
 
 export type SnapshotMigrationResult =

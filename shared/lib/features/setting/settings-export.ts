@@ -6,6 +6,7 @@ import {
 } from "./appearance.ts"
 import { ensureBmxtCore, wasmSettingsImport } from "../bmxt-core/wasm-host.ts"
 import type { UiLocale } from "./locale.ts"
+import { isLogLevel, type LogLevel } from "./log-level.ts"
 import { isSearchLegendMode, type SearchLegendMode } from "./search-legend-mode.ts"
 import type { UiSettings } from "./settings.ts"
 import { buildZipArchive, parseZipArchive } from "./zip-store.ts"
@@ -61,6 +62,8 @@ export type SettingsExportJson = {
   syncAutoReconnect?: boolean
   /** EN: Optional; missing → text (bracket text only). */
   searchLegendMode?: SearchLegendMode
+  /** EN: Optional; missing → info (todo §50). */
+  logLevel?: LogLevel
   /** EN: Optional; missing → default sync hold interval. */
   syncHoldIntervalMs?: number
   /** EN: Optional; missing → default CLI door retry interval. */
@@ -141,6 +144,7 @@ export function buildSettingsExportJson(settings: UiSettings): SettingsExportJso
     sync,
     syncAutoReconnect,
     searchLegendMode,
+    logLevel,
     syncHoldIntervalMs,
     cliDoorRetryMs
   } = settings
@@ -153,6 +157,7 @@ export function buildSettingsExportJson(settings: UiSettings): SettingsExportJso
     sync,
     syncAutoReconnect,
     searchLegendMode,
+    logLevel,
     syncHoldIntervalMs,
     cliDoorRetryMs,
     appearance: {
@@ -349,6 +354,10 @@ export async function parseSettingsExportJson(
   if (!isSearchLegendMode(searchLegendMode)) {
     throw new SettingsImportReplyError("searchLegendMode")
   }
+  const logLevel = o.logLevel
+  if (!isLogLevel(logLevel)) {
+    throw new SettingsImportReplyError("logLevel")
+  }
   const appearance: UiAppearance = {
     ...toAppearanceLayer(global, files),
     editPicker: requiredBool(appearanceRaw.editPicker, "editPicker"),
@@ -369,6 +378,7 @@ export async function parseSettingsExportJson(
     sync: requiredBool(o.sync, "sync"),
     syncAutoReconnect: requiredBool(o.syncAutoReconnect, "syncAutoReconnect"),
     searchLegendMode,
+    logLevel,
     syncHoldIntervalMs: requiredNumber(o.syncHoldIntervalMs, "syncHoldIntervalMs"),
     cliDoorRetryMs: requiredNumber(o.cliDoorRetryMs, "cliDoorRetryMs")
   }

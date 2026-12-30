@@ -21,7 +21,8 @@ import {
   stopNavOverlayOnTab,
   type NavControlResult
 } from "../../nav/nav-tab-bridge.ts"
-import { runDomNavPathOnTab } from "../../page-dom/run-dom-in-page.ts"
+import { runDomNavPathOnTab, runPageScrollOnTab } from "../../page-dom/run-dom-in-page.ts"
+import { encodeScrollDetail } from "../../page-dom/injected-page-scroll.ts"
 import { getPeerCompat } from "../compat/peer-compat-store.ts"
 import { NAV_NO_LEASE_DETAIL } from "../wire/wire.gen.ts"
 import { navDetailFromLocal, type SyncNavControlOutcome } from "./nav-control-detail.ts"
@@ -110,6 +111,19 @@ async function runOp(tabId: number, op: SyncNavControlOp): Promise<SyncNavContro
       return outcomeFromResult(await applyNavTypingOnTab(tabId, op.text))
     case "clear_typing":
       return outcomeFromResult(await clearNavTypingOnTab(tabId))
+    case "scroll": {
+      const direction = op.direction === "up" ? "up" : op.direction === "down" ? "down" : null
+      if (direction === null) {
+        return { ok: false, detail: "bad_direction", extra: null }
+      }
+      const stepVh = typeof op.stepVh === "number" ? op.stepVh : 100
+      const selector = typeof op.selector === "string" ? op.selector : ""
+      const scrolled = await runPageScrollOnTab(tabId, direction, selector, stepVh)
+      if (!scrolled.ok) {
+        return { ok: false, detail: scrolled.reason ?? "scroll_failed", extra: null }
+      }
+      return { ok: true, detail: encodeScrollDetail(scrolled), extra: null }
+    }
     case "click_path":
     case "move_path":
     case "type_path": {

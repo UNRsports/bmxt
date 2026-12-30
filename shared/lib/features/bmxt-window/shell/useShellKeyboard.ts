@@ -26,6 +26,7 @@ import {
 import { shouldSubmitLoneFirstTokenFromPicker } from "./bmxt-shell-prompt-helpers"
 import { applyTabChipPickToLine, tabChipCompletionZone } from "../../nav/tab-chip-token"
 import { navEnterRemoteCompletionZone } from "../../nav/nav-enter-remote-completion.ts"
+import { snapshotRuleCompletionZone } from "../../snapshot/snapshot-rule-completion.ts"
 import { parseNavReloadTabToken } from "../../nav/nav-reload-tab-token"
 import { moveNavReloadTabBlockCaret, deleteNavReloadTabBlockAtCursor, deleteNavReloadTabBlockForwardAtCursor } from "../../nav/nav-reload-tab-token"
 import { lockedPrefixBlocksDelete } from "./prompt-locked-prefix"
@@ -585,7 +586,8 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
         // EN: `tab:` / `tab::` (and chip continuation) — open live tab candidates.
         if (
           tabChipCompletionZone(curLn, pos) !== null ||
-          navEnterRemoteCompletionZone(curLn, pos) !== null
+          navEnterRemoteCompletionZone(curLn, pos) !== null ||
+          snapshotRuleCompletionZone(curLn, pos) !== null
         ) {
           options.tabPressSeqRef.current = 0
           options.tabPickerOpenRequestRef.current = true

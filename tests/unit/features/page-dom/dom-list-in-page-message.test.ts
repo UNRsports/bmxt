@@ -8,7 +8,9 @@ import {
   isDomClearHighlightRequest,
   isDomClickLinkPathRequest,
   isDomScrollToPathRequest,
-  isDomSemanticEntriesRequest
+  isDomSemanticEntriesRequest,
+  isPageScrollRequest,
+  PAGE_SCROLL_CHANNEL
 } from "../../../../shared/lib/features/page-dom/dom-list-in-page-message.ts"
 
 describe("dom-list-in-page-message", () => {
@@ -107,6 +109,54 @@ describe("dom-list-in-page-message", () => {
       isDomClickLinkPathRequest({
         channel: DOM_CLICK_LINK_PATH_CHANNEL,
         path: [0, 1.5]
+      }),
+      false
+    )
+  })
+
+  it("accepts page-scroll requests within selector and step bounds", () => {
+    assert.equal(
+      isPageScrollRequest({
+        channel: PAGE_SCROLL_CHANNEL,
+        direction: "down",
+        selector: "main",
+        stepVh: 100
+      }),
+      true
+    )
+    assert.equal(
+      isPageScrollRequest({
+        channel: PAGE_SCROLL_CHANNEL,
+        direction: "up",
+        selector: "",
+        stepVh: 1
+      }),
+      true
+    )
+    assert.equal(
+      isPageScrollRequest({
+        channel: PAGE_SCROLL_CHANNEL,
+        direction: "side",
+        selector: "",
+        stepVh: 100
+      }),
+      false
+    )
+    assert.equal(
+      isPageScrollRequest({
+        channel: PAGE_SCROLL_CHANNEL,
+        direction: "down",
+        selector: "x".repeat(513),
+        stepVh: 100
+      }),
+      false
+    )
+    assert.equal(
+      isPageScrollRequest({
+        channel: PAGE_SCROLL_CHANNEL,
+        direction: "down",
+        selector: "",
+        stepVh: 0
       }),
       false
     )

@@ -1,3 +1,4 @@
+import type { TransferScope } from "../../../file-transfer/transfer-scope.ts"
 import type { SessionPatch } from "../../terminal-sessions/session-patches"
 import type { ExternalSettingsRecoveryAnswerResult } from "../../../setting/external-settings-startup"
 import type { JobRunner } from "../../../job"
@@ -32,6 +33,8 @@ export type CommandDispatchDeps = {
   isCommandBusy: () => boolean
   isBusyTokenActive: (token: CommandBusyToken) => boolean
   cancelCommandBusy: () => void
+  /** EN: Foreground transfer scope shared by the segments of one compound line. */
+  transferScope?: TransferScope
   tabPickerRef: React.MutableRefObject<any>
   searchListPickerRef: React.MutableRefObject<any>
   domListPickerRef: React.MutableRefObject<any>
@@ -97,7 +100,8 @@ export type CommandDispatchDeps = {
   setSubCmdPicker: (state: any) => void
   runDomListAndShow: (domListLine: string, trimmed: string, announce: boolean) => Promise<void>
   runSearchListSearch: (trimmed: string, searchListLine: any) => Promise<void>
-  runSnapshotSave: (trimmed: string, tabId?: string) => Promise<void>
+  runSnapshotSave: (trimmed: string, tabId?: string, ruleId?: string) => Promise<void>
+  runSnapshotRulePick: (trimmed: string, tabId?: string) => Promise<void>
   syncImeTokenPicker: (line: string, pos: number) => void
   openSessionNameTyping: (trimmed: string) => void
   saveSessionDisplayName: (name: string, lines: string[]) => void

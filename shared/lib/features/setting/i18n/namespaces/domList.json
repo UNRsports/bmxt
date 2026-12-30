@@ -19,6 +19,10 @@
     "ja": "（ビューポート内に要素なし）",
     "en": "(no elements in viewport)"
   },
+  "domList.truncated": {
+    "ja": "{max} 行で打ち切りました",
+    "en": "truncated to {max} lines"
+  },
   "domList.viewportNoMatch": {
     "ja": "（ビューポート内に \"{pattern}\" に一致する要素なし）",
     "en": "(no viewport elements matched \"{pattern}\")"

@@ -2,6 +2,7 @@
 
 import type { ListRecord, ListResult } from "../command-line/list-output/types.ts"
 import { LIST_OUTPUT_SCHEMA } from "../command-line/list-output/types.ts"
+import { webChannelAbsolutePath } from "../command-line/inter-command/resource-identity.ts"
 import type { HistoryPickerRow } from "./picker-rows.ts"
 
 /**
@@ -53,7 +54,9 @@ export function historyPickerRowsToListResult(rows: readonly HistoryPickerRow[])
         lastVisitTime: row.lastVisitTime,
         visitCount: row.visitCount,
         dayKey: row.dayKey,
-        monthKey: row.monthKey
+        monthKey: row.monthKey,
+        channel: "history",
+        absolutePath: webChannelAbsolutePath(row.url)
       },
       display: {
         indent: 2,

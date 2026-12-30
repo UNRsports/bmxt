@@ -26,6 +26,7 @@ import {
   validateSettingEditValue,
   type SettingEditField
 } from "./setting-picker-edit"
+import { isFileSystemAccessAvailable } from "./settings-external-storage"
 
 export type SettingPickerKeyboardCallbacks = {
   onImmediateMainAction: (row: SettingPickerRow) => void | Promise<void>
@@ -137,7 +138,9 @@ export function useSettingPickerKeyboard({
           state.draft.sync !== false,
           state.draft.syncAutoReconnect !== false,
           state.draft.searchLegendMode,
-          syncSummary
+          syncSummary,
+          isFileSystemAccessAvailable(),
+          state.draft.logLevel
         )
       )
       return
@@ -168,6 +171,7 @@ export function useSettingPickerKeyboard({
     state.draft.sync,
     state.draft.syncAutoReconnect,
     state.draft.searchLegendMode,
+    state.draft.logLevel,
     storageConfig,
     snapshotStorageConfig,
     syncSummary

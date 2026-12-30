@@ -34,5 +34,12 @@ pub enum Effect {
         at_ms: Option<i64>,
     },
     /// EN: Replace the displayed list of held requests.
-    View { holds: Vec<Value> },
+    /// EN: `sessions` lists the active prompt session grants; `watch` asks for the red frame.
+    View {
+        holds: Vec<Value>,
+        sessions: Vec<Value>,
+        watch: bool,
+    },
+    /// EN: Append one activity line to the prompt log (todo §49).
+    Log { entry: Value },
 }

@@ -179,3 +179,74 @@ pub fn read_rtc_file(text: &str, expected: RtcRole) -> CodeRead {
     }
     CodeRead::Value(code)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_empty_and_oversized_handshake_files() {
+        assert!(matches!(
+            read_rtc_file("", RtcRole::Offer),
+            CodeRead::Invalid
+        ));
+        let huge = "x".repeat(RTC_FILE_MAX_BYTES + 1);
+        assert!(matches!(
+            read_rtc_file(&huge, RtcRole::Answer),
+            CodeRead::Invalid
+        ));
+    }
+
+    #[test]
+    fn paste_cancel_and_wrong_handshake_role() {
+        assert!(matches!(read_rtc_paste("cancel"), CodeRead::Cancel));
+        assert!(matches!(read_rtc_paste("not-a-code"), CodeRead::Invalid));
+        let file = r#"{"v":1,"kind":"bmxt-rtc-handshake","role":"offer","code":"bmxt-rtc1.abcdef0123456789"}"#;
+        assert!(matches!(
+            read_rtc_file(file, RtcRole::Answer),
+            CodeRead::WrongRole(RtcRole::Offer)
+        ));
+        assert!(matches!(read_invite_file(""), CodeRead::Invalid));
+    }
+
+    #[test]
+    fn invite_files_and_bare_handshake_files_reject_bad_shapes() {
+        assert!(matches!(read_invite_paste("cancel"), CodeRead::Cancel));
+        assert!(matches!(
+            read_invite_paste("not-an-invite"),
+            CodeRead::Invalid
+        ));
+        let huge = "x".repeat(INVITE_FILE_MAX_BYTES + 1);
+        assert!(matches!(read_invite_file(&huge), CodeRead::Invalid));
+        assert!(matches!(read_invite_file("{"), CodeRead::Invalid));
+        assert!(matches!(
+            read_invite_file(r#"{"v":1,"kind":"other","code":"bmxt-inv2.abc"}"#),
+            CodeRead::Invalid
+        ));
+        assert!(matches!(
+            read_invite_file(r#"{"v":1,"kind":"bmxt-family-invite"}"#),
+            CodeRead::Invalid
+        ));
+        assert!(matches!(
+            read_rtc_file("bmxt-rtc1.short", RtcRole::Offer),
+            CodeRead::Invalid
+        ));
+        assert!(matches!(
+            read_rtc_file("bmxt-rtc1.abcdef0123456789", RtcRole::Offer),
+            CodeRead::Value(_)
+        ));
+        assert!(matches!(
+            read_rtc_file("{", RtcRole::Offer),
+            CodeRead::Invalid
+        ));
+        assert!(matches!(
+            read_rtc_file(
+                r#"{"v":1,"kind":"bmxt-rtc-handshake","role":"sideways","code":"bmxt-rtc1.abcdef0123456789"}"#,
+                RtcRole::Offer
+            ),
+            CodeRead::Invalid
+        ));
+        assert!(extract_rtc_code("bmxt-rtc1.short").is_none());
+        assert!(RtcRole::from_value(&serde_json::json!("sideways")).is_none());
+    }
+}

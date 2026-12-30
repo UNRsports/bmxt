@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { listSnapshotRuleCandidates } from "../../snapshot/snapshot-rule-candidates.ts"
+import { snapshotRuleCompletionZone } from "../../snapshot/snapshot-rule-completion.ts"
 import {
   incrementalPickerMatchMode,
   listImeCandidateHelpsFromUsage,
@@ -455,6 +457,63 @@ export function usePromptPickers(options: UsePromptPickersOptions) {
               tier: "third"
             }
           })
+        })
+        return
+      }
+
+      const snapshotRuleZone = snapshotRuleCompletionZone(ln, pos)
+      if (snapshotRuleZone !== null) {
+        if (imeTokenPickerDismissedRef.current && !tabOpenRequested) {
+          setSubCmdPicker(null)
+          return
+        }
+        tabPickerOpenRequestRef.current = false
+        const gen = ++syncPeerPickGenRef.current
+        const showRules = (candidates: string[], candidateRows: TokenPickerCandidateRow[] | undefined) => {
+          if (gen !== syncPeerPickGenRef.current) {
+            return
+          }
+          if (candidates.length === 0) {
+            setSubCmdPicker(null)
+            return
+          }
+          setSubCmdPicker((prev) => {
+            const sameSlot =
+              prev !== null &&
+              prev.tokenStart === snapshotRuleZone.tokenStart &&
+              prev.tokenEnd === snapshotRuleZone.tokenEnd &&
+              prev.tier === "third" &&
+              prev.candidates.length === candidates.length &&
+              prev.candidates.every((c, i) => c === candidates[i])
+            if (sameSlot && prev !== null && sameCandidateRows(prev.candidateRows, candidateRows)) {
+              return prev
+            }
+            return {
+              tokenStart: snapshotRuleZone.tokenStart,
+              tokenEnd: snapshotRuleZone.tokenEnd,
+              candidates,
+              candidateRows,
+              hi: sameSlot && prev ? Math.min(prev.hi, candidates.length - 1) : 0,
+              tier: "third"
+            }
+          })
+        }
+        if (snapshotRuleZone.kind === "flag") {
+          // EN: `snapshot -save 12 ` is already runnable, so offer `--rule` only on request.
+          const wanted =
+            tabOpenRequested || subCmdPickerRef.current !== null || snapshotRuleZone.prefix.length > 0
+          showRules(wanted ? ["--rule"] : [], undefined)
+          return
+        }
+        void listSnapshotRuleCandidates(snapshotRuleZone, options.sessionId).then((items) => {
+          showRules(
+            items.map((item) => item.rule.id),
+            items.map((item) => ({
+              title: item.rule.id,
+              detail: `${item.rule.scope} ${item.rule.url}`,
+              faviconSrc: null
+            }))
+          )
         })
         return
       }

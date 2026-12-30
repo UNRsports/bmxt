@@ -26,6 +26,16 @@
     { "name": "SECURITY_REASON_MAX_BYTES", "rust": "usize", "value": 900, "doc": "Max UTF-8 bytes of the optional human-readable reason on mutate requests." },
     { "name": "SECURITY_MUTATE_REPLY_TIMEOUT_MS", "rust": "u64", "value": 90000, "doc": "Sender wait for a mutate reply from security_grants peers (exceeds the hold TTL)." },
     { "name": "SECURITY_HOLD_PAUSE_MAX_MS", "rust": "u64", "value": 300000, "doc": "Longest total time a receiver stops the hold clock while the user answers that request in the approval picker. Only for requests sent with `waitExtends`." },
+    { "name": "SNAPSHOT_QUERY_CHUNK_BYTES", "rust": "usize", "value": 30000, "doc": "snapshot_query_result / snapshot_query_chunk text cap (UTF-8 bytes; JSON escaping stays within WIRE_SOFT_CAP_BYTES)." },
+    { "name": "SNAPSHOT_QUERY_MAX_BYTES", "rust": "usize", "value": 2200000, "doc": "Total text of one snapshot_query reply (UTF-8 bytes; covers SNAPSHOT_READ_MAX_BYTES and its notice)." },
+    { "name": "DATA_CHANNEL_FRAME_MAX_BYTES", "rust": "usize", "value": 60000, "doc": "Largest frame a sender puts on the CLI DataChannel (the transport limit is 65536 bytes)." },
+    { "name": "FILE_TRANSFER_CHUNK_RAW_BYTES", "rust": "usize", "value": 36000, "doc": "Raw file bytes in one file_transfer chunk (48000 base64url characters)." },
+    { "name": "FILE_TRANSFER_CHUNK_CHARS", "rust": "usize", "value": 48000, "doc": "base64url characters in one file_transfer chunk." },
+    { "name": "FILE_TRANSFER_MAX_CHUNKS", "rust": "u32", "value": 1500, "doc": "Max chunks per file_transfer." },
+    { "name": "FILE_TRANSFER_WINDOW", "rust": "u32", "value": 8, "doc": "Max unacknowledged file_transfer_chunk frames." },
+    { "name": "FILE_TRANSFER_IDLE_TIMEOUT_MS", "rust": "u64", "value": 60000, "doc": "A file_transfer without progress for this long is abandoned." },
+    { "name": "SETTINGS_APPLY_SEND_CHUNK_BYTES", "rust": "usize", "value": 56000, "doc": "JSON-escaped settings_apply chunk size a sender uses, so the frame fits DATA_CHANNEL_FRAME_MAX_BYTES." },
+    { "name": "SNAPSHOT_OPS_RESULT_MAX_BYTES", "rust": "usize", "value": 30000, "doc": "snapshot_ops_result text cap (UTF-8 bytes)." },
     { "name": "SECURITY_HOLD_NOTICE_WAIT_MAX_MS", "rust": "u32", "value": 360000, "doc": "Upper bound of `hold_notice.waitMs` (hold TTL + pause budget)." }
   ],
   "features": [
@@ -49,7 +59,14 @@
     "nav_lease_ctl",
     "nav_result_typing",
     "capabilities",
-    "security_grants"
+    "security_grants",
+    "storage_bridge",
+    "snapshot_file_open",
+    "snapshot_remote",
+    "nav_scroll",
+    "snapshot_scan",
+    "dom_list_paths",
+    "file_transfer"
   ],
   "capabilities": [
     { "token": "translator:ja-en", "doc": "Peer can translate ja→en locally (Chrome Translator API)." },
@@ -77,7 +94,13 @@
         { "name": "pattern", "type": "string" },
         { "name": "windowId", "type": "i64", "nullable": true },
         { "name": "bookmarkId", "type": "string", "nullable": true, "optional": true, "doc": "Present when source is bookmark (peer remove/move)." },
-        { "name": "parentId", "type": "string", "nullable": true, "optional": true }
+        { "name": "parentId", "type": "string", "nullable": true, "optional": true },
+        { "name": "path", "type": "string", "nullable": true, "optional": true, "maxBytes": 192, "doc": "Snapshot file path when source is snapshot." },
+        { "name": "store", "type": "string", "nullable": true, "optional": true, "maxBytes": 16, "doc": "Snapshot store: internal or bridge." },
+        { "name": "absolutePath", "type": "string", "nullable": true, "optional": true, "maxBytes": 1500, "doc": "Factual absolute path of the hit. Web channels use the URL; snapshot uses snapshot://store/path." },
+        { "name": "dateAdded", "type": "i64", "nullable": true, "optional": true, "doc": "Bookmark registration time in epoch milliseconds." },
+        { "name": "lastVisitTime", "type": "i64", "nullable": true, "optional": true, "doc": "History last visit time in epoch milliseconds." },
+        { "name": "visitCount", "type": "i64", "nullable": true, "optional": true }
       ]
     },
     {
@@ -316,7 +339,72 @@
             { "name": "text", "type": "string", "maxBytes": 24000 }
           ]
         },
-        { "tag": "heartbeat", "rust": "Heartbeat", "policyPassive": true, "fields": [], "feature": "nav_lease", "doc": "Renew the nav lease without other effects (feature nav_lease)." }
+        { "tag": "heartbeat", "rust": "Heartbeat", "policyPassive": true, "fields": [], "feature": "nav_lease", "doc": "Renew the nav lease without other effects (feature nav_lease)." },
+        {
+          "tag": "scroll",
+          "rust": "Scroll",
+          "policyPassive": true,
+          "feature": "nav_scroll",
+          "doc": "Scroll a page region without clicking (feature nav_scroll).",
+          "fields": [
+            { "name": "direction", "type": "string", "maxBytes": 8, "enum": ["up", "down"] },
+            { "name": "selector", "type": "string", "maxBytes": 512, "optional": true, "default": "" },
+            { "name": "stepVh", "type": "u32", "optional": true, "default": 100, "min": 1, "max": 200 }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SyncSnapshotQueryOp",
+      "tag": "kind",
+      "doc": "Peer snapshot reads (feature snapshot_remote).",
+      "variants": [
+        { "tag": "watch_list", "rust": "WatchList", "fields": [] },
+        { "tag": "rule_list", "rust": "RuleList", "fields": [] },
+        { "tag": "read", "rust": "Read", "fields": [{ "name": "path", "type": "string", "maxBytes": 192, "nonEmpty": true, "doc": "File name in the receiver's internal snapshot store." }] },
+        { "tag": "rule_candidates", "rust": "RuleCandidates", "fields": [{ "name": "tabId", "type": "u32", "max": 2147483647, "doc": "0 = the receiver's current target tab." }] },
+        {
+          "tag": "rule_preview",
+          "rust": "RulePreview",
+          "fields": [
+            { "name": "tabId", "type": "u32", "max": 2147483647, "doc": "0 = the receiver's current target tab." },
+            { "name": "include", "type": "string", "array": true, "maxItems": 8, "maxBytes": 512, "nonEmpty": true },
+            { "name": "exclude", "type": "string", "array": true, "maxItems": 8, "maxBytes": 512, "nonEmpty": true }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SyncSnapshotOp",
+      "tag": "kind",
+      "doc": "Peer snapshot changes (feature snapshot_remote).",
+      "variants": [
+        { "tag": "save", "rust": "Save", "fields": [{ "name": "tabId", "type": "u32", "max": 2147483647, "doc": "0 = the receiver's current target tab." }, { "name": "rule", "type": "string", "maxBytes": 64, "doc": "Snapshot rule id; empty = none." }] },
+        { "tag": "watch", "rust": "Watch", "fields": [{ "name": "tabId", "type": "u32", "max": 2147483647, "doc": "0 = the receiver's current target tab." }, { "name": "rule", "type": "string", "maxBytes": 64, "doc": "Snapshot rule id; empty = none." }] },
+        { "tag": "unwatch", "rust": "Unwatch", "fields": [{ "name": "tabId", "type": "u32", "max": 2147483647, "doc": "0 = the receiver's current target tab." }, { "name": "url", "type": "string", "maxBytes": 2048, "doc": "Watched https URL; empty = use tabId." }] },
+        {
+          "tag": "rule_set",
+          "rust": "RuleSet",
+          "fields": [
+            { "name": "id", "type": "string", "maxBytes": 64, "doc": "Existing rule id to update; empty = create." },
+            { "name": "scope", "type": "string", "maxBytes": 16, "enum": ["exact", "path", "host", "domain"] },
+            { "name": "url", "type": "string", "maxBytes": 2048, "nonEmpty": true },
+            { "name": "include", "type": "string", "array": true, "maxItems": 8, "maxBytes": 512, "nonEmpty": true },
+            { "name": "exclude", "type": "string", "array": true, "maxItems": 8, "maxBytes": 512, "nonEmpty": true }
+          ]
+        },
+        { "tag": "rule_delete", "rust": "RuleDelete", "destructive": true, "doc": "Destructive (§9.1): sent only by an explicit snapshot -rule-delete.", "fields": [{ "name": "id", "type": "string", "maxBytes": 64, "nonEmpty": true }] },
+        {
+          "tag": "scan",
+          "rust": "Scan",
+          "feature": "snapshot_scan",
+          "doc": "Scroll a watched tab and capture after each step (feature snapshot_scan).",
+          "fields": [
+            { "name": "tabId", "type": "u32", "max": 2147483647, "doc": "0 = the receiver's current target tab." },
+            { "name": "direction", "type": "string", "maxBytes": 8, "enum": ["up", "down"] },
+            { "name": "maxSteps", "type": "u32", "optional": true, "default": 0, "max": 10000, "doc": "0 = no step cap; stop at the edge or when the position does not move." }
+          ]
+        }
       ]
     }
   ],
@@ -515,7 +603,8 @@
         { "name": "scrollScan", "type": "bool", "optional": true, "default": false, "doc": "Lazy-load observe via scroll + fingerprint stability." },
         { "name": "scrollStepVh", "type": "u32", "nullable": true, "optional": true },
         { "name": "scrollMax", "type": "u32", "nullable": true, "optional": true },
-        { "name": "scrollStable", "type": "u32", "nullable": true, "optional": true }
+        { "name": "scrollStable", "type": "u32", "nullable": true, "optional": true },
+        { "name": "paths", "type": "bool", "optional": true, "default": false, "doc": "Append the dotted DOM path to each captured row (feature dom_list_paths)." }
       ]
     },
     {
@@ -625,6 +714,277 @@
         { "name": "sdp", "type": "string" },
         { "name": "ice", "type": "string", "array": true }
       ]
+    },
+    {
+      "type": "storage_bridge_put",
+      "rust": "StorageBridgePut",
+      "role": "request",
+      "reply": "storage_bridge_put_result",
+      "idempotent": false,
+      "policyClass": "setup",
+      "doc": "Chunked write of one allowed file into the localhost CLI bridge bundle (todo §41). CLI-only inbound; browsers refuse.",
+      "fields": [
+        { "name": "browser", "type": "string", "maxBytes": 16, "enum": ["chrome", "brave", "firefox"], "doc": "Sender browser kind (`chrome` | `brave` | `firefox`). Must match peer_announce.browser." },
+        { "name": "transferId", "type": "string", "maxBytes": 192, "nonEmpty": true },
+        { "name": "relPath", "type": "string", "maxBytes": 192, "nonEmpty": true, "doc": "Allowlisted relative path inside the bridge bundle." },
+        { "name": "seq", "type": "u32" },
+        { "name": "total", "type": "u32" },
+        { "name": "data", "type": "string", "maxBytes": 120000, "doc": "base64url chunk of the file bytes." }
+      ]
+    },
+    {
+      "type": "storage_bridge_put_result",
+      "rust": "StorageBridgePutResult",
+      "role": "response",
+      "fields": [{ "name": "written", "type": "bool", "default": false }]
+    },
+    {
+      "type": "storage_bridge_get",
+      "rust": "StorageBridgeGet",
+      "role": "request",
+      "reply": "storage_bridge_get_result",
+      "stream": "storage_bridge_get_chunk",
+      "idempotent": true,
+      "policyClass": "setup",
+      "doc": "Read one allowed file from the localhost CLI bridge bundle (todo §41). CLI replies with storage_bridge_get_result then chunks when present.",
+      "fields": [
+        { "name": "browser", "type": "string", "maxBytes": 16, "enum": ["chrome", "brave", "firefox"] },
+        { "name": "relPath", "type": "string", "maxBytes": 192, "nonEmpty": true }
+      ]
+    },
+    {
+      "type": "storage_bridge_get_result",
+      "rust": "StorageBridgeGetResult",
+      "role": "response",
+      "fields": [
+        { "name": "total", "type": "u32", "default": 0, "doc": "Chunk count. 0 when the file is missing." }
+      ]
+    },
+    {
+      "type": "storage_bridge_get_chunk",
+      "rust": "StorageBridgeGetChunk",
+      "role": "stream",
+      "fields": [
+        { "name": "seq", "type": "u32" },
+        { "name": "eof", "type": "bool" },
+        { "name": "data", "type": "string", "maxBytes": 120000 }
+      ]
+    },
+    {
+      "type": "storage_bridge_list",
+      "rust": "StorageBridgeList",
+      "role": "request",
+      "reply": "storage_bridge_list_result",
+      "idempotent": true,
+      "policyClass": "setup",
+      "doc": "List allowlisted files currently in the localhost CLI bridge bundle (todo §41).",
+      "fields": [{ "name": "browser", "type": "string", "maxBytes": 16, "enum": ["chrome", "brave", "firefox"] }]
+    },
+    {
+      "type": "storage_bridge_list_result",
+      "rust": "StorageBridgeListResult",
+      "role": "response",
+      "fields": [
+        { "name": "files", "type": "string", "array": true, "maxItems": 520, "maxBytes": 192, "nonEmpty": true }
+      ]
+    },
+    {
+      "type": "snapshot_file_stage",
+      "rust": "SnapshotFileStage",
+      "role": "request",
+      "reply": "snapshot_file_stage_result",
+      "idempotent": false,
+      "policyClass": "setup",
+      "doc": "Chunked write of one snapshot Markdown into the localhost CLI open-cache (todo §41). CLI-only inbound; browsers refuse.",
+      "fields": [
+        { "name": "browser", "type": "string", "maxBytes": 16, "enum": ["chrome", "brave", "firefox"], "doc": "Sender browser kind. Must match peer_announce.browser." },
+        { "name": "transferId", "type": "string", "maxBytes": 192, "nonEmpty": true },
+        { "name": "fileName", "type": "string", "maxBytes": 184, "nonEmpty": true, "doc": "Snapshot Markdown file name only (`*.md`, no slashes)." },
+        { "name": "seq", "type": "u32" },
+        { "name": "total", "type": "u32" },
+        { "name": "data", "type": "string", "maxBytes": 120000, "doc": "base64url chunk of the file bytes." }
+      ]
+    },
+    {
+      "type": "snapshot_file_stage_result",
+      "rust": "SnapshotFileStageResult",
+      "role": "response",
+      "fields": [{ "name": "written", "type": "bool", "default": false }]
+    },
+    {
+      "type": "snapshot_file_open",
+      "rust": "SnapshotFileOpen",
+      "role": "request",
+      "reply": "snapshot_file_open_result",
+      "idempotent": false,
+      "policyClass": "setup",
+      "doc": "Ask the localhost CLI to open a jailed snapshot Markdown file with the OS default app. CLI-only inbound; browsers refuse.",
+      "fields": [
+        { "name": "browser", "type": "string", "maxBytes": 16, "enum": ["chrome", "brave", "firefox"] },
+        { "name": "store", "type": "string", "maxBytes": 16, "enum": ["internal", "bridge"] },
+        { "name": "path", "type": "string", "maxBytes": 192, "nonEmpty": true }
+      ]
+    },
+    {
+      "type": "snapshot_file_open_result",
+      "rust": "SnapshotFileOpenResult",
+      "role": "response",
+      "fields": [
+        { "name": "openedPath", "type": "string", "optional": true, "maxBytes": 1024, "doc": "Absolute path the CLI opened, when ok." }
+      ]
+    },
+    {
+      "type": "file_transfer_begin",
+      "rust": "FileTransferBegin",
+      "role": "request",
+      "reply": "file_transfer_begin_result",
+      "idempotent": false,
+      "policyClass": "setup",
+      "doc": "Start writing one file to the localhost CLI (feature file_transfer, todo §51). CLI-only inbound; browsers refuse. size 0 deletes a bridge file at once.",
+      "fields": [
+        { "name": "browser", "type": "string", "maxBytes": 16, "enum": ["chrome", "brave", "firefox"], "doc": "Sender browser kind. Must match peer_announce.browser." },
+        { "name": "transferId", "type": "string", "maxBytes": 64, "nonEmpty": true },
+        { "name": "target", "type": "string", "maxBytes": 16, "enum": ["bridge", "open_cache"] },
+        { "name": "path", "type": "string", "maxBytes": 192, "nonEmpty": true, "doc": "bridge: allowlisted relative path. open_cache: snapshot Markdown file name." },
+        { "name": "size", "type": "u32", "max": 54000000, "doc": "Raw file bytes." },
+        { "name": "sha256", "type": "string", "maxBytes": 64, "nonEmpty": true, "doc": "Lowercase hex SHA-256 of the file bytes." },
+        { "name": "total", "type": "u32", "max": 1500, "doc": "Chunk count; 0 only when size is 0." },
+        { "name": "indexTitle", "type": "string", "optional": true, "maxBytes": 2048, "doc": "snapshots/index.json entry the CLI records after committing this snapshot." },
+        { "name": "indexUrl", "type": "string", "optional": true, "maxBytes": 8192 },
+        { "name": "indexSavedAt", "type": "string", "optional": true, "maxBytes": 64 }
+      ]
+    },
+    {
+      "type": "file_transfer_begin_result",
+      "rust": "FileTransferBeginResult",
+      "role": "response",
+      "fields": [{ "name": "written", "type": "bool", "default": false }]
+    },
+    {
+      "type": "file_transfer_chunk",
+      "rust": "FileTransferChunk",
+      "role": "request",
+      "reply": "file_transfer_chunk_result",
+      "idempotent": false,
+      "policyClass": "setup",
+      "doc": "One ordered chunk of a started file_transfer. The last chunk commits the file.",
+      "fields": [
+        { "name": "transferId", "type": "string", "maxBytes": 64, "nonEmpty": true },
+        { "name": "seq", "type": "u32", "max": 1499 },
+        { "name": "data", "type": "string", "maxBytes": 48000, "nonEmpty": true, "doc": "base64url (no padding) of at most FILE_TRANSFER_CHUNK_RAW_BYTES bytes." }
+      ]
+    },
+    {
+      "type": "file_transfer_chunk_result",
+      "rust": "FileTransferChunkResult",
+      "role": "response",
+      "fields": [
+        { "name": "received", "type": "u32", "default": 0, "max": 1500, "doc": "Chunks received so far." },
+        { "name": "written", "type": "bool", "default": false }
+      ]
+    },
+    {
+      "type": "file_transfer_abort",
+      "rust": "FileTransferAbort",
+      "role": "request",
+      "reply": "file_transfer_abort_result",
+      "idempotent": true,
+      "policyClass": "setup",
+      "doc": "Discard an unfinished file_transfer upload or stop a file_transfer_get stream.",
+      "fields": [{ "name": "transferId", "type": "string", "maxBytes": 64, "nonEmpty": true }]
+    },
+    {
+      "type": "file_transfer_abort_result",
+      "rust": "FileTransferAbortResult",
+      "role": "response",
+      "fields": []
+    },
+    {
+      "type": "file_transfer_get",
+      "rust": "FileTransferGet",
+      "role": "request",
+      "reply": "file_transfer_get_result",
+      "stream": "file_transfer_get_chunk",
+      "idempotent": true,
+      "policyClass": "setup",
+      "doc": "Read one bridge file, or the bridge file list as a JSON string array (source list). CLI-only inbound.",
+      "fields": [
+        { "name": "browser", "type": "string", "maxBytes": 16, "enum": ["chrome", "brave", "firefox"] },
+        { "name": "transferId", "type": "string", "maxBytes": 64, "nonEmpty": true },
+        { "name": "source", "type": "string", "maxBytes": 8, "enum": ["file", "list"] },
+        { "name": "path", "type": "string", "maxBytes": 192, "doc": "Allowlisted relative path for source file; empty for list." }
+      ]
+    },
+    {
+      "type": "file_transfer_get_result",
+      "rust": "FileTransferGetResult",
+      "role": "response",
+      "fields": [
+        { "name": "present", "type": "bool", "default": false },
+        { "name": "size", "type": "u32", "default": 0, "max": 54000000 },
+        { "name": "sha256", "type": "string", "default": "", "maxBytes": 64 },
+        { "name": "total", "type": "u32", "default": 0, "max": 1500 }
+      ]
+    },
+    {
+      "type": "file_transfer_get_chunk",
+      "rust": "FileTransferGetChunk",
+      "role": "stream",
+      "fields": [
+        { "name": "seq", "type": "u32", "max": 1499 },
+        { "name": "eof", "type": "bool" },
+        { "name": "data", "type": "string", "maxBytes": 48000 }
+      ]
+    },
+    {
+      "type": "snapshot_query",
+      "rust": "SnapshotQuery",
+      "role": "request",
+      "reply": "snapshot_query_result",
+      "stream": "snapshot_query_chunk",
+      "idempotent": true,
+      "policyClass": "read",
+      "doc": "Read peer snapshot state, bodies, selector candidates, or a rule preview (feature snapshot_remote).",
+      "fields": [
+        { "name": "op", "type": "SyncSnapshotQueryOp" },
+        { "name": "locale", "type": "string", "maxBytes": 8, "doc": "Locale hint (`en` / `ja`)." }
+      ]
+    },
+    {
+      "type": "snapshot_query_result",
+      "rust": "SnapshotQueryResult",
+      "role": "response",
+      "fields": [{ "name": "text", "type": "string", "maxBytes": 30000 }]
+    },
+    {
+      "type": "snapshot_query_chunk",
+      "rust": "SnapshotQueryChunk",
+      "role": "stream",
+      "doc": "Ordered snapshot_query text fragment (eof closes the stream for replyTo).",
+      "fields": [
+        { "name": "seq", "type": "u32", "max": 1000 },
+        { "name": "eof", "type": "bool" },
+        { "name": "text", "type": "string", "maxBytes": 30000 }
+      ]
+    },
+    {
+      "type": "snapshot_ops",
+      "rust": "SnapshotOps",
+      "role": "request",
+      "reply": "snapshot_ops_result",
+      "idempotent": false,
+      "policyClass": "mutate",
+      "doc": "Save, watch, unwatch, or change a snapshot rule on a peer browser (feature snapshot_remote).",
+      "fields": [
+        { "name": "op", "type": "SyncSnapshotOp" },
+        { "name": "locale", "type": "string", "maxBytes": 8, "doc": "Locale hint (`en` / `ja`)." }
+      ]
+    },
+    {
+      "type": "snapshot_ops_result",
+      "rust": "SnapshotOpsResult",
+      "role": "response",
+      "fields": [{ "name": "text", "type": "string", "maxBytes": 30000 }]
     },
     {
       "type": "peer_announce",

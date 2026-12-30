@@ -28,8 +28,8 @@ export type SmokeCase = {
 }
 
 /**
- * EN: Initial smoke set (~20). Expand carefully — headed workers=1.
- * JA: 初期スモーク（約20）。headed workers=1 のため慎重に増やす。
+ * EN: Safe smoke rows (help, usage, list, picker). Destructive and door lines stay in the dedicated e2e suites.
+ * JA: 安全なスモーク行（help · usage · list · picker）。破壊的操作と door を使う行は専用の e2e に任せる。
  */
 export const COMMAND_SMOKE_CASES: SmokeCase[] = [
   { id: "help", line: "help", assert: "log_ok" },
@@ -108,5 +108,54 @@ export const COMMAND_SMOKE_CASES: SmokeCase[] = [
     line: "dom -list",
     assert: "log_or_empty",
     tags: ["needs_https"]
+  },
+  { id: "forward", line: "forward", assert: "log_or_empty" },
+  {
+    id: "group-usage",
+    line: "group",
+    assert: "usage",
+    expectContains: "usage:"
+  },
+  {
+    id: "bookmark-help",
+    line: "bookmark help",
+    assert: "help_text",
+    expectContains: "bookmark"
+  },
+  {
+    id: "history-help",
+    line: "history help",
+    assert: "help_text",
+    expectContains: "history"
+  },
+  {
+    id: "jump-usage",
+    line: "jump",
+    assert: "usage",
+    expectContains: "usage:"
+  },
+  {
+    id: "new-window-usage",
+    line: "new-window",
+    assert: "usage",
+    expectContains: "usage:"
+  },
+  {
+    id: "nav-help",
+    line: "nav help",
+    assert: "help_text",
+    expectContains: "nav"
+  },
+  {
+    id: "password-help",
+    line: "password help",
+    assert: "help_text",
+    expectContains: "password"
+  },
+  {
+    id: "sync-help",
+    line: "sync help",
+    assert: "help_text",
+    expectContains: "sync"
   }
 ]

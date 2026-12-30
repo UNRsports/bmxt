@@ -38,6 +38,10 @@ describe("security guidance keys", () => {
       assert.ok(messages[key] !== undefined, key)
       assert.ok(messages[key].en.includes("{device}"), key)
       assert.ok(messages[key].ja.includes("{device}"), key)
+      if (token.startsWith("peer_grant_denied:")) {
+        assert.ok(messages[key].en.includes("{localDevice}"), key)
+        assert.ok(messages[key].ja.includes("{localDevice}"), key)
+      }
     }
   })
 

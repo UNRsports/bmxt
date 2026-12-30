@@ -4,9 +4,12 @@
 
 use bmxt_security::{classify, is_passive_op, PolicyClass};
 use bmxt_sync_wire::{
-    SyncBusCommand, SECURITY_HOLD_NOTICE_WAIT_MAX_MS, SECURITY_HOLD_TTL_MS,
+    SyncBusCommand, SyncSnapshotOp, SECURITY_HOLD_NOTICE_WAIT_MAX_MS, SECURITY_HOLD_TTL_MS,
     SECURITY_MUTATE_REPLY_TIMEOUT_MS, SYNC_REMOTE_QUERY_TIMEOUT_MS,
 };
+
+/// EN: Scan may run until the edge with no step cap. Stay under the hub RPC wait (420 s).
+const SNAPSHOT_SCAN_REPLY_TIMEOUT_MS: u64 = 400_000;
 
 /// EN: Feature token a receiver advertises when it holds mutations for approval.
 pub const SECURITY_GRANTS_FEATURE: &str = "security_grants";
@@ -39,6 +42,15 @@ pub fn peer_holds_mutations(features: Option<&[String]>) -> bool {
 
 /// EN: Reply wait for `cmd` (held requests wait for the approval TTL plus margin).
 pub fn reply_timeout_ms(cmd: &SyncBusCommand) -> u64 {
+    if matches!(
+        cmd,
+        SyncBusCommand::SnapshotOps {
+            op: SyncSnapshotOp::Scan { .. },
+            ..
+        }
+    ) {
+        return SNAPSHOT_SCAN_REPLY_TIMEOUT_MS;
+    }
     if receiver_holds(cmd) {
         SECURITY_MUTATE_REPLY_TIMEOUT_MS
     } else {
@@ -121,7 +133,35 @@ mod tests {
     #[test]
     fn passive_nav_ops_do_not_hold() {
         assert!(!receiver_holds(&nav(SyncNavControlOp::Heartbeat)));
+        assert!(!receiver_holds(&nav(SyncNavControlOp::Scroll {
+            direction: "down".into(),
+            selector: String::new(),
+            step_vh: 100,
+        })));
         assert!(receiver_holds(&nav(SyncNavControlOp::Click)));
+    }
+
+    #[test]
+    fn snapshot_scan_waits_longer_than_a_normal_mutation() {
+        let scan = SyncBusCommand::SnapshotOps {
+            id: "s1".into(),
+            from: "cli".into(),
+            op: SyncSnapshotOp::Scan {
+                tab_id: 3,
+                direction: "up".into(),
+                max_steps: 0,
+            },
+            locale: "en".into(),
+            idempotency_key: None,
+            reason: None,
+            wait_extends: None,
+        };
+        assert!(receiver_holds(&scan));
+        assert_eq!(reply_timeout_ms(&scan), SNAPSHOT_SCAN_REPLY_TIMEOUT_MS);
+        const {
+            assert!(SNAPSHOT_SCAN_REPLY_TIMEOUT_MS > SECURITY_MUTATE_REPLY_TIMEOUT_MS);
+            assert!(SNAPSHOT_SCAN_REPLY_TIMEOUT_MS < 420_000);
+        }
     }
 
     #[test]

@@ -62,6 +62,16 @@ export function searchEntryOffersOpenDestination(entry: PickerEntry): boolean {
   return sources.includes("history") || sources.includes("bookmark")
 }
 
+/** EN: True when a snapshot row can offer `--open-url` / `--open-file`. */
+export function searchEntryOffersSnapshotActions(entry: PickerEntry): boolean {
+  if (entry.source !== "snapshot") {
+    return false
+  }
+  const store = entry.meta?.store?.trim() ?? ""
+  const path = entry.meta?.path?.trim() ?? ""
+  return (store === "internal" || store === "bridge") && path.length > 0
+}
+
 /** EN: Picker row prefix for search results, e.g. `[history, page]` or `[⏱️ history]`. */
 export function searchPickerSourceLabel(
   entry: PickerEntry,

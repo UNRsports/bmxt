@@ -50,6 +50,11 @@ export function parseDomListArgsFromTokens(tokens: readonly string[]): ParsedDom
       showTag = true
       continue
     }
+    // EN: `--paths` is a list-output flag; picker open still uses flavor.
+    // JA: `--paths` は一覧出力のフラグ。ピッカー起動は flavor で判定する。
+    if (tok === "--paths") {
+      continue
+    }
     if (tok.startsWith("--")) {
       return null
     }

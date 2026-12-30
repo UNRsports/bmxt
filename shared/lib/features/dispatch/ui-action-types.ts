@@ -16,7 +16,8 @@ export type UiActionIR =
   | { kind: "session_setting_name"; name: string }
   | { kind: "group_new_from_selection" }
   | { kind: "set_mode"; feature_id: "dom" | "sync_remote_nav" | "tabs" | "translate" | "tutorial"; mode: "auto" | "en-ja" | "ja-en" | "manual" | "off" | "on" | "skip" | "start" | "status" }
-  | { kind: "snapshot_save"; line: string }
+  | { kind: "snapshot_save"; line: string; rule: string }
+  | { kind: "snapshot_rule_pick"; tab_id: number }
   | { kind: "open_picker"; device_id: string; device_scope: string; line: string; list_id: string; show_url: string }
   | { kind: "picker_pass" }
   | { kind: "password_op"; minutes: string; op: "change" | "join" | "lock" | "purge_legacy" | "reset" | "session" | "set" | "status" | "unlock" }
@@ -36,14 +37,15 @@ export type UiActionIR =
   | { kind: "setting_cancel" }
   | { kind: "setting_set"; key: string; value: string }
   | { kind: "setting_export" }
+  | { kind: "setting_log_export" }
   | { kind: "setting_import" }
   | { kind: "setting_bg_import"; layer: string }
   | { kind: "setting_reset_default" }
   | { kind: "setting_restore_setup" }
-  | { kind: "setting_storage"; mode: "external" | "internal" }
+  | { kind: "setting_storage"; mode: "bridge" | "external" | "internal" }
   | { kind: "setting_pick_dir" }
   | { kind: "setting_reload" }
-  | { kind: "setting_snapshot_storage"; mode: "bundled" | "vault" }
+  | { kind: "setting_snapshot_storage"; mode: "bridge" | "bundled" | "external" | "internal" | "vault" }
   | { kind: "setting_snapshot_pick_dir" }
   | { kind: "sync_setname"; name: string }
   | { kind: "sync_peer_grant"; action: "allow" | "deny"; device_id: string; kinds: string }

@@ -59,6 +59,26 @@ pub const SECURITY_REASON_MAX_BYTES: usize = 900;
 pub const SECURITY_MUTATE_REPLY_TIMEOUT_MS: u64 = 90_000;
 /// EN: Longest total time a receiver stops the hold clock while the user answers that request in the approval picker. Only for requests sent with `waitExtends`.
 pub const SECURITY_HOLD_PAUSE_MAX_MS: u64 = 300_000;
+/// EN: snapshot_query_result / snapshot_query_chunk text cap (UTF-8 bytes; JSON escaping stays within WIRE_SOFT_CAP_BYTES).
+pub const SNAPSHOT_QUERY_CHUNK_BYTES: usize = 30_000;
+/// EN: Total text of one snapshot_query reply (UTF-8 bytes; covers SNAPSHOT_READ_MAX_BYTES and its notice).
+pub const SNAPSHOT_QUERY_MAX_BYTES: usize = 2_200_000;
+/// EN: Largest frame a sender puts on the CLI DataChannel (the transport limit is 65536 bytes).
+pub const DATA_CHANNEL_FRAME_MAX_BYTES: usize = 60_000;
+/// EN: Raw file bytes in one file_transfer chunk (48000 base64url characters).
+pub const FILE_TRANSFER_CHUNK_RAW_BYTES: usize = 36_000;
+/// EN: base64url characters in one file_transfer chunk.
+pub const FILE_TRANSFER_CHUNK_CHARS: usize = 48_000;
+/// EN: Max chunks per file_transfer.
+pub const FILE_TRANSFER_MAX_CHUNKS: u32 = 1_500;
+/// EN: Max unacknowledged file_transfer_chunk frames.
+pub const FILE_TRANSFER_WINDOW: u32 = 8;
+/// EN: A file_transfer without progress for this long is abandoned.
+pub const FILE_TRANSFER_IDLE_TIMEOUT_MS: u64 = 60_000;
+/// EN: JSON-escaped settings_apply chunk size a sender uses, so the frame fits DATA_CHANNEL_FRAME_MAX_BYTES.
+pub const SETTINGS_APPLY_SEND_CHUNK_BYTES: usize = 56_000;
+/// EN: snapshot_ops_result text cap (UTF-8 bytes).
+pub const SNAPSHOT_OPS_RESULT_MAX_BYTES: usize = 30_000;
 /// EN: Upper bound of `hold_notice.waitMs` (hold TTL + pause budget).
 pub const SECURITY_HOLD_NOTICE_WAIT_MAX_MS: u32 = 360_000;
 
@@ -85,6 +105,13 @@ pub const BMXT_COMPAT_FEATURES: &[&str] = &[
     "nav_result_typing",
     "capabilities",
     "security_grants",
+    "storage_bridge",
+    "snapshot_file_open",
+    "snapshot_remote",
+    "nav_scroll",
+    "snapshot_scan",
+    "dom_list_paths",
+    "file_transfer",
 ];
 
 /// EN: Closed capability vocabulary (peer_announce.capabilities).
@@ -126,6 +153,31 @@ pub const SYNC_BUS_MESSAGE_TYPES: &[&str] = &[
     "nav_control_result",
     "mesh_peers",
     "mesh_signal",
+    "storage_bridge_put",
+    "storage_bridge_put_result",
+    "storage_bridge_get",
+    "storage_bridge_get_result",
+    "storage_bridge_get_chunk",
+    "storage_bridge_list",
+    "storage_bridge_list_result",
+    "snapshot_file_stage",
+    "snapshot_file_stage_result",
+    "snapshot_file_open",
+    "snapshot_file_open_result",
+    "file_transfer_begin",
+    "file_transfer_begin_result",
+    "file_transfer_chunk",
+    "file_transfer_chunk_result",
+    "file_transfer_abort",
+    "file_transfer_abort_result",
+    "file_transfer_get",
+    "file_transfer_get_result",
+    "file_transfer_get_chunk",
+    "snapshot_query",
+    "snapshot_query_result",
+    "snapshot_query_chunk",
+    "snapshot_ops",
+    "snapshot_ops_result",
     "peer_announce",
     "hold_notice",
 ];
@@ -138,6 +190,11 @@ pub const SYNC_BUS_IDEMPOTENT_REQUESTS: &[&str] = &[
     "probe_capabilities",
     "dom_list",
     "tab_capture",
+    "storage_bridge_get",
+    "storage_bridge_list",
+    "file_transfer_abort",
+    "file_transfer_get",
+    "snapshot_query",
 ];
 
 fn default_true() -> bool {
@@ -181,10 +238,31 @@ pub struct SyncRemoteSearchHit {
     pub bookmark_id: Option<String>,
     #[serde(rename = "parentId", default, skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<String>,
+    /// EN: Snapshot file path when source is snapshot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// EN: Snapshot store: internal or bridge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub store: Option<String>,
+    /// EN: Factual absolute path of the hit. Web channels use the URL; snapshot uses snapshot://store/path.
+    #[serde(rename = "absolutePath", default, skip_serializing_if = "Option::is_none")]
+    pub absolute_path: Option<String>,
+    /// EN: Bookmark registration time in epoch milliseconds.
+    #[serde(rename = "dateAdded", default, skip_serializing_if = "Option::is_none")]
+    pub date_added: Option<i64>,
+    /// EN: History last visit time in epoch milliseconds.
+    #[serde(rename = "lastVisitTime", default, skip_serializing_if = "Option::is_none")]
+    pub last_visit_time: Option<i64>,
+    #[serde(rename = "visitCount", default, skip_serializing_if = "Option::is_none")]
+    pub visit_count: Option<i64>,
 }
 
 impl SyncRemoteSearchHit {
     pub fn validate(&self) -> Result<(), WireError> {
+        let SyncRemoteSearchHit { path, store, absolute_path, .. } = self;
+        if let Some(value) = path { if value.len() > 192 { return Err(WireError::TooLarge); } }
+        if let Some(value) = store { if value.len() > 16 { return Err(WireError::TooLarge); } }
+        if let Some(value) = absolute_path { if value.len() > 1500 { return Err(WireError::TooLarge); } }
         Ok(())
     }
 }
@@ -545,6 +623,15 @@ pub enum SyncNavControlOp {
     /// EN: Renew the nav lease without other effects (feature nav_lease).
     #[serde(rename = "heartbeat")]
     Heartbeat,
+    /// EN: Scroll a page region without clicking (feature nav_scroll).
+    #[serde(rename = "scroll")]
+    Scroll {
+        direction: String,
+        #[serde(default = "default_str_")]
+        selector: String,
+        #[serde(rename = "stepVh", default)]
+        step_vh: u32,
+    },
 }
 
 impl SyncNavControlOp {
@@ -578,6 +665,13 @@ impl SyncNavControlOp {
                 if text.len() > 24000 { return Err(WireError::TooLarge); }
             }
             SyncNavControlOp::Heartbeat => {}
+            SyncNavControlOp::Scroll { direction, selector, step_vh, .. } => {
+                if direction.len() > 8 { return Err(WireError::TooLarge); }
+                if !["up", "down"].contains(&direction.as_str()) { return Err(WireError::Invalid); }
+                if selector.len() > 512 { return Err(WireError::TooLarge); }
+                if *step_vh < 1 { return Err(WireError::Invalid); }
+                if *step_vh > 200 { return Err(WireError::Invalid); }
+            }
         }
         Ok(())
     }
@@ -596,6 +690,177 @@ impl SyncNavControlOp {
             SyncNavControlOp::MovePath { .. } => "move_path",
             SyncNavControlOp::TypePath { .. } => "type_path",
             SyncNavControlOp::Heartbeat => "heartbeat",
+            SyncNavControlOp::Scroll { .. } => "scroll",
+        }
+    }
+}
+
+/// EN: Peer snapshot reads (feature snapshot_remote).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum SyncSnapshotQueryOp {
+    #[serde(rename = "watch_list")]
+    WatchList,
+    #[serde(rename = "rule_list")]
+    RuleList,
+    #[serde(rename = "read")]
+    Read {
+        /// EN: File name in the receiver's internal snapshot store.
+        path: String,
+    },
+    #[serde(rename = "rule_candidates")]
+    RuleCandidates {
+        /// EN: 0 = the receiver's current target tab.
+        #[serde(rename = "tabId")]
+        tab_id: u32,
+    },
+    #[serde(rename = "rule_preview")]
+    RulePreview {
+        /// EN: 0 = the receiver's current target tab.
+        #[serde(rename = "tabId")]
+        tab_id: u32,
+        include: Vec<String>,
+        exclude: Vec<String>,
+    },
+}
+
+impl SyncSnapshotQueryOp {
+    pub fn validate(&self) -> Result<(), WireError> {
+        match self {
+            SyncSnapshotQueryOp::WatchList => {}
+            SyncSnapshotQueryOp::RuleList => {}
+            SyncSnapshotQueryOp::Read { path, .. } => {
+                if path.is_empty() { return Err(WireError::Invalid); }
+                if path.len() > 192 { return Err(WireError::TooLarge); }
+            }
+            SyncSnapshotQueryOp::RuleCandidates { tab_id, .. } => {
+                if *tab_id > 2147483647 { return Err(WireError::Invalid); }
+            }
+            SyncSnapshotQueryOp::RulePreview { tab_id, include, exclude, .. } => {
+                if *tab_id > 2147483647 { return Err(WireError::Invalid); }
+                if include.len() > 8 { return Err(WireError::TooLarge); }
+                for item in include.iter() { if item.is_empty() { return Err(WireError::Invalid); } if item.len() > 512 { return Err(WireError::TooLarge); } }
+                if exclude.len() > 8 { return Err(WireError::TooLarge); }
+                for item in exclude.iter() { if item.is_empty() { return Err(WireError::Invalid); } if item.len() > 512 { return Err(WireError::TooLarge); } }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn tag(&self) -> &'static str {
+        match self {
+            SyncSnapshotQueryOp::WatchList => "watch_list",
+            SyncSnapshotQueryOp::RuleList => "rule_list",
+            SyncSnapshotQueryOp::Read { .. } => "read",
+            SyncSnapshotQueryOp::RuleCandidates { .. } => "rule_candidates",
+            SyncSnapshotQueryOp::RulePreview { .. } => "rule_preview",
+        }
+    }
+}
+
+/// EN: Peer snapshot changes (feature snapshot_remote).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum SyncSnapshotOp {
+    #[serde(rename = "save")]
+    Save {
+        /// EN: 0 = the receiver's current target tab.
+        #[serde(rename = "tabId")]
+        tab_id: u32,
+        /// EN: Snapshot rule id; empty = none.
+        rule: String,
+    },
+    #[serde(rename = "watch")]
+    Watch {
+        /// EN: 0 = the receiver's current target tab.
+        #[serde(rename = "tabId")]
+        tab_id: u32,
+        /// EN: Snapshot rule id; empty = none.
+        rule: String,
+    },
+    #[serde(rename = "unwatch")]
+    Unwatch {
+        /// EN: 0 = the receiver's current target tab.
+        #[serde(rename = "tabId")]
+        tab_id: u32,
+        /// EN: Watched https URL; empty = use tabId.
+        url: String,
+    },
+    #[serde(rename = "rule_set")]
+    RuleSet {
+        /// EN: Existing rule id to update; empty = create.
+        id: String,
+        scope: String,
+        url: String,
+        include: Vec<String>,
+        exclude: Vec<String>,
+    },
+    /// EN: Destructive (§9.1): sent only by an explicit snapshot -rule-delete.
+    #[serde(rename = "rule_delete")]
+    RuleDelete {
+        id: String,
+    },
+    /// EN: Scroll a watched tab and capture after each step (feature snapshot_scan).
+    #[serde(rename = "scan")]
+    Scan {
+        /// EN: 0 = the receiver's current target tab.
+        #[serde(rename = "tabId")]
+        tab_id: u32,
+        direction: String,
+        /// EN: 0 = no step cap; stop at the edge or when the position does not move.
+        #[serde(rename = "maxSteps", default)]
+        max_steps: u32,
+    },
+}
+
+impl SyncSnapshotOp {
+    pub fn validate(&self) -> Result<(), WireError> {
+        match self {
+            SyncSnapshotOp::Save { tab_id, rule, .. } => {
+                if *tab_id > 2147483647 { return Err(WireError::Invalid); }
+                if rule.len() > 64 { return Err(WireError::TooLarge); }
+            }
+            SyncSnapshotOp::Watch { tab_id, rule, .. } => {
+                if *tab_id > 2147483647 { return Err(WireError::Invalid); }
+                if rule.len() > 64 { return Err(WireError::TooLarge); }
+            }
+            SyncSnapshotOp::Unwatch { tab_id, url, .. } => {
+                if *tab_id > 2147483647 { return Err(WireError::Invalid); }
+                if url.len() > 2048 { return Err(WireError::TooLarge); }
+            }
+            SyncSnapshotOp::RuleSet { id, scope, url, include, exclude, .. } => {
+                if id.len() > 64 { return Err(WireError::TooLarge); }
+                if scope.len() > 16 { return Err(WireError::TooLarge); }
+                if !["exact", "path", "host", "domain"].contains(&scope.as_str()) { return Err(WireError::Invalid); }
+                if url.is_empty() { return Err(WireError::Invalid); }
+                if url.len() > 2048 { return Err(WireError::TooLarge); }
+                if include.len() > 8 { return Err(WireError::TooLarge); }
+                for item in include.iter() { if item.is_empty() { return Err(WireError::Invalid); } if item.len() > 512 { return Err(WireError::TooLarge); } }
+                if exclude.len() > 8 { return Err(WireError::TooLarge); }
+                for item in exclude.iter() { if item.is_empty() { return Err(WireError::Invalid); } if item.len() > 512 { return Err(WireError::TooLarge); } }
+            }
+            SyncSnapshotOp::RuleDelete { id, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if id.len() > 64 { return Err(WireError::TooLarge); }
+            }
+            SyncSnapshotOp::Scan { tab_id, direction, max_steps, .. } => {
+                if *tab_id > 2147483647 { return Err(WireError::Invalid); }
+                if direction.len() > 8 { return Err(WireError::TooLarge); }
+                if !["up", "down"].contains(&direction.as_str()) { return Err(WireError::Invalid); }
+                if *max_steps > 10000 { return Err(WireError::Invalid); }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn tag(&self) -> &'static str {
+        match self {
+            SyncSnapshotOp::Save { .. } => "save",
+            SyncSnapshotOp::Watch { .. } => "watch",
+            SyncSnapshotOp::Unwatch { .. } => "unwatch",
+            SyncSnapshotOp::RuleSet { .. } => "rule_set",
+            SyncSnapshotOp::RuleDelete { .. } => "rule_delete",
+            SyncSnapshotOp::Scan { .. } => "scan",
         }
     }
 }
@@ -856,6 +1121,9 @@ pub enum SyncBusCommand {
         scroll_max: Option<u32>,
         #[serde(rename = "scrollStable", default, skip_serializing_if = "Option::is_none")]
         scroll_stable: Option<u32>,
+        /// EN: Append the dotted DOM path to each captured row (feature dom_list_paths).
+        #[serde(default)]
+        paths: bool,
     },
     #[serde(rename = "dom_list_result")]
     DomListResult {
@@ -997,6 +1265,328 @@ pub enum SyncBusCommand {
         session_id: String,
         sdp: String,
         ice: Vec<String>,
+    },
+    /// EN: Chunked write of one allowed file into the localhost CLI bridge bundle (todo §41). CLI-only inbound; browsers refuse.
+    #[serde(rename = "storage_bridge_put")]
+    StorageBridgePut {
+        id: String,
+        from: String,
+        /// EN: Sender browser kind (`chrome` | `brave` | `firefox`). Must match peer_announce.browser.
+        browser: String,
+        #[serde(rename = "transferId")]
+        transfer_id: String,
+        /// EN: Allowlisted relative path inside the bridge bundle.
+        #[serde(rename = "relPath")]
+        rel_path: String,
+        seq: u32,
+        total: u32,
+        /// EN: base64url chunk of the file bytes.
+        data: String,
+        /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
+        #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
+        idempotency_key: Option<String>,
+    },
+    #[serde(rename = "storage_bridge_put_result")]
+    StorageBridgePutResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        #[serde(default)]
+        written: bool,
+    },
+    /// EN: Read one allowed file from the localhost CLI bridge bundle (todo §41). CLI replies with storage_bridge_get_result then chunks when present.
+    #[serde(rename = "storage_bridge_get")]
+    StorageBridgeGet {
+        id: String,
+        from: String,
+        browser: String,
+        #[serde(rename = "relPath")]
+        rel_path: String,
+    },
+    #[serde(rename = "storage_bridge_get_result")]
+    StorageBridgeGetResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        /// EN: Chunk count. 0 when the file is missing.
+        #[serde(default)]
+        total: u32,
+    },
+    #[serde(rename = "storage_bridge_get_chunk")]
+    StorageBridgeGetChunk {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        seq: u32,
+        eof: bool,
+        data: String,
+    },
+    /// EN: List allowlisted files currently in the localhost CLI bridge bundle (todo §41).
+    #[serde(rename = "storage_bridge_list")]
+    StorageBridgeList {
+        id: String,
+        from: String,
+        browser: String,
+    },
+    #[serde(rename = "storage_bridge_list_result")]
+    StorageBridgeListResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        files: Vec<String>,
+    },
+    /// EN: Chunked write of one snapshot Markdown into the localhost CLI open-cache (todo §41). CLI-only inbound; browsers refuse.
+    #[serde(rename = "snapshot_file_stage")]
+    SnapshotFileStage {
+        id: String,
+        from: String,
+        /// EN: Sender browser kind. Must match peer_announce.browser.
+        browser: String,
+        #[serde(rename = "transferId")]
+        transfer_id: String,
+        /// EN: Snapshot Markdown file name only (`*.md`, no slashes).
+        #[serde(rename = "fileName")]
+        file_name: String,
+        seq: u32,
+        total: u32,
+        /// EN: base64url chunk of the file bytes.
+        data: String,
+        /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
+        #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
+        idempotency_key: Option<String>,
+    },
+    #[serde(rename = "snapshot_file_stage_result")]
+    SnapshotFileStageResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        #[serde(default)]
+        written: bool,
+    },
+    /// EN: Ask the localhost CLI to open a jailed snapshot Markdown file with the OS default app. CLI-only inbound; browsers refuse.
+    #[serde(rename = "snapshot_file_open")]
+    SnapshotFileOpen {
+        id: String,
+        from: String,
+        browser: String,
+        store: String,
+        path: String,
+        /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
+        #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
+        idempotency_key: Option<String>,
+    },
+    #[serde(rename = "snapshot_file_open_result")]
+    SnapshotFileOpenResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        /// EN: Absolute path the CLI opened, when ok.
+        #[serde(rename = "openedPath", default, skip_serializing_if = "Option::is_none")]
+        opened_path: Option<String>,
+    },
+    /// EN: Start writing one file to the localhost CLI (feature file_transfer, todo §51). CLI-only inbound; browsers refuse. size 0 deletes a bridge file at once.
+    #[serde(rename = "file_transfer_begin")]
+    FileTransferBegin {
+        id: String,
+        from: String,
+        /// EN: Sender browser kind. Must match peer_announce.browser.
+        browser: String,
+        #[serde(rename = "transferId")]
+        transfer_id: String,
+        target: String,
+        /// EN: bridge: allowlisted relative path. open_cache: snapshot Markdown file name.
+        path: String,
+        /// EN: Raw file bytes.
+        size: u32,
+        /// EN: Lowercase hex SHA-256 of the file bytes.
+        sha256: String,
+        /// EN: Chunk count; 0 only when size is 0.
+        total: u32,
+        /// EN: snapshots/index.json entry the CLI records after committing this snapshot.
+        #[serde(rename = "indexTitle", default, skip_serializing_if = "Option::is_none")]
+        index_title: Option<String>,
+        #[serde(rename = "indexUrl", default, skip_serializing_if = "Option::is_none")]
+        index_url: Option<String>,
+        #[serde(rename = "indexSavedAt", default, skip_serializing_if = "Option::is_none")]
+        index_saved_at: Option<String>,
+        /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
+        #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
+        idempotency_key: Option<String>,
+    },
+    #[serde(rename = "file_transfer_begin_result")]
+    FileTransferBeginResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        #[serde(default)]
+        written: bool,
+    },
+    /// EN: One ordered chunk of a started file_transfer. The last chunk commits the file.
+    #[serde(rename = "file_transfer_chunk")]
+    FileTransferChunk {
+        id: String,
+        from: String,
+        #[serde(rename = "transferId")]
+        transfer_id: String,
+        seq: u32,
+        /// EN: base64url (no padding) of at most FILE_TRANSFER_CHUNK_RAW_BYTES bytes.
+        data: String,
+        /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
+        #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
+        idempotency_key: Option<String>,
+    },
+    #[serde(rename = "file_transfer_chunk_result")]
+    FileTransferChunkResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        /// EN: Chunks received so far.
+        #[serde(default)]
+        received: u32,
+        #[serde(default)]
+        written: bool,
+    },
+    /// EN: Discard an unfinished file_transfer upload or stop a file_transfer_get stream.
+    #[serde(rename = "file_transfer_abort")]
+    FileTransferAbort {
+        id: String,
+        from: String,
+        #[serde(rename = "transferId")]
+        transfer_id: String,
+    },
+    #[serde(rename = "file_transfer_abort_result")]
+    FileTransferAbortResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+    },
+    /// EN: Read one bridge file, or the bridge file list as a JSON string array (source list). CLI-only inbound.
+    #[serde(rename = "file_transfer_get")]
+    FileTransferGet {
+        id: String,
+        from: String,
+        browser: String,
+        #[serde(rename = "transferId")]
+        transfer_id: String,
+        source: String,
+        /// EN: Allowlisted relative path for source file; empty for list.
+        path: String,
+    },
+    #[serde(rename = "file_transfer_get_result")]
+    FileTransferGetResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        #[serde(default)]
+        present: bool,
+        #[serde(default)]
+        size: u32,
+        #[serde(default = "default_str_")]
+        sha256: String,
+        #[serde(default)]
+        total: u32,
+    },
+    #[serde(rename = "file_transfer_get_chunk")]
+    FileTransferGetChunk {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        seq: u32,
+        eof: bool,
+        data: String,
+    },
+    /// EN: Read peer snapshot state, bodies, selector candidates, or a rule preview (feature snapshot_remote).
+    #[serde(rename = "snapshot_query")]
+    SnapshotQuery {
+        id: String,
+        from: String,
+        op: SyncSnapshotQueryOp,
+        /// EN: Locale hint (`en` / `ja`).
+        locale: String,
+    },
+    #[serde(rename = "snapshot_query_result")]
+    SnapshotQueryResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        text: String,
+    },
+    /// EN: Ordered snapshot_query text fragment (eof closes the stream for replyTo).
+    #[serde(rename = "snapshot_query_chunk")]
+    SnapshotQueryChunk {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        seq: u32,
+        eof: bool,
+        text: String,
+    },
+    /// EN: Save, watch, unwatch, or change a snapshot rule on a peer browser (feature snapshot_remote).
+    #[serde(rename = "snapshot_ops")]
+    SnapshotOps {
+        id: String,
+        from: String,
+        op: SyncSnapshotOp,
+        /// EN: Locale hint (`en` / `ja`).
+        locale: String,
+        /// EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+        /// EN: Sender extends its reply wait when the receiver answers `hold_notice` `paused` with `waitMs`.
+        #[serde(rename = "waitExtends", default, skip_serializing_if = "Option::is_none")]
+        wait_extends: Option<bool>,
+        /// EN: Receiver de-duplicates retries with the same key (feature idempotency_key).
+        #[serde(rename = "idempotencyKey", default, skip_serializing_if = "Option::is_none")]
+        idempotency_key: Option<String>,
+    },
+    #[serde(rename = "snapshot_ops_result")]
+    SnapshotOpsResult {
+        id: String,
+        #[serde(rename = "replyTo")]
+        reply_to: String,
+        from: String,
+        ok: bool,
+        detail: Option<String>,
+        text: String,
     },
     /// EN: Advertise wire protocol + feature set (+ optional capabilities).
     #[serde(rename = "peer_announce")]
@@ -1189,6 +1779,186 @@ impl SyncBusCommand {
                 if from.is_empty() { return Err(WireError::Invalid); }
                 if !["offer", "answer"].contains(&role.as_str()) { return Err(WireError::Invalid); }
             }
+            SyncBusCommand::StorageBridgePut { id, from, browser, transfer_id, rel_path, data, idempotency_key, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if browser.len() > 16 { return Err(WireError::TooLarge); }
+                if !["chrome", "brave", "firefox"].contains(&browser.as_str()) { return Err(WireError::Invalid); }
+                if transfer_id.is_empty() { return Err(WireError::Invalid); }
+                if transfer_id.len() > 192 { return Err(WireError::TooLarge); }
+                if rel_path.is_empty() { return Err(WireError::Invalid); }
+                if rel_path.len() > 192 { return Err(WireError::TooLarge); }
+                if data.len() > 120000 { return Err(WireError::TooLarge); }
+                if let Some(value) = idempotency_key { if value.len() > 192 { return Err(WireError::TooLarge); } }
+            }
+            SyncBusCommand::StorageBridgePutResult { id, from, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+            }
+            SyncBusCommand::StorageBridgeGet { id, from, browser, rel_path, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if browser.len() > 16 { return Err(WireError::TooLarge); }
+                if !["chrome", "brave", "firefox"].contains(&browser.as_str()) { return Err(WireError::Invalid); }
+                if rel_path.is_empty() { return Err(WireError::Invalid); }
+                if rel_path.len() > 192 { return Err(WireError::TooLarge); }
+            }
+            SyncBusCommand::StorageBridgeGetResult { id, from, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+            }
+            SyncBusCommand::StorageBridgeGetChunk { id, from, data, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if data.len() > 120000 { return Err(WireError::TooLarge); }
+            }
+            SyncBusCommand::StorageBridgeList { id, from, browser, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if browser.len() > 16 { return Err(WireError::TooLarge); }
+                if !["chrome", "brave", "firefox"].contains(&browser.as_str()) { return Err(WireError::Invalid); }
+            }
+            SyncBusCommand::StorageBridgeListResult { id, from, files, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if files.len() > 520 { return Err(WireError::TooLarge); }
+                for item in files.iter() { if item.is_empty() { return Err(WireError::Invalid); } if item.len() > 192 { return Err(WireError::TooLarge); } }
+            }
+            SyncBusCommand::SnapshotFileStage { id, from, browser, transfer_id, file_name, data, idempotency_key, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if browser.len() > 16 { return Err(WireError::TooLarge); }
+                if !["chrome", "brave", "firefox"].contains(&browser.as_str()) { return Err(WireError::Invalid); }
+                if transfer_id.is_empty() { return Err(WireError::Invalid); }
+                if transfer_id.len() > 192 { return Err(WireError::TooLarge); }
+                if file_name.is_empty() { return Err(WireError::Invalid); }
+                if file_name.len() > 184 { return Err(WireError::TooLarge); }
+                if data.len() > 120000 { return Err(WireError::TooLarge); }
+                if let Some(value) = idempotency_key { if value.len() > 192 { return Err(WireError::TooLarge); } }
+            }
+            SyncBusCommand::SnapshotFileStageResult { id, from, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+            }
+            SyncBusCommand::SnapshotFileOpen { id, from, browser, store, path, idempotency_key, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if browser.len() > 16 { return Err(WireError::TooLarge); }
+                if !["chrome", "brave", "firefox"].contains(&browser.as_str()) { return Err(WireError::Invalid); }
+                if store.len() > 16 { return Err(WireError::TooLarge); }
+                if !["internal", "bridge"].contains(&store.as_str()) { return Err(WireError::Invalid); }
+                if path.is_empty() { return Err(WireError::Invalid); }
+                if path.len() > 192 { return Err(WireError::TooLarge); }
+                if let Some(value) = idempotency_key { if value.len() > 192 { return Err(WireError::TooLarge); } }
+            }
+            SyncBusCommand::SnapshotFileOpenResult { id, from, opened_path, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if let Some(value) = opened_path { if value.len() > 1024 { return Err(WireError::TooLarge); } }
+            }
+            SyncBusCommand::FileTransferBegin { id, from, browser, transfer_id, target, path, size, sha256, total, index_title, index_url, index_saved_at, idempotency_key, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if browser.len() > 16 { return Err(WireError::TooLarge); }
+                if !["chrome", "brave", "firefox"].contains(&browser.as_str()) { return Err(WireError::Invalid); }
+                if transfer_id.is_empty() { return Err(WireError::Invalid); }
+                if transfer_id.len() > 64 { return Err(WireError::TooLarge); }
+                if target.len() > 16 { return Err(WireError::TooLarge); }
+                if !["bridge", "open_cache"].contains(&target.as_str()) { return Err(WireError::Invalid); }
+                if path.is_empty() { return Err(WireError::Invalid); }
+                if path.len() > 192 { return Err(WireError::TooLarge); }
+                if *size > 54000000 { return Err(WireError::Invalid); }
+                if sha256.is_empty() { return Err(WireError::Invalid); }
+                if sha256.len() > 64 { return Err(WireError::TooLarge); }
+                if *total > 1500 { return Err(WireError::Invalid); }
+                if let Some(value) = index_title { if value.len() > 2048 { return Err(WireError::TooLarge); } }
+                if let Some(value) = index_url { if value.len() > 8192 { return Err(WireError::TooLarge); } }
+                if let Some(value) = index_saved_at { if value.len() > 64 { return Err(WireError::TooLarge); } }
+                if let Some(value) = idempotency_key { if value.len() > 192 { return Err(WireError::TooLarge); } }
+            }
+            SyncBusCommand::FileTransferBeginResult { id, from, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+            }
+            SyncBusCommand::FileTransferChunk { id, from, transfer_id, seq, data, idempotency_key, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if transfer_id.is_empty() { return Err(WireError::Invalid); }
+                if transfer_id.len() > 64 { return Err(WireError::TooLarge); }
+                if *seq > 1499 { return Err(WireError::Invalid); }
+                if data.is_empty() { return Err(WireError::Invalid); }
+                if data.len() > 48000 { return Err(WireError::TooLarge); }
+                if let Some(value) = idempotency_key { if value.len() > 192 { return Err(WireError::TooLarge); } }
+            }
+            SyncBusCommand::FileTransferChunkResult { id, from, received, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if *received > 1500 { return Err(WireError::Invalid); }
+            }
+            SyncBusCommand::FileTransferAbort { id, from, transfer_id, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if transfer_id.is_empty() { return Err(WireError::Invalid); }
+                if transfer_id.len() > 64 { return Err(WireError::TooLarge); }
+            }
+            SyncBusCommand::FileTransferAbortResult { id, from, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+            }
+            SyncBusCommand::FileTransferGet { id, from, browser, transfer_id, source, path, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if browser.len() > 16 { return Err(WireError::TooLarge); }
+                if !["chrome", "brave", "firefox"].contains(&browser.as_str()) { return Err(WireError::Invalid); }
+                if transfer_id.is_empty() { return Err(WireError::Invalid); }
+                if transfer_id.len() > 64 { return Err(WireError::TooLarge); }
+                if source.len() > 8 { return Err(WireError::TooLarge); }
+                if !["file", "list"].contains(&source.as_str()) { return Err(WireError::Invalid); }
+                if path.len() > 192 { return Err(WireError::TooLarge); }
+            }
+            SyncBusCommand::FileTransferGetResult { id, from, size, sha256, total, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if *size > 54000000 { return Err(WireError::Invalid); }
+                if sha256.len() > 64 { return Err(WireError::TooLarge); }
+                if *total > 1500 { return Err(WireError::Invalid); }
+            }
+            SyncBusCommand::FileTransferGetChunk { id, from, seq, data, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if *seq > 1499 { return Err(WireError::Invalid); }
+                if data.len() > 48000 { return Err(WireError::TooLarge); }
+            }
+            SyncBusCommand::SnapshotQuery { id, from, op, locale, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                op.validate()?;
+                if locale.len() > 8 { return Err(WireError::TooLarge); }
+            }
+            SyncBusCommand::SnapshotQueryResult { id, from, text, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if text.len() > 30000 { return Err(WireError::TooLarge); }
+            }
+            SyncBusCommand::SnapshotQueryChunk { id, from, seq, text, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if *seq > 1000 { return Err(WireError::Invalid); }
+                if text.len() > 30000 { return Err(WireError::TooLarge); }
+            }
+            SyncBusCommand::SnapshotOps { id, from, op, locale, reason, idempotency_key, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                op.validate()?;
+                if locale.len() > 8 { return Err(WireError::TooLarge); }
+                if let Some(value) = reason { if value.len() > 900 { return Err(WireError::TooLarge); } }
+                if let Some(value) = idempotency_key { if value.len() > 192 { return Err(WireError::TooLarge); } }
+            }
+            SyncBusCommand::SnapshotOpsResult { id, from, text, .. } => {
+                if id.is_empty() { return Err(WireError::Invalid); }
+                if from.is_empty() { return Err(WireError::Invalid); }
+                if text.len() > 30000 { return Err(WireError::TooLarge); }
+            }
             SyncBusCommand::PeerAnnounce { id, from, capabilities, browser, display_name, .. } => {
                 if id.is_empty() { return Err(WireError::Invalid); }
                 if from.is_empty() { return Err(WireError::Invalid); }
@@ -1240,6 +2010,31 @@ impl SyncBusCommand {
             SyncBusCommand::NavControlResult { id, .. } => id,
             SyncBusCommand::MeshPeers { id, .. } => id,
             SyncBusCommand::MeshSignal { id, .. } => id,
+            SyncBusCommand::StorageBridgePut { id, .. } => id,
+            SyncBusCommand::StorageBridgePutResult { id, .. } => id,
+            SyncBusCommand::StorageBridgeGet { id, .. } => id,
+            SyncBusCommand::StorageBridgeGetResult { id, .. } => id,
+            SyncBusCommand::StorageBridgeGetChunk { id, .. } => id,
+            SyncBusCommand::StorageBridgeList { id, .. } => id,
+            SyncBusCommand::StorageBridgeListResult { id, .. } => id,
+            SyncBusCommand::SnapshotFileStage { id, .. } => id,
+            SyncBusCommand::SnapshotFileStageResult { id, .. } => id,
+            SyncBusCommand::SnapshotFileOpen { id, .. } => id,
+            SyncBusCommand::SnapshotFileOpenResult { id, .. } => id,
+            SyncBusCommand::FileTransferBegin { id, .. } => id,
+            SyncBusCommand::FileTransferBeginResult { id, .. } => id,
+            SyncBusCommand::FileTransferChunk { id, .. } => id,
+            SyncBusCommand::FileTransferChunkResult { id, .. } => id,
+            SyncBusCommand::FileTransferAbort { id, .. } => id,
+            SyncBusCommand::FileTransferAbortResult { id, .. } => id,
+            SyncBusCommand::FileTransferGet { id, .. } => id,
+            SyncBusCommand::FileTransferGetResult { id, .. } => id,
+            SyncBusCommand::FileTransferGetChunk { id, .. } => id,
+            SyncBusCommand::SnapshotQuery { id, .. } => id,
+            SyncBusCommand::SnapshotQueryResult { id, .. } => id,
+            SyncBusCommand::SnapshotQueryChunk { id, .. } => id,
+            SyncBusCommand::SnapshotOps { id, .. } => id,
+            SyncBusCommand::SnapshotOpsResult { id, .. } => id,
             SyncBusCommand::PeerAnnounce { id, .. } => id,
             SyncBusCommand::HoldNotice { id, .. } => id,
         }
@@ -1277,6 +2072,31 @@ impl SyncBusCommand {
             SyncBusCommand::NavControlResult { from, .. } => from,
             SyncBusCommand::MeshPeers { from, .. } => from,
             SyncBusCommand::MeshSignal { from, .. } => from,
+            SyncBusCommand::StorageBridgePut { from, .. } => from,
+            SyncBusCommand::StorageBridgePutResult { from, .. } => from,
+            SyncBusCommand::StorageBridgeGet { from, .. } => from,
+            SyncBusCommand::StorageBridgeGetResult { from, .. } => from,
+            SyncBusCommand::StorageBridgeGetChunk { from, .. } => from,
+            SyncBusCommand::StorageBridgeList { from, .. } => from,
+            SyncBusCommand::StorageBridgeListResult { from, .. } => from,
+            SyncBusCommand::SnapshotFileStage { from, .. } => from,
+            SyncBusCommand::SnapshotFileStageResult { from, .. } => from,
+            SyncBusCommand::SnapshotFileOpen { from, .. } => from,
+            SyncBusCommand::SnapshotFileOpenResult { from, .. } => from,
+            SyncBusCommand::FileTransferBegin { from, .. } => from,
+            SyncBusCommand::FileTransferBeginResult { from, .. } => from,
+            SyncBusCommand::FileTransferChunk { from, .. } => from,
+            SyncBusCommand::FileTransferChunkResult { from, .. } => from,
+            SyncBusCommand::FileTransferAbort { from, .. } => from,
+            SyncBusCommand::FileTransferAbortResult { from, .. } => from,
+            SyncBusCommand::FileTransferGet { from, .. } => from,
+            SyncBusCommand::FileTransferGetResult { from, .. } => from,
+            SyncBusCommand::FileTransferGetChunk { from, .. } => from,
+            SyncBusCommand::SnapshotQuery { from, .. } => from,
+            SyncBusCommand::SnapshotQueryResult { from, .. } => from,
+            SyncBusCommand::SnapshotQueryChunk { from, .. } => from,
+            SyncBusCommand::SnapshotOps { from, .. } => from,
+            SyncBusCommand::SnapshotOpsResult { from, .. } => from,
             SyncBusCommand::PeerAnnounce { from, .. } => from,
             SyncBusCommand::HoldNotice { from, .. } => from,
         }
@@ -1314,6 +2134,31 @@ impl SyncBusCommand {
             SyncBusCommand::NavControlResult { .. } => "nav_control_result",
             SyncBusCommand::MeshPeers { .. } => "mesh_peers",
             SyncBusCommand::MeshSignal { .. } => "mesh_signal",
+            SyncBusCommand::StorageBridgePut { .. } => "storage_bridge_put",
+            SyncBusCommand::StorageBridgePutResult { .. } => "storage_bridge_put_result",
+            SyncBusCommand::StorageBridgeGet { .. } => "storage_bridge_get",
+            SyncBusCommand::StorageBridgeGetResult { .. } => "storage_bridge_get_result",
+            SyncBusCommand::StorageBridgeGetChunk { .. } => "storage_bridge_get_chunk",
+            SyncBusCommand::StorageBridgeList { .. } => "storage_bridge_list",
+            SyncBusCommand::StorageBridgeListResult { .. } => "storage_bridge_list_result",
+            SyncBusCommand::SnapshotFileStage { .. } => "snapshot_file_stage",
+            SyncBusCommand::SnapshotFileStageResult { .. } => "snapshot_file_stage_result",
+            SyncBusCommand::SnapshotFileOpen { .. } => "snapshot_file_open",
+            SyncBusCommand::SnapshotFileOpenResult { .. } => "snapshot_file_open_result",
+            SyncBusCommand::FileTransferBegin { .. } => "file_transfer_begin",
+            SyncBusCommand::FileTransferBeginResult { .. } => "file_transfer_begin_result",
+            SyncBusCommand::FileTransferChunk { .. } => "file_transfer_chunk",
+            SyncBusCommand::FileTransferChunkResult { .. } => "file_transfer_chunk_result",
+            SyncBusCommand::FileTransferAbort { .. } => "file_transfer_abort",
+            SyncBusCommand::FileTransferAbortResult { .. } => "file_transfer_abort_result",
+            SyncBusCommand::FileTransferGet { .. } => "file_transfer_get",
+            SyncBusCommand::FileTransferGetResult { .. } => "file_transfer_get_result",
+            SyncBusCommand::FileTransferGetChunk { .. } => "file_transfer_get_chunk",
+            SyncBusCommand::SnapshotQuery { .. } => "snapshot_query",
+            SyncBusCommand::SnapshotQueryResult { .. } => "snapshot_query_result",
+            SyncBusCommand::SnapshotQueryChunk { .. } => "snapshot_query_chunk",
+            SyncBusCommand::SnapshotOps { .. } => "snapshot_ops",
+            SyncBusCommand::SnapshotOpsResult { .. } => "snapshot_ops_result",
             SyncBusCommand::PeerAnnounce { .. } => "peer_announce",
             SyncBusCommand::HoldNotice { .. } => "hold_notice",
         }
@@ -1351,6 +2196,31 @@ impl SyncBusCommand {
             SyncBusCommand::NavControlResult { reply_to, .. } => Some(reply_to.as_str()),
             SyncBusCommand::MeshPeers { .. } => None,
             SyncBusCommand::MeshSignal { .. } => None,
+            SyncBusCommand::StorageBridgePut { .. } => None,
+            SyncBusCommand::StorageBridgePutResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::StorageBridgeGet { .. } => None,
+            SyncBusCommand::StorageBridgeGetResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::StorageBridgeGetChunk { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::StorageBridgeList { .. } => None,
+            SyncBusCommand::StorageBridgeListResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::SnapshotFileStage { .. } => None,
+            SyncBusCommand::SnapshotFileStageResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::SnapshotFileOpen { .. } => None,
+            SyncBusCommand::SnapshotFileOpenResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::FileTransferBegin { .. } => None,
+            SyncBusCommand::FileTransferBeginResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::FileTransferChunk { .. } => None,
+            SyncBusCommand::FileTransferChunkResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::FileTransferAbort { .. } => None,
+            SyncBusCommand::FileTransferAbortResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::FileTransferGet { .. } => None,
+            SyncBusCommand::FileTransferGetResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::FileTransferGetChunk { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::SnapshotQuery { .. } => None,
+            SyncBusCommand::SnapshotQueryResult { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::SnapshotQueryChunk { reply_to, .. } => Some(reply_to.as_str()),
+            SyncBusCommand::SnapshotOps { .. } => None,
+            SyncBusCommand::SnapshotOpsResult { reply_to, .. } => Some(reply_to.as_str()),
             SyncBusCommand::PeerAnnounce { .. } => None,
             SyncBusCommand::HoldNotice { .. } => None,
         }
@@ -1388,6 +2258,31 @@ impl SyncBusCommand {
             SyncBusCommand::NavControlResult { .. } => None,
             SyncBusCommand::MeshPeers { .. } => None,
             SyncBusCommand::MeshSignal { .. } => None,
+            SyncBusCommand::StorageBridgePut { idempotency_key, .. } => idempotency_key.as_deref(),
+            SyncBusCommand::StorageBridgePutResult { .. } => None,
+            SyncBusCommand::StorageBridgeGet { .. } => None,
+            SyncBusCommand::StorageBridgeGetResult { .. } => None,
+            SyncBusCommand::StorageBridgeGetChunk { .. } => None,
+            SyncBusCommand::StorageBridgeList { .. } => None,
+            SyncBusCommand::StorageBridgeListResult { .. } => None,
+            SyncBusCommand::SnapshotFileStage { idempotency_key, .. } => idempotency_key.as_deref(),
+            SyncBusCommand::SnapshotFileStageResult { .. } => None,
+            SyncBusCommand::SnapshotFileOpen { idempotency_key, .. } => idempotency_key.as_deref(),
+            SyncBusCommand::SnapshotFileOpenResult { .. } => None,
+            SyncBusCommand::FileTransferBegin { idempotency_key, .. } => idempotency_key.as_deref(),
+            SyncBusCommand::FileTransferBeginResult { .. } => None,
+            SyncBusCommand::FileTransferChunk { idempotency_key, .. } => idempotency_key.as_deref(),
+            SyncBusCommand::FileTransferChunkResult { .. } => None,
+            SyncBusCommand::FileTransferAbort { .. } => None,
+            SyncBusCommand::FileTransferAbortResult { .. } => None,
+            SyncBusCommand::FileTransferGet { .. } => None,
+            SyncBusCommand::FileTransferGetResult { .. } => None,
+            SyncBusCommand::FileTransferGetChunk { .. } => None,
+            SyncBusCommand::SnapshotQuery { .. } => None,
+            SyncBusCommand::SnapshotQueryResult { .. } => None,
+            SyncBusCommand::SnapshotQueryChunk { .. } => None,
+            SyncBusCommand::SnapshotOps { idempotency_key, .. } => idempotency_key.as_deref(),
+            SyncBusCommand::SnapshotOpsResult { .. } => None,
             SyncBusCommand::PeerAnnounce { .. } => None,
             SyncBusCommand::HoldNotice { .. } => None,
         }
@@ -1426,6 +2321,31 @@ impl SyncBusCommand {
             SyncBusCommand::NavControlResult { .. } => None,
             SyncBusCommand::MeshPeers { .. } => None,
             SyncBusCommand::MeshSignal { .. } => None,
+            SyncBusCommand::StorageBridgePut { .. } => Some("setup"),
+            SyncBusCommand::StorageBridgePutResult { .. } => None,
+            SyncBusCommand::StorageBridgeGet { .. } => Some("setup"),
+            SyncBusCommand::StorageBridgeGetResult { .. } => None,
+            SyncBusCommand::StorageBridgeGetChunk { .. } => None,
+            SyncBusCommand::StorageBridgeList { .. } => Some("setup"),
+            SyncBusCommand::StorageBridgeListResult { .. } => None,
+            SyncBusCommand::SnapshotFileStage { .. } => Some("setup"),
+            SyncBusCommand::SnapshotFileStageResult { .. } => None,
+            SyncBusCommand::SnapshotFileOpen { .. } => Some("setup"),
+            SyncBusCommand::SnapshotFileOpenResult { .. } => None,
+            SyncBusCommand::FileTransferBegin { .. } => Some("setup"),
+            SyncBusCommand::FileTransferBeginResult { .. } => None,
+            SyncBusCommand::FileTransferChunk { .. } => Some("setup"),
+            SyncBusCommand::FileTransferChunkResult { .. } => None,
+            SyncBusCommand::FileTransferAbort { .. } => Some("setup"),
+            SyncBusCommand::FileTransferAbortResult { .. } => None,
+            SyncBusCommand::FileTransferGet { .. } => Some("setup"),
+            SyncBusCommand::FileTransferGetResult { .. } => None,
+            SyncBusCommand::FileTransferGetChunk { .. } => None,
+            SyncBusCommand::SnapshotQuery { .. } => Some("read"),
+            SyncBusCommand::SnapshotQueryResult { .. } => None,
+            SyncBusCommand::SnapshotQueryChunk { .. } => None,
+            SyncBusCommand::SnapshotOps { .. } => Some("mutate"),
+            SyncBusCommand::SnapshotOpsResult { .. } => None,
             SyncBusCommand::PeerAnnounce { .. } => None,
             SyncBusCommand::HoldNotice { .. } => None,
         }
@@ -1464,6 +2384,31 @@ impl SyncBusCommand {
             SyncBusCommand::NavControlResult { .. } => {}
             SyncBusCommand::MeshPeers { .. } => {}
             SyncBusCommand::MeshSignal { .. } => {}
+            SyncBusCommand::StorageBridgePut { .. } => {}
+            SyncBusCommand::StorageBridgePutResult { .. } => {}
+            SyncBusCommand::StorageBridgeGet { .. } => {}
+            SyncBusCommand::StorageBridgeGetResult { .. } => {}
+            SyncBusCommand::StorageBridgeGetChunk { .. } => {}
+            SyncBusCommand::StorageBridgeList { .. } => {}
+            SyncBusCommand::StorageBridgeListResult { .. } => {}
+            SyncBusCommand::SnapshotFileStage { .. } => {}
+            SyncBusCommand::SnapshotFileStageResult { .. } => {}
+            SyncBusCommand::SnapshotFileOpen { .. } => {}
+            SyncBusCommand::SnapshotFileOpenResult { .. } => {}
+            SyncBusCommand::FileTransferBegin { .. } => {}
+            SyncBusCommand::FileTransferBeginResult { .. } => {}
+            SyncBusCommand::FileTransferChunk { .. } => {}
+            SyncBusCommand::FileTransferChunkResult { .. } => {}
+            SyncBusCommand::FileTransferAbort { .. } => {}
+            SyncBusCommand::FileTransferAbortResult { .. } => {}
+            SyncBusCommand::FileTransferGet { .. } => {}
+            SyncBusCommand::FileTransferGetResult { .. } => {}
+            SyncBusCommand::FileTransferGetChunk { .. } => {}
+            SyncBusCommand::SnapshotQuery { .. } => {}
+            SyncBusCommand::SnapshotQueryResult { .. } => {}
+            SyncBusCommand::SnapshotQueryChunk { .. } => {}
+            SyncBusCommand::SnapshotOps { wait_extends, .. } => *wait_extends = Some(value),
+            SyncBusCommand::SnapshotOpsResult { .. } => {}
             SyncBusCommand::PeerAnnounce { .. } => {}
             SyncBusCommand::HoldNotice { .. } => {}
         }
@@ -1502,6 +2447,31 @@ impl SyncBusCommand {
             SyncBusCommand::NavControlResult { .. } => false,
             SyncBusCommand::MeshPeers { .. } => false,
             SyncBusCommand::MeshSignal { .. } => false,
+            SyncBusCommand::StorageBridgePut { .. } => false,
+            SyncBusCommand::StorageBridgePutResult { .. } => false,
+            SyncBusCommand::StorageBridgeGet { .. } => false,
+            SyncBusCommand::StorageBridgeGetResult { .. } => false,
+            SyncBusCommand::StorageBridgeGetChunk { .. } => false,
+            SyncBusCommand::StorageBridgeList { .. } => false,
+            SyncBusCommand::StorageBridgeListResult { .. } => false,
+            SyncBusCommand::SnapshotFileStage { .. } => false,
+            SyncBusCommand::SnapshotFileStageResult { .. } => false,
+            SyncBusCommand::SnapshotFileOpen { .. } => false,
+            SyncBusCommand::SnapshotFileOpenResult { .. } => false,
+            SyncBusCommand::FileTransferBegin { .. } => false,
+            SyncBusCommand::FileTransferBeginResult { .. } => false,
+            SyncBusCommand::FileTransferChunk { .. } => false,
+            SyncBusCommand::FileTransferChunkResult { .. } => false,
+            SyncBusCommand::FileTransferAbort { .. } => false,
+            SyncBusCommand::FileTransferAbortResult { .. } => false,
+            SyncBusCommand::FileTransferGet { .. } => false,
+            SyncBusCommand::FileTransferGetResult { .. } => false,
+            SyncBusCommand::FileTransferGetChunk { .. } => false,
+            SyncBusCommand::SnapshotQuery { .. } => false,
+            SyncBusCommand::SnapshotQueryResult { .. } => false,
+            SyncBusCommand::SnapshotQueryChunk { .. } => false,
+            SyncBusCommand::SnapshotOps { wait_extends, .. } => *wait_extends == Some(true),
+            SyncBusCommand::SnapshotOpsResult { .. } => false,
             SyncBusCommand::PeerAnnounce { .. } => false,
             SyncBusCommand::HoldNotice { .. } => false,
         }

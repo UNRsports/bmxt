@@ -39,6 +39,8 @@ import { createDefaultSyncStabilizers } from "./default-stabilizers"
 import type { SyncStabilizers } from "../stabilizers"
 import type {
   SyncBookmarksOp,
+  SyncSnapshotOp,
+  SyncSnapshotQueryOp,
   SyncNavControlOp,
   SyncRemoteSearchHit,
   SyncRemoteTabRow,
@@ -57,13 +59,15 @@ import {
   sanitizeGroupTitle,
   sanitizeRemoteOpenUrls
 } from "../bus/remote-open-sanitize.ts"
-import { ensurePeerDocument } from "../peer/ensure-peer-document"
+import { assertPeerTunnelOwner, ensurePeerDocument } from "../peer/ensure-peer-document"
+import { mayOwnPeerTunnels } from "../../prompt-link/prompt-realm.ts"
 import { installLocalInventoryAnnounce } from "../bus/local-inventory-announce.ts"
 import { installAutoMesh, requestFamilyRemesh } from "../mesh/auto-mesh.ts"
 import { installPeerCompat, reannouncePeerCompat } from "../compat/install-peer-compat.ts"
 import { evaluateCompat } from "../compat/evaluate-compat.ts"
 import { compatVerdictToLogTokens } from "../compat/format-compat-lines.ts"
 import { rememberPeerCompat } from "../compat/peer-compat-store.ts"
+import { rememberLocalhostCliDeviceId } from "../localhost-cli-peer.ts"
 import {
   compatAdvertFromDoorHello,
   unsealDoorHello
@@ -77,6 +81,8 @@ import {
   waitForSyncLinkConnected
 } from "../link/sync-link-bridge.ts"
 import { doorFetch } from "../handshake/localhost/door-fetch.ts"
+import { createSingleFlight } from "../handshake/localhost/single-flight.ts"
+import { DISCONNECTED_GRACE_MS } from "../wire/wire.gen.ts"
 import {
   loadPeerGrants,
   loadVaultStatus,
@@ -153,6 +159,16 @@ export type SyncService = {
     deviceId: string,
     op: SyncBookmarksOp
   ): Promise<{ ok: boolean; detail: string | null }>
+  snapshotQuery(
+    deviceId: string,
+    op: SyncSnapshotQueryOp,
+    locale: string
+  ): Promise<{ ok: boolean; detail: string | null; text: string }>
+  snapshotOps(
+    deviceId: string,
+    op: SyncSnapshotOp,
+    locale: string
+  ): Promise<{ ok: boolean; detail: string | null; text: string }>
   navControl(
     deviceId: string,
     tabId: number,
@@ -175,6 +191,7 @@ export type SyncService = {
       scrollStepVh?: number | null
       scrollMax?: number | null
       scrollStable?: number | null
+      paths?: boolean
     }
   ): Promise<{ ok: boolean; detail: string | null; lines: string[] }>
   tabCapture(
@@ -286,6 +303,7 @@ async function stageFailureLine(failure: Extract<StageJoinResult, { ok: false }>
 
 export function createSyncService(stabilizers: SyncStabilizers = createDefaultSyncStabilizers()): SyncService {
   const s = stabilizers
+  syncServiceHolder().stabilizers = s
   ensureSyncLinkBridge({
     commandBus: s.commandBus,
     peerHost: s.peerHost,
@@ -355,15 +373,40 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
    */
   async function connectGate(
     deviceId: string
-  ): Promise<{ ready: true; state: string } | { ready: false; state: string; detail: string }> {
+  ): Promise<
+    | { ready: true; wait: false; state: string }
+    | { ready: false; wait: boolean; detail: string; state: string }
+  > {
     await ensurePeerDocument()
     await s.peerHost.ensureReady()
     const state = await s.commandBus.connect(deviceId)
     const gate = await peerGate(state)
     if (gate.ready === false) {
-      return { ready: false, state, detail: gate.detail }
+      return { ready: false, wait: gate.wait, detail: gate.detail, state }
     }
-    return { ready: true, state }
+    return { ready: true, wait: false, state }
+  }
+
+  /**
+   * EN: Wait while Rust says the peer is still coming up (`wait`). Stop when it is ready or not waiting.
+   * JA: Rust がまだ立ち上がり中（`wait`）と言うあいだ待つ。接続済みか、待たなくてよい状態で止める。
+   */
+  async function waitForDoorPeerReady(deviceId: string, timeoutMs: number): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      const gate = await connectGate(deviceId)
+      if (gate.ready) {
+        return true
+      }
+      if (gate.wait === false) {
+        return false
+      }
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 100)
+      })
+    }
+    const gate = await connectGate(deviceId)
+    return gate.ready
   }
 
   const api: SyncService = {
@@ -843,6 +886,22 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       return s.commandBus.bookmarksOps(deviceId, op)
     },
 
+    async snapshotQuery(deviceId: string, op: SyncSnapshotQueryOp, locale: string) {
+      const gate = await connectGate(deviceId)
+      if (gate.ready === false) {
+        return { ok: false, detail: gate.detail, text: "" }
+      }
+      return s.commandBus.snapshotQuery(deviceId, op, locale)
+    },
+
+    async snapshotOps(deviceId: string, op: SyncSnapshotOp, locale: string) {
+      const gate = await connectGate(deviceId)
+      if (gate.ready === false) {
+        return { ok: false, detail: gate.detail, text: "" }
+      }
+      return s.commandBus.snapshotOps(deviceId, op, locale)
+    },
+
     async navControl(deviceId: string, tabId: number, op: SyncNavControlOp, options) {
       const gate = await connectGate(deviceId)
       if (gate.ready === false) {
@@ -975,6 +1034,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
     },
 
     async tryLocalhostDoor(): Promise<{ ok: boolean; lines: string[]; skipped?: boolean }> {
+      assertPeerTunnelOwner()
       const membership = await loadFamilyMembership()
       const start = await doorStart({
         syncEnabled: isSyncMasterEnabled(),
@@ -1030,6 +1090,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       }
       const doorAdvert = compatAdvertFromDoorHello(hello)
       rememberPeerCompat(hello.deviceId, doorAdvert)
+      rememberLocalhostCliDeviceId(hello.deviceId)
       const doorCompatTokens = compatVerdictToLogTokens(
         evaluateCompat(doorAdvert),
         hello.displayName
@@ -1046,6 +1107,20 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
             line(`sync.door.already:${hello.displayName}`),
             ...doorCompatTokens.map(line)
           ]
+        }
+      }
+      if (doorGate.ready === false && doorGate.wait) {
+        const recovered = await waitForDoorPeerReady(hello.deviceId, DISCONNECTED_GRACE_MS)
+        if (recovered) {
+          requestFamilyRemesh("door-already")
+          return {
+            ok: true,
+            skipped: true,
+            lines: [
+              line(`sync.door.already:${hello.displayName}`),
+              ...doorCompatTokens.map(line)
+            ]
+          }
         }
       }
       await s.peerHost.closeSession(hello.deviceId)
@@ -1139,8 +1214,14 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       return { ok: true, lines: [line(`sync.name.ok:${next.displayName}`)] }
     }
   }
-  installVaultReaction(api)
-  return api
+  // EN: The retry loop, vault reaction and CLI clients may call at the same moment.
+  // JA: 再試行ループ · 金庫の反応 · CLI クライアントが同時に呼ぶことがある。
+  const door = createSingleFlight(() => api.tryLocalhostDoor())
+  const service: SyncService = { ...api, tryLocalhostDoor: door.run }
+  if (mayOwnPeerTunnels()) {
+    installVaultReaction(service, door.runFresh)
+  }
+  return service
 }
 
 /**
@@ -1148,7 +1229,10 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
  *     instead of waiting for the door retry interval.
  * JA: ロック → peer 接続を切る（ロック中は Family 鍵が無い）。解錠 · 参加 → door の再試行間隔を待たずに再接続。
  */
-function installVaultReaction(api: SyncService): void {
+function installVaultReaction(
+  api: SyncService,
+  connectDoorFresh: () => Promise<unknown>
+): void {
   if (typeof chrome === "undefined" || chrome.storage?.onChanged === undefined) {
     return
   }
@@ -1167,7 +1251,9 @@ function installVaultReaction(api: SyncService): void {
       }
       if (reaction.action === "reconnect") {
         requestFamilyRemesh("vault-unlocked")
-        await api.tryLocalhostDoor()
+        // EN: An attempt begun before the unlock may have seen no Family, so start a new one.
+        // JA: 解錠前に始まった試行は Family 無しと判定し得るため、新しく試す。
+        await connectDoorFresh()
       }
     })().catch(() => {
       /* EN: Next door retry / remesh will try again. */
@@ -1178,7 +1264,10 @@ function installVaultReaction(api: SyncService): void {
 /** EN: Survive duplicate module graphs / HMR so status and --peers share one bus. */
 const SYNC_SERVICE_HOLDER_KEY = "__bmxt_sync_service_holder__" as const
 
-type SyncServiceHolder = { current: SyncService | null }
+type SyncServiceHolder = {
+  current: SyncService | null
+  stabilizers: SyncStabilizers | null
+}
 
 function syncServiceHolder(): SyncServiceHolder {
   const globalRef = globalThis as typeof globalThis & {
@@ -1188,7 +1277,7 @@ function syncServiceHolder(): SyncServiceHolder {
   if (existing !== undefined) {
     return existing
   }
-  const created: SyncServiceHolder = { current: null }
+  const created: SyncServiceHolder = { current: null, stabilizers: null }
   globalRef[SYNC_SERVICE_HOLDER_KEY] = created
   return created
 }
@@ -1199,6 +1288,16 @@ export function getSyncService(): SyncService {
     holder.current = createSyncService()
   }
   return holder.current
+}
+
+/** EN: Stabilizers of the live sync service (storage_bridge client). */
+export function getActiveSyncStabilizers(): SyncStabilizers {
+  getSyncService()
+  const stabilizers = syncServiceHolder().stabilizers
+  if (stabilizers === null) {
+    throw new Error("sync stabilizers missing")
+  }
+  return stabilizers
 }
 
 /** EN: Test hook — replace singleton wiring. */

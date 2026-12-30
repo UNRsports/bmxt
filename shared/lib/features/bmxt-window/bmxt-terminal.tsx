@@ -1,3 +1,4 @@
+import { useActivityLog } from "./terminal-sessions/use-activity-log.ts"
 import {
   createEngineTabPickerRowsRefresh,
   reconcileTabPickerEngines,
@@ -269,8 +270,11 @@ function BmxtTerminalInner(props: { hostKind: BmxtHostKind }) {
     appendLogLines: appendLogLinesToSession,
     setActiveSession,
     setSessionDisplayName,
-    applyRunCmdPatches
+    applyRunCmdPatches,
+    appendLogLinesToActive,
+    archiveLogLinesForActive
   } = useTerminalSessions(sessionPatchContext, hostKind)
+  useActivityLog(appendLogLinesToActive, archiveLogLinesForActive, settings.locale, settings.logLevel)
   const { postUpgradeBanner, upgradeBannerReady } = useVersionUpgradeBanner()
   const { history, appendCommandToHistory } = useCommandHistory()
   const [completionCandidates, setCompletionCandidates] = useState<string[]>([])

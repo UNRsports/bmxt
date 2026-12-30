@@ -114,7 +114,7 @@
         <div>
           <h1>BMXt — Privacy Policy &amp; Disclaimer</h1>
           <p class="muted">Privacy policy &amp; disclaimer · プライバシーポリシーと免責事項</p>
-          <p class="muted">Last updated: December 23, 2026</p>
+          <p class="muted">Last updated: December 29, 2026</p>
         </div>
       </header>
 
@@ -185,7 +185,7 @@
               content script on the CLI setup page (<code>http://127.0.0.1:17653/setup</code> ·
               <code>http://localhost:17653/setup</code>) (not general
               <code>http://</code> page scripting).               In-page scripting (nav, <code>dom</code>, <code>tab -shot</code>,
-              <code>search -list --page</code>, <code>snapshot -save</code>) remains https-only; opening,
+              <code>search -list --page</code>, <code>snapshot</code>) remains https-only; opening,
               listing, or matching <code>http://</code> URLs in tabs, history, and bookmarks does not require
               the https host grant. Privileged service-worker messages used for command execution and nav
               control are accepted only from the Extension’s own UI pages (<code>bmxt.html</code>),
@@ -280,10 +280,13 @@
             local sync (<code>on</code> / <code>off</code>; changes apply immediately without restart), and
             optional background images you import
             (<code>bmxt_ui_settings_v1</code>). Imported
-            images are stored on your device as data URLs in this storage. Storage mode preference (internal
-            extension storage vs. an external folder you pick where the browser provides the File System Access
-            API—typically Chromium desktop; <code>bmxt_ui_settings_storage_v1</code>). When external mode is on,
-            <code>&gt; save setting</code> writes a settings bundle to that folder on your device.
+            images are stored on your device as data URLs in this storage. The canonical copy is always this
+            internal store. Storage mode preference (internal extension storage; an external folder you pick where
+            the browser provides the File System Access API—typically Chromium desktop; or CLI bridge to a same-PC
+            BMXt CLI; <code>bmxt_ui_settings_storage_v1</code>). When external mode is on, saving settings also
+            writes a settings bundle to that folder on your device. When CLI bridge mode is on, the Extension sends
+            the same bundle over the Family WebRTC DataChannel to the local BMXt CLI, which writes
+            <code>~/.config/bmxt/bridge/&lt;browser&gt;/bmxt-ui-settings/</code> on your device.
           </li>
           <li>
             <strong>Tab picker page-active mode</strong> — whether highlight moves auto-activate tabs
@@ -314,12 +317,19 @@
           </li>
           <li>
             <strong>Saved page snapshots</strong> — Markdown files with YAML frontmatter created when you run
-            <code>snapshot -save</code> (or from the tab picker). Stored in extension internal storage
-            (<code>bmxt_snapshots_v1</code>), under your external settings bundle
-            <code>bmxt-ui-settings/snapshots/</code>, or under <code>BMXt/snapshots/</code> in an Obsidian
-            vault folder you pick in <code>setting -list</code> (<code>bmxt_snapshot_storage_v1</code>).
+            <code>snapshot -save</code> (or from the tab picker). Always stored in extension internal storage
+            (IndexedDB <code>bmxt_snapshots</code>). Depending on snapshot destination (<code>bmxt_snapshot_storage_v1</code>),
+            BMXt may also mirror them under your external settings bundle <code>bmxt-ui-settings/snapshots/</code>,
+            under <code>BMXt/snapshots/</code> in an Obsidian vault folder you pick, or through the local BMXt CLI
+            into <code>~/.config/bmxt/bridge/&lt;browser&gt;/bmxt-ui-settings/snapshots/</code>.
             Searchable with <code>search -list --snapshot</code>. BMXt does not upload snapshots to UNRsports
             servers.
+          </li>
+          <li>
+            <strong>Optional snapshot watch</strong> — after you run <code>snapshot -watch</code>, BMXt reads <code>document.body.innerText</code> for that exact https URL while a matching tab and a BMXt prompt window are open, and keeps one merged Markdown file (IndexedDB <code>bmxt_snapshots</code>). Closing the last prompt window pauses watching; the registration is kept and resumes when a prompt window opens again. <code>snapshot -scan</code> scrolls a watched page and adds captures to the same file. Each capture is also stored under <code>snapshots/cache/</code> (IndexedDB <code>bmxt_snapshots</code>) for local merging and is not included in <code>search -list --snapshot</code>. The watched tab title is prefixed with a watch mark. Unwatched pages are not read or stored for this feature. Watch data stays on your device and is not uploaded to UNRsports servers.
+          </li>
+          <li>
+            <strong>Optional snapshot capture rules</strong> — <code>snapshot -rule-pick</code> or <code>snapshot -rule-set</code> stores chosen CSS selectors with a URL scope (<code>bmxt_snapshot_rules_v1</code>, mirrored to <code>snapshots/rules/</code>). A rule is used only when you add <code>--rule</code> to <code>snapshot -save</code> or <code>snapshot -watch</code>. <code>snapshot -rule-candidates</code> and <code>snapshot -rule-preview</code> read the page to suggest selectors or preview text without saving it. Rules stay on your device.
           </li>
           <li>
             <strong>External folder handles</strong> — when you choose external UI-settings storage or an
@@ -401,10 +411,10 @@
           process-scoped UI state (session logs, open picker columns, tab-picker fold, and the optional job
           audit log in the UI) is discarded; legacy process keys may be cleaned from storage. Command history,
           UI settings, translation assist preferences, picker page-active settings (tabs / search / DOM),
-          token-candidate MRU, nav learned targets, custom window display names, snapshot storage preferences,
+          token-candidate MRU, nav learned targets, custom window display names, saved snapshots, capture rules, watch registrations, snapshot storage preferences,
           external folder handles, tutorial progress, Family sync identity/roster keys, the password vault, read grants, the security audit log, remote nav settings, and version-tracking
           keys remain until you clear them (for example the <code>reset-bmxt</code> shortcut for command
-          command history, or uninstalling the Extension). The search metadata cache is
+          history, or uninstalling the Extension). The search metadata cache is
           separate: it lives only in service-worker memory and is not a durable <code>chrome.storage</code>
           store.
         </p>
@@ -412,7 +422,7 @@
           If you use <code>setting -list</code> to export or import a settings zip, the file is written to or
           read from a location you choose through the browser’s download or file-picker APIs (typically a
           local blob download or file picker—not the <code>downloads</code> permission). BMXt does not
-          upload that file to UNRsports servers.
+          upload that file to UNRsports servers. If you run <code>setting -log-export</code>, the Extension downloads that window's log as a text file through the browser's download. The file can include URLs and titles; passwords and confirmation codes are never logged, and invite and connection codes are masked. The log is otherwise kept only in window memory and is discarded when the window closes.
         </p>
         <p>This storage remains on your device under Chrome’s extension storage rules.</p>
 
@@ -461,7 +471,7 @@
           interactive elements plus a path inventory for later discrete <code>nav</code> ops—not a photographic
           capture of page pixels via <code>captureVisibleTab</code>; used locally and by optional CLI / MCP
           clients), <code>snapshot -save</code> (saves page text as Markdown with YAML frontmatter to a
-          location you configure in <code>setting -list</code>), <code>nav -enter</code> (a keyboard nav overlay
+          location you configure in <code>setting -list</code>), <code>snapshot -watch</code> and <code>snapshot -scan</code> (read and locally store text from a watched https URL while a BMXt prompt window is open), snapshot capture rule commands (select or preview page elements), <code>nav -scroll</code> (scrolls a page region), <code>nav -enter</code> (a keyboard nav overlay
           on the active tab for move, click, type, text selection, copy, save-image via a local browser
           download, reload, spatial jump, and related activate actions you control from the Extension UI). Opening, listing, or matching <code>http://</code> URLs
           in tabs, history, and bookmarks remains allowed without that host grant. When translation assist is
@@ -476,7 +486,7 @@
           Extension to open or reset the BMXt window; other key presses are ignored, and no keys or page content are
           recorded or sent. That processing is intended to occur
           <strong>on your device</strong>; the Extension is not designed to add new persistent stores for those
-          command results (beyond user-initiated snapshots you choose to save) or to upload page content to
+          command results (beyond snapshots, watches, and capture rules you choose to create) or to upload page content to
           UNRsports servers as part of these commands.
         </p>
         <h3>4.6 Planned capabilities (still local-only)</h3>
@@ -568,20 +578,20 @@
             ops), discrete remote <code>nav</code> / <code>dom</code> control, tab open/send/pull, bookmark send
             (<code>bookmark -send</code> with <code>--open</code> / <code>--save</code> /
             <code>--both</code>, which may open tabs and/or run <code>bookmarks_import</code> on the peer),
-            picker ops on remote rows, and lightweight <strong>version / capability compatibility</strong>
+            remote snapshot commands (reading, saving, watching, and capture rules), CLI bridge copies of settings and snapshots, snapshot files opened through the local BMXt CLI, picker ops on remote rows, and lightweight <strong>version / capability compatibility</strong>
             adverts between peers (product version and wire-protocol features used only to warn about
             mismatches; connection may continue). Those payloads may include tab or bookmark titles, URLs, optional
-            portable favicon URLs, schematic image bytes you requested, and related metadata already available
+            portable favicon URLs, schematic image bytes you requested, text you commit in remote nav, snapshot text and capture rules, settings and snapshot copies sent to the local BMXt CLI, and related metadata already available
             to each peer’s extension instance.
             Traffic is peer-to-peer between the profiles you connect; BMXt does not operate a UNRsports sync
             relay for this feature.
           </li>
           <li>
-            Hold every <strong>state-changing request</strong> that arrives from another device, the BMXt CLI,
+            By default, hold every <strong>state-changing request</strong> that arrives from another device, the BMXt CLI,
             or MCP (for example opening, closing, or moving tabs, or typing into a page) until a person approves
             it in this browser's approval picker, and refuse page reads (<code>dom -list</code>,
             <code>tab -shot</code>) from other devices unless you allowed them with <code>sync -allow</code>.
-            Approving requires the BMXt password. With <strong>remote nav</strong>
+            Approving requires the BMXt password. By default each request is approved one at a time. After approving, you may choose to allow later non-destructive changes from that CLI or unknown device until the prompt window closes, or give another Family browser a time-limited approval. Under that CLI allow, closing and deleting are still approved one at a time. A standing allow for a CLI is kept only in window memory and ends when the window closes or reloads, the device disconnects, the key is locked, or you revoke it. Snapshot reads (<code>snapshot -read</code>, <code>snapshot -rule-preview</code>, and similar) are answered for any connected Family member, like search, and <code>nav -scroll</code> is not held. Requests from other devices and their decisions appear in the prompt log as <code>[sync]</code> lines. With <strong>remote nav</strong>
             (<code>nav -enter --device … --tab …</code>), the text you commit is sent to the peer browser and typed
             into its page.
           </li>
@@ -778,7 +788,7 @@
               <code>http://127.0.0.1:17653/*</code> · <code>http://localhost:17653/*</code> があります。
               後者は、CLI のセットアップページ（<code>http://127.0.0.1:17653/setup</code> ·
               <code>http://localhost:17653/setup</code>）で同梱の小さなコンテンツスクリプトを動かすためにも使います
-              （一般の <code>http://</code> ページ操作には使いません）。ページ内操作（nav・<code>dom</code>・<code>tab -shot</code>・<code>search -list --page</code>・<code>snapshot -save</code>）は https のみです。
+              （一般の <code>http://</code> ページ操作には使いません）。ページ内操作（nav・<code>dom</code>・<code>tab -shot</code>・<code>search -list --page</code>・<code>snapshot</code>）は https のみです。
               タブ・履歴・ブックマーク上の <code>http://</code> URL の開く・一覧・照合には https 向けホスト権限は不要です。
               コマンド実行および nav 制御に用いる特権サービスワーカー・メッセージは、本拡張機能自身の UI ページ
               （<code>bmxt.html</code>）からのみ受け付け、コンテンツスクリプトや他拡張からの送信は拒否します。
@@ -866,9 +876,11 @@
             （入力／削除エフェクトの <code>on</code> / <code>off</code>）、任意の <strong>sync-enabled</strong>
             （Family ローカル同期の <code>on</code> / <code>off</code>。再起動なしで即時反映）、ユーザーが import
             した背景画像（<code>bmxt_ui_settings_v1</code>）。import した画像は data URL として端末内 storage に保存。
-            保存先モード（拡張機能内 storage か、File System Access API が使える環境—主に Chromium
-            デスクトップ—で選んだ外部フォルダか；<code>bmxt_ui_settings_storage_v1</code>）。外部モード時は
-            <code>&gt; save setting</code> で設定バンドルをそのフォルダへ書き込みます。
+            正本は常にこの内部 storage です。保存先モード（拡張機能内 storage、File System Access API が使える環境—主に
+            Chromium デスクトップ—で選んだ外部フォルダ、または同じ PC の BMXt CLI を使う CLI bridge；
+            <code>bmxt_ui_settings_storage_v1</code>）。外部モード時は、設定を保存するたびに設定バンドルをそのフォルダへも
+            書き込みます。CLI bridge モード時は、同じバンドルを Family の WebRTC DataChannel でローカルの BMXt CLI へ送り、
+            CLI が端末上の <code>~/.config/bmxt/bridge/&lt;browser&gt;/bmxt-ui-settings/</code> に書き込みます。
           </li>
           <li>
             <strong>タブピッカーの page-active 設定</strong> — ハイライト移動時のタブ自動アクティブ化
@@ -899,11 +911,18 @@
           </li>
           <li>
             <strong>保存済みページ snapshot</strong> — <code>snapshot -save</code>（またはタブピッカー）実行時に
-            YAML frontmatter 付き Markdown として保存。拡張機能内 storage（<code>bmxt_snapshots_v1</code>）、
-            外部設定バンドル（<code>bmxt-ui-settings/snapshots/</code>）、または
-            <code>setting -list</code> で指定した Obsidian Vault 内の <code>BMXt/snapshots/</code>
-            （<code>bmxt_snapshot_storage_v1</code>）。
+            YAML frontmatter 付き Markdown として保存。常に拡張機能内 storage（IndexedDB <code>bmxt_snapshots</code>）へ保存し、
+            snapshot 保存先（<code>bmxt_snapshot_storage_v1</code>）に応じて、外部設定バンドル
+            （<code>bmxt-ui-settings/snapshots/</code>）、指定した Obsidian Vault 内の <code>BMXt/snapshots/</code>、
+            またはローカルの BMXt CLI 経由の <code>~/.config/bmxt/bridge/&lt;browser&gt;/bmxt-ui-settings/snapshots/</code>
+            へ写しを置くことがあります。
             <code>search -list --snapshot</code> で検索可能。UNRsports サーバーへアップロードしません。
+          </li>
+          <li>
+            <strong>任意の snapshot 監視</strong> — <code>snapshot -watch</code> を実行すると、その https URL に一致するタブと BMXt のプロンプト窓が開いている間、<code>document.body.innerText</code> を読み取って 1 つの統合 Markdown ファイルに保ちます（IndexedDB <code>bmxt_snapshots</code>）。最後のプロンプト窓を閉じると監視は休止し、登録は残って次にプロンプト窓を開くと再開します。<code>snapshot -scan</code> は監視中のページをスクロールし、同じファイルに取得を加えます。各取得はローカルでの統合のため <code>snapshots/cache/</code>（IndexedDB <code>bmxt_snapshots</code>）にも保存され、<code>search -list --snapshot</code> の対象にはなりません。監視中のタブのタイトルには監視マークが付きます。監視していないページをこの機能のために読み取ったり保存したりはしません。監視データは端末内に留まり、UNRsports サーバーへアップロードしません。
+          </li>
+          <li>
+            <strong>任意の snapshot 取得ルール</strong> — <code>snapshot -rule-pick</code> または <code>snapshot -rule-set</code> で、選んだ CSS セレクタと URL 範囲を保存します（<code>bmxt_snapshot_rules_v1</code>。<code>snapshots/rules/</code> へ写しを置きます）。ルールは <code>snapshot -save</code> または <code>snapshot -watch</code> に <code>--rule</code> を付けたときだけ使います。<code>snapshot -rule-candidates</code> と <code>snapshot -rule-preview</code> は、セレクタの候補やプレビューを示すためにページを読み取りますが、保存はしません。ルールは端末内に留まります。
           </li>
           <li>
             <strong>外部フォルダのハンドル</strong> — File System Access API で外部 UI 設定保存先または
@@ -976,7 +995,7 @@
           UI 状態（セッションログ、開いているピッカー列、タブツリー開閉、任意のジョブ監査ログ）はメモリから破棄され、
           旧プロセス用キーは storage から掃除されることがあります。コマンド履歴、UI 設定、翻訳アシスト設定、
           ピッカー page-active 設定（タブ／search／DOM）、トークン候補 MRU、nav 学習ターゲット、ウィンドウ表示名、
-          snapshot 保存先設定、外部フォルダハンドル、チュートリアル進捗、Family 同期の identity／名簿キー、
+          保存済み snapshot、取得ルール、監視登録、snapshot 保存先設定、外部フォルダハンドル、チュートリアル進捗、Family 同期の identity／名簿キー、
           パスワード金庫、読み取り許可、セキュリティの監査記録、リモート nav の設定、バージョン追跡キーは、<code>reset-bmxt</code> ショートカット（コマンド履歴の
           クリア）または拡張機能のアンインストール等で消すまで保持されます。検索メタデータキャッシュは別枠で、
           サービスワーカーのメモリのみにあり、耐久的な <code>chrome.storage</code> ではありません。
@@ -985,7 +1004,7 @@
           <code>setting -list</code> で設定 zip を export／import する場合、ファイルはブラウザのダウンロードまたは
           ファイル選択 API 経由で、ユーザーが選んだ場所に書き込み／読み込みされます（通常はローカルな blob ダウンロードや
           ファイル選択であり、<code>downloads</code> 権限は使いません）。当方のサーバーへ upload する設計には
-          していません。
+          していません。<code>setting -log-export</code> を実行すると、そのウィンドウのログをブラウザのダウンロードでテキストファイルとして保存します。ファイルには URL やタイトルが含まれることがあります。パスワードと確認用の符号は記録されず、招待コードと接続コードは伏せられます。それ以外ではログはウィンドウのメモリ内だけにあり、ウィンドウを閉じると破棄されます。
         </p>
         <p>これらは Chrome の拡張機能ストレージの仕組みのもと、ユーザーの端末内に留まります。</p>
 
@@ -1031,7 +1050,7 @@
           <strong>DOM 模式図</strong> JPEG と path 一覧を生成。実画面の画素を
           <code>captureVisibleTab</code> で撮る方式ではない。ローカルおよび任意の CLI / MCP クライアントが利用）、
           <code>snapshot -save</code>（<code>setting -list</code> で指定した保存先へ
-          YAML frontmatter 付き Markdown を保存）、<code>nav -enter</code>（アクティブタブ上のキーボードナビオーバーレイによる
+          YAML frontmatter 付き Markdown を保存）、<code>snapshot -watch</code>・<code>snapshot -scan</code>（BMXt のプロンプト窓が開いている間、監視中の https URL のテキストを読み取って端末内に保存）、snapshot 取得ルールのコマンド（ページ要素の選択やプレビュー）、<code>nav -scroll</code>（ページ領域のスクロール）、<code>nav -enter</code>（アクティブタブ上のキーボードナビオーバーレイによる
           移動・クリック・入力・テキスト選択・コピー・画像のローカル保存・リロード・空間ジャンプ・関連する activate など、
           本拡張機能 UI からの操作）。タブ・履歴・ブックマーク上の
           <code>http://</code> URL の開く・一覧・照合には当該ホスト権限は不要です。翻訳アシストが ON のとき、
@@ -1044,7 +1063,7 @@
           反応するのは、そのショートカットに一致するキー入力が、同じキーの <code>accesskey</code> 属性を持つページで
           行われた場合だけで、そのときも拡張機能に BMXt ウィンドウの起動／リセットを依頼するだけです。それ以外のキー入力は
           無視し、キー入力やページの内容を記録・送信することはありません。
-          これらは <strong>端末上</strong>で行う想定であり、ユーザーが意図して保存する snapshot を除き、当該コマンド結果を
+          これらは <strong>端末上</strong>で行う想定であり、ユーザーが意図して作成する snapshot・監視・取得ルールを除き、当該コマンド結果を
           新たな永続ストアに蓄えたり、ページ内容を UNRsports のサーバーに送信したりする設計にはしていません。
         </p>
         <h3>4.6 予定機能（引き続き端末内のみ）</h3>
@@ -1132,18 +1151,18 @@
             離散的な遠隔 <code>nav</code>／<code>dom</code> 制御、
             タブ送信・取り込み、<code>bookmark -send</code>
             （<code>--open</code> / <code>--save</code> / <code>--both</code>。ピア側でタブ open および／または
-            <code>bookmarks_import</code>）、リモート行への picker 操作、ピア間の軽量な
+            <code>bookmarks_import</code>）、遠隔の snapshot コマンド（読み取り・保存・監視・取得ルール）、CLI bridge へ送る設定と snapshot の写し、ローカルの BMXt CLI で開く snapshot ファイル、リモート行への picker 操作、ピア間の軽量な
             <strong>バージョン／能力互換</strong>広告（製品バージョンと wire-protocol 機能。不一致の警告用で、
             接続自体は継続し得る）など）をやりとりする。ペイロードには各ピアの
-            拡張機能が既に扱えるタブ／ブックマークのタイトル・URL、任意の可搬ファビコン URL、依頼した模式図画像バイト等の
-            メタデータが含まれることがあります。通信は接続したプロファイル同士のピアツーピアであり、UNRsports の同期リレーは
+            拡張機能が既に扱えるタブ／ブックマークのタイトル・URL、任意の可搬ファビコン URL、依頼した模式図画像バイト、リモート nav で確定した文字、snapshot の本文と取得ルール、ローカルの BMXt CLI へ送る設定と snapshot の写し等の
+            データが含まれることがあります。通信は接続したプロファイル同士のピアツーピアであり、UNRsports の同期リレーは
             運用しません。
           </li>
           <li>
             他の端末・BMXt CLI・MCP から届いた<strong>状態を変える要求</strong>（タブを開く・閉じる・移動する、ページに
-            文字を入力するなど）は、このブラウザの承認 picker で人が承認するまで保留し、他の端末からのページの読み取り
+            文字を入力するなど）は、既定ではこのブラウザの承認 picker で人が承認するまで保留し、他の端末からのページの読み取り
             （<code>dom -list</code>・<code>tab -shot</code>）は <code>sync -allow</code> で許可していない限り拒否する。
-            承認には BMXt のパスワードが必要。<strong>リモート nav</strong>（<code>nav -enter --device … --tab …</code>）
+            承認には BMXt のパスワードが必要。既定では要求を一件ずつ承認します。承認のあと、その CLI や不明な端末からの破壊的でない変更をプロンプト窓を閉じるまで許可することや、別の Family ブラウザに期限付きの承認を与えることを選べます。CLI への許可中も、閉じる・削除する操作は一件ずつ承認します。CLI への一括許可はウィンドウのメモリ内だけにあり、ウィンドウを閉じる・再読み込みする、端末が切断する、鍵をロックする、取り消す、のいずれかで終わります。snapshot の読み取り（<code>snapshot -read</code>・<code>snapshot -rule-preview</code> など）は検索と同じく接続中の Family メンバーに応答し、<code>nav -scroll</code> は保留しません。他の端末からの要求とその判定は <code>[sync]</code> 行としてプロンプトのログに表示されます。<strong>リモート nav</strong>（<code>nav -enter --device … --tab …</code>）
             では、確定した文字が相手のブラウザへ送られ、そのページに入力される。
           </li>
         </ul>

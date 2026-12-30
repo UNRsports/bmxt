@@ -8,5 +8,8 @@ export async function applySearchSnapshotEffect(
   ctx: DispatchHostContext,
   e: E
 ): Promise<string[]> {
-  return searchSnapshotLines(e.pattern, ctx.shouldCancel)
+  return searchSnapshotLines(e.pattern, ctx.shouldCancel, {
+    includeCliBridge: ctx.searchIncludeCliBridgeSnapshots === true,
+    scope: ctx.transferScope
+  })
 }

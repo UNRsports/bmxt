@@ -1,4 +1,20 @@
 {
+  "effect.snapshotRead.truncated": {
+    "ja": "（長いため先頭の {shown} バイトだけを表示しています。全体は {total} バイトです。全文は --open-file で開いてください）",
+    "en": "(Showing the first {shown} of {total} bytes. Use --open-file to view the whole file.)"
+  },
+  "effect.snapshotRead.remoteTruncated": {
+    "ja": "（遠隔での読み出しの上限を超えたため、先頭だけを返しています。全体は {total} バイトです）",
+    "en": "(This exceeds the remote read limit, so only the beginning is returned. The whole text is {total} bytes.)"
+  },
+  "effect.snapshotWatch.mirrorFailedReason": {
+    "ja": "snapshot watch: 拡張機能内には保存しましたが、ディスク側への書き込みに失敗しました — {reason}",
+    "en": "snapshot watch: saved internally but failed to write the disk mirror — {reason}"
+  },
+  "effect.snapshotOpen.fileFailedReason": {
+    "ja": "error: snapshot ファイルを開けませんでした: {path} — {reason}",
+    "en": "error: could not open snapshot file: {path} — {reason}"
+  },
   "effect.clearLog.done": {
     "ja": "(ログをクリアしました)",
     "en": "(log cleared)"
@@ -142,6 +158,210 @@
   "effect.openUrlNewTab.opened": {
     "ja": "新しいタブ {tabId} を開きました: {url}",
     "en": "opened new tab {tabId}: {url}"
+  },
+  "effect.snapshotOpen.rejected": {
+    "ja": "error: snapshot を開けません: {path}",
+    "en": "error: cannot open snapshot: {path}"
+  },
+  "effect.snapshotOpen.notFound": {
+    "ja": "error: snapshot が見つかりません: {store} {path}",
+    "en": "error: snapshot not found: {store} {path}"
+  },
+  "effect.snapshotOpen.otherBrowser": {
+    "ja": "error: 別ブラウザの bridge snapshot はこの拡張からは開けません: {path}",
+    "en": "error: this extension cannot open another browser's bridge snapshot: {path}"
+  },
+  "effect.snapshotOpen.noUrl": {
+    "ja": "error: snapshot に開ける元ページ URL がありません: {path}",
+    "en": "error: snapshot has no openable origin URL: {path}"
+  },
+  "effect.snapshotOpen.urlOpened": {
+    "ja": "snapshot の元ページをタブ {tabId} で開きました: {url}",
+    "en": "opened snapshot origin page in tab {tabId}: {url}"
+  },
+  "effect.snapshotOpen.fileOpened": {
+    "ja": "snapshot ファイルを CLI で開きました: {path}",
+    "en": "opened snapshot file via CLI: {path}"
+  },
+  "effect.snapshotOpen.fileFailed": {
+    "ja": "error: snapshot ファイルを開けませんでした: {path}",
+    "en": "error: could not open snapshot file: {path}"
+  },
+  "effect.snapshotOpen.needsCli": {
+    "ja": "snapshot ファイルを開くには、同じ PC の BMXt-CLI を起動し、Family 接続してください。拡張機能だけではファイルを開けません。",
+    "en": "To open a snapshot file, start BMXt-CLI on this PC and join Family. The extension cannot open the file by itself."
+  },
+  "effect.snapshotOpen.updateCli": {
+    "ja": "snapshot ファイルを開くには、同じ PC の BMXt-CLI を新しい版に更新して再接続してください。今つながっている CLI はこの操作に対応していません。",
+    "en": "To open a snapshot file, update BMXt-CLI on this PC and reconnect. The connected CLI does not support this operation."
+  },
+  "effect.snapshotWatch.watching": {
+    "ja": "snapshot watch: {url} を監視します → {path}",
+    "en": "snapshot watch: watching {url} → {path}"
+  },
+  "effect.snapshotWatch.unwatched": {
+    "ja": "snapshot watch: {url} の監視を解除しました。統合ファイルは残します。",
+    "en": "snapshot watch: stopped watching {url}. The merged file is kept."
+  },
+  "effect.snapshotWatch.listEmpty": {
+    "ja": "snapshot watch: 監視中の URL はありません",
+    "en": "snapshot watch: no watched URLs"
+  },
+  "effect.snapshotWatch.listRow": {
+    "ja": "{url}  {path}",
+    "en": "{url}  {path}"
+  },
+  "effect.snapshotWatch.listRowCapped": {
+    "ja": "{url}  {path}  （本文上限のため追記停止）",
+    "en": "{url}  {path}  (append stopped: archive size cap)"
+  },
+  "effect.snapshotWatch.listRowPaused": {
+    "ja": "{url}  {path}  （停止中: この版では扱えない取得方式 {capture}）",
+    "en": "{url}  {path}  (paused: capture {capture} is not supported by this version)"
+  },
+  "effect.snapshotWatch.otherCapture": {
+    "ja": "error: {url} は別の取得方式で登録されています。先に snapshot -unwatch で解除してください",
+    "en": "error: {url} is registered with another capture mode. Run snapshot -unwatch first"
+  },
+  "effect.snapshotWatch.unknownStoreVersion": {
+    "ja": "error: snapshot の保存データがこの版では扱えない形式のため、上書きしませんでした",
+    "en": "error: the snapshot store uses a format this version does not support, so it was not overwritten"
+  },
+  "effect.snapshotWatch.unreadableArchive": {
+    "ja": "error: {url} の既存の統合ファイルを引き継げないため、上書きしませんでした",
+    "en": "error: the existing merged file for {url} cannot be resumed, so it was not overwritten"
+  },
+  "effect.snapshotWatch.noTab": {
+    "ja": "error: snapshot watch の対象タブが見つかりません",
+    "en": "error: snapshot watch target tab not found"
+  },
+  "effect.snapshotWatch.notScriptable": {
+    "ja": "error: snapshot watch は scriptable な https ページだけが対象です ({url})",
+    "en": "error: snapshot watch requires a scriptable https page ({url})"
+  },
+  "effect.snapshotWatch.notWatching": {
+    "ja": "error: その URL は監視していません: {url}",
+    "en": "error: that URL is not being watched: {url}"
+  },
+  "effect.snapshotWatch.badUrl": {
+    "ja": "error: snapshot watch の URL が不正です: {url}",
+    "en": "error: snapshot watch URL is invalid: {url}"
+  },
+  "effect.snapshotWatch.limit": {
+    "ja": "error: snapshot watch の登録上限に達しています",
+    "en": "error: snapshot watch entry limit reached"
+  },
+  "effect.snapshotWatch.capped": {
+    "ja": "error: snapshot watch の本文上限に達したため追記を止めました",
+    "en": "error: snapshot watch stopped appending because the archive reached its size cap"
+  },
+  "effect.snapshotWatch.failed": {
+    "ja": "error: snapshot watch を開始できませんでした ({reason})",
+    "en": "error: could not start snapshot watch ({reason})"
+  },
+  "effect.snapshotWatch.rejected": {
+    "ja": "error: snapshot watch の操作が不正です",
+    "en": "error: snapshot watch operation is invalid"
+  },
+  "effect.snapshotWatch.mirrorFailed": {
+    "ja": "snapshot watch: 拡張機能内には保存しましたが、ディスク側への書き込みに失敗しました",
+    "en": "snapshot watch: saved internally but failed to write the disk mirror"
+  },
+  "effect.snapshotWatch.listRowRule": {
+    "ja": "{url}  {path}  （ルール {rule}）",
+    "en": "{url}  {path}  (rule {rule})"
+  },
+  "effect.snapshotWatch.listRowRuleMissing": {
+    "ja": "{url}  {path}  （ルール {rule}: 要素が見つからないため取得を見送り中）",
+    "en": "{url}  {path}  (rule {rule}: no matching element, capture skipped)"
+  },
+  "effect.snapshotWatch.usingRule": {
+    "ja": "snapshot watch: ルール {rule} の範囲を取得します",
+    "en": "snapshot watch: capturing with rule {rule}"
+  },
+  "effect.snapshotRule.notFound": {
+    "ja": "error: snapshot ルールが見つかりません: {id}",
+    "en": "error: snapshot rule not found: {id}"
+  },
+  "effect.snapshotRule.outOfScope": {
+    "ja": "error: 対象タブの URL は snapshot ルール {id} の範囲外です",
+    "en": "error: the target tab URL is outside the scope of snapshot rule {id}"
+  },
+  "effect.snapshotRule.limit": {
+    "ja": "error: snapshot ルールの登録上限に達しています",
+    "en": "error: snapshot rule limit reached"
+  },
+  "effect.snapshotRule.missing": {
+    "ja": "error: snapshot ルール {id} の要素がページに見つからないため、監視を開始しませんでした",
+    "en": "error: no element on the page matches snapshot rule {id}, so the watch was not started"
+  },
+  "effect.snapshotRule.invalid": {
+    "ja": "error: snapshot ルールの内容が不正です",
+    "en": "error: invalid snapshot rule"
+  },
+  "effect.snapshotRule.listRow": {
+    "ja": "{id}  {scope}  {url}  {include}",
+    "en": "{id}  {scope}  {url}  {include}"
+  },
+  "effect.snapshotRule.listEmpty": {
+    "ja": "snapshot rule: ルールはありません",
+    "en": "snapshot rule: no rules"
+  },
+  "effect.snapshotRule.created": {
+    "ja": "snapshot rule: {id} を作成しました（{scope} {url}）",
+    "en": "snapshot rule: created {id} ({scope} {url})"
+  },
+  "effect.snapshotRule.updated": {
+    "ja": "snapshot rule: {id} を更新しました（{scope} {url}）",
+    "en": "snapshot rule: updated {id} ({scope} {url})"
+  },
+  "effect.snapshotRule.deleted": {
+    "ja": "snapshot rule: {id} を削除しました",
+    "en": "snapshot rule: deleted {id}"
+  },
+  "effect.snapshotRule.watchStopped": {
+    "ja": "snapshot rule: ルールが変わったため {url} の監視を止めました。統合ファイルは残します。",
+    "en": "snapshot rule: stopped watching {url} because its rule changed. The merged file is kept."
+  },
+  "effect.snapshotRule.mirrorFailed": {
+    "ja": "snapshot rule: 拡張機能内には反映しましたが、ディスク側への反映に失敗しました",
+    "en": "snapshot rule: applied internally but failed to update the disk mirror"
+  },
+  "effect.snapshotRemote.failed": {
+    "ja": "error: {device} での snapshot 操作に失敗しました: {reason}",
+    "en": "error: snapshot command on {device} failed: {reason}"
+  },
+  "effect.snapshotRemote.updatePeer": {
+    "ja": "error: {device} は snapshot の遠隔操作に対応していません。そのブラウザの BMXt を更新してください。",
+    "en": "error: {device} does not support remote snapshot commands. Update BMXt on that browser."
+  },
+  "effect.snapshotRemote.rejected": {
+    "ja": "error: snapshot の要求を拒否しました。",
+    "en": "error: snapshot request rejected."
+  },
+  "effect.snapshotQuery.probeFailed": {
+    "ja": "error: タブ {tabId} のページを読み取れませんでした",
+    "en": "error: could not read the page in tab {tabId}"
+  },
+  "effect.snapshotQuery.candidatesHeader": {
+    "ja": "# tab {tabId} {url}",
+    "en": "# tab {tabId} {url}"
+  },
+  "effect.snapshotQuery.scopeRow": {
+    "ja": "# scope {scope}: {url}",
+    "en": "# scope {scope}: {url}"
+  },
+  "effect.snapshotQuery.noCandidates": {
+    "ja": "# セレクタ候補が見つかりませんでした",
+    "en": "# no selector candidates found"
+  },
+  "effect.snapshotQuery.previewMissing": {
+    "ja": "error: 指定したセレクタに一致する要素がありません",
+    "en": "error: no element matches the given selectors"
+  },
+  "effect.snapshotQuery.previewEmpty": {
+    "ja": "# 取得できるテキストはありません",
+    "en": "# no text would be captured"
   },
   "effect.openUrlNewWindow.opened": {
     "ja": "新しいウィンドウ {windowId} を開きました: {url}",
@@ -730,5 +950,37 @@
   "effect.navPath.invalidTab": {
     "ja": "error: 無効な tabId です: {tabId}",
     "en": "error: invalid tabId: {tabId}"
+  },
+  "effect.navScroll.done": {
+    "ja": "スクロールしました（tab={tabId} {direction} pos={position}/{max} edge={edge} target={target}）",
+    "en": "scrolled (tab={tabId} {direction} pos={position}/{max} edge={edge} target={target})"
+  },
+  "effect.navScroll.remoteDone": {
+    "ja": "遠隔でスクロールしました（peer={device} tab={tabId} {direction} pos={position}/{max} edge={edge} target={target}）",
+    "en": "scrolled remote (peer={device} tab={tabId} {direction} pos={position}/{max} edge={edge} target={target})"
+  },
+  "effect.navScroll.remoteDoneBare": {
+    "ja": "遠隔でスクロールしました（peer={device} tab={tabId} {direction}）",
+    "en": "scrolled remote (peer={device} tab={tabId} {direction})"
+  },
+  "effect.navScroll.failed": {
+    "ja": "error: スクロール失敗（tab={tabId}）: {reason}",
+    "en": "error: scroll failed (tab={tabId}): {reason}"
+  },
+  "effect.navScroll.remoteFailed": {
+    "ja": "error: 遠隔スクロール失敗（peer={device}）: {reason}",
+    "en": "error: remote scroll failed (peer={device}): {reason}"
+  },
+  "effect.navScroll.updatePeer": {
+    "ja": "error: {device} はスクロール操作に対応していません。そのブラウザの BMXt を更新してください。",
+    "en": "error: {device} does not support scroll. Update BMXt on that browser."
+  },
+  "effect.snapshotScan.done": {
+    "ja": "走査しました（url={url} {direction} steps={steps} reason={reason}）",
+    "en": "scanned (url={url} {direction} steps={steps} reason={reason})"
+  },
+  "effect.snapshotScan.failed": {
+    "ja": "error: 走査に失敗しました: {reason}",
+    "en": "error: scan failed: {reason}"
   }
 }

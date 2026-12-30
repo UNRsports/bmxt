@@ -4,7 +4,7 @@
 use serde::Deserialize;
 
 use crate::generated::policy_table::{PASSIVE_OPS, PASS_THROUGH_TYPES, REQUEST_POLICY_TABLE};
-use crate::grant::WindowGrant;
+use crate::grant::{offers_prompt_session_grant, WindowGrant};
 use crate::{is_valid_id, PolicyClass};
 
 /// EN: What kind of process sent the request, decided conservatively by the receiver.
@@ -53,6 +53,10 @@ pub struct PolicyState {
     /// EN: Mutate window grants (browser senders only).
     #[serde(default)]
     pub window_grants: Vec<WindowGrant>,
+    /// EN: Senders granted until the prompt window closes (todo §49). Only the gate state machine
+    ///     fills this; it is never read from JSON.
+    #[serde(skip)]
+    pub prompt_session_grants: Vec<String>,
 }
 
 impl PolicyState {
@@ -192,7 +196,22 @@ fn evaluate_mutate(meta: &InboundMeta, state: &PolicyState, now_ms: u64) -> Verd
     if meta.sender_kind == SenderKind::Browser && window_grant_active(state, &meta.from, now_ms) {
         return Verdict::Allow;
     }
+    if prompt_session_grant_covers(meta, state) {
+        return Verdict::Allow;
+    }
     Verdict::Hold
+}
+
+/// EN: Whether this sender's prompt session grant lets this request skip the hold.
+pub fn prompt_session_grant_covers(meta: &InboundMeta, state: &PolicyState) -> bool {
+    if !state.prompt_session_grants.contains(&meta.from) {
+        return false;
+    }
+    offers_prompt_session_grant(
+        meta.sender_kind,
+        &meta.command_type,
+        meta.op_kind.as_deref(),
+    )
 }
 
 #[cfg(test)]
@@ -217,6 +236,10 @@ mod tests {
         );
         assert_eq!(
             evaluate(&meta("tabs_list", SenderKind::Unknown), &s, 0),
+            Verdict::Allow
+        );
+        assert_eq!(
+            evaluate(&meta("snapshot_query", SenderKind::Cli), &s, 0),
             Verdict::Allow
         );
         assert_eq!(
@@ -284,7 +307,13 @@ mod tests {
     #[test]
     fn mutate_held_without_window_grant() {
         let s = PolicyState::default();
-        for t in ["open_tabs", "tabs_ops", "bookmarks_import", "bookmarks_ops"] {
+        for t in [
+            "open_tabs",
+            "tabs_ops",
+            "bookmarks_import",
+            "bookmarks_ops",
+            "snapshot_ops",
+        ] {
             assert_eq!(
                 evaluate(&meta(t, SenderKind::Browser), &s, 0),
                 Verdict::Hold,
@@ -363,6 +392,39 @@ mod tests {
         assert_eq!(evaluate(&m, &s, 0), Verdict::Hold);
         m.op_kind = Some("future_op".into());
         assert_eq!(evaluate(&m, &s, 0), Verdict::Hold);
+    }
+
+    #[test]
+    fn prompt_session_grant_covers_one_sender_and_safe_ops() {
+        let s = PolicyState {
+            prompt_session_grants: vec!["peer-a".to_string()],
+            ..PolicyState::default()
+        };
+        assert_eq!(
+            evaluate(&meta("open_tabs", SenderKind::Unknown), &s, 0),
+            Verdict::Allow
+        );
+        assert_eq!(
+            evaluate(&meta("open_tabs", SenderKind::Browser), &s, 0),
+            Verdict::Hold
+        );
+        assert_eq!(
+            evaluate(&meta("nav_control", SenderKind::Unknown), &s, 0),
+            Verdict::Deny(DenyReason::RemoteNavOff)
+        );
+        assert_eq!(
+            evaluate(&meta("dom_list", SenderKind::Unknown), &s, 0),
+            Verdict::Deny(DenyReason::Dom)
+        );
+        let mut close = meta("tabs_ops", SenderKind::Unknown);
+        close.op_kind = Some("close_tabs".to_string());
+        assert_eq!(evaluate(&close, &s, 0), Verdict::Hold);
+        let mut other = meta("open_tabs", SenderKind::Unknown);
+        other.from = "peer-b".to_string();
+        assert_eq!(evaluate(&other, &s, 0), Verdict::Hold);
+        let read: PolicyState =
+            serde_json::from_str(r#"{"promptSessionGrants":["peer-a"]}"#).expect("state");
+        assert!(read.prompt_session_grants.is_empty());
     }
 
     #[test]

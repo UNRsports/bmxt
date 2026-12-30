@@ -8,14 +8,20 @@ pub mod complete;
 pub mod compound;
 pub mod compound_eligibility;
 pub mod dispatch;
+pub mod file_transfer;
 mod generated;
 pub mod ir;
 pub mod line_parse;
 pub mod list_line;
+pub mod log_level;
 pub mod pipe_consumer;
 pub mod send_payload;
 pub mod setting_set;
 pub mod settings_import;
+pub mod snapshot_remote;
+pub mod snapshot_rule;
+pub mod snapshot_spec;
+pub mod snapshot_watch_merge;
 pub mod tabs_picker;
 pub mod time_bound;
 pub mod ui_gate;
@@ -67,10 +73,42 @@ mod wasm_api {
             .to_string()
     }
 
+    /** EN: File transfer progress and queue decisions (`crate::file_transfer`). */
+    #[wasm_bindgen]
+    pub fn file_transfer(payload_json: &str) -> String {
+        crate::file_transfer::file_transfer_json(payload_json)
+    }
+
+    /** EN: Snapshot rule validation and matching JSON (`crate::snapshot_rule`). */
+    #[wasm_bindgen]
+    pub fn snapshot_rule(payload_json: &str) -> String {
+        crate::snapshot_rule::snapshot_rule_json(payload_json)
+    }
+
+    /** EN: Local effect for a peer snapshot request (`crate::snapshot_remote`). */
+    #[wasm_bindgen]
+    pub fn snapshot_remote(payload_json: &str) -> String {
+        crate::snapshot_remote::snapshot_remote_json(payload_json)
+    }
+
+    /** EN: Multi-capture watch merge JSON (`crate::snapshot_watch_merge`). */
+    #[wasm_bindgen]
+    pub fn snapshot_watch_merge(payload_json: &str) -> String {
+        crate::snapshot_watch_merge::merge_snapshot_watch_json(payload_json)
+    }
+
     /** EN: `setting -set` patch JSON in the extension draft shape, or `null` (`crate::setting_set`). */
     #[wasm_bindgen]
     pub fn setting_set_patch(key: &str, value: &str) -> String {
         crate::setting_set::setting_set_patch_json(key, value)
+    }
+
+    /**
+     * EN: Whether the prompt shows an activity entry of `level` under `threshold` (`crate::log_level`).
+     */
+    #[wasm_bindgen]
+    pub fn log_level_visible(level: &str, threshold: &str) -> bool {
+        crate::log_level::log_level_visible(level, threshold)
     }
 
     /** EN: Validated `settings.json` import or refusal JSON (`crate::settings_import`). */

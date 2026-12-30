@@ -50,22 +50,35 @@ export type StaticListKind = Exclude<ListRecordKind, "search.hit">
 
 /** EN: Resolve bmxtRule kind for a `search.hit` ListRecord `source` field. */
 export function bmxtRuleKindForSearchHitSource(source: string): string {
-  const normalized = source.toLowerCase()
-  if (normalized.includes("bookmark")) {
-    // EN: bookmark.folder sources (e.g. "bookmark.folder") must resolve before generic "bookmark".
-    // JA: "bookmark.folder" を含むソースは汎用 "bookmark" より先に解決する。
-    if (normalized.includes("folder")) {
+  const tokens = source
+    .toLowerCase()
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+  // EN: A merged multi-channel source is not a single channel; keep `search.hit`.
+  // JA: 複数チャンネルが混ざった source は単一チャンネルではないので `search.hit` のまま。
+  if (tokens.length !== 1) {
+    const hasFolderKind = tokens.includes("bookmark.folder")
+    const hasBookmarkAndFolder = tokens.includes("bookmark") && tokens.includes("folder")
+    if (hasFolderKind || hasBookmarkAndFolder) {
       return "bookmark.folder"
     }
+    return "search.hit"
+  }
+  const token = tokens[0] ?? ""
+  if (token === "bookmark.folder" || token === "folder") {
+    return "bookmark.folder"
+  }
+  if (token === "bookmark") {
     return "bookmark"
   }
-  if (normalized.includes("history")) {
+  if (token === "history") {
     return "history"
   }
-  if (normalized.includes("snapshot")) {
+  if (token === "snapshot") {
     return "markdown.file"
   }
-  if (normalized.includes("page") || normalized.includes("tab")) {
+  if (token === "page" || token === "tab") {
     return "page.open"
   }
   return "search.hit"

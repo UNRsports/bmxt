@@ -1,4 +1,76 @@
 {
+  "picker.snapshotRule.title": {
+    "ja": "snapshot ルール",
+    "en": "Snapshot rule"
+  },
+  "picker.snapshotRule.hint": {
+    "ja": "クリックで選択 · ホイール / 矢印キーで親子を移動 · X で取得と除外を切替 · Shift+ホイールでスクロール · Ctrl+Enter で保存 · Esc で取消",
+    "en": "Click to select · wheel or arrow keys to move to parent/child · X toggles include/exclude · Shift+wheel scrolls · Ctrl+Enter saves · Esc cancels"
+  },
+  "picker.snapshotRule.include": {
+    "ja": "取得する要素",
+    "en": "Include"
+  },
+  "picker.snapshotRule.exclude": {
+    "ja": "除く要素",
+    "en": "Exclude"
+  },
+  "picker.snapshotRule.includeList": {
+    "ja": "取得",
+    "en": "Included"
+  },
+  "picker.snapshotRule.excludeList": {
+    "ja": "除外",
+    "en": "Excluded"
+  },
+  "picker.snapshotRule.remove": {
+    "ja": "外す",
+    "en": "Remove"
+  },
+  "picker.snapshotRule.preview": {
+    "ja": "プレビュー",
+    "en": "Preview"
+  },
+  "picker.snapshotRule.previewEmpty": {
+    "ja": "取得する要素を選んでください",
+    "en": "Select an element to capture"
+  },
+  "picker.snapshotRule.scope": {
+    "ja": "適用する URL 範囲",
+    "en": "URL scope"
+  },
+  "picker.snapshotRule.save": {
+    "ja": "保存",
+    "en": "Save"
+  },
+  "picker.snapshotRule.cancel": {
+    "ja": "取消",
+    "en": "Cancel"
+  },
+  "picker.snapshotRule.noSelector": {
+    "ja": "この要素のセレクタを作れませんでした",
+    "en": "Could not build a selector for this element"
+  },
+  "picker.snapshotRule.limit": {
+    "ja": "選べる要素の上限に達しました",
+    "en": "The element limit has been reached"
+  },
+  "picker.snapshotRule.scopeExact": {
+    "ja": "この URL のみ",
+    "en": "This URL only"
+  },
+  "picker.snapshotRule.scopePath": {
+    "ja": "このパス以下",
+    "en": "This path and below"
+  },
+  "picker.snapshotRule.scopeHost": {
+    "ja": "このサイト全体",
+    "en": "Whole site"
+  },
+  "picker.snapshotRule.scopeDomain": {
+    "ja": "ドメインとサブドメイン",
+    "en": "Domain and subdomains"
+  },
   "picker.commandAmbiguous.tabCycle": {
     "ja": "Tab で循環: {commands}",
     "en": "Tab to cycle: {commands}"

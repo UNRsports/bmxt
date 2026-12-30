@@ -1,3 +1,4 @@
+import { runLogExport } from "../../prompt-log/export-log.ts"
 import { listMatchForUiAction } from "../../command-line/list-commands/list-line-match"
 import { buildHelpLines } from "../../bmxt-core/registry/help"
 import { clearCandidateMenuSuppressedUntilTab } from "../../command-line/candidate-menu-open-policy.ts"
@@ -22,10 +23,14 @@ import { openPickerFromListResult } from "../../picker/open-from-list-result"
 import { saveSnapshotFromTab } from "../../snapshot/snapshot-save-tab"
 import { snapshotSaveLogLinesForResult } from "../../snapshot/snapshot-save-log-lines"
 import { resolveSessionRowByDisplayName } from "../../session"
+import { isSnapshotRuleId } from "../../snapshot/snapshot-rule-types.ts"
 import { parseSnapshotSaveLine } from "../../snapshot/snapshot-save-input"
 import { tDom } from "../../setting/i18n/ns/dom"
 import { isCmdMessageKey, tCmd, type CmdMessageKey } from "../../setting/i18n/ns/cmd"
 import { wasmUiActionRefusal } from "../../bmxt-core/wasm-host.ts"
+import { errorMessageOf, transferFailureReason } from "../../file-transfer/transfer-failure.ts"
+import { isTransferCancelledError, type TransferScope } from "../../file-transfer/transfer-scope.ts"
+import { transferScopeForBusy } from "./command-busy/busy-transfer.ts"
 import { tError } from "../../setting/i18n/ns/error"
 import { tCompound } from "../../setting/i18n/ns/compound"
 import { passwordDialogueForOp } from "../../security/password-dialogue/password-runtime.ts"
@@ -163,7 +168,10 @@ function recordOnly(ctx: CommandDispatchContext): void {
   recordCommandHistory(ctx.deps)
 }
 
-function listFetchContext(ctx: CommandDispatchContext): ListCommandFetchContext {
+function listFetchContext(ctx: CommandDispatchContext, transferScope?: TransferScope): ListCommandFetchContext {
+  if (transferScope !== undefined) {
+    return { locale: ctx.locale, deps: { ...ctx.deps, transferScope } }
+  }
   return { locale: ctx.locale, deps: ctx.deps }
 }
 
@@ -242,7 +250,9 @@ export function applyUiAction(action: UiActionIR, ctx: CommandDispatchContext): 
     case "set_mode":
       return applySetMode(ctx, action.feature_id, action.mode)
     case "snapshot_save":
-      return applySnapshotSave(ctx, action.line)
+      return applySnapshotSave(ctx, action.line, action.rule)
+    case "snapshot_rule_pick":
+      return applySnapshotRulePick(ctx, action.tab_id)
     case "sync_setup":
       return applySyncSetup(ctx)
     case "sync_status":
@@ -273,6 +283,8 @@ export function applyUiAction(action: UiActionIR, ctx: CommandDispatchContext): 
       return applySettingSet(ctx, action.key, action.value)
     case "setting_export":
       return applySettingExport(ctx)
+    case "setting_log_export":
+      return applySettingLogExport(ctx)
     case "setting_import":
       return applySettingImport(ctx)
     case "setting_bg_import":
@@ -359,7 +371,9 @@ export async function applyUiActionForSegment(
     case "set_mode":
       return applySetModeSegment(ctx, action.feature_id, action.mode)
     case "snapshot_save":
-      return applySnapshotSaveSegment(ctx, action.line)
+      return applySnapshotSaveSegment(ctx, action.line, action.rule)
+    case "snapshot_rule_pick":
+      return segmentFailure("interactive", [tCmd("cmd.snapshot.rule.pickCompoundBlocked", ctx.locale)])
     case "sync_setup":
       return segmentFailure("interactive", [tCmd("cmd.sync.setup.compoundBlocked", ctx.locale)])
     case "sync_status":
@@ -401,6 +415,8 @@ export async function applyUiActionForSegment(
       return applySettingSetSegment(ctx, action.key, action.value)
     case "setting_export":
       return applySettingExportSegment(ctx)
+    case "setting_log_export":
+      return applySettingLogExportSegment(ctx)
     case "setting_import":
       return applySettingImportSegment(ctx)
     case "setting_bg_import":
@@ -469,6 +485,26 @@ function applyJumpTarget(
     ctx.deps.focusPrompt()
   })()
   return true
+}
+
+/** EN: Run a settings write as a foreground transfer, locking the prompt until it ends. */
+async function withSettingTransfer<T>(
+  ctx: CommandDispatchContext,
+  run: (scope: TransferScope | undefined) => Promise<T>
+): Promise<T | null> {
+  const busyToken = ctx.deps.beginCommandBusy(tShell("shell.commandBusy.working", ctx.locale))
+  try {
+    const result = await run(transferScopeForBusy(busyToken))
+    return ctx.deps.isBusyTokenActive(busyToken) ? result : null
+  } catch (error) {
+    if (!isTransferCancelledError(error) && ctx.deps.isBusyTokenActive(busyToken)) {
+      const message = transferFailureReason(errorMessageOf(error), ctx.locale)
+      await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, tError("error.generic", ctx.locale, { message })])
+    }
+    return null
+  } finally {
+    ctx.deps.endCommandBusy(busyToken)
+  }
 }
 
 function applySettingSave(ctx: CommandDispatchContext): boolean {
@@ -543,16 +579,23 @@ function applySettingSet(
   finishCommand(ctx)
   void (async () => {
     const prevSyncOn = ctx.deps.uiSettings.sync !== false
-    const result = await applySettingSetCui(
-      ctx.deps.settingListPickerRef.current,
-      ctx.deps.uiSettings,
-      key,
-      value,
-      ctx.deps.replaceUiSettingsState,
-      tSetting("setting.cui.setUnknown", ctx.locale, { key }),
-      tSetting("setting.cui.setApplied", ctx.locale, { key, value }),
-      tSetting("setting.storage.externalWriteFailed", ctx.locale)
+    const result = await withSettingTransfer(ctx, (scope) =>
+      applySettingSetCui(
+        ctx.deps.settingListPickerRef.current,
+        ctx.deps.uiSettings,
+        key,
+        value,
+        ctx.deps.replaceUiSettingsState,
+        tSetting("setting.cui.setUnknown", ctx.locale, { key }),
+        tSetting("setting.cui.setApplied", ctx.locale, { key, value }),
+        tSetting("setting.storage.externalWriteFailed", ctx.locale),
+        scope
+      )
     )
+    if (result === null) {
+      ctx.deps.focusPrompt()
+      return
+    }
     if (result.ok && result.nextDraft) {
       ctx.deps.setSettingListPicker(ctx.deps.sessionId, result.nextDraft)
     }
@@ -583,7 +626,8 @@ async function applySettingSetSegment(
     ctx.deps.replaceUiSettingsState,
     tSetting("setting.cui.setUnknown", ctx.locale, { key }),
     tSetting("setting.cui.setApplied", ctx.locale, { key, value }),
-    tSetting("setting.storage.externalWriteFailed", ctx.locale)
+    tSetting("setting.storage.externalWriteFailed", ctx.locale),
+    ctx.deps.transferScope
   )
   if (!result.ok) {
     return segmentFailure("usage", result.lines)
@@ -620,14 +664,44 @@ async function applySettingExportSegment(ctx: CommandDispatchContext): Promise<S
   return segmentSuccess(result.lines)
 }
 
+function applySettingLogExport(ctx: CommandDispatchContext): boolean {
+  finishCommand(ctx)
+  void (async () => {
+    const outcome = runLogExport(ctx.locale)
+    if (outcome.ok) {
+      await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, outcome.line])
+    } else {
+      await ctx.deps.appendLogLines([`> ${ctx.trimmed}`])
+      await ctx.deps.appendLogLines([outcome.line], "stderr")
+    }
+    ctx.deps.focusPrompt()
+  })()
+  return true
+}
+
+function applySettingLogExportSegment(ctx: CommandDispatchContext): SegmentOutcome {
+  const outcome = runLogExport(ctx.locale)
+  if (!outcome.ok) {
+    return segmentFailure("runtime", [outcome.line])
+  }
+  return segmentSuccess([outcome.line])
+}
+
 function applySettingImport(ctx: CommandDispatchContext): boolean {
   finishCommand(ctx)
   void (async () => {
-    const result = await runSettingImportCui(
-      ctx.deps.settingListPickerRef.current,
-      ctx.deps.replaceUiSettingsState,
-      ctx.locale
+    const result = await withSettingTransfer(ctx, (scope) =>
+      runSettingImportCui(
+        ctx.deps.settingListPickerRef.current,
+        ctx.deps.replaceUiSettingsState,
+        ctx.locale,
+        scope
+      )
     )
+    if (result === null) {
+      ctx.deps.focusPrompt()
+      return
+    }
     applySettingOpDraft(ctx, result)
     await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, ...result.lines])
     ctx.deps.focusPrompt()
@@ -639,7 +713,8 @@ async function applySettingImportSegment(ctx: CommandDispatchContext): Promise<S
   const result = await runSettingImportCui(
     ctx.deps.settingListPickerRef.current,
     ctx.deps.replaceUiSettingsState,
-    ctx.locale
+    ctx.locale,
+    ctx.deps.transferScope
   )
   applySettingOpDraft(ctx, result)
   return segmentSuccess(result.lines)
@@ -648,13 +723,20 @@ async function applySettingImportSegment(ctx: CommandDispatchContext): Promise<S
 function applySettingBgImport(ctx: CommandDispatchContext, layer: string): boolean {
   finishCommand(ctx)
   void (async () => {
-    const result = await runSettingBgImportCui(
-      ctx.deps.settingListPickerRef.current,
-      ctx.deps.uiSettings,
-      layer,
-      ctx.deps.replaceUiSettingsState,
-      ctx.locale
+    const result = await withSettingTransfer(ctx, (scope) =>
+      runSettingBgImportCui(
+        ctx.deps.settingListPickerRef.current,
+        ctx.deps.uiSettings,
+        layer,
+        ctx.deps.replaceUiSettingsState,
+        ctx.locale,
+        scope
+      )
     )
+    if (result === null) {
+      ctx.deps.focusPrompt()
+      return
+    }
     applySettingOpDraft(ctx, result)
     await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, ...result.lines])
     ctx.deps.focusPrompt()
@@ -671,7 +753,8 @@ async function applySettingBgImportSegment(
     ctx.deps.uiSettings,
     layer,
     ctx.deps.replaceUiSettingsState,
-    ctx.locale
+    ctx.locale,
+    ctx.deps.transferScope
   )
   applySettingOpDraft(ctx, result)
   return segmentSuccess(result.lines)
@@ -680,12 +763,19 @@ async function applySettingBgImportSegment(
 function applySettingResetDefault(ctx: CommandDispatchContext): boolean {
   finishCommand(ctx)
   void (async () => {
-    const result = await runSettingResetDefaultCui(
-      ctx.deps.settingListPickerRef.current,
-      ctx.deps.uiSettings,
-      ctx.deps.replaceUiSettingsState,
-      ctx.locale
+    const result = await withSettingTransfer(ctx, (scope) =>
+      runSettingResetDefaultCui(
+        ctx.deps.settingListPickerRef.current,
+        ctx.deps.uiSettings,
+        ctx.deps.replaceUiSettingsState,
+        ctx.locale,
+        scope
+      )
     )
+    if (result === null) {
+      ctx.deps.focusPrompt()
+      return
+    }
     applySettingOpDraft(ctx, result)
     await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, ...result.lines])
     ctx.deps.focusPrompt()
@@ -700,7 +790,8 @@ async function applySettingResetDefaultSegment(
     ctx.deps.settingListPickerRef.current,
     ctx.deps.uiSettings,
     ctx.deps.replaceUiSettingsState,
-    ctx.locale
+    ctx.locale,
+    ctx.deps.transferScope
   )
   applySettingOpDraft(ctx, result)
   return segmentSuccess(result.lines)
@@ -709,11 +800,18 @@ async function applySettingResetDefaultSegment(
 function applySettingRestoreSetup(ctx: CommandDispatchContext): boolean {
   finishCommand(ctx)
   void (async () => {
-    const result = await runSettingRestoreSetupCui(
-      ctx.deps.settingListPickerRef.current,
-      ctx.deps.replaceUiSettingsState,
-      ctx.locale
+    const result = await withSettingTransfer(ctx, (scope) =>
+      runSettingRestoreSetupCui(
+        ctx.deps.settingListPickerRef.current,
+        ctx.deps.replaceUiSettingsState,
+        ctx.locale,
+        scope
+      )
     )
+    if (result === null) {
+      ctx.deps.focusPrompt()
+      return
+    }
     applySettingOpDraft(ctx, result)
     await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, ...result.lines])
     ctx.deps.focusPrompt()
@@ -727,21 +825,32 @@ async function applySettingRestoreSetupSegment(
   const result = await runSettingRestoreSetupCui(
     ctx.deps.settingListPickerRef.current,
     ctx.deps.replaceUiSettingsState,
-    ctx.locale
+    ctx.locale,
+    ctx.deps.transferScope
   )
   applySettingOpDraft(ctx, result)
   return segmentSuccess(result.lines)
 }
 
-function applySettingStorage(ctx: CommandDispatchContext, mode: "internal" | "external"): boolean {
+function applySettingStorage(
+  ctx: CommandDispatchContext,
+  mode: "internal" | "external" | "bridge"
+): boolean {
   finishCommand(ctx)
   void (async () => {
-    const result = await runSettingStorageCui(
-      ctx.deps.settingListPickerRef.current,
-      mode,
-      ctx.deps.replaceUiSettingsState,
-      ctx.locale
+    const result = await withSettingTransfer(ctx, (scope) =>
+      runSettingStorageCui(
+        ctx.deps.settingListPickerRef.current,
+        mode,
+        ctx.deps.replaceUiSettingsState,
+        ctx.locale,
+        scope
+      )
     )
+    if (result === null) {
+      ctx.deps.focusPrompt()
+      return
+    }
     applySettingOpDraft(ctx, result)
     await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, ...result.lines])
     ctx.deps.focusPrompt()
@@ -751,13 +860,14 @@ function applySettingStorage(ctx: CommandDispatchContext, mode: "internal" | "ex
 
 async function applySettingStorageSegment(
   ctx: CommandDispatchContext,
-  mode: "internal" | "external"
+  mode: "internal" | "external" | "bridge"
 ): Promise<SegmentOutcome> {
   const result = await runSettingStorageCui(
     ctx.deps.settingListPickerRef.current,
     mode,
     ctx.deps.replaceUiSettingsState,
-    ctx.locale
+    ctx.locale,
+    ctx.deps.transferScope
   )
   applySettingOpDraft(ctx, result)
   return segmentSuccess(result.lines)
@@ -781,11 +891,18 @@ async function applySettingPickDirSegment(ctx: CommandDispatchContext): Promise<
 function applySettingReload(ctx: CommandDispatchContext): boolean {
   finishCommand(ctx)
   void (async () => {
-    const result = await runSettingReloadCui(
-      ctx.deps.settingListPickerRef.current,
-      ctx.deps.replaceUiSettingsState,
-      ctx.locale
+    const result = await withSettingTransfer(ctx, (scope) =>
+      runSettingReloadCui(
+        ctx.deps.settingListPickerRef.current,
+        ctx.deps.replaceUiSettingsState,
+        ctx.locale,
+        scope
+      )
     )
+    if (result === null) {
+      ctx.deps.focusPrompt()
+      return
+    }
     applySettingOpDraft(ctx, result)
     await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, ...result.lines])
     ctx.deps.focusPrompt()
@@ -797,20 +914,31 @@ async function applySettingReloadSegment(ctx: CommandDispatchContext): Promise<S
   const result = await runSettingReloadCui(
     ctx.deps.settingListPickerRef.current,
     ctx.deps.replaceUiSettingsState,
-    ctx.locale
+    ctx.locale,
+    ctx.deps.transferScope
   )
   applySettingOpDraft(ctx, result)
   return segmentSuccess(result.lines)
 }
 
-function applySettingSnapshotStorage(ctx: CommandDispatchContext, mode: "bundled" | "vault"): boolean {
+function applySettingSnapshotStorage(
+  ctx: CommandDispatchContext,
+  mode: "bundled" | "vault" | "internal" | "external" | "bridge"
+): boolean {
   finishCommand(ctx)
   void (async () => {
-    const result = await runSettingSnapshotStorageCui(
-      ctx.deps.settingListPickerRef.current,
-      mode,
-      ctx.locale
+    const result = await withSettingTransfer(ctx, (scope) =>
+      runSettingSnapshotStorageCui(
+        ctx.deps.settingListPickerRef.current,
+        mode,
+        ctx.locale,
+        scope
+      )
     )
+    if (result === null) {
+      ctx.deps.focusPrompt()
+      return
+    }
     applySettingOpDraft(ctx, result)
     await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, ...result.lines])
     ctx.deps.focusPrompt()
@@ -820,12 +948,13 @@ function applySettingSnapshotStorage(ctx: CommandDispatchContext, mode: "bundled
 
 async function applySettingSnapshotStorageSegment(
   ctx: CommandDispatchContext,
-  mode: "bundled" | "vault"
+  mode: "bundled" | "vault" | "internal" | "external" | "bridge"
 ): Promise<SegmentOutcome> {
   const result = await runSettingSnapshotStorageCui(
     ctx.deps.settingListPickerRef.current,
     mode,
-    ctx.locale
+    ctx.locale,
+    ctx.deps.transferScope
   )
   applySettingOpDraft(ctx, result)
   return segmentSuccess(result.lines)
@@ -1656,32 +1785,70 @@ async function applyTranslateSettingSegment(
   return segmentSuccess([tTranslate("translate.pairSet", ctx.locale, { token })])
 }
 
-function resolveSnapshotParsed(ctx: CommandDispatchContext, lineFromAction: string) {
+function resolveSnapshotParsed(
+  ctx: CommandDispatchContext,
+  lineFromAction: string,
+  ruleFromAction: string
+): { tabId?: string; ruleId?: string } | null {
+  if (ruleFromAction.length > 0) {
+    // Rust already split the tab id and the rule id.
+    if (!isSnapshotRuleId(ruleFromAction)) {
+      return null
+    }
+    if (lineFromAction.length === 0) {
+      return { ruleId: ruleFromAction }
+    }
+    if (!/^\d+$/.test(lineFromAction)) {
+      return null
+    }
+    return { tabId: lineFromAction, ruleId: ruleFromAction }
+  }
   return parseSnapshotSaveLine(ctx.trimmed) ?? parseSnapshotSaveLine(`snapshot -save ${lineFromAction}`)
 }
 
-function applySnapshotSave(ctx: CommandDispatchContext, lineFromAction: string): boolean {
-  const parsed = resolveSnapshotParsed(ctx, lineFromAction)
+function applySnapshotSave(ctx: CommandDispatchContext, lineFromAction: string, ruleFromAction: string): boolean {
+  const parsed = resolveSnapshotParsed(ctx, lineFromAction, ruleFromAction)
   if (parsed === null) {
     return false
   }
   finishCommand(ctx)
   ctx.deps.setSubCmdPicker(null)
-  void ctx.deps.runSnapshotSave(ctx.trimmed, parsed.tabId)
+  void ctx.deps.runSnapshotSave(ctx.trimmed, parsed.tabId, parsed.ruleId)
   ctx.deps.focusPrompt()
+  return true
+}
+
+function applySnapshotRulePick(ctx: CommandDispatchContext, tabId: number): boolean {
+  finishCommand(ctx)
+  ctx.deps.setSubCmdPicker(null)
+  void ctx.deps.runSnapshotRulePick(ctx.trimmed, tabId > 0 ? String(tabId) : undefined)
   return true
 }
 
 async function applySnapshotSaveSegment(
   ctx: CommandDispatchContext,
-  lineFromAction: string
+  lineFromAction: string,
+  ruleFromAction: string
 ): Promise<SegmentOutcome> {
-  const parsed = resolveSnapshotParsed(ctx, lineFromAction)
+  const parsed = resolveSnapshotParsed(ctx, lineFromAction, ruleFromAction)
   if (parsed === null) {
     return segmentFailure("usage", [tError("error.generic", ctx.locale, { message: "snapshot -save" })])
   }
   ctx.deps.setSubCmdPicker(null)
-  const result = await saveSnapshotFromTab(parsed.tabId, { sessionId: ctx.deps.sessionId })
+  let result: Awaited<ReturnType<typeof saveSnapshotFromTab>>
+  try {
+    result = await saveSnapshotFromTab(parsed.tabId, {
+      sessionId: ctx.deps.sessionId,
+      ruleId: parsed.ruleId,
+      scope: ctx.deps.transferScope
+    })
+  } catch (error) {
+    if (isTransferCancelledError(error)) {
+      return segmentFailure("cancelled", [])
+    }
+    const message = transferFailureReason(errorMessageOf(error), ctx.locale)
+    return segmentFailure("runtime", [tError("error.generic", ctx.locale, { message })], message)
+  }
   const lines = snapshotSaveLogLinesForResult(ctx.locale, result)
   if (result.ok) {
     return segmentSuccess(lines)
@@ -1734,7 +1901,7 @@ function applyOpenPlainList(
       const lines = await runPlainListForCommandId(
         resolved.listId,
         resolved.match,
-        listFetchContext(ctx)
+        listFetchContext(ctx, transferScopeForBusy(busyToken))
       )
       if (ctx.deps.isBusyTokenActive(busyToken)) {
         await ctx.deps.appendLogLines(lines)
@@ -1834,7 +2001,7 @@ function applyOpenPicker(
       const listResult = await fetchListResultById(
         resolved.listId,
         resolved.match,
-        listFetchContext(ctx)
+        listFetchContext(ctx, transferScopeForBusy(busyToken))
       )
       if (!ctx.deps.isBusyTokenActive(busyToken)) {
         return

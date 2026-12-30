@@ -11,8 +11,9 @@ use base64::Engine;
 use bmxt_peer_rtc::{PeerSession, PeerSessionEvent};
 use bmxt_sync_wire::{
     evaluate_compat, normalize_peer_features, BookmarkImportItem, CompatAdvert, CompatVerdict,
-    MeshPeerEntry, SyncBookmarksOp, SyncBusCommand, SyncNavControlOp, SyncRemoteTabRow, SyncTabsOp,
-    BMXT_COMPAT_FEATURES, BMXT_WIRE_PROTOCOL,
+    MeshPeerEntry, SyncBookmarksOp, SyncBusCommand, SyncNavControlOp, SyncRemoteTabRow,
+    SyncSnapshotOp, SyncSnapshotQueryOp, SyncTabsOp, BMXT_COMPAT_FEATURES, BMXT_WIRE_PROTOCOL,
+    DISCONNECTED_GRACE_MS, SNAPSHOT_QUERY_MAX_BYTES,
 };
 use rand::RngCore;
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex};
@@ -150,6 +151,23 @@ struct PendingTabCaptureRpc {
     event_tx: mpsc::UnboundedSender<TabCaptureStreamEvent>,
 }
 
+/// EN: Outcome of a peer snapshot request. `text` is the reply body or the result lines.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct SnapshotReply {
+    pub ok: bool,
+    pub text: String,
+}
+
+struct PendingSnapshotRpc {
+    remote: String,
+    text: String,
+    next_seq: u32,
+    done: oneshot::Sender<(bool, Option<String>, String)>,
+}
+
+/// EN: Feature a peer advertises when it serves `snapshot_query` / `snapshot_ops`.
+pub const SNAPSHOT_REMOTE_FEATURE: &str = "snapshot_remote";
+
 struct HubInner {
     self_id: String,
     display_name: String,
@@ -159,11 +177,16 @@ struct HubInner {
     /// session id → remote device id
     remote_by_session: HashMap<String, String>,
     connected: HashSet<String>,
+    /// EN: Transient `disconnected` grace generation by remote. Same id means the timer is current.
+    /// JA: 一時的な `disconnected` の猶予世代。同じ id ならそのタイマーが現行。
+    disconnect_grace: HashMap<String, u64>,
+    disconnect_grace_gen: u64,
     display_by_remote: HashMap<String, String>,
     pending_rpc: HashMap<String, PendingRpc>,
     pending_search: HashMap<String, PendingSearchRpc>,
     pending_dom: HashMap<String, PendingDomRpc>,
     pending_tab_capture: HashMap<String, PendingTabCaptureRpc>,
+    pending_snapshot: HashMap<String, PendingSnapshotRpc>,
     /// remote → introducer (relay) device id
     relay_by_remote: HashMap<String, String>,
     offer_busy_until: HashMap<String, Instant>,
@@ -178,6 +201,8 @@ struct HubInner {
     shutting_down: bool,
     /** EN: §29 peer_announce / remembered compat adverts by remote device id. */
     peer_compat: HashMap<String, CompatAdvert>,
+    /** EN: todo §41 — browser kind from peer_announce (`chrome` | `brave` | `firefox`). */
+    peer_browser: HashMap<String, String>,
 }
 
 /** EN: Stop handle for daemon-proxy tabs_changed poller. */
@@ -212,11 +237,14 @@ impl BusClient {
             by_remote: HashMap::new(),
             remote_by_session: HashMap::new(),
             connected: HashSet::new(),
+            disconnect_grace: HashMap::new(),
+            disconnect_grace_gen: 0,
             display_by_remote: HashMap::new(),
             pending_rpc: HashMap::new(),
             pending_search: HashMap::new(),
             pending_dom: HashMap::new(),
             pending_tab_capture: HashMap::new(),
+            pending_snapshot: HashMap::new(),
             relay_by_remote: HashMap::new(),
             offer_busy_until: HashMap::new(),
             last_connected_key: String::new(),
@@ -226,6 +254,7 @@ impl BusClient {
             tabs_changed_pending: Vec::new(),
             shutting_down: false,
             peer_compat: HashMap::new(),
+            peer_browser: HashMap::new(),
         }));
         let client = Self {
             inner: Arc::clone(&inner),
@@ -251,11 +280,14 @@ impl BusClient {
             by_remote: HashMap::new(),
             remote_by_session: HashMap::new(),
             connected: HashSet::new(),
+            disconnect_grace: HashMap::new(),
+            disconnect_grace_gen: 0,
             display_by_remote: HashMap::new(),
             pending_rpc: HashMap::new(),
             pending_search: HashMap::new(),
             pending_dom: HashMap::new(),
             pending_tab_capture: HashMap::new(),
+            pending_snapshot: HashMap::new(),
             relay_by_remote: HashMap::new(),
             offer_busy_until: HashMap::new(),
             last_connected_key: String::new(),
@@ -265,6 +297,7 @@ impl BusClient {
             tabs_changed_pending: Vec::new(),
             shutting_down: false,
             peer_compat: HashMap::new(),
+            peer_browser: HashMap::new(),
         }));
         let proxy = Arc::new(DaemonProxyState {
             stop: AtomicBool::new(false),
@@ -403,6 +436,15 @@ impl BusClient {
         guard.connected.contains(remote_device_id.trim())
     }
 
+    /** EN: True when a WebRTC session is still bound, including a transient ICE drop. */
+    pub async fn has_session(&self, remote_device_id: &str) -> bool {
+        if self.is_daemon_proxy() {
+            return self.is_connected_to(remote_device_id).await;
+        }
+        let guard = self.inner.lock().await;
+        guard.by_remote.contains_key(remote_device_id.trim())
+    }
+
     /**
      * EN: Drop one peer session (door re-handshake replace). Triggers mesh set change.
      * JA: 1 peer セッションを破棄（door 再握手の差し替え）。mesh 集合変更を起こす。
@@ -419,6 +461,7 @@ impl BusClient {
         let session = {
             let mut guard = self.inner.lock().await;
             guard.connected.remove(&remote);
+            guard.disconnect_grace.remove(&remote);
             guard.offer_busy_until.remove(&remote);
             guard.peer_compat.remove(&remote);
             guard.display_by_remote.remove(&remote);
@@ -446,6 +489,7 @@ impl BusClient {
             // EN: Exit/quit path — closed events must not print "listener keeps running".
             guard.shutting_down = true;
             guard.peer_compat.clear();
+            guard.disconnect_grace.clear();
             guard.by_remote.values().cloned().collect()
         };
         for session in sessions {
@@ -467,15 +511,18 @@ impl BusClient {
             let rows: Vec<(String, Arc<PeerSession>)> = guard.by_remote.drain().collect();
             for (id, session) in &rows {
                 guard.connected.remove(id);
+                guard.disconnect_grace.remove(id);
                 guard.offer_busy_until.remove(id);
                 guard.display_by_remote.remove(id);
                 guard.peer_compat.remove(id);
+                guard.peer_browser.remove(id);
                 guard.remote_by_session.remove(&session.session_id);
             }
             rows
         };
         let closed = sessions.len();
-        for (_id, session) in sessions {
+        for (id, session) in sessions {
+            crate::file_transfer::drop_peer(&id).await;
             session.close().await;
         }
         closed
@@ -491,6 +538,211 @@ impl BusClient {
         }
         let guard = self.inner.lock().await;
         guard.peer_compat.get(remote_id.trim()).cloned()
+    }
+
+    /** EN: Browser kind recorded from `peer_announce.browser` for storage_bridge jail. */
+    pub async fn peer_browser(&self, remote_id: &str) -> Option<String> {
+        let guard = self.inner.lock().await;
+        guard.peer_browser.get(remote_id.trim()).cloned()
+    }
+
+    /**
+     * EN: Record a peer browser kind without a live WebRTC session.
+     *     Unit tests use this as a fake peer: replies still need a session, but the jail checks run.
+     * JA: 生きた WebRTC セッションなしでピアのブラウザ種別を記録する。
+     *     unit テストはこれを偽の peer として使う。返答にはセッションが要るが、jail の検査は走る。
+     */
+    #[cfg(test)]
+    pub(crate) async fn remember_browser_for_test(&self, remote_id: &str, browser: &str) {
+        let mut guard = self.inner.lock().await;
+        guard
+            .peer_browser
+            .insert(remote_id.trim().to_string(), browser.to_string());
+    }
+
+    /// EN: This hub's device id and the live session to `remote_id`.
+    pub(crate) async fn session_for(&self, remote_id: &str) -> Option<(String, Arc<PeerSession>)> {
+        let guard = self.inner.lock().await;
+        let session = guard.by_remote.get(remote_id).cloned()?;
+        Some((guard.self_id.clone(), session))
+    }
+
+    pub async fn reply_storage_bridge_put(
+        &self,
+        via_remote: &str,
+        reply_to: String,
+        ok: bool,
+        detail: Option<String>,
+        written: bool,
+    ) {
+        let (self_id, session) = {
+            let guard = self.inner.lock().await;
+            (
+                guard.self_id.clone(),
+                guard.by_remote.get(via_remote).cloned(),
+            )
+        };
+        let Some(session) = session else {
+            return;
+        };
+        let reply = SyncBusCommand::StorageBridgePutResult {
+            id: new_id("sbput-r"),
+            reply_to,
+            from: self_id,
+            ok,
+            detail,
+            written,
+        };
+        let _ = session.send_command(&reply).await;
+    }
+
+    pub async fn reply_storage_bridge_get(
+        &self,
+        via_remote: &str,
+        reply_to: String,
+        ok: bool,
+        detail: Option<String>,
+        total: u32,
+    ) {
+        let (self_id, session) = {
+            let guard = self.inner.lock().await;
+            (
+                guard.self_id.clone(),
+                guard.by_remote.get(via_remote).cloned(),
+            )
+        };
+        let Some(session) = session else {
+            return;
+        };
+        let reply = SyncBusCommand::StorageBridgeGetResult {
+            id: new_id("sbget-r"),
+            reply_to,
+            from: self_id,
+            ok,
+            detail,
+            total,
+        };
+        let _ = session.send_command(&reply).await;
+    }
+
+    pub async fn reply_storage_bridge_get_chunk(
+        &self,
+        via_remote: &str,
+        reply_to: String,
+        ok: bool,
+        detail: Option<String>,
+        seq: u32,
+        eof: bool,
+        data: String,
+    ) {
+        let (self_id, session) = {
+            let guard = self.inner.lock().await;
+            (
+                guard.self_id.clone(),
+                guard.by_remote.get(via_remote).cloned(),
+            )
+        };
+        let Some(session) = session else {
+            return;
+        };
+        let reply = SyncBusCommand::StorageBridgeGetChunk {
+            id: new_id("sbchk"),
+            reply_to,
+            from: self_id,
+            ok,
+            detail,
+            seq,
+            eof,
+            data,
+        };
+        let _ = session.send_command(&reply).await;
+    }
+
+    pub async fn reply_storage_bridge_list(
+        &self,
+        via_remote: &str,
+        reply_to: String,
+        ok: bool,
+        detail: Option<String>,
+        files: Vec<String>,
+    ) {
+        let (self_id, session) = {
+            let guard = self.inner.lock().await;
+            (
+                guard.self_id.clone(),
+                guard.by_remote.get(via_remote).cloned(),
+            )
+        };
+        let Some(session) = session else {
+            return;
+        };
+        let reply = SyncBusCommand::StorageBridgeListResult {
+            id: new_id("sblist-r"),
+            reply_to,
+            from: self_id,
+            ok,
+            detail,
+            files,
+        };
+        let _ = session.send_command(&reply).await;
+    }
+
+    pub async fn reply_snapshot_file_stage(
+        &self,
+        via_remote: &str,
+        reply_to: String,
+        ok: bool,
+        detail: Option<String>,
+        written: bool,
+    ) {
+        let (self_id, session) = {
+            let guard = self.inner.lock().await;
+            (
+                guard.self_id.clone(),
+                guard.by_remote.get(via_remote).cloned(),
+            )
+        };
+        let Some(session) = session else {
+            return;
+        };
+        let reply = SyncBusCommand::SnapshotFileStageResult {
+            id: new_id("sfs-r"),
+            reply_to,
+            from: self_id,
+            ok,
+            detail,
+            written,
+        };
+        let _ = session.send_command(&reply).await;
+    }
+
+    pub async fn reply_snapshot_file_open(
+        &self,
+        via_remote: &str,
+        reply_to: String,
+        ok: bool,
+        detail: Option<String>,
+        opened_path: Option<String>,
+    ) {
+        let (self_id, session) = {
+            let guard = self.inner.lock().await;
+            (
+                guard.self_id.clone(),
+                guard.by_remote.get(via_remote).cloned(),
+            )
+        };
+        let Some(session) = session else {
+            return;
+        };
+        let reply = SyncBusCommand::SnapshotFileOpenResult {
+            id: new_id("sfo-r"),
+            reply_to,
+            from: self_id,
+            ok,
+            detail,
+            opened_path,
+        };
+        let _ = session.send_command(&reply).await;
     }
 
     pub async fn list_connected(&self) -> Vec<(String, String)> {
@@ -509,6 +761,10 @@ impl BusClient {
         }
         out.sort_by(|a, b| a.0.cmp(&b.0));
         out
+    }
+
+    async fn self_id(&self) -> String {
+        self.inner.lock().await.self_id.clone()
     }
 
     /// EN: Display name for guidance lines (falls back to the device id).
@@ -573,7 +829,9 @@ impl BusClient {
         match self.wait_reply(&id, wait, rx).await {
             Ok(Ok(resp)) => {
                 if let Some(detail) = hold_view::security_failure_detail(&resp) {
-                    if let Some(text) = hold_view::guidance_text(&detail, &device) {
+                    if let Some(text) =
+                        hold_view::guidance_text_with_local(&detail, &device, &self.self_id().await)
+                    {
                         return Err(anyhow!(text));
                     }
                 }
@@ -585,7 +843,11 @@ impl BusClient {
                 let pending = guard.pending_rpc.remove(&id);
                 let was_held = pending.map(|p| p.held).unwrap_or(false);
                 if was_held {
-                    if let Some(text) = hold_view::guidance_text("hold_expired", &device) {
+                    if let Some(text) = hold_view::guidance_text_with_local(
+                        "hold_expired",
+                        &device,
+                        &self.self_id().await,
+                    ) {
                         return Err(anyhow!(text));
                     }
                 }
@@ -932,8 +1194,7 @@ impl BusClient {
         if remote.is_empty() {
             return Err(anyhow!("settings_apply: empty remote device id"));
         }
-        let chunks = bmxt_text::split_utf8(document, bmxt_sync_wire::SETTINGS_APPLY_CHUNK_BYTES)
-            .map_err(|err| anyhow!("settings_apply: {err}"))?;
+        let chunks = crate::file_transfer::split_settings_document(document);
         let total =
             u32::try_from(chunks.len()).map_err(|_| anyhow!("settings document too large"))?;
         if total == 0 || total > bmxt_sync_wire::SETTINGS_APPLY_MAX_CHUNKS {
@@ -1034,6 +1295,168 @@ impl BusClient {
         self.bookmarks_ops_on(from, &remote, op).await
     }
 
+    async fn require_feature(&self, remote: &str, feature: &str) -> Result<()> {
+        let advert = self.peer_compat_for(remote).await;
+        let supported = advert
+            .and_then(|a| a.features)
+            .map(|list| list.iter().any(|f| f == feature))
+            .unwrap_or(false);
+        if supported {
+            return Ok(());
+        }
+        let device = self.peer_label(remote).await;
+        Err(anyhow!(crate::msgs::t_cli(
+            "cmd.sync.feature.needUpdate",
+            &[("device", &device), ("feature", feature)]
+        )))
+    }
+
+    pub async fn peer_supports(&self, remote: &str, feature: &str) -> bool {
+        let advert = self.peer_compat_for(remote).await;
+        advert
+            .and_then(|a| a.features)
+            .map(|list| list.iter().any(|f| f == feature))
+            .unwrap_or(false)
+    }
+
+    async fn require_snapshot_remote(&self, remote: &str) -> Result<()> {
+        let advert = self.peer_compat_for(remote).await;
+        let supported = advert
+            .and_then(|a| a.features)
+            .map(|list| list.iter().any(|f| f == SNAPSHOT_REMOTE_FEATURE))
+            .unwrap_or(false);
+        if supported {
+            return Ok(());
+        }
+        let device = self.peer_label(remote).await;
+        Err(anyhow!(crate::msgs::t_cli(
+            "cmd.snapshot.remote.updatePeer",
+            &[("device", &device)]
+        )))
+    }
+
+    async fn snapshot_reply(
+        &self,
+        remote: &str,
+        ok: bool,
+        detail: Option<String>,
+        text: String,
+    ) -> Result<SnapshotReply> {
+        if ok || !text.is_empty() {
+            return Ok(SnapshotReply { ok, text });
+        }
+        let raw = detail.unwrap_or_else(|| "snapshot request failed".into());
+        let device = self.peer_label(remote).await;
+        if let Some(guidance) =
+            hold_view::guidance_text_with_local(&raw, &device, &self.self_id().await)
+        {
+            return Err(anyhow!(guidance));
+        }
+        // EN: Unknown details come from the peer, so they travel as page-derived text.
+        Ok(SnapshotReply {
+            ok: false,
+            text: raw,
+        })
+    }
+
+    pub async fn snapshot_query_on(
+        &self,
+        from: &str,
+        remote: &str,
+        op: SyncSnapshotQueryOp,
+        locale: &str,
+    ) -> Result<SnapshotReply> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::snapshot_query_on(from, remote, op, locale).await;
+        }
+        let remote = remote.trim();
+        if remote.is_empty() {
+            return Err(anyhow!("snapshot_query: empty remote device id"));
+        }
+        self.require_snapshot_remote(remote).await?;
+        const SNAPSHOT_STREAM_TIMEOUT_MS: u64 = 90_000;
+        let id = new_id("snapq");
+        let (done, rx) = oneshot::channel();
+        let session = {
+            let mut guard = self.inner.lock().await;
+            let session = guard
+                .by_remote
+                .get(remote)
+                .cloned()
+                .ok_or_else(|| anyhow!("not connected to {remote}"))?;
+            guard.pending_snapshot.insert(
+                id.clone(),
+                PendingSnapshotRpc {
+                    remote: remote.to_string(),
+                    text: String::new(),
+                    next_seq: 0,
+                    done,
+                },
+            );
+            session
+        };
+        let cmd = SyncBusCommand::SnapshotQuery {
+            id: id.clone(),
+            from: from.to_string(),
+            op,
+            locale: locale.to_string(),
+        };
+        if let Err(err) = session.send_command(&cmd).await {
+            self.inner.lock().await.pending_snapshot.remove(&id);
+            return Err(anyhow!(err));
+        }
+        let wait = Duration::from_millis(SNAPSHOT_STREAM_TIMEOUT_MS);
+        let (ok, detail, text) = match tokio::time::timeout(wait, rx).await {
+            Ok(Ok(reply)) => reply,
+            Ok(Err(_)) => return Err(anyhow!("RPC canceled waiting for {id}")),
+            Err(_) => {
+                self.inner.lock().await.pending_snapshot.remove(&id);
+                return Err(anyhow!("RPC timeout waiting for {id}"));
+            }
+        };
+        self.snapshot_reply(remote, ok, detail, text).await
+    }
+
+    pub async fn snapshot_ops_on(
+        &self,
+        from: &str,
+        remote: &str,
+        op: SyncSnapshotOp,
+        locale: &str,
+    ) -> Result<SnapshotReply> {
+        if self.is_daemon_proxy() {
+            return hub_rpc::snapshot_ops_on(from, remote, op, locale).await;
+        }
+        let remote = remote.trim();
+        if remote.is_empty() {
+            return Err(anyhow!("snapshot_ops: empty remote device id"));
+        }
+        self.require_snapshot_remote(remote).await?;
+        if matches!(op, SyncSnapshotOp::Scan { .. }) {
+            self.require_feature(remote, "snapshot_scan").await?;
+        }
+        let resp = self
+            .request_on(
+                remote,
+                SyncBusCommand::SnapshotOps {
+                    id: new_id("snapops"),
+                    from: from.to_string(),
+                    op,
+                    locale: locale.to_string(),
+                    idempotency_key: None,
+                    reason: crate::security::current_reason(),
+                    wait_extends: None,
+                },
+            )
+            .await?;
+        match resp {
+            SyncBusCommand::SnapshotOpsResult {
+                ok, detail, text, ..
+            } => self.snapshot_reply(remote, ok, detail, text).await,
+            other => Err(anyhow!("unexpected reply: {other:?}")),
+        }
+    }
+
     pub async fn probe_capabilities_on(
         &self,
         from: &str,
@@ -1086,6 +1509,7 @@ impl BusClient {
         scroll_step_vh: Option<u32>,
         scroll_max: Option<u32>,
         scroll_stable: Option<u32>,
+        paths: bool,
     ) -> Result<Vec<String>> {
         if self.is_daemon_proxy() {
             return hub_rpc::dom_list_on(
@@ -1100,6 +1524,7 @@ impl BusClient {
                 scroll_step_vh,
                 scroll_max,
                 scroll_stable,
+                paths,
             )
             .await;
         }
@@ -1141,6 +1566,7 @@ impl BusClient {
             scroll_step_vh,
             scroll_max,
             scroll_stable,
+            paths,
         };
         if let Err(err) = session.send_command(&cmd).await {
             let mut guard = self.inner.lock().await;
@@ -1166,7 +1592,8 @@ impl BusClient {
         if !ok {
             let raw = detail.unwrap_or_else(|| "dom_list failed".into());
             let device = self.peer_label(remote).await;
-            let text = hold_view::guidance_text(&raw, &device).unwrap_or(raw);
+            let text = hold_view::guidance_text_with_local(&raw, &device, &self.self_id().await)
+                .unwrap_or(raw);
             return Err(anyhow!(text));
         }
         Ok(lines)
@@ -1249,7 +1676,8 @@ impl BusClient {
         if !ok {
             let raw = detail.unwrap_or_else(|| "tab_capture failed".into());
             let device = self.peer_label(remote).await;
-            let text = hold_view::guidance_text(&raw, &device).unwrap_or(raw);
+            let text = hold_view::guidance_text_with_local(&raw, &device, &self.self_id().await)
+                .unwrap_or(raw);
             return Err(anyhow!(text));
         }
         Ok((mime, data, inventory))
@@ -1261,13 +1689,16 @@ impl BusClient {
         remote: &str,
         tab_id: i64,
         op: SyncNavControlOp,
-    ) -> Result<()> {
+    ) -> Result<Option<String>> {
         if self.is_daemon_proxy() {
             return hub_rpc::nav_control_on(from, remote, tab_id, op).await;
         }
         let remote = remote.trim();
         if remote.is_empty() {
             return Err(anyhow!("nav_control: empty remote device id"));
+        }
+        if matches!(op, SyncNavControlOp::Scroll { .. }) {
+            self.require_feature(remote, "nav_scroll").await?;
         }
         let id = new_id("nav");
         let resp = self
@@ -1291,7 +1722,7 @@ impl BusClient {
                         detail.unwrap_or_else(|| "nav_control failed".into())
                     ));
                 }
-                Ok(())
+                Ok(detail)
             }
             other => Err(anyhow!("unexpected reply: {other:?}")),
         }
@@ -1517,24 +1948,47 @@ async fn dispatch_loop(
                 let mut changed = false;
                 let mut drop_session: Option<Arc<PeerSession>> = None;
                 let mut became_idle = false;
+                let mut grace_gen: Option<u64> = None;
                 let shutting_down;
                 {
                     let mut guard = inner.lock().await;
                     shutting_down = guard.shutting_down;
                     if state == "connected" {
+                        guard.disconnect_grace.remove(&tagged.via_remote);
                         changed = guard.connected.insert(tagged.via_remote.clone());
-                    } else if state == "failed" || state == "closed" || state == "disconnected" {
+                    } else if state == "disconnected" {
+                        // EN: Keep the session and connected membership during DISCONNECTED_GRACE_MS
+                        //     (browser maps this to signaling and waits the same grace).
+                        // JA: DISCONNECTED_GRACE_MS のあいだはセッションと connected を残す
+                        //     （ブラウザは signaling に写して同じ猶予を待つ）。
+                        if !guard.disconnect_grace.contains_key(&tagged.via_remote) {
+                            guard.disconnect_grace_gen =
+                                guard.disconnect_grace_gen.saturating_add(1);
+                            let gen = guard.disconnect_grace_gen;
+                            guard
+                                .disconnect_grace
+                                .insert(tagged.via_remote.clone(), gen);
+                            grace_gen = Some(gen);
+                        }
+                    } else if state == "failed" || state == "closed" {
+                        guard.disconnect_grace.remove(&tagged.via_remote);
                         changed = guard.connected.remove(&tagged.via_remote);
-                        if state == "failed" || state == "closed" {
-                            guard.offer_busy_until.remove(&tagged.via_remote);
-                            guard.peer_compat.remove(&tagged.via_remote);
-                            if let Some(session) = guard.by_remote.remove(&tagged.via_remote) {
-                                guard.remote_by_session.remove(&session.session_id);
-                                drop_session = Some(session);
-                            }
+                        guard.offer_busy_until.remove(&tagged.via_remote);
+                        guard.peer_compat.remove(&tagged.via_remote);
+                        if let Some(session) = guard.by_remote.remove(&tagged.via_remote) {
+                            guard.remote_by_session.remove(&session.session_id);
+                            drop_session = Some(session);
                         }
                         became_idle = changed && guard.connected.is_empty();
                     }
+                }
+                if let Some(gen) = grace_gen {
+                    let inner_grace = Arc::clone(&inner);
+                    let remote = tagged.via_remote.clone();
+                    tokio::spawn(async move {
+                        tokio::time::sleep(Duration::from_millis(DISCONNECTED_GRACE_MS)).await;
+                        expire_disconnect_grace(inner_grace, remote, gen).await;
+                    });
                 }
                 if let Some(session) = drop_session {
                     session.close().await;
@@ -1555,6 +2009,17 @@ async fn dispatch_loop(
             PeerSessionEvent::IceConnectionState(state) => {
                 if state == "closed" || state == "failed" || state == "disconnected" {
                     crate::repl_log::line(&format!("ice[{}]: {state}", tagged.via_remote));
+                }
+                if state == "disconnected" {
+                    let session = {
+                        let guard = inner.lock().await;
+                        guard.by_remote.get(&tagged.via_remote).cloned()
+                    };
+                    if let Some(session) = session {
+                        // EN: Match the browser: restart ICE and keep the PC.
+                        // JA: ブラウザと同じく ICE を restart し、PC は残す。
+                        let _ = session.restart_ice().await;
+                    }
                 }
             }
             PeerSessionEvent::DataChannelOpen => {
@@ -1681,6 +2146,66 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
                             detail: detail.clone(),
                             lines: pending.lines,
                         });
+                    }
+                }
+                return;
+            }
+        }
+        SyncBusCommand::SnapshotQueryResult {
+            reply_to,
+            ok,
+            detail,
+            text,
+            ..
+        } => {
+            let mut guard = inner.lock().await;
+            let from_target = guard
+                .pending_snapshot
+                .get(reply_to)
+                .map(|pending| pending.remote == via_remote)
+                .unwrap_or(false);
+            if from_target {
+                if let Some(pending) = guard.pending_snapshot.remove(reply_to) {
+                    let _ = pending.done.send((*ok, detail.clone(), text.clone()));
+                }
+                return;
+            }
+        }
+        SyncBusCommand::SnapshotQueryChunk {
+            reply_to,
+            ok,
+            detail,
+            seq,
+            eof,
+            text,
+            ..
+        } => {
+            let mut guard = inner.lock().await;
+            let from_target = guard
+                .pending_snapshot
+                .get(reply_to)
+                .map(|pending| pending.remote == via_remote)
+                .unwrap_or(false);
+            if from_target {
+                let mut failure: Option<&str> = None;
+                if let Some(pending) = guard.pending_snapshot.get_mut(reply_to) {
+                    if *seq != pending.next_seq {
+                        failure = Some("out_of_order");
+                    } else if pending.text.len() + text.len() > SNAPSHOT_QUERY_MAX_BYTES {
+                        failure = Some("too_large");
+                    } else {
+                        pending.text.push_str(text);
+                        pending.next_seq = seq.saturating_add(1);
+                    }
+                }
+                if failure.is_some() || *eof || !*ok {
+                    if let Some(pending) = guard.pending_snapshot.remove(reply_to) {
+                        let reply = match failure {
+                            Some(reason) => (false, Some(reason.to_string()), String::new()),
+                            None if !*ok => (false, detail.clone(), String::new()),
+                            None => (true, detail.clone(), pending.text),
+                        };
+                        let _ = pending.done.send(reply);
                     }
                 }
                 return;
@@ -1859,11 +2384,149 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
         SyncBusCommand::DomList { id, .. } => {
             reply_fail_dom_list(inner, via_remote, id).await;
         }
+        SyncBusCommand::SnapshotQuery { id, .. } => {
+            reply_fail_snapshot(inner, via_remote, id, false).await;
+        }
+        SyncBusCommand::SnapshotOps { id, .. } => {
+            reply_fail_snapshot(inner, via_remote, id, true).await;
+        }
         SyncBusCommand::NavControl { id, .. } => {
             reply_fail_nav_control(inner, via_remote, id).await;
         }
-        SyncBusCommand::SearchQuery { id, .. } => {
-            reply_fail_search(inner, via_remote, id).await;
+        SyncBusCommand::SearchQuery {
+            id, dispatch_line, ..
+        } => {
+            // EN: CLI has no browser inventory. `search_query` searches CLI-managed
+            //     bridge snapshots (BMXT-WIRE/2 L5). Other scopes return empty success
+            //     so extension `--peers` is not reported as a failed browser.
+            // JA: CLI にブラウザ在庫は無い。`search_query` は CLI 管轄の bridge snapshot を検索する。
+            //     他スコープは空の成功を返し、拡張の `--peers` を失敗扱いにしない。
+            reply_bridge_search(inner, via_remote, id, dispatch_line).await;
+        }
+        SyncBusCommand::StorageBridgePut {
+            id,
+            from,
+            browser,
+            transfer_id,
+            rel_path,
+            seq,
+            total,
+            data,
+            ..
+        } => {
+            let hub = BusClient {
+                inner: Arc::clone(&inner),
+                tabs_changed_tx: {
+                    let guard = inner.lock().await;
+                    guard.tabs_changed_tx.clone()
+                },
+                daemon_proxy: None,
+            };
+            crate::storage_bridge::handle_put(
+                &hub,
+                via_remote,
+                id,
+                from,
+                browser,
+                transfer_id,
+                rel_path,
+                seq,
+                total,
+                data,
+            )
+            .await;
+        }
+        SyncBusCommand::StorageBridgeGet {
+            id,
+            browser,
+            rel_path,
+            ..
+        } => {
+            let hub = BusClient {
+                inner: Arc::clone(&inner),
+                tabs_changed_tx: {
+                    let guard = inner.lock().await;
+                    guard.tabs_changed_tx.clone()
+                },
+                daemon_proxy: None,
+            };
+            crate::storage_bridge::handle_get(&hub, via_remote, id, browser, rel_path).await;
+        }
+        SyncBusCommand::StorageBridgeList { id, browser, .. } => {
+            let hub = BusClient {
+                inner: Arc::clone(&inner),
+                tabs_changed_tx: {
+                    let guard = inner.lock().await;
+                    guard.tabs_changed_tx.clone()
+                },
+                daemon_proxy: None,
+            };
+            crate::storage_bridge::handle_list(&hub, via_remote, id, browser).await;
+        }
+        SyncBusCommand::SnapshotFileStage {
+            id,
+            from,
+            browser,
+            transfer_id,
+            file_name,
+            seq,
+            total,
+            data,
+            ..
+        } => {
+            let hub = BusClient {
+                inner: Arc::clone(&inner),
+                tabs_changed_tx: {
+                    let guard = inner.lock().await;
+                    guard.tabs_changed_tx.clone()
+                },
+                daemon_proxy: None,
+            };
+            crate::snapshot_file_open::handle_stage(
+                &hub,
+                via_remote,
+                id,
+                from,
+                browser,
+                transfer_id,
+                file_name,
+                seq,
+                total,
+                data,
+            )
+            .await;
+        }
+        SyncBusCommand::FileTransferBegin { .. }
+        | SyncBusCommand::FileTransferChunk { .. }
+        | SyncBusCommand::FileTransferAbort { .. }
+        | SyncBusCommand::FileTransferGet { .. } => {
+            let hub = BusClient {
+                inner: Arc::clone(&inner),
+                tabs_changed_tx: {
+                    let guard = inner.lock().await;
+                    guard.tabs_changed_tx.clone()
+                },
+                daemon_proxy: None,
+            };
+            crate::file_transfer::handle(&hub, via_remote, cmd).await;
+        }
+        SyncBusCommand::SnapshotFileOpen {
+            id,
+            browser,
+            store,
+            path,
+            ..
+        } => {
+            let hub = BusClient {
+                inner: Arc::clone(&inner),
+                tabs_changed_tx: {
+                    let guard = inner.lock().await;
+                    guard.tabs_changed_tx.clone()
+                },
+                daemon_proxy: None,
+            };
+            crate::snapshot_file_open::handle_open(&hub, via_remote, id, browser, store, path)
+                .await;
         }
         SyncBusCommand::MeshPeers { peers, from, .. } => {
             handle_mesh_peers(inner, via_remote, from, peers).await;
@@ -1876,6 +2539,7 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
             wire_protocol,
             product_version,
             features,
+            browser,
             ..
         } => {
             handle_peer_announce(
@@ -1885,6 +2549,7 @@ async fn handle_command(inner: Arc<Mutex<HubInner>>, via_remote: &str, cmd: Sync
                 wire_protocol,
                 product_version,
                 features,
+                browser,
             )
             .await;
         }
@@ -2021,6 +2686,44 @@ async fn reply_fail_settings_apply(inner: Arc<Mutex<HubInner>>, via_remote: &str
     let _ = session.send_command(&reply).await;
 }
 
+async fn reply_fail_snapshot(
+    inner: Arc<Mutex<HubInner>>,
+    via_remote: &str,
+    id: String,
+    change: bool,
+) {
+    let (self_id, session) = {
+        let guard = inner.lock().await;
+        (
+            guard.self_id.clone(),
+            guard.by_remote.get(via_remote).cloned(),
+        )
+    };
+    let Some(session) = session else {
+        return;
+    };
+    let reply = if change {
+        SyncBusCommand::SnapshotOpsResult {
+            id: new_id("snapops-r"),
+            reply_to: id,
+            from: self_id,
+            ok: false,
+            detail: Some(CLI_NO_BROWSER.into()),
+            text: String::new(),
+        }
+    } else {
+        SyncBusCommand::SnapshotQueryResult {
+            id: new_id("snapq-r"),
+            reply_to: id,
+            from: self_id,
+            ok: false,
+            detail: Some(CLI_NO_BROWSER.into()),
+            text: String::new(),
+        }
+    };
+    let _ = session.send_command(&reply).await;
+}
+
 async fn reply_fail_probe(inner: Arc<Mutex<HubInner>>, via_remote: &str, id: String) {
     let (self_id, session) = {
         let guard = inner.lock().await;
@@ -2086,7 +2789,12 @@ async fn reply_fail_nav_control(inner: Arc<Mutex<HubInner>>, via_remote: &str, i
     let _ = session.send_command(&reply).await;
 }
 
-async fn reply_fail_search(inner: Arc<Mutex<HubInner>>, via_remote: &str, id: String) {
+async fn reply_bridge_search(
+    inner: Arc<Mutex<HubInner>>,
+    via_remote: &str,
+    id: String,
+    dispatch_line: String,
+) {
     let (self_id, session) = {
         let guard = inner.lock().await;
         (
@@ -2097,15 +2805,52 @@ async fn reply_fail_search(inner: Arc<Mutex<HubInner>>, via_remote: &str, id: St
     let Some(session) = session else {
         return;
     };
-    let reply = SyncBusCommand::SearchQueryResult {
-        id: new_id("search-r"),
-        reply_to: id,
-        from: self_id,
-        ok: false,
-        detail: Some(CLI_NO_BROWSER.into()),
-        hits: Vec::new(),
+    let answer = match crate::config::CliConfig::config_dir() {
+        Ok(config_dir) => {
+            crate::bridge_search::search_bridge_snapshots(&config_dir, &dispatch_line)
+        }
+        Err(_) => crate::bridge_search::BridgeSearchAnswer {
+            ok: false,
+            detail: "no_config_dir".to_string(),
+            hits: Vec::new(),
+        },
     };
-    let _ = session.send_command(&reply).await;
+    // EN: Tiny hit sets use one result. Larger sets stream `search_query_chunk` (eof closes).
+    // JA: 少ないヒットは単発結果。多いときは `search_query_chunk` で送り、eof で閉じる。
+    if answer.hits.len() <= 50 {
+        let reply = SyncBusCommand::SearchQueryResult {
+            id: new_id("search-r"),
+            reply_to: id,
+            from: self_id,
+            ok: answer.ok,
+            detail: Some(answer.detail),
+            hits: answer.hits,
+        };
+        let _ = session.send_command(&reply).await;
+        return;
+    }
+    let chunk_size = 25;
+    let total = answer.hits.len().div_ceil(chunk_size);
+    for (seq, chunk) in answer.hits.chunks(chunk_size).enumerate() {
+        let eof = seq + 1 == total;
+        let reply = SyncBusCommand::SearchQueryChunk {
+            id: new_id("search-c"),
+            reply_to: id.clone(),
+            from: self_id.clone(),
+            ok: answer.ok,
+            detail: Some(format!(
+                "{};chunk={}/{};hits={}",
+                answer.detail,
+                seq + 1,
+                total,
+                answer.hits.len()
+            )),
+            seq: seq as u32,
+            eof,
+            hits: chunk.to_vec(),
+        };
+        let _ = session.send_command(&reply).await;
+    }
 }
 
 fn busy_set(guard: &mut HubInner) -> HashSet<String> {
@@ -2192,6 +2937,7 @@ async fn handle_peer_announce(
     wire_protocol: u32,
     product_version: String,
     features: Vec<String>,
+    browser: Option<String>,
 ) {
     let device_id = if from.trim().len() >= 8 {
         from.trim().to_string()
@@ -2217,6 +2963,13 @@ async fn handle_peer_announce(
     {
         let mut guard = inner.lock().await;
         guard.peer_compat.insert(device_id.clone(), advert);
+        if let Some(kind) = browser.as_deref() {
+            if bmxt_ui_settings::is_known_bridge_browser(kind) {
+                guard
+                    .peer_browser
+                    .insert(device_id.clone(), kind.to_string());
+            }
+        }
         let label = guard
             .display_by_remote
             .get(&device_id)
@@ -2265,6 +3018,41 @@ fn log_compat_verdict(device_id: &str, label: &str, verdict: &CompatVerdict) {
     }
 }
 
+async fn expire_disconnect_grace(inner: Arc<Mutex<HubInner>>, remote: String, gen: u64) {
+    let (drop_session, changed, became_idle, shutting_down) = {
+        let mut guard = inner.lock().await;
+        if guard.disconnect_grace.get(&remote) != Some(&gen) {
+            return;
+        }
+        guard.disconnect_grace.remove(&remote);
+        let changed = guard.connected.remove(&remote);
+        guard.offer_busy_until.remove(&remote);
+        guard.peer_compat.remove(&remote);
+        let drop_session = if let Some(session) = guard.by_remote.remove(&remote) {
+            guard.remote_by_session.remove(&session.session_id);
+            Some(session)
+        } else {
+            None
+        };
+        let became_idle = changed && guard.connected.is_empty();
+        (drop_session, changed, became_idle, guard.shutting_down)
+    };
+    if let Some(session) = drop_session {
+        session.close().await;
+    }
+    if became_idle && !shutting_down {
+        let key = if crate::door::is_door_listening() {
+            "cmd.cli.door.peerTunnelClosed"
+        } else {
+            "cmd.cli.door.peerTunnelClosedPeerOnly"
+        };
+        crate::repl_log::line(&t_cli(key, &[("detail", "disconnected")]));
+    }
+    if changed {
+        on_connected_set_changed(inner).await;
+    }
+}
+
 async fn on_connected_set_changed(inner: Arc<Mutex<HubInner>>) {
     let (newcomers, existing, dropped) = {
         let mut guard = inner.lock().await;
@@ -2278,6 +3066,9 @@ async fn on_connected_set_changed(inner: Arc<Mutex<HubInner>>) {
     };
     if newcomers.is_empty() && dropped.is_empty() {
         return;
+    }
+    for peer in &dropped {
+        crate::file_transfer::drop_peer(peer).await;
     }
     crate::repl_log::line(&format!(
         "mesh: connected set changed; newcomers={} dropped={}",
@@ -2638,12 +3429,13 @@ fn reply_to_of(cmd: &SyncBusCommand) -> Option<&str> {
         | SyncBusCommand::DomListChunk { reply_to, .. }
         | SyncBusCommand::TabCaptureResult { reply_to, .. }
         | SyncBusCommand::TabCaptureChunk { reply_to, .. }
+        | SyncBusCommand::SnapshotOpsResult { reply_to, .. }
         | SyncBusCommand::NavControlResult { reply_to, .. } => Some(reply_to),
         _ => None,
     }
 }
 
-fn new_id(prefix: &str) -> String {
+pub(crate) fn new_id(prefix: &str) -> String {
     let mut bytes = [0u8; 8];
     rand::thread_rng().fill_bytes(&mut bytes);
     let suffix = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);

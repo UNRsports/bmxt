@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react"
-import { runSnapshotSaveForTabIds } from "../snapshot/snapshot-save-runner"
+import { buildSnapshotSaveCommandLine } from "../picker/build-picker-command-line.ts"
 import { resolvePickerHeadline, type PickerReducerEvent } from "./state-machine"
 import { useLoadGroupChoicesWhenBulkGroup } from "./use-load-group-choices"
 import { useMirrorBrowserActiveTab } from "./use-mirror-browser-active-tab"
@@ -479,7 +479,8 @@ export function useTabPickerController({
     executeOpenNewTabFromUrl,
     runExecutionIntent,
     runExecutionIntentForSnapshot,
-    executePinForTabIds
+    executePinForTabIds,
+    executeSnapshotWatchForTabIds
   } = useTabPickerExecution({
     rows,
     visibleRowIndices,
@@ -520,17 +521,12 @@ export function useTabPickerController({
 
   const saveSnapshotsForPickerTabIds = useCallback(
     async (tabIds: readonly number[]) => {
-      if (!onAppendLog) {
-        return
+      const line = buildSnapshotSaveCommandLine(tabIds)
+      if (line !== null) {
+        submitConstructedLine(line)
       }
-      await runSnapshotSaveForTabIds({
-        sessionId,
-        locale,
-        tabIds,
-        appendLogLines: onAppendLog
-      })
     },
-    [locale, onAppendLog, sessionId]
+    [submitConstructedLine]
   )
 
   const {
@@ -580,6 +576,7 @@ export function useTabPickerController({
     openEditFromPicker,
     openBookmarkPanelForTargets,
     runSnapshotSaveForTabIds: saveSnapshotsForPickerTabIds,
+    runSnapshotWatchForTabIds: executeSnapshotWatchForTabIds,
     runPinForTabIds: executePinForTabIds,
     runExecutionIntentForSnapshot
   })

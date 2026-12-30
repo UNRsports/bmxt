@@ -99,6 +99,8 @@ pub enum UiAction {
     SettingExport,
     #[serde(rename = "setting_import")]
     SettingImport,
+    #[serde(rename = "setting_log_export")]
+    SettingLogExport,
     #[serde(rename = "setting_pick_dir")]
     SettingPickDir,
     #[serde(rename = "setting_reload")]
@@ -126,9 +128,14 @@ pub enum UiAction {
     },
     #[serde(rename = "show_help")]
     ShowHelp,
+    #[serde(rename = "snapshot_rule_pick")]
+    SnapshotRulePick {
+    tab_id: i64,
+    },
     #[serde(rename = "snapshot_save")]
     SnapshotSave {
     line: String,
+    rule: String,
     },
     #[serde(rename = "sync_accept")]
     SyncAccept {
@@ -215,6 +222,7 @@ impl UiAction {
             Self::SettingCancel => Access::Write,
             Self::SettingExport => Access::Write,
             Self::SettingImport => Access::Write,
+            Self::SettingLogExport => Access::Write,
             Self::SettingPickDir => Access::Write,
             Self::SettingReload => Access::Write,
             Self::SettingResetDefault => Access::Write,
@@ -225,6 +233,7 @@ impl UiAction {
             Self::SettingSnapshotStorage { .. } => Access::Write,
             Self::SettingStorage { .. } => Access::Write,
             Self::ShowHelp => Access::Read,
+            Self::SnapshotRulePick { .. } => Access::Write,
             Self::SnapshotSave { .. } => Access::Write,
             Self::SyncAccept { .. } => Access::Write,
             Self::SyncAnswer { .. } => Access::Write,
@@ -270,6 +279,7 @@ impl UiAction {
             Self::SettingCancel => Some(Scope::Local),
             Self::SettingExport => Some(Scope::Local),
             Self::SettingImport => Some(Scope::Local),
+            Self::SettingLogExport => Some(Scope::Local),
             Self::SettingPickDir => Some(Scope::Local),
             Self::SettingReload => Some(Scope::Local),
             Self::SettingResetDefault => Some(Scope::Local),
@@ -280,7 +290,8 @@ impl UiAction {
             Self::SettingSnapshotStorage { .. } => Some(Scope::Local),
             Self::SettingStorage { .. } => Some(Scope::Local),
             Self::ShowHelp => None,
-            Self::SnapshotSave { .. } => Some(Scope::Local),
+            Self::SnapshotRulePick { .. } => Some(Scope::Local),
+            Self::SnapshotSave { .. } => Some(Scope::Peer),
             Self::SyncAccept { .. } => Some(Scope::Local),
             Self::SyncAnswer { .. } => Some(Scope::Local),
             Self::SyncAudit => None,
@@ -325,13 +336,13 @@ pub fn ui_action_enum_violation(action: &UiAction) -> Option<&'static str> {
             None
         }
         UiAction::SettingSnapshotStorage { mode, .. } => {
-            if !["bundled", "vault"].contains(&mode.as_str()) {
+            if !["bridge", "bundled", "external", "internal", "vault"].contains(&mode.as_str()) {
                 return Some("setting_snapshot_storage.mode");
             }
             None
         }
         UiAction::SettingStorage { mode, .. } => {
-            if !["external", "internal"].contains(&mode.as_str()) {
+            if !["bridge", "external", "internal"].contains(&mode.as_str()) {
                 return Some("setting_storage.mode");
             }
             None

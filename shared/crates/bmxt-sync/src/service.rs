@@ -64,6 +64,15 @@ pub fn peer_gate(state: &str) -> Result<(), String> {
     Err(format!("not_connected:{shown}"))
 }
 
+/**
+ * EN: Transient ICE `disconnected` is mapped to `signaling`. The host waits the wire grace
+ *     instead of tearing the peer connection down.
+ * JA: ICE の一時 `disconnected` は `signaling` に写る。ホストはピア接続を捨てず、ワイヤの猶予を待つ。
+ */
+pub fn peer_gate_wait(state: &str) -> bool {
+    state == "signaling"
+}
+
 /// EN: Decrypted handshake fields the checks need.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HandshakePlain {
@@ -411,6 +420,9 @@ mod tests {
         assert_eq!(peer_gate("connected"), Ok(()));
         assert_eq!(peer_gate("failed"), Err("not_connected:failed".into()));
         assert_eq!(peer_gate("\u{1b}"), Err("not_connected:?".into()));
+        assert!(!peer_gate_wait("connected"));
+        assert!(peer_gate_wait("signaling"));
+        assert!(!peer_gate_wait("failed"));
     }
 
     fn plain(role: &str, to: Option<&str>) -> HandshakePlain {

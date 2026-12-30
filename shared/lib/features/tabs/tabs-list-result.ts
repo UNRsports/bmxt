@@ -2,6 +2,7 @@ import type { UiLocale } from "../setting/locale.ts"
 import type { TabPickerRow } from "./picker-rows.ts"
 import type { ListRecord, ListResult } from "../command-line/list-output/types.ts"
 import { LIST_OUTPUT_SCHEMA } from "../command-line/list-output/types.ts"
+import { webChannelAbsolutePath } from "../command-line/inter-command/resource-identity.ts"
 import { plainLabelForTabPickerRow } from "./tabs-list-plain-labels.ts"
 
 function groupIdField(groupId: number | null): number | null {
@@ -51,7 +52,9 @@ export function tabPickerRowsToListResult(
         title: row.title,
         url: row.url,
         active: row.active,
-        pinned: row.pinned
+        pinned: row.pinned,
+        channel: "page",
+        absolutePath: webChannelAbsolutePath(row.url)
       },
       display,
       pipeLine: [

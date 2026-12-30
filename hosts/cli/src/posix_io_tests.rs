@@ -280,4 +280,64 @@ mod tests {
         let hint = t_cli("security.grant.cliHint", &[]);
         assert!(outcome.output.stderr.iter().any(|l| l == &hint));
     }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn log_export_is_only_for_the_extension() {
+        let mut cfg = test_cfg();
+        let mut draft = None;
+        let mut adapter = noninteractive_adapter(&mut cfg, &mut draft);
+        let refused = adapter
+            .run_line("setting -log-export")
+            .await
+            .expect("run_line");
+        assert_eq!(refused.exit_status, EXIT_FAILURE);
+        let prefix = refusal_prefix("security.exec.localRefused");
+        assert!(refused.output.stderr.iter().any(|l| l.starts_with(&prefix)));
+        adapter.origin = ExecOrigin::Repl;
+        let guided = adapter
+            .run_line("setting -log-export")
+            .await
+            .expect("run_line");
+        assert_eq!(guided.exit_status, EXIT_MISUSE);
+        let hint = t_cli("cmd.cli.setting.logExportHint", &[]);
+        assert!(guided.output.stderr.iter().any(|l| l == &hint));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn door_passes_snapshot_commands_to_the_bus() {
+        for line in [
+            "snapshot -save 3",
+            "snapshot -save 3 --device d1",
+            "snapshot -watch 3 --device d1",
+            "snapshot -unwatch 3 --device d1",
+            "snapshot -watch-list --device d1",
+            "snapshot -read --path a.md --device d1",
+            "snapshot -rule-candidates 3 --device d1",
+            "snapshot -rule-preview 3 --include 'main [role=log]' --device d1",
+            "snapshot -rule-set --scope path --url https://example.com/app --include 'main [role=log]' --device d1",
+            "snapshot -rule-list --device d1",
+            "snapshot -rule-delete --id r1 --device d1",
+        ] {
+            let mut cfg = test_cfg();
+            let mut draft = None;
+            let mut adapter = noninteractive_adapter(&mut cfg, &mut draft);
+            let err = adapter
+                .run_line(line)
+                .await
+                .err()
+                .unwrap_or_else(|| panic!("{line}: expected the bus lookup"));
+            assert!(err.to_string().starts_with("not connected"), "{line}: {err}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn read_only_refuses_snapshot_changes() {
+        for line in ["snapshot -save 3", "snapshot -watch 3 --device d1"] {
+            let mut cfg = test_cfg();
+            let mut draft = None;
+            let mut adapter = read_only_adapter(&mut cfg, &mut draft);
+            let outcome = adapter.run_line(line).await.expect("run_line");
+            assert_read_only_refusal(&outcome);
+        }
+    }
 }

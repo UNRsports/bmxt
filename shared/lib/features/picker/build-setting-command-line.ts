@@ -60,6 +60,14 @@ export function buildSettingPickerRowCommandLine(
       return "setting -set search-legend emoji"
     case "search-legend-text-emoji":
       return "setting -set search-legend text_emoji"
+    case "log-level-warn":
+      return "setting -set log-level warn"
+    case "log-level-info":
+      return "setting -set log-level info"
+    case "log-level-debug":
+      return "setting -set log-level debug"
+    case "log-level-trace":
+      return "setting -set log-level trace"
     case "reset-yes":
       return "setting -reset-default"
     case "reset-no":
@@ -85,6 +93,8 @@ export function buildSettingPickerRowCommandLine(
       return "setting -storage internal"
     case "storage-mode-external":
       return "setting -storage external"
+    case "storage-mode-bridge":
+      return "setting -storage bridge"
     case "storage-pick-dir":
       return "setting -pick-dir"
     case "storage-reload":
@@ -93,6 +103,12 @@ export function buildSettingPickerRowCommandLine(
       return "setting -snapshot-storage bundled"
     case "snapshot-storage-vault":
       return "setting -snapshot-storage vault"
+    case "snapshot-storage-internal":
+      return "setting -snapshot-storage internal"
+    case "snapshot-storage-external":
+      return "setting -snapshot-storage external"
+    case "snapshot-storage-bridge":
+      return "setting -snapshot-storage bridge"
     case "snapshot-vault-pick-dir":
       return "setting -snapshot-pick-dir"
     case "sync-setup-guide":

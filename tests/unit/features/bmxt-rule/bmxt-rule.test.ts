@@ -86,5 +86,35 @@ describe("bmxtRule adapter from ListResult", () => {
     assert.equal(stream.records[0]!.kind, "page.open")
     assert.equal(getBmxtRuleEntry(stream.records[0]!, "tabId"), 7)
     assert.equal(getBmxtRuleEntry(stream.records[0]!, "pageTitle"), "Example")
+    assert.equal(getBmxtRuleEntry(stream.records[0]!, "channel"), "page")
+    assert.equal(getBmxtRuleEntry(stream.records[0]!, "absolutePath"), "https://example.com/")
+  })
+
+  it("keeps snapshot search hits as markdown.file with file absolute path", () => {
+    const listResult: ListResult = {
+      schema: LIST_OUTPUT_SCHEMA,
+      command: "search",
+      subcommand: "-list",
+      records: [
+        {
+          kind: "search.hit",
+          fields: {
+            source: "snapshot",
+            title: "Saved",
+            url: "https://example.com/page",
+            path: "note.md",
+            store: "internal",
+            absolutePath: "snapshot://internal/note.md"
+          }
+        }
+      ]
+    }
+    const stream = bmxtRuleStreamFromListResult(listResult)
+    assert.equal(stream.records[0]!.kind, "markdown.file")
+    assert.equal(getBmxtRuleEntry(stream.records[0]!, "channel"), "snapshot")
+    assert.equal(getBmxtRuleEntry(stream.records[0]!, "absolutePath"), "snapshot://internal/note.md")
+    assert.equal(getBmxtRuleEntry(stream.records[0]!, "path"), "note.md")
+    assert.equal(getBmxtRuleEntry(stream.records[0]!, "store"), "internal")
+    assert.equal(getBmxtRuleEntry(stream.records[0]!, "url"), "https://example.com/page")
   })
 })

@@ -170,3 +170,22 @@ pub async fn wait_connected_brief(
         "timed out waiting for DataChannel open (pc={last_pc}, ice={last_ice})"
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn connect_without_a_family_fails_before_webrtc() {
+        let mut cfg = CliConfig::new_identity("device".into(), "desk".into());
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let result = runtime.block_on(connect_as_answer(&mut cfg, "bmxt-rtc1.abcdef0123456789"));
+        match result {
+            Ok(_) => panic!("locked config must not connect"),
+            Err(err) => assert!(!err.to_string().is_empty()),
+        }
+    }
+}

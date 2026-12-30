@@ -63,18 +63,18 @@ import { SyncHandshakeBar } from "../sync/handshake/clipboard/sync-handshake-bar
 import { getSyncService } from "../sync/facade/sync-service"
 import {
   setSyncTunnelHoldIntervalMs,
-  startSyncTunnelHold,
-  stopSyncTunnelHold
+  startSyncTunnelHold
 } from "../sync/peer/hold-sync-tunnel"
 import {
   setLocalhostDoorReconnectGates,
   setLocalhostDoorRetryMs,
-  startLocalhostDoorReconnect,
-  stopLocalhostDoorReconnect
+  startLocalhostDoorReconnect
 } from "../sync/handshake/localhost/start-localhost-door-reconnect.ts"
 import { setSyncMasterEnabled } from "../sync/sync-master-gate.ts"
+import { startCliRelayHost } from "../setting/cli-relay-host.ts"
 import { SyncLinkStatusBar } from "../sync/link/sync-link-status-bar"
-import { VaultStatusBar, WindowGrantBar, useApprovalActive } from "../security/ui/index.ts"
+import { hasOnlyActivityLines } from "../security/activity/activity-log.ts"
+import { VaultStatusBar, WindowGrantBar, useApprovalActive, useSessionGrants } from "../security/ui/index.ts"
 import { useHoldPickerAutoOpen } from "../security/hold-picker/use-hold-picker-auto-open"
 import type { HoldPickerState } from "../security/hold-picker/hold-picker-state"
 import { setPromptEchoApproval } from "../command-line/prompt-echo.ts"
@@ -96,6 +96,7 @@ import { usePromptTypingFocus } from "./shell/usePromptTypingFocus"
 import { useSessionPromptActions } from "./shell/useSessionPromptActions"
 import { useDomListShell } from "./shell/useDomListShell"
 import { useSearchListShell } from "./shell/useSearchListShell"
+import { useSnapshotRulePickShell } from "./shell/useSnapshotRulePickShell"
 import { useSnapshotSaveShell } from "./shell/useSnapshotSaveShell"
 import { useSettingPickerShell } from "./shell/useSettingPickerShell"
 import { usePromptPickers } from "./shell/usePromptPickers"
@@ -144,6 +145,7 @@ import {
 } from "../translate"
 import { TRANSLATION_PAIR_IDS } from "../translate/translation-pair"
 import { tCmd } from "../setting/i18n/ns/cmd"
+import { tCommon } from "../setting/i18n/ns/common"
 import { tShell } from "../setting/i18n/ns/shell"
 import { tPrompt } from "../setting/i18n/ns/prompt"
 import { ShellSupportLinks } from "../support"
@@ -264,6 +266,7 @@ export function BmxtShell({
 }: Props) {
   const { settings: uiSettings, replaceSettings: replaceUiSettingsState } = useUiSettings()
   const approvalActive = useApprovalActive()
+  const sessionGrants = useSessionGrants()
   useEffect(() => {
     setPromptEchoApproval(approvalActive)
     return () => {
@@ -308,10 +311,11 @@ export function BmxtShell({
     }
   }, [uiSettings.locale, scheduleTabPickerRowsRefresh])
   // EN: Prompt window owns the Family sync tunnel — wire SyncService + keep-alive hold.
+  //     One page can hold several panes: these loops belong to the page and end when it closes.
   // JA: プロンプト窓が Family sync トンネルの宿主。SyncService 配線とキープアライブ。
+  //     1 頁に複数ペインがあり得るため、ループは頁に属し、頁を閉じたときに終わる。
   useEffect(() => {
     getSyncService()
-    stopSyncTunnelHold()
     startSyncTunnelHold(async () => {
       await getSyncService().status()
     }, uiSettings.syncHoldIntervalMs)
@@ -324,10 +328,7 @@ export function BmxtShell({
     // EN: Family-authenticated auto-reconnect via CLI localhost listener (clipboard/file remain fallback).
     //     Loop continues after success until the prompt window closes (§11.3b).
     startLocalhostDoorReconnect(uiSettings.cliDoorRetryMs)
-    return () => {
-      stopSyncTunnelHold()
-      stopLocalhostDoorReconnect()
-    }
+    startCliRelayHost()
   }, [])
   useEffect(() => {
     setSyncTunnelHoldIntervalMs(uiSettings.syncHoldIntervalMs)
@@ -514,8 +515,9 @@ export function BmxtShell({
     updateCommandBusyMessage,
     updateCommandBusyProgress,
     endCommandBusy,
-    isBusyTokenActive
-  } = useCommandBusyIndicator()
+    isBusyTokenActive,
+    cancelCommandBusyTransfer
+  } = useCommandBusyIndicator(uiSettings.locale)
   const syncLinkStatus = useSyncLinkStatus()
   const syncConnecting = syncLinkStatus.connecting
   const isCommandBusyRef = useRef(false)
@@ -553,13 +555,16 @@ export function BmxtShell({
     if (hadRunCmd) {
       jobRunner.cancel("run-cmd")
     }
+    const hadTransfer = cancelCommandBusyTransfer()
     endCommandBusy()
-    if (hadSearch) {
+    if (hadTransfer) {
+      void appendLogLines([tCommon("common.transfer.cancelled", uiSettings.locale)])
+    } else if (hadSearch) {
       void appendLogLines([tSearch("search.cancelledCtrlC", uiSettings.locale)])
     } else {
       void appendLogLines([tShell("shell.commandBusy.cancelled", uiSettings.locale)])
     }
-  }, [appendLogLines, endCommandBusy, jobRunner, uiSettings.locale])
+  }, [appendLogLines, cancelCommandBusyTransfer, endCommandBusy, jobRunner, uiSettings.locale])
 
   const [navActive, setNavActive] = useState(false)
 
@@ -1017,7 +1022,16 @@ export function BmxtShell({
   const { runSnapshotSave } = useSnapshotSaveShell({
     sessionId,
     uiLocale: uiSettings.locale,
-    appendLogLines
+    appendLogLines,
+    beginCommandBusy,
+    endCommandBusy,
+    isBusyTokenActive
+  })
+  const { runSnapshotRulePick } = useSnapshotRulePickShell({
+    sessionId,
+    uiLocale: uiSettings.locale,
+    appendLogLines,
+    submitConstructedLine: submitConstructedLineEarly
   })
 
   const focusPromptNow = useCallback(() => {
@@ -1330,6 +1344,7 @@ export function BmxtShell({
     runDomListAndShow,
     runSearchListSearch,
     runSnapshotSave,
+    runSnapshotRulePick,
     syncImeTokenPicker,
     openSessionNameTyping,
     saveSessionDisplayName,
@@ -1585,9 +1600,11 @@ export function BmxtShell({
   /** EN: Controlled `value` fights browser/IME inserts during nav page-field typing. */
   const shellScrollClassName = `bmxt-scroll bmxt-shell ${logScrollable ? "bmxt-scroll--scrollable" : "bmxt-scroll--noscroll"}`
 
+  const showWelcome = useMemo(() => hasOnlyActivityLines(lines), [lines])
+
   const shellContent = (
     <>
-        {upgradeBannerReady && (lines.length === 0 || postUpgradeBanner) ? (
+        {upgradeBannerReady && (showWelcome || postUpgradeBanner) ? (
           <div className="bmxt-hint">
             {tShell("shell.welcome", uiSettings.locale)}
             <br />
@@ -1763,7 +1780,7 @@ export function BmxtShell({
   )
 
   return (
-    <div className="bmxt-shell-root">
+    <div className="bmxt-shell-root" data-bmxt-watch={sessionGrants.watch ? "" : undefined}>
       <div
         className="bmxt-terminal-split"
         data-bmxt-session-id={sessionId}

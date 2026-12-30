@@ -27,6 +27,7 @@ import { applyHistoryDeleteRangeEffect } from "./effects/history-delete-range"
 import { applyHistoryDeleteUrlEffect } from "./effects/history-delete-url"
 import { applyNavClickEffect } from "./effects/nav-click"
 import { applyNavMoveEffect } from "./effects/nav-move"
+import { applyNavScrollEffect } from "./effects/nav-scroll"
 import { applyNavTypeEffect } from "./effects/nav-type"
 import { applyNavigateCurrentTabEffect } from "./effects/navigate-current-tab"
 import { applyOpenUrlIntoGroupEffect } from "./effects/open-url-into-group"
@@ -43,6 +44,9 @@ import { applySearchSnapshotEffect } from "./effects/search-snapshot"
 import { applySessionNewEffect } from "./effects/session-new"
 import { applySessionNextEffect } from "./effects/session-next"
 import { applySessionPrevEffect } from "./effects/session-prev"
+import { applySnapshotOpenEffect } from "./effects/snapshot-open"
+import { applySnapshotOpsEffect } from "./effects/snapshot-ops"
+import { applySnapshotQueryEffect } from "./effects/snapshot-query"
 import { applyTabGoBackEffect } from "./effects/tab-go-back"
 import { applyTabGoForwardEffect } from "./effects/tab-go-forward"
 import { applyTabPinEffect } from "./effects/tab-pin"
@@ -107,6 +111,8 @@ export async function applyOne(
       return applyNavClickEffect(ctx, e)
     case "nav_move":
       return applyNavMoveEffect(ctx, e)
+    case "nav_scroll":
+      return applyNavScrollEffect(ctx, e)
     case "nav_type":
       return applyNavTypeEffect(ctx, e)
     case "navigate_current_tab":
@@ -139,6 +145,12 @@ export async function applyOne(
       return applySessionNextEffect(ctx, e)
     case "session_prev":
       return applySessionPrevEffect(ctx, e)
+    case "snapshot_open":
+      return applySnapshotOpenEffect(ctx, e)
+    case "snapshot_ops":
+      return applySnapshotOpsEffect(ctx, e)
+    case "snapshot_query":
+      return applySnapshotQueryEffect(ctx, e)
     case "tab_go_back":
       return applyTabGoBackEffect(ctx, e)
     case "tab_go_forward":

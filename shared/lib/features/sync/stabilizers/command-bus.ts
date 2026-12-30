@@ -6,6 +6,8 @@ import type {
   SyncNavControlOp,
   SyncRemoteSearchHit,
   SyncRemoteTabRow,
+  SyncSnapshotOp,
+  SyncSnapshotQueryOp,
   SyncTabsOp,
   TabsChangedReason,
   TabsChangedSignal
@@ -70,6 +72,7 @@ export type CommandBusStabilizer = {
       scrollStepVh?: number | null
       scrollMax?: number | null
       scrollStable?: number | null
+      paths?: boolean
     }
   ): Promise<{ ok: boolean; detail: string | null; lines: string[] }>
   tabCapture(
@@ -85,6 +88,16 @@ export type CommandBusStabilizer = {
     data: string
     inventory: string
   }>
+  snapshotQuery(
+    remoteDeviceId: SyncDeviceId,
+    op: SyncSnapshotQueryOp,
+    locale: string
+  ): Promise<{ ok: boolean; detail: string | null; text: string }>
+  snapshotOps(
+    remoteDeviceId: SyncDeviceId,
+    op: SyncSnapshotOp,
+    locale: string
+  ): Promise<{ ok: boolean; detail: string | null; text: string }>
   navControl(
     remoteDeviceId: SyncDeviceId,
     tabId: number,

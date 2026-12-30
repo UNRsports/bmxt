@@ -150,6 +150,8 @@ export type {
   SyncNavControlOp,
   SyncRemoteSearchHit,
   SyncRemoteTabRow,
+  SyncSnapshotOp,
+  SyncSnapshotQueryOp,
   SyncTabsOp,
   TabsChangedReason
 } from "./wire/wire.gen.ts"

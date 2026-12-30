@@ -3,6 +3,8 @@ import type { NewGroupPaletteColor } from "./tab-picker-overlay-constants.ts"
 import type { ActionMenuPanel, ActionMenuTabTarget, SelectKind } from "./tab-picker-overlay-types.ts"
 import type { TabPickerRow } from "./picker-rows.ts"
 import { computeSelectedTabIdsFromMarks } from "./picker-selected-tab-ids.ts"
+import { normalizeSnapshotWatchUrl } from "../snapshot/snapshot-watch-url.ts"
+import { resolveLiveTabUrl } from "./tab-picker-live-tab-fields.ts"
 
 /** EN: Same format as `groupRowKey` in tab-picker-keyboard (kept local for node:test). */
 function groupRowKey(windowId: number, groupId: number | null): string {
@@ -70,6 +72,65 @@ export function pinActionTurnsOn(pinnedStates: readonly boolean[]): boolean {
     }
   }
   return false
+}
+
+/**
+ * EN: Watch action direction for the menu. Any unwatched target (mixed included) → watch ON;
+ *     only when every scriptable URL is already watched → watch OFF.
+ * JA: 未監視が1つでもあれば（混在含む）監視 ON。監視可能な URL がすべて監視中のときだけ OFF。
+ */
+export function snapshotWatchActionTurnsOn(watchedStates: readonly boolean[]): boolean {
+  return pinActionTurnsOn(watchedStates)
+}
+
+/** EN: URL for a picker tab id, preferring the live field when present. */
+export function snapshotWatchUrlForTabId(
+  rows: readonly TabPickerRow[],
+  tabId: number
+): string {
+  for (const row of rows) {
+    if (row.kind === "tab" && row.tabId === tabId) {
+      return resolveLiveTabUrl(tabId, row.url)
+    }
+  }
+  return resolveLiveTabUrl(tabId, "")
+}
+
+/**
+ * EN: Watched flags for picker tab ids. Non-scriptable URLs count as unwatched.
+ * JA: ピッカー tab id の監視フラグ。scriptable でない URL は未監視扱い。
+ */
+export function snapshotWatchStatesForTabIds(
+  rows: readonly TabPickerRow[],
+  tabIds: readonly number[],
+  watchedUrls: ReadonlySet<string>
+): boolean[] {
+  return tabIds.map((id) => {
+    const key = normalizeSnapshotWatchUrl(snapshotWatchUrlForTabId(rows, id))
+    return key !== null && watchedUrls.has(key)
+  })
+}
+
+/** EN: One tab id per exact watch URL so unwatch does not hit the same URL twice. */
+export function snapshotWatchTabIdsUniqueByUrl(
+  rows: readonly TabPickerRow[],
+  tabIds: readonly number[]
+): number[] {
+  const seen = new Set<string>()
+  const out: number[] = []
+  for (const id of tabIds) {
+    if (!Number.isInteger(id) || id <= 0) {
+      continue
+    }
+    const key = normalizeSnapshotWatchUrl(snapshotWatchUrlForTabId(rows, id))
+    const dedupeKey = key ?? `tab:${id}`
+    if (seen.has(dedupeKey)) {
+      continue
+    }
+    seen.add(dedupeKey)
+    out.push(id)
+  }
+  return out
 }
 
 /** EN: Pinned flags for picker tab ids (unknown ids count as unpinned). */

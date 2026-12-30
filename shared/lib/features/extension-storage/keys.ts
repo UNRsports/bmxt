@@ -76,17 +76,31 @@ export const UI_SETTINGS_PRE_SETUP_BACKUP_KEY = "bmxt_ui_settings_pre_setup_back
 /** UI settings storage mode (internal chrome.storage vs external directory). */
 export const UI_SETTINGS_STORAGE_CONFIG_KEY = "bmxt_ui_settings_storage_v1"
 
-/** Saved page snapshots (Markdown); mirrors UI settings storage mode. */
+/** Legacy snapshot store; moved into IndexedDB `bmxt_snapshots` on first use (todo §51). */
 export const SNAPSHOTS_STORAGE_KEY = "bmxt_snapshots_v1"
 
 /** Snapshot destination: bundled with UI settings vs separate Obsidian vault folder. */
 export const SNAPSHOT_STORAGE_CONFIG_KEY = "bmxt_snapshot_storage_v1"
 
-/** Max Markdown body characters per snapshot (internal storage). */
-export const MAX_SNAPSHOT_BODY_BYTES = 600_000
+/** Legacy snapshot watch registry; moved into IndexedDB `bmxt_snapshots` on first use. */
+export const SNAPSHOT_WATCH_STORAGE_KEY = "bmxt_snapshot_watch_v1"
 
-/** Max snapshot files kept in internal storage. */
-export const MAX_INTERNAL_SNAPSHOT_FILES = 500
+/** Changes whenever the watch registry in IndexedDB changes, so open pages reload it. */
+export const SNAPSHOT_WATCH_REVISION_KEY = "bmxt_snapshot_watch_revision_v1"
+
+/** Legacy snapshot watch cache; discarded on first use. */
+export const SNAPSHOT_WATCH_CACHE_KEY = "bmxt_snapshot_watch_cache_v1"
+
+/** Snapshot capture rules, mirrored as snapshots/rules/<id>.json. */
+export const SNAPSHOT_RULES_STORAGE_KEY = "bmxt_snapshot_rules_v1"
+
+/** Snapshot limits come from `shared/manifest/bmxt-snapshot.json`. */
+export {
+  SNAPSHOT_BODY_MAX_BYTES as MAX_SNAPSHOT_BODY_BYTES,
+  SNAPSHOT_INTERNAL_MAX_FILES as MAX_INTERNAL_SNAPSHOT_FILES,
+  SNAPSHOT_WATCH_BODY_MAX_BYTES as MAX_SNAPSHOT_WATCH_BODY_BYTES,
+  SNAPSHOT_WATCH_MAX_ENTRIES as MAX_SNAPSHOT_WATCH_ENTRIES
+} from "../snapshot/snapshot-spec.gen.ts"
 
 /** Per-leaf picker columns + pane focus (cleared on last-pane `exit` or BMXt window close). */
 export const PROCESS_UI_STATE_KEY = "bmxt_process_ui_v1"

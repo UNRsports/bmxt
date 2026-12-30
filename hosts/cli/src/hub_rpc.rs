@@ -6,11 +6,11 @@ use std::time::Duration;
 use anyhow::{anyhow, Context, Result};
 use bmxt_sync_wire::{
     BookmarkImportItem, SyncBookmarksOp, SyncNavControlOp, SyncRemoteSearchHit, SyncRemoteTabRow,
-    SyncTabsOp,
+    SyncSnapshotOp, SyncSnapshotQueryOp, SyncTabsOp,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::bus::{PeerTaggedSearchHit, TabsChangedNotice};
+use crate::bus::{PeerTaggedSearchHit, SnapshotReply, TabsChangedNotice};
 use crate::door::DOOR_PORT;
 use crate::msgs::t_cli;
 use crate::security::{self, hub_rpc_policy};
@@ -18,6 +18,8 @@ use crate::security::{self, hub_rpc_policy};
 /// EN: Longer than a held change can take: hold TTL (60 s) + picker pause (300 s) + reply margin.
 const HUB_RPC_TIMEOUT: Duration = Duration::from_secs(420);
 const MAX_RPC_BYTES: usize = 2_000_000;
+/// EN: A whole snapshot reply (`SNAPSHOT_QUERY_MAX_BYTES`) with JSON escaping.
+const MAX_RPC_RESPONSE_BYTES: usize = 6_000_000;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -279,6 +281,34 @@ pub async fn bookmarks_ops(from: &str, op: SyncBookmarksOp) -> Result<()> {
     Ok(())
 }
 
+pub async fn snapshot_query_on(
+    from: &str,
+    remote: &str,
+    op: SyncSnapshotQueryOp,
+    locale: &str,
+) -> Result<SnapshotReply> {
+    let result = call(
+        "snapshot_query_on",
+        serde_json::json!({ "from": from, "remote": remote, "op": op, "locale": locale }),
+    )
+    .await?;
+    serde_json::from_value(result).context("snapshot_query_on decode")
+}
+
+pub async fn snapshot_ops_on(
+    from: &str,
+    remote: &str,
+    op: SyncSnapshotOp,
+    locale: &str,
+) -> Result<SnapshotReply> {
+    let result = call(
+        "snapshot_ops_on",
+        serde_json::json!({ "from": from, "remote": remote, "op": op, "locale": locale }),
+    )
+    .await?;
+    serde_json::from_value(result).context("snapshot_ops_on decode")
+}
+
 pub async fn probe_capabilities_on(from: &str, remote: &str, locale: &str) -> Result<Vec<String>> {
     let result = call(
         "probe_capabilities_on",
@@ -300,6 +330,7 @@ pub async fn dom_list_on(
     scroll_step_vh: Option<u32>,
     scroll_max: Option<u32>,
     scroll_stable: Option<u32>,
+    paths: bool,
 ) -> Result<Vec<String>> {
     let result = call(
         "dom_list_on",
@@ -315,6 +346,7 @@ pub async fn dom_list_on(
             "scrollStepVh": scroll_step_vh,
             "scrollMax": scroll_max,
             "scrollStable": scroll_stable,
+            "paths": paths,
         }),
     )
     .await?;
@@ -354,8 +386,8 @@ pub async fn nav_control_on(
     remote: &str,
     tab_id: i64,
     op: SyncNavControlOp,
-) -> Result<()> {
-    let _ = call(
+) -> Result<Option<String>> {
+    let result = call(
         "nav_control_on",
         serde_json::json!({
             "from": from,
@@ -365,7 +397,7 @@ pub async fn nav_control_on(
         }),
     )
     .await?;
-    Ok(())
+    Ok(result.as_str().map(str::to_string))
 }
 
 pub async fn ping_one(from: &str, remote_id: &str) -> Result<bmxt_sync_wire::SyncBusCommand> {
@@ -638,6 +670,34 @@ async fn dispatch_local_inner(
             hub.bookmarks_ops(from, op).await?;
             Ok(serde_json::Value::Null)
         }
+        "snapshot_query_on" => {
+            let from = params.get("from").and_then(|v| v.as_str()).unwrap_or("");
+            let remote = params.get("remote").and_then(|v| v.as_str()).unwrap_or("");
+            let locale = params
+                .get("locale")
+                .and_then(|v| v.as_str())
+                .unwrap_or("en");
+            let op: SyncSnapshotQueryOp = serde_json::from_value(
+                params.get("op").cloned().unwrap_or(serde_json::Value::Null),
+            )?;
+            op.validate().map_err(|e| anyhow!("{e:?}"))?;
+            let reply = hub.snapshot_query_on(from, remote, op, locale).await?;
+            Ok(serde_json::to_value(reply)?)
+        }
+        "snapshot_ops_on" => {
+            let from = params.get("from").and_then(|v| v.as_str()).unwrap_or("");
+            let remote = params.get("remote").and_then(|v| v.as_str()).unwrap_or("");
+            let locale = params
+                .get("locale")
+                .and_then(|v| v.as_str())
+                .unwrap_or("en");
+            let op: SyncSnapshotOp = serde_json::from_value(
+                params.get("op").cloned().unwrap_or(serde_json::Value::Null),
+            )?;
+            op.validate().map_err(|e| anyhow!("{e:?}"))?;
+            let reply = hub.snapshot_ops_on(from, remote, op, locale).await?;
+            Ok(serde_json::to_value(reply)?)
+        }
         "probe_capabilities_on" => {
             let from = params.get("from").and_then(|v| v.as_str()).unwrap_or("");
             let remote = params.get("remote").and_then(|v| v.as_str()).unwrap_or("");
@@ -675,6 +735,10 @@ async fn dispatch_local_inner(
                 .get("scrollStable")
                 .and_then(|v| v.as_u64())
                 .and_then(|n| u32::try_from(n).ok());
+            let paths = params
+                .get("paths")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             let lines = hub
                 .dom_list_on(
                     from,
@@ -688,6 +752,7 @@ async fn dispatch_local_inner(
                     scroll_step_vh,
                     scroll_max,
                     scroll_stable,
+                    paths,
                 )
                 .await?;
             Ok(serde_json::to_value(lines)?)
@@ -715,8 +780,8 @@ async fn dispatch_local_inner(
             let op: SyncNavControlOp = serde_json::from_value(
                 params.get("op").cloned().unwrap_or(serde_json::Value::Null),
             )?;
-            hub.nav_control_on(from, remote, tab_id, op).await?;
-            Ok(serde_json::Value::Null)
+            let detail = hub.nav_control_on(from, remote, tab_id, op).await?;
+            Ok(serde_json::to_value(detail)?)
         }
         "ping_one" => {
             let from = params.get("from").and_then(|v| v.as_str()).unwrap_or("");
@@ -810,6 +875,11 @@ async fn dispatch_local_inner(
 }
 
 async fn post_hub_rpc(body: &HubRpcRequest) -> Result<HubRpcResponse> {
+    post_hub_rpc_at(&format!("127.0.0.1:{DOOR_PORT}"), body).await
+}
+
+/** EN: POST one hub RPC to `addr`. Production uses the fixed door; tests point this at a fake door. */
+async fn post_hub_rpc_at(addr: &str, body: &HubRpcRequest) -> Result<HubRpcResponse> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
 
@@ -817,14 +887,14 @@ async fn post_hub_rpc(body: &HubRpcRequest) -> Result<HubRpcResponse> {
     if payload.len() > MAX_RPC_BYTES {
         return Err(anyhow!("hub rpc request too large"));
     }
-    let mut stream = tokio::time::timeout(HUB_RPC_TIMEOUT, TcpStream::connect("127.0.0.1:17653"))
+    let mut stream = tokio::time::timeout(HUB_RPC_TIMEOUT, TcpStream::connect(addr))
         .await
         .map_err(|_| anyhow!("connect timeout to resident door"))?
         .context("connect to resident door")?;
 
     let authorization = crate::door_auth::authorization_header_line();
     let request = format!(
-        "POST /v1/hub/rpc HTTP/1.1\r\nHost: 127.0.0.1:{DOOR_PORT}\r\n{authorization}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "POST /v1/hub/rpc HTTP/1.1\r\nHost: {addr}\r\n{authorization}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         payload.len()
     );
     stream.write_all(request.as_bytes()).await?;
@@ -837,7 +907,12 @@ async fn post_hub_rpc(body: &HubRpcRequest) -> Result<HubRpcResponse> {
         .map_err(|_| anyhow!("read timeout from resident door"))?
         .context("read hub rpc response")?;
 
-    let text = String::from_utf8_lossy(&raw);
+    parse_hub_rpc_http(&raw)
+}
+
+/** EN: Turn a resident HTTP reply into the hub RPC body, or the error the caller should show. */
+fn parse_hub_rpc_http(raw: &[u8]) -> Result<HubRpcResponse> {
+    let text = String::from_utf8_lossy(raw);
     let Some((_, header_body)) = text.split_once("\r\n\r\n") else {
         return Err(anyhow!("invalid HTTP response from resident"));
     };
@@ -851,7 +926,7 @@ async fn post_hub_rpc(body: &HubRpcRequest) -> Result<HubRpcResponse> {
         return Err(anyhow!("resident hub rpc HTTP {status_line}"));
     }
     let body_trim = header_body.trim();
-    if body_trim.len() > MAX_RPC_BYTES {
+    if body_trim.len() > MAX_RPC_RESPONSE_BYTES {
         return Err(anyhow!("hub rpc response too large"));
     }
     serde_json::from_str(body_trim).context("parse hub rpc JSON response")
@@ -859,6 +934,7 @@ async fn post_hub_rpc(body: &HubRpcRequest) -> Result<HubRpcResponse> {
 
 #[cfg(test)]
 mod tests {
+    use super::HubRpcRequest;
     use crate::security::hub_rpc_policy::{classify, HUB_RPC_METHODS};
 
     /// EN: Every arm served by `dispatch_local_inner` must be classified, and vice versa.
@@ -891,5 +967,77 @@ mod tests {
         for (name, _) in HUB_RPC_METHODS {
             assert!(served.contains(name), "classified but not served: {name}");
         }
+    }
+
+    #[test]
+    fn parse_rejects_truncated_and_error_replies() {
+        let truncated = super::parse_hub_rpc_http(b"HTTP/1.1 200 OK\r\n");
+        assert!(truncated.is_err());
+        let denied = super::parse_hub_rpc_http(b"HTTP/1.1 403 Forbidden\r\n\r\n{\"error\":\"no\"}");
+        assert!(denied.unwrap_err().to_string().contains("no"));
+        let ok = super::parse_hub_rpc_http(b"HTTP/1.1 200 OK\r\n\r\n{\"ok\":true,\"result\":null}")
+            .expect("parsed");
+        assert!(ok.ok);
+    }
+
+    async fn serve_once(response: &'static [u8]) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind fake door");
+        let addr = listener.local_addr().expect("addr").to_string();
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.expect("accept");
+            let mut buf = vec![0u8; 8192];
+            let _ = tokio::io::AsyncReadExt::read(&mut socket, &mut buf).await;
+            let _ = tokio::io::AsyncWriteExt::write_all(&mut socket, response).await;
+        });
+        addr
+    }
+
+    fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime")
+            .block_on(future)
+    }
+
+    #[test]
+    fn fake_door_returns_hub_body_and_maps_refusal() {
+        let body = HubRpcRequest {
+            method: "sync_status".into(),
+            params: serde_json::json!({}),
+        };
+        let ok = block_on(async {
+            let addr =
+                serve_once(b"HTTP/1.1 200 OK\r\n\r\n{\"ok\":true,\"result\":{\"peers\":[]}}").await;
+            super::post_hub_rpc_at(&addr, &body).await
+        })
+        .expect("ok");
+        assert!(ok.ok);
+
+        let denied = block_on(async {
+            let addr = serve_once(b"HTTP/1.1 403 Forbidden\r\n\r\n{\"error\":\"no\"}").await;
+            super::post_hub_rpc_at(&addr, &body).await
+        });
+        assert!(denied.unwrap_err().to_string().contains("no"));
+    }
+
+    #[test]
+    fn fake_door_unreachable_is_an_error() {
+        let addr = block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("bind");
+            let addr = listener.local_addr().expect("addr").to_string();
+            drop(listener);
+            addr
+        });
+        let body = HubRpcRequest {
+            method: "sync_status".into(),
+            params: serde_json::json!({}),
+        };
+        let err = block_on(super::post_hub_rpc_at(&addr, &body)).expect_err("closed");
+        assert!(err.to_string().contains("resident door"));
     }
 }

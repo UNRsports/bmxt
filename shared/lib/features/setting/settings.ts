@@ -1,3 +1,4 @@
+import type { TransferScope } from "../file-transfer/transfer-scope.ts"
 import { UI_SETTINGS_KEY } from "../extension-storage/keys"
 import {
   DEFAULT_UI_APPEARANCE,
@@ -5,6 +6,7 @@ import {
   type UiAppearance
 } from "./appearance"
 import { formatUiSettingsSummaryLines } from "./i18n/resolvers"
+import { DEFAULT_LOG_LEVEL, normalizeLogLevel, type LogLevel } from "./log-level.ts"
 import {
   DEFAULT_UI_LOCALE,
   parseUiLocale,
@@ -18,10 +20,10 @@ import {
 import {
   activateInternalUiSettingsStorage,
   clearExternalUiSettingsStorage,
-  loadUiSettingsFromDirectory,
-  tryLoadUiSettingsFromExternal,
   trySaveUiSettingsToExternal
 } from "./settings-external-storage"
+import { loadUiSettingsStorageConfig } from "./settings-storage-config"
+import { trySaveUiSettingsToBridge } from "./settings-bridge-storage"
 import {
   DEFAULT_CLI_DOOR_RETRY_MS,
   DEFAULT_SYNC_HOLD_INTERVAL_MS,
@@ -68,6 +70,11 @@ export type UiSettings = {
    * JA: 検索ピッカーおよび `search -list` のスコープ凡例表示（テキスト／絵文字／併用）。
    */
   searchLegendMode: SearchLegendMode
+  /**
+   * EN: Least severe activity log entry shown in the prompt (todo §50).
+   * JA: プロンプトに出す活動ログの最も低い重要度（todo §50）。
+   */
+  logLevel: LogLevel
   /**
    * EN: Sync tunnel hold tick interval (ms) while the prompt window is open.
    * JA: プロンプト窓オープン中の Sync トンネル hold 間隔（ミリ秒）。
@@ -140,6 +147,7 @@ export function normalizeUiSettings(raw: Partial<UiSettings> | null | undefined)
       sync: DEFAULT_SYNC,
       syncAutoReconnect: DEFAULT_SYNC_AUTO_RECONNECT,
       searchLegendMode: DEFAULT_SEARCH_LEGEND_MODE,
+      logLevel: DEFAULT_LOG_LEVEL,
       syncHoldIntervalMs: DEFAULT_SYNC_HOLD_INTERVAL_MS,
       cliDoorRetryMs: DEFAULT_CLI_DOOR_RETRY_MS
     }
@@ -153,6 +161,7 @@ export function normalizeUiSettings(raw: Partial<UiSettings> | null | undefined)
     sync: pickSyncFromPartial(record),
     syncAutoReconnect: pickSyncAutoReconnectFromPartial(record),
     searchLegendMode: pickSearchLegendModeFromPartial(record),
+    logLevel: normalizeLogLevel(record.logLevel),
     syncHoldIntervalMs: pickSyncHoldIntervalMsFromPartial(record),
     cliDoorRetryMs: pickCliDoorRetryMsFromPartial(record)
   }
@@ -179,7 +188,8 @@ export async function resetUiSettingsToDefaultsAndInternal(): Promise<UiSettings
     promptFire: DEFAULT_PROMPT_FIRE,
     sync: DEFAULT_SYNC,
     syncAutoReconnect: DEFAULT_SYNC_AUTO_RECONNECT,
-    searchLegendMode: DEFAULT_SEARCH_LEGEND_MODE
+    searchLegendMode: DEFAULT_SEARCH_LEGEND_MODE,
+    logLevel: DEFAULT_LOG_LEVEL
   })
   await saveUiSettingsToChromeStorage(defaults)
   await activateInternalUiSettingsStorage()
@@ -199,18 +209,15 @@ export async function applyDefaultUiSettingsToInternalCache(): Promise<UiSetting
     promptFire: DEFAULT_PROMPT_FIRE,
     sync: DEFAULT_SYNC,
     syncAutoReconnect: DEFAULT_SYNC_AUTO_RECONNECT,
-    searchLegendMode: DEFAULT_SEARCH_LEGEND_MODE
+    searchLegendMode: DEFAULT_SEARCH_LEGEND_MODE,
+    logLevel: DEFAULT_LOG_LEVEL
   })
   await saveUiSettingsToChromeStorage(defaults)
   return defaults
 }
 
+/** EN: Canonical load — always `chrome.storage.local`. Disk is read back only by `setting -reload`. */
 export async function loadUiSettings(): Promise<UiSettings> {
-  const external = await tryLoadUiSettingsFromExternal()
-  if (external) {
-    await mirrorUiSettingsToInternalCache(external)
-    return external
-  }
   return loadUiSettingsFromChromeStorage()
 }
 
@@ -220,11 +227,19 @@ async function saveUiSettingsToChromeStorage(next: UiSettings): Promise<void> {
   })
 }
 
-async function saveUiSettings(next: UiSettings): Promise<{ externalWriteFailed: boolean }> {
+async function saveUiSettings(
+  next: UiSettings,
+  scope?: TransferScope
+): Promise<{ externalWriteFailed: boolean }> {
   const normalized = normalizeUiSettings(next)
   await saveUiSettingsToChromeStorage(normalized)
+  const config = await loadUiSettingsStorageConfig()
   try {
-    await trySaveUiSettingsToExternal(normalized)
+    if (config.mode === "external") {
+      await trySaveUiSettingsToExternal(normalized)
+    } else if (config.mode === "bridge") {
+      await trySaveUiSettingsToBridge(normalized, scope)
+    }
     return { externalWriteFailed: false }
   } catch {
     return { externalWriteFailed: true }
@@ -258,8 +273,11 @@ export async function clearUiBackgroundImage(): Promise<void> {
   await saveUiAppearancePatch({ bgImageDataUrl: null })
 }
 
-export async function replaceUiSettings(next: UiSettings): Promise<{ externalWriteFailed: boolean }> {
-  return saveUiSettings(next)
+export async function replaceUiSettings(
+  next: UiSettings,
+  scope?: TransferScope
+): Promise<{ externalWriteFailed: boolean }> {
+  return saveUiSettings(next, scope)
 }
 
 export function formatUiSettingsSummary(settings: UiSettings, locale: UiLocale): string[] {

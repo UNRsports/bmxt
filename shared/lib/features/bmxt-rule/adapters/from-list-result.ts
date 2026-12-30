@@ -1,5 +1,10 @@
 import type { ListFieldValue, ListRecord, ListResult } from "../../command-line/list-output/types.ts"
 import {
+  fileNameFromSnapshotPath,
+  snapshotAbsolutePath,
+  webChannelAbsolutePath
+} from "../../command-line/inter-command/resource-identity.ts"
+import {
   bmxtRuleKindForSearchHitSource,
   LIST_KIND_TO_BMXT_RULE_KIND
 } from "../../command-line/inter-command/vocabulary.ts"
@@ -31,6 +36,31 @@ function operableTabId(record: ListRecord): BmxtRuleScalar | null {
   return toScalar(record.fields.tabId) ?? null
 }
 
+function optionalString(record: ListRecord, key: string): string | null {
+  const value = record.fields[key]
+  if (typeof value !== "string") {
+    return null
+  }
+  const trimmed = value.trim()
+  return trimmed.length > 0 ? trimmed : null
+}
+
+function identityFields(
+  record: ListRecord,
+  channel: string,
+  absolutePath: string
+): Record<string, BmxtRuleScalar> {
+  const out: Record<string, BmxtRuleScalar> = {
+    channel
+  }
+  const stored = optionalString(record, "absolutePath")
+  const path = stored ?? absolutePath
+  if (path.length > 0) {
+    out.absolutePath = path
+  }
+  return out
+}
+
 function deviceFields(record: ListRecord): Record<string, BmxtRuleScalar> {
   const out: Record<string, BmxtRuleScalar> = {}
   const deviceId = record.fields.deviceId
@@ -49,16 +79,19 @@ function deviceFields(record: ListRecord): Record<string, BmxtRuleScalar> {
 
 function listRecordToBmxtRuleRecord(record: ListRecord): BmxtRuleRecord {
   switch (record.kind) {
-    case "tabs.tab":
+    case "tabs.tab": {
+      const url = stringScalar(record.fields.url)
       return bmxtRuleRecord(LIST_KIND_TO_BMXT_RULE_KIND["tabs.tab"], {
-        url: stringScalar(record.fields.url),
+        url,
         pageTitle: stringScalar(record.fields.title),
         tabId: operableTabId(record),
         windowId: toScalar(record.fields.windowId) ?? null,
         groupId: toScalar(record.fields.groupId) ?? null,
         active: toScalar(record.fields.active) ?? false,
+        ...identityFields(record, "page", webChannelAbsolutePath(url)),
         ...deviceFields(record)
       })
+    }
     case "tabs.window":
       return bmxtRuleRecord(LIST_KIND_TO_BMXT_RULE_KIND["tabs.window"], {
         pageTitle: stringScalar(record.fields.title),
@@ -119,6 +152,30 @@ function listRecordToBmxtRuleRecord(record: ListRecord): BmxtRuleRecord {
       if (typeof visitCount === "number" && Number.isFinite(visitCount)) {
         fields.visitCount = visitCount
       }
+      const path = optionalString(record, "path")
+      if (path !== null) {
+        fields.path = path
+        fields.fileName = fileNameFromSnapshotPath(path)
+      }
+      const store = optionalString(record, "store")
+      if (store === "internal" || store === "bridge") {
+        fields.store = store
+      }
+      const channel =
+        kind === "markdown.file"
+          ? "snapshot"
+          : kind === "page.open"
+            ? "page"
+            : kind === "bookmark" || kind === "bookmark.folder"
+              ? "bookmark"
+              : kind === "history"
+                ? "history"
+                : optionalString(record, "channel") ?? source
+      const fallbackPath =
+        channel === "snapshot"
+          ? snapshotAbsolutePath(store ?? "", path ?? "")
+          : webChannelAbsolutePath(stringScalar(record.fields.url))
+      Object.assign(fields, identityFields(record, channel, fallbackPath))
       return bmxtRuleRecord(kind, fields)
     }
     case "dom.node":
@@ -155,27 +212,33 @@ function listRecordToBmxtRuleRecord(record: ListRecord): BmxtRuleRecord {
         parentId: stringScalar(record.fields.parentId),
         url: ""
       })
-    case "bookmark.item":
+    case "bookmark.item": {
+      const url = stringScalar(record.fields.url)
       return bmxtRuleRecord(LIST_KIND_TO_BMXT_RULE_KIND["bookmark.item"], {
-        url: stringScalar(record.fields.url),
+        url,
         pageTitle: stringScalar(
           record.fields.pageTitle ?? record.fields.title ?? record.display?.label
         ),
         bookmarkId: stringScalar(record.fields.bookmarkId),
         parentId: stringScalar(record.fields.parentId),
-        dateAdded: toScalar(record.fields.dateAdded) ?? null
+        dateAdded: toScalar(record.fields.dateAdded) ?? null,
+        ...identityFields(record, "bookmark", webChannelAbsolutePath(url))
       })
-    case "history.visit":
+    }
+    case "history.visit": {
+      const url = stringScalar(record.fields.url)
       return bmxtRuleRecord(LIST_KIND_TO_BMXT_RULE_KIND["history.visit"], {
-        url: stringScalar(record.fields.url),
+        url,
         pageTitle: stringScalar(
           record.fields.pageTitle ?? record.fields.title ?? record.display?.label
         ),
         lastVisitTime: toScalar(record.fields.lastVisitTime) ?? null,
         visitCount: toScalar(record.fields.visitCount) ?? null,
         dayKey: stringScalar(record.fields.dayKey),
-        monthKey: stringScalar(record.fields.monthKey)
+        monthKey: stringScalar(record.fields.monthKey),
+        ...identityFields(record, "history", webChannelAbsolutePath(url))
       })
+    }
     case "history.month":
       return bmxtRuleRecord(LIST_KIND_TO_BMXT_RULE_KIND["history.month"], {
         pageTitle: stringScalar(record.fields.title ?? record.display?.label),

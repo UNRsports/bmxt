@@ -1,15 +1,9 @@
 import { SETTINGS_JSON_NAME } from "./settings-bundle-layout"
 import type { UiLocale } from "./locale"
 import { tSetting } from "./i18n/ns/setting"
-import {
-  applyDefaultUiSettingsToInternalCache,
-  loadUiSettingsInternalCache,
-  mirrorUiSettingsToInternalCache,
-  type UiSettings
-} from "./settings"
+import { loadUiSettingsInternalCache, type UiSettings } from "./settings"
 import {
   inspectExternalSettingsBundle,
-  reloadUiSettingsFromExternalDirectory,
   type ExternalBundleMissingItem
 } from "./settings-external-storage"
 import { loadUiSettingsStorageConfig } from "./settings-storage-config"
@@ -34,50 +28,43 @@ function isJsonLoadErrorOnly(missing: readonly ExternalBundleMissingItem[]): boo
   return missing.length > 0 && missing.every((item) => item.kind === "settings_json_invalid")
 }
 
-/** EN: Each BMXt window launch — external bundle is authoritative when external mode is on. */
+/**
+ * EN: Each BMXt window launch — internal `chrome.storage.local` is canonical.
+ *     External bundle recovery is reported, but the disk is not read back here.
+ * JA: BMXt 窓の起動時は内部 `chrome.storage.local` が正本。外部バンドルの欠落は報告するが、
+ *     ここではディスクを読み戻さない。
+ */
 export async function bootstrapUiSettingsOnWindowLaunch(): Promise<UiSettingsBootstrapResult> {
+  const settings = await loadUiSettingsInternalCache()
   const config = await loadUiSettingsStorageConfig()
   if (config.mode !== "external") {
-    return { kind: "internal", settings: await loadUiSettingsInternalCache() }
+    return { kind: "internal", settings }
   }
 
   const inspection = await inspectExternalSettingsBundle()
   if (inspection.status === "not_external") {
-    return { kind: "internal", settings: await loadUiSettingsInternalCache() }
+    return { kind: "internal", settings }
   }
 
   if (inspection.status === "incomplete") {
     if (isJsonLoadErrorOnly(inspection.missing)) {
-      const defaults = await applyDefaultUiSettingsToInternalCache()
       const fileName = inspection.missing[0]?.fileName ?? SETTINGS_JSON_NAME
       return {
         kind: "load_error",
-        settings: defaults,
+        settings,
         directoryName: inspection.directoryName,
         fileName
       }
     }
     return {
       kind: "needs_recovery",
-      settings: await loadUiSettingsInternalCache(),
+      settings,
       directoryName: inspection.directoryName,
       missing: inspection.missing
     }
   }
 
-  const loaded = await reloadUiSettingsFromExternalDirectory()
-  if (!loaded.ok) {
-    const defaults = await applyDefaultUiSettingsToInternalCache()
-    return {
-      kind: "load_error",
-      settings: defaults,
-      directoryName: inspection.directoryName,
-      fileName: SETTINGS_JSON_NAME
-    }
-  }
-
-  await mirrorUiSettingsToInternalCache(loaded.settings)
-  return { kind: "synced", settings: loaded.settings }
+  return { kind: "internal", settings }
 }
 
 export function externalSettingsLoadErrorLogLines(

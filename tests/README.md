@@ -51,6 +51,21 @@ Harness bodies live in **`shared/crates/bmxt-fuzz/src/targets.rs`** (one target 
 - **Regression inputs / 回帰入力:** `pnpm run fuzz -- --promote <artifact> [--target <name>] [--name <file>]` copies a crash input to `shared/crates/bmxt-fuzz/regressions/<target>/` (committed) and runs `cargo test -p bmxt-fuzz --test regressions`, which replays every file there on stable (so CI / `verify` keep it fixed). Fix the bug until that test passes, then commit the file. / クラッシュ入力を `regressions/<target>/` へ取り込み、通常の `cargo test`（verify / CI）で再発を防ぐ。修正してテストが通ったらファイルをコミットする。
 - New target: add a function + `TARGETS` entry + seeds (`seeds.rs`) + `fuzz/fuzz_targets/<name>.rs` + `[[bin]]` in `fuzz/Cargo.toml` (`tests/registry.rs` checks the sync).
 
+## Code coverage / コードカバレッジ
+
+- **EN:** `pnpm run coverage` measures TypeScript with Node's built-in coverage and Rust with cargo-llvm-cov. It is **local only** and has no pass mark unless you add `--min-lines <percent>`. `-- ts` or `-- rust` measures one language; `-- e2e` rebuilds Chrome with source maps (`BMXT_COVERAGE_SOURCEMAP=1`), runs Chrome e2e with precise coverage, maps the hits back to `.ts` lines and merges them with the unit TypeScript result. Default coverage stays TypeScript + Rust and does not launch a browser. `--top <n>` sets how many files are listed. Output: `coverage/summary.txt`, `coverage/summary.json`, `coverage/{ts,rust,e2e}/` and `coverage/rust/html/`.
+  - TypeScript covers `shared/lib/features` and `shared/entrypoints`. Files the tests never load count as uncovered lines; function and branch figures cover loaded files only. Files holding only types or re-exports are skipped. Unit tests resolve extensionless imports and JSON with `tests/unit/helpers/register-ts-hook.mjs`.
+  - Rust covers the workspace. Inline `#[cfg(test)]` code is part of the figures, and branch coverage is not measured on stable. On Linux the linker is pinned to `cc` for this run, as for fuzzing.
+  - `pnpm run coverage -- e2e` also writes source maps for `background-services.js`, so service-worker hits map back to `.ts`. Content scripts run on https pages and stay outside this pass.
+  - `pnpm run check:command-surface` fails when a manifest command, subcommand or effect is not named by a test corpus. `run_line` never emits `search_bookmark`, `search_history`, `search_page`, `search_snapshot`, `bookmark_list` or `tabs_list`; those kinds are covered by the dispatch unit tests.
+  - Not measured by default: browser e2e, `.tsx` files, generated code and the `bmxt-fuzz` harness crate. Firefox e2e coverage and `.tsx` remain a later step.
+- **JA:** `pnpm run coverage` は TypeScript を Node 標準の機能で、Rust を cargo-llvm-cov で測る。**ローカル専用**で、`--min-lines <パーセント>` を付けない限り合格ラインはない。`-- ts` か `-- rust` で片方だけ測り、`-- e2e` は Chrome をソースマップ付き（`BMXT_COVERAGE_SOURCEMAP=1`）で作り直し、Chrome e2e の precise coverage を `.ts` の行へ戻して unit の結果と合算する。既定の計測は TypeScript と Rust のままで、ブラウザは起動しない。`--top <n>` で一覧のファイル数を変える。出力は `coverage/summary.txt`・`coverage/summary.json`・`coverage/{ts,rust,e2e}/`・`coverage/rust/html/`。
+  - TypeScript の対象は `shared/lib/features` と `shared/entrypoints`。テストが一度も読み込まないファイルは未実行の行として数え、関数と分岐の値は読み込んだファイルだけが対象。型や再エクスポートだけのファイルは除く。unit テストは `tests/unit/helpers/register-ts-hook.mjs` で拡張子なしの import と JSON を解決する。
+  - Rust の対象はワークスペース全体。同じファイル内の `#[cfg(test)]` のコードも値に含まれ、stable では分岐カバレッジを測らない。Linux では fuzz と同じく、この実行だけリンカを `cc` に固定する。
+  - `pnpm run coverage -- e2e` は `background-services.js` のソースマップも出し、Service Worker の実行を `.ts` へ戻す。https ページ上の content script はこの計測の外。
+  - `pnpm run check:command-surface` は、マニフェストのコマンド、サブコマンド、効果がテストのどれにも書かれていなければ失敗する。`run_line` は `search_bookmark`・`search_history`・`search_page`・`search_snapshot`・`bookmark_list`・`tabs_list` を出さないので、それらは dispatch の unit テストで確かめる。
+  - 既定で測らないもの: ブラウザの e2e、`.tsx`、生成コード、`bmxt-fuzz` ハーネスのクレート。Firefox の e2e カバレッジと `.tsx` は次の段の検討とする。
+
 ## Commands / コマンド
 
 Step-by-step manual (run tests individually / run all tests): **[docs/development.md → How to run](../docs/development.md#testing-how-to-run)** · **[docs/ja/development.md → 実行方法](../docs/ja/development.md#testing-how-to-run-ja)**.
@@ -61,17 +76,23 @@ pnpm run test:e2e:chrome  # WebDriver Chrome headless (requires pnpm run build:c
 pnpm run test:e2e:firefox # WebDriver Firefox headless (requires pnpm run build:firefox)
 pnpm run test:e2e:all     # Chrome then Firefox
 pnpm run test:e2e:picker-peer    # Family mesh + peer picker (BMXT_E2E_PICKER_PEER=1; needs free :17653 + bmxt)
+pnpm run test:e2e:bridge-relay   # Chrome + Firefox: watch → CLI bridge through the prompt (needs free :17653 + bmxt)
 pnpm run test:e2e:security-hold  # BMXt-gate hold approval between two browsers (BMXT_E2E_SECURITY_HOLD=1; needs free :17653 + bmxt)
 cargo test -p bmxt-core   # Rust (one crate; verify runs every member with tests)
 pnpm run fuzz:smoke       # stable fuzz smoke (all targets; also in verify)
 pnpm run fuzz -- <target> # nightly cargo-fuzz, local only (see Fuzzing above)
 pnpm run tla              # TLC on docs/spec/tla/ models, local only (Java)
 pnpm run kani             # Kani proofs, local only (cargo-kani); add `-- --heavy` for the long ones
-pnpm run verify           # full CI gate (fmt, clippy, all Rust tests, Chrome + Firefox e2e, door e2e)
+pnpm run coverage         # TS + Rust code coverage, local only; add `-- ts`, `-- rust`, or `-- e2e`
+pnpm run check:command-surface  # every manifest command, subcommand and effect is named by a test
+pnpm run verify           # full CI gate, including check:command-surface, pnpm test, and cargo test for every crate with tests
 ```
 
-`pnpm run verify` runs the **door e2e suites** (`family-mesh`, `picker-peer`, `cli-setup`, `security-hold`, and the door case of `hosts/cli/tests/pty_password.rs`) only when `127.0.0.1:17653` is free (stop a local `bmxt` resident first). Skipped suites are listed at the end; in CI (`CI=true`) any skip fails verify.
-/ `pnpm run verify` は `127.0.0.1:17653` が空いているときだけ **door を使う e2e**（`family-mesh`・`picker-peer`・`cli-setup`・`security-hold`）を実行する（先にローカルの常駐 `bmxt` を止める）。スキップしたスイートは最後に一覧表示し、CI（`CI=true`）ではスキップがあれば失敗する。
+`pnpm run verify` runs `check:command-surface`, `pnpm test`, and `cargo test` for `bmxt-core` (including `tests/command_surface.rs`), `bmxt-cli`, `bmxt-security`, `bmxt-vault`, `bmxt-gate`, and `bmxt-sync`. Those steps do not need port `17653`. `pnpm run coverage`, `pnpm run coverage -- e2e`, and `pnpm run fuzz -- all --time 300` stay outside `verify`.
+/ `pnpm run verify` は `check:command-surface`、`pnpm test`、`bmxt-core`（`tests/command_surface.rs` を含む）· `bmxt-cli` · `bmxt-security` · `bmxt-vault` · `bmxt-gate` · `bmxt-sync` の `cargo test` を実行する。これらはポート `17653` を使わない。`pnpm run coverage`、`pnpm run coverage -- e2e`、`pnpm run fuzz -- all --time 300` は `verify` の外。
+
+`pnpm run verify` runs the **door e2e suites** (`bridge-relay` on both browsers, `family-mesh`, `picker-peer`, `cli-setup`, `security-hold`, and the door case of `hosts/cli/tests/pty_password.rs`) only when `127.0.0.1:17653` is free (stop a local `bmxt` resident first). Skipped suites are listed at the end; in CI (`CI=true`) any skip fails verify.
+/ `pnpm run verify` は `127.0.0.1:17653` が空いているときだけ **door を使う e2e**（両ブラウザの `bridge-relay`・`family-mesh`・`picker-peer`・`cli-setup`・`security-hold`）を実行する（先にローカルの常駐 `bmxt` を止める）。スキップしたスイートは最後に一覧表示し、CI（`CI=true`）ではスキップがあれば失敗する。
 
 ## E2E (WebDriver) / E2E（WebDriver）
 
@@ -88,7 +109,7 @@ pnpm run verify           # full CI gate (fmt, clippy, all Rust tests, Chrome + 
 - Scripts use **`--test-concurrency=1`** so suites do not launch browsers in parallel
 - Each suite keeps **one** browser session (Firefox Marionette is unstable under per-test relaunch)
 - Drivers are fetched by **Selenium Manager** (no separate `test:e2e:install`)
-- Suites: command smoke (`commands-smoke.test.ts` + `command-matrix.ts`), prompt integrity (`prompt-integrity.test.ts`), CJK caret (`prompt-cjk.test.ts`), **picker detail** (`picker-shared.test.ts` · `picker-adapters.test.ts` · opt-in `family-mesh.test.ts` / `picker-peer.test.ts`) — todo **§26–§27**; opt-in **setup wizard** (`cli-setup.test.ts`, `pnpm run test:e2e:cli-setup`; daemon `/setup` page → claim → 6-digit code → join → settings push; needs free :17653) — todo **§33**; **security** (todo §39.A4): `security-vault.test.ts` (both browsers: password set / unlock / cancel in the masked field, never echoed to log, history or mirror) and opt-in `security-hold.test.ts` (two Chrome + door: deny never runs; approve → minutes → masked password → a wrong confirmation code runs nothing → the shown code runs the request). Locale-independent text checks use `helpers/i18n.ts` (EN + JA from the product i18n JSON)
+- Suites: command smoke (`commands-smoke.test.ts` + `command-matrix.ts`), prompt integrity (`prompt-integrity.test.ts`), CJK caret (`prompt-cjk.test.ts`), **picker detail** (`picker-shared.test.ts` · `picker-adapters.test.ts` · opt-in `family-mesh.test.ts` / `picker-peer.test.ts`) — todo **§26–§27**; opt-in **setup wizard** (`cli-setup.test.ts`, `pnpm run test:e2e:cli-setup`; daemon `/setup` page → claim → 6-digit code → join → settings push; needs free :17653) — todo **§33**; **security** (todo §39.A4): `security-vault.test.ts` (both browsers: password set / unlock / cancel in the masked field, never echoed to log, history or mirror) and opt-in `security-hold.test.ts` (two Chrome + door: deny never runs; approve → minutes → masked password → a wrong confirmation code runs nothing → the shown code runs the request); **snapshots**: `snapshot-collect.test.ts` (inner scroller, `dom -list --paths`, `snapshot -scan`), `snapshot-rule.test.ts` (capture rules), `snapshot-watch-presence.test.ts` (watches follow the prompt window), and opt-in `bridge-relay.test.ts` (Chrome + Firefox: bridge mirroring through the prompt's connection). Locale-independent text checks use `helpers/i18n.ts` (EN + JA from the product i18n JSON). Read DOM text and attributes through `helpers/dom-read.ts` (`pnpm run check:e2e-dom-reads`)
 
 ### Picker e2e contract (todo §26) / picker e2e 契約
 
@@ -129,7 +150,8 @@ Do **not** drive the extension picker via CLI `dom`/`nav` or Playwright.
 - **E2E prompt integrity:** add cases to `tests/e2e/prompt-integrity.test.ts` for UI breakage classes (wipe, busy, picker, history, focus) — not command matrices. Reuse `tests/e2e/helpers/` and `harness.ts`.
 - **E2E picker detail (§26):** extend `picker-shared.test.ts` / `picker-adapters.test.ts` / `helpers/picker.ts`.
 - **E2E Family mesh (§27):** extend `helpers/family-mesh.ts`, `family-mesh.test.ts`, `picker-peer.test.ts` behind `BMXT_E2E_PICKER_PEER` (vault inject + door; not MCP).
-- **Rust:** add `#[cfg(test)]` modules under `<crate>/src/`, or integration files under `<crate>/tests/` — **not** under this directory. A new crate with tests goes into `RUST_TEST_PACKAGES` in `scripts/verify.mjs`.
+- **Rust:** add `#[cfg(test)]` modules under `<crate>/src/`, or integration files under `<crate>/tests/` — **not** under this directory. A new crate with tests goes into `RUST_TEST_PACKAGES` in `scripts/verify.mjs`. CLI unit tests that exercise `/v1/hub/rpc` and `/v1/exec` bind an ephemeral `127.0.0.1:0` fake door; they do not bind the resident port `17653`. Storage-bridge and snapshot-file tests pass a temporary config directory and record a fake peer browser on an empty hub. Live WebRTC peers stay in the family-mesh e2e.
+- **JA:** Rust のテストは `<crate>/src/` の `#[cfg(test)]` か `<crate>/tests/` に置く。`/v1/hub/rpc` と `/v1/exec` の CLI 単体テストは `127.0.0.1:0` の偽 door を使い、常駐ポート `17653` は bind しない。storage bridge と snapshot file のテストは一時の設定ディレクトリと、空ハブ上の偽の peer browser を使う。生きた WebRTC peer は family-mesh e2e に任せる。
 
 Do **not** put `*.test.ts` next to production files under `lib/`.
 Do **not** reintroduce Playwright-based e2e or root-level `playwright.config.ts`.

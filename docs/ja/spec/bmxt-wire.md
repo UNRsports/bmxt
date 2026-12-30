@@ -33,12 +33,12 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 | **L2 Frame** | DataChannel テキスト 1 件 = UTF-8 JSON 1 オブジェクト。サイズ上限・厳格スキーマ・送信元照合 |
 | **L3 RPC** | 要求 / 応答の対応付け・タイムアウト・ストリーム・冪等性・切断時の扱い |
 | **L4 Negotiation** | `peer_announce`（と door hello）による `wireProtocol` / `features` / `capabilities` |
-| **L5 Operations** | `open_tabs`・`tabs_ops`・`nav_control`・`search_query`・`dom_list`・`tab_capture`・`settings_apply` など |
+| **L5 Operations** | `open_tabs`・`tabs_ops`・`nav_control`・`search_query`・`dom_list`・`tab_capture`・`settings_apply`・`file_transfer_*`・`storage_bridge_*`・`snapshot_file_*`・`snapshot_query`・`snapshot_ops` など |
 
 ## 3. L2 Frame
 
 1. フレームは文字列 `type` を持つ JSON オブジェクト 1 つ。それ以外は破棄します。
-2. サイズ: 受信側は `INBOUND_MESSAGE_MAX_BYTES`（200 000）を超えるテキストを `JSON.parse` の **前に** 破棄しなければなりません。送信側は `WIRE_SOFT_CAP_BYTES`（180 000）以内に収め、超える場合は chunk 系ストリームを使います。
+2. サイズ: 受信側は `INBOUND_MESSAGE_MAX_BYTES`（200 000）を超えるテキストを `JSON.parse` の **前に** 破棄しなければなりません。送信側は `WIRE_SOFT_CAP_BYTES`（180 000）以内に収め、超える場合は chunk 系ストリームを使います。CLI の WebRTC 実装が 1 通の DataChannel メッセージで運べるのは 65 536 バイトまでなので、`file_transfer_*` と `settings_apply` の送信側は各フレームを `DATA_CHANNEL_FRAME_MAX_BYTES`（60 000）以内に収めます。
 3. 長さ（フレーム · フィールド · 分割）はすべて両言語とも **UTF-8 バイト** で数えます（TS は `shared/lib/features/format/utf8-text.ts` の `utf8ByteLength` / `exceedsUtf8Bytes`、Rust は `str::len`）。切り詰めはコードポイントの境目でだけ行い（TS `clipUtf8`、Rust crate `bmxt-text`）、文字を裂きません。
 4. 文字列は正しい形の Unicode でなければなりません。送信側は直列化の前に、対になっていないサロゲートを U+FFFD に置き換えます（`stringifyBusCommand`）。そうしないと `JSON.stringify` が `\udXXX` と書き、Rust 側のリーダはフレームごと拒否します。
 5. **未知の `type`**: debug ログを出して無視します。エラーではなく、応答してはいけません。
@@ -62,11 +62,11 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 
 - 要求は新しい `id`（不透明、64 バイト以内推奨）を持ちます。応答とストリームフレームは `replyTo` = 要求 `id` を持ちます。
 - 応答は、要求を送った相手からのものだけを受け付けます。それ以外は破棄します。
-- タイムアウト: 照会系は `SYNC_REMOTE_QUERY_TIMEOUT_MS`（20 000）。ストリームは個別のより長いタイムアウト。ストリームフレームは `seq`（0 起点・連番）と最後の `eof` を持ちます。期待した次の `seq` でないフレームは無視します（チャネルは ordered なので、送信側の不具合でしか起きません）。要求は `eof` で完了するか、タイムアウトで終わります。
+- タイムアウト: 照会系は `SYNC_REMOTE_QUERY_TIMEOUT_MS`（20 000）。ストリームは個別のより長いタイムアウト。ストリームフレームは `seq`（0 起点・連番）と最後の `eof` を持ちます。期待した次の `seq` でないフレームは無視します（チャネルは ordered なので、送信側の不具合でしか起きません）。要求は `eof` で完了するか、タイムアウトで終わります。例外は `file_transfer_get_chunk` で、ブラウザは各 chunk を `seq` の位置に置き、すべてそろったら完了します（§8）。
 
 ### 4.2 冪等性
 
-マニフェストで `idempotent: false` の要求（`open_tabs`・`tabs_ops`・`bookmarks_import`・`bookmarks_ops`・`settings_apply`・`nav_control`）は `idempotencyKey`（≤ `IDEMPOTENCY_KEY_MAX_BYTES` = 192）を付けてもかまいません。
+マニフェストで `idempotent: false` の要求（`open_tabs`・`tabs_ops`・`bookmarks_import`・`bookmarks_ops`・`settings_apply`・`nav_control`・`snapshot_ops`）は `idempotencyKey`（≤ `IDEMPOTENCY_KEY_MAX_BYTES` = 192）を付けてもかまいません。
 
 受信側（feature `idempotency_key`）:
 
@@ -104,7 +104,7 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 
 未知のトークンは受信時に捨てます。`capabilities` を省略したピアは「なし」ではなく「不明」として扱います。
 
-受け側のブラウザは `from` · `browser` · `displayName` を BMXt-gate に渡し、BMXt-gate が封印済みの Family 名簿に記録します（金庫が Family つきで解錠中のときだけ）。これらは Family の端末の自己申告で、`from` は DataChannel の相手と照合済みです。`browser` が無い · `unknown` · 知らない値なら記録済みの種類を消さず、`displayName` が無い · 空なら記録済みの名前を残します。こうして記録された種類で受け側ができるのは、期限付き許可を **選択肢に出す** ことだけで、保留ごとの承認は人が行います。
+受け側のブラウザは `from` · `browser` · `displayName` を BMXt-gate に渡し、BMXt-gate が封印済みの Family 名簿に記録します（金庫が Family つきで解錠中のときだけ）。これらは Family の端末の自己申告で、`from` は DataChannel の相手と照合済みです。`browser` が無い · `unknown` · 知らない値なら記録済みの種類を消さず、`displayName` が無い · 空なら記録済みの名前を残します。こうして記録された種類は、受け側がどの継続許可を **選択肢に出す** か（§9）を決めるだけで、保留の承認は人が行います。
 
 ### 5.1 版の規則
 
@@ -130,6 +130,14 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 | `nav_lease_ctl` | 操作側として、overlay 操作の前に必ずリースを張る。受信側はリースのない overlay 操作を断る（§6.2） |
 | `nav_result_typing` | `nav_control_result` の任意詳細フィールド（§6.3） |
 | `capabilities` | `peer_announce.capabilities` |
+| `security_grants` | 受信側の承認と読み取り許可（§9） |
+| `storage_bridge` | CLI bridge ミラー。現在のブラウザもこの feature を要求するが、ファイルは `file_transfer` で運ぶ。`storage_bridge_*` メッセージは旧方式（§8） |
+| `snapshot_file_open` | `snapshot_file_open` と旧方式の `snapshot_file_stage`（§8） |
+| `snapshot_remote` | `snapshot_query` と `snapshot_ops`（§8） |
+| `nav_scroll` | `nav_control` の op `scroll`（`policyPassive`）。告知していない peer へは送ってはならない |
+| `snapshot_scan` | `snapshot_ops` の op `scan`。告知していない peer へは送ってはならない |
+| `dom_list_paths` | `dom_list.paths`。告知していない peer にはこの欄を付けてはならない |
+| `file_transfer` | CLI bridge のファイルと open-cache の写しを運ぶ `file_transfer_*` メッセージ（§8）。告知していない peer へは送ってはならない。その場合ブラウザは CLI の更新を利用者に促す |
 
 | Capability | 意味 |
 |------------|------|
@@ -150,7 +158,7 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 - リースは（送信元, タブ）単位です。同じ送信元からそのタブへの後続 `nav_control` で延長されます。`heartbeat` は他の作用なしに延長します（有効なリースがなければ `detail: "no_lease"`）。`stop` で解放します。
 - 期限切れ時、受信側は入力中の内容を破棄して overlay を止めます。操作側が消えてもページが書きかけのまま残りません。
 - 操作側はリースの約 1/3 間隔で `heartbeat` を送ります（`NAV_LEASE_DEFAULT_MS` リース 15 秒・`NAV_HEARTBEAT_MS` heartbeat 5 秒）。
-- **遅れて届いた操作。** overlay 操作は `move`・`click`・`key`・`jump_query`・`apply_typing` です。送信元が `nav_lease_ctl` を申告していて、（送信元, タブ）に有効なリースがない場合、受信側はこれらに `ok: false, detail: "no_lease"`（`NAV_NO_LEASE_DETAIL`）で応答しなければならず、実行してはなりません。実行すると、片付ける操作側のいない入力や overlay が残り得るためです（`docs/spec/tla/BmxtNavLease`）。`start`・`stop`・`heartbeat`・`clear_typing` と path 系操作（`click_path`・`move_path`・`type_path`。overlay を使わない）は対象外です。`nav_lease_ctl` を申告しない送信元（古い CLI・拡張機能）は従来どおりです。
+- **遅れて届いた操作。** overlay 操作は `move`・`click`・`key`・`jump_query`・`apply_typing` です。送信元が `nav_lease_ctl` を申告していて、（送信元, タブ）に有効なリースがない場合、受信側はこれらに `ok: false, detail: "no_lease"`（`NAV_NO_LEASE_DETAIL`）で応答しなければならず、実行してはなりません。実行すると、片付ける操作側のいない入力や overlay が残り得るためです（`docs/spec/tla/BmxtNavLease`）。`start`・`stop`・`heartbeat`・`clear_typing`・`scroll`（feature `nav_scroll`）と path 系操作（`click_path`・`move_path`・`type_path`。overlay を使わない）は対象外です。`nav_lease_ctl` を申告しない送信元（古い CLI・拡張機能）は従来どおりです。
 - `no_lease` の断りは何も実行していないので、受信側は冪等性の表（§4.2）に記録しません。リースを張り直した後に同じ `idempotencyKey` で再送すると実行されます。
 - `no_lease` を受け取った操作側は、`leaseMs` 付きの `start` を送り直し（相手の `nav_lease` 申告をまだ受け取っていなくても、断りが来た時点で対応は確かなため）、元の操作を同じ options で一度だけ再送します。張り直した overlay は開始位置から始まります。再び `no_lease` になった場合は利用者に報告します。
 
@@ -183,7 +191,18 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 
 | メッセージ | 規則 |
 |------------|------|
-| `settings_apply` | `setupSessionId`・`transferId` は空でない。`0 < total ≤ 100`。`seq < total`。`data` ≤ `SETTINGS_APPLY_CHUNK_BYTES`（UTF-8 で 120 000 バイト、§3）。送信側はコードポイントの境目で分割し、各フレームは `WIRE_SOFT_CAP_BYTES` にも収まる |
+| `settings_apply` | `setupSessionId`・`transferId` は空でない。`0 < total ≤ 100`。`seq < total`。`data` ≤ `SETTINGS_APPLY_CHUNK_BYTES`（UTF-8 で 120 000 バイト、§3）。送信側はコードポイントの境目で分割し、JSON エスケープ後の各 chunk を `SETTINGS_APPLY_SEND_CHUNK_BYTES`（56 000）以下にして、フレームを `DATA_CHANNEL_FRAME_MAX_BYTES` に収める。受信側の上限は 120 000 のままなので、古い peer とも通じる |
+| `storage_bridge_put` | 旧方式。現在のブラウザは `file_transfer_*` を使う。feature `storage_bridge`。`transferId` と `relPath` は空でない。`browser` は `chrome` \| `brave` \| `firefox` で、送り手の `peer_announce.browser` と一致しなければならない。`0 < total ≤ 100`。`seq < total`。`data` ≤ `SETTINGS_APPLY_CHUNK_BYTES`。`relPath` は `~/.config/bmxt/bridge/<browser>/bmxt-ui-settings/` 内の許可済み相対パス。inbound は CLI のみ。ブラウザは `cli_only` を返す。`settings.json` 以外の完了 put で空の `data` はそのファイルを削除する |
+| `storage_bridge_get` / `storage_bridge_list` | 旧方式。現在のブラウザは `file_transfer_get` を使う。`browser` は同じ閉集合。get の `relPath` は空でない。inbound は CLI のみ。ブラウザは `cli_only` を返す。get は `storage_bridge_get_result` のあと、連続した `storage_bridge_get_chunk` を送り、最後を `eof` で閉じる。`total` は分割数で、ファイルが無いときは `0`、上限は `SETTINGS_APPLY_MAX_CHUNKS`。list の `files` は許可済み相対パスを最大 520 件 |
+| CLI への `search_query` | CLI にブラウザ在庫は無い。`search -list` には、各 `bridge/<browser>/bmxt-ui-settings/snapshots/` 直下の snapshot Markdown を検索して答える。`snapshots/cache/` は検索しない。ブラウザが必要なスコープ（`--history` · `--bookmark` · `--page`）は `ok: true` でヒット無し。ブラウザのローカル `search` は、localhost CLI が `file_transfer` を告知しているとき、そのブラウザの bridge snapshot のうち内部ストアに無いものも `file_transfer_get` で読む。ブラウザへの遠隔 `search_query` は、そのブラウザの内部 snapshot だけを検索する。snapshot ヒットは任意の `path` と `store`（`internal` または `bridge`）を付けてよい。ヒットは任意の `absolutePath` · `dateAdded` · `lastVisitTime` · `visitCount` も付けてよい。省略しても `wireProtocol` は上げない |
+| `snapshot_file_stage` | 旧方式。現在のブラウザは `target: open_cache` の `file_transfer_begin` を使う。feature `snapshot_file_open`。`transferId` と `fileName` は空でない。`fileName` はスラッシュ無しの snapshot Markdown 名。`browser` は `chrome` \| `brave` \| `firefox` で、送り手の `peer_announce.browser` と一致しなければならない。`0 < total ≤ 100`。`seq < total`。`data` ≤ `SETTINGS_APPLY_CHUNK_BYTES`。CLI は組み立てたバイトを `~/.config/bmxt/open-cache/<browser>/snapshots/<fileName>` へ書く（上限 `SNAPSHOT_MD_MAX_BYTES`）。inbound は CLI のみ。ブラウザは `cli_only` を返す。この型の追加だけでは `wireProtocol` は上げない |
+| `snapshot_file_open` | feature `snapshot_file_open`。`browser` は同じ閉集合。`store` は `internal` \| `bridge`。`path` は空でなく 192 バイト以下で jail する。`internal` は送り手の open-cache、`bridge` は `bridge/<browser>/` 配下の既存 snapshot Markdown（他ブラウザのサブディレクトリを含む）を開く。CLI は OS の既定アプリで開き、成功時に `openedPath` を返す。inbound は CLI のみ。ブラウザは `cli_only` を返す。送信側は feature を確認し、告知していない peer へは送ってはならない |
+| `file_transfer_begin` | feature `file_transfer`、区分 `setup`。`browser` は `chrome` \| `brave` \| `firefox` で、送り手の `peer_announce.browser` と一致しなければならない。`transferId` は 64 バイト以下。`target: bridge` は `~/.config/bmxt/bridge/<browser>/bmxt-ui-settings/` 内の許可済み相対パスを `path` に取る。`target: open_cache` は snapshot Markdown 名を取り、`~/.config/bmxt/open-cache/<browser>/snapshots/<path>` へ書く。`size` は送り先の上限以下、`sha256` は小文字 16 進 64 桁、`total` は `ceil(size / FILE_TRANSFER_CHUNK_RAW_BYTES)`（36 000）に等しくなければならない（上限 `FILE_TRANSFER_MAX_CHUNKS` 1 500）。`indexTitle` · `indexUrl` · `indexSavedAt` は 3 つそろえるかすべて省き、bridge 上の一覧対象 `snapshots/*.md` にだけ付けられる。CLI は知らない版の snapshot · ルール · index の上書きを拒否する。`size: 0` はその場で確定し（`written: true`）、`settings.json` 以外の bridge ファイルを削除する。アップロードはピアごとに 1 本で、新しい begin は未完了のものを捨てる。inbound は CLI のみ。ブラウザは `cli_only` を返す |
+| `file_transfer_chunk` | `seq` は次に期待する番号。`data` はパディング無しの base64url で、ちょうど `FILE_TRANSFER_CHUNK_RAW_BYTES` バイト（最後の chunk は残り）を運ぶ。応答の `received` は受信済みの chunk 数で、送信側は未確認の chunk を `FILE_TRANSFER_WINDOW`（8）個までにする。最後の chunk のあと CLI は SHA-256 を照合し、一時ファイルに書いてから置き換え、`snapshots/index.json` に 1 件を記録して `written: true` を返す。失敗したアップロードは捨てる。`FILE_TRANSFER_IDLE_TIMEOUT_MS`（60 000）進まないもの、ピアが切断したものも捨てる |
+| `file_transfer_abort` | その `transferId` の未完了アップロードを捨てるか、`file_transfer_get` のストリームを止める。常に `ok: true` を返す。確定済みのファイルは残る |
+| `file_transfer_get` | `browser` の規則は同じ。`source: file` は許可済みの bridge `path` を読む。`source: list` は空の `path` を取り、bridge のファイル一覧を UTF-8 の JSON 文字列配列で返す。一覧と `snapshots/index.json` の読み出しの前に、CLI は index に無い snapshot ファイルを補う。応答 `file_transfer_get_result` が `present` · `size` · `sha256` · `total` を伝え、続いてアップロードと同じ形の `file_transfer_get_chunk` を送る。ブラウザはサイズと SHA-256 を照合し、`FILE_TRANSFER_IDLE_TIMEOUT_MS` 進まなければ打ち切る。inbound は CLI のみ。ブラウザは `cli_only` を返す |
+| `snapshot_query` | feature `snapshot_remote`、区分 `read`。`tabId` 0 は受信側の現在の対象タブ。受信側は `op` を Rust コアで再検証する。応答は `SNAPSHOT_QUERY_CHUNK_BYTES`（30 000）に収まれば `snapshot_query_result` 1 件、超えれば `snapshot_query_chunk` の `text` を連結する。失敗は常に 1 件で返す。chunk の順序が崩れた場合と合計が `SNAPSHOT_QUERY_MAX_BYTES`（2 200 000）を超えた場合、送信側は要求を失敗で終える。本文がそれより長い受信側は本文を切り、残りを省いたことを末尾に添える |
+| `snapshot_ops` | feature `snapshot_remote`、区分 `mutate`。`tabId` 0 は受信側の現在の対象タブ、空の `rule` と `id` は指定なし。受信側は `op` を Rust コアで再検証し、自分のプロンプトと同じローカル effect を実行する。応答の `text` は `SNAPSHOT_OPS_RESULT_MAX_BYTES`（30 000）以下。`scan`（feature `snapshot_scan`）は監視中タブをスクロールして待ち、取り込みを、端・位置不動・`maxSteps`（`0` は回数上限なし）まで繰り返す |
 
 ## 9. セキュリティ許可（§35、feature `security_grants`）
 
@@ -193,28 +212,29 @@ BMXt は持ち味の異なる複数のホストで動きます。Chrome には�
 |------|------|
 | `policyClass`（スキーマ） | 全要求メッセージを `bmxt-sync-wire.json` で `read` / `mutate` / `dom` / `capture` / `setup` に分類。codegen が両言語へ表を出力（`policy_table.rs`）。未分類は codegen 失敗 |
 | `reason` | `mutate` 要求に任意で付く。≤ `SECURITY_REASON_MAX_BYTES`（UTF-8 で 900 バイト）、制御文字・bidi 文字は拒否。表示専用で判定には使わない |
-| Mutate | 受信側が送信元を評価。有効な期限付き許可（ブラウザ送信元のみ）があれば実行、なければ **保留**（≤ `SECURITY_HOLD_TTL_MS` 60 000、キュー `SECURITY_HOLD_MAX` 20、`SECURITY_HOLD_MAX_PER_SENDER` 5。満杯時は新規を拒否し、既存を追い出さない） |
+| Mutate | 受信側が送信元を評価。有効な期限付き許可（ブラウザ送信元のみ）かプロンプト窓の許可（それ以外の送信元のみ）があれば実行、なければ **保留**（≤ `SECURITY_HOLD_TTL_MS` 60 000、キュー `SECURITY_HOLD_MAX` 20、`SECURITY_HOLD_MAX_PER_SENDER` 5。満杯時は新規を拒否し、既存を追い出さない） |
+| プロンプト窓の許可（ローカルのみ、§49） | ワイヤには載らない。ブラウザ以外の送信元（CLI · 不明）について、保留を承認する人が `prompt_session` を選ぶと、以降その `from` からの破壊的でない `mutate` 要求を保留せずに実行する。破壊的な op（§9.1）と、破壊的な op を持つ型で op の無い要求は常に保留し、この許可を選択肢にも出さず対象にもしない。受信側のプロンプト窓の gate のメモリにだけ持ち（最大 32 件）、保存しない。承認セッションが必要なのは付与のときだけ。窓を閉じる · 再読み込み、送信元のセッション終了（`disconnected` は `DISCONNECTED_GRACE_MS` 後）、鍵のロック、利用者の取り消しで終わる。後から名簿でブラウザと記録された送信元には効かない |
 | `hold_notice` | 受信側 → 送信側: `{ holdFor, requestType, state: held \| approved \| denied \| expired \| rejected \| paused, waitMs? }`。最終結果は通常の `*_result` で届く。送信側は要求先の peer からのものだけ受理 |
 | `waitExtends` / `paused` | `mutate` 要求に任意で付く `waitExtends: true` は「送信側は `paused` で応答待ちを延ばす」という意味。受信側の承認 picker で利用者がその要求に答えている間（承認を開く · パスワード · 確認用の符号 · 許可の選択）、受信側は保留の時計を止めて `paused` と `waitMs`（≤ `SECURITY_HOLD_NOTICE_WAIT_MAX_MS` 360 000）を送り、送信側は `waitMs` + 30 000 待つ。止めた時間は要求ごとに合計 `SECURITY_HOLD_PAUSE_MAX_MS`（300 000）まで。対話が終われば止めた時点の残り時間で再開する。`waitExtends` の無い要求は通常の TTL のまま |
 | `dom` / `capture` | 受信側の peer ごとの永続許可（既定拒否）。無ければ結果 `detail: "peer_grant_denied:dom"` / `"peer_grant_denied:capture"` |
-| `setup` | ゲートは通過。`settings_apply` の処理側で、人が承認した有効なセットアップセッション（`setupSessionId`）を引き続き要求 |
+| `setup` | ゲートは通過。`settings_apply` は人が承認した有効なセットアップセッション（`setupSessionId`）を引き続き要求する。`file_transfer_*` · `storage_bridge_*` · `snapshot_file_*` は localhost CLI にだけ送り、CLI は Family 認証済みかつ jail 済みパスの要求を受ける。ブラウザはこれらの型の inbound 要求を `cli_only` で拒否する |
 | Passive / リモート nav | オーバーレイのみの nav 操作（マニフェストの `policyPassive`）は保留しない。`sync -remote-nav` オフ時の `nav_control` は保留前に拒否 |
 | 非推移性 | 許可は **直接の** 送信元（DataChannel に束縛された `from`）に紐づく。転送・中継された要求は元の要求者の許可を引き継がない |
-| 送信側タイムアウト | `security_grants` を告知する peer には `SECURITY_MUTATE_REPLY_TIMEOUT_MS`（90 000）。未対応 peer への変更は送信側で拒否 |
+| 送信側タイムアウト | `security_grants` を告知する peer には `SECURITY_MUTATE_REPLY_TIMEOUT_MS`（90 000）。未対応 peer への変更は送信側で拒否。`snapshot_ops` の `scan` は回数上限なしの走査が終わるまで 400 000 ms 待つ（ハブ RPC の 420 000 未満） |
 
 結果 `detail` トークン: `hold_denied`, `hold_expired`, `hold_rejected`, `security_invalid_reason`, `security_unknown_request`, `security_invalid_request`, `peer_grant_denied:dom`, `peer_grant_denied:capture`。送信側は多言語の案内文に変換する（生のまま表示しない）。
 
 ### 9.1 破壊的な操作は明示した場合だけ
 
-ブラウザの状態を閉じる · 消す op を **破壊的** と呼ぶ。BMXT-WIRE/2 では `bmxt-sync-wire.json` で `destructive: true` を付けた union の variant が該当する — `tabs_ops` の `close_tabs` / `close_windows` / `close_group` と、`bookmarks_ops` の `remove`。ワイヤ操作の後に続くホスト内の「閉じる」（例: `open_tabs` の後にローカルのタブを閉じる）にも同じ規則を適用する。以下はすべてのホストに対する規範で、「しなければならない（MUST）」「してはならない（MUST NOT）」は RFC 2119 の意味で用いる。
+ブラウザの状態を閉じる · 消す op を **破壊的** と呼ぶ。BMXT-WIRE/2 では `bmxt-sync-wire.json` で `destructive: true` を付けた union の variant が該当する — `tabs_ops` の `close_tabs` / `close_windows` / `close_group`、`bookmarks_ops` の `remove`、`snapshot_ops` の `rule_delete`。ワイヤ操作の後に続くホスト内の「閉じる」（例: `open_tabs` の後にローカルのタブを閉じる）にも同じ規則を適用する。以下はすべてのホストに対する規範で、「しなければならない（MUST）」「してはならない（MUST NOT）」は RFC 2119 の意味で用いる。
 
 | # | 規則 |
 |---|------|
-| D1 明示の宣言 | 送信側は、その要求に対する利用者の明示の宣言を直接の理由とする場合に限り、破壊的な op を送らなければならない。宣言とは、破壊専用のコマンド（`close …` · `tab -close` · `bookmark -remove` · picker の `close` 操作）か、複合コマンドの明示オプション（`--close`）である。設定 · 既定値 · 記憶した選択 · 推測 · LLM の `reason` · パイプの段は、この宣言の代わりにしてはならない |
+| D1 明示の宣言 | 送信側は、その要求に対する利用者の明示の宣言を直接の理由とする場合に限り、破壊的な op を送らなければならない。宣言とは、破壊専用のコマンド（`close …` · `tab -close` · `bookmark -remove` · `snapshot -rule-delete` · picker の `close` 操作）か、複合コマンドの明示オプション（`--close`）である。設定 · 既定値 · 記憶した選択 · 推測 · LLM の `reason` · パイプの段は、この宣言の代わりにしてはならない |
 | D2 既定は非破壊 | 最後に破壊的な段を持ちうる複合操作（デバイス間の送信 · 移動 · 取り込み）は、既定で元を残さなければならない。`--close` 型のオプションは入力しない限りオフで、設定でオンにしてはならない |
 | D3 別の要求 | 破壊的な op は常に単独の `mutate` 要求（1 要求に 1 `op`）として送り、非破壊の要求に混ぜてはならない。例: `tab -pull`（peer のタブ → このブラウザ。タブ picker はこの行を組み立てるだけ）はタブをここに開く。`--close` のときだけ、続けて別の要求として peer へ `tabs_ops` の `close_tabs` を送る |
 | D4 成功した分だけ | 非破壊の段の後に破壊的な段が続く場合、最初の段で完了した項目（`open_tabs_result` の `openedUrls`、取り込みで実際に開いたタブ）だけを指定しなければならない。一部が失敗しても「閉じる」範囲を広げてはならない |
-| D5 常に保留 | 破壊的な op は `mutate` であり、`policyPassive` にしてはならない（codegen がこの組み合わせを拒否する）。受信側は他の変更と同じく §9 を適用する |
+| D5 常に保留 | 破壊的な op は `mutate` であり、`policyPassive` にしてはならない（codegen がこの組み合わせを拒否する）。受信側は他の変更と同じく §9 を適用する。ただしプロンプト窓の許可の対象にはならない |
 | D6 印付け | 利用者の状態を閉じる · 消す · 削除する · 空にする variant を新しく足す場合は `destructive: true` を付けなければならない。codegen が両言語に一覧を出力する（`wire.gen.ts` の `SYNC_BUS_DESTRUCTIVE_OPS`、`policy_table.rs` の `DESTRUCTIVE_OPS`） |
 
 強制: `pnpm run check:wire-destructive`（`verify` に含む）は、明示コマンドの送信元（`close` · `tab -pull --close` の effect 処理と CLI アダプタ）以外で破壊的な op を組み立てた場合と、明示の `--close` を読むパーサ以外で close-after を true にした場合に CI を落とす。`destructive` はスキーマ上の印で、ワイヤのバイト列を変えず `wireProtocol` も上げない（§5.1）。

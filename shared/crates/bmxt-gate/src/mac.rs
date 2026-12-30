@@ -63,3 +63,18 @@ pub fn verify(grants_key: &str, scope: Scope, map: &Value, mac: Option<&Value>) 
     };
     vault_grants_verify(grants_key, scope.token(), &text, mac_text)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{json, Value};
+
+    #[test]
+    fn mac_text_rejects_wrong_length_and_alphabet() {
+        assert!(!is_mac_text(&json!("short")));
+        assert!(!is_mac_text(&Value::String("+".repeat(43))));
+        assert!(is_mac_text(&Value::String("A".repeat(43))));
+        assert!(!verify("not-a-key", Scope::Peer, &json!({}), None));
+        assert!(mac_of("not-a-key", Scope::Window, &json!({"a": 1})).is_none());
+    }
+}

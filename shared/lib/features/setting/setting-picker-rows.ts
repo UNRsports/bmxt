@@ -16,6 +16,7 @@ import {
   settingTokenForUiLocale,
   type UiLocale
 } from "./locale"
+import { DEFAULT_LOG_LEVEL, LOG_LEVEL_TOKENS, type LogLevel } from "./log-level.ts"
 import type { SettingListPickerView } from "./setting-list-picker-state"
 import { isSettingDetailView, isSettingListSubView } from "./setting-picker-nav"
 import {
@@ -24,6 +25,7 @@ import {
 } from "./search-legend-mode.ts"
 import type { UiSettingsStorageConfig } from "./settings-storage-config"
 import type { SnapshotStorageConfig } from "../snapshot/snapshot-storage-config"
+import { resolveSnapshotDestination } from "../snapshot/snapshot-destination"
 import { formatSnapshotVaultDisplayName } from "../snapshot/snapshot-vault-layout"
 import type { SyncPickerSummary } from "../sync/facade/sync-picker-summary.ts"
 
@@ -48,6 +50,11 @@ export type SettingPickerRowId =
   | "search-legend-text"
   | "search-legend-emoji"
   | "search-legend-text-emoji"
+  | "log-level"
+  | "log-level-warn"
+  | "log-level-info"
+  | "log-level-debug"
+  | "log-level-trace"
   | "fg"
   | "fg-picker"
   | "bg-color"
@@ -68,11 +75,15 @@ export type SettingPickerRowId =
   | "storage"
   | "storage-mode-internal"
   | "storage-mode-external"
+  | "storage-mode-bridge"
   | "storage-pick-dir"
   | "storage-reload"
   | "snapshot-storage"
   | "snapshot-storage-bundled"
   | "snapshot-storage-vault"
+  | "snapshot-storage-internal"
+  | "snapshot-storage-external"
+  | "snapshot-storage-bridge"
   | "snapshot-vault-pick-dir"
   | "sync"
   | "sync-device-name"
@@ -162,7 +173,9 @@ export function settingPickerInitialHi(
   syncEnabled = true,
   syncAutoReconnect = true,
   searchLegendMode: SearchLegendMode = DEFAULT_SEARCH_LEGEND_MODE,
-  _syncSummary?: SyncPickerSummary
+  _syncSummary?: SyncPickerSummary,
+  fsaAvailable = true,
+  logLevel: LogLevel = DEFAULT_LOG_LEVEL
 ): number {
   if (view === "language") {
     return locale === "en" ? 1 : 0
@@ -191,11 +204,42 @@ export function settingPickerInitialHi(
     }
     return 0
   }
+  if (view === "logLevel") {
+    return Math.max(0, LOG_LEVEL_TOKENS.indexOf(logLevel))
+  }
   if (view === "storageMode") {
-    return storageConfig?.mode === "external" ? 1 : 0
+    if (storageConfig?.mode === "external" && fsaAvailable) {
+      return 1
+    }
+    if (storageConfig?.mode === "bridge") {
+      return fsaAvailable ? 2 : 1
+    }
+    return 0
   }
   if (view === "snapshotStorageMode") {
-    return snapshotStorageConfig?.destination === "vault" ? 1 : 0
+    const dest = snapshotStorageConfig?.destination ?? "bundled"
+    if (fsaAvailable) {
+      if (dest === "vault") {
+        return 1
+      }
+      if (dest === "internal") {
+        return 2
+      }
+      if (dest === "external") {
+        return 3
+      }
+      if (dest === "bridge") {
+        return 4
+      }
+      return 0
+    }
+    if (dest === "internal") {
+      return 1
+    }
+    if (dest === "bridge") {
+      return 2
+    }
+    return 0
   }
   const resolvedGlobal = resolveTerminalAppearance(appearance)
   const resolvedPicker = resolvePickerAppearance(appearance)
@@ -355,6 +399,9 @@ function storageModeSummaryLabel(
     }
     return tSetting("setting.picker.storageModeExternal", locale)
   }
+  if (storageConfig?.mode === "bridge") {
+    return tSetting("setting.picker.storageModeBridge", locale)
+  }
   return tSetting("setting.picker.storageModeInternal", locale)
 }
 
@@ -370,6 +417,15 @@ function snapshotStorageSummaryLabel(
       })
     }
     return tSetting("setting.picker.snapshotStorageVault", locale)
+  }
+  if (snapshotStorageConfig?.destination === "internal") {
+    return tSetting("setting.picker.snapshotStorageInternal", locale)
+  }
+  if (snapshotStorageConfig?.destination === "external") {
+    return tSetting("setting.picker.snapshotStorageExternal", locale)
+  }
+  if (snapshotStorageConfig?.destination === "bridge") {
+    return tSetting("setting.picker.snapshotStorageBridge", locale)
   }
   return tSetting("setting.picker.snapshotStorageBundled", locale)
 }
@@ -395,7 +451,9 @@ export function buildSettingPickerRows(
   syncEnabled = true,
   syncAutoReconnect = true,
   searchLegendMode: SearchLegendMode = DEFAULT_SEARCH_LEGEND_MODE,
-  syncSummary?: SyncPickerSummary
+  syncSummary?: SyncPickerSummary,
+  fsaAvailable = true,
+  logLevel: LogLevel = DEFAULT_LOG_LEVEL
 ): SettingPickerRow[] {
   const resolvedGlobal = resolveTerminalAppearance(appearance)
   const resolvedPicker = resolvePickerAppearance(appearance)
@@ -485,30 +543,77 @@ export function buildSettingPickerRows(
     ]
   }
 
-  if (view === "storageMode") {
+  if (view === "logLevel") {
     return [
       {
-        id: "storage-mode-internal",
-        line: tSetting("setting.picker.storageModeInternalRow", locale)
+        id: "log-level-warn",
+        line: tSetting("setting.picker.logLevelWarn", locale)
       },
       {
-        id: "storage-mode-external",
-        line: tSetting("setting.picker.storageModeExternalRow", locale)
+        id: "log-level-info",
+        line: tSetting("setting.picker.logLevelInfo", locale)
+      },
+      {
+        id: "log-level-debug",
+        line: tSetting("setting.picker.logLevelDebug", locale)
+      },
+      {
+        id: "log-level-trace",
+        line: tSetting("setting.picker.logLevelTrace", locale)
       }
     ]
   }
 
+  if (view === "storageMode") {
+    // EN: GUI constraint — FSA picker rows are hidden when the File System Access API is absent.
+    // JA: GUI 上の制約。FSA が無い環境では外部フォルダ行を出さない。
+    const rows: SettingPickerRow[] = [
+      {
+        id: "storage-mode-internal",
+        line: tSetting("setting.picker.storageModeInternalRow", locale)
+      }
+    ]
+    if (fsaAvailable) {
+      rows.push({
+        id: "storage-mode-external",
+        line: tSetting("setting.picker.storageModeExternalRow", locale)
+      })
+    }
+    rows.push({
+      id: "storage-mode-bridge",
+      line: tSetting("setting.picker.storageModeBridgeRow", locale)
+    })
+    return rows
+  }
+
   if (view === "snapshotStorageMode") {
-    return [
+    const rows: SettingPickerRow[] = [
       {
         id: "snapshot-storage-bundled",
         line: tSetting("setting.picker.snapshotStorageBundledRow", locale)
-      },
-      {
-        id: "snapshot-storage-vault",
-        line: tSetting("setting.picker.snapshotStorageVaultRow", locale)
       }
     ]
+    if (fsaAvailable) {
+      rows.push({
+        id: "snapshot-storage-vault",
+        line: tSetting("setting.picker.snapshotStorageVaultRow", locale)
+      })
+    }
+    rows.push({
+      id: "snapshot-storage-internal",
+      line: tSetting("setting.picker.snapshotStorageInternalRow", locale)
+    })
+    if (fsaAvailable) {
+      rows.push({
+        id: "snapshot-storage-external",
+        line: tSetting("setting.picker.snapshotStorageExternalRow", locale)
+      })
+    }
+    rows.push({
+      id: "snapshot-storage-bridge",
+      line: tSetting("setting.picker.snapshotStorageBridgeRow", locale)
+    })
+    return rows
   }
 
   if (view === "syncPanel") {
@@ -632,6 +737,10 @@ export function buildSettingPickerRows(
       })
     },
     {
+      id: "log-level",
+      line: tSetting("setting.picker.main.logLevel", locale, { value: logLevel })
+    },
+    {
       id: "fg",
       line: tSetting("setting.picker.main.fg", locale, {
         value: displayOrDefault(appearance.fg, resolvedGlobal.fg, locale)
@@ -744,16 +853,27 @@ export function buildSettingPickerRows(
   })
 
   if (storageConfig?.mode === "external") {
-    rows.push(
-      {
-        id: "storage-pick-dir",
-        line: tSetting("setting.picker.main.storagePickDir", locale)
-      },
-      {
-        id: "storage-reload",
-        line: tSetting("setting.picker.main.storageReload", locale)
-      }
-    )
+    rows.push({
+      id: "storage-pick-dir",
+      line: tSetting("setting.picker.main.storagePickDir", locale)
+    })
+  }
+
+  const snapshotDest =
+    snapshotStorageConfig !== undefined && storageConfig !== undefined
+      ? resolveSnapshotDestination(snapshotStorageConfig, storageConfig)
+      : "internal"
+  if (
+    storageConfig?.mode === "external" ||
+    storageConfig?.mode === "bridge" ||
+    snapshotDest === "vault" ||
+    snapshotDest === "external" ||
+    snapshotDest === "bridge"
+  ) {
+    rows.push({
+      id: "storage-reload",
+      line: tSetting("setting.picker.main.storageReload", locale)
+    })
   }
 
   rows.push({
@@ -812,6 +932,7 @@ export function settingPickerHeadline(
     syncEnabled: "setting.picker.headline.syncEnabled",
     syncAutoReconnect: "setting.picker.headline.syncAutoReconnect",
     searchLegend: "setting.picker.headline.searchLegend",
+    logLevel: "setting.picker.headline.logLevel",
     storageMode: "setting.picker.headline.storageMode",
     snapshotStorageMode: "setting.picker.headline.snapshotStorageMode",
     syncPanel: "setting.picker.headline.syncPanel",

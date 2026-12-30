@@ -23,6 +23,7 @@ import { resolveSettingPickerPreviewAppearance } from "./setting-picker-edit"
 import { useUiSettingsStorageConfig } from "./use-ui-settings-storage-config"
 import { useSnapshotStorageConfig } from "../snapshot/use-snapshot-storage-config"
 import { useSyncPickerSummary } from "../sync/facade/use-sync-picker-summary.ts"
+import { isFileSystemAccessAvailable } from "./settings-external-storage"
 
 export type SettingPickerWrapperProps = {
   state: SettingListPickerState
@@ -72,7 +73,9 @@ export function SettingPickerWrapper({
         draft.sync !== false,
         draft.syncAutoReconnect !== false,
         draft.searchLegendMode,
-        syncSummary
+        syncSummary,
+        isFileSystemAccessAvailable(),
+        draft.logLevel
       ),
     [
       state.view,
@@ -85,6 +88,7 @@ export function SettingPickerWrapper({
       draft.sync,
       draft.syncAutoReconnect,
       draft.searchLegendMode,
+      draft.logLevel,
       syncSummary
     ]
   )

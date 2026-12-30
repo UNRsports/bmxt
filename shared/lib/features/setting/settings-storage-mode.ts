@@ -1,4 +1,4 @@
-export type UiSettingsStorageMode = "internal" | "external"
+export type UiSettingsStorageMode = "internal" | "external" | "bridge"
 
 export type UiSettingsStorageConfig = {
   mode: UiSettingsStorageMode
@@ -12,7 +12,13 @@ export const DEFAULT_UI_SETTINGS_STORAGE_CONFIG: UiSettingsStorageConfig = {
 }
 
 function parseStorageMode(raw: unknown): UiSettingsStorageMode {
-  return raw === "external" ? "external" : "internal"
+  if (raw === "external") {
+    return "external"
+  }
+  if (raw === "bridge") {
+    return "bridge"
+  }
+  return "internal"
 }
 
 export function normalizeUiSettingsStorageConfig(
@@ -21,8 +27,10 @@ export function normalizeUiSettingsStorageConfig(
   if (!raw || typeof raw !== "object") {
     return { ...DEFAULT_UI_SETTINGS_STORAGE_CONFIG }
   }
+  const mode = parseStorageMode(raw.mode)
   return {
-    mode: parseStorageMode(raw.mode),
-    directoryName: typeof raw.directoryName === "string" ? raw.directoryName : null
+    mode,
+    directoryName:
+      mode === "external" && typeof raw.directoryName === "string" ? raw.directoryName : null
   }
 }

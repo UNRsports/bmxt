@@ -2301,6 +2301,8 @@ Chrome: tab ピッカーで Firefox メンバーのタブを選択 → nav 開�
 
 ### 35. 混乱した代理人対策（受信側ポリシー · Rust 判定 · 書き換えの保留承認）
 
+**追補（2026-12-29）:** CLI に包括許可を出さないという本節の方針は §49 で改めた。既定は都度承認のまま、人が明示して選んだときだけ「プロンプト窓を閉じるまで」の許可を与えられる。
+
 **前提:** §14（ワンショット `/v1/exec`）· §21（daemon · door Bearer）· §25 / §32（MCP 離散 nav · `tab -shot`）· §34（送信元照合 `from === via` · `sync -remote-nav`）· plan `mcp_and_peer_hardening`（第 3 版）。
 
 **目標:** 次の 2 つを防ぐ。(1) LLM エージェントがページ等に仕込まれた指示で予期しない操作をする。(2) BMXt の処理に侵入され、Family メッシュ内で攻撃が伝播する。防波堤は **人だけが操作できる受信側の拡張** と **Rust の判定コア**（`bmxt-security`）。直接の侵入口（`RUN_CMD` 送信元検証 · door の Host / Origin / Bearer · Family envelope）は既に塞がっているため、本節は正規の資格を持つ側が悪用される経路が対象。
@@ -2978,6 +2980,1169 @@ TS に残す（ホストの事実による防御）: `close-current-window` の 
 - HTML の `maxLength`（UTF-16 単位）にはバイト上限の値をそのまま使う（バイト上限内の値は単位数がバイト数を超えないので、正しい値を妨げない。正確な検査はバイトで別に行う）
 
 **参照:** `shared/lib/features/format/utf8-text.ts` · `shared/crates/bmxt-text/` · `shared/manifest/bmxt-sync-wire.json` · `scripts/codegen/sync-wire.mjs` · `shared/lib/features/sync/wire/stringify-bus-command.ts` · `docs/spec/bmxt-wire.md` §3 · §5.1
+
+### 41. 設定 · snapshot の保存先 3 通り（内蔵 / FSA / CLI bridge）
+
+**前提:** Firefox は File System Access API（`showDirectoryPicker`）を持たないため、現行の外部フォルダ保存と Obsidian Vault は Chromium 向け。拡張は native messaging を使わず、door HTTP も握手専用。CLI へディスク書き込みを頼む経路は、握手後の Family DataChannel に新設する。
+
+**目標:** ブラウザに関係なく、設定と snapshot の保存先として **内蔵 storage** / **FSA**（Firefox 不可） / **bridge**（BMXt-CLI が固定ディレクトリへ書く）の 3 通りを選べるようにする。正本は常に拡張内 `chrome.storage.local`。
+
+**現行との差分**
+
+| 項目 | 現行 | 本節 |
+|------|------|------|
+| 設定の正本 | FSA 外部モードは起動時にディスクのバンドルを優先（`loadUiSettings` · `ui-settings-bootstrap.ts`） | 起動時は内部だけ読む。ディスクからの読み戻しは `setting -reload` など明示操作だけ |
+| snapshot | 内蔵 · FSA バンドル · Vault のどれか一つ。外部へ移すと `bmxt_snapshots_v1` を消す | 常に `bmxt_snapshots_v1` へ書く。FSA / Vault / bridge はミラー。ローカル検索は内部に加え、接続中の CLI bridge snapshot も読む |
+| 保存先モード | 設定 `internal` \| `external`。snapshot `bundled` \| `vault` | 設定に `bridge` を追加。snapshot は未指定なら設定に追従し、独立指定もできる |
+| CLI inbound | browser RPC は `cli has no browser host` で拒否 | `storage_bridge` の書き込み / 読み戻しを受ける。`search_query` は bridge snapshot を検索して答える |
+
+**決定済み（2026-12-26、利用者の選択）**
+
+| 項目 | 決定 |
+|------|------|
+| 正本 | 設定は `bmxt_ui_settings_v1`、snapshot は `bmxt_snapshots_v1`。保存先モードも拡張内キーにだけ置く |
+| 保存 | 毎回内部へ書き、FSA / bridge はそのミラー |
+| 読み込み | 起動時は内部。ディスクは `setting -reload` でだけ読み戻す |
+| 3 通り | 内蔵 / FSA（Firefox 不可） / bridge。ブラウザ共通 |
+| bridge の書き先 | ユーザーは選ばない。CLI 固定パス。Chrome / Brave / Firefox はサブディレクトリを分ける |
+| snapshot | 未指定なら設定の保存先に追従。Obsidian 用に Vault は独立指定として残す（FSA、Firefox 不可） |
+
+**保存先モデル**
+
+設定 `bmxt_ui_settings_storage_v1`:
+
+- `mode`: `internal` \| `external` \| `bridge`（現行 `external` は FSA のまま）
+- `directoryName`: FSA 時の表示名。bridge / internal では `null`
+
+snapshot `bmxt_snapshot_storage_v1`:
+
+- `destination`: `bundled`（設定に追従） \| `vault`（Obsidian、FSA） \| `internal` \| `external` \| `bridge`（独立指定）
+- 未知値は `bundled` に正規化。既存の `bundled` / `vault` はそのまま読める
+
+解決後の実保存先:
+
+| 指定 | 実体 |
+|------|------|
+| 設定 `internal` | 内部のみ |
+| 設定 `external` | 内部 + FSA バンドル |
+| 設定 `bridge` | 内部 + CLI ミラー |
+| snapshot `bundled` | 設定モードに従う。内部 snapshot は常に残す。ディスク側は `snapshots/` へミラー |
+| snapshot `vault` | 内部 + Vault の `BMXt/snapshots/`（FSA） |
+
+コマンド（Rust が正本。picker は行を組み立てるだけ）:
+
+- `setting -storage internal|external|bridge`
+- `setting -snapshot-storage bundled|vault|internal|external|bridge`
+- `setting -reload` は FSA または bridge のディスクから内部へ読み戻す。Vault の Markdown も対象
+- `setting -pick-dir` / `setting -snapshot-pick-dir` は FSA 専用のまま
+
+Firefox / FSA 不可環境で `external` または `vault` を選んだら、現行どおり FSA 不可の案内で止める。`bridge` は FSA を要求しない。CLI peer が未接続ならモード切替は失敗し、内部のままにする。
+
+**CLI 固定ディレクトリ**
+
+CLI 自身の UI 設定 `bmxt-cli-ui-settings/` とは分ける。
+
+```
+~/.config/bmxt/bridge/chrome/bmxt-ui-settings/
+~/.config/bmxt/bridge/brave/bmxt-ui-settings/
+~/.config/bmxt/bridge/firefox/bmxt-ui-settings/
+  settings.json
+  background-image.*
+  picker-background-image.*
+  snapshots/
+    index.json
+    *.md
+```
+
+ブラウザ種別は送信元の `peer_announce.browser`（`chrome` / `brave` / `firefox`）。欠落や未知は拒否する。パスは CLI が組み立て、拡張から任意パスは受け取らない。`..` や絶対パス、バンドル外ファイル名は拒否する。書き込みは既存 CLI 設定と同じく一時ファイル + rename。
+
+**転送経路**
+
+door HTTP と native messaging は使わない。握手後の Family DataChannel に新しい request を足す。
+
+```
+適用 → chrome.storage（正本） → FSA バンドル（external 時）
+                              → Family DataChannel → CLI bridge ディレクトリ（bridge 時）
+```
+
+- 機能トークン `storage_bridge` を `shared/manifest/bmxt-sync-wire.json` に追加。古い CLI には送らない。任意の新タイプだけでは `wireProtocol` は上げない
+- 書き込み: 拡張 → CLI。設定バンドルと snapshot ファイルをチャンク転送（`settings_apply` と同程度の上限）
+- 読み戻し: `setting -reload` のとき CLI → 拡張
+- 宛先は同一 PC の localhost door でつながった CLI peer のみ。他ブラウザ peer へは送らない
+- CLI の inbound はいま browser RPC を拒否している（`hosts/cli/src/bus.rs`）。bridge 用ハンドラだけ新規に受ける
+- ポリシー: CLI に承認 picker が無いので、Family 認証済み · `from == via` · localhost CLI · パス jail · サイズ上限で受ける。拡張側の門番は「CLI がブラウザを変える」向きのまま
+- 内部保存が成功しミラーだけ失敗したら、現行の `externalWriteFailed` と同様に案内する。モードは落とさない
+
+**工程（チェックリスト）**
+
+- [x] **41.1 保存先モデル:** `bmxt_ui_settings_storage_v1` に `bridge`、`bmxt_snapshot_storage_v1` に独立指定を足し、正規化と後方互換を入れる。`loadUiSettings` / `ui-settings-bootstrap.ts` は内部を読む。FSA 欠落の recovery で内部をディスク内容で上書きしない
+- [x] **41.2 コマンドと picker:** `shared/manifest/bmxt-codegen.json` の `setting_storage` / `setting_snapshot_storage` enum を拡張し `pnpm run codegen`。`shared/crates/bmxt-core/src/cmd/setting.rs` の閉集合を更新。picker は `setting-picker-rows.ts` と `build-setting-command-line.ts` で行を組み立てるだけ。FSA 行は FSA 利用可能時のみ。i18n EN+JA
+- [x] **41.3 snapshot の正本:** `snapshot-storage.ts` は常に `bmxt_snapshots_v1` へ書く。FSA / Vault / bridge 切替で内部コピーを消さない。ミラー失敗でも内部保存は成功。ローカル検索は内部に加え、接続中 CLI の bridge snapshot を `storage_bridge` で読む
+- [x] **41.4 wire と CLI bridge:** `storage_bridge` とチャンク転送を追加。CLI が `bridge/<browser>/bmxt-ui-settings/` へ jail して書く。読み戻しは `setting -reload`。パス解決は `bmxt-ui-settings` crate か CLI ホスト。inbound は `hosts/cli/src/bus.rs`
+- [x] **41.5 reload · 文書 · テスト:** `setting -reload` を FSA / bridge / Vault に広げる。失敗時案内。`docs/commands/setting.md` / `snapshot.md` と JA 対訳、wire 仕様、CLI CONTRACT、privacy 文を更新。unit（モード正規化 · 内部正本 · reload だけがディスクを読む · snapshot が内部に残る · パス jail）、`cargo test -p bmxt-cli` と `bmxt-core` / `bmxt-sync-wire`、codegen / `check:generated` / `tsc`
+
+**GUI 例外:** FSA 行（`storage-mode-external` · `snapshot-storage-vault` · `snapshot-storage-external`）は `showDirectoryPicker` が無い環境では出さない。コマンド行 `setting -storage external` / `setting -snapshot-storage vault|external` は残し、適用時に FSA 不可の案内で止める。理由はピッカー行の表示可否が GUI 上の API 有無に依存するため。
+
+**検証（手元）**
+
+- [ ] Firefox で `setting -storage bridge` → 設定変更 → `~/.config/bmxt/bridge/firefox/bmxt-ui-settings/settings.json`
+- [ ] `snapshot -save` で同じディレクトリの `snapshots/` に Markdown が出る。内部 `bmxt_snapshots_v1` にも残る
+- [ ] Chrome と Firefox を同時に bridge にしてもディレクトリが分かれる
+- [ ] CLI 停止中は内部保存が続き、ミラー失敗を表示する
+- [ ] `setting -reload` 以外では、ディスク上の手編集が起動時に内部を上書きしない
+- [ ] Firefox の `search -list --snapshot` / `--peers` が CLI bridge 上の snapshot にヒットし、`--peers` が `cli has no browser host` で終わらない
+
+**追記（2026-12-26）:** 拡張の `search` は CLI が管轄する bridge snapshot も検索する。新しいメッセージ型は足さない。ローカル検索は既存の `storage_bridge_list` / `storage_bridge_get`（feature `storage_bridge`）でこのブラウザの写しを読み、`--peers` / `--device` は既存の `search_query`（policyClass `read`）で CLI が全ブラウザ分の bridge snapshot を検索する。`wireProtocol` は上げない。
+
+**追記（2026-12-26 · 所在）:** page ヒットと snapshot ヒットは同じ URL でも別行にする。ピッカーとプレーン行は所在を示す（開いているタブ · 内部 snapshot · CLI bridge · 履歴 · ブックマーク、`--peers` では端末名）。`SyncRemoteSearchHit` に任意の `path` / `store` を足す。`wireProtocol` は上げない。
+
+**追記（2026-12-26 · 絶対パス）:** search ヒットの正本は事実の絶対パス。`history` / `bookmark` / `page` はそのパスのチャンネル。同じパスでもチャンネルとインスタンス鍵で別行にする。snapshot の絶対パスはファイル（`snapshot://store/path`）。URL 結合と、開タブによるチャンネル書き換えはしない。任意 wire 項目 `absolutePath` / `dateAdded` / `lastVisitTime` / `visitCount`。`wireProtocol` は上げない。
+
+**追記（2026-12-26 · 共通同一性と snapshot を開く）:** bmxtRule でも絶対パス + チャンネル + インスタンス鍵を共通規則とする。`url` は URL 操作の参照。`markdown.file` の core は `absolutePath`。`search.hit` の remap は単一チャンネルの完全一致。`snapshot --open-url` / `--open-file` を追加。search ピッカーの snapshot 行は `→` でこの 2 動作を選ぶ。
+
+**GUI 例外:** search ピッカーで snapshot 行の `→` が動作選択列を開くのは、キー操作と列レイアウトの GUI 制約。Enter は `snapshot --open-url|--open-file --store … --path …` を組み立てて送るだけ。
+
+**追記（2026-12-26 · `--open-file` は CLI）:** 拡張の `snapshot --open-file` は同じ PC の CLI にファイルを開かせる。コマンド行は変わらない。feature `snapshot_file_open`。`snapshot_file_stage` は open-cache へチャンク書き、`snapshot_file_open` は jail 済み Markdown を `xdg-open`。CLI 未接続・未対応はプロンプトに EN+JA で理由を出す。`data:` URL へは戻さない。`--open-url` は拡張のまま。`wireProtocol` は上げない。
+
+**参照:** `shared/lib/features/setting/settings.ts` · `shared/lib/features/setting/ui-settings-bootstrap.ts` · `shared/lib/features/snapshot/snapshot-storage.ts` · `shared/crates/bmxt-core/src/cmd/setting.rs` · `shared/manifest/bmxt-codegen.json` · `shared/manifest/bmxt-sync-wire.json` · `hosts/cli/src/bus.rs` · `shared/crates/bmxt-ui-settings/src/paths.rs` · `docs/commands/setting.md` · `docs/commands/snapshot.md` · `_context/cli-peer/CONTRACT.md`
+
+### 42. 明示 URL の特性判定 snapshot（全文取得 / ビューポート縫合）
+
+**後継:** 取得・統合・cache・標示の現行仕様は **§43**。本節は実装済みの第一仕様として残す。
+
+**前提:** 現行の `snapshot -save` は、コマンド時点の https タブ全体 `innerText` を都度新しい Markdown として保存する手動機能。監視・差分・URL キー上書きは無い。本節は既定オフのオプション。既存の `-save` は変えない。BMXt は判定のためにも記録のためにもページを自動スクロールしない（peer の `dom -list --scroll-scan` とは別）。
+
+**目標:** ユーザーが明示した絶対 URL のページだけを監視し、ページ特性から取得手法を機械判定する。最終成果物は **絶対 URL 1 つにつき Markdown 1 ファイル**。ウォッチ中は取得手法を常時標示し、手違いを防ぐ。
+
+**現行との差分**
+
+| 項目 | 現行 | 本節 |
+|------|------|------|
+| 起動 | `snapshot -save` の明示操作だけ | 登録 URL に限り、`-watch` 後はタブが開いている間に自動取得 |
+| 対象 | 解決した 1 タブのその時点の全文 | 正規化した絶対 URL の完全一致タブだけ |
+| 同一性 | 保存のたびに新しい日付付きファイル | URL から決まる安定名の 1 ファイル |
+| 抽出 | `document.body.innerText` 全体 | `full-document` は DOM 上の全体テキスト。`viewport-stitch` は見えた範囲だけ |
+| 保存 | 毎回新規。本文は 600_000 バイトで打ち切り | 同じファイルを更新。一度書いた文字は残す。監視ファイルは別上限。超えたら追記を止めて理由を出す |
+| 表示 | 保存結果のログ | タブ title 先頭マーク · tab picker 行 · `-watch-list` · frontmatter |
+
+**決定済み（2026-12-26、利用者の選択）**
+
+| 項目 | 決定 |
+|------|------|
+| 指定粒度 | 完全一致 URL。会話ごとにパスが変わるチャットは、その会話 URL を都度登録する |
+| 最終成果物 | 絶対 URL 1 ページに 1 ファイル |
+| 取得手法 | サイト名では分けない。ページから測れる事実だけで `full-document` または `viewport-stitch` を選ぶ |
+| 全文が取れるページ | スクロールを待たず全体を残す。長い記事でも末尾までの操作は不要 |
+| 全文が取れないページ | ビューポートスキャン。見えた範囲の断片を残し、前後の重なりで 1 ファイルへ縫合する。表示していない過去ログは対象外 |
+| 不明時 | 開始時点で全文可否を証明できなければ、いったん `viewport-stitch`。欠けた全文を「全部取れた」と書かない |
+| 抽出素材 | テキスト。現行 snapshot と同じ系統。サイト専用アダプタは第一実装では作らない |
+| 標示 | ブラウザのタブ帯へ拡張専用アイコンを足す API は無い。ウォッチ中だけ `document.title` 先頭へ手法マークを付け、tab picker 行にも同じ手法を出す |
+| 既存 save | `snapshot -save` の毎回新規ファイルは残す |
+
+**コマンド（正本は Rust）**
+
+短い別名は付けない。`-save` と違い、引数は Rust で検証する。実行は UiAction ではなく HostEffect `snapshot_watch`。監視は BMXt 窓が開いている間だけ動かす（当初の「窓が閉じていても service worker で続ける」は仕様確認漏れ。§48 で訂正）。CLI / `bmxt exec` はブラウザホスト無しとして拒否する。Family / MCP からの遠隔開始は範囲外。
+
+- `snapshot -watch [<tabId>]` — 対象タブの現在の絶対 URL を登録し、計測結果から取得手法を決めて最初の保存を行う。タブ省略時の解決は現行 `-save` と同じ
+- `snapshot -unwatch [<tabId>]` — 解除し、タイトルマークを外す。統合済みの 1 ファイルは残す
+- `snapshot -unwatch --url <https-url>` — タブが無くても URL で解除
+- `snapshot -watch-list` — 登録 URL、取得手法、統合ファイル名を出す
+
+URL キーはタブ URL を正規化した `origin + pathname + search + hash` の文字列完全一致。同じ URL のタブが複数ある場合は、その URL の 1 ファイルへ直列に書く。
+
+取得手法の閉集合は Rust が持つ。
+
+- `full-document` — 対象文書のテキストが DOM 上で一通り取れる
+- `viewport-stitch` — いま見えている範囲だけを断片化し、重なりで 1 ファイルへ縫合する
+
+ページ側は数値と真偽の計測だけを返す。どの手法にするかは Rust の判定表が決める。ホスト層は計測と、決まった手法の実行だけを行う。
+
+**ページ特性による機械判定**
+
+ウォッチ開始時に登録タブだけを測る。測る事実の例: 主スクローラが `window` か内側の `overflow` か、`scrollHeight` と表示高、スクローラ全体の `innerText` と viewport 交差部分のテキスト量、全体テキストが viewport テキストを実質的に含むか、仮想リストの兆候（大きな `scrollHeight` に対して子ノード数が頭打ち、行が `position: absolute` や `transform` で使い回されている、など）。
+
+- 全体テキストが取れ、仮想化の兆候が無い → `full-document`
+- 内側スクローラがあり、見えている行しか DOM に残らない、または全体テキストが見えている範囲しか含まない → `viewport-stitch`。LLM の長いチャットログはここに入りやすい
+- 開始時点で証明できない → `viewport-stitch`
+
+監視中の再判定:
+
+- `full-document` 中に、一度取った行が全体 `innerText` から消えた → `viewport-stitch` へ切り替え、タイトルマークと picker 表示を更新する。既に保存した文字は残す
+- `viewport-stitch` から `full-document` へ戻すのは、全体テキストが再び一通り取れ、かつ以後のスクロールでも行が消えないと確認できたときだけ
+
+「通常サイトは見た範囲だけ」は `viewport-stitch` のときの規則とする。
+
+**full-document の取得**
+
+- 対象スクローラ（または文書）の全体テキストを取る
+- スクロールは記録条件にしない
+- 本文の変化は debounce して取り直し、同じ URL の 1 ファイルを更新する。ファイルは縮めない。一度書いた文字は残し、新しい全体テキストにだけある行を重なり位置へ足す
+- 断片ファイルは必須にしない。完成物の 1 ファイルを直接更新してよい
+
+**viewport-stitch の取得**
+
+スキャン対象は見えた範囲だけ。ユーザーが動かしたスクローラを対象にする。スクローラ表示域と viewport の交差に入るテキストを文書順に集める。判定は `isElementVisibleInViewport` と同系。画面外、およびその時点で DOM に無い過去ログは取らない。`-watch` 直後の現在表示も 1 断片取る。
+
+スクロール粒度: 停止を待つ（目安 300–500ms）。前回から表示高のおよそ半分以上動いたときだけ再スキャンする。同じ可視テキストなら断片を増やさない。チャットの自動スクロールも同じ経路。画面内の文字だけが伸びた場合は、settle 後の可視変化でも 1 回スキャンする。
+
+断片と統合:
+
+1. スキャン 1 回ごとに個別 Markdown を監視用内部領域へ残す。`search -list --snapshot` の対象にはしない
+2. 行の重なりで前後関係を判定し、絶対 URL ごとの 1 ファイルへ書き直す。取得時刻順の単純追記にはしない。途中から見て上へ戻っても正しい位置へ差し込む
+3. 重なりが取れない飛びは、見ていない区間を捏造せず区切りを入れる
+4. 統合ファイルは縮めない
+
+`chrome.tabs.onUpdated` で URL が登録値から外れたら監視とタイトルマークを止める。同じ絶対 URL に戻れば再開する。休止タブは起こせない。
+
+**取得手法の常時標示**
+
+手法が決まった時点から解除まで出し続ける。
+
+- ウォッチ中の一致タブだけ、`document.title` 先頭に短いマークを付ける。`full-document` と `viewport-stitch` でマークを分ける
+- ページが title を書き換えたら付け直す
+- `-unwatch`、URL 不一致、タブ終了で元の title に戻す
+- snapshot の frontmatter `title` とファイル名にはマークを入れない。保存時に剥がす
+- 履歴やブックマークにマーク付き title が残る可能性はある。ウォッチ中のタブに限る
+- 統合 Markdown の frontmatter に `watch: exact-url` と `capture: full-document|viewport-stitch` を書く
+- `snapshot -watch-list` と `-watch` 実行時のログにも手法を出す
+
+**保存**
+
+安定ファイル名は URL から決める（例: `watch-<host>-<urlhash>.md`）。正本は `bmxt_snapshots_v1`。ディスクは現行ミラー（bundled / internal / external / bridge / vault）。監視中の統合ファイルは内部 500 件の古い順削除から外す。FSA ミラーは service worker から権限再要求できないことがある。内部保存は常に行い、ミラー失敗は現行 `-save` と同じ扱いにする。新規キーは `bmxt_snapshot_watch_v1`。登録上限は少数（例: 20）。未登録ページでは本文を読まない・保存しない・title を触らない。新しい manifest 権限は足さない。
+
+**実装の置き場**
+
+- 監視登録・判定入力の受け渡し・断片・縫合・安定ファイル名: `shared/lib/features/snapshot/`
+- 判定表: `shared/crates/bmxt-core/`
+- 計測・可視抽出・スクロール検知・title マーク: 登録 URL のときだけ `shared/entrypoints/bmxt-nav-overlay.content`
+- SW: `shared/entrypoints/background/index.ts`
+
+**工程（チェックリスト）**
+
+- [x] **42.1 コマンドと判定表:** `shared/manifest/bmxt-codegen.json` と `shared/crates/bmxt-core/src/cmd/snapshot.rs` に `-watch` / `-unwatch` / `-watch-list` を足す。取得手法の閉集合と判定表を Rust に置く。HostEffect `snapshot_watch`。`pnpm run codegen`。CLI はブラウザホスト無しとして拒否
+- [x] **42.2 計測と取得:** 登録タブだけページ事実を測る。`full-document` は全体テキストを取り、変化を debounce して同じファイルを更新する。`viewport-stitch` は可視範囲をスキャンし断片を残す。未登録 URL は読まない
+- [x] **42.3 縫合と保存:** 断片の行重なりで 1 ファイルへ統合する。安定ファイル名。`bmxt_snapshot_watch_v1`。正本は `bmxt_snapshots_v1`、ディスクは現行ミラー。監視ファイルは 500 件削除から外す。上限超過は追記停止
+- [x] **42.4 標示:** ウォッチ中タブの `document.title` 先頭マーク、再付与、復元、保存時除去。`tab` picker 行に手法を出す。`-watch-list` と frontmatter にも書く
+- [x] **42.5 文書 · テスト:** i18n EN+JA、`docs/commands/snapshot.md` と JA、`docs/commands.md`、README、`_context/map_command.csv`、`store/amo-privacy-en.txt`。unit（判定表 · URL 完全一致 · viewport 外除外 · スクロール閾値 · 縫合 · title マーク · 非監視 URL の無視 · Rust パース）。`pnpm run codegen` · `build:wasm` · `verify:manifest` · `cargo test -p bmxt-core` · `tsc` · unit
+
+**GUI 例外:** `tab` picker のウォッチ中タブ行に取得手法を出すこと、およびタブ操作一覧で監視の開始／停止ラベルを切り替えることは、ライブ行の表示という GUI 制約。監視の開始・停止は picker が自分で実行しない。操作一覧は `snapshot -watch <tabId>` / `snapshot -unwatch <tabId>` の行を組み立てて送るだけ。
+
+**既知の限界（第一実装で受け入れる）**
+
+- テキストにはサイドバーやボタン文字が混ざりうる
+- 仮想化ページで表示していない過去ログは復元しない
+- 開始時に全文可否を証明できないページは、証明できるまで `viewport-stitch` になる
+- 会話 URL が変われば再登録が必要
+- タブや BMXt 窓が閉じている間、休止中、script 不可のページは記録しない
+- サイトが title を強く管理する場合、マークの付け直しが遅れることがある
+
+**検証（手元）**
+
+- [ ] 未登録の https タブでは本文を保存せず、title も変わらない
+- [ ] 全文が DOM にある記事で `snapshot -watch` すると、スクロールせず 1 ファイルができ、title に全文マークが付く
+- [ ] 仮想化チャットで `snapshot -watch` すると範囲マークが付き、スクロールして見えた範囲だけが 1 ファイルへ縫合される
+- [ ] 途中から見て上へ戻っても、重なりで 1 ファイルの順序が保たれる
+- [ ] `snapshot -unwatch` で title が戻り、統合ファイルは残る
+- [ ] `snapshot -watch-list` と tab picker 行に取得手法が出る
+- [ ] 既存の `snapshot -save` は従来どおり毎回新しいファイルを作る
+
+**参照:** `shared/lib/features/snapshot/snapshot-save-tab.ts` · `shared/lib/features/snapshot/snapshot-storage.ts` · `shared/crates/bmxt-core/src/cmd/snapshot.rs` · `shared/manifest/bmxt-codegen.json` · `shared/lib/features/page-dom/injected-dom-viewport-visible.ts` · `shared/entrypoints/bmxt-nav-overlay.content/index.ts` · `shared/entrypoints/background/index.ts` · `shared/lib/features/tabs/tab-picker-row-list.tsx` · `docs/commands/snapshot.md` · `store/amo-privacy-en.txt`
+
+### 43. snapshot watch を全文取得と複数取得の順序組み立てへ統一（2026-12-28）
+
+**前提:** §42 の実装は残っている。取得は `full-document` / `viewport-stitch` に分かれ、仮想化ページでは可視範囲だけを取り、行の重なりで縫合する。断片は `chrome.storage.local` の `bmxt_snapshot_watch_fragments_v1` にあり、専用ディレクトリではない。`search -list --snapshot` は断片を読まないが、CLI jail は `snapshots/<safe>.md` だけで `snapshots/cache/` を許していない。本節は §42 の監視コマンドを置き換える。`snapshot -save` は変えない。BMXt は記録のためにもページを自動スクロールしない。
+
+**目標:** 登録した絶対 URL のページについて、スクロール停止または本文変化のたびに `document.body.innerText` 全体を取る。取得ごとの全文を突き合わせ、本文の前後関係を保ったまま絶対 URL ごとの 1 ファイルへ組み立てる。チャットログのどの位置を開いても、重なる行で位置を決め、時系列の完全なログをローカルに残す。同じ規則を他サイトの snapshot にも使う。
+
+**現行（§42）との差分**
+
+| 項目 | §42 | 本節 |
+|------|------|------|
+| 取得手法 | ページ事実で `full-document` または `viewport-stitch` | 単一。いつも `document.body.innerText` 全体 |
+| スクロール時 | `viewport-stitch` は見えた範囲だけ | 停止後にページ内テキスト全体 |
+| 本文変化 | 手法ごとに全文または可視範囲 | 全文を取り直す |
+| 統合 | 前後の行重なり縫合 | 保存済みの各取得と今回全文から、順序を組み立て直す |
+| キャッシュ | 内部キーの断片 Markdown。ディレクトリ無し | `snapshots/cache/` に取得ごとの全文 Markdown |
+| search | 断片は対象外。統合 `watch-*.md` は対象 | `snapshots/cache/` は対象外。統合 `watch-*.md` は対象のまま |
+| 標示 | `[BMXt full]` / `[BMXt view]` | 監視中マークは 1 種類 |
+
+**決定済み（2026-12-28、利用者の選択）**
+
+| 項目 | 決定 |
+|------|------|
+| 抽出素材 | 常に `document.body.innerText` 全体。可視範囲だけの切り出しと、主スクローラ限定は使わない |
+| 更新契機 | `-watch` 開始時、スクロール停止後、本文変化の debounce 後 |
+| 取得手法 | `full-document` / `viewport-stitch` の二分は廃止 |
+| 最終成果物 | 絶対 URL 1 つにつき統合 Markdown 1 ファイル。ファイルは縮めない |
+| 統合 | 各 cache 取得と今回全文を順序付き部分列として突き合わせる。最新末尾が残る仮想化ページでも前後関係を復元する |
+| キャッシュ | snapshot 用 Markdown。既存 `snapshots/` の下に `cache/` を内包する。利用者表現の `snapshot/cache` はこのパス |
+| search | `search -list --snapshot` / `--all` / `--peers` は `snapshots/cache/` を検索しない |
+| 自動スクロール | しない。見ていない仮想化履歴は、利用者がそこまで動かして全文に現れた分だけ取り込む |
+| 混入 | サイドバーやボタン文字は第一実装で受け入れる |
+| 既存 save | `snapshot -save` の毎回新規ファイルは残す |
+
+**コマンド**
+
+コマンド行と HostEffect 名は §42 のまま。短い別名は付けない。CLI / `bmxt exec` はブラウザホスト無しとして拒否する。
+
+- `snapshot -watch [<tabId>]` — 対象タブの現在の絶対 URL を登録し、最初の全文を取り、統合ファイルと cache を書く
+- `snapshot -unwatch [<tabId>]` — 解除し、タイトルマークを外す。統合ファイルは残す。当該 URL の cache と旧断片は消す
+- `snapshot -unwatch --url <https-url>` — タブが無くても URL で解除
+- `snapshot -watch-list` — 登録 URL と統合ファイル名を出す。手法の二分は出さない
+
+URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブが複数ある場合は、その URL の 1 ファイルへ直列に書く。
+
+**取得**
+
+登録 URL の一致タブだけ本文を読む。未登録ページでは本文を読まない・保存しない・title を触らない。
+
+- 素材は `document.body.innerText`。上限は現行 watch と同じ系統（走査 1_500_000 バイト、統合本文 2_000_000 バイト）
+- スクロールは capture 付きで受け、停止を待つ（目安 400ms）。指紋は全文で取る。半画面未満でも全文が変わっていれば取り直す
+- 本文変化は debounce（目安 1500ms）のあと全文を取り直す。チャットの自動スクロールとストリーミングもこの経路
+- 前回全文と指紋が同じなら cache も統合ファイルも書かない
+- 可視ウォーク、仮想化判定、手法の再判定、mode 切替の再 arm は watch 経路から外す
+
+`chrome.tabs.onUpdated` で URL が登録値から外れたら監視とタイトルマークを止める。同じ絶対 URL に戻れば再開する。休止タブは起こせない。
+
+**マージ（正本は Rust）**
+
+意味の正本は `shared/crates/bmxt-core/`。ホストは計測・cache 書き込み・統合ファイル保存・標示だけを行う。入力は `archive`（保存済み本文）、`previous`（前回の全文）、`current`（今回の全文）、および `captures`（当該 URL の cache 全文と今回全文）。`captures` があるときは、壊れた archive の並びを信じず、取得の並びから組み立て直す。`captures` が無いときだけ previous / current へ戻る。
+
+- 各取得は、その時点の本文の順序付き部分列として扱う。仮想化で途中が抜けても、取得内の前後関係は使う
+- 全取得に共通する先頭（サイドバーなど）は一度だけ出す
+- 一度も分かれず、後続が一意で、両方とも複数回現れた隣接は確定隣接にする。確定した塊の途中へ、別取得の行を割り込ませない
+- 最新末尾が残り、上へ戻って新しい先頭が出た取得は、その新しい行を以前の先頭より前へ置く
+- ストリーミングで伸びた行は、短い接頭辞を長い行へ置き換える
+- 取得同士が一行も共有しないときだけ、見ていない区間を捏造せず `<!-- bmxt watch gap -->` を入れる。最新末尾を共有する取得は gap 無しでつなぐ
+- cache から落ちた行など、取得に無く archive にだけ残る行は消さない
+- 結果の archive は縮めない
+
+§42 の行重なり縫合（`snapshot-watch-stitch.ts`）は、この Rust マージへ置き換える。
+
+**キャッシュ**
+
+1 回の取得ごとに、その時点の全文を Markdown として残す。統合は当該 URL の cache 全文を時系列で読み、今回全文を足して組み立てる。cache が無いときだけ直前の cache または監視ストアの `lastFullText` を `previous` にする。
+
+| 保存先 | cache の置き場 |
+|------|------|
+| 内部のみ | 同じ論理パス `snapshots/cache/` を内部 cache ストアへ。`bmxt_snapshots_v1` には入れない |
+| 設定と同梱 / 外部フォルダ | `bmxt-ui-settings/snapshots/cache/` |
+| CLI bridge | `~/.config/bmxt/bridge/<browser>/bmxt-ui-settings/snapshots/cache/` |
+| Obsidian vault | `BMXt/snapshots/cache/` |
+
+- cache は `snapshots/index.json` に載せない。`setting -reload` の overlay 対象にも入れない
+- 内部一覧、bridge 一覧、CLI の `search_query` は `snapshots/` 直下の `.md` だけを対象にし、`cache/` を飛ばす
+- CLI jail と `_context/cli-peer/CONTRACT.md` に `snapshots/cache/<safe>.md` を足す。`wireProtocol` は上げない。未対応 CLI では cache のディスクミラーだけ失敗し、内部 cache と統合ファイルは残す
+- 旧 `bmxt_snapshot_watch_fragments_v1` への新規書き込みは止める
+- cache 件数には上限を置く。超えたら古い cache から捨て、統合ファイルは捨てない
+- 統合ファイルの安定名は §42 と同じ `watch-<host>-<urlhash>.md`。正本は `bmxt_snapshots_v1`。監視中の統合ファイルは内部 500 件の古い順削除から外す
+
+**標示と互換**
+
+- ウォッチ中の一致タブだけ、`document.title` 先頭に 1 種類のマークを付ける（例: `[BMXt watch] `）
+- 既存の `[BMXt full]` / `[BMXt view]` は剥がせるように残す
+- `tab` picker 行は監視中であることだけ出す。`full` / `view` の出し分けはしない
+- 統合 Markdown の frontmatter は `watch: exact-url` と新しい `capture`（例: `body-diff`）。読み込みは旧 `full-document` / `viewport-stitch` も受け、次の保存で新値へ寄せる
+- snapshot の frontmatter `title` とファイル名にはマークを入れない
+
+**GUI 例外:** `tab` picker のウォッチ中タブ行に監視中を出すこと、およびタブ操作一覧で監視の開始／停止ラベルを切り替えることは、ライブ行の表示という GUI 制約。監視の開始・停止は picker が自分で実行しない。操作一覧は `snapshot -watch <tabId>` / `snapshot -unwatch <tabId>` の行を組み立てて送るだけ。
+
+**実装の置き場**
+
+- マージ: `shared/crates/bmxt-core/`（WASM 経由でホストが呼ぶ）
+- 全文抽出・スクロール検知・title マーク: 登録 URL のときだけ `shared/entrypoints/bmxt-nav-overlay.content`
+- cache・統合保存・監視登録: `shared/lib/features/snapshot/`
+- search 除外: snapshot 一覧と `hosts/cli/src/bridge_search.rs`
+- jail: `shared/crates/bmxt-ui-settings/src/bridge.rs`
+- SW: `shared/entrypoints/background/index.ts`
+
+**工程（チェックリスト）**
+
+- [x] **43.1 マージ:** `bmxt-core` に複数取得からの順序組み立てを置く。ホストは cache 全文と今回全文を渡す。WASM と TS ホストから呼ぶ。`pnpm run build:wasm`
+- [x] **43.2 全文取得:** watch の取得を `document.body.innerText` 全体に統一する。開始・スクロール停止・本文変化で取り直す。手法の二分と再判定を外す
+- [x] **43.3 cache と search 除外:** 取得ごとの全文を `snapshots/cache/` へ書く。`bmxt_snapshots_v1` · `index.json` · `setting -reload` · `search -list --snapshot` / `--all` / `--peers` から外す。CLI jail に `snapshots/cache/<safe>.md` を足す
+- [x] **43.4 統合保存:** URL ごと 1 ファイルを Rust マージ結果で更新する。上限超過は追記停止。`-unwatch` で cache と旧断片を消し、統合ファイルは残す
+- [x] **43.5 標示 · 文書 · テスト:** title マーク 1 種類、picker、frontmatter、`-watch-list`。i18n EN+JA、`docs/commands/snapshot.md` と JA、`docs/commands.md`、`_context/cli-peer/CONTRACT.md`。unit（マージ各形 · cache が search / reload / index に出ない · jail は cache を書けるが `search_query` に出ない · 旧 capture 値の読み込み · title マーク）。`pnpm run build:wasm` · `cargo test -p bmxt-core` · `tsc` · unit
+
+**既知の限界（本節で受け入れる）**
+
+- テキストにはサイドバーやボタン文字が混ざりうる
+- 仮想化ページで、まだ一度も全文に現れていない過去ログは復元しない
+- 会話 URL が変われば再登録が必要
+- タブや BMXt 窓が閉じている間、休止中、script 不可のページは記録しない
+- サイトが title を強く管理する場合、マークの付け直しが遅れることがある
+- `document.body.innerText` は内側スクローラ以外のページ枠も含む
+
+**検証（手元）**
+
+- [ ] 未登録の https タブでは本文を保存せず、title も変わらない
+- [ ] `snapshot -watch` するとスクロール前に全文 1 ファイルができ、title に監視マークが付く
+- [ ] スクロール停止後、または返信の伸長後に全文を取り直し、統合ファイルが時系列で伸びる
+- [ ] 途中から見て上へ戻っても、cache の各取得を突き合わせて 1 ファイルの順序が保たれる
+- [ ] 取得ごとの全文が `snapshots/cache/` に残り、`search -list --snapshot` と `--peers` には出ない
+- [ ] 統合済み `watch-*.md` は `search -list --snapshot` に出る
+- [ ] `snapshot -unwatch` で title が戻り、統合ファイルは残り、当該 cache は消える
+- [ ] `snapshot -watch-list` と tab picker 行に監視中が出る
+- [ ] 既存の `snapshot -save` は従来どおり毎回新しいファイルを作る
+
+**参照:** `shared/lib/features/snapshot/snapshot-watch-runtime.ts` · `shared/lib/features/snapshot/snapshot-watch-in-page.ts` · `shared/lib/features/snapshot/snapshot-watch-content.ts` · `shared/lib/features/snapshot/snapshot-watch-cache.ts` · `shared/lib/features/snapshot/snapshot-watch-merge.ts` · `shared/lib/features/snapshot/snapshot-watch-stitch.ts` · `shared/lib/features/snapshot/snapshot-watch-fragments.ts` · `shared/lib/features/snapshot/snapshot-storage.ts` · `shared/crates/bmxt-core/src/snapshot_watch.rs` · `shared/crates/bmxt-core/src/snapshot_watch_merge.rs` · `shared/crates/bmxt-ui-settings/src/bridge.rs` · `hosts/cli/src/bridge_search.rs` · `shared/entrypoints/bmxt-nav-overlay.content/index.ts` · `docs/commands/snapshot.md` · `_context/cli-peer/CONTRACT.md`
+
+### 44. BMXt snapshot 規格化（BMXT-SNAPSHOT/1 · 互換性区分 · 版の規則）（2026-12-28）
+
+**前提:** §41（保存先 · CLI bridge）· §42（旧 watch 方式）· §43（現行 watch）。`snapshot -save` は公開済み。watch は公開前。
+
+**目標:** snapshot のファイル形式、識別と配置、取得方式、watch の統合、上限、検索と CLI の扱いを 1 つの規格（BMXT-SNAPSHOT/1）にまとめる。要素ごとに互換性の区分を付け、仕様を変えるときに後方互換を保つかどうかを判断しやすくする。
+
+**現状の問題**
+
+| 項目 | 内容 |
+|------|------|
+| 仕様の散在 | §41〜§43、`docs/commands/snapshot.md`、`_context/cli-peer/CONTRACT.md` に分かれている |
+| 版番号なし | frontmatter に規格の版が無い。内部ストアは `version: 1` 以外を空として読む |
+| 二重の読み手 | frontmatter を拡張（`snapshot-markdown.ts`）と CLI（`bridge_search.rs`）が別々に読む。共通の検証サンプルが無い |
+| 上限の食い違い | watch 統合本文は 2_000_000 バイトまで許すが、CLI bridge の `snapshots/*.md` は 700_000 バイトまで。cache は 1_500_000 バイトの本文に frontmatter が付き、bridge の 1_500_000 バイトを超えうる。走査上限は文字数で切っている |
+| 知らない `capture` | 監視登録を黙って捨てる。取得方式を足すと、古い拡張機能ではその登録が消える |
+| 保存 ID | watch の統合ファイルを更新するたびに `id` が新しくなる |
+| 削除保護 | `watch-` で始まるファイルをすべて 500 件上限の削除から外している。`-unwatch` 後も残る |
+| 旧 watch 方式 | §42 の判定表、縫合、断片ストア、旧 title マーク、旧 `capture` 値が残っている |
+| 統合の弱点 | 重なりのない取得が混ざると、誤った位置に入るか、重なる取得までばらばらに連結される |
+
+**互換性の区分**
+
+| 区分 | 対象 | 既定の扱い |
+|------|------|------------|
+| 永続 | 保存済み Markdown、frontmatter の共通項目、ファイル名、配置、`snapshot://store/path` | 互換性を保つ。壊す場合は版を上げ、移行手段を用意する |
+| 状態 | `bmxt_snapshot_watch_v1` の監視登録、`bmxt_snapshot_storage_v1` の保存先設定、`index.json` | 原則として引き継ぐ。読めない場合は利用者に知らせる |
+| 一時 | `snapshots/cache/`、`bmxt_snapshot_watch_cache_v1`、title マーク、open-cache の写し | 破棄してよい |
+
+変更のたびに、対象要素の区分、版を上げるか、旧データをどう扱うかを記録する。
+
+**規格の範囲**
+
+| 章 | 内容 |
+|----|------|
+| ファイル形式 | 共通 frontmatter `title` · `url` · `savedAt` · `source: bmxt`。watch は `watch: exact-url` · `capture`。本文はプレーンテキスト |
+| 識別と配置 | `-save` は `YYYY-MM-DD-<slug>.md`（重複時は連番）。watch は `watch-v<版>-<方式>-<host>-<urlhash>.md`（正規化 URL の FNV-1a 32bit）。`snapshots/` · `snapshots/cache/` · `index.json` |
+| 取得方式 | 既定は `document.body.innerText` 全体。追加方式は `capture` の値として登録する |
+| watch の統合 | 約束だけを定める: 本文の前後関係を保つ、同じ箇所を重複させない、一度入った行を残す、位置を決められない飛びは `<!-- bmxt watch gap -->`。組み立て手順そのものは固定しない |
+| 上限 | 本文サイズ、監視件数、cache 件数、内部保存件数、bridge のファイル上限を 1 表にまとめ、単位を UTF-8 バイトにそろえる |
+| 検索と CLI | 検索 · reload · index の対象は `snapshots/` 直下の `.md`。`snapshots/cache/` は対象外。CLI bridge の許可パス |
+
+**版の規則**
+
+- frontmatter に `snapshotSpec: 1` を足す。版番号の無い既存ファイルは第 1 版として読む
+- watch の統合ファイルと cache は、ファイル名にも同じ版番号を入れる
+- 任意項目の追加、新しい `capture` 値の追加では版を上げない。読み手は知らない項目を無視する
+- 共通項目の削除 · 改名 · 意味の変更、watch の URL 正規化やファイル名の決め方の変更では版を上げる
+- 知らない新しい版のファイルは、検索と閲覧だけを許し、上書きしない
+- 規格名は版番号に合わせて BMXT-SNAPSHOT/*N* とする
+
+**決定済み（2026-12-28、利用者の選択）**
+
+| 項目 | 決定 |
+|------|------|
+| 進め方 | 先に本節へ計画を書く |
+| 旧 watch 方式 | 規格制定時に互換処理を削る。対象は `full-document` · `viewport-stitch`、旧 title マーク `[BMXt full]` / `[BMXt view]`、旧断片ストア `bmxt_snapshot_watch_fragments_v1` |
+| 知らない `capture` 値 | 登録を残して、その URL の監視を止める。`-watch-list` に停止中と出し、`-unwatch` で解除できる |
+| 取得方式の切り替え | 方式ごとに別ファイルにする |
+| 上限の食い違い | CLI 側の snapshot 上限を約 2,100,000 バイトへ上げる。cache は URL ごとの合計バイト数にも上限を置く |
+| 保存の識別 | 規格バージョンをファイル名に含めて管理する |
+| 削除保護 | 500 件上限の削除から外すのは監視中のファイルだけ |
+| 知らない版のストア | 未知の `version` を空として扱わず、上書きを止める |
+| 正本の置き方 | 規格文書に加えて、小さな定義ファイルと TS / Rust 共通の検証サンプルを作る。定義ファイルには上限、frontmatter の項目、`capture` の値、配置を載せる |
+
+旧方式で保存された Markdown ファイル自体は、通常の snapshot として読めるままにする。
+
+| 項目 | 決定 |
+|------|------|
+| watch のファイル名 | `watch-v<版>-<方式>-<host>-<urlhash>.md`。既定方式は `watch-v1-body-<host>-<urlhash>.md` |
+| バージョンを含める範囲 | watch の統合ファイルと cache。cache は `watchcache-v<版>-<方式>-<urlhash>-<stamp>.md` とする。`-save` のファイル名は変えない |
+| 内部の `id` | `index.json` の `id` はファイル名から決める |
+| 監視の再開 | `-unwatch` 後に同じ URL を同じ版 · 同じ方式で再び `-watch` したら、残っている統合ファイルを引き継ぐ |
+| 同時監視 | 1 つの URL で監視できる取得方式は 1 つ。方式を変えるときは先に `-unwatch` する |
+| 版上げ時の引き継ぎ | 旧版の統合ファイルは残し、新版は新しく始める |
+| cache の合計上限 | URL ごとに 50,000,000 バイト。件数上限 48 と併用し、超えたら古い cache から捨てる |
+
+**表示中テキストだけを取る取得方式（検討中）**
+
+一部のサイトは、画面に出していない別チャットのログを DOM に持つ。既定の全文取得は残し、`snapshot -watch [<tabId>] --visible`（仮称）で、実際に表示される状態のテキストだけを取る方式を検討する。
+
+- 除外: `display: none` · `visibility: hidden` · `content-visibility: hidden` · `opacity: 0` · `hidden` · `inert` · `aria-hidden="true"` · 大きさ 0 · 親の `overflow` で完全に切り取られたもの · スクロールしても見えない位置へ追い出されたもの · 別パネルの裏に完全に隠れたもの
+- 保持: スクロールすれば見える部分
+- 取得結果は既存の cache と統合処理へ流す
+- 採用するかどうか、オプション名、`capture` 値は未決
+
+**工程（チェックリスト）**
+
+- [x] **44.0 方針確定:** 互換性の区分、版の規則、未決事項を決める
+- [x] **44.1 規格文書:** `docs/spec/bmxt-snapshot.md` と `docs/ja/spec/bmxt-snapshot.md` を書く。`docs/commands/snapshot.md` と `_context/cli-peer/CONTRACT.md` から参照する
+- [x] **44.2 旧 watch 方式の削除:** `snapshot_watch.rs` と WASM の `snapshot_watch_classify`、`snapshot-watch-classify.ts` · `snapshot-watch-stitch.ts` · `snapshot-watch-fragments.ts` · `snapshot-watch-viewport.ts`、旧 `capture` 値と旧 title マーク、監視登録の `fragments` · `fullConfirmCount`、未使用の `snapshotWatchScrollMovedEnough` を外す。関連テストを更新する
+- [x] **44.3 規格への適合:** 版番号、ファイル名、上限、知らない `capture` 値、削除保護、未知の版のストアを決定に合わせる
+- [x] **44.4 統合の補修:** 重なりのない取得が混ざった場合の扱いを直す
+- [x] **44.5 検証:** 定義ファイルと TS / Rust 共通の検証サンプルを置く。`pnpm run build:wasm` · `cargo test` · `tsc` · unit
+
+**参照:** §41 · §42 · §43 · `shared/lib/features/snapshot/` · `shared/lib/features/extension-storage/keys.ts` · `shared/crates/bmxt-core/src/cmd/snapshot.rs` · `shared/crates/bmxt-core/src/snapshot_spec.rs` · `shared/crates/bmxt-core/src/snapshot_watch_merge.rs` · `shared/crates/bmxt-ui-settings/src/bridge.rs` · `hosts/cli/src/bridge_search.rs` · `docs/spec/bmxt-snapshot.md` · `shared/manifest/bmxt-snapshot.json` · `shared/manifest/snapshot-fixtures/conformance.json`
+
+---
+
+### 45. snapshot 取得ルール（要素選択 UI · URL 範囲 · ルールファイル）（2026-12-28）
+
+**前提:** §43（watch の全文取得と統合）· §44（BMXT-SNAPSHOT/1）。既定の取得は `document.body.innerText` 全体で、画面に出ていない別チャットのログが混ざるサイトがある。
+
+**目標:** 利用者がページ上で取得したい要素を直接選び、URL 範囲付きのルールファイルとして保存できるようにする。`--rule` を明示したときだけ、そのルールの範囲を取得する。
+
+**決定済み（2026-12-28、利用者の選択）**
+
+| 項目 | 決定 |
+|------|------|
+| 位置づけ | 利用者による明示的な特例処理。§44 の「表示中テキストだけを取る取得方式」は検討中のまま残す |
+| `-watch` への適用 | `--rule <id>` を付けたときだけ使う |
+| `-save` への適用 | `--rule <id>` を付けたときだけ使う |
+| 指定できる要素 | 取得する要素を複数と、除く要素 |
+| 要素が見つからないとき | 取得を見送り、見つからないことを知らせる。全文取得へは切り替えない |
+| 選択 UI の既定の URL 範囲 | `exact` |
+| 監視中のルール編集 · 削除 | そのルールを使っている監視を止める |
+| 進め方 | まず本節に計画を書く |
+
+**コマンド**
+
+| コマンド | 動作 |
+|----------|------|
+| `snapshot -rule-pick [<tabId>]` | 対象タブで要素選択 UI を開く |
+| `snapshot -rule-set [--id <id>] --scope <範囲> --url <https-url> --include <セレクタ>… [--exclude <セレクタ>…]` | ルールを作成する。`--id` があれば更新する |
+| `snapshot -rule-list` | ルールの id、範囲、URL を一覧する |
+| `snapshot -rule-delete --id <id>` | ルールを削除する |
+| `snapshot -watch [<tabId>] --rule <id>` | ルールの範囲で監視する |
+| `snapshot -save [<tabId>] --rule <id>` | ルールの範囲を保存する |
+
+- セレクタは空白や `>` を含むため、引用符で囲んで渡す。選択 UI が組み立てる行も同じ形にする
+- `--rule` のルールが無い、または対象タブの URL がルールの範囲外なら、エラーにして何も保存しない
+- `--rule` の候補には、対象 URL に一致するルールを範囲の狭い順に出す
+
+**URL 範囲**
+
+正規表現は使わない。
+
+| `scope` | 一致する対象 |
+|---------|--------------|
+| `exact` | 正規化した URL が完全に同じ |
+| `path` | 同じ origin で、パスがその区切り以下（`/app` は `/app/1` に一致し `/apple` には一致しない） |
+| `host` | 同じ origin |
+| `domain` | そのホスト名とサブドメイン（`https` のみ） |
+
+**ルールファイル**
+
+`snapshots/rules/<id>.json` に 1 ルール 1 ファイルで置く。
+
+```json
+{
+  "version": 1,
+  "id": "example-com-1a2b3c4d",
+  "scope": "exact",
+  "url": "https://example.com/app/1",
+  "include": ["main [role=log]"],
+  "exclude": ["[data-testid=toolbar]"],
+  "updatedAt": "2026-12-28T00:00:00.000Z"
+}
+```
+
+- `id` は `<host>-<乱数 8 桁>`。更新しても変えない
+- 互換性の区分は永続。知らない `version` のルールは使わず、上書きもしない
+- 内部ストア `bmxt_snapshot_rules_v1` を正本にし、snapshot と同じ保存先へミラーする。`setting -reload` で読み戻す
+- CLI bridge の許可パスに `snapshots/rules/<safe>.json` を足す。検索の対象にはしない
+- 上限の案: ルール 100 件、`include` · `exclude` 各 8 個、セレクタ 1 個 512 バイト、ファイル 8,192 バイト。`shared/manifest/bmxt-snapshot.json` に載せる
+- 外部のルール一覧を自動で取り込む機能は持たない
+
+**要素選択 UI**
+
+- マウスを重ねた要素を枠で強調し、ホイールか矢印キーで親 · 子へ移る。クリックで取得する要素に加える
+- 除く要素の指定に切り替えられる。取得されるテキストをプレビューする
+- URL 範囲は現在の URL から 4 候補を出し、既定は `exact`
+- 保存すると `snapshot -rule-set …` の行を組み立てて実行する。Esc で取り消す
+- 選択 UI はコマンド行を組み立てるだけとし、保存処理を持たない。ページ上の強調とキー操作は GUI 上の事情として UI 側に置く
+- セレクタは `id` · `role` · `data-testid` · `aria-label` · 意味のあるタグを優先し、自動生成らしいクラス名を避ける。`dom` の `0.1.2` 形式のパスは保存しない
+- 対象は最上位の文書だけ。iframe と Shadow DOM の中は初版では対象外
+
+**取得**
+
+- `include` の各セレクタに一致した要素を文書順に並べ、その `innerText` をつなぐ。入れ子で重なる要素は外側だけを使う
+- `exclude` に一致した要素の中身は除く。ページの DOM は書き換えない
+- `include` のどれも一致しないときは取得しない。`-save` はエラーを返す。`-watch` は開始時ならエラー、監視中ならその回を見送り、`-watch-list` と title マークで知らせる
+- 取得結果は既存の cache と統合処理へ流す
+
+**watch との関係**
+
+- 取得方式 `rule` を追加する。統合ファイルは `watch-v1-rule-<host>-<urlhash>.md`。規格の版は上げない
+- 統合ファイル、cache、`-save` のファイルに任意項目 `rule` を足し、ルールの id を書く
+- 監視登録にルールの id を持たせる
+- ルールを更新 · 削除したら、そのルールで監視中の URL を `-unwatch` と同じ扱いで止め、止めた URL を出力する。統合ファイルは残す
+- 再開時は、同じルール id かつ同じ内容で作られた統合ファイルだけを引き継ぐ。内容が違う場合は上書きせずエラーにする。判定のため、ルール内容のハッシュを任意項目 `ruleHash` に残す
+
+**分担**
+
+| 層 | 担当 |
+|----|------|
+| Rust コア | コマンドの解釈、ルールの検証、URL 範囲の一致判定、候補の並び順 |
+| 拡張機能 | 要素選択 UI、セレクタの生成、テキスト抽出、保存とミラー |
+| CLI | ルールファイルの bridge 保存。ページ操作を伴うコマンドは接続中のブラウザへ転送する（§46） |
+
+**工程（チェックリスト）**
+
+- [x] **45.0 方針確定:** 適用方法、範囲、見つからないときの扱いを決める
+- [x] **45.1 コマンドと Rust コア:** `-rule-pick` · `-rule-set` · `-rule-list` · `-rule-delete` と `--rule` を追加し、ルールの検証と URL 範囲の判定を Rust に置く。`pnpm run codegen`
+- [x] **45.2 保存:** `bmxt_snapshot_rules_v1`、ミラー、reload、CLI bridge の許可パス、規格定義への追加
+- [x] **45.3 取得:** `-save` と `-watch` の `--rule`、`capture: rule`、見つからないときの通知、ルール変更時の監視停止
+- [x] **45.4 選択 UI:** ページ上の強調、親 · 子の移動、複数選択と除外、プレビュー、URL 範囲の選択
+- [x] **45.5 文書 · テスト:** BMXT-SNAPSHOT/1 と `docs/commands/snapshot.md` の EN + JA、i18n、共通の検証サンプル、unit · `cargo test` · `tsc`
+
+**参照:** §43 · §44 · `docs/spec/bmxt-snapshot.md` · `shared/manifest/bmxt-snapshot.json` · `shared/crates/bmxt-core/src/cmd/snapshot.rs` · `shared/lib/features/snapshot/` · `shared/lib/features/bmxt-window/shell/useSnapshotSaveShell.ts` · `shared/crates/bmxt-ui-settings/src/bridge.rs`
+
+### 46. snapshot の遠隔操作（CLI · MCP から同じコマンド行で実行）（2026-12-28）
+
+**前提:** §43 · §44 · §45。CLI と MCP からは snapshot の監視 · 本文確認 · ルール作成ができなかった。
+
+**目標:** 拡張のプロンプトで使う snapshot コマンドを、CLI · `bmxt exec` · MCP `bmxt_run` からも同じ行で実行できるようにする。
+
+**決定済み（2026-12-28、利用者の選択）**
+
+| 項目 | 決定 |
+|------|------|
+| 範囲 | snapshot の遠隔操作を CLI と MCP に足す。CLI 自身の設定と Family 接続の操作は MCP / door から引き続き拒否する |
+| 読み取り | 本文 · セレクタ候補 · プレビューは search と同じく接続中のピアに許す（`read`） |
+| MCP での提供 | 専用ツールは増やさず、拡張と同じコマンド行を `bmxt_run` で実行する |
+| `-rule-pick` | 対話 UI のためローカル専用のまま |
+
+**コマンド**
+
+- 追加: `snapshot -read --path <path>` · `snapshot -rule-candidates [<tabId>]` · `snapshot -rule-preview [<tabId>] --include <selector> [--exclude <selector>]`
+- `-rule-pick` · `--open-url` · `--open-file` 以外に `--device <id>` を付けられる。CLI は接続中のブラウザが 1 台なら省略できる
+- 変更は HostEffect `snapshot_ops`（write · peer）、読み取りは `snapshot_query`（read）。旧 `snapshot_watch` · `snapshot_rule` は統合した
+- CLI の `--device` 無し `snapshot -save` は UiAction `snapshot_save` から `snapshot_ops` へ写して転送する
+
+**分担**
+
+| 層 | 担当 |
+|----|------|
+| Rust コア | コマンドの解釈、受信した wire op の再検証とローカル effect への変換（`snapshot_remote.rs`） |
+| ワイヤ | `snapshot_query`（read、分割応答）· `snapshot_ops`（mutate）。feature `snapshot_remote` |
+| 拡張機能 | ローカル実行、候補セレクタの収集、転送と受信 |
+| CLI | 転送先の決定、応答の出力。ピア由来の失敗本文も stdout に出し、MCP の囲みに入れる |
+
+**工程（チェックリスト）**
+
+- [x] **46.1 コマンドと Rust コア:** 新サブコマンドと `--device`、受信 op の再検証
+- [x] **46.2 ワイヤ:** `snapshot_query` · `snapshot_ops`、gate の失敗応答、`rule_delete` の破壊指定
+- [x] **46.3 拡張機能:** ローカル実行の共通化、候補収集、送受信
+- [x] **46.4 CLI · MCP:** 転送、hub rpc、MCP の説明
+- [x] **46.5 文書 · テスト:** EN + JA の文書、i18n、unit · `cargo test`
+
+**参照:** §45 · `shared/crates/bmxt-core/src/snapshot_remote.rs` · `hosts/cli/src/snapshot_remote.rs` · `shared/lib/features/snapshot/snapshot-remote-client.ts` · `shared/lib/features/sync/bus/apply-remote-snapshot.ts`
+
+### 47. MCP からの snapshot 収集の改善（スクロール · 走査 · DOM パス）（2026-12-28）
+
+**前提:** §43 · §45 · §46。Firefox の Gemini 会話を MCP から watchMode で集める作業で、次の問題が見つかった。
+
+- スクロール専用のコマンドが無い。`dom -list --scroll-scan` は `window` を下へ動かすだけで、会話欄のような内側のスクロール領域は動かない
+- `nav -move` は要素を中央へ寄せるだけで、要素のパスが要る。古い会話が上に追加されるとパスがずれ、途中を飛ばす
+- 遠隔の `dom -list` はパスを出力しない。4,000 行で打ち切っても出力に表示しない
+- `-rule-candidates` に同じ本文を指す長いセレクタが大量に並ぶ
+- 停止中の旧方式の監視が残っていると、`-watch` の前に `-unwatch` が要る
+- DOM · capture の拒否案内が `<この端末の ID>` のままになっている
+
+**目標:** MCP から、遅延読み込みや仮想化のあるページのログを、取りこぼしを抑えて集められるようにする。
+
+**改善案（コマンド名と引数は仮称）**
+
+| # | 改善 | 内容 |
+|---|------|------|
+| 1 | スクロールコマンド | `nav -scroll --tab <id> --up\|--down [--selector <selector>] [--step <vh>] [--device <id>]`。`--selector` があればその要素か祖先のスクロール領域、無ければ主要なスクロール領域を動かす。現在位置と端に着いたかを返す |
+| 2 | watch の走査 | `snapshot -scan <tabId> --up\|--down [--max <n>] [--device <id>]`。監視中のタブで、スクロール → 静止待ち → 取り込みを繰り返す。端に着くか上限に達したら止まり、回数と停止理由を返す。既定の `-watch` は自動スクロールしないままにする |
+| 3 | DOM パスの表示 | `dom -list --paths` で各行にパスを付ける。打ち切ったときは出力に明示する |
+| 4 | セレクタ候補の整理 | 同じ本文を指す候補をまとめ、短く安定したセレクタを優先する |
+| 5 | 旧方式の監視の置き換え | 停止中の旧方式の監視がある URL で `-watch` したら、以前のファイルを残して新しい監視へ置き換える |
+| 6 | 許可案内の ID 表示 | `security.sender.peerGrantDenied.dom` · `.capture` に送信側の実際の device ID を入れる |
+
+**決定済み（2026-12-29、利用者の選択）**
+
+| 項目 | 決定 |
+|------|------|
+| `nav -scroll` | `move_path` と同じく承認なし（`policyPassive`）。表示位置だけを動かす |
+| `snapshot -scan` の歩幅 · 待ち | 既存を踏襲。歩幅は `dom --scroll-scan` と同じ既定 100vh、静止待ちは watch と同じ 400ms |
+| `snapshot -scan` の上限 | 既定の回数上限は置かない。`--max <n>` を付けたときだけその回数で止める。端に着くか位置が動かなければ止まる |
+| 走査の対象領域 | 監視中ルールの `--include` から自動で決める。ルールが無ければ主要なスクロール領域 |
+| `dom -list --paths` | ローカルは `--paths` 指定時のみ。遠隔と MCP は既定でパスを付ける |
+| 旧方式の監視 | 停止中の旧方式がある URL で `-watch` したら、以前のファイルを残して新しい監視へ自動で置き換える |
+
+**分担**
+
+| 層 | 担当 |
+|----|------|
+| Rust コア | 新コマンドの解釈と検証、走査の計画と上限 |
+| ワイヤ | スクロールと走査の op、`dom_list` のパス指定。feature を足し、未対応のピアには送らない |
+| 拡張機能 | スクロール領域の検出と移動、走査の実行、候補の整理 |
+| CLI · MCP | 転送と結果の出力、MCP の説明 |
+
+**工程（チェックリスト）**
+
+- [x] **47.0 方針確定:** 未決事項を決める
+- [x] **47.1 スクロールコマンド:** `nav -scroll` と内側のスクロール領域の検出
+- [x] **47.2 watch の走査:** `snapshot -scan`
+- [x] **47.3 DOM パス:** `dom -list --paths` と打ち切り表示
+- [x] **47.4 候補の整理:** `-rule-candidates` の重複削減
+- [x] **47.5 旧方式の置き換え:** 停止中の監視からの `-watch`
+- [x] **47.6 許可案内:** 実際の device ID を表示
+- [x] **47.7 文書 · テスト:** EN + JA の文書、i18n、unit · `cargo test` · e2e。§46 の遠隔操作の往復も door e2e で確かめる
+
+**参照:** §43 · §45 · §46 · `shared/crates/bmxt-core/src/cmd/nav.rs` · `shared/crates/bmxt-core/src/cmd/dom.rs` · `shared/lib/features/page-dom/injected-dom-nav-path.ts` · `shared/lib/features/dom/dom-scroll-scan.ts` · `shared/lib/features/sync/bus/apply-remote-dom-list.ts` · `shared/lib/features/snapshot/snapshot-selector-candidates-in-page.ts` · `shared/lib/features/snapshot/snapshot-watch-runtime.ts` · `hosts/cli/src/security/hold_view.rs`
+
+### 48. 接続の持ち主をプロンプト窓に固定し、watch を窓の稼働に合わせる（2026-12-29）
+
+**前提:** 「プロンプトが開いている＝BMXt が動作する」。プロンプトが閉じていれば BMXt は OFF。
+
+**問題:** 接続を作れるかを `RTCPeerConnection` の有無だけで判定していた。Firefox は background 頁にも `RTCPeerConnection` があるため、background で動く `snapshot -watch` などの bridge 処理が同じ device ID で CLI へ接続し、プロンプト窓の接続を置き換えていた（ピア表示のちらつき）。Chrome では同じ経路がミラー書き込みの失敗になっていた。
+
+**方針**
+
+| 項目 | 決定 |
+|------|------|
+| 接続の持ち主 | `bmxt.html` だけ。ほかの拡張ドキュメントからの接続作成は拒否する |
+| background からの CLI 利用 | bridge の読み書きと `snapshot --open-file` を、常設ポート `bmxt-prompt-link` でプロンプト窓へ中継する。失敗理由はコンソールに出す |
+| 同時接続 | `tryLocalhostDoor` の実行中に来た呼び出しは同じ結果を共有する |
+| 再接続 · 保持ループ | ペイン単位で止めず、頁の生存中は続ける |
+| 窓を閉じたときの watch | 休止する。ページの監視を止め、タイトルを戻し、閉じたあとに届いた取得は保存しない |
+| 窓を開き直したときの watch | 登録を残し、自動で再開する（利用者の選択） |
+
+これはホストの生存管理と輸送の配線なので TS に置く。コマンドの意味は変えていない。
+
+**範囲外:** 2 つのプロンプト窓を同時に開いたときの取り合い、mesh の並行処理、CLI 側の古いイベント。
+
+**工程（チェックリスト）**
+
+- [x] **48.1 持ち主の限定:** `ensure-peer-document.ts` · `in-page-peer-host.ts`
+- [x] **48.2 同時接続の一本化:** `single-flight.ts`
+- [x] **48.3 中継:** `prompt-link/` · `cli-relay*.ts`
+- [x] **48.4 watch の休止と再開:** `snapshot-watch-runtime.ts`
+- [x] **48.5 文書 · テスト:** EN + JA の文書、unit、両ブラウザの e2e（`snapshot-watch-presence` · door e2e `bridge-relay`）
+
+### 49. MCP · CLI の「1 度の認証」とプロンプトの活動ログ（2026-12-29）
+
+**前提:** §35（受信側での保留承認）· §36（パスワード承認）· §38（BMXt-gate · 承認 picker）· §48（接続の持ち主はプロンプト窓）。
+
+**現状**
+
+- MCP · `bmxt exec` · door からの書き換えは、受信側では同じ CLI ピアからの要求として届き、区別できない。CLI は種別を名乗らないため、gate では `unknown` として一件ずつ保留される
+- ブラウザ peer だけが期限付き許可（15 分 / 1 時間 / ブラウザ終了まで）を使える。この許可は `chrome.storage.session` にあり、プロンプト窓を閉じても残る
+- `password -session 5|15` は人が承認できる時間枠であり、以降の要求を自動で通すものではない
+- プロンプトのログに出るのは、その窓で実行したコマンド行と結果だけ。受信した要求と、保留 · 承認 · 拒否の経緯は出ない
+- 監査ログ `sync -audit` はトークンだけを記録し、改ざん検知付きで保存する。活動ログとは役割が違う
+
+**目標:** CLI · MCP からの書き換えについて、従来の都度承認に加えて「プロンプト窓を閉じるまで」の一括承認を選べるようにする。有効なあいだは要注視状態であることを画面で示し、処理の経緯をプロンプトのログに出し、テキストファイルへ保存できるようにする。
+
+**§35 の見直し:** §35 は、無害な理由で得た包括許可が別の操作に流用されうるため、CLI には包括許可を出さないと決めた。本節では、既定を都度承認のまま残し、人の明示選択 · 窓メモリ限定 · 要注視表示 · 全件のログを条件にこの方針を改める。許可中は、同じ CLI ピアを通る `bmxt exec` · `curl` · `/v1/hub/rpc` の書き換えも自動で通る。
+
+**決定済み（2026-12-29、利用者の選択）**
+
+| 項目 | 決定 |
+|------|------|
+| 認証の単位 | CLI を含め、ピアごとに認証する。あるピアへの許可はほかのピアに効かない |
+| CLI · MCP | 承認時に「今回だけ」と「プロンプト窓を閉じるまで」から選ぶ。後者を選ぶと、そのピアからの以降の書き換えは自動で通る |
+| ブラウザ peer | 既存の選択肢（今回だけ / 15 分 / 1 時間 / ブラウザ終了まで）を維持する |
+| 要注視表示 | 「1 度の認証」が有効なあいだ、プロンプトの外枠に赤ボーダーを出す |
+| 接続ピア表示 | 認証済みのピアは、名前の先頭に `*` を付ける |
+| ログの範囲 | プロンプト窓のセッション活動全体（入力コマンドと結果、MCP · CLI · peer からの到着 · 保留 · 承認 · 自動パス · 実行） |
+| ログの保存 | `setting` コマンドでログを別途テキストファイルへ全保存する |
+| 破壊的操作 | 「1 度の認証」が有効でも、破壊的操作（wire の `destructive: true`）だけは毎回承認を求める |
+| 切断 · 再接続 | ピアが切断した時点で許可を切る。再接続後は改めて承認する |
+| 内部通信 | `ping` · `probe_capabilities` · 受け身の nav 操作 · `tabs_list` を含め、すべて記録する |
+| 記録の上限 | 上限を設けず、すべて記録して保存する（`clear` で消した分 · 閉じたセッションの分を含む） |
+
+**既定として置いた点**
+
+| 項目 | 内容 |
+|------|------|
+| 対象の送信元 | ブラウザ以外（`unknown` を含む）。CLI は gate 上 `unknown` のため |
+| `*` の対象 | 書き換えの自動パスが有効なピア全般（CLI の「1 度の認証」とブラウザの期限付き許可） |
+| 赤ボーダーの対象 | CLI の「1 度の認証」が 1 件以上有効なとき。承認中の `!!!>` とは別に出す |
+| `password -session` との関係 | 許可を与える時点でだけ必要。5 / 15 分の期限が切れても許可は続く |
+| 終了条件 | プロンプト窓を閉じる · 再読み込み · ピアの切断 · `password -lock` · 利用者が取り消す |
+| 保持場所 | 保留キューと同じ `GateState`（窓メモリ、最大 32 件）。storage にも設定の書き出しにも入れない |
+| ブラウザの期限付き許可 | 破壊的操作と切断の扱いは従来のまま |
+| 応答などの通信 | 応答や通知も記録対象に入れる。判定に許可を使わない通信では、ログのために storage を読みに行かない |
+| 表示と記録 | 表示は従来どおり 1 セッション 5000 行まで。保存用には別の控えを上限なしで窓メモリに持つ。窓を長く開くほどメモリを使い、窓を閉じると消える |
+
+**仕様**（実装は 2026-12-29）
+
+- **承認の流れ:** `approve` →（承認が閉じていれば分数とパスワード）→ 確認用の符号 → `1` 今回だけ / `2` プロンプト窓を閉じるまで。許可トークンは `prompt_session`。付与は承認 picker のプロンプトからだけで、メインのプロンプト · 複合行 · door · MCP · peer からは与えられない
+- **判定:** 送信元に合わないトークン（CLI への `hour1`、ブラウザへの `prompt_session`）は gate が捨てる。破壊的操作は許可中も保留し、「今回だけ」の承認に限る。`sync -remote-nav --off`、`dom` / `capture` の永続許可、非推移性、CLI 内部を変える行の拒否はそのまま
+- **監査:** 付与と取り消し、自動パスを既存の監査ログにも残す
+- **取り消し:** `WindowGrantBar` に「プロンプト窓を閉じるまで」の行と取り消しボタンを出す
+- **ワイヤ:** 受信側の判断だけで完結し、メッセージは増やさない
+- **ログ:** 受信した要求は、MCP で打った行ではなく wire の要求種別として届く。送信元 · 種別 · 判定 · 要約 · 実行結果を活動中のセッションへ追記する。ログが空のときだけ出るウェルカム表示との両立を確かめる。許可の開始と終了も記録する。パイプ途中の一覧表は従来どおり省く
+- **ログに載せないもの:** パスワード · 伏せ字入力 · 確認用の符号 · ページ全文 · 招待や接続の符号。送信元由来の文字列は制御文字と改行を除いて長さを限り、素のテキストとして出す
+- **保存コマンド:** `setting -log-export`（UiAction `setting_log_export`、write · local）。この窓を開いてからの全記録を `bmxt-prompt-log-YYYYMMDD-HHMMSS.txt` としてダウンロードする。内部の装飾記号は平文に戻す。権限は追加しない。door · MCP からは拒否し、CLI の REPL では拡張で実行するよう案内する
+
+**分担**
+
+| 層 | 担当 |
+|----|------|
+| Rust（`bmxt-security` · `bmxt-gate`） | 許可の可否と保持、自動パスの判定、承認対話、表示する許可一覧と赤ボーダーの有無、ログに出す gate の出来事 |
+| Rust コア（`bmxt-core`） | `setting -log-export` の解釈 |
+| 拡張機能 | gate の効果の実行、`*` · 赤ボーダー · 取り消しの表示、ログの整形と追記、ファイルの書き出し |
+| CLI · MCP | MCP の説明文の更新（都度承認が既定で、人が選んだ場合だけ一括承認になる。拒否後の回避禁止は維持） |
+
+**工程（チェックリスト）**
+
+- [x] **49.0 方針確定:** 未決事項を決める
+- [x] **49.1 契約:** `CONTRACT.md` と wire 仕様 §9 に反映する。§35 に本節への参照を付ける
+- [x] **49.2 Rust の判定:** `grant.rs` · `policy.rs` · `gate.rs` に `prompt_session` の付与 · 判定 · 取り消し · 監査を足す（破壊的操作は保留のまま）
+- [x] **49.3 承認対話:** `hold_prompt.rs` に選択肢と候補を足し、ホスト側の復号を追従させる
+- [x] **49.4 寿命と取り消し:** 切断 · ロック · 取り消しで許可を消し、表示用の一覧を配る
+- [x] **49.5 要注視表示:** `.bmxt-shell-root` の赤ボーダー、接続ピア名の `*`、`WindowGrantBar`、i18n EN + JA
+- [x] **49.6 活動ログ:** gate の出来事と実行結果をプロンプトのログへ出し、保存用の控えを上限なしで持つ
+- [x] **49.7 ログ保存:** manifest · codegen · `setting -log-export` · 平文化とダウンロード。複合行にも対応する
+- [x] **49.8 検査:** `security_evaluate` · `security_gate_step` · `security_hold_prompt` のファズと `check:security-host-blind` を更新し、WASM の大きさ（上限 2048 KiB）を記録する — 1,282,298 → 1,310,628 バイト（約 1280 KiB、+28 KiB）
+- [x] **49.9 文書 · テスト:** EN + JA の文書（sync · cli · setting · changelog · README）· `_context/map_command.csv` · MCP の説明文 · unit · `cargo test` · door e2e `security-hold`
+
+**手元スモーク**（door e2e `security-hold` で `bmxt exec` を使って確認。`password -lock` による失効は Rust と unit で確認）
+
+- [x] MCP の書き換えを「今回だけ」で承認すると、次の要求は再び保留される
+- [x] 「プロンプト窓を閉じるまで」で承認すると赤ボーダーと `*` が出て、次の要求は保留されずに実行され、ログに残る
+- [x] 許可中でも破壊的操作は保留される
+- [x] 取り消し、CLI の再起動、または窓を開き直すと、表示が消えて再び保留になる
+- [x] `clear` の後でも、それ以前のログが保存ファイルに入る
+- [x] `setting -log-export` のファイルにパスワードと確認用の符号が入っていない
+
+**参照:** §35 · §36 · §38 · §48 · `shared/crates/bmxt-security/src/grant.rs` · `shared/crates/bmxt-security/src/policy.rs` · `shared/crates/bmxt-gate/src/gate.rs` · `shared/crates/bmxt-gate/src/hold_prompt.rs` · `shared/lib/features/security/runtime.ts` · `shared/lib/features/security/ui/WindowGrantBar.tsx` · `shared/lib/features/sync/link/sync-link-status-bar.tsx` · `shared/lib/features/sync/adapters/webrtc-command-bus.ts` · `shared/lib/features/bmxt-window/terminal-sessions/use-terminal-sessions.ts` · `shared/crates/bmxt-core/src/cmd/setting.rs` · `hosts/cli/src/mcp/mod.rs`
+
+### 50. 重要度によるプロンプトの活動ログの選別（2026-12-29）
+
+**前提:** §38（BMXt-gate · 監査記録）· §49（プロンプトの活動ログと `setting -log-export`）。
+
+**現状**
+
+- gate が受けた通信と実行結果は、重要度の区別なく `[sync]` の行としてプロンプトへ流れる
+- `ping` とその `ack`、`probe_capabilities`、`tabs_list`、`mesh_peers` · `mesh_signal`、`nav_control.heartbeat` などが続けて出るため、承認や拒否の行が埋もれる
+- 表示用のログと保存用の控えは同じ追記処理（`appendLogLinesToActive`）で書かれ、分けて扱えない
+- 実行結果は応答の種別（`nav_control_result` など）しか持たず、どの種類の要求への応答だったかを区別できない
+
+**目標:** syslog や `journalctl -p` と同じく、各ログに重要度を付け、設定した閾値以上のものだけをプロンプトへ表示する。既定では定期的な内部通信を隠し、人の判断と異常は残す。
+
+**方針（2026-12-29 確定）**
+
+| 項目 | 内容 |
+|------|------|
+| 段階 | 重要な順に `warn` · `info` · `debug` · `trace` |
+| 閾値 | 設定した段階と、それより重要な段階を表示する。`warn` なら警告だけ、`trace` ならすべてが出る |
+| 既定 | `info` |
+| 設定 | `setting -set log-level warn\|info\|debug\|trace\|default`。`default` は `info` に戻す。`off` は設けない |
+| 保存先 | UI 設定の `logLevel`。`setting -list` · 設定 picker · 書き出し / 読み込みにも載せる。値が無い、または不正なときは `info` |
+| 対象 | §49 の活動ログ（`[sync]` 行）だけ。入力したコマンド行とその結果、承認の対話は閾値に関係なく表示する |
+| 選別の根拠 | Rust が付ける重要度。表示文字列へのパターン一致では判定しない |
+| 保存用の控え | 重要度に関係なく全件を残す。`setting -log-export` は従来どおり窓を開いてからの全記録を書き出す |
+| 切り替えの反映 | 切り替えた後に発生する行から適用する。表示済みの行は消さず、隠した過去の行をさかのぼって表示もしない |
+| 行の書式 | 従来の `[sync] …` のまま。ウェルカム表示の判定は変えない |
+| 既定への復帰 | 外観の `setting -reset-default` では変更しない |
+
+**§49 との関係:** §49 の「全件のログ」は、保存用の控えに全件を残すことで満たす。自動パスを含む書き換えと許可を使った読み取りは `info` とし、既定の表示から外さない。監査ログ `sync -audit` はこの設定の影響を受けない。
+
+**重要度の割り当て**
+
+| 重要度 | 出来事 |
+|--------|--------|
+| `warn` | `resultFailed` · `rejected` · `refusedByGate` · `blocked` · `expired` · `ok=false` の `received` · `hold_notice` の `denied` / `expired` / `rejected` |
+| `info` | `held` · `approved` · `denied` · `autoPassed` · 権限を使った `allowed`（DOM · 画面の取得）· `windowGranted` · `sessionStarted` · `sessionRevoked` · `sessionDisconnected` · `sessionLocked` · `hold_notice` の `held` / `approved` / `paused` |
+| `debug` | `tabs_list` · `search_query` · `snapshot_query` と setup 系（`settings_apply` · `storage_bridge_*` · `snapshot_file_*`）の `allowed` · `duplicate` · これらの結果型（`*_result`）の成功した `received` |
+| `trace` | `ping` · `probe_capabilities` · 受け身の nav 操作（`heartbeat` など）の `allowed` · `ack` · `probe_capabilities_result` · `tabs_changed` · `mesh_peers` · `mesh_signal` · `peer_announce` · 分割送信（`*_chunk`）の `received` |
+
+- `allowed` の `info` は、既存の `audit_worthy` の判定と揃える
+- 成功した `resultOk` は元の要求の重要度を引き継ぐ。承認を経た要求の結果は `info`。ただし `*_chunk` は `trace`
+- `nav_control_result` の成功した `received` は、操作の種類が分からないため `trace`
+- 未知のキーや型、対応する要求が見つからない `resultOk` は隠さず `info` とする
+- door e2e の接続状態で、既定の表示に定期通信が残らないことを確かめた
+
+**仕様**
+
+- **コマンド:** 新しいサブコマンドは作らず、既存の `setting -set` にキーを足す。値は閉じた列挙で検証し、範囲外は拒否する。候補メニューと設定 picker に出す。picker は `setting -set log-level <値>` を組み立てるだけ
+- **記録の形:** gate の `Effect::Log` に `level` を足す。`failed` による stdout / stderr の区別はそのまま
+- **応答との対応:** `replied` に `replyTo` と `eof` を加え、実行に回した要求の `(送信元, id)` と重要度を `GateState` の `runningLogs` に最大 64 件まで覚えておく。最後の応答を記録したら消し、切断したピアの分も消す。記録を通らない分割送信の分は上限で古いものから捨てる
+- **選別:** 閾値との比較は Rust が行う。拡張機能はその結果を受けて、表示と控えの両方へ書くか、控えだけへ書くかを実行する。送信元の表示名の記憶は選別より前に更新する
+- **控えだけへの書き込み:** `use-terminal-sessions.ts` に、活動中のセッションの ID で保存用の控えだけへ追記する経路を足す。符号化は通常の追記と同じにする
+- **互換:** 古い設定ファイルと書き出しはそのまま読める。ワイヤのメッセージは変えない
+- **CLI:** `log-level` は値の保存と一覧表示だけに対応する。door · MCP からの変更は `setting` の既存の拒否に従う
+
+**分担**
+
+| 層 | 担当 |
+|----|------|
+| Rust（`bmxt-gate`） | 各出来事の重要度の決定、要求と応答の対応付け |
+| Rust コア（`bmxt-core`） | `log-level` の解釈、設定の正規化、閾値による表示可否 |
+| `bmxt-ui-settings` | CLI 側の候補 · 差分 · 読み書き |
+| 拡張機能 | 表示と控えへの振り分け、設定の保持、`setting -list` と picker への表示、i18n EN + JA |
+
+`bmxt-core` は機能設定によって `bmxt-gate` に依存しないため、段階の名前と順序が両者で一致することをテストで確かめる。
+
+**範囲外:** カテゴリ別の絞り込み、表示文字列のパターン一致、繰り返し行の要約、実行中だけの一時的な切り替え、`setting -log-export` での絞り込み、監査ログの変更。
+
+**工程（チェックリスト）**
+
+- [x] **50.0 方針確定:** 段階 · 既定値 · 割り当ての表を確かめる
+- [x] **50.1 重要度の付与:** `activity.rs` で各エントリに `level` を付け、`ACTIVITY_KEYS` と全ワイヤ型の割り当て漏れをテストする
+- [x] **50.2 応答の対応付け:** `replied` に `replyTo` を渡し、`GateState` に上限付きの対応表を持たせる
+- [x] **50.3 設定:** `log-level` キーと `logLevel` の正規化 · 候補 · 読み書き · 書き出し / 読み込み（`setting_set.rs` · `settings_import.rs` · `bmxt-ui-settings` · 拡張の setting 系）
+- [x] **50.4 選別と振り分け:** 閾値判定を Rust から呼べるようにし、`activity-log.ts` · `use-activity-log.ts` · `use-terminal-sessions.ts` で表示と控えを分ける
+- [x] **50.5 一覧 · picker:** `setting -list`、設定 picker の行と `build-setting-command-line.ts`、help と設定名の i18n EN + JA
+- [x] **50.6 検査:** `security_gate_step` と設定入力のファズ、`check:security-host-blind` を更新する
+- [x] **50.7 文書 · テスト:** EN + JA の文書（setting · sync · cli · changelog）· unit · `cargo test` · door e2e `security-hold` · picker e2e `picker-adapters`
+
+**手元スモーク**（door e2e `security-hold` と picker e2e `picker-adapters`、unit で確認）
+
+- [x] 既定のまま放置しても、`ping` · `ack` · `mesh_*` などの内部通信がプロンプトに流れない
+- [x] 保留 · 承認 · 拒否 · 自動パス · セッションの開始と終了 · 失敗は既定で表示される
+- [x] `setting -set log-level trace` にすると内部通信が表示され、`default` に戻すと再び隠れる
+- [x] `setting -set log-level warn` でも、入力したコマンドとその結果は表示される
+- [x] 既定で表示されなかった `trace` の行が `setting -log-export` のファイルには入っている
+- [x] 窓を開き直しても設定が保たれ、古い設定ファイルの読み込みでは `info` になる
+
+**参照:** §12 · §38 · §49 · `shared/crates/bmxt-gate/src/activity.rs` · `shared/crates/bmxt-gate/src/gate.rs` · `shared/crates/bmxt-security/src/audit.rs` · `shared/crates/bmxt-core/src/setting_set.rs` · `shared/crates/bmxt-core/src/settings_import.rs` · `shared/crates/bmxt-ui-settings/src/set_args.rs` · `shared/lib/features/security/gate/gate.ts` · `shared/lib/features/security/activity/activity-log.ts` · `shared/lib/features/bmxt-window/terminal-sessions/use-activity-log.ts` · `shared/lib/features/bmxt-window/terminal-sessions/use-terminal-sessions.ts` · `shared/lib/features/prompt-log/log-archive.ts`
+
+---
+
+### 51. 大容量ファイルの分割転送と snapshot の容量拡大（2026-12-29）
+
+**前提:** §34（BMXT-WIRE）· §41（CLI bridge）· §43（watch）· §44（BMXT-SNAPSHOT/1）· §46（snapshot の遠隔操作）· §48（接続の持ち主はプロンプト窓）。
+
+**現状**
+
+- `storage_bridge_put` · `storage_bridge_get_chunk` · `snapshot_file_stage` · `settings_apply` は `SETTINGS_APPLY_CHUNK_BYTES`（120,000 バイト）ずつ送る
+- CLI の `webrtc` 0.13.0 は SDP に `a=max-message-size` を書かないため、ブラウザ側の送信上限は 65,536 バイトになる。CLI 側も送信は 65,536 バイト、受信バッファは 65,535 バイトまで
+- 元のファイルが約 49,000 バイトを超えると `RTCDataChannel.send()` が例外を投げ、`WebrtcPeerSession.sendCommand` がそれを隠して `false` を返す。画面には `storage bridge send failed` とだけ出る
+- `storage_bridge_list_result` は分割されず、最大 520 件を 1 通で返す
+- CLI は送り手ごとに組み立て中のファイルを 1 つだけ持つ。watch の自動保存と手動の保存が重なると `out_of_order` になる。切断しても組み立て中のデータは残る
+- `snapshot -save` はビジー表示を使わず、実行中も次のコマンドを入力できる
+- Ctrl+C はビジー表示を止めて結果を捨てるだけで、裏の転送は続く
+- background からプロンプト窓への中継は、ファイル全体を 1 通で運び、120 秒で打ち切る
+- snapshot の上限は `-save` 本文 600,000、watch 統合本文 2,000,000、1 回の取得 1,500,000 バイト。`-save` の取得は検索用の `MAX_PAGE_TEXT_BYTES`（1,500,000）を使い、1.2 秒で終わらないと先頭 240,000 バイトだけを読み直す
+- 内部の snapshot、watch の登録、watch の cache は、それぞれ `chrome.storage.local` の 1 つのキーに全件を持ち、1 件の更新で全体を書き直す。watch の登録は `bodyText` と `lastFullText` を重ねて持つ
+- 1 件を読む `loadSnapshotDocument` も全件を読み込む。検索は bridge 上の全ファイルを取り寄せてから重複を除く。bridge へ書く前には、版を確かめるためだけに既存ファイル全体を取り寄せる
+
+**目標:** LLM の会話ログのような大きなページを 1 ファイル 50 MB 程度まで保存し、CLI bridge とやり取りできるようにする。利用者が実行した転送は進捗を表示し、終わるまで次のコマンドを受け付けない。途中で中断したら、送信中のファイルを破棄する。
+
+**方針（2026-12-29 確定、利用者の選択）**
+
+| 項目 | 決定 |
+|------|------|
+| 自動 · 遠隔の転送 | `snapshot -watch` の自動保存や、CLI · MCP から実行された保存は入力をロックしない。裏で順番待ちにして送る |
+| 複数ファイルの中断 | 送信中の 1 件だけを破棄する。完了済みのファイルは残し、`index.json` もその時点まで更新しておく |
+| 内部の正本 | bridge への送信を中断しても、拡張機能内の snapshot は残す |
+| 容量 | 1 ファイル 50 MB 程度に上げ、内部保存をファイル単位に変える |
+| 互換 | 新しい feature 名で判定し、対応していない古い CLI には更新を促すエラーを出す |
+| 進め方 | 先に本節へ仕様を書く |
+
+**転送の仕様**
+
+| 項目 | 内容 |
+|------|------|
+| 対象 | CLI bridge の書き込みと読み出し、`snapshot --open-file` の配置、bridge のファイル一覧 |
+| feature | `file_transfer`。CLI がこれを広告しない場合、bridge と `--open-file` の転送は行わず、CLI の更新を促す |
+| チャンク | base64url で 48,000 文字（元データ 36,000 バイト）。4 の倍数にし、JSON のヘッダを含めて 1 通を 60,000 バイト以下に収める |
+| チャンク数 | 最大 1,500。50 MB のファイルは約 1,400 チャンク |
+| 開始 | `transferId`、送り先、全体のバイト数、SHA-256、チャンク数を先に伝える。受信側は送り先ごとの上限をこの時点で確かめる |
+| 流れ | 順番どおりに送る。受信側は受け取った位置を返し、送信側は未確認のチャンクを最大 8 個までにする。送信バッファが高水位なら待つ |
+| 確定 | 全チャンクがそろい、バイト数と SHA-256 が一致したら、一時ファイルに書いてから置き換える。一致しなければ破棄して失敗を返す |
+| 読み出し | CLI からブラウザへも同じチャンク長と照合で返す。送信バッファを見ながら流す |
+| 一覧 | ファイル一覧も分割して返す |
+| 上書きの確認 | 既存ファイル全体を取り寄せず、CLI が frontmatter から規格の版を判定し、知らない版なら上書きを拒否する |
+| `index.json` | snapshot の転送に index の 1 件分を添え、CLI がファイルの確定に続けて `index.json` を更新する。途中で止まって index に無いファイルが残った場合は、次の一覧か読み出しのときに frontmatter から補う |
+| 待ち時間 | 転送全体ではなく、チャンクが進まない時間で打ち切る（60 秒） |
+| 失敗の理由 | `sendCommand` の失敗を、未接続 · 送信バッファ超過 · サイズ超過 · その他に分けて返す。`snapshot -save` の失敗表示にも理由を添える |
+
+**中断と破棄**
+
+| きっかけ | 動作 |
+|----------|------|
+| プロンプトを閉じる | 接続が切れる。CLI はそのピアの組み立て中のデータをすべて捨てる |
+| Ctrl+C | 送信側は次のチャンクを送らず、中止メッセージを CLI へ送る。CLI はその `transferId` のデータを捨てる。同じ操作の残りのファイルも送らない |
+| 接続断 · 時間切れ · 検証失敗 | 受信側が組み立て中のデータを捨てる。自動で再開はしない |
+| 保険 | 最後のチャンクから 60 秒進まない組み立ては CLI が捨てる |
+
+- 破棄の単位は 1 ファイル。確定済みのファイルと、上書き前の古いファイルはそのまま残る
+- 最後のチャンクが CLI に届いた後の中止は間に合わない。その場合は確定済みとして扱う
+- 読み出しの中断では、ブラウザ側が受け取り途中のデータを捨て、CLI に送信の停止を伝える
+- 中断したことはプロンプトに 1 行で知らせる
+
+**順番待ち**
+
+- プロンプト窓に転送の待ち行列を 1 つ置き、同時に流す転送は 1 本にする
+- 利用者が実行した転送（前面）を、裏の転送より先に流す。実行中の裏の転送は、そのファイルが終わるまで待つ
+- 裏の転送で同じ送り先が待っている場合は、新しい内容に置き換える
+- 前面の転送かどうかは、コマンドの実行元から明示的に渡す。background から中継するときは、実行元の識別子を中継メッセージに載せる
+
+**進捗表示と入力ロック**
+
+- 前面の転送は既存の `command-busy` に進捗を流す。表示はファイル名、送信済み / 全体、複数ファイルなら何件目か
+- 対象は `snapshot -save`（タブ picker からの複数保存を含む）、`snapshot -watch` の開始、`snapshot -scan`、`snapshot --open-file`、`setting -storage bridge`、`setting -snapshot-storage bridge`、`setting -reload`、設定変更に伴う bridge への書き込み
+- `snapshot -save` にもビジー表示を付け、ページの取得から転送の完了まで入力をロックする
+- 進捗はプロンプト窓の送信処理から、その実行元のビジー表示へ直接渡す
+- 裏の転送は表示しない。失敗は従来どおりコンソールか結果の行に残す
+- 文言は EN + JA
+
+**background との中継**
+
+- 大きなファイルの本体は中継メッセージに載せない。内部ストアの参照を渡し、プロンプト窓が直接読み書きする
+- 参照で渡せないもの（設定の画像など）は分割して運ぶ
+- 中継の待ち時間も、進捗が止まった時間で判定する
+- Ctrl+C による中止を background 側の実行にも伝え、残りのファイルの転送を始めない
+
+**snapshot の容量**
+
+| 上限 | 現在 | 変更後 |
+|------|------|--------|
+| `SNAPSHOT_BODY_MAX_BYTES` | 600,000 | 50,000,000 |
+| `SNAPSHOT_WATCH_BODY_MAX_BYTES` | 2,000,000 | 50,000,000 |
+| `SNAPSHOT_WATCH_CAPTURE_MAX_BYTES` | 1,500,000 | 50,000,000 |
+| `SNAPSHOT_FILE_MAX_BYTES` | 2,100,000 | 50,100,000 |
+| `SNAPSHOT_CACHE_FILE_MAX_BYTES` | 1,600,000 | 50,100,000 |
+| `SNAPSHOT_WATCH_CACHE_MAX_TOTAL_BYTES` | 50,000,000 | 100,000,000 |
+
+- 上限の変更だけなので、`snapshotSpec` とファイル名の版は上げない。保存済みのファイルはそのまま読める
+- 上限を超えたときの扱い（`-save` は切り詰め、watch は停止）は変えない
+- 外部フォルダと Vault も同じ上限に従う
+
+**ページの取得**
+
+- `-save` は検索用の上限と切り離し、snapshot 用の取得経路を使う。検索の `MAX_PAGE_TEXT_BYTES` と `ABSOLUTE_MAX_PAGE_EXTRACT_BYTES` は変えない
+- 時間切れのときに短い先頭だけを黙って保存しない。失敗として知らせる
+- Chrome の拡張メッセージは 1 通 64 MiB までなので、取得した本文はページ側に一時保持し、分割して受け取る
+- watch の取得メッセージで `text` と `facts.fullText` に同じ本文を重ねているのを 1 つにする
+
+**内部保存**
+
+- snapshot の本体と watch の cache は IndexedDB にファイル単位で保存する。一覧用のメタデータと本体を分け、件数や名前の確認では本体を読まない
+- watch の登録からは `bodyText` と `lastFullText` を外し、統合ファイルと最新の cache を参照する
+- 旧キー `bmxt_snapshots_v1` と `bmxt_snapshot_watch_v1` の内容は、初回に IndexedDB へ移す。移し終えたことを確かめてから旧キーを片付ける。途中で止まっても再実行できる
+- 旧 cache `bmxt_snapshot_watch_cache_v1` は一時データなので破棄する
+- 知らない版のストアを上書きしない規則は引き継ぐ
+- 1 件の読み込みは、そのファイルだけを読む
+
+**検索 · 表示 · 遠隔読み出し**
+
+- 検索は 1 ファイルずつ読んで手放す。bridge 上のファイルは、内部に無いものだけを対象にする
+- 空のパターンでの検索は、全行ではなく先頭の数行だけを返す。1 ファイルあたりの一致行にも上限を置く
+- `snapshot -read` は表示する量に上限（2,000,000 バイト）を置き、超えた分は省略したことと `--open-file` での閲覧を案内する
+- 遠隔の `snapshot -read` は `SNAPSHOT_QUERY_MAX_BYTES` を据え置き、省略したことを明示する。今のように黙って切り詰めない
+- 移行と `setting -reload` は全件をメモリに載せず、1 件ずつ処理する
+
+**watch の統合**
+
+- 統合処理は WASM に JSON で全入力を渡している。50 MB 規模での時間とメモリを測り、実用にならなければ入力する cache の量を絞るか、処理を見直す
+- 統合の約束（§44）は変えない
+- 計測: 改修前は 5,000 行のスクロール 1 回に WASM で 23 秒 · 1.2 GB かかった。結果を変えずに二乗の処理を取り除き、改修後は 200,000 行（約 17 MB）をネイティブで 6.1 秒。1 回の統合に渡す cache は新しいものから 20,000,000 バイトまで（`SNAPSHOT_WATCH_MERGE_CACHE_MAX_BYTES`）に絞った
+- `lastFingerprint` は本文そのものだったので、SHA-256 に置き換えた
+
+**関連する修正**
+
+- `settings_apply` も送信側のチャンクを小さくする。受信側の上限はそのままなので、古い相手とも通じる
+- ほかのワイヤ型で 1 通が 65,536 バイトを超えうるものを洗い出す
+
+**洗い出しの結果（今回は直していない）**
+
+| 型 | 超えうる条件 |
+|----|--------------|
+| `tabs_list_result` | 最大 400 行を 1 通で返す。favicon を落とす判定も 180,000 バイト |
+| `tab_capture_result` · `tab_capture_chunk` | 180,000 バイト以下なら 1 通で送る。seq 0 の `inventory` が大きいとチャンクも超える |
+| `search_query_result` · `dom_list_result` | 送信予算が尽きたときの代替応答が 180,000 バイトまで |
+| CLI の `search_query_result` · `search_query_chunk` | バイト数ではなく件数（50 件以下は 1 通、以降 25 件ずつ）で分けている |
+| `open_tabs` · `open_tabs_result` · `bookmarks_import` · `bookmarks_ops`（`folder_add`） | 配列の件数と長さに上限が無い |
+| `settings_apply` | 56,000 バイト × 100 チャンクで、送れる設定文書は約 5.6 MB まで。背景画像 2 枚が大きいと `settings document too large` になる。以前の 120,000 バイトのチャンクは CLI から送れなかった |
+| `nav_control` · `nav_control_result` | 24,000 バイトの本文に制御文字が多く、JSON エスケープで膨らむ場合に限って超えうる |
+
+**分担**
+
+| 層 | 担当 |
+|----|------|
+| `bmxt-sync-wire` · manifest | 転送メッセージ、feature、チャンク長と上限 |
+| Rust コア（`bmxt-core`） | 転送の状態遷移（開始 · 受信 · 確定 · 中止）、前面と裏の区別、表示上限の判定 |
+| `bmxt-gate` | 新しいメッセージの許可と活動ログの重要度（チャンクは `trace`） |
+| CLI | 組み立て、照合、確定、index の更新、切断時の破棄 |
+| 拡張機能 | DataChannel の送受信、待ち行列、進捗表示、中止の伝達、IndexedDB、i18n EN + JA |
+
+**範囲外:** 中断した転送の再開、圧縮、差分転送、ブラウザ同士のファイル転送、内部保存の合計容量の上限、`webrtc` クレートの差し替え。
+
+**工程（チェックリスト）**
+
+- [x] **51.0 方針確定:** 自動転送、複数ファイルの中断、内部の正本、容量、互換を決める
+- [x] **51.1 ワイヤ:** `file_transfer` と転送メッセージ、チャンク長、feature 判定
+- [x] **51.2 転送の状態遷移:** Rust コアの状態機械と WASM からの呼び出し
+- [x] **51.3 CLI:** 組み立て · 照合 · 確定 · index 更新 · 中止と切断時の破棄 · 分割した読み出しと一覧
+- [x] **51.4 拡張の送信:** 待ち行列、流れの制御、失敗理由、中継の見直し
+- [x] **51.5 進捗と中止:** ビジー表示への接続、`snapshot -save` のロック、Ctrl+C での中止
+- [x] **51.6 内部保存:** IndexedDB への移行と 1 件ずつの読み書き
+- [x] **51.7 容量と取得:** 上限の引き上げ、snapshot 用の取得経路、watch の統合の計測
+- [x] **51.8 検索 · 表示:** 1 件ずつの検索、表示と遠隔読み出しの上限
+- [x] **51.9 文書 · テスト:** `bmxt-wire` · `bmxt-snapshot` · snapshot · setting · cli · changelog の EN + JA、unit、`cargo test`、door e2e `bridge-relay` で 64 KiB 超の往復と中断
+  - 単体で `pnpm run test:e2e:bridge-relay` を実行するときは `BMXT_E2E_BMXT_BIN` に作業ツリーのビルドを指定する（未指定だと PATH 上の `bmxt` を使う）。
+  - Firefox の中断ケースで一度だけ「BMXt-CLI is not connected」になった。以後 5 回は再現せず原因は未特定。再発時はエラーに `daemon.log` の末尾が出る。
+
+**手元スモーク**
+
+- [ ] 約 150 KB のページを `snapshot -save` すると bridge に保存される
+- [ ] 数十 MB のページを保存すると進捗が表示され、終わるまで次のコマンドを入力できない
+- [ ] 転送中に Ctrl+C を押すと、送信中のファイルは bridge に残らず、内部の snapshot は残る
+- [ ] 転送中にプロンプトを閉じると、送信中のファイルは bridge に残らない
+- [ ] 移行の途中で中断すると、完了済みのファイルは `index.json` に載っている
+- [ ] watch の自動保存中もプロンプトに入力でき、手動の保存と重なっても失敗しない
+- [ ] 古い CLI につなぐと更新を促す表示が出る
+- [ ] 更新前に保存した snapshot がそのまま読める
+
+**参照:** §34 · §41 · §43 · §44 · §46 · §48 · `shared/manifest/bmxt-sync-wire.json` · `shared/manifest/bmxt-snapshot.json` · `shared/lib/features/setting/storage-bridge-client.ts` · `shared/lib/features/setting/snapshot-file-open-client.ts` · `shared/lib/features/setting/cli-relay.ts` · `shared/lib/features/prompt-link/` · `shared/lib/features/sync/peer/webrtc-session.ts` · `shared/lib/features/bmxt-window/shell/command-busy/` · `shared/lib/features/bmxt-window/shell/useSnapshotSaveShell.ts` · `shared/lib/features/snapshot/` · `shared/lib/features/search/sources/snapshot-adapter.ts` · `hosts/cli/src/storage_bridge.rs` · `hosts/cli/src/snapshot_file_open.rs` · `shared/crates/bmxt-ui-settings/src/bridge.rs` · `shared/crates/bmxt-core/src/snapshot_watch_merge.rs`
+
+### 52. カバレッジ起点のテスト拡張（2026-12-30）
+
+**前提:** §39（テスト追加フェーズ）· `pnpm run coverage`（TypeScript は Node 標準、Rust は cargo-llvm-cov。ローカル専用）。
+
+**現状（2026-12-30 の再計測）**
+
+| 対象 | 結果 |
+|------|------|
+| TypeScript（unit / property） | 行 40.6%（44,855 / 110,485）。959 ファイル中 321 ファイルは一度も読み込まれていない。読み込んだファイルだけなら行は前回より上がった |
+| Chrome e2e 合算 | 行 58.3%（64,398 / 110,485）。未読み込み 185 ファイル。`dispatch` 73.5%、`background` 27.7%。`.tsx` 68 と Firefox、https 上の content script は測っていない |
+| Rust | 行 65.1%、関数 70.6%。分岐は stable では測れない。`hosts/cli` 33.9%。`bus.rs` 0.6%、`setup_wizard/mod.rs` · `picker/url.rs` は 0% |
+| コマンド面 | `pnpm run check:command-surface` は 29 コマンド、56 効果で通る。スモークは安全な help / usage 行を追加した。`run_line` が出さない 6 効果は unit テストで確かめる |
+
+**目標:** 全体の割合を上げることではなく、各コマンド、効果、入力境界、失敗経路を少なくとも 1 つの機械的テストで確かめる。画面とブラウザ API は e2e、純粋な判断は unit · property · Rust テストで確かめる。
+
+**方針**
+
+- カバレッジの割合ではなく、危険度の高い未検証部分から埋める
+- 新しい依存は追加しない。Chrome API の偽物は既存の unit テストのやり方に合わせる
+- 効果処理のテストは、Rust の計画どおりにブラウザ API を呼び、失敗を決められた文言で返すことを確かめる。意味の正本は Rust のテストに置く
+- 破壊的操作と door を使う操作は、既存の family-mesh · security-hold などの e2e に任せる
+- 合格ライン（`--min-lines`）は、e2e を含む計測が安定してから決める
+- ミューテーションテストは依存の追加になるため、このフェーズでは実施せず、結果を見てから判断する
+
+**工程（チェックリスト）**
+
+- [x] **52.1 計測範囲と対応表:** `pnpm run coverage -- e2e` を追加し、Chrome の e2e 中に拡張ページの V8 カバレッジを取り、unit の結果と合算する。Firefox と `.tsx` は次段の検討として文書に書く。`scripts/check-command-surface.mjs` を追加し、マニフェストのコマンド、サブコマンド、効果が Rust テスト、unit、property、e2e、`scripts/fixtures/dispatch/effects.json` のいずれかで参照されていなければ失敗させる
+- [x] **52.2 CLI:** 端末や door なしで確かめられる判断（入力の検証、拒否、エラー変換、保存形式の往復）を単体テストにする。次に、一時 `HOME` とローカルの偽の peer / door を使う統合テストを足す。既存の door e2e と重なる画面操作は繰り返さない。端末入力は既存の `hosts/cli/tests/pty_password.rs` の範囲に留め、Windows の疑似端末は対象外
+  - 単体テストは追加済み（hub HTTP の解析、保存チャンク、Family なしの接続拒否、空の tab 一覧、DOM path、snapshot path、URL picker の空一覧と接続先なし）
+  - 偽の door は `127.0.0.1:0` に bind し、本番の `:17653` は変えない（`post_hub_rpc_at` · `post_exec_at`）。storage bridge と snapshot file は一時ディレクトリと、空ハブに記録した偽の peer browser で put / get / list / stage と拒否経路を確かめる。生きた WebRTC peer は family-mesh e2e に任せる
+- [x] **52.3 dispatch の効果処理:** `tests/unit/helpers/` に `tabs` · `windows` · `bookmarks` · `history` · `scripting` の偽物を置く。各効果について、不正な ID、存在しない対象、API の失敗、正常系を確かめる。遠隔の `device_id` は既存の sync テストの偽物を使う。`effects.json` の golden を、56 種類の効果が少なくとも 1 回現れるまで増やす
+  - golden は `run_line` が出す効果をすべて含む。`search_bookmark` · `search_history` · `search_page` · `search_snapshot` · `bookmark_list` · `tabs_list` は `run_line` が出さないので、unit テストで成功と失敗を確かめる
+- [x] **52.4 コマンド面:** `bmxt-core` で、各正本名とサブコマンドについて、受理される最小の行と usage になる不正な行を確かめる。e2e のスモークは、破壊的操作や door を必要としない行だけを増やす。スモークで見るのは、ログが出る、usage になる、候補が開く、という外形に留める
+- [ ] **52.5 既存テストが厚い部分:** `bmxt-security` · `bmxt-vault` · `bmxt-gate` · `bmxt-sync` は、未実行のエラー経路だけを unit テストで足す。ローカルの `pnpm run fuzz -- all --time 300` を実行し、見つかった入力を回帰テストへ残す
+  - エラー経路の unit テストは追加済み（vault の失敗コードと表示、grant の拒否、hold JSON の不正入力、gate JSON の fail-closed、招待 · 握手ファイル、sync decide の型違いと上限）。長い fuzz と、見つかった入力の回帰テストへの昇格は手元で行う
+- [x] **52.6 文書:** `tests/README.md` と `docs/development.md` · `docs/ja/development.md` に、対応表の検査、e2e のカバレッジ、各段階の実行方法を書く
+
+**進め方:** 52.1 を先に実装し、その計測結果を見て 52.2 以降の優先順位を決める。各段階のあと `pnpm run coverage` を再実行し、危険度の高い箇所の未実行が減ったかを見る。各段階の完了時に `pnpm test`、`cargo test`、既存の e2e が従来どおり通ることを確かめる。
+
+**完了の目安**
+
+- マニフェストのコマンド、サブコマンド、効果がすべて何らかのテストから参照される
+- CLI の door、hub、保存、転送の失敗経路に単体テストがある
+- 各 dispatch 効果に、成功と失敗の unit テストがある
+- `pnpm test`、`cargo test`、既存の e2e が従来どおり通る
+
+**参照:** `scripts/coverage.mjs` · `scripts/coverage/report.mjs` · `shared/manifest/bmxt-codegen.json` · `scripts/fixtures/dispatch/effects.json` · `tests/e2e/command-matrix.ts` · `tests/unit/features/tabs/move-tabs-contiguous.test.ts` · `tests/unit/features/security/fake-chrome-storage.ts` · `hosts/cli/src/` · `shared/lib/features/dispatch/handlers/effects/` · `hosts/cli/tests/pty_password.rs` · `tests/README.md`
 
 ---
 

@@ -218,18 +218,26 @@ async fn reqwest_like_post(
     _url: &str,
     body: &serde_json::Value,
 ) -> Result<(CommandOutput, Option<String>)> {
+    post_exec_at(&format!("127.0.0.1:{DOOR_PORT}"), body).await
+}
+
+/** EN: POST one exec request to `addr`. Production uses the fixed door; tests point this at a fake door. */
+async fn post_exec_at(
+    addr: &str,
+    body: &serde_json::Value,
+) -> Result<(CommandOutput, Option<String>)> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
 
     let payload = serde_json::to_vec(body)?;
-    let mut stream = tokio::time::timeout(EXEC_TIMEOUT, TcpStream::connect("127.0.0.1:17653"))
+    let mut stream = tokio::time::timeout(EXEC_TIMEOUT, TcpStream::connect(addr))
         .await
         .map_err(|_| anyhow!("connect timeout to resident door"))?
         .context("connect to resident door")?;
 
     let authorization = security::door_auth::authorization_header_line();
     let request = format!(
-        "POST /v1/exec HTTP/1.1\r\nHost: 127.0.0.1:{DOOR_PORT}\r\n{authorization}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "POST /v1/exec HTTP/1.1\r\nHost: {addr}\r\n{authorization}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         payload.len()
     );
     stream.write_all(request.as_bytes()).await?;
@@ -242,7 +250,12 @@ async fn reqwest_like_post(
         .map_err(|_| anyhow!("read timeout from resident door"))?
         .context("read exec response")?;
 
-    let text = String::from_utf8_lossy(&raw);
+    parse_exec_http(&raw)
+}
+
+/** EN: Turn a resident HTTP reply into command output, or the error the caller should show. */
+fn parse_exec_http(raw: &[u8]) -> Result<(CommandOutput, Option<String>)> {
+    let text = String::from_utf8_lossy(raw);
     let Some((_, header_body)) = text.split_once("\r\n\r\n") else {
         return Err(anyhow!("invalid HTTP response from resident"));
     };
@@ -324,5 +337,75 @@ mod tests {
     #[test]
     fn validate_rejects_empty() {
         assert!(validate_exec_line("   ").is_err());
+    }
+
+    #[test]
+    fn validate_rejects_an_oversized_line() {
+        let line = "x".repeat(MAX_LINE_BYTES + 1);
+        assert!(validate_exec_line(&line).is_err());
+    }
+
+    #[test]
+    fn parse_exec_rejects_truncated_and_forbidden() {
+        assert!(super::parse_exec_http(b"HTTP/1.1 200 OK\r\n").is_err());
+        let denied =
+            super::parse_exec_http(b"HTTP/1.1 403 Forbidden\r\n\r\n{\"error\":\"token required\"}")
+                .expect_err("forbidden");
+        assert_eq!(exec_failure_text(&denied), "error: token required");
+        let (output, policy) = super::parse_exec_http(
+            b"HTTP/1.1 200 OK\r\n\r\n{\"stdout\":[\"ok\"],\"stderr\":[],\"exitStatus\":0,\"policy\":\"read_only\"}",
+        )
+        .expect("parsed");
+        assert_eq!(output.stdout, vec!["ok".to_string()]);
+        assert_eq!(policy.as_deref(), Some("read_only"));
+    }
+
+    #[test]
+    fn fake_door_exec_round_trip() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let result = runtime.block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("bind");
+            let addr = listener.local_addr().expect("addr").to_string();
+            tokio::spawn(async move {
+                let (mut socket, _) = listener.accept().await.expect("accept");
+                let mut buf = vec![0u8; 8192];
+                let _ = tokio::io::AsyncReadExt::read(&mut socket, &mut buf).await;
+                let response = b"HTTP/1.1 200 OK\r\n\r\n{\"stdout\":[\"help\"],\"stderr\":[],\"exitStatus\":0,\"policy\":\"full\"}";
+                let _ = tokio::io::AsyncWriteExt::write_all(&mut socket, response).await;
+            });
+            super::post_exec_at(&addr, &serde_json::json!({"line":"help"})).await
+        });
+        let (output, policy) = result.expect("exec");
+        assert_eq!(output.stdout, vec!["help".to_string()]);
+        assert_eq!(policy.as_deref(), Some("full"));
+    }
+
+    #[test]
+    fn fake_door_exec_maps_refusal() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let denied = runtime.block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("bind");
+            let addr = listener.local_addr().expect("addr").to_string();
+            tokio::spawn(async move {
+                let (mut socket, _) = listener.accept().await.expect("accept");
+                let mut buf = vec![0u8; 8192];
+                let _ = tokio::io::AsyncReadExt::read(&mut socket, &mut buf).await;
+                let response = b"HTTP/1.1 403 Forbidden\r\n\r\n{\"error\":\"token required\"}";
+                let _ = tokio::io::AsyncWriteExt::write_all(&mut socket, response).await;
+            });
+            super::post_exec_at(&addr, &serde_json::json!({"line":"help"})).await
+        });
+        let err = denied.expect_err("forbidden");
+        assert_eq!(exec_failure_text(&err), "error: token required");
     }
 }

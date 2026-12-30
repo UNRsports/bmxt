@@ -1,4 +1,8 @@
 {
+  "tabs.picker.snapshotWatch.on": {
+    "ja": "watch中",
+    "en": "watching"
+  },
   "tabs.pageActive.choose": {
     "ja": "tab -setting -page-active: モードを選択 — {options}",
     "en": "tab -setting -page-active: choose mode — {options}"
@@ -50,6 +54,14 @@
   "tabs.picker.actionMenu.snapshot": {
     "ja": "スナップショット",
     "en": "Snapshot"
+  },
+  "tabs.picker.actionMenu.snapshotWatchOn": {
+    "ja": "スナップショット監視を開始",
+    "en": "Start snapshot watch"
+  },
+  "tabs.picker.actionMenu.snapshotWatchOff": {
+    "ja": "スナップショット監視を停止",
+    "en": "Stop snapshot watch"
   },
   "tabs.picker.actionMenuTitle": {
     "ja": "操作メニュー",

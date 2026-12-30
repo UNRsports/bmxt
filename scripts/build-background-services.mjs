@@ -5,7 +5,7 @@
  */
 
 import esbuild from "esbuild"
-import { existsSync, statSync } from "node:fs"
+import { existsSync, rmSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -27,11 +27,17 @@ if (!existsSync(wasmPublic)) {
   console.warn("warning: public/bmxt_core_bg.wasm missing — run pnpm run build:wasm")
 }
 
+/** EN: Source maps only for `pnpm run coverage -- e2e`, same switch as the WXT build. */
+const coverageSourcemap = process.env.BMXT_COVERAGE_SOURCEMAP === "1"
+
 const shared = {
   bundle: true,
   platform: "browser",
   target: "es2022",
-  sourcemap: false,
+  sourcemap: coverageSourcemap,
+  // EN: Absolute root so a copied `.map` still resolves after WXT copies `public/` into `.output`.
+  // JA: WXT が `public/` を `.output` へコピーしても、絶対の sourceRoot で元ファイルを辿れる。
+  sourceRoot: coverageSourcemap ? join(root, "shared/public") : undefined,
   minify: true,
   // EN: Prefer production React (and similar) if a UI package is ever pulled in by mistake.
   // JA: 万一 UI パッケージが混入しても production 側を選ぶ。
@@ -96,6 +102,11 @@ const esmResult = await esbuild.build({
 })
 
 assertNoReactInMetafile(esmResult.metafile, "background-services.mjs")
+
+if (!coverageSourcemap) {
+  rmSync(`${outfileIife}.map`, { force: true })
+  rmSync(`${outfileEsm}.map`, { force: true })
+}
 
 console.log("built", outfileIife)
 console.log("built", outfileEsm)

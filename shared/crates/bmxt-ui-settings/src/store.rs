@@ -4,6 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use bmxt_core::log_level::normalize_log_level;
 use thiserror::Error;
 
 use crate::normalize::{default_ui_settings, normalize_ui_settings};
@@ -26,7 +27,7 @@ pub fn settings_from_file(file: SettingsFileV2) -> Result<UiSettings, StoreError
     // EN: Retired host_ui_mode / extra_keys_mode are accepted on parse and ignored.
     let _retired_host_ui_mode = file.host_ui_mode.as_deref();
     let _retired_extra_keys_mode = file.extra_keys_mode.as_ref();
-    Ok(normalize_ui_settings(
+    let mut settings = normalize_ui_settings(
         Some(file.locale.as_str()),
         file.ime_candidate_help,
         file.prompt_fire,
@@ -34,7 +35,10 @@ pub fn settings_from_file(file: SettingsFileV2) -> Result<UiSettings, StoreError
         file.sync_auto_reconnect,
         file.search_legend_mode.as_deref(),
         file.appearance.as_ref(),
-    ))
+    );
+    let stored = file.log_level.as_ref().and_then(serde_json::Value::as_str);
+    settings.log_level = normalize_log_level(stored);
+    Ok(settings)
 }
 
 pub fn settings_to_file(settings: &UiSettings) -> SettingsFileV2 {
@@ -49,6 +53,7 @@ pub fn settings_to_file(settings: &UiSettings) -> SettingsFileV2 {
         sync_enabled: Some(settings.sync_enabled),
         sync_auto_reconnect: Some(settings.sync_auto_reconnect),
         search_legend_mode: Some(settings.search_legend_mode.clone()),
+        log_level: Some(serde_json::Value::from(settings.log_level.token())),
         appearance: Some(settings.appearance.clone()),
     }
 }
@@ -107,6 +112,7 @@ pub fn format_setting_list_lines(settings: &UiSettings) -> Vec<String> {
         format!("sync\t{sync}"),
         format!("sync-auto-reconnect\t{sync_auto_reconnect}"),
         format!("search-legend\t{}", settings.search_legend_mode),
+        format!("log-level\t{}", settings.log_level.token()),
     ]
 }
 
@@ -126,6 +132,25 @@ mod tests {
         save_ui_settings(&path, &settings).unwrap();
         let loaded = load_or_default(&path).unwrap();
         assert_eq!(loaded.locale, "en");
+    }
+
+    #[test]
+    fn log_level_round_trips_and_falls_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let mut settings = default_ui_settings();
+        let patch = setting_set_patch_from_args("log-level", "debug").unwrap();
+        apply_setting_set_patch(&mut settings, &patch);
+        save_ui_settings(&path, &settings).unwrap();
+        let loaded = load_or_default(&path).unwrap();
+        assert_eq!(loaded, settings);
+        assert!(format_setting_list_lines(&loaded).contains(&"log-level	debug".to_string()));
+        for bad in ["3", "\"loud\"", "null"] {
+            let raw = format!(r#"{{"version":2,"exportedAt":"","locale":"en","logLevel":{bad}}}"#);
+            std::fs::write(&path, raw).unwrap();
+            let loaded = load_or_default(&path).unwrap();
+            assert_eq!(loaded.log_level.token(), "info", "{bad}");
+        }
     }
 
     #[test]

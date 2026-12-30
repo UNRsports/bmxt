@@ -92,6 +92,7 @@ pub enum HostEffect {
 
     #[serde(rename = "showTag")]
     show_tag: String,
+    show_paths: String,
     tab_id: i64,
     },
     #[serde(rename = "exit_pane")]
@@ -137,6 +138,14 @@ pub enum HostEffect {
     NavMove {
     device_id: String,
     path: String,
+    tab_id: i64,
+    },
+    #[serde(rename = "nav_scroll")]
+    NavScroll {
+    device_id: String,
+    direction: String,
+    selector: String,
+    step_vh: i64,
     tab_id: i64,
     },
     #[serde(rename = "nav_type")]
@@ -204,6 +213,29 @@ pub enum HostEffect {
     SessionNext,
     #[serde(rename = "session_prev")]
     SessionPrev,
+    #[serde(rename = "snapshot_open")]
+    SnapshotOpen {
+    mode: String,
+    path: String,
+    store: String,
+    },
+    #[serde(rename = "snapshot_ops")]
+    SnapshotOps {
+    device_id: String,
+    op: String,
+    rule: String,
+    rule_json: String,
+    tab_id: i64,
+    url: String,
+    },
+    #[serde(rename = "snapshot_query")]
+    SnapshotQuery {
+    device_id: String,
+    op: String,
+    path: String,
+    selection_json: String,
+    tab_id: i64,
+    },
     #[serde(rename = "tab_go_back")]
     TabGoBack {
     tab_ids: Vec<i64>,
@@ -311,6 +343,7 @@ impl HostEffect {
             Self::HistoryDeleteUrl { .. } => Access::Write,
             Self::NavClick { .. } => Access::Write,
             Self::NavMove { .. } => Access::Write,
+            Self::NavScroll { .. } => Access::Write,
             Self::NavType { .. } => Access::Write,
             Self::NavigateCurrentTab { .. } => Access::Write,
             Self::OpenUrlIntoGroup { .. } => Access::Write,
@@ -327,6 +360,9 @@ impl HostEffect {
             Self::SessionNew { .. } => Access::Write,
             Self::SessionNext => Access::Write,
             Self::SessionPrev => Access::Write,
+            Self::SnapshotOpen { .. } => Access::Write,
+            Self::SnapshotOps { .. } => Access::Write,
+            Self::SnapshotQuery { .. } => Access::Read,
             Self::TabGoBack { .. } => Access::Write,
             Self::TabGoForward { .. } => Access::Write,
             Self::TabPin { .. } => Access::Write,
@@ -369,6 +405,7 @@ impl HostEffect {
             Self::HistoryDeleteUrl { .. } => Some(Scope::Peer),
             Self::NavClick { .. } => Some(Scope::Peer),
             Self::NavMove { .. } => Some(Scope::Peer),
+            Self::NavScroll { .. } => Some(Scope::Peer),
             Self::NavType { .. } => Some(Scope::Peer),
             Self::NavigateCurrentTab { .. } => Some(Scope::Peer),
             Self::OpenUrlIntoGroup { .. } => Some(Scope::Peer),
@@ -385,6 +422,9 @@ impl HostEffect {
             Self::SessionNew { .. } => Some(Scope::Local),
             Self::SessionNext => Some(Scope::Local),
             Self::SessionPrev => Some(Scope::Local),
+            Self::SnapshotOpen { .. } => Some(Scope::Peer),
+            Self::SnapshotOps { .. } => Some(Scope::Peer),
+            Self::SnapshotQuery { .. } => None,
             Self::TabGoBack { .. } => Some(Scope::Peer),
             Self::TabGoForward { .. } => Some(Scope::Peer),
             Self::TabPin { .. } => Some(Scope::Peer),

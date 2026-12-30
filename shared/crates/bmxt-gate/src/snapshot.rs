@@ -547,6 +547,7 @@ impl Context {
                     expires_at_ms: expires.and_then(|e| u64::try_from(e).ok()),
                 })
                 .collect(),
+            prompt_session_grants: Vec::new(),
         }
     }
 

@@ -9,12 +9,13 @@ import { ensureBmxtCore } from "../../bmxt-core/wasm-host.ts"
 
 export type { SecuritySenderKind } from "../host/security-view.ts"
 
-export type SecurityGrantDuration = "min15" | "hour1" | "browser_session"
+export type SecurityGrantDuration = "min15" | "hour1" | "browser_session" | "prompt_session"
 
 export const SECURITY_GRANT_DURATIONS: readonly SecurityGrantDuration[] = [
   "min15",
   "hour1",
-  "browser_session"
+  "browser_session",
+  "prompt_session"
 ]
 
 export type SecurityAuthorizeDenyReason = "key_locked" | "approval_required" | "invalid_input"

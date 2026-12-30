@@ -95,7 +95,9 @@ export function bookmarkItemsFromBmxtRuleStream(
 
 /**
  * EN: Extract URL strings from history stream records.
+ *     `history -delete` is URL-scoped because the browser history API deletes by URL.
  * JA: history レコードから URL 文字列を抽出する。
+ *     `history -delete` はブラウザ履歴 API が URL 単位のため URL で削除する。
  */
 export function urlsFromHistoryBmxtRuleStream(stream: BmxtRuleStream): string[] {
   const urls: string[] = []

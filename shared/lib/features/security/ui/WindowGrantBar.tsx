@@ -13,6 +13,9 @@ import {
   subscribeWindowGrants,
   type WindowGrantMap
 } from "../window-grant/window-grant-store.ts"
+import { revokeSessionGrant } from "../runtime.ts"
+import { subscribeVaultChanges } from "../vault/vault-store.ts"
+import { useSessionGrants } from "./use-granted-peers.ts"
 
 export type WindowGrantBarProps = {
   locale: UiLocale
@@ -21,6 +24,7 @@ export type WindowGrantBarProps = {
 type Row = { deviceId: string; label: string; expiresAtMs: number | null }
 
 export function WindowGrantBar(props: WindowGrantBarProps) {
+  const sessions = useSessionGrants()
   const [rows, setRows] = useState<Row[]>([])
   const [nowMs, setNowMs] = useState(() => Date.now())
 
@@ -38,9 +42,16 @@ export function WindowGrantBar(props: WindowGrantBarProps) {
 
   useEffect(() => {
     void reload()
-    return subscribeWindowGrants(() => {
+    const stopGrants = subscribeWindowGrants(() => {
       void reload()
     })
+    const stopVault = subscribeVaultChanges(() => {
+      void reload()
+    })
+    return () => {
+      stopGrants()
+      stopVault()
+    }
   }, [reload])
 
   useEffect(() => {
@@ -64,7 +75,7 @@ export function WindowGrantBar(props: WindowGrantBarProps) {
   }, [])
 
   const visible = rows.filter((row) => row.expiresAtMs === null || row.expiresAtMs > nowMs)
-  if (visible.length === 0) {
+  if (visible.length === 0 && sessions.grants.length === 0) {
     return null
   }
 
@@ -76,6 +87,24 @@ export function WindowGrantBar(props: WindowGrantBarProps) {
       <span className="bmxt-sync-handshake-bar-hint">
         {tSecurity("security.window.label", props.locale)}
       </span>
+      {sessions.grants.map((grant) => (
+        <span key={`session-${grant.deviceId}`} className="bmxt-security-window-entry">
+          <span>
+            {tSecurity("security.window.entry", props.locale, {
+              sender: grant.label,
+              remaining: tSecurity("security.window.untilPromptClose", props.locale)
+            })}
+          </span>
+          <button
+            type="button"
+            tabIndex={-1}
+            className="bmxt-sync-handshake-btn"
+            onPointerDown={onPointerDown}
+            onClick={() => void revokeSessionGrant(grant.deviceId)}>
+            {tSecurity("security.window.revoke", props.locale)}
+          </button>
+        </span>
+      ))}
       {visible.map((row) => {
         const remaining =
           row.expiresAtMs === null

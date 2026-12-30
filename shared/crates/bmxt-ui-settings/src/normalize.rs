@@ -1,6 +1,8 @@
 //! EN: Normalize partial / legacy settings (match extension TS semantics).
 //! JA: 部分・レガシー設定の正規化（拡張 TS と意味を揃える）。
 
+use bmxt_core::log_level::LogLevel;
+
 use crate::types::{AppearanceLayerFile, SearchLegendMode, UiAppearanceFile, UiLocale, UiSettings};
 
 pub const DEFAULT_UI_LOCALE: &str = "ja";
@@ -69,6 +71,7 @@ pub fn default_ui_settings() -> UiSettings {
         sync_enabled: DEFAULT_SYNC_ENABLED,
         sync_auto_reconnect: DEFAULT_SYNC_AUTO_RECONNECT,
         search_legend_mode: DEFAULT_SEARCH_LEGEND_MODE.to_string(),
+        log_level: LogLevel::default(),
     }
 }
 
@@ -92,6 +95,8 @@ pub fn normalize_ui_settings(
         sync_enabled: sync_enabled.unwrap_or(DEFAULT_SYNC_ENABLED),
         sync_auto_reconnect: sync_auto_reconnect.unwrap_or(DEFAULT_SYNC_AUTO_RECONNECT),
         search_legend_mode: normalize_search_legend_mode(search_legend_mode),
+        // EN: `settings_from_file` fills in the stored level.
+        log_level: LogLevel::default(),
     }
 }
 

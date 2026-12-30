@@ -13,7 +13,8 @@ import {
   searchListPickerDestinationHeadline,
   searchListPickerDetailHeadline,
   searchListPickerHeadline,
-  searchListPickerLoadingHeadline
+  searchListPickerLoadingHeadline,
+  searchListPickerSnapshotActionHeadline
 } from "../setting/i18n/picker-headlines"
 import { tSearch } from "../setting/i18n/ns/search"
 import { useUiSettings } from "../setting/use-ui-settings"
@@ -21,9 +22,14 @@ import { pickerStopEvent } from "../side-picker/interaction/picker-key-event"
 import type { PlainPickerKeyboardExtensions } from "../side-picker/interaction/plain-picker-keyboard-extensions"
 import {
   searchEntryOffersOpenDestination,
-  searchPickerSourceLabel,
+  searchEntryOffersSnapshotActions,
   type PickerEntry
 } from "../side-picker/model/picker-entry"
+import { buildSnapshotOpenCommandLine } from "../picker/build-picker-command-line"
+import {
+  buildSearchSnapshotActionRows,
+  type SearchSnapshotActionRow
+} from "./search-snapshot-action"
 import { searchPickerActiveMatchDetail } from "./search-picker-page-match"
 import { resolveSearchArrowRightTarget } from "./search-arrow-right-target"
 import { listSearchEntryDetailHits } from "./search-entry-detail-hits"
@@ -57,6 +63,7 @@ type Props = {
     matchIndex: number,
     destination?: SearchOpenDestinationRow
   ) => void
+  submitConstructedLine: (line: string) => void
   keyboardActive?: boolean
   pickerInputRef?: MutableRefObject<HTMLTextAreaElement | null>
   sessionId?: string
@@ -82,6 +89,7 @@ export function SearchListPickerOverlay({
   loadingProgressLines = [],
   state,
   onOpenEntry,
+  submitConstructedLine,
   keyboardActive = false,
   pickerInputRef,
   sessionId,
@@ -106,6 +114,9 @@ export function SearchListPickerOverlay({
   const [destinationEntry, setDestinationEntry] = useState<PickerEntry | undefined>(undefined)
   const [destinationMatchIndex, setDestinationMatchIndex] = useState(0)
   const [destinationRows, setDestinationRows] = useState<SearchOpenDestinationRow[]>([])
+  const [snapshotActionEntryIndex, setSnapshotActionEntryIndex] = useState(0)
+  const [snapshotActionEntry, setSnapshotActionEntry] = useState<PickerEntry | undefined>(undefined)
+  const [snapshotActionRows, setSnapshotActionRows] = useState<SearchSnapshotActionRow[]>([])
   const subviewHiRef = useRef(0)
   const arrowRightBusyRef = useRef(false)
   const matchHiRef = useRef(matchHi)
@@ -122,6 +133,12 @@ export function SearchListPickerOverlay({
   destinationEntryRef.current = destinationEntry
   const destinationMatchIndexRef = useRef(destinationMatchIndex)
   destinationMatchIndexRef.current = destinationMatchIndex
+  const snapshotActionEntryIndexRef = useRef(snapshotActionEntryIndex)
+  snapshotActionEntryIndexRef.current = snapshotActionEntryIndex
+  const snapshotActionEntryRef = useRef(snapshotActionEntry)
+  snapshotActionEntryRef.current = snapshotActionEntry
+  const snapshotActionRowsRef = useRef(snapshotActionRows)
+  snapshotActionRowsRef.current = snapshotActionRows
   const entriesRef = useRef(entries)
   entriesRef.current = entries
   const patternRef = useRef(pattern)
@@ -136,6 +153,9 @@ export function SearchListPickerOverlay({
     setMatchHi(0)
     setDestinationEntry(undefined)
     setDestinationRows([])
+    setSnapshotActionEntryIndex(0)
+    setSnapshotActionEntry(undefined)
+    setSnapshotActionRows([])
   }, [entries, phase])
 
   const onHiChange = useCallback((nextHi: number) => {
@@ -249,9 +269,20 @@ export function SearchListPickerOverlay({
         const target = resolveSearchArrowRightTarget({
           tabOpen,
           offersDestination: searchEntryOffersOpenDestination(entry),
+          offersSnapshotActions: searchEntryOffersSnapshotActions(entry),
           hasDetailHits: hits.length > 0,
           fromDetailView
         })
+
+        // EN: GUI constraint — → on a snapshot row opens the action chooser; Enter submits the typed snapshot line.
+        // JA: GUI 上の縛り。snapshot 行の → は動作選択。Enter で型付き snapshot 行を送る。
+        if (target === "snapshot-action") {
+          setSnapshotActionEntryIndex(resultsIndex)
+          setSnapshotActionEntry(entry)
+          setSnapshotActionRows(buildSearchSnapshotActionRows(locale))
+          setPickerView("snapshot-action")
+          return
+        }
 
         if (target === "destination") {
           const hit = hits[subviewHiRef.current]
@@ -277,7 +308,7 @@ export function SearchListPickerOverlay({
         arrowRightBusyRef.current = false
       }
     },
-    [enterDestinationForEntry]
+    [enterDestinationForEntry, locale]
   )
 
   const headline = useMemo(() => {
@@ -288,6 +319,11 @@ export function SearchListPickerOverlay({
       const title = destinationEntry.title.trim() || destinationEntry.url
       const clipped = clipUtf8WithEllipsis(title, 216)
       return `${searchListPickerDestinationHeadline(locale)} · ${clipped}`
+    }
+    if (pickerView === "snapshot-action" && snapshotActionEntry) {
+      const title = snapshotActionEntry.title.trim() || snapshotActionEntry.url
+      const clipped = clipUtf8WithEllipsis(title, 216)
+      return `${searchListPickerSnapshotActionHeadline(locale)} · ${clipped}`
     }
     if (pickerView === "detail" && detailEntry) {
       const title = detailEntry.title.trim() || detailEntry.url
@@ -312,6 +348,7 @@ export function SearchListPickerOverlay({
     pickerView,
     detailEntry,
     destinationEntry,
+    snapshotActionEntry,
     locale,
     pattern
   ])
@@ -360,6 +397,25 @@ export function SearchListPickerOverlay({
     [destinationRows, onOpenEntry]
   )
 
+  const onConfirmSnapshotAction = useCallback(
+    (index: number) => {
+      const entry = snapshotActionEntryRef.current
+      const row = snapshotActionRowsRef.current[index]
+      if (!entry || !row) {
+        return
+      }
+      const line = buildSnapshotOpenCommandLine(entry, row.mode)
+      if (line === null) {
+        return
+      }
+      submitConstructedLine(line)
+      setPickerView("results")
+      setSnapshotActionEntry(undefined)
+      setSnapshotActionRows([])
+    },
+    [submitConstructedLine]
+  )
+
   const exitDetailView = useCallback(() => {
     const entry = entries[detailEntryIndex]
     if (entry) {
@@ -381,11 +437,22 @@ export function SearchListPickerOverlay({
     setDestinationRows([])
   }, [destinationEntryIndex])
 
+  const exitSnapshotActionView = useCallback(() => {
+    setResultsHi(snapshotActionEntryIndex)
+    setPickerView("results")
+    setSnapshotActionEntry(undefined)
+    setSnapshotActionRows([])
+  }, [snapshotActionEntryIndex])
+
   const extensions = useMemo((): PlainPickerKeyboardExtensions => {
     return {
       onEsc: () => {
         if (pickerViewRef.current === "destination") {
           exitDestinationView()
+          return true
+        }
+        if (pickerViewRef.current === "snapshot-action") {
+          exitSnapshotActionView()
           return true
         }
         if (pickerViewRef.current === "detail") {
@@ -420,7 +487,11 @@ export function SearchListPickerOverlay({
         }
 
         if (!isHorizontalNavKey(e)) {
-          if (pickerViewRef.current === "detail" || pickerViewRef.current === "destination") {
+          if (
+            pickerViewRef.current === "detail" ||
+            pickerViewRef.current === "destination" ||
+            pickerViewRef.current === "snapshot-action"
+          ) {
             return false
           }
           if (patternRef.current.trim() === "") {
@@ -465,6 +536,11 @@ export function SearchListPickerOverlay({
             pickerStopEvent(e)
             return true
           }
+          if (pickerViewRef.current === "snapshot-action") {
+            exitSnapshotActionView()
+            pickerStopEvent(e)
+            return true
+          }
           if (pickerViewRef.current === "detail") {
             exitDetailView()
             pickerStopEvent(e)
@@ -484,6 +560,7 @@ export function SearchListPickerOverlay({
   }, [
     entries,
     exitDestinationView,
+    exitSnapshotActionView,
     exitDetailView,
     handleArrowRight,
     loading,
@@ -511,7 +588,9 @@ export function SearchListPickerOverlay({
       onReturnToPrompt={onReturnToPrompt}
       onConfirmLineIndex={onConfirmLineIndex}
       onConfirmDetailHit={onConfirmDetailHit}
+      snapshotActionRows={snapshotActionRows}
       onConfirmDestination={onConfirmDestination}
+      onConfirmSnapshotAction={onConfirmSnapshotAction}
       enableCommandMode={!loading && entries.length > 0}
       keyboardActive={keyboardActive}
       pickerInputRef={pickerInputRef}

@@ -1,5 +1,8 @@
+import { markGrantedPeers } from "../../security/hold/session-grant-view.ts"
 import type { ReactNode } from "react"
+import { useGrantedPeers } from "../../security/ui/use-granted-peers.ts"
 import { tCmd } from "../../setting/i18n/ns/cmd"
+import { tSecurity } from "../../setting/i18n/ns/security"
 import type { UiLocale } from "../../setting/locale"
 import { useSyncLinkStatus } from "./use-sync-link-status.ts"
 
@@ -13,13 +16,18 @@ export type SyncLinkStatusBarProps = {
  */
 export function SyncLinkStatusBar(props: SyncLinkStatusBarProps): ReactNode {
   const status = useSyncLinkStatus()
+  const granted = useGrantedPeers()
   if (status.connectedPeers.length === 0) {
     return null
   }
-  const names = status.connectedPeers.map((p) => p.displayName).join(", ")
+  const marked = markGrantedPeers(status.connectedPeers, granted, (name) =>
+    tSecurity("security.window.peerMark", props.locale, { name })
+  )
+  const names = marked.names.join(", ")
   return (
     <div
       className="bmxt-sync-link-status"
+      title={marked.anyGranted ? tSecurity("security.window.peerMarkHint", props.locale) : undefined}
       role="status"
       aria-live="polite"
       aria-label={tCmd("cmd.sync.link.statusLabel", props.locale)}>

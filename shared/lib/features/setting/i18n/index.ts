@@ -9,6 +9,7 @@ export {
 export {
   domListPickerHeadline,
   searchListPickerDestinationHeadline,
+  searchListPickerSnapshotActionHeadline,
   searchListPickerDetailHeadline,
   searchListPickerHeadline,
   searchListPickerLoadingHeadline

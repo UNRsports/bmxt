@@ -26,7 +26,7 @@ Heartfelt thanks for the many libraries it is allowed to use.
 ## 📦️Installing BMXt
 
 This project consists of a browser extension and the terminal program BMXt CLI, but the extension alone is enough—including cross-browser linking.\
-Consider adding the CLI when you want LLM-driven browser control via MCP, or easier browser-to-browser connections.
+Consider adding the CLI when you want LLM-driven browser control via MCP, easier browser-to-browser connections, or the CLI bridge that keeps a copy of your settings and snapshots on disk.
 
 ### 🌐Browser extension
 
@@ -42,7 +42,7 @@ Chromium-based browsers via the Chrome Web Store, and Firefox via Mozilla Add-on
 ### 🖥️BMXtCLI (local browser controller, WebRTC hub & management)
 
 Prebuilt binaries ship on [GitHub Releases](https://github.com/UNRsports/bmxt/releases) under `cli-v*` tags—pick the asset for your OS.\
-Builds are unsigned, so SmartScreen / Gatekeeper may warn.\
+Builds are unsigned, so SmartScreen may warn.\
 Allow them only when the file came from this repository’s Releases and the checksum matches.
 
 - **Windows (x86_64)**
@@ -96,10 +96,26 @@ Press Tab in the terminal to open a command-candidate menu with help—use it as
 | Command | Description |
 | ------- | ----------- |
 | `setting -list \| picker` | Open BMXt and run this to open the settings GUI. Choose language to switch the UI language. |
+| `setting -log-export` | Save this window's whole log, including activity received from other devices, as a text file. |
+| `setting -set log-level <warn\|info\|debug\|trace>` | Choose how much `[sync]` activity from other devices the prompt log shows (default `info`). |
+| `setting -storage bridge` | Keep a copy of your settings (and snapshots) in a folder managed by BMXt-CLI on the same PC. Works in Firefox too. |
 | `tab -list` | List open tabs. |
 | `tab -list \| picker` | Show open tabs in an intuitive list UI you can browse and operate. |
 | `search -list --history` | Search browsing history as text. |
 | `search -list --bookmark` | Find bookmarks by pattern from the same prompt. |
+| `search -list --snapshot` | Search saved Markdown snapshots. The same URL can appear once for a page, history, bookmark, or snapshot; each row shows where that hit lives. |
+| `snapshot --open-url --store <internal\|bridge> --path <path>` | Open a snapshot's origin page in a new tab. |
+| `snapshot --open-file --store <internal\|bridge> --path <path>` | Ask the same-PC BMXt-CLI to open the snapshot Markdown. If the CLI is missing or too old, the prompt says so. |
+| `snapshot -watch [<tabId>]` | Watch the tab's exact absolute URL, cache each full-page capture under `snapshots/cache/`, and keep one merged Markdown file. Cache files are not searched. The tab title shows a watch mark while watching. Watches run only while the BMXt window is open. |
+| `snapshot -scan [<tabId>] --up\|--down [--max <n>]` | Scroll through a watched tab and capture it, for lazy-loaded or virtualized pages. |
+| `snapshot -rule-pick [<tabId>]` | Pick page elements to create a capture rule. `snapshot -save --rule <id>` and `snapshot -watch --rule <id>` capture only those elements. |
+| `snapshot -read --path <path>` | Print a saved snapshot (up to the first 2 MB). `snapshot -rule-candidates` and `snapshot -rule-preview` help write a capture rule. Add `--device <id>` to run snapshot commands on another connected browser. |
+
+A hit's identity is its factual **absolute path**, then **channel** (`page` / `history` / `bookmark` / `snapshot`), then an **instance key** (tab id, visit time, bookmark id and name/date, snapshot store+path). A snapshot's absolute path is `snapshot://store/path`, not the origin `https` URL. In the search picker, **`→`** on a `[snapshot]` row chooses origin page or snapshot file. Opening the file needs BMXt-CLI on this PC, joined to the same Family. Details: [`docs/commands/search.md`](docs/commands/search.md), [`docs/commands/snapshot.md`](docs/commands/snapshot.md).
+
+Settings and snapshots are always kept inside the extension; an external folder, an Obsidian Vault, or the CLI bridge holds a mirror. `setting -reload` reads that mirror back. If you saved snapshots to an external folder or Vault before 0.97.2, run `setting -reload` once. Details: [`docs/commands/setting.md`](docs/commands/setting.md).
+
+One snapshot holds up to about 50 MB. While a snapshot or settings command you ran moves files to or from the CLI bridge, the prompt shows progress and waits. **Ctrl+C** cancels and discards the file in transit; finished files and the internal snapshot are kept.
 
 ### CLI
 
@@ -111,7 +127,7 @@ Details (Japanese): [`docs/ja/commands/cli.md`](docs/ja/commands/cli.md)
 
 #### First-time setup (`bmxt setup`)
 
-> Requires CLI **0.4.0** or later and extension **0.96.6** or later. The current releases are CLI **0.4.6** and extension **0.97.1**; they add password protection, so update both together.
+> Requires CLI **0.4.0** or later and extension **0.96.6** or later. The current releases are CLI **0.4.7** and extension **0.97.2**. Password protection was added in CLI 0.4.6 / extension 0.97.1. Update both together to use the new snapshot and CLI bridge features.
 
 `bmxt setup` is a hub-and-spoke terminal wizard that sets up the CLI and the browser extension in one pass. Pick an item on the hub, finish it, and return to the hub; when everything is ready, start the run. The first screen asks for the language (日本語 / English); the choice is saved as the CLI UI language and also reaches the browser through the settings push. You can change it later from the **Language** item on the hub.
 
@@ -135,7 +151,9 @@ If the setup page cannot be used (old extension, missing permission), press `f` 
 
 BMXt keeps the Family key encrypted under a password that only you know, and asks for it before anything can join, sync, or approve changes. Use the same password on every browser and the CLI. In the extension, manage it with the `password` command (`password -set`, `-unlock`, `-session 5`, …): the password is typed only in the dedicated password field that replaces the prompt line for that question, or when the CLI asks on the terminal — never give it to an agent. The key is Locked again when the browser restarts (while it is Open, Family sync runs), and the daemon started at login stays locked until you run `bmxt daemon -start` in a terminal. Approving held changes needs a short approval session (5 or 15 minutes) opened with the password; closing the BMXt window ends it. While approval is active the prompt sign is `!!!>` instead of `>`. Every request from another device passes the browser's gatekeeper, **BMXt-gate**, which decides, enforces, and records it; `sync -audit` shows the audit log.
 
-**Updating from an earlier version (to extension 0.97.1 / CLI 0.4.6):** the old plain-text Family is discarded (after you confirm) and every device re-joins with a new `bmxt-inv2.` invite or `bmxt setup`. Back up UI settings first with `setting -export` if you like. A forgotten password cannot be recovered. See [sync → Password protection](docs/commands/sync.md#sync-password).
+Changes from the CLI or an MCP agent are approved one at a time by default. When approving one, you can instead allow that CLI's changes without asking **until the prompt window closes** (or the CLI disconnects, the key is locked, or you revoke it). This covers everything sent through that CLI. While it is on, the window has a red frame and the device's name starts with `*`. Closing and deleting are still approved one at a time. Requests and decisions are recorded in the prompt log as `[sync]` lines (`setting -set log-level` sets how many are shown). Details: [sync → standing allow](docs/commands/sync.md#sync-prompt-session).
+
+**Updating from a version before extension 0.97.1 / CLI 0.4.6:** the old plain-text Family is discarded (after you confirm) and every device re-joins with a new `bmxt-inv2.` invite or `bmxt setup`. Back up UI settings first with `setting -export` if you like. A forgotten password cannot be recovered. See [sync → Password protection](docs/commands/sync.md#sync-password).
 
 #### Commands
 
@@ -146,6 +164,9 @@ BMXt keeps the Family key encrypted under a password that only you know, and ask
 | `bmxt daemon -start` | Preferred resident after Family join (door + WebRTC). Check with `bmxt system -list`; stop with `bmxt daemon -close`. |
 | `bmxt` / `bmxt repl` | Interactive peer. While the daemon is running, attaches as a controller and drives the browser from the terminal. |
 | `tab -list --peers` | List tabs on connected peers (in the REPL; `| picker` opens a picker). |
+| `snapshot --open-file --store bridge --path <path>` | Open a CLI-managed snapshot Markdown with the OS default app (`xdg-open` on Linux). The extension's `--open-file` is carried out by this same-PC CLI. |
+| `snapshot -watch <tabId> --device <id>` | Run snapshot commands (`-save`, `-watch`, `-unwatch`, `-watch-list`, `-scan`, `-read`, `-rule-*` except `-rule-pick`) on a connected browser. Changes wait for approval on that browser. `-read` and `-rule-preview` show up to the first 2 MB. |
+| `nav -scroll --tab <tabId> --up\|--down --device <id>` | Scroll a page region in a connected browser without clicking. |
 | `bmxt exec -- 'tab -list --peers'` | Non-interactive oneshot (scripts / LLMs). `POST /v1/exec` to the resident door. |
 | `bmxt mcp` | stdio MCP facade. Connect from Cursor and similar tools to the same resident. |
 
@@ -178,6 +199,8 @@ pnpm run dev
 
 Load unpacked from **`.output/chrome-mv3-dev`** in `chrome://extensions` (Developer mode). Full steps: **[Development](docs/development.md)**.
 
+`pnpm run verify` is the CI gate. It includes `pnpm run check:command-surface` (every manifest command, subcommand, and effect is named by a test), `pnpm test`, and `cargo test` for each crate with tests, including `bmxt-core`’s `command_surface` test and the CLI, security, vault, gate, and sync crates. `pnpm run coverage` and `pnpm run coverage -- e2e`, and the long `pnpm run fuzz -- all --time 300`, are local only and are not part of `verify`. CLI unit tests use an ephemeral fake door and do not bind `127.0.0.1:17653`.
+
 ## Documentation
 
 | Doc | Topic |
@@ -187,6 +210,7 @@ Load unpacked from **`.output/chrome-mv3-dev`** in `chrome://extensions` (Develo
 | [Architecture](docs/architecture.md) | Prompt semantics, closed IR, bmxtRule / bmxtCandidate, jobs, adding commands |
 | [Key bindings](docs/keybindings.md) | Prompt key bindings |
 | [BMXT-WIRE/2](docs/spec/bmxt-wire.md) | Normative spec for Family peer traffic (Chrome / Firefox / CLI) |
+| [BMXT-SNAPSHOT/1](docs/spec/bmxt-snapshot.md) | Normative spec for snapshot files and watch |
 | [Development](docs/development.md) | Dev startup, testing, layout, sources, release notes procedure |
 | [Changelog](docs/changelog.md) | Extension and CLI version history (paired releases) |
 | [changeReport](docs/change-report.md) | Implementation overview (versions / eras / themes) with plain technical notes |

@@ -10,6 +10,7 @@ import {
 import { UI_SETTINGS_KEY } from "../extension-storage/keys"
 import type { UiAppearance } from "./appearance"
 import { DEFAULT_UI_LOCALE, type UiLocale } from "./locale"
+import { DEFAULT_LOG_LEVEL } from "./log-level.ts"
 import { DEFAULT_SEARCH_LEGEND_MODE } from "./search-legend-mode.ts"
 import {
   DEFAULT_IME_CANDIDATE_HELP,
@@ -39,6 +40,7 @@ const INITIAL: UiSettings = {
   sync: true,
   syncAutoReconnect: true,
   searchLegendMode: DEFAULT_SEARCH_LEGEND_MODE,
+  logLevel: DEFAULT_LOG_LEVEL,
   syncHoldIntervalMs: DEFAULT_SYNC_HOLD_INTERVAL_MS,
   cliDoorRetryMs: DEFAULT_CLI_DOOR_RETRY_MS,
   appearance: {

@@ -337,13 +337,14 @@ export async function connectTarget(args: {
 
 export async function peerGate(
   state: string
-): Promise<{ ready: true } | { ready: false; detail: string }> {
+): Promise<{ ready: true; wait: false } | { ready: false; detail: string; wait: boolean }> {
   const kind = "peer_gate"
   const reply = await decide(kind, { state })
+  const wait = bool(kind, reply, "wait")
   if (bool(kind, reply, "ready")) {
-    return { ready: true }
+    return { ready: true, wait: false }
   }
-  return { ready: false, detail: str(kind, reply, "detail") }
+  return { ready: false, detail: str(kind, reply, "detail"), wait }
 }
 
 export async function inboundHandshake(args: {

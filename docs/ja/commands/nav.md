@@ -10,8 +10,9 @@
 |------|------|------------|
 | **`nav -enter`** | ページ上の **疑似カーソル HUD**（空間スナップ / 自由移動 / Enter クリック） | 拡張または CLI Interactive のキーループ |
 | **`nav -click\|-move\|-type --tab … --path … [--device …]`** | ワンショット path → 要素 → 操作（座標はページ内完結 · **HUD なし**） | 拡張プロンプト · CLI `exec` · **MCP** |
+| **`nav -scroll --tab … --up\|--down [--selector …] [--device …]`** | ページ領域のワンショットスクロール（HUD なし · 承認待ちなし） | 拡張プロンプト · CLI `exec` · **MCP** |
 
-**先にインベントリ:** path は **`dom -list`** で取得する（遅延ロードは任意の **`--scroll-scan`**）。その後に離散 **`nav`** で操作する。座標をコマンドトークンにはしない。
+**先にインベントリ:** path は **`dom -list --paths`** で取得する（遠隔一覧は既定で path 付き。遅延ロードは任意の **`--scroll-scan`**）。その後に離散 **`nav`** で操作する。座標をコマンドトークンにはしない。
 
 #### Interactive HUD（`nav -enter`）
 
@@ -33,8 +34,9 @@
 | **`nav -click --tab <id> --path <dotted> [--device <id>]`** | path 解決 → 表示領域へスクロール → click |
 | **`nav -move --tab <id> --path <dotted> [--device <id>]`** | path 解決 → 表示領域へスクロール（click なし） |
 | **`nav -type --tab <id> --path <dotted> --text <…> [--device <id>]`** | path 解決 → 編集可能要素へ入力 |
+| **`nav -scroll --tab <id> --up\|--down [--selector <selector>] [--step <vh>] [--device <id>]`** | スクロール領域を動かす。`--selector` があればその要素か最も近いスクロール可能な祖先。無ければ主要な領域（内側の overflow が最大のスクローラ、なければ文書）。`--step` の既定は **100** vh（1–200）。位置・上限・端に着いたか・対象を返す。peer は `nav_control` の **`scroll`**（feature `nav_scroll`）で、承認待ちにはしない（`policyPassive`）。CLI では `--device <id>` が必須。 |
 
-peer 操作は `nav_control` の **`click_path` / `move_path` / `type_path`**（オーバーレイなし）。長い行は MCP では **`bmxt_run`** を優先。
+peer の path 操作は `nav_control` の **`click_path` / `move_path` / `type_path`**（オーバーレイなし）。長い行は MCP では **`bmxt_run`** を優先。
 
 **`nav -enter` 後 — Alt でオーバーレイ ON/OFF**
 

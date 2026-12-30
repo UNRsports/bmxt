@@ -75,10 +75,33 @@ export async function applyRemoteSearchQuery(options: {
         typeof bookmarkIdRaw === "string" && bookmarkIdRaw.trim().length > 0
           ? bookmarkIdRaw.trim()
           : null
+      const pathRaw = record.fields.path
+      const path =
+        typeof pathRaw === "string" && pathRaw.trim().length > 0 ? pathRaw.trim() : null
+      const storeRaw = record.fields.store
+      const store = storeRaw === "internal" || storeRaw === "bridge" ? storeRaw : null
       const parentIdRaw = record.fields.parentId
       const parentId =
         typeof parentIdRaw === "string" && parentIdRaw.trim().length > 0
           ? parentIdRaw.trim()
+          : null
+      const absolutePathRaw = record.fields.absolutePath
+      const absolutePath =
+        typeof absolutePathRaw === "string" && absolutePathRaw.trim().length > 0
+          ? absolutePathRaw.trim()
+          : null
+      const dateAdded =
+        typeof record.fields.dateAdded === "number" && Number.isFinite(record.fields.dateAdded)
+          ? Math.trunc(record.fields.dateAdded)
+          : null
+      const lastVisitTime =
+        typeof record.fields.lastVisitTime === "number" &&
+        Number.isFinite(record.fields.lastVisitTime)
+          ? Math.trunc(record.fields.lastVisitTime)
+          : null
+      const visitCount =
+        typeof record.fields.visitCount === "number" && Number.isFinite(record.fields.visitCount)
+          ? Math.trunc(record.fields.visitCount)
           : null
       hits.push(
         clipRemoteSearchHitFields({
@@ -92,7 +115,13 @@ export async function applyRemoteSearchQuery(options: {
           pattern: String(record.fields.pattern ?? ""),
           windowId,
           bookmarkId,
-          parentId
+          parentId,
+          path,
+          store,
+          absolutePath,
+          dateAdded,
+          lastVisitTime,
+          visitCount
         })
       )
     }

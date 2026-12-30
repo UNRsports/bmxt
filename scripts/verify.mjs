@@ -74,7 +74,14 @@ const RUST_TEST_PACKAGES = [
  * EN: e2e suites that spawn `bmxt daemon` on the fixed door; they share the door-free condition.
  * JA: 固定 door で `bmxt daemon` を起動する e2e。door が空いているときだけ実行できる。
  */
+const BRIDGE_RELAY_SUITE = {
+  name: "e2e bridge-relay",
+  env: { BMXT_E2E_BRIDGE_RELAY: "1" },
+  files: ["tests/e2e/bridge-relay.test.ts"]
+}
+
 const DOOR_E2E_SUITES = [
+  BRIDGE_RELAY_SUITE,
   { name: "test:e2e:family-mesh", env: { BMXT_E2E_FAMILY_MESH: "1" }, files: ["tests/e2e/family-mesh.test.ts"] },
   { name: "e2e picker-peer", env: { BMXT_E2E_PICKER_PEER: "1" }, files: ["tests/e2e/picker-peer.test.ts"] },
   { name: "test:e2e:cli-setup", env: { BMXT_E2E_CLI_SETUP: "1" }, files: ["tests/e2e/cli-setup.test.ts"] },
@@ -92,6 +99,7 @@ runPnpm(["check:sync-host-blind"])
 runPnpm(["check:dispatch-host-blind"])
 runPnpm(["check:wire-destructive"])
 runPnpm(["check:e2e-dom-reads"])
+runPnpm(["check:command-surface"])
 run("cargo", ["fmt", "--all", "--check"])
 run("cargo", ["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"])
 run("cargo", ["test", ...RUST_TEST_PACKAGES.flatMap((name) => ["-p", name])])
@@ -141,6 +149,26 @@ if (await isFamilyMeshDoorFree()) {
 }
 runPnpm(["build:firefox"])
 runPnpm(["test:e2e:firefox"])
+if (await isFamilyMeshDoorFree()) {
+  // EN: The Firefox background page has RTCPeerConnection, so connection ownership is checked here too.
+  // JA: Firefox の background 頁には RTCPeerConnection があるため、ここでも接続の持ち主を確かめる。
+  console.log(`\n==> ${BRIDGE_RELAY_SUITE.name} (firefox)`)
+  const cargoTargetDir = process.env.CARGO_TARGET_DIR?.trim() || join(root, "target")
+  run(
+    process.execPath,
+    ["--experimental-strip-types", "--test-timeout=300000", "--test-concurrency=1", "--test", ...BRIDGE_RELAY_SUITE.files],
+    {
+      env: {
+        ...process.env,
+        BMXT_E2E_BROWSER: "firefox",
+        BMXT_E2E_BMXT_BIN: join(cargoTargetDir, "debug", "bmxt"),
+        ...BRIDGE_RELAY_SUITE.env
+      }
+    }
+  )
+} else {
+  skipped.push(`${BRIDGE_RELAY_SUITE.name} (firefox) (:${FAMILY_MESH_DOOR_PORT} in use — stop the local bmxt daemon)`)
+}
 
 if (skipped.length > 0) {
   console.log("\n==> skipped:")

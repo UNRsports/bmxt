@@ -21,7 +21,7 @@ function domListParts(trimmed: string): string[] {
 /** EN: Manifest trailing token after `dom -list`. */
 export function isDomListOptionToken(token: string): boolean {
   const t = token.trim().toLowerCase()
-  return DOM_LIST_OPTION_TOKENS.some((o) => o === t)
+  return t === "--paths" || DOM_LIST_OPTION_TOKENS.some((o) => o === t)
 }
 
 export function domListOptionTokensUsed(tokensAfterList: readonly string[]): string[] {

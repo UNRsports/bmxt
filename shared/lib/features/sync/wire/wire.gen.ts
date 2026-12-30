@@ -96,6 +96,36 @@ export const SECURITY_MUTATE_REPLY_TIMEOUT_MS = 90000 as const
 /** EN: Longest total time a receiver stops the hold clock while the user answers that request in the approval picker. Only for requests sent with `waitExtends`. */
 export const SECURITY_HOLD_PAUSE_MAX_MS = 300000 as const
 
+/** EN: snapshot_query_result / snapshot_query_chunk text cap (UTF-8 bytes; JSON escaping stays within WIRE_SOFT_CAP_BYTES). */
+export const SNAPSHOT_QUERY_CHUNK_BYTES = 30000 as const
+
+/** EN: Total text of one snapshot_query reply (UTF-8 bytes; covers SNAPSHOT_READ_MAX_BYTES and its notice). */
+export const SNAPSHOT_QUERY_MAX_BYTES = 2200000 as const
+
+/** EN: Largest frame a sender puts on the CLI DataChannel (the transport limit is 65536 bytes). */
+export const DATA_CHANNEL_FRAME_MAX_BYTES = 60000 as const
+
+/** EN: Raw file bytes in one file_transfer chunk (48000 base64url characters). */
+export const FILE_TRANSFER_CHUNK_RAW_BYTES = 36000 as const
+
+/** EN: base64url characters in one file_transfer chunk. */
+export const FILE_TRANSFER_CHUNK_CHARS = 48000 as const
+
+/** EN: Max chunks per file_transfer. */
+export const FILE_TRANSFER_MAX_CHUNKS = 1500 as const
+
+/** EN: Max unacknowledged file_transfer_chunk frames. */
+export const FILE_TRANSFER_WINDOW = 8 as const
+
+/** EN: A file_transfer without progress for this long is abandoned. */
+export const FILE_TRANSFER_IDLE_TIMEOUT_MS = 60000 as const
+
+/** EN: JSON-escaped settings_apply chunk size a sender uses, so the frame fits DATA_CHANNEL_FRAME_MAX_BYTES. */
+export const SETTINGS_APPLY_SEND_CHUNK_BYTES = 56000 as const
+
+/** EN: snapshot_ops_result text cap (UTF-8 bytes). */
+export const SNAPSHOT_OPS_RESULT_MAX_BYTES = 30000 as const
+
 /** EN: Upper bound of `hold_notice.waitMs` (hold TTL + pause budget). */
 export const SECURITY_HOLD_NOTICE_WAIT_MAX_MS = 360000 as const
 
@@ -121,7 +151,14 @@ export const BMXT_COMPAT_FEATURES = [
   "nav_lease_ctl",
   "nav_result_typing",
   "capabilities",
-  "security_grants"
+  "security_grants",
+  "storage_bridge",
+  "snapshot_file_open",
+  "snapshot_remote",
+  "nav_scroll",
+  "snapshot_scan",
+  "dom_list_paths",
+  "file_transfer"
 ] as const
 
 export type BmxtCompatFeature = (typeof BMXT_COMPAT_FEATURES)[number]
@@ -155,6 +192,17 @@ export type SyncRemoteSearchHit = {
   /** EN: Present when source is bookmark (peer remove/move). */
   bookmarkId?: string | null
   parentId?: string | null
+  /** EN: Snapshot file path when source is snapshot. */
+  path?: string | null
+  /** EN: Snapshot store: internal or bridge. */
+  store?: string | null
+  /** EN: Factual absolute path of the hit. Web channels use the URL; snapshot uses snapshot://store/path. */
+  absolutePath?: string | null
+  /** EN: Bookmark registration time in epoch milliseconds. */
+  dateAdded?: number | null
+  /** EN: History last visit time in epoch milliseconds. */
+  lastVisitTime?: number | null
+  visitCount?: number | null
 }
 
 export type MeshPeerEntry = {
@@ -362,6 +410,86 @@ export type SyncNavControlOp =
   /** EN: Renew the nav lease without other effects (feature nav_lease). */
   | {
       kind: "heartbeat"
+    }
+  /** EN: Scroll a page region without clicking (feature nav_scroll). */
+  | {
+      kind: "scroll"
+      direction: "up" | "down"
+      selector?: string
+      stepVh?: number
+    }
+
+/** EN: Peer snapshot reads (feature snapshot_remote). */
+export type SyncSnapshotQueryOp =
+  | {
+      kind: "watch_list"
+    }
+  | {
+      kind: "rule_list"
+    }
+  | {
+      kind: "read"
+      /** EN: File name in the receiver's internal snapshot store. */
+      path: string
+    }
+  | {
+      kind: "rule_candidates"
+      /** EN: 0 = the receiver's current target tab. */
+      tabId: number
+    }
+  | {
+      kind: "rule_preview"
+      /** EN: 0 = the receiver's current target tab. */
+      tabId: number
+      include: string[]
+      exclude: string[]
+    }
+
+/** EN: Peer snapshot changes (feature snapshot_remote). */
+export type SyncSnapshotOp =
+  | {
+      kind: "save"
+      /** EN: 0 = the receiver's current target tab. */
+      tabId: number
+      /** EN: Snapshot rule id; empty = none. */
+      rule: string
+    }
+  | {
+      kind: "watch"
+      /** EN: 0 = the receiver's current target tab. */
+      tabId: number
+      /** EN: Snapshot rule id; empty = none. */
+      rule: string
+    }
+  | {
+      kind: "unwatch"
+      /** EN: 0 = the receiver's current target tab. */
+      tabId: number
+      /** EN: Watched https URL; empty = use tabId. */
+      url: string
+    }
+  | {
+      kind: "rule_set"
+      /** EN: Existing rule id to update; empty = create. */
+      id: string
+      scope: "exact" | "path" | "host" | "domain"
+      url: string
+      include: string[]
+      exclude: string[]
+    }
+  /** EN: Destructive (§9.1): sent only by an explicit snapshot -rule-delete. */
+  | {
+      kind: "rule_delete"
+      id: string
+    }
+  /** EN: Scroll a watched tab and capture after each step (feature snapshot_scan). */
+  | {
+      kind: "scan"
+      /** EN: 0 = the receiver's current target tab. */
+      tabId: number
+      direction: "up" | "down"
+      /** EN: 0 = no step cap; stop at the edge or when the position does not move. */
+      maxSteps?: number
     }
 
 export type SyncBusCommand =
@@ -578,6 +706,8 @@ export type SyncBusCommand =
       scrollStepVh?: number | null
       scrollMax?: number | null
       scrollStable?: number | null
+      /** EN: Append the dotted DOM path to each captured row (feature dom_list_paths). */
+      paths?: boolean
     }
   | {
       type: "dom_list_result"
@@ -693,6 +823,283 @@ export type SyncBusCommand =
       sdp: string
       ice: string[]
     }
+  /** EN: Chunked write of one allowed file into the localhost CLI bridge bundle (todo §41). CLI-only inbound; browsers refuse. */
+  | {
+      type: "storage_bridge_put"
+      id: string
+      from: string
+      /** EN: Sender browser kind (`chrome` | `brave` | `firefox`). Must match peer_announce.browser. */
+      browser: "chrome" | "brave" | "firefox"
+      transferId: string
+      /** EN: Allowlisted relative path inside the bridge bundle. */
+      relPath: string
+      seq: number
+      total: number
+      /** EN: base64url chunk of the file bytes. */
+      data: string
+      /** EN: Receiver de-duplicates retries with the same key (feature idempotency_key). */
+      idempotencyKey?: string
+    }
+  | {
+      type: "storage_bridge_put_result"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      written: boolean
+    }
+  /** EN: Read one allowed file from the localhost CLI bridge bundle (todo §41). CLI replies with storage_bridge_get_result then chunks when present. */
+  | {
+      type: "storage_bridge_get"
+      id: string
+      from: string
+      browser: "chrome" | "brave" | "firefox"
+      relPath: string
+    }
+  | {
+      type: "storage_bridge_get_result"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      /** EN: Chunk count. 0 when the file is missing. */
+      total: number
+    }
+  | {
+      type: "storage_bridge_get_chunk"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      seq: number
+      eof: boolean
+      data: string
+    }
+  /** EN: List allowlisted files currently in the localhost CLI bridge bundle (todo §41). */
+  | {
+      type: "storage_bridge_list"
+      id: string
+      from: string
+      browser: "chrome" | "brave" | "firefox"
+    }
+  | {
+      type: "storage_bridge_list_result"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      files: string[]
+    }
+  /** EN: Chunked write of one snapshot Markdown into the localhost CLI open-cache (todo §41). CLI-only inbound; browsers refuse. */
+  | {
+      type: "snapshot_file_stage"
+      id: string
+      from: string
+      /** EN: Sender browser kind. Must match peer_announce.browser. */
+      browser: "chrome" | "brave" | "firefox"
+      transferId: string
+      /** EN: Snapshot Markdown file name only (`*.md`, no slashes). */
+      fileName: string
+      seq: number
+      total: number
+      /** EN: base64url chunk of the file bytes. */
+      data: string
+      /** EN: Receiver de-duplicates retries with the same key (feature idempotency_key). */
+      idempotencyKey?: string
+    }
+  | {
+      type: "snapshot_file_stage_result"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      written: boolean
+    }
+  /** EN: Ask the localhost CLI to open a jailed snapshot Markdown file with the OS default app. CLI-only inbound; browsers refuse. */
+  | {
+      type: "snapshot_file_open"
+      id: string
+      from: string
+      browser: "chrome" | "brave" | "firefox"
+      store: "internal" | "bridge"
+      path: string
+      /** EN: Receiver de-duplicates retries with the same key (feature idempotency_key). */
+      idempotencyKey?: string
+    }
+  | {
+      type: "snapshot_file_open_result"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      /** EN: Absolute path the CLI opened, when ok. */
+      openedPath?: string
+    }
+  /** EN: Start writing one file to the localhost CLI (feature file_transfer, todo §51). CLI-only inbound; browsers refuse. size 0 deletes a bridge file at once. */
+  | {
+      type: "file_transfer_begin"
+      id: string
+      from: string
+      /** EN: Sender browser kind. Must match peer_announce.browser. */
+      browser: "chrome" | "brave" | "firefox"
+      transferId: string
+      target: "bridge" | "open_cache"
+      /** EN: bridge: allowlisted relative path. open_cache: snapshot Markdown file name. */
+      path: string
+      /** EN: Raw file bytes. */
+      size: number
+      /** EN: Lowercase hex SHA-256 of the file bytes. */
+      sha256: string
+      /** EN: Chunk count; 0 only when size is 0. */
+      total: number
+      /** EN: snapshots/index.json entry the CLI records after committing this snapshot. */
+      indexTitle?: string
+      indexUrl?: string
+      indexSavedAt?: string
+      /** EN: Receiver de-duplicates retries with the same key (feature idempotency_key). */
+      idempotencyKey?: string
+    }
+  | {
+      type: "file_transfer_begin_result"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      written: boolean
+    }
+  /** EN: One ordered chunk of a started file_transfer. The last chunk commits the file. */
+  | {
+      type: "file_transfer_chunk"
+      id: string
+      from: string
+      transferId: string
+      seq: number
+      /** EN: base64url (no padding) of at most FILE_TRANSFER_CHUNK_RAW_BYTES bytes. */
+      data: string
+      /** EN: Receiver de-duplicates retries with the same key (feature idempotency_key). */
+      idempotencyKey?: string
+    }
+  | {
+      type: "file_transfer_chunk_result"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      /** EN: Chunks received so far. */
+      received: number
+      written: boolean
+    }
+  /** EN: Discard an unfinished file_transfer upload or stop a file_transfer_get stream. */
+  | {
+      type: "file_transfer_abort"
+      id: string
+      from: string
+      transferId: string
+    }
+  | {
+      type: "file_transfer_abort_result"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+    }
+  /** EN: Read one bridge file, or the bridge file list as a JSON string array (source list). CLI-only inbound. */
+  | {
+      type: "file_transfer_get"
+      id: string
+      from: string
+      browser: "chrome" | "brave" | "firefox"
+      transferId: string
+      source: "file" | "list"
+      /** EN: Allowlisted relative path for source file; empty for list. */
+      path: string
+    }
+  | {
+      type: "file_transfer_get_result"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      present: boolean
+      size: number
+      sha256: string
+      total: number
+    }
+  | {
+      type: "file_transfer_get_chunk"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      seq: number
+      eof: boolean
+      data: string
+    }
+  /** EN: Read peer snapshot state, bodies, selector candidates, or a rule preview (feature snapshot_remote). */
+  | {
+      type: "snapshot_query"
+      id: string
+      from: string
+      op: SyncSnapshotQueryOp
+      /** EN: Locale hint (`en` / `ja`). */
+      locale: string
+    }
+  | {
+      type: "snapshot_query_result"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      text: string
+    }
+  /** EN: Ordered snapshot_query text fragment (eof closes the stream for replyTo). */
+  | {
+      type: "snapshot_query_chunk"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      seq: number
+      eof: boolean
+      text: string
+    }
+  /** EN: Save, watch, unwatch, or change a snapshot rule on a peer browser (feature snapshot_remote). */
+  | {
+      type: "snapshot_ops"
+      id: string
+      from: string
+      op: SyncSnapshotOp
+      /** EN: Locale hint (`en` / `ja`). */
+      locale: string
+      /** EN: Optional human-readable purpose shown on the receiver's hold prompt (feature security_grants). */
+      reason?: string
+      /** EN: Sender extends its reply wait when the receiver answers `hold_notice` `paused` with `waitMs`. */
+      waitExtends?: boolean
+      /** EN: Receiver de-duplicates retries with the same key (feature idempotency_key). */
+      idempotencyKey?: string
+    }
+  | {
+      type: "snapshot_ops_result"
+      id: string
+      replyTo: string
+      from: string
+      ok: boolean
+      detail: string | null
+      text: string
+    }
   /** EN: Advertise wire protocol + feature set (+ optional capabilities). */
   | {
       type: "peer_announce"
@@ -774,6 +1181,31 @@ export const SYNC_BUS_MESSAGE_META: Readonly<Record<SyncBusCommandType, SyncBusM
   nav_control_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
   mesh_peers: { role: "broadcast", policyClass: null, reply: null, stream: null, idempotent: false },
   mesh_signal: { role: "broadcast", policyClass: null, reply: null, stream: null, idempotent: false },
+  storage_bridge_put: { role: "request", policyClass: "setup", reply: "storage_bridge_put_result", stream: null, idempotent: false },
+  storage_bridge_put_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  storage_bridge_get: { role: "request", policyClass: "setup", reply: "storage_bridge_get_result", stream: "storage_bridge_get_chunk", idempotent: true },
+  storage_bridge_get_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  storage_bridge_get_chunk: { role: "stream", policyClass: null, reply: null, stream: null, idempotent: false },
+  storage_bridge_list: { role: "request", policyClass: "setup", reply: "storage_bridge_list_result", stream: null, idempotent: true },
+  storage_bridge_list_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  snapshot_file_stage: { role: "request", policyClass: "setup", reply: "snapshot_file_stage_result", stream: null, idempotent: false },
+  snapshot_file_stage_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  snapshot_file_open: { role: "request", policyClass: "setup", reply: "snapshot_file_open_result", stream: null, idempotent: false },
+  snapshot_file_open_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  file_transfer_begin: { role: "request", policyClass: "setup", reply: "file_transfer_begin_result", stream: null, idempotent: false },
+  file_transfer_begin_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  file_transfer_chunk: { role: "request", policyClass: "setup", reply: "file_transfer_chunk_result", stream: null, idempotent: false },
+  file_transfer_chunk_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  file_transfer_abort: { role: "request", policyClass: "setup", reply: "file_transfer_abort_result", stream: null, idempotent: true },
+  file_transfer_abort_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  file_transfer_get: { role: "request", policyClass: "setup", reply: "file_transfer_get_result", stream: "file_transfer_get_chunk", idempotent: true },
+  file_transfer_get_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  file_transfer_get_chunk: { role: "stream", policyClass: null, reply: null, stream: null, idempotent: false },
+  snapshot_query: { role: "request", policyClass: "read", reply: "snapshot_query_result", stream: "snapshot_query_chunk", idempotent: true },
+  snapshot_query_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
+  snapshot_query_chunk: { role: "stream", policyClass: null, reply: null, stream: null, idempotent: false },
+  snapshot_ops: { role: "request", policyClass: "mutate", reply: "snapshot_ops_result", stream: null, idempotent: false },
+  snapshot_ops_result: { role: "response", policyClass: null, reply: null, stream: null, idempotent: false },
   peer_announce: { role: "broadcast", policyClass: null, reply: null, stream: null, idempotent: false },
   hold_notice: { role: "broadcast", policyClass: null, reply: null, stream: null, idempotent: false }
 }
@@ -785,7 +1217,8 @@ export const SYNC_BUS_PASSIVE_OPS: readonly (readonly [SyncBusCommandType, strin
   ["nav_control", "move"],
   ["nav_control", "jump_query"],
   ["nav_control", "move_path"],
-  ["nav_control", "heartbeat"]
+  ["nav_control", "heartbeat"],
+  ["nav_control", "scroll"]
 ]
 
 /** EN: (request type, op tag) pairs that close / remove browser state (§9.1). Sent only on an explicit user declaration. */
@@ -793,12 +1226,15 @@ export const SYNC_BUS_DESTRUCTIVE_OPS: readonly (readonly [SyncBusCommandType, s
   ["tabs_ops", "close_tabs"],
   ["tabs_ops", "close_windows"],
   ["tabs_ops", "close_group"],
-  ["bookmarks_ops", "remove"]
+  ["bookmarks_ops", "remove"],
+  ["snapshot_ops", "rule_delete"]
 ]
 
 /** EN: Union variants that may only be sent to peers advertising the feature. */
 export const SYNC_WIRE_VARIANT_FEATURE: Readonly<Record<string, BmxtCompatFeature>> = {
-  "SyncNavControlOp.heartbeat": "nav_lease"
+  "SyncNavControlOp.heartbeat": "nav_lease",
+  "SyncNavControlOp.scroll": "nav_scroll",
+  "SyncSnapshotOp.scan": "snapshot_scan"
 }
 
 export function readTabsChangedReason(v: unknown, p: string): TabsChangedReason {
@@ -817,7 +1253,13 @@ export function readSyncRemoteSearchHit(v: unknown, p: string): SyncRemoteSearch
     pattern: wireReq(o, "pattern", p, wireStr()),
     windowId: wireNul(o, "windowId", p, wireI64),
     bookmarkId: wireOptNul(o, "bookmarkId", p, wireStr()),
-    parentId: wireOptNul(o, "parentId", p, wireStr())
+    parentId: wireOptNul(o, "parentId", p, wireStr()),
+    path: wireOptNul(o, "path", p, wireStr({ maxBytes: 192 })),
+    store: wireOptNul(o, "store", p, wireStr({ maxBytes: 16 })),
+    absolutePath: wireOptNul(o, "absolutePath", p, wireStr({ maxBytes: 1500 })),
+    dateAdded: wireOptNul(o, "dateAdded", p, wireI64),
+    lastVisitTime: wireOptNul(o, "lastVisitTime", p, wireI64),
+    visitCount: wireOptNul(o, "visitCount", p, wireI64)
   }
 }
 
@@ -1070,6 +1512,95 @@ export function readSyncNavControlOp(v: unknown, p: string): SyncNavControlOp {
       return {
         kind: "heartbeat"
       }
+    case "scroll":
+      return {
+        kind: "scroll",
+        direction: wireReq(o, "direction", p, wireStrEnum(["up", "down"] as const)),
+        selector: wireDef(o, "selector", p, wireStr({ maxBytes: 512 }), ""),
+        stepVh: wireDef(o, "stepVh", p, wireU32({ min: 1, max: 200 }), 100)
+      }
+    default:
+      throw new WireValidationError(`${p}.kind`, "unknown_variant")
+  }
+}
+
+export function readSyncSnapshotQueryOp(v: unknown, p: string): SyncSnapshotQueryOp {
+  const o = wireObj(v, p)
+  const tag = wireTag(o, "kind", p)
+  switch (tag) {
+    case "watch_list":
+      return {
+        kind: "watch_list"
+      }
+    case "rule_list":
+      return {
+        kind: "rule_list"
+      }
+    case "read":
+      return {
+        kind: "read",
+        path: wireReq(o, "path", p, wireStr({ maxBytes: 192, nonEmpty: true }))
+      }
+    case "rule_candidates":
+      return {
+        kind: "rule_candidates",
+        tabId: wireReq(o, "tabId", p, wireU32({ max: 2147483647 }))
+      }
+    case "rule_preview":
+      return {
+        kind: "rule_preview",
+        tabId: wireReq(o, "tabId", p, wireU32({ max: 2147483647 })),
+        include: wireReq(o, "include", p, wireArr(wireStr({ maxBytes: 512, nonEmpty: true }), 8)),
+        exclude: wireReq(o, "exclude", p, wireArr(wireStr({ maxBytes: 512, nonEmpty: true }), 8))
+      }
+    default:
+      throw new WireValidationError(`${p}.kind`, "unknown_variant")
+  }
+}
+
+export function readSyncSnapshotOp(v: unknown, p: string): SyncSnapshotOp {
+  const o = wireObj(v, p)
+  const tag = wireTag(o, "kind", p)
+  switch (tag) {
+    case "save":
+      return {
+        kind: "save",
+        tabId: wireReq(o, "tabId", p, wireU32({ max: 2147483647 })),
+        rule: wireReq(o, "rule", p, wireStr({ maxBytes: 64 }))
+      }
+    case "watch":
+      return {
+        kind: "watch",
+        tabId: wireReq(o, "tabId", p, wireU32({ max: 2147483647 })),
+        rule: wireReq(o, "rule", p, wireStr({ maxBytes: 64 }))
+      }
+    case "unwatch":
+      return {
+        kind: "unwatch",
+        tabId: wireReq(o, "tabId", p, wireU32({ max: 2147483647 })),
+        url: wireReq(o, "url", p, wireStr({ maxBytes: 2048 }))
+      }
+    case "rule_set":
+      return {
+        kind: "rule_set",
+        id: wireReq(o, "id", p, wireStr({ maxBytes: 64 })),
+        scope: wireReq(o, "scope", p, wireStrEnum(["exact", "path", "host", "domain"] as const)),
+        url: wireReq(o, "url", p, wireStr({ maxBytes: 2048, nonEmpty: true })),
+        include: wireReq(o, "include", p, wireArr(wireStr({ maxBytes: 512, nonEmpty: true }), 8)),
+        exclude: wireReq(o, "exclude", p, wireArr(wireStr({ maxBytes: 512, nonEmpty: true }), 8))
+      }
+    case "rule_delete":
+      return {
+        kind: "rule_delete",
+        id: wireReq(o, "id", p, wireStr({ maxBytes: 64, nonEmpty: true }))
+      }
+    case "scan":
+      return {
+        kind: "scan",
+        tabId: wireReq(o, "tabId", p, wireU32({ max: 2147483647 })),
+        direction: wireReq(o, "direction", p, wireStrEnum(["up", "down"] as const)),
+        maxSteps: wireDef(o, "maxSteps", p, wireU32({ max: 10000 }), 0)
+      }
     default:
       throw new WireValidationError(`${p}.kind`, "unknown_variant")
   }
@@ -1284,7 +1815,8 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         scrollScan: wireDef(o, "scrollScan", p, wireBool, false),
         scrollStepVh: wireOptNul(o, "scrollStepVh", p, wireU32()),
         scrollMax: wireOptNul(o, "scrollMax", p, wireU32()),
-        scrollStable: wireOptNul(o, "scrollStable", p, wireU32())
+        scrollStable: wireOptNul(o, "scrollStable", p, wireU32()),
+        paths: wireDef(o, "paths", p, wireBool, false)
       }
     case "dom_list_result":
       return {
@@ -1392,6 +1924,269 @@ export function readSyncBusCommand(v: unknown, p = "$"): SyncBusCommand {
         sessionId: wireReq(o, "sessionId", p, wireStr()),
         sdp: wireReq(o, "sdp", p, wireStr()),
         ice: wireReq(o, "ice", p, wireArr(wireStr()))
+      }
+    case "storage_bridge_put":
+      return {
+        type: "storage_bridge_put",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        browser: wireReq(o, "browser", p, wireStrEnum(["chrome", "brave", "firefox"] as const)),
+        transferId: wireReq(o, "transferId", p, wireStr({ maxBytes: 192, nonEmpty: true })),
+        relPath: wireReq(o, "relPath", p, wireStr({ maxBytes: 192, nonEmpty: true })),
+        seq: wireReq(o, "seq", p, wireU32()),
+        total: wireReq(o, "total", p, wireU32()),
+        data: wireReq(o, "data", p, wireStr({ maxBytes: 120000 })),
+        idempotencyKey: wireOpt(o, "idempotencyKey", p, wireStr({ maxBytes: 192 }))
+      }
+    case "storage_bridge_put_result":
+      return {
+        type: "storage_bridge_put_result",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        written: wireDef(o, "written", p, wireBool, false)
+      }
+    case "storage_bridge_get":
+      return {
+        type: "storage_bridge_get",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        browser: wireReq(o, "browser", p, wireStrEnum(["chrome", "brave", "firefox"] as const)),
+        relPath: wireReq(o, "relPath", p, wireStr({ maxBytes: 192, nonEmpty: true }))
+      }
+    case "storage_bridge_get_result":
+      return {
+        type: "storage_bridge_get_result",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        total: wireDef(o, "total", p, wireU32(), 0)
+      }
+    case "storage_bridge_get_chunk":
+      return {
+        type: "storage_bridge_get_chunk",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        seq: wireReq(o, "seq", p, wireU32()),
+        eof: wireReq(o, "eof", p, wireBool),
+        data: wireReq(o, "data", p, wireStr({ maxBytes: 120000 }))
+      }
+    case "storage_bridge_list":
+      return {
+        type: "storage_bridge_list",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        browser: wireReq(o, "browser", p, wireStrEnum(["chrome", "brave", "firefox"] as const))
+      }
+    case "storage_bridge_list_result":
+      return {
+        type: "storage_bridge_list_result",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        files: wireReq(o, "files", p, wireArr(wireStr({ maxBytes: 192, nonEmpty: true }), 520))
+      }
+    case "snapshot_file_stage":
+      return {
+        type: "snapshot_file_stage",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        browser: wireReq(o, "browser", p, wireStrEnum(["chrome", "brave", "firefox"] as const)),
+        transferId: wireReq(o, "transferId", p, wireStr({ maxBytes: 192, nonEmpty: true })),
+        fileName: wireReq(o, "fileName", p, wireStr({ maxBytes: 184, nonEmpty: true })),
+        seq: wireReq(o, "seq", p, wireU32()),
+        total: wireReq(o, "total", p, wireU32()),
+        data: wireReq(o, "data", p, wireStr({ maxBytes: 120000 })),
+        idempotencyKey: wireOpt(o, "idempotencyKey", p, wireStr({ maxBytes: 192 }))
+      }
+    case "snapshot_file_stage_result":
+      return {
+        type: "snapshot_file_stage_result",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        written: wireDef(o, "written", p, wireBool, false)
+      }
+    case "snapshot_file_open":
+      return {
+        type: "snapshot_file_open",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        browser: wireReq(o, "browser", p, wireStrEnum(["chrome", "brave", "firefox"] as const)),
+        store: wireReq(o, "store", p, wireStrEnum(["internal", "bridge"] as const)),
+        path: wireReq(o, "path", p, wireStr({ maxBytes: 192, nonEmpty: true })),
+        idempotencyKey: wireOpt(o, "idempotencyKey", p, wireStr({ maxBytes: 192 }))
+      }
+    case "snapshot_file_open_result":
+      return {
+        type: "snapshot_file_open_result",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        openedPath: wireOpt(o, "openedPath", p, wireStr({ maxBytes: 1024 }))
+      }
+    case "file_transfer_begin":
+      return {
+        type: "file_transfer_begin",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        browser: wireReq(o, "browser", p, wireStrEnum(["chrome", "brave", "firefox"] as const)),
+        transferId: wireReq(o, "transferId", p, wireStr({ maxBytes: 64, nonEmpty: true })),
+        target: wireReq(o, "target", p, wireStrEnum(["bridge", "open_cache"] as const)),
+        path: wireReq(o, "path", p, wireStr({ maxBytes: 192, nonEmpty: true })),
+        size: wireReq(o, "size", p, wireU32({ max: 54000000 })),
+        sha256: wireReq(o, "sha256", p, wireStr({ maxBytes: 64, nonEmpty: true })),
+        total: wireReq(o, "total", p, wireU32({ max: 1500 })),
+        indexTitle: wireOpt(o, "indexTitle", p, wireStr({ maxBytes: 2048 })),
+        indexUrl: wireOpt(o, "indexUrl", p, wireStr({ maxBytes: 8192 })),
+        indexSavedAt: wireOpt(o, "indexSavedAt", p, wireStr({ maxBytes: 64 })),
+        idempotencyKey: wireOpt(o, "idempotencyKey", p, wireStr({ maxBytes: 192 }))
+      }
+    case "file_transfer_begin_result":
+      return {
+        type: "file_transfer_begin_result",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        written: wireDef(o, "written", p, wireBool, false)
+      }
+    case "file_transfer_chunk":
+      return {
+        type: "file_transfer_chunk",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        transferId: wireReq(o, "transferId", p, wireStr({ maxBytes: 64, nonEmpty: true })),
+        seq: wireReq(o, "seq", p, wireU32({ max: 1499 })),
+        data: wireReq(o, "data", p, wireStr({ maxBytes: 48000, nonEmpty: true })),
+        idempotencyKey: wireOpt(o, "idempotencyKey", p, wireStr({ maxBytes: 192 }))
+      }
+    case "file_transfer_chunk_result":
+      return {
+        type: "file_transfer_chunk_result",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        received: wireDef(o, "received", p, wireU32({ max: 1500 }), 0),
+        written: wireDef(o, "written", p, wireBool, false)
+      }
+    case "file_transfer_abort":
+      return {
+        type: "file_transfer_abort",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        transferId: wireReq(o, "transferId", p, wireStr({ maxBytes: 64, nonEmpty: true }))
+      }
+    case "file_transfer_abort_result":
+      return {
+        type: "file_transfer_abort_result",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr())
+      }
+    case "file_transfer_get":
+      return {
+        type: "file_transfer_get",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        browser: wireReq(o, "browser", p, wireStrEnum(["chrome", "brave", "firefox"] as const)),
+        transferId: wireReq(o, "transferId", p, wireStr({ maxBytes: 64, nonEmpty: true })),
+        source: wireReq(o, "source", p, wireStrEnum(["file", "list"] as const)),
+        path: wireReq(o, "path", p, wireStr({ maxBytes: 192 }))
+      }
+    case "file_transfer_get_result":
+      return {
+        type: "file_transfer_get_result",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        present: wireDef(o, "present", p, wireBool, false),
+        size: wireDef(o, "size", p, wireU32({ max: 54000000 }), 0),
+        sha256: wireDef(o, "sha256", p, wireStr({ maxBytes: 64 }), ""),
+        total: wireDef(o, "total", p, wireU32({ max: 1500 }), 0)
+      }
+    case "file_transfer_get_chunk":
+      return {
+        type: "file_transfer_get_chunk",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        seq: wireReq(o, "seq", p, wireU32({ max: 1499 })),
+        eof: wireReq(o, "eof", p, wireBool),
+        data: wireReq(o, "data", p, wireStr({ maxBytes: 48000 }))
+      }
+    case "snapshot_query":
+      return {
+        type: "snapshot_query",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        op: wireReq(o, "op", p, readSyncSnapshotQueryOp),
+        locale: wireReq(o, "locale", p, wireStr({ maxBytes: 8 }))
+      }
+    case "snapshot_query_result":
+      return {
+        type: "snapshot_query_result",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        text: wireReq(o, "text", p, wireStr({ maxBytes: 30000 }))
+      }
+    case "snapshot_query_chunk":
+      return {
+        type: "snapshot_query_chunk",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        seq: wireReq(o, "seq", p, wireU32({ max: 1000 })),
+        eof: wireReq(o, "eof", p, wireBool),
+        text: wireReq(o, "text", p, wireStr({ maxBytes: 30000 }))
+      }
+    case "snapshot_ops":
+      return {
+        type: "snapshot_ops",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        op: wireReq(o, "op", p, readSyncSnapshotOp),
+        locale: wireReq(o, "locale", p, wireStr({ maxBytes: 8 })),
+        reason: wireOpt(o, "reason", p, wireStr({ maxBytes: 900 })),
+        waitExtends: wireOpt(o, "waitExtends", p, wireBool),
+        idempotencyKey: wireOpt(o, "idempotencyKey", p, wireStr({ maxBytes: 192 }))
+      }
+    case "snapshot_ops_result":
+      return {
+        type: "snapshot_ops_result",
+        id: wireReq(o, "id", p, wireStr({ nonEmpty: true })),
+        replyTo: wireReq(o, "replyTo", p, wireStr()),
+        from: wireReq(o, "from", p, wireStr({ nonEmpty: true })),
+        ok: wireReq(o, "ok", p, wireBool),
+        detail: wireNul(o, "detail", p, wireStr()),
+        text: wireReq(o, "text", p, wireStr({ maxBytes: 30000 }))
       }
     case "peer_announce":
       return {

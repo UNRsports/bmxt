@@ -1,5 +1,6 @@
 import type { UiAppearance, UiAppearanceLayer } from "./appearance"
 import type { UiLocale } from "./locale"
+import { normalizeLogLevel, type LogLevel } from "./log-level.ts"
 import {
   DEFAULT_SEARCH_LEGEND_MODE,
   normalizeSearchLegendMode,
@@ -16,6 +17,7 @@ export type SettingListPickerView =
   | "syncEnabled"
   | "syncAutoReconnect"
   | "searchLegend"
+  | "logLevel"
   | "fontSize"
   | "pickerFontSize"
   | "bgImage"
@@ -72,6 +74,7 @@ export type SettingDraftPatch = {
   sync?: boolean
   syncAutoReconnect?: boolean
   searchLegendMode?: SearchLegendMode
+  logLevel?: LogLevel
   syncHoldIntervalMs?: number
   cliDoorRetryMs?: number
   appearance?: SettingAppearancePatch
@@ -90,6 +93,7 @@ export function createSettingListPickerState(committed: UiSettings): SettingList
       searchLegendMode: normalizeSearchLegendMode(
         committed.searchLegendMode ?? DEFAULT_SEARCH_LEGEND_MODE
       ),
+      logLevel: normalizeLogLevel(committed.logLevel),
       syncHoldIntervalMs: committed.syncHoldIntervalMs,
       cliDoorRetryMs: committed.cliDoorRetryMs,
       appearance: { ...committed.appearance, picker: { ...committed.appearance.picker } }
@@ -137,6 +141,9 @@ export function applySettingDraftPatchToSettings(
       ...next,
       searchLegendMode: normalizeSearchLegendMode(patch.searchLegendMode)
     }
+  }
+  if (patch.logLevel !== undefined) {
+    next = { ...next, logLevel: patch.logLevel }
   }
   if (patch.syncHoldIntervalMs !== undefined) {
     next = { ...next, syncHoldIntervalMs: patch.syncHoldIntervalMs }
@@ -213,6 +220,7 @@ export function settingPickerRevertDraft(
       searchLegendMode: normalizeSearchLegendMode(
         committed.searchLegendMode ?? DEFAULT_SEARCH_LEGEND_MODE
       ),
+      logLevel: normalizeLogLevel(committed.logLevel),
       syncHoldIntervalMs: committed.syncHoldIntervalMs,
       cliDoorRetryMs: committed.cliDoorRetryMs,
       appearance: { ...committed.appearance, picker: { ...committed.appearance.picker } }

@@ -19,7 +19,7 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
   "back": [] as const,
   "close": [] as const,
   "dom": [
-    { head: "-list", trailingTokens: ["--normal","--with","--document","--viewport","--html","--react","--tag","--device","--tab","--scroll-scan","--scroll-step-vh","--scroll-max","--scroll-stable"] as const, tail: "rest" },
+    { head: "-list", trailingTokens: ["--normal","--with","--document","--viewport","--html","--react","--tag","--device","--tab","--scroll-scan","--scroll-step-vh","--scroll-max","--scroll-stable","--paths"] as const, tail: "rest" },
     { head: "-exit", trailingTokens: ["-list"] as const, tail: "none" },
     { head: "-setting", trailingTokens: ["-page-active"] as const, tail: "none" },
     { head: "help", trailingTokens: [] as const, tail: "none" }
@@ -61,6 +61,7 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
     { head: "-click", trailingTokens: [] as const, tail: "rest" },
     { head: "-move", trailingTokens: [] as const, tail: "rest" },
     { head: "-type", trailingTokens: [] as const, tail: "rest" },
+    { head: "-scroll", trailingTokens: ["--tab","--up","--down","--selector","--step","--device"] as const, tail: "rest" },
     { head: "help", trailingTokens: [] as const, tail: "none" }
   ] as const,
   "translate": [
@@ -82,7 +83,20 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
     { head: "help", trailingTokens: [] as const, tail: "none" }
   ] as const,
   "snapshot": [
-    { head: "-save", trailingTokens: [] as const, tail: "rest" }
+    { head: "-save", trailingTokens: ["--rule","--device"] as const, tail: "rest" },
+    { head: "-watch", trailingTokens: ["--rule","--device"] as const, tail: "rest" },
+    { head: "-unwatch", trailingTokens: ["--url","--device"] as const, tail: "rest" },
+    { head: "-watch-list", trailingTokens: ["--device"] as const, tail: "rest" },
+    { head: "-scan", trailingTokens: ["--up","--down","--max","--device"] as const, tail: "rest" },
+    { head: "-read", trailingTokens: ["--path","--device"] as const, tail: "rest" },
+    { head: "-rule-pick", trailingTokens: [] as const, tail: "rest" },
+    { head: "-rule-candidates", trailingTokens: ["--device"] as const, tail: "rest" },
+    { head: "-rule-preview", trailingTokens: ["--include","--exclude","--device"] as const, tail: "rest" },
+    { head: "-rule-set", trailingTokens: ["--scope","--url","--include","--exclude","--id","--device"] as const, tail: "rest" },
+    { head: "-rule-list", trailingTokens: ["--device"] as const, tail: "rest" },
+    { head: "-rule-delete", trailingTokens: ["--id","--device"] as const, tail: "rest" },
+    { head: "--open-url", trailingTokens: ["--store","--path"] as const, tail: "rest" },
+    { head: "--open-file", trailingTokens: ["--store","--path"] as const, tail: "rest" }
   ] as const,
   "picker": [] as const,
   "setting": [
@@ -90,6 +104,7 @@ export const COMMAND_SUBCOMMAND_BRANCHES: Record<string, readonly CommandSubcomm
     { head: "-set", trailingTokens: [] as const, tail: "rest" },
     { head: "-export", trailingTokens: [] as const, tail: "none" },
     { head: "-import", trailingTokens: [] as const, tail: "none" },
+    { head: "-log-export", trailingTokens: [] as const, tail: "none" },
     { head: "-bg-import", trailingTokens: ["--picker"] as const, tail: "none" },
     { head: "-reset-default", trailingTokens: [] as const, tail: "none" },
     { head: "-restore-setup", trailingTokens: [] as const, tail: "none" },
@@ -250,7 +265,7 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
     }
     case "nav": {
       const lower = token.toLowerCase()
-      return lower === "-enter" || lower === "-exit" || lower === "-windowclose" || lower === "-click" || lower === "-move" || lower === "-type" || lower === "help"
+      return lower === "-enter" || lower === "-exit" || lower === "-windowclose" || lower === "-click" || lower === "-move" || lower === "-type" || lower === "-scroll" || lower === "help"
     }
     case "translate": {
       const lower = token.toLowerCase()
@@ -266,13 +281,13 @@ export function isSecondToken(canonicalCmd: string, token: string): boolean {
     }
     case "snapshot": {
       const lower = token.toLowerCase()
-      return lower === "-save"
+      return lower === "-save" || lower === "-watch" || lower === "-unwatch" || lower === "-watch-list" || lower === "-scan" || lower === "-read" || lower === "-rule-pick" || lower === "-rule-candidates" || lower === "-rule-preview" || lower === "-rule-set" || lower === "-rule-list" || lower === "-rule-delete" || lower === "--open-url" || lower === "--open-file"
     }
     case "picker":
       return false
     case "setting": {
       const lower = token.toLowerCase()
-      return lower === "-list" || lower === "-set" || lower === "-export" || lower === "-import" || lower === "-bg-import" || lower === "-reset-default" || lower === "-restore-setup" || lower === "-storage" || lower === "-pick-dir" || lower === "-reload" || lower === "-snapshot-storage" || lower === "-snapshot-pick-dir" || lower === "-sync-guide" || lower === "-save" || lower === "-cancel" || lower === "-exit" || lower === "help"
+      return lower === "-list" || lower === "-set" || lower === "-export" || lower === "-import" || lower === "-log-export" || lower === "-bg-import" || lower === "-reset-default" || lower === "-restore-setup" || lower === "-storage" || lower === "-pick-dir" || lower === "-reload" || lower === "-snapshot-storage" || lower === "-snapshot-pick-dir" || lower === "-sync-guide" || lower === "-save" || lower === "-cancel" || lower === "-exit" || lower === "help"
     }
     case "tutorial": {
       const lower = token.toLowerCase()

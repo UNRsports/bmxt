@@ -419,6 +419,27 @@ mod tests {
             parse(&hold_admit_json("[", entry, 0.0))["error"],
             "invalid_queue"
         );
+        assert_eq!(
+            parse(&hold_admit_json("{}", entry, f64::NAN))["error"],
+            "invalid_now"
+        );
+        assert_eq!(
+            parse(&hold_admit_json("{}", "{", 0.0))["error"],
+            "invalid_entry"
+        );
+        assert_eq!(
+            parse(&hold_expire_json("{}", f64::NAN))["error"],
+            "invalid_now"
+        );
+        assert_eq!(parse(&hold_expire_json("[", 0.0))["error"], "invalid_queue");
+        assert_eq!(
+            parse(&hold_take_json("{}", "h1", f64::NAN))["error"],
+            "invalid_now"
+        );
+        assert_eq!(
+            parse(&hold_drop_sender_json("[", "a"))["error"],
+            "invalid_queue"
+        );
         let d = parse(&hold_drop_sender_json(&q, "a"));
         assert_eq!(d["dropped"].as_array().map(Vec::len), Some(1));
     }

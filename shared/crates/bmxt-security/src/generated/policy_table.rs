@@ -31,6 +31,17 @@ pub const REQUEST_POLICY_TABLE: &[(&str, PolicyClass)] = &[
     ("dom_list", PolicyClass::Dom),
     ("tab_capture", PolicyClass::Capture),
     ("nav_control", PolicyClass::Mutate),
+    ("storage_bridge_put", PolicyClass::Setup),
+    ("storage_bridge_get", PolicyClass::Setup),
+    ("storage_bridge_list", PolicyClass::Setup),
+    ("snapshot_file_stage", PolicyClass::Setup),
+    ("snapshot_file_open", PolicyClass::Setup),
+    ("file_transfer_begin", PolicyClass::Setup),
+    ("file_transfer_chunk", PolicyClass::Setup),
+    ("file_transfer_abort", PolicyClass::Setup),
+    ("file_transfer_get", PolicyClass::Setup),
+    ("snapshot_query", PolicyClass::Read),
+    ("snapshot_ops", PolicyClass::Mutate),
 ];
 
 /// EN: Mutate-class (request type, op tag) pairs that only steer an overlay and commit nothing.
@@ -41,6 +52,7 @@ pub const PASSIVE_OPS: &[(&str, &str)] = &[
     ("nav_control", "jump_query"),
     ("nav_control", "move_path"),
     ("nav_control", "heartbeat"),
+    ("nav_control", "scroll"),
 ];
 
 /// EN: (request type, op tag) pairs that close / remove browser state (§9.1). Always held; never passive.
@@ -49,6 +61,7 @@ pub const DESTRUCTIVE_OPS: &[(&str, &str)] = &[
     ("tabs_ops", "close_windows"),
     ("tabs_ops", "close_group"),
     ("bookmarks_ops", "remove"),
+    ("snapshot_ops", "rule_delete"),
 ];
 
 /// EN: Non-request types (responses / streams / broadcasts) handled by existing bus logic.
@@ -71,6 +84,20 @@ pub const PASS_THROUGH_TYPES: &[&str] = &[
     "nav_control_result",
     "mesh_peers",
     "mesh_signal",
+    "storage_bridge_put_result",
+    "storage_bridge_get_result",
+    "storage_bridge_get_chunk",
+    "storage_bridge_list_result",
+    "snapshot_file_stage_result",
+    "snapshot_file_open_result",
+    "file_transfer_begin_result",
+    "file_transfer_chunk_result",
+    "file_transfer_abort_result",
+    "file_transfer_get_result",
+    "file_transfer_get_chunk",
+    "snapshot_query_result",
+    "snapshot_query_chunk",
+    "snapshot_ops_result",
     "peer_announce",
     "hold_notice",
 ];

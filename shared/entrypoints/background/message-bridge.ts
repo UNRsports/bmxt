@@ -16,6 +16,7 @@ type RunCmdMessage = {
   sessionOrderLength?: number
   locale?: string
   hostKind?: string
+  transfer?: unknown
 }
 
 type NavControlMessage = {
@@ -72,7 +73,8 @@ export function setupMessageBridge(): void {
             message.sessionOrderLength,
             sender,
             message.locale,
-            message.hostKind
+            message.hostKind,
+            message.transfer
           )
         )
           .then((result) => safeSendResponse(sendResponse, result))

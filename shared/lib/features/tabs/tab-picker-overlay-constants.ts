@@ -68,7 +68,8 @@ export const ACTION_MENU_ITEMS_FOR_TAB = [
   { id: "reload" as const, messageKey: "tabs.picker.actionMenu.reload" as const },
   { id: "pin" as const, messageKey: "tabs.picker.actionMenu.pin" as const },
   { id: "bookmark" as const, messageKey: "tabs.picker.actionMenu.bookmark" as const },
-  { id: "snapshot" as const, messageKey: "tabs.picker.actionMenu.snapshot" as const }
+  { id: "snapshot" as const, messageKey: "tabs.picker.actionMenu.snapshot" as const },
+  { id: "snapshotWatch" as const, messageKey: "tabs.picker.actionMenu.snapshotWatchOn" as const }
 ] as const
 
 export const ACTION_MENU_ITEMS_FOR_WINDOW = [
@@ -103,6 +104,7 @@ export type ActionMenuItemDef = {
     | "tabs.picker.actionMenu.pin"
     | "tabs.picker.actionMenu.bookmark"
     | "tabs.picker.actionMenu.snapshot"
+    | "tabs.picker.actionMenu.snapshotWatchOn"
 }
 
 export function actionMenuItemsForKind(kind: SelectKind): readonly ActionMenuItemDef[] {

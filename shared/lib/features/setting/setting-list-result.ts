@@ -18,7 +18,10 @@ export function buildSettingListResult(
     uiSettings.promptFire,
     uiSettings.sync !== false,
     uiSettings.syncAutoReconnect !== false,
-    uiSettings.searchLegendMode
+    uiSettings.searchLegendMode,
+    undefined,
+    undefined,
+    uiSettings.logLevel
   )
   const records: ListRecord[] = rows.map((row) => ({
     kind: "setting.field",

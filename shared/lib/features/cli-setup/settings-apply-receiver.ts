@@ -10,10 +10,8 @@
 import { UI_SETTINGS_PRE_SETUP_BACKUP_KEY } from "../extension-storage/keys"
 import { parseSettingsExportJson } from "../setting/settings-export"
 import { loadUiSettings, mirrorUiSettingsToInternalCache, normalizeUiSettings } from "../setting/settings"
-import {
-  activateInternalUiSettingsStorage,
-  trySaveUiSettingsToExternal
-} from "../setting/settings-external-storage"
+import { trySaveUiSettingsToExternal } from "../setting/settings-external-storage"
+import { trySaveUiSettingsToBridge } from "../setting/settings-bridge-storage"
 import { loadUiSettingsStorageConfig } from "../setting/settings-storage-config"
 import type { PreSetupBackup } from "./pre-setup-backup.ts"
 import {
@@ -72,24 +70,25 @@ export async function applyRemoteSettingsChunk(
   }
   await chrome.storage.local.set({ [UI_SETTINGS_PRE_SETUP_BACKUP_KEY]: backup })
   const normalized = normalizeUiSettings(next)
-  // EN: External bundle first. Writing the internal cache fires a reload that prefers the external
-  //     bundle, so a stale bundle would otherwise overwrite the pushed settings.
-  // JA: 先に外部バンドルへ書く。内部キャッシュへの書き込みは外部優先の再読込を起こすため、
-  //     古いバンドルが残ると送られた設定が上書きされてしまう。
-  let switchedToInternal = false
-  if (storageConfig.mode === "external") {
-    try {
-      await trySaveUiSettingsToExternal(normalized)
-    } catch {
-      await activateInternalUiSettingsStorage()
-      switchedToInternal = true
-    }
-  }
+  // EN: Internal chrome.storage is canonical. Write it first, then mirror to FSA / CLI bridge.
+  //     A mirror failure keeps the current storage mode.
+  // JA: 内部 chrome.storage が正本。先に内部へ書き、そのあと FSA / CLI bridge へミラーする。
+  //     ミラー失敗でも保存先モードは落とさない。
   await mirrorUiSettingsToInternalCache(normalized)
+  let diskWriteFailed = false
+  try {
+    if (storageConfig.mode === "external") {
+      await trySaveUiSettingsToExternal(normalized)
+    } else if (storageConfig.mode === "bridge") {
+      await trySaveUiSettingsToBridge(normalized)
+    }
+  } catch {
+    diskWriteFailed = true
+  }
   await clearCliSetupSession()
   return {
     ok: true,
     applied: true,
-    detail: switchedToInternal ? "external_write_failed_switched_internal" : null
+    detail: diskWriteFailed ? "disk_mirror_write_failed" : null
   }
 }

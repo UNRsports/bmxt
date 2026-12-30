@@ -67,7 +67,9 @@ describe("receive path is non-transitive (§35.S2)", () => {
       "domList(",
       "tabCapture(",
       "searchQuery(",
-      "listTabs("
+      "listTabs(",
+      "snapshotQuery(",
+      "snapshotOps("
     ]
     for (const name of publicSends) {
       assert.ok(!receivePath.includes(`.${name}`), `receive path must not call .${name}`)

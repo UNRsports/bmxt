@@ -102,6 +102,79 @@
       "message": { "type": "tabs_changed", "id": "x11", "from": "dev-a", "at": 5, "reason": "open_tabs", "first": null }
     },
     {
+      "name": "storage_bridge_put seq >= total",
+      "message": {
+        "type": "storage_bridge_put",
+        "id": "xsb1",
+        "from": "dev-a",
+        "browser": "firefox",
+        "transferId": "tr-bridge",
+        "relPath": "settings.json",
+        "seq": 1,
+        "total": 1,
+        "data": "e30="
+      }
+    },
+    {
+      "name": "snapshot_file_stage slash in fileName",
+      "message": {
+        "type": "snapshot_file_stage",
+        "id": "xsfs1",
+        "from": "dev-a",
+        "browser": "firefox",
+        "transferId": "tr-snap",
+        "fileName": "snapshots/note.md",
+        "seq": 0,
+        "total": 1,
+        "data": "IyBOb3Rl"
+      }
+    },
+    {
+      "name": "snapshot_query with a change op",
+      "message": { "type": "snapshot_query", "id": "xsq1", "from": "dev-a", "op": { "kind": "watch", "tabId": 1, "rule": "" }, "locale": "en" }
+    },
+    {
+      "name": "snapshot_ops negative tab",
+      "message": { "type": "snapshot_ops", "id": "xso1", "from": "dev-a", "op": { "kind": "watch", "tabId": -1, "rule": "" }, "locale": "en" }
+    },
+    {
+      "name": "snapshot_ops bad rule scope",
+      "message": { "type": "snapshot_ops", "id": "xso2", "from": "dev-a", "op": { "kind": "rule_set", "id": "", "scope": "all", "url": "https://example.com/", "include": ["main"], "exclude": [] }, "locale": "en" }
+    },
+    {
+      "name": "snapshot_ops scan bad direction",
+      "message": { "type": "snapshot_ops", "id": "xso3", "from": "dev-a", "op": { "kind": "scan", "tabId": 4, "direction": "side", "maxSteps": 0 }, "locale": "en" }
+    },
+    {
+      "name": "nav_control scroll bad direction",
+      "message": { "type": "nav_control", "id": "x8s", "from": "dev-a", "tabId": 1, "op": { "kind": "scroll", "direction": "side" } }
+    },
+    {
+      "name": "snapshot_file_open bad store",
+      "message": {
+        "type": "snapshot_file_open",
+        "id": "xsfo1",
+        "from": "dev-a",
+        "browser": "chrome",
+        "store": "vault",
+        "path": "note.md"
+      }
+    },
+    {
+      "name": "storage_bridge_put unknown browser",
+      "message": {
+        "type": "storage_bridge_put",
+        "id": "xsb2",
+        "from": "dev-a",
+        "browser": "edge",
+        "transferId": "tr-bridge",
+        "relPath": "settings.json",
+        "seq": 0,
+        "total": 1,
+        "data": "e30="
+      }
+    },
+    {
       "name": "settings_apply seq >= total",
       "message": {
         "type": "settings_apply",
@@ -134,6 +207,15 @@
         "requestType": "open_tabs",
         "state": "granted_forever"
       }
+    },
+    {
+      "name": "file_transfer_chunk over FILE_TRANSFER_CHUNK_CHARS",
+      "repeat": { "path": ["data"], "char": "a", "count": 48001 },
+      "message": { "type": "file_transfer_chunk", "id": "x15", "from": "dev-a", "transferId": "t1", "seq": 0, "data": "" }
+    },
+    {
+      "name": "file_transfer_begin unknown target",
+      "message": { "type": "file_transfer_begin", "id": "x16", "from": "dev-a", "browser": "chrome", "transferId": "t1", "target": "home", "path": "settings.json", "size": 0, "sha256": "00", "total": 0 }
     }
   ]
 }

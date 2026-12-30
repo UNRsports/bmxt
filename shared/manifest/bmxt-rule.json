@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "streamSchema": "bmxt-rule/1",
-  "description": "BMXt inter-command stream (bmxtRule). Records use extensible [key, value] entry arrays.",
+  "description": "BMXt inter-command stream (bmxtRule). Records use extensible [key, value] entry arrays. Resource identity is factual absolute path, then channel (page / history / bookmark / snapshot), then instance key. url is a reference for URL actions, not snapshot identity.",
   "kinds": [
     {
       "id": "page.open",
       "domain": "page",
-      "description": "Open http(s) browser tab",
+      "description": "Open http(s) browser tab. Channel page; instance tabId.",
       "coreKeys": ["url", "pageTitle"],
-      "optionalKeys": ["tabId", "windowId", "groupId", "active", "favicon"]
+      "optionalKeys": ["tabId", "windowId", "groupId", "active", "favicon", "absolutePath", "channel", "deviceId", "deviceName", "remote"]
     },
     {
       "id": "page.window",
@@ -27,9 +27,9 @@
     {
       "id": "bookmark",
       "domain": "bookmark",
-      "description": "Bookmark entry",
+      "description": "Bookmark entry. Channel bookmark; instance bookmarkId, registered name, dateAdded.",
       "coreKeys": ["url", "pageTitle"],
-      "optionalKeys": ["dateAdded", "bookmarkId", "parentId"]
+      "optionalKeys": ["dateAdded", "bookmarkId", "parentId", "absolutePath", "channel", "deviceId", "deviceName", "remote"]
     },
     {
       "id": "bookmark.folder",
@@ -41,9 +41,9 @@
     {
       "id": "history",
       "domain": "history",
-      "description": "History visit entry",
+      "description": "History visit entry. Channel history; instance lastVisitTime. Browser delete remains URL-scoped.",
       "coreKeys": ["url", "pageTitle"],
-      "optionalKeys": ["lastVisitTime", "visitCount", "dayKey", "monthKey"]
+      "optionalKeys": ["lastVisitTime", "visitCount", "dayKey", "monthKey", "absolutePath", "channel", "deviceId", "deviceName", "remote"]
     },
     {
       "id": "history.month",
@@ -62,16 +62,16 @@
     {
       "id": "markdown.file",
       "domain": "markdown",
-      "description": "Saved Markdown snapshot file",
-      "coreKeys": ["url", "pageTitle"],
-      "optionalKeys": ["id", "fileName", "savedAt", "source"]
+      "description": "Saved Markdown snapshot file. Absolute path is snapshot://store/path. url is the origin page reference only.",
+      "coreKeys": ["absolutePath", "pageTitle"],
+      "optionalKeys": ["url", "id", "fileName", "savedAt", "source", "path", "store", "channel", "deviceId", "deviceName", "remote"]
     },
     {
       "id": "search.hit",
       "domain": "search",
-      "description": "Search projection row (may normalize to domain kinds later)",
+      "description": "Search projection row before channel remap. Identity is absolutePath + channel + instance key.",
       "coreKeys": ["url", "pageTitle"],
-      "optionalKeys": ["index", "source", "tabId", "hitCount", "pattern"]
+      "optionalKeys": ["index", "source", "channel", "absolutePath", "tabId", "hitCount", "pattern", "path", "store", "bookmarkId", "parentId", "dateAdded", "lastVisitTime", "visitCount", "fileName"]
     },
     {
       "id": "dom.node",

@@ -59,6 +59,14 @@ describe("buildSettingPickerRowCommandLine", () => {
       "setting -storage external"
     )
     assert.equal(
+      buildSettingPickerRowCommandLine("storage-mode-bridge", "storageMode", 0),
+      "setting -storage bridge"
+    )
+    assert.equal(
+      buildSettingPickerRowCommandLine("snapshot-storage-bridge", "snapshotStorageMode", 0),
+      "setting -snapshot-storage bridge"
+    )
+    assert.equal(
       buildSettingPickerRowCommandLine("reset-yes", "resetConfirm", 0),
       "setting -reset-default"
     )

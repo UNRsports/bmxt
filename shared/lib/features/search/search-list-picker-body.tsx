@@ -29,6 +29,8 @@ import {
 } from "../side-picker/plain/plain-text-picker-virtual"
 import type { SearchLegendMode } from "../setting/search-legend-mode"
 import { searchPickerSourceLabel, type PickerEntry } from "../side-picker/model/picker-entry"
+import { searchHitWhereText } from "./search-hit-location"
+import type { UiLocale } from "../setting/locale"
 import { useSearchPickerAltPreviewKit } from "./use-search-picker-alt-preview-kit"
 import { useSearchPickerResultsOpenTabNav } from "./use-search-picker-results-open-tab-nav"
 import { excerptAroundNeedleWithHighlight, SEARCH_PICKER_TEXT_CONTEXT_BYTES } from "./search-picker-excerpt"
@@ -39,6 +41,7 @@ import { SearchPickerBreadcrumb } from "./search-picker-breadcrumb"
 import { pickPageMatchForDisplay } from "./search-picker-page-match"
 import { SearchOpenDestinationPickerRow } from "./search-open-destination-picker-row"
 import type { SearchOpenDestinationRow } from "./search-open-destination"
+import type { SearchSnapshotActionRow } from "./search-snapshot-action"
 import { filterSearchPickerEntries } from "./peer/filter-search-picker-entries"
 import { resolveSearchHighlightAppearance } from "../setting/appearance"
 import { useUiSettings } from "../setting/use-ui-settings"
@@ -48,12 +51,12 @@ import type { SearchPickerListScrollHint } from "./use-search-picker-alt-preview
 const ROW_ID_PREFIX = "bmxt-search-row"
 
 /** EN: Estimated row height until the hidden probe row is measured. */
-const SEARCH_PICKER_ROW_HEIGHT_FALLBACK = 64
+const SEARCH_PICKER_ROW_HEIGHT_FALLBACK = 88
 
 /** EN: Detail hit rows are shorter than full result rows. */
 const SEARCH_PICKER_DETAIL_ROW_HEIGHT_FALLBACK = 40
 
-export type SearchListPickerView = "results" | "detail" | "destination"
+export type SearchListPickerView = "results" | "detail" | "destination" | "snapshot-action"
 
 export type SearchListPickerBodyProps = {
   headline: string
@@ -78,6 +81,8 @@ export type SearchListPickerBodyProps = {
   onConfirmDetailHit?: (index: number) => void
   destinationRows?: SearchOpenDestinationRow[]
   onConfirmDestination?: (index: number) => void
+  snapshotActionRows?: SearchSnapshotActionRow[]
+  onConfirmSnapshotAction?: (index: number) => void
   enableCommandMode?: boolean
   keyboardActive?: boolean
   pickerInputRef?: MutableRefObject<HTMLTextAreaElement | null>
@@ -168,7 +173,8 @@ function SearchListPickerRow({
   pattern,
   highlightNeedle,
   matchHi,
-  legendMode
+  legendMode,
+  locale
 }: {
   index: number
   entry: PickerEntry
@@ -177,6 +183,7 @@ function SearchListPickerRow({
   highlightNeedle: string
   matchHi: number
   legendMode: SearchLegendMode
+  locale: UiLocale
 }): ReactNode {
   const hiRow = index === hi
   const pageMatch = pickPageMatchForDisplay(entry.pageMatches, hiRow ? matchHi : 0)
@@ -196,6 +203,7 @@ function SearchListPickerRow({
   const textNeedle = highlightNeedle.trim() !== "" ? highlightNeedle : pattern
   const titleHighlightOccurrence = hiRow && titleNeedle.trim() !== "" ? 0 : undefined
   const textHighlightOccurrence = hiRow && textNeedle.trim() !== "" ? textExcerpt.highlightOccurrence : undefined
+  const whereText = searchHitWhereText(entry, locale)
 
   return (
     <div
@@ -206,6 +214,14 @@ function SearchListPickerRow({
       <div className="bmxt-search-picker-scope">
         {searchPickerSourceLabel(entry, legendMode)}
       </div>
+      {whereText.length > 0 ? (
+        <div className="bmxt-search-picker-field">
+          <div className="bmxt-search-picker-field-label">
+            {tSearch("search.hit.location.label", locale)}
+          </div>
+          <div className="bmxt-search-picker-location">{whereText}</div>
+        </div>
+      ) : null}
       <div className="bmxt-search-picker-field">
         <div className="bmxt-search-picker-field-label">title:</div>
         <div className="bmxt-search-picker-title">
@@ -255,6 +271,8 @@ export function SearchListPickerBody({
   onConfirmDetailHit,
   destinationRows = [],
   onConfirmDestination,
+  snapshotActionRows = [],
+  onConfirmSnapshotAction,
   enableCommandMode = false,
   keyboardActive = false,
   pickerInputRef,
@@ -289,9 +307,12 @@ export function SearchListPickerBody({
 
   const inDetailView = pickerView === "detail" && detailEntry != null
   const inDestinationView = pickerView === "destination"
+  const inSnapshotActionView = pickerView === "snapshot-action"
+  const inChoiceView = inDestinationView || inSnapshotActionView
+  const choiceRowCount = inSnapshotActionView ? snapshotActionRows.length : destinationRows.length
   const resultsFilterQuery = searchMode ? filterQuery : hlSearchPattern
   const visibleEntries = useMemo(() => {
-    if (statusOnly || inDetailView || inDestinationView) {
+    if (statusOnly || inDetailView || inChoiceView) {
       return entries
     }
     if (resultsFilterQuery.trim() === "") {
@@ -300,22 +321,22 @@ export function SearchListPickerBody({
     return filterSearchPickerEntries(entries, resultsFilterQuery)
   }, [
     entries,
-    inDestinationView,
+    inChoiceView,
     inDetailView,
     resultsFilterQuery,
     statusOnly
   ])
   const virtualItemCount = statusOnly
     ? 0
-    : inDestinationView
-      ? destinationRows.length
+    : inChoiceView
+      ? choiceRowCount
       : inDetailView
         ? detailHits.length
         : visibleEntries.length
   const useVirtualResults =
     !statusOnly &&
     !inDetailView &&
-    !inDestinationView &&
+    !inChoiceView &&
     visibleEntries.length >= PLAIN_PICKER_VIRTUALIZE_MIN
   const useVirtualDetail =
     inDetailView && detailEntry != null && detailHits.length >= PLAIN_PICKER_VIRTUALIZE_MIN
@@ -331,7 +352,7 @@ export function SearchListPickerBody({
     (action: SetStateAction<number>) => {
       setHiState((prev) => {
         const next = typeof action === "function" ? action(prev) : action
-        if (!inDetailView && !inDestinationView) {
+        if (!inDetailView && !inChoiceView) {
           const visible = visibleEntriesRef.current
           const sourceEntries = entriesRef.current
           if (visible.length > 0) {
@@ -349,12 +370,12 @@ export function SearchListPickerBody({
         return next
       })
     },
-    [inDestinationView, inDetailView, onHiChange]
+    [inChoiceView, inDetailView, onHiChange]
   )
   const lineCount = statusOnly
     ? statusLines.length
-    : inDestinationView
-      ? destinationRows.length
+    : inChoiceView
+      ? choiceRowCount
       : inDetailView
         ? detailHits.length
         : visibleEntries.length
@@ -362,16 +383,20 @@ export function SearchListPickerBody({
     () =>
       statusOnly
         ? statusLines
-        : inDestinationView
-          ? destinationRows.map((r) => r.label)
-          : inDetailView
+        : inSnapshotActionView
+          ? snapshotActionRows.map((r) => r.label)
+          : inChoiceView
+            ? destinationRows.map((r) => r.label)
+            : inDetailView
             ? detailHits.map((h) => h.displayText)
             : visibleEntries.map((e) => `${e.title}\n${e.url}`),
     [
       destinationRows,
       detailHits,
-      inDestinationView,
+      inChoiceView,
       inDetailView,
+      inSnapshotActionView,
+      snapshotActionRows,
       statusLines,
       statusOnly,
       visibleEntries
@@ -381,8 +406,10 @@ export function SearchListPickerBody({
   const rowHighlightNeedle =
     searchHighlightQuery.trim() !== "" ? searchHighlightQuery : pattern
 
-  const listResetKey = inDestinationView
-    ? `destination-${destinationRows.length}`
+  const listResetKey = inSnapshotActionView
+    ? `snapshot-action-${snapshotActionRows.length}`
+    : inChoiceView
+      ? `destination-${destinationRows.length}`
     : inDetailView
       ? `detail-${detailEntry?.id ?? ""}-${detailHits.length}`
       : `results-${entries.length}-${entries[0]?.id ?? ""}-${entries[entries.length - 1]?.id ?? ""}`
@@ -445,20 +472,20 @@ export function SearchListPickerBody({
   }, [lineCount, setHi])
 
   useEffect(() => {
-    if (statusOnly || inDetailView || inDestinationView) {
+    if (statusOnly || inDetailView || inChoiceView) {
       return
     }
     if (resultsFilterQuery.trim() === "") {
       return
     }
     setHi(0)
-  }, [inDestinationView, inDetailView, resultsFilterQuery, setHi, statusOnly])
+  }, [inChoiceView, inDetailView, resultsFilterQuery, setHi, statusOnly])
 
   useLayoutEffect(() => {
-    if ((inDetailView || inDestinationView) && subviewHiRef) {
+    if ((inDetailView || inChoiceView) && subviewHiRef) {
       subviewHiRef.current = hi
     }
-  }, [hi, inDestinationView, inDetailView, subviewHiRef])
+  }, [hi, inChoiceView, inDetailView, subviewHiRef])
 
   const altPreviewEnabled =
     keyboardActive &&
@@ -481,7 +508,7 @@ export function SearchListPickerBody({
     keyboardActive &&
     !statusOnly &&
     !inDetailView &&
-    !inDestinationView &&
+    !inChoiceView &&
     visibleEntries.length > 0
 
   const {
@@ -592,11 +619,11 @@ export function SearchListPickerBody({
   }, [followListScrollToHi, hi, lineCount, pickerView])
 
   useLayoutEffect(() => {
-    if (lineCount === 0 || statusOnly || inDetailView || inDestinationView) {
+    if (lineCount === 0 || statusOnly || inDetailView || inChoiceView) {
       return
     }
     scrollSearchPickerHighlightIntoViewAfterLayout(listRef.current, ROW_ID_PREFIX, hi)
-  }, [hi, inDestinationView, inDetailView, lineCount, matchHi, pickerView, statusOnly])
+  }, [hi, inChoiceView, inDetailView, lineCount, matchHi, pickerView, statusOnly])
 
   useLayoutEffect(() => {
     if (keyboardActive) {
@@ -624,17 +651,19 @@ export function SearchListPickerBody({
     [entries, onConfirmLineIndex, visibleEntries]
   )
 
-  const confirmLineIndex = inDestinationView
-    ? onConfirmDestination
-    : inDetailView
-      ? onConfirmDetailHit
-      : confirmResultsLineIndex
+  const confirmLineIndex = inSnapshotActionView
+    ? onConfirmSnapshotAction
+    : inChoiceView
+      ? onConfirmDestination
+      : inDetailView
+        ? onConfirmDetailHit
+        : confirmResultsLineIndex
 
   const { onInputKeyDown } = usePlainPickerKeyboard({
     lineCount: statusOnly ? 0 : lineCount,
     keyboardActive,
     sessionId,
-    enableCommandMode: statusOnly || inDetailView || inDestinationView ? false : enableCommandMode,
+    enableCommandMode: statusOnly || inDetailView || inChoiceView ? false : enableCommandMode,
     onReturnToPrompt,
     onConfirmLineIndex: statusOnly ? undefined : confirmLineIndex,
     hi,
@@ -657,11 +686,13 @@ export function SearchListPickerBody({
   const activeRowId =
     lineCount > 0 && hi >= 0 && hi < lineCount ? `${ROW_ID_PREFIX}-${hi}` : undefined
 
-  const listAriaLabel = inDestinationView
-    ? tSearch("search.picker.listAria.destination", locale)
-    : inDetailView
-      ? tSearch("search.picker.listAria.detail", locale)
-      : tSearch("search.picker.listAria.results", locale)
+  const listAriaLabel = inSnapshotActionView
+    ? tSearch("search.picker.listAria.snapshotAction", locale)
+    : inChoiceView
+      ? tSearch("search.picker.listAria.destination", locale)
+      : inDetailView
+        ? tSearch("search.picker.listAria.detail", locale)
+        : tSearch("search.picker.listAria.results", locale)
 
   const renderResultsRows = (start: number, end: number): ReactNode[] => {
     const slice: ReactNode[] = []
@@ -680,6 +711,7 @@ export function SearchListPickerBody({
           highlightNeedle={rowHighlightNeedle}
           matchHi={matchHi}
           legendMode={legendMode}
+          locale={locale}
         />
       )
     }
@@ -733,7 +765,7 @@ export function SearchListPickerBody({
   )
 
   useLayoutEffect(() => {
-    if (!useVirtual || statusOnly || inDestinationView || virtualItemCount === 0) {
+    if (!useVirtual || statusOnly || inChoiceView || virtualItemCount === 0) {
       return
     }
     const list = listRef.current
@@ -746,7 +778,7 @@ export function SearchListPickerBody({
     )
   }, [
     effectiveRowHeight,
-    inDestinationView,
+    inChoiceView,
     listResetKey,
     statusOnly,
     useVirtual,
@@ -834,6 +866,12 @@ export function SearchListPickerBody({
             aria-hidden>
             <div className="bmxt-search-picker-scope">[history]</div>
             <div className="bmxt-search-picker-field">
+              <div className="bmxt-search-picker-field-label">
+                {tSearch("search.hit.location.label", locale)}
+              </div>
+              <div className="bmxt-search-picker-location">{"\u00a0"}</div>
+            </div>
+            <div className="bmxt-search-picker-field">
               <div className="bmxt-search-picker-field-label">title:</div>
               <div className="bmxt-search-picker-title">
                 <span className="bmxt-search-picker-title-text">{"\u00a0"}</span>
@@ -860,6 +898,15 @@ export function SearchListPickerBody({
         ) : statusOnly ? (
           statusLines.map((line, i) => (
             <SearchListStatusRow key={i} index={i} line={line} hi={hi} />
+          ))
+        ) : inSnapshotActionView ? (
+          snapshotActionRows.map((row, i) => (
+            <SearchOpenDestinationPickerRow
+              key={`${row.mode}-${i}`}
+              index={i}
+              row={{ kind: "new_window", label: row.label }}
+              hi={hi}
+            />
           ))
         ) : inDestinationView ? (
           destinationRows.map((row, i) => (

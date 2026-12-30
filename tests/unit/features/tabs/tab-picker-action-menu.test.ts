@@ -3,7 +3,8 @@ import assert from "node:assert/strict"
 import type { TabPickerRow } from "../../../../shared/lib/features/tabs/picker-rows.ts"
 import {
   pinActionTurnsOn,
-  resolveActionMenuTabTargets
+  resolveActionMenuTabTargets,
+  snapshotWatchActionTurnsOn
 } from "../../../../shared/lib/features/tabs/tab-picker-action-menu.ts"
 
 describe("pinActionTurnsOn", () => {
@@ -16,6 +17,18 @@ describe("pinActionTurnsOn", () => {
   it("turns pin OFF only when every target is pinned", () => {
     assert.equal(pinActionTurnsOn([true]), false)
     assert.equal(pinActionTurnsOn([true, true]), false)
+  })
+})
+
+describe("snapshotWatchActionTurnsOn", () => {
+  it("prefers watch ON for unwatched or mixed selections", () => {
+    assert.equal(snapshotWatchActionTurnsOn([false]), true)
+    assert.equal(snapshotWatchActionTurnsOn([true, false]), true)
+  })
+
+  it("turns watch OFF only when every target URL is watched", () => {
+    assert.equal(snapshotWatchActionTurnsOn([true]), false)
+    assert.equal(snapshotWatchActionTurnsOn([true, true]), false)
   })
 })
 

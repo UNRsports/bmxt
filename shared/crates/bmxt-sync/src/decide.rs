@@ -17,9 +17,9 @@ use crate::mesh::{
 };
 use crate::service::{
     connect_target, connected_ids, disconnect_targets, door_answer, door_hello, door_start,
-    inbound_handshake, peer_gate, reachable_candidates, refresh_targets, stage_failure_guidance,
-    vault_reaction, BusRow, ConnectTarget, DoorAnswer, DoorHello, DoorHelloInput, HandshakePlain,
-    InboundHandshake, PriorPending, VaultAction,
+    inbound_handshake, peer_gate, peer_gate_wait, reachable_candidates, refresh_targets,
+    stage_failure_guidance, vault_reaction, BusRow, ConnectTarget, DoorAnswer, DoorHello,
+    DoorHelloInput, HandshakePlain, InboundHandshake, PriorPending, VaultAction,
 };
 
 /// EN: Largest decision input accepted (a mesh signal carries at most 32 000 + 64×4096 chars).
@@ -348,11 +348,13 @@ fn connect_target_json(obj: &Obj) -> Option<Value> {
 
 fn peer_gate_json(obj: &Obj) -> Option<Value> {
     let state = str_field(obj, "state")?;
+    let wait = Value::Bool(peer_gate_wait(state));
     Some(match peer_gate(state) {
-        Ok(()) => object(vec![("ready", Value::Bool(true))]),
+        Ok(()) => object(vec![("ready", Value::Bool(true)), ("wait", wait)]),
         Err(detail) => object(vec![
             ("ready", Value::Bool(false)),
             ("detail", text(&detail)),
+            ("wait", wait),
         ]),
     })
 }

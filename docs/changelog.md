@@ -21,7 +21,8 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 
 | CLI | Extension | Notes |
 |-----|------------|-------|
-| **0.4.6** | **0.97.1** | Password protection (old Family data is discarded and every device re-joins), every change from another device needs a person's approval (BMXt-gate), `| browse` → `| picker`, BMXT-WIRE/2 (`wireProtocol` 2). Update both together |
+| **0.4.7** | **0.97.2** | Snapshot watch and capture rules, CLI bridge copies, snapshots up to about 50 MB, `nav -scroll`, and optional standing allow for CLI / MCP. Protocol version stays 2; update both together to use the new features across devices |
+| 0.4.6 | 0.97.1 | Password protection (old Family data is discarded and every device re-joins), every change from another device needs a person's approval (BMXt-gate), `| browse` → `| picker`, BMXT-WIRE/2 (`wireProtocol` 2). Update both together |
 | 0.4.5 | 0.97.0 | *(release build failed; shipped as CLI 0.4.6 / extension 0.97.1)* |
 | 0.4.1 | 0.96.7 | *(not released; shipped as CLI 0.4.6 / extension 0.97.1)* |
 | 0.4.0 | 0.96.6 | `bmxt setup` wizard; Family envelopes v2 only — update both together |
@@ -30,6 +31,54 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 | 0.3.4 and earlier | *(not recorded in CLI notes)* | Pairing field started at CLI 0.3.5 |
 
 ## Extension
+
+### 0.97.2
+
+To use the CLI bridge, snapshot commands on another browser, and `nav -scroll` on other devices, update together with CLI 0.4.7. The communication protocol version stays 2.
+
+- [Behavior change] Settings and snapshots are now always kept inside the extension as the main copy. An external folder or Obsidian Vault holds a mirror. Run `setting -reload` to read the files on disk. If you saved snapshots to an external folder or Vault in an earlier version, run `setting -reload` once so search can find them
+- To use the new snapshot features and CLI bridge, also update the CLI on the same PC to 0.4.7 or later
+- Added "CLI bridge" as a place to keep a copy of settings and snapshots (`setting -storage bridge` / `setting -snapshot-storage bridge`). The copy goes in a folder managed by the CLI on the same PC, and this also works in Firefox. Snapshot storage can now be chosen separately from settings storage
+- Added `snapshot -watch` to keep recording a page's text. Captures of the same URL are merged, in the order they appeared, into one Markdown file. Watching runs only while the BMXt window is open; closing the window pauses it, and opening the window again resumes it. Stop a watch with `snapshot -unwatch`, and list watches with `snapshot -watch-list`. You can also start or stop a watch from the tab list view
+- Added `snapshot -scan` to scroll through a watched page and capture it, so text that appears only after scrolling can be collected
+- Added capture rules that save only the parts of a page you choose. Pick elements on the page with `snapshot -rule-pick`, or build a rule from suggested selectors, then add `--rule` when you save or watch
+- Added `snapshot -read` to show a saved snapshot, `snapshot --open-url` to open its original page, and `snapshot --open-file` to open the file through the CLI on the same PC
+- Adding `--device <device id>` to a snapshot command runs it in another connected browser. Saving, starting a watch, and other changes need approval in that browser
+- Defined BMXT-SNAPSHOT version 1 for the snapshot file format and storage layout. Snapshots saved earlier can still be read
+- One snapshot can now hold up to about 50 MB. If reading the page does not finish in time, BMXt reports an error. Snapshots inside the extension are now stored one file at a time, and earlier snapshots are carried over automatically
+- Files now move to and from the CLI in pieces, so large snapshots can be saved to the CLI bridge. While a transfer you started is running, the prompt shows progress. Ctrl+C or closing the window cancels only the file being sent
+- Showing a snapshot or previewing a capture rule displays up to about the first 2 MB, and says so when text was left out. Snapshot search shows up to 100 matching lines per snapshot
+- Search results now list the same URL on separate rows for an open tab, browsing history, a bookmark, and a snapshot, and show where each hit is. On a snapshot row, you can open either the original page or the file. Search also includes snapshots saved in the CLI bridge; add `--peers` to search the snapshots the CLI keeps for every browser
+- When you approve a change from the CLI or MCP, you can allow further changes from that device until this prompt window closes. Approval one request at a time remains the default. Closing and deleting are still approved one at a time. While the allow is on, the window has a red frame, and you can revoke it
+- Requests from other devices, and what happened to them, now appear in the prompt log as `[sync]` lines. Change how much is shown with `setting -set log-level`. Save the whole log since the window opened with `setting -log-export`
+- Added `nav -scroll` to scroll a page without clicking. It also works on tabs in other devices
+- Added `--paths` to `dom -list` so each row can include the element's path on the page. Listing a tab in another device includes paths by default
+- When another device has not allowed reading its pages, the guidance now shows this device's ID, which that device uses to allow it
+- Only the prompt window now holds connections to the Family and the CLI, which prevents the same connection from being opened twice
+- Fixed the first ↑ / ↓ key not showing command history, for example right after opening the prompt
+
+#### Large snapshots and chunked file transfer (§51)
+
+- A snapshot now holds up to about 50 MB. `snapshot -save` no longer saves only the beginning of a slow page; it reports a timeout instead
+- Files sent to and read from the CLI bridge travel in chunks with the new `file_transfer` feature and are checked with SHA-256. This fixes saves of files over about 49 KB failing with `storage bridge send failed`. An older CLI is reported as needing an update
+- While a snapshot or settings command you ran moves files, the prompt shows progress and waits. Ctrl+C or closing the window discards the file in transit and keeps finished files and the internal snapshot. Automatic watch saves and CLI / MCP saves transfer in the background
+- Internal snapshots, watch registrations, and the watch cache moved to IndexedDB (`bmxt_snapshots`), one record per file. Existing data is migrated on first use. BMXT-SNAPSHOT stays at version 1
+- `snapshot -read` shows at most 2 MB and points to `--open-file` for the rest. Remote reads say when text was left out. Search reports up to 100 matching lines per snapshot, or 3 lines for an empty pattern
+- The CLI records each snapshot in `snapshots/index.json` as it lands, refuses to overwrite snapshots of an unknown version, and sends `settings_apply` in smaller chunks
+
+#### Activity log levels (§50)
+
+- `[sync]` activity lines now have a severity (`warn` · `info` · `debug` · `trace`), and the prompt shows `info` and above by default, so keepalives and other routine traffic no longer scroll by
+- New `setting -set log-level warn|info|debug|trace|default` (also in the settings picker) changes the threshold. `setting -log-export` still saves every line
+- The CLI stores and lists `log-level`. No wire change
+
+#### Standing allow for CLI / MCP and the activity log (§49)
+
+- Approving a change from a CLI peer (including MCP) or an unknown device now offers `1` run once or `2` allow that device's changes **until this prompt window closes**. One-at-a-time approval stays the default. The allow covers every route through that CLI and ends when the window closes or reloads, the device disconnects, the key is locked, or you revoke it. Closing and deleting are still approved one at a time
+- A red frame marks the window while such an allow is active, `*` precedes the name of each connected device whose changes run without asking, and the grant bar (now "Standing allows") revokes it. Granting, use, and revocation are recorded in `sync -audit`
+- The prompt log shows `[sync]` activity lines for everything received from other devices: the request, the decision, and the result. Passwords, confirmation codes, typed page text, and page contents are left out
+- New `setting -log-export` saves the window's whole log, including cleared lines, as `bmxt-prompt-log-YYYYMMDD-HHMMSS.txt`
+- The CLI's MCP description explains the new choice, and the REPL points `setting -log-export` to the extension. No wire change
 
 ### 0.97.1
 
@@ -309,6 +358,27 @@ The details below are grouped by the order in which the work was done. Where two
 ## CLI (BMXtCLI)
 
 GitHub Releases: tags `cli-v*` · [releases](https://github.com/UNRsports/bmxt/releases).
+
+### 0.4.7
+
+Paired extension: **0.97.2**
+
+- Snapshot commands can now run in a connected browser (for example `snapshot -watch <tabId> --device <id>`). Saving, watching, reading, and rule commands other than picking elements on the page work from the REPL, `bmxt exec`, and MCP. `--device` can be omitted when only one browser is connected. Saving, starting a watch, and other changes wait for approval in that browser
+- Added support for "CLI bridge". When the extension on the same PC uses `setting -storage bridge` or `setting -snapshot-storage bridge`, the CLI saves a copy of its settings and snapshots in `~/.config/bmxt/bridge/<browser>/bmxt-ui-settings/`
+- File transfers with the extension now go in pieces, so snapshots of up to about 50 MB can move through the CLI bridge. A file is saved only after its size and contents match, and a transfer that stops partway is discarded
+- Searches sent from the extension now include the snapshots the CLI bridge keeps for each browser
+- The CLI now handles `snapshot --open-file` from the extension and opens the snapshot Markdown file in the OS default app
+- Bridge snapshots can also be opened from the CLI. `snapshot --open-file --store bridge --path <path>` opens the file in the default app from the REPL and prints its contents with `bmxt exec`. `snapshot --open-url` opens the original page in a connected browser
+- Added support for BMXT-SNAPSHOT version 1, which defines the snapshot file format and storage layout
+- When `snapshot -read` or a capture-rule preview runs in a connected browser, it shows up to about the first 2 MB and says so when text was left out
+- `search -list` results now show where each hit is (an open tab, browsing history, a bookmark, a snapshot's storage location, and so on)
+- Added `nav -scroll --tab <tabId> --up|--down [--selector <selector>] [--step <vh>] --device <id>` to scroll a page without clicking; it does not wait for approval
+- `dom -list` and MCP `dom_list` now include each element's path on the page by default (extension 0.97.2 or later)
+- In extension 0.97.2, when approving a change from the CLI or MCP, you can allow further changes from this CLI until that prompt window closes. Approval one request at a time remains the default, and closing and deleting are always approved one at a time. The MCP descriptions were updated to match
+- When reading a page is not allowed, the guidance now shows this CLI's device ID, which the browser uses with `sync -allow`
+- `setting -set log-level` can now be stored and listed (it changes how much `[sync]` activity the browser prompt shows). Running `setting -log-export` in the REPL points you to the extension
+- `bmxt setup` now sends settings in smaller pieces, so larger settings can be transferred
+- To use the new snapshot features and `nav -scroll`, update together with extension 0.97.2 and restart `bmxt daemon`
 
 ### 0.4.6
 

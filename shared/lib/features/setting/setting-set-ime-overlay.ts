@@ -53,7 +53,7 @@ export function resolveSettingSetImeOverlay(
       }
     }
     if (second === "-storage") {
-      const cands = matchCandidates(["internal", "external"], prefix, matchMode)
+      const cands = matchCandidates(["internal", "external", "bridge"], prefix, matchMode)
       if (cands.length === 0) {
         return null
       }
@@ -66,7 +66,11 @@ export function resolveSettingSetImeOverlay(
       }
     }
     if (second === "-snapshot-storage") {
-      const cands = matchCandidates(["bundled", "vault"], prefix, matchMode)
+      const cands = matchCandidates(
+        ["bundled", "vault", "internal", "external", "bridge"],
+        prefix,
+        matchMode
+      )
       if (cands.length === 0) {
         return null
       }

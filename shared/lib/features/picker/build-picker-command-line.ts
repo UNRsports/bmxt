@@ -38,6 +38,50 @@ export function buildSessionSwitchSubmitLine(
   return buildSessionSwitchCommandLine(row, allRows)
 }
 
+export type SnapshotOpenMode = "url" | "file"
+
+/**
+ * EN: `snapshot --open-url|--open-file --store <store> --path <path>` from a snapshot hit.
+ * JA: snapshot ヒットから開く行。picker は store/path を載せるだけ。
+ */
+export function buildSnapshotOpenCommandLine(
+  entry: PickerEntry,
+  mode: SnapshotOpenMode
+): string | null {
+  if (entry.source !== "snapshot") {
+    return null
+  }
+  const store = entry.meta?.store?.trim() ?? ""
+  const path = entry.meta?.path?.trim() ?? ""
+  if ((store !== "internal" && store !== "bridge") || path.length === 0) {
+    return null
+  }
+  const flag = mode === "file" ? "--open-file" : "--open-url"
+  return `snapshot ${flag} --store ${store} --path ${shellQuote(path)}`
+}
+
+/** EN: Always quote selectors so `#`, `>` and backslashes reach Rust unchanged. */
+function quoteSelector(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`
+}
+
+/** EN: `snapshot -rule-set …` from the page element picker's selection. */
+export function buildSnapshotRuleSetCommandLine(input: {
+  scope: string
+  url: string
+  include: readonly string[]
+  exclude: readonly string[]
+}): string {
+  const parts = ["snapshot -rule-set", `--scope ${shellQuote(input.scope)}`, `--url ${shellQuote(input.url)}`]
+  for (const selector of input.include) {
+    parts.push(`--include ${quoteSelector(selector)}`)
+  }
+  for (const selector of input.exclude) {
+    parts.push(`--exclude ${quoteSelector(selector)}`)
+  }
+  return parts.join(" ")
+}
+
 /** EN: Open a search hit URL (window / group / new-window flags). */
 export function buildSearchOpenCommandLine(
   entry: PickerEntry,
@@ -300,6 +344,52 @@ export function buildTabPinCommandLine(
     return `${head} ${ids.join(" ")} --device ${deviceId}`
   }
   return `${ids.map((id) => `#t:${id}`).join(" ")} | ${head}`
+}
+
+/**
+ * EN: `snapshot -watch <tabId>` or `snapshot -unwatch <tabId>` lines for the tab picker.
+ *     Multiple tabs become a `;` compound. The picker only submits these lines.
+ * JA: タブピッカー用の `snapshot -watch <tabId>` / `snapshot -unwatch <tabId>`。
+ *     複数タブは `;` の複合行にする。picker はこの行を送るだけ。
+ */
+export function buildSnapshotWatchToggleCommandLine(
+  tabIds: readonly number[],
+  enable: boolean
+): string | null {
+  const ids: number[] = []
+  for (const id of tabIds) {
+    if (!Number.isInteger(id) || id <= 0) {
+      continue
+    }
+    if (!ids.includes(id)) {
+      ids.push(id)
+    }
+  }
+  if (ids.length === 0) {
+    return null
+  }
+  const head = enable ? "snapshot -watch" : "snapshot -unwatch"
+  return ids.map((id) => `${head} ${id}`).join(" ; ")
+}
+
+/**
+ * EN: `snapshot -save <tabId>` lines for the tab picker. Multiple tabs become a `;` compound.
+ * JA: タブピッカー用の `snapshot -save <tabId>`。複数タブは `;` の複合行にする。
+ */
+export function buildSnapshotSaveCommandLine(tabIds: readonly number[]): string | null {
+  const ids: number[] = []
+  for (const id of tabIds) {
+    if (!Number.isInteger(id) || id <= 0) {
+      continue
+    }
+    if (!ids.includes(id)) {
+      ids.push(id)
+    }
+  }
+  if (ids.length === 0) {
+    return null
+  }
+  return ids.map((id) => `snapshot -save ${id}`).join(" ; ")
 }
 
 /**

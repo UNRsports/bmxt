@@ -145,6 +145,27 @@ export function remoteSearchHitsToListRecords(
     if (hit.windowId !== null) {
       fields.windowId = hit.windowId
     }
+    if (typeof hit.path === "string" && hit.path.trim().length > 0) {
+      fields.path = hit.path.trim()
+    }
+    if (hit.store === "internal" || hit.store === "bridge") {
+      fields.store = hit.store
+    }
+    if (typeof hit.absolutePath === "string" && hit.absolutePath.trim().length > 0) {
+      fields.absolutePath = hit.absolutePath.trim()
+    }
+    if (typeof hit.bookmarkId === "string" && hit.bookmarkId.trim().length > 0) {
+      fields.bookmarkId = hit.bookmarkId.trim()
+    }
+    if (typeof hit.dateAdded === "number" && Number.isFinite(hit.dateAdded)) {
+      fields.dateAdded = hit.dateAdded
+    }
+    if (typeof hit.lastVisitTime === "number" && Number.isFinite(hit.lastVisitTime)) {
+      fields.lastVisitTime = hit.lastVisitTime
+    }
+    if (typeof hit.visitCount === "number" && Number.isFinite(hit.visitCount)) {
+      fields.visitCount = hit.visitCount
+    }
     return {
       kind: "search.hit" as const,
       fields,

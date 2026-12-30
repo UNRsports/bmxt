@@ -11,7 +11,8 @@ use bmxt_core::ir::{DispatchBundle, HostEffect, UiAction};
 use bmxt_core::pipe_consumer::{classify_pipe_consumer, PipeConsumerClass};
 use bmxt_core::run_line;
 use bmxt_sync_wire::{
-    BookmarkImportItem, SyncBookmarksOp, SyncNavControlOp, SyncRemoteTabRow, SyncTabsOp,
+    BookmarkImportItem, SyncBookmarksOp, SyncNavControlOp, SyncRemoteSearchHit, SyncRemoteTabRow,
+    SyncTabsOp,
 };
 
 use bmxt_ui_settings::UiSettings;
@@ -519,7 +520,9 @@ impl<'a> CliHostAdapter<'a> {
                     }
                 }
                 for effect in effects {
-                    self.apply_effect(effect).await?;
+                    if let Err(err) = self.apply_effect(effect).await {
+                        return self.snapshot_failure_outcome(err);
+                    }
                 }
                 Ok(RunOutcome::status(exit_status))
             }
@@ -984,6 +987,16 @@ impl<'a> CliHostAdapter<'a> {
                 self.apply_nav_path_action("type_path", tab_id, &path, &device_id, &text)
                     .await
             }
+            HostEffect::NavScroll {
+                tab_id,
+                direction,
+                selector,
+                step_vh,
+                device_id,
+            } => {
+                self.apply_nav_scroll(tab_id, &direction, &selector, step_vh, &device_id)
+                    .await
+            }
             HostEffect::HistoryDeleteUrl { .. }
             | HostEffect::HistoryDeleteRange { .. } => Err(anyhow!(
                 "history delete is not supported on CLI (peer history delete is out of scope)"
@@ -1059,6 +1072,7 @@ impl<'a> CliHostAdapter<'a> {
                 scroll_step_vh,
                 scroll_max,
                 scroll_stable,
+                show_paths: _,
             } => {
                 let device_id = device_id.trim();
                 if device_id.is_empty() || tab_id < 0 {
@@ -1083,6 +1097,9 @@ impl<'a> CliHostAdapter<'a> {
                 } else {
                     None
                 };
+                // EN: Remote and MCP default to showing paths (todo §47).
+                // JA: 遠隔と MCP は既定でパスを付ける（todo §47）。
+                let paths = client.peer_supports(&remote, "dom_list_paths").await;
                 let lines = client
                     .dom_list_on(
                         &self.cfg.device_id,
@@ -1096,6 +1113,7 @@ impl<'a> CliHostAdapter<'a> {
                         step,
                         max_steps,
                         stable,
+                        paths,
                     )
                     .await?;
                 for line in lines {
@@ -1145,11 +1163,141 @@ impl<'a> CliHostAdapter<'a> {
                 self.out(format!("tab-shot-data:{data}"));
                 Ok(())
             }
+            HostEffect::SnapshotOpen { mode, store, path } => {
+                self.apply_snapshot_open(&mode, &store, &path).await
+            }
+            HostEffect::SnapshotOps {
+                op,
+                tab_id,
+                url,
+                rule,
+                rule_json,
+                device_id,
+            } => {
+                let wire = crate::snapshot_remote::change_op(&op, tab_id, &url, &rule, &rule_json)
+                    .ok_or_else(|| anyhow!(t_cli("cmd.snapshot.remote.rejected", &[])))?;
+                let remote = self.resolve_snapshot_remote(&device_id).await?;
+                let locale = crate::msgs::cli_locale();
+                let reply = self
+                    .require_client()?
+                    .snapshot_ops_on(&self.cfg.device_id, &remote, wire, &locale)
+                    .await?;
+                self.emit_snapshot_reply(reply)
+            }
+            HostEffect::SnapshotQuery {
+                op,
+                tab_id,
+                path,
+                selection_json,
+                device_id,
+            } => {
+                let wire = crate::snapshot_remote::query_op(&op, tab_id, &path, &selection_json)
+                    .ok_or_else(|| anyhow!(t_cli("cmd.snapshot.remote.rejected", &[])))?;
+                let remote = self.resolve_snapshot_remote(&device_id).await?;
+                let locale = crate::msgs::cli_locale();
+                let reply = self
+                    .require_client()?
+                    .snapshot_query_on(&self.cfg.device_id, &remote, wire, &locale)
+                    .await?;
+                self.emit_snapshot_reply(reply)
+            }
             other => Err(anyhow!(
                 "host effect not supported on CLI: {}",
                 effect_kind(&other)
             )),
         }
+    }
+
+    /// EN: The named peer, or the only connected one when `--device` is omitted.
+    /// JA: 指定されたピア。`--device` を省いたときは接続中の 1 台。
+    async fn resolve_snapshot_remote(&self, device_id: &str) -> Result<String> {
+        let client = self.require_client()?;
+        let device = device_id.trim();
+        if !device.is_empty() {
+            return client.resolve_remote_id(device).await;
+        }
+        let peers = client.list_connected().await;
+        match peers.as_slice() {
+            [] => Err(anyhow!("no connected peers")),
+            [(id, _)] => Ok(id.clone()),
+            _ => Err(anyhow!(t_cli("cmd.snapshot.remote.needDevice", &[]))),
+        }
+    }
+
+    fn emit_snapshot_reply(&mut self, reply: crate::bus::SnapshotReply) -> Result<()> {
+        for line in crate::snapshot_remote::reply_lines(&reply.text) {
+            self.out(line);
+        }
+        if !reply.ok {
+            return Err(crate::snapshot_remote::SnapshotPeerFailure.into());
+        }
+        Ok(())
+    }
+
+    /// EN: Turn a peer snapshot failure into exit status 1 so its stdout lines are kept.
+    fn snapshot_failure_outcome(&mut self, err: anyhow::Error) -> Result<RunOutcome> {
+        if err
+            .downcast_ref::<crate::snapshot_remote::SnapshotPeerFailure>()
+            .is_none()
+        {
+            return Err(err);
+        }
+        self.err(err.to_string());
+        Ok(RunOutcome::status(EXIT_FAILURE))
+    }
+
+    async fn apply_snapshot_open(&mut self, mode: &str, store: &str, path: &str) -> Result<()> {
+        let config_dir = crate::config::CliConfig::config_dir()?;
+        let doc = match crate::snapshot_open::load_cli_bridge_snapshot(&config_dir, store, path) {
+            Ok(doc) => doc,
+            Err(reason) if reason == "internal" => {
+                return Err(anyhow!(t_cli("cmd.snapshot.open.cliInternal", &[])));
+            }
+            Err(_) => {
+                return Err(anyhow!(t_cli(
+                    "cmd.snapshot.open.notFound",
+                    &[("store", store), ("path", path)]
+                )));
+            }
+        };
+        if mode == "file" {
+            if self.mode.allows_interactive_ui() {
+                if let Ok(abs) =
+                    crate::snapshot_open::resolve_cli_bridge_snapshot_path(&config_dir, store, path)
+                {
+                    if crate::snapshot_open::xdg_open_path(&abs).is_ok() {
+                        self.out(t_cli(
+                            "cmd.snapshot.open.fileOpened",
+                            &[("path", &abs.to_string_lossy())],
+                        ));
+                        return Ok(());
+                    }
+                }
+            }
+            for line in doc.markdown.lines() {
+                self.out(line.to_string());
+            }
+            return Ok(());
+        }
+        if mode != "url" {
+            return Err(anyhow!(t_cli(
+                "cmd.snapshot.open.rejected",
+                &[("path", path)]
+            )));
+        }
+        let url = doc.url.trim();
+        if url.is_empty() {
+            return Err(anyhow!(t_cli(
+                "cmd.snapshot.open.noUrl",
+                &[("path", &doc.path)]
+            )));
+        }
+        let opened = self
+            .require_client()?
+            .open_tabs(&self.cfg.device_id, vec![url.to_string()], None)
+            .await?;
+        self.out(format!("opened: {opened:?}"));
+        Ok(())
     }
 
     async fn run_cli_dom_wizard(&mut self) -> Result<RunOutcome> {
@@ -1188,6 +1336,17 @@ impl<'a> CliHostAdapter<'a> {
                         let _ = other;
                         self.out("help");
                     }
+                }
+                Ok(RunOutcome::status(EXIT_SUCCESS))
+            }
+            UiAction::SnapshotSave { line, rule } => {
+                let Some(effect) = bmxt_core::snapshot_remote::save_effect_from_ui(&line, &rule)
+                else {
+                    self.err(t_cli("cmd.snapshot.error.badTabId", &[("tabId", &line)]));
+                    return Ok(RunOutcome::status(EXIT_MISUSE));
+                };
+                if let Err(err) = self.apply_effect(effect).await {
+                    return self.snapshot_failure_outcome(err);
                 }
                 Ok(RunOutcome::status(EXIT_SUCCESS))
             }
@@ -1522,6 +1681,10 @@ impl<'a> CliHostAdapter<'a> {
                 self.err(t_cli("security.password.cliHint", &[]));
                 Ok(RunOutcome::status(EXIT_MISUSE))
             }
+            UiAction::SettingLogExport => {
+                self.err(t_cli("cmd.cli.setting.logExportHint", &[]));
+                Ok(RunOutcome::status(EXIT_MISUSE))
+            }
             UiAction::SyncAudit => {
                 self.err(t_cli("security.audit.cliHint", &[]));
                 Ok(RunOutcome::status(EXIT_MISUSE))
@@ -1549,9 +1712,15 @@ impl<'a> CliHostAdapter<'a> {
             } else {
                 tagged.peer_display_name.as_str()
             };
+            let location = search_hit_location_cli(hit);
+            let loc_part = if location.is_empty() {
+                String::new()
+            } else {
+                format!(" · {location}")
+            };
             self.out(format!(
-                "[{}@{}] {} — {}{}",
-                hit.source, peer, hit.title, hit.url, id_part
+                "[{}@{}] {} — {}{}{}",
+                hit.source, peer, hit.title, hit.url, id_part, loc_part
             ));
         }
         self.out(format!("({} hits)", hits.len()));
@@ -1821,6 +1990,47 @@ impl<'a> CliHostAdapter<'a> {
             .nav_control_on(&self.cfg.device_id, &remote, tab_id, op)
             .await?;
         self.out("ok");
+        Ok(())
+    }
+
+    /**
+     * EN: `nav -scroll` via peer `nav_control` `scroll` (policyPassive).
+     * JA: peer `nav_control` の `scroll`（policyPassive）で `nav -scroll` を実行する。
+     */
+    async fn apply_nav_scroll(
+        &mut self,
+        tab_id: i64,
+        direction: &str,
+        selector: &str,
+        step_vh: i64,
+        device_id: &str,
+    ) -> Result<()> {
+        if tab_id < 0 {
+            return Err(anyhow!("nav -scroll: bad tab id"));
+        }
+        let device = device_id.trim();
+        if device.is_empty() {
+            return Err(anyhow!(t_cli("cmd.cli.nav.scrollNeedDevice", &[])));
+        }
+        let step = u32::try_from(step_vh).unwrap_or(100);
+        let client = self.require_client()?;
+        let remote = client.resolve_remote_id(device).await?;
+        let detail = client
+            .nav_control_on(
+                &self.cfg.device_id,
+                &remote,
+                tab_id,
+                SyncNavControlOp::Scroll {
+                    direction: direction.to_string(),
+                    selector: selector.to_string(),
+                    step_vh: step,
+                },
+            )
+            .await?;
+        match detail {
+            Some(text) if !text.is_empty() => self.out(text),
+            _ => self.out("ok"),
+        }
         Ok(())
     }
 
@@ -2748,6 +2958,9 @@ fn effect_kind(effect: &HostEffect) -> &'static str {
         HostEffect::SearchList { .. } => "search_list",
         HostEffect::SearchPage { .. } => "search_page",
         HostEffect::SearchSnapshot { .. } => "search_snapshot",
+        HostEffect::SnapshotOpen { .. } => "snapshot_open",
+        HostEffect::SnapshotOps { .. } => "snapshot_ops",
+        HostEffect::SnapshotQuery { .. } => "snapshot_query",
         HostEffect::SessionNew { .. } => "session_new",
         HostEffect::SessionNext => "session_next",
         HostEffect::SessionPrev => "session_prev",
@@ -2775,6 +2988,7 @@ fn effect_kind(effect: &HostEffect) -> &'static str {
         HostEffect::NavClick { .. } => "nav_click",
         HostEffect::NavMove { .. } => "nav_move",
         HostEffect::NavType { .. } => "nav_type",
+        HostEffect::NavScroll { .. } => "nav_scroll",
         _ => "other_host_effect",
     }
 }
@@ -2811,6 +3025,65 @@ fn effect_is_bare_device(effect: &HostEffect) -> bool {
     }
 }
 
+fn search_hit_location_cli(hit: &SyncRemoteSearchHit) -> String {
+    let sources: Vec<&str> = hit
+        .source
+        .split(',')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .collect();
+    if sources.contains(&"snapshot") {
+        let path = hit
+            .path
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| t_cli("search.hit.location.noPath", &[]));
+        let channel = match hit.store.as_deref() {
+            Some("bridge") => t_cli("search.hit.location.snapshotBridge", &[("path", &path)]),
+            Some("internal") => t_cli("search.hit.location.snapshotInternal", &[("path", &path)]),
+            _ => t_cli("search.hit.location.snapshot", &[("path", &path)]),
+        };
+        if let Some(absolute) = hit
+            .absolute_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            return format!("{absolute} · {channel}");
+        }
+        return channel;
+    }
+
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(absolute) = hit
+        .absolute_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        parts.push(absolute.to_string());
+    } else if !hit.url.trim().is_empty() {
+        parts.push(hit.url.trim().to_string());
+    }
+    if sources.contains(&"page") {
+        if let Some(tab_id) = hit.tab_id {
+            let tab = tab_id.to_string();
+            parts.push(t_cli("search.hit.location.page", &[("tabId", &tab)]));
+        } else {
+            parts.push(t_cli("search.hit.location.pageUnknownTab", &[]));
+        }
+    }
+    if sources.contains(&"bookmark") {
+        parts.push(t_cli("search.hit.location.bookmark", &[]));
+    }
+    if sources.contains(&"history") {
+        parts.push(t_cli("search.hit.location.history", &[]));
+    }
+    parts.join(" · ")
+}
+
 fn ui_kind(action: &UiAction) -> &'static str {
     match action {
         UiAction::ClosePicker { .. } => "close_picker",
@@ -2830,6 +3103,7 @@ fn ui_kind(action: &UiAction) -> &'static str {
         UiAction::SettingSave => "setting_save",
         UiAction::SettingSet { .. } => "setting_set",
         UiAction::ShowHelp => "show_help",
+        UiAction::SnapshotRulePick { .. } => "snapshot_rule_pick",
         UiAction::SnapshotSave { .. } => "snapshot_save",
         UiAction::SyncAccept { .. } => "sync_accept",
         UiAction::SyncAnswer { .. } => "sync_answer",
@@ -2850,5 +3124,43 @@ fn ui_kind(action: &UiAction) -> &'static str {
         UiAction::SyncPeerGrant { .. } => "sync_peer_grant",
         UiAction::PasswordOp { .. } => "password_op",
         _ => "other_ui_action",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dom_path_rejects_empty_and_non_numeric_segments() {
+        assert_eq!(parse_dom_path_segments("0.1.2"), Some(vec![0, 1, 2]));
+        assert_eq!(parse_dom_path_segments(""), None);
+        assert_eq!(parse_dom_path_segments("0..1"), None);
+        assert_eq!(parse_dom_path_segments("0.a"), None);
+        assert_eq!(parse_dom_path_segments(&"1.".repeat(200)), None);
+    }
+
+    #[test]
+    fn chunk_fraction_and_tab_lines() {
+        assert_eq!(parse_chunk_fraction(Some("chunk=3/10")), Some(0.3));
+        assert_eq!(parse_chunk_fraction(Some("chunk=0/0")), None);
+        assert_eq!(parse_chunk_fraction(None), None);
+        assert_eq!(
+            build_cli_tab_activate_line("peer1", 4, true),
+            "tab -activate 4 --device peer1 --focus"
+        );
+        assert_eq!(
+            build_cli_tab_send_line(
+                "peer1",
+                &[
+                    "https://example.com/".into(),
+                    "javascript:alert(1)".into(),
+                    "http://ok.test/ a".into()
+                ]
+            ),
+            "tab -send peer1 https://example.com/"
+        );
+        assert_eq!(split_ids(" 1  2 "), vec!["1".to_string(), "2".to_string()]);
+        assert_eq!(nonempty_opt("  ".into()), None);
     }
 }

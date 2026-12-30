@@ -4,6 +4,7 @@
  */
 
 import { wasmSettingSetPatch } from "../bmxt-core/wasm-host.ts"
+import { LOG_LEVEL_TOKENS } from "./log-level.ts"
 import { SEARCH_LEGEND_MODE_TOKENS } from "./search-legend-mode.ts"
 import type { SettingDraftPatch } from "./setting-list-picker-state.ts"
 
@@ -19,6 +20,7 @@ export const SETTING_SET_KEY_TOKENS = [
   "sync",
   "sync-auto-reconnect",
   "search-legend",
+  "log-level",
   "fg",
   "bg-color",
   "size",
@@ -42,6 +44,7 @@ export type SettingSetKeyToken = (typeof SETTING_SET_KEY_TOKENS)[number]
 const SETTING_SET_BOOL_VALUE_TOKENS = ["on", "off"] as const
 const SETTING_SET_CLEAR_VALUE_TOKENS = ["default", "reset"] as const
 const SETTING_SET_TIMING_VALUE_TOKENS = ["default"] as const
+const SETTING_SET_LOG_LEVEL_VALUE_TOKENS = [...LOG_LEVEL_TOKENS, "default"] as const
 const SETTING_SET_LOCALE_VALUE_TOKENS = ["ja", "en"] as const
 
 /**
@@ -65,6 +68,9 @@ export function settingSetValueCandidates(key: string): readonly string[] | null
   }
   if (k === "search-legend") {
     return SEARCH_LEGEND_MODE_TOKENS
+  }
+  if (k === "log-level") {
+    return SETTING_SET_LOG_LEVEL_VALUE_TOKENS
   }
   if (k === "sync-hold-ms" || k === "cli-door-retry-ms") {
     return SETTING_SET_TIMING_VALUE_TOKENS
@@ -98,6 +104,7 @@ const SETTING_SET_PATCH_KEYS: ReadonlySet<string> = new Set([
   "sync",
   "syncAutoReconnect",
   "searchLegendMode",
+  "logLevel",
   "syncHoldIntervalMs",
   "cliDoorRetryMs",
   "appearance",

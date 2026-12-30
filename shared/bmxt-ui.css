@@ -294,6 +294,17 @@ body {
   position: relative;
 }
 
+/* EN: Red frame while a prompt session grant lets changes run unasked (todo §49). */
+.bmxt-shell-root[data-bmxt-watch]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 3px solid #e5484d;
+  box-sizing: border-box;
+  pointer-events: none;
+  z-index: 40;
+}
+
 .bmxt-picker-hidden-ime {
   position: absolute;
   width: 1px;
@@ -2133,6 +2144,13 @@ html[data-bmxt-unified-bg] .bmxt-picker-rail {
   white-space: nowrap;
 }
 
+.bmxt-tab-picker-tab-watch {
+  flex: 0 0 auto;
+  margin-left: 0.4em;
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+
 .bmxt-tab-picker-tab-glyph {
   display: inline-block;
   width: 1ch;
@@ -2327,6 +2345,14 @@ html[data-bmxt-unified-bg] .bmxt-picker-rail {
   font-size: 11px;
   color: #8b949e;
   margin-bottom: 2px;
+}
+
+.bmxt-search-picker-location {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #8b949e;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .bmxt-search-picker-title,

@@ -28,6 +28,11 @@ import init, {
   security_vault_state,
   send_payload_plan,
   setting_set_patch,
+  log_level_visible,
+  file_transfer,
+  snapshot_remote,
+  snapshot_rule,
+  snapshot_watch_merge,
   list_match,
   settings_import,
   ui_action_refusal,
@@ -470,10 +475,40 @@ export function wasmUiActionRefusal(kind: string, syncEnabled: boolean): string 
   return key === "" ? null : key
 }
 
+/** EN: File transfer progress and queue decisions (Rust `file_transfer`). */
+export function wasmFileTransfer(payloadJson: string): string {
+  assertReady()
+  return file_transfer(payloadJson)
+}
+
+/** EN: Local effect for a peer snapshot request (Rust `snapshot_remote`). */
+export function wasmSnapshotRemote(payloadJson: string): string {
+  assertReady()
+  return snapshot_remote(payloadJson)
+}
+
+/** EN: Snapshot rule validation and matching (Rust `snapshot_rule`). */
+export function wasmSnapshotRule(payloadJson: string): string {
+  assertReady()
+  return snapshot_rule(payloadJson)
+}
+
+/** EN: Multi-capture order assembly of watch archive and cache texts (Rust `snapshot_watch_merge`). */
+export function wasmSnapshotWatchMerge(payloadJson: string): string {
+  assertReady()
+  return snapshot_watch_merge(payloadJson)
+}
+
 /** EN: `setting -set` patch JSON (Rust `setting_set`), `"null"` when refused. */
 export function wasmSettingSetPatch(key: string, value: string): string {
   assertReady()
   return setting_set_patch(key, value)
+}
+
+/** EN: Whether an activity entry reaches the `log-level` threshold (Rust `log_level`). */
+export function wasmLogLevelVisible(level: string, threshold: string): boolean {
+  assertReady()
+  return log_level_visible(level, threshold)
 }
 
 /** EN: `settings.json` import decision JSON (Rust `settings_import`). */

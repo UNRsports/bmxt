@@ -15,7 +15,8 @@ export type GateEffect =
   | { kind: "notify"; to: string; command: unknown }
   | { kind: "store"; slot: SecurityStoreSlot; value: unknown }
   | { kind: "timer"; atMs: number | null }
-  | { kind: "view"; holds: unknown[] }
+  | { kind: "view"; holds: unknown[]; sessions: unknown[]; watch: boolean }
+  | { kind: "log"; entry: unknown }
 
 const STORE_SLOTS: readonly SecurityStoreSlot[] = [
   "audit",
@@ -70,7 +71,17 @@ function decodeEffect(raw: unknown): GateEffect | null {
       }
       return typeof o.atMs === "number" ? { kind: "timer", atMs: o.atMs } : null
     case "view":
-      return Array.isArray(o.holds) ? { kind: "view", holds: o.holds } : null
+      if (!Array.isArray(o.holds)) {
+        return null
+      }
+      return {
+        kind: "view",
+        holds: o.holds,
+        sessions: Array.isArray(o.sessions) ? o.sessions : [],
+        watch: o.watch === true
+      }
+    case "log":
+      return isCommandObject(o.entry) ? { kind: "log", entry: o.entry } : null
     default:
       return null
   }

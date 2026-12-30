@@ -76,6 +76,9 @@ struct Harness {
     replies: Vec<(String, Value)>,
     notices: Vec<(String, Value)>,
     holds: Vec<Value>,
+    sessions: Vec<Value>,
+    watch: bool,
+    logs: Vec<Value>,
     seed: u8,
 }
 
@@ -91,6 +94,9 @@ impl Harness {
             replies: Vec::new(),
             notices: Vec::new(),
             holds: Vec::new(),
+            sessions: Vec::new(),
+            watch: false,
+            logs: Vec::new(),
             seed: 0,
         }
     }
@@ -115,7 +121,16 @@ impl Harness {
                 Effect::Run { command } => self.runs.push(command.clone()),
                 Effect::Reply { to, command } => self.replies.push((to.clone(), command.clone())),
                 Effect::Notify { to, command } => self.notices.push((to.clone(), command.clone())),
-                Effect::View { holds } => self.holds = holds.clone(),
+                Effect::View {
+                    holds,
+                    sessions,
+                    watch,
+                } => {
+                    self.holds = holds.clone();
+                    self.sessions = sessions.clone();
+                    self.watch = *watch;
+                }
+                Effect::Log { entry } => self.logs.push(entry.clone()),
                 Effect::Store { slot, value } => {
                     let target = match slot {
                         Slot::Audit => &mut self.snap.audit,
@@ -231,7 +246,9 @@ fn runs_non_requests_without_reading_storage() {
         None,
         h.now,
     );
-    assert_eq!(first.effects, vec![Effect::Run { command: notice }]);
+    assert_eq!(first.effects.len(), 2);
+    assert!(matches!(first.effects[0], Effect::Log { .. }));
+    assert_eq!(first.effects[1], Effect::Run { command: notice });
     let ping = json!({ "type": "ping", "id": "p1", "from": PEER, "at": 1 });
     h.inbound(ping.clone());
     assert_eq!(h.runs.last(), Some(&ping));
@@ -1127,5 +1144,251 @@ mod properties {
             prop_assert!(h.state.held.is_empty());
             prop_assert!(h.runs.is_empty());
         }
+    }
+}
+
+#[cfg(test)]
+mod prompt_session_tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+    use crate::activity;
+
+    const SESSION: Option<&str> = Some("prompt_session");
+
+    fn close_tabs(id: &str) -> Value {
+        json!({ "type": "tabs_ops", "id": id, "from": PEER, "op": { "kind": "close_tabs", "tabIds": [1] } })
+    }
+
+    fn granted() -> Harness {
+        let mut h = Harness::new("cli");
+        h.inbound(open_tabs("s1", json!({})));
+        let id = h.hold_id(0);
+        assert_eq!(h.approve(&id, SESSION), Some(true));
+        assert!(h.watch);
+        h
+    }
+
+    fn logged(h: &Harness) -> Vec<String> {
+        h.logs
+            .iter()
+            .map(|l| l["key"].as_str().unwrap_or("").to_string())
+            .collect()
+    }
+
+    fn revoke() -> GateEvent {
+        GateEvent::SessionRevoke {
+            device_id: PEER.to_string(),
+        }
+    }
+
+    fn gone() -> GateEvent {
+        GateEvent::PeerGone {
+            device_id: PEER.to_string(),
+        }
+    }
+
+    #[test]
+    fn a_granted_peer_passes_until_revoked() {
+        let mut h = Harness::new("cli");
+        h.inbound(open_tabs("s1", json!({})));
+        assert_eq!(h.holds[0]["offersPromptSession"], true);
+        assert!(!h.watch);
+        let code = h.holds[0]["confirmCode"]
+            .as_str()
+            .expect("code")
+            .to_string();
+        let id = h.hold_id(0);
+        assert_eq!(h.approve(&id, SESSION), Some(true));
+        assert_eq!(
+            h.sessions,
+            vec![json!({ "deviceId": PEER, "displayName": "Laptop" })]
+        );
+        assert!(h.watch);
+        assert!(h.snap.window_grants.is_none(), "kept in gate state only");
+
+        h.now += 3_600_000;
+        h.inbound(open_tabs("s2", json!({})));
+        assert_eq!(h.runs.len(), 2, "outlives the approval session");
+
+        h.inbound(open_tabs("s3", json!({ "from": "peer-b" })));
+        assert_eq!(h.holds.len(), 1, "other peers are still held");
+        let other = h.hold_id(0);
+        h.deny(&other);
+
+        h.send(revoke());
+        assert!(!h.watch);
+        h.inbound(open_tabs("s4", json!({})));
+        assert_eq!(h.runs.len(), 2);
+        assert_eq!(h.holds.len(), 1);
+
+        let audit = h.audit();
+        assert!(audit.contains(&(
+            "open_tabs".into(),
+            "approve".into(),
+            json!("grant:prompt_session")
+        )));
+        assert!(audit.contains(&("open_tabs".into(), "allow".into(), json!("prompt_session"))));
+        assert!(audit.contains(&(
+            "prompt_session".into(),
+            "revoke".into(),
+            json!("prompt_session:revoked")
+        )));
+        let keys = logged(&h);
+        assert_eq!(keys[0], activity::LOG_HELD);
+        for key in [
+            activity::LOG_SESSION_STARTED,
+            activity::LOG_APPROVED,
+            activity::LOG_AUTO_PASSED,
+            activity::LOG_DENIED,
+            activity::LOG_SESSION_REVOKED,
+        ] {
+            assert!(keys.iter().any(|k| k == key), "{key}");
+        }
+        for line in &h.logs {
+            let text = line.to_string();
+            assert!(!text.contains(&format!("\"{code}")) && !text.contains(&format!(" {code}")));
+        }
+    }
+
+    #[test]
+    fn disconnect_and_lock_end_the_grant() {
+        let mut h = granted();
+        h.send(gone());
+        assert!(!h.watch);
+        assert!(h
+            .audit()
+            .iter()
+            .any(|(_, _, r)| r == &json!("prompt_session:disconnected")));
+        assert_eq!(
+            logged(&h).last().map(String::as_str),
+            Some(activity::LOG_SESSION_DISCONNECTED)
+        );
+
+        let mut h = granted();
+        h.send(GateEvent::VaultChanged);
+        assert!(h.watch, "still unlocked");
+        h.snap.unlocked = None;
+        h.send(GateEvent::VaultChanged);
+        assert!(!h.watch);
+        assert_eq!(
+            logged(&h).last().map(String::as_str),
+            Some(activity::LOG_SESSION_LOCKED)
+        );
+        h.snap.unlocked = Some(unlocked(None));
+        h.inbound(open_tabs("s2", json!({})));
+        assert_eq!(h.holds.len(), 1, "unlocking does not bring it back");
+    }
+
+    #[test]
+    fn destructive_ops_browsers_and_stale_holds_never_get_it() {
+        let mut h = granted();
+        h.inbound(close_tabs("c1"));
+        assert_eq!(h.holds.len(), 1);
+        assert_eq!(h.holds[0]["offersPromptSession"], false);
+
+        let mut h = Harness::new("cli");
+        h.inbound(close_tabs("c2"));
+        let id = h.hold_id(0);
+        assert_eq!(h.approve(&id, SESSION), Some(true));
+        assert!(!h.watch);
+
+        let mut h = Harness::new("chrome");
+        h.inbound(open_tabs("b1", json!({})));
+        assert_eq!(h.holds[0]["offersPromptSession"], false);
+        let id = h.hold_id(0);
+        assert_eq!(h.approve(&id, SESSION), Some(true));
+        assert!(!h.watch);
+
+        let mut h = Harness::new("chrome");
+        h.snap.unlocked = None;
+        h.inbound(open_tabs("b2", json!({})));
+        h.snap.unlocked = Some(unlocked(Some(START + 600_000)));
+        h.send(GateEvent::VaultChanged);
+        assert_eq!(h.holds[0]["offersPromptSession"], false);
+
+        let mut h = Harness::new("cli");
+        h.inbound(open_tabs("d1", json!({})));
+        h.send(gone());
+        assert_eq!(h.holds[0]["offersPromptSession"], false);
+        let id = h.hold_id(0);
+        assert_eq!(h.approve(&id, SESSION), Some(true));
+        assert!(!h.watch);
+    }
+
+    #[test]
+    fn granting_needs_the_code_and_an_approval_session() {
+        let mut h = Harness::new("cli");
+        h.inbound(open_tabs("n1", json!({})));
+        let id = h.hold_id(0);
+        assert_eq!(h.approve_with_code(&id, SESSION, ""), Some(false));
+        h.snap.unlocked = Some(unlocked(None));
+        assert_eq!(h.approve(&id, SESSION), Some(false));
+        assert!(!h.watch);
+        assert_eq!(h.holds.len(), 1);
+    }
+
+    #[test]
+    fn quiet_events_and_replies_need_no_storage() {
+        let mut state = GateState::default();
+        for event in [gone(), revoke(), GateEvent::VaultChanged] {
+            assert!(step(&mut state, event, None, None, START)
+                .effects
+                .is_empty());
+        }
+        let reply = json!({ "type": "open_tabs_result", "id": "r1", "from": SELF, "ok": true });
+        let out = step(
+            &mut state,
+            GateEvent::Replied {
+                to: PEER.to_string(),
+                command: reply,
+            },
+            None,
+            None,
+            START,
+        );
+        assert!(matches!(out.effects.as_slice(), [Effect::Log { .. }]));
+    }
+}
+
+mod log_levels {
+    use super::*;
+    use crate::activity;
+    use pretty_assertions::assert_eq;
+
+    fn reply(h: &mut Harness, kind: &str, to: &str) -> Value {
+        let command = json!({ "type": kind, "id": "r", "replyTo": to, "from": SELF, "ok": true });
+        h.send(GateEvent::Replied {
+            to: PEER.to_string(),
+            command,
+        });
+        let last = h.logs.last().expect("log").clone();
+        assert_eq!(last["key"], activity::LOG_RESULT_OK);
+        last["level"].clone()
+    }
+
+    #[test]
+    fn replies_inherit_the_level_of_their_request() {
+        let mut h = Harness::new("cli");
+        h.inbound(json!({ "type": "ping", "id": "p1", "from": PEER, "at": 1 }));
+        assert_eq!(h.logs.last().expect("log")["level"], "trace");
+        assert_eq!(reply(&mut h, "ack", "p1"), "trace");
+        assert!(h.state.running_logs.is_empty());
+        assert_eq!(reply(&mut h, "ack", "p1"), "info", "no matching request");
+
+        h.inbound(json!({ "type": "tabs_list", "id": "t1", "from": PEER }));
+        assert_eq!(reply(&mut h, "tabs_list_result", "t1"), "debug");
+
+        h.inbound(open_tabs("o1", json!({})));
+        assert!(h.state.running_logs.is_empty(), "held requests do not run");
+        let id = h.hold_id(0);
+        assert_eq!(h.approve(&id, None), Some(true));
+        assert_eq!(reply(&mut h, "open_tabs_result", "o1"), "info");
+
+        h.inbound(json!({ "type": "ping", "id": "p2", "from": PEER, "at": 1 }));
+        h.send(GateEvent::PeerGone {
+            device_id: PEER.to_string(),
+        });
+        assert!(h.state.running_logs.is_empty());
     }
 }

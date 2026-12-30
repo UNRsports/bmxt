@@ -15,6 +15,7 @@ const USAGE_KEYS: &[&str] = &[
     "cmd.setting.usage.line7",
     "cmd.setting.usage.line8",
     "cmd.setting.usage.line9",
+    "cmd.setting.usage.line10",
 ];
 
 fn require_no_extra(args: &[String], option: &str) -> Result<(), DispatchBundle> {
@@ -63,6 +64,12 @@ pub fn run(args: &[String]) -> DispatchBundle {
             }
             ui(UiAction::SettingExport)
         }
+        "-log-export" => {
+            if let Err(bundle) = require_no_extra(args, "-log-export") {
+                return bundle;
+            }
+            ui(UiAction::SettingLogExport)
+        }
         "-import" => {
             if let Err(bundle) = require_no_extra(args, "-import") {
                 return bundle;
@@ -103,7 +110,7 @@ pub fn run(args: &[String]) -> DispatchBundle {
                 .get(2)
                 .map(|s| s.as_str().trim().to_ascii_lowercase())
                 .unwrap_or_default();
-            if args.len() != 3 || (mode != "internal" && mode != "external") {
+            if args.len() != 3 || (mode != "internal" && mode != "external" && mode != "bridge") {
                 return msgs(vec![msg_key("cmd.setting.error.storageUsage")]);
             }
             ui(UiAction::SettingStorage { mode })
@@ -125,7 +132,13 @@ pub fn run(args: &[String]) -> DispatchBundle {
                 .get(2)
                 .map(|s| s.as_str().trim().to_ascii_lowercase())
                 .unwrap_or_default();
-            if args.len() != 3 || (mode != "bundled" && mode != "vault") {
+            if args.len() != 3
+                || (mode != "bundled"
+                    && mode != "vault"
+                    && mode != "internal"
+                    && mode != "external"
+                    && mode != "bridge")
+            {
                 return msgs(vec![msg_key("cmd.setting.error.snapshotStorageUsage")]);
             }
             ui(UiAction::SettingSnapshotStorage { mode })
@@ -182,6 +195,23 @@ pub fn run(args: &[String]) -> DispatchBundle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn log_export_emits_ui_and_rejects_extra_args() {
+        let args = [
+            "setting".to_string(),
+            "-log-export".to_string(),
+            "x".to_string(),
+        ];
+        assert!(matches!(
+            run(&args[..2]),
+            DispatchBundle::Ui {
+                action: UiAction::SettingLogExport,
+                ..
+            }
+        ));
+        assert!(!matches!(run(&args), DispatchBundle::Ui { .. }));
+    }
 
     #[test]
     fn restore_setup_emits_ui_and_rejects_extra_args() {

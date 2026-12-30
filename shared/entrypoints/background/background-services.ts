@@ -9,6 +9,14 @@ import {
 } from "../../lib/features/dispatch"
 import { LAST_NORMAL_WINDOW_KEY } from "../../lib/features/extension-storage/keys"
 import {
+  createTransferScope,
+  isTransferScopeId,
+  parseTransferBatch,
+  registerTransferScope,
+  unregisterTransferScope,
+  type TransferScope
+} from "../../lib/features/file-transfer/transfer-scope.ts"
+import {
   removeAllTerminalSessionsFromStorage,
   resetBmxtTerminalSessionsInStorage
 } from "../../lib/features/bmxt-window/terminal-sessions/state-storage"
@@ -30,6 +38,7 @@ import { getJobRunner } from "../../lib/features/job/job-runner"
 import { runNavControlOnTab } from "../../lib/features/nav/run-nav-inject"
 import type { NavInjectAction } from "../../lib/features/nav/nav-overlay-inject-fn"
 import { ensureSearchCacheBackgroundListeners } from "../../lib/features/search/cache/background-listeners"
+import { registerSnapshotWatchRuntime } from "../../lib/features/snapshot/snapshot-watch-runtime"
 import {
   clearBmxtWindowIdInMemory,
   hydrateBmxtWindowIdFromStorage,
@@ -107,7 +116,8 @@ async function runCommand(
   sessionOrderLength: number,
   sender?: chrome.runtime.MessageSender,
   localeOverride?: UiLocale,
-  hostKind?: BmxtHostKind
+  hostKind?: BmxtHostKind,
+  transferScope?: TransferScope
 ): Promise<RunCmdResult> {
   const trimmed = line.trim()
   if (!trimmed) {
@@ -120,7 +130,7 @@ async function runCommand(
   return runner.start(
     "run-cmd",
     async () =>
-      runCommandBody(trimmed, sessionIdRaw, sessionOrderLength, localeOverride, sender, hostKind),
+      runCommandBody(trimmed, sessionIdRaw, sessionOrderLength, localeOverride, sender, hostKind, transferScope),
     { meta: { line: trimmed, sessionId: sessionIdRaw ?? "" }, persist: false }
   )
 }
@@ -131,7 +141,8 @@ async function runCommandBody(
   sessionOrderLength: number,
   localeOverride?: UiLocale,
   sender?: chrome.runtime.MessageSender,
-  hostKindRaw?: unknown
+  hostKindRaw?: unknown,
+  transferScope?: TransferScope
 ): Promise<RunCmdResult> {
   const trimmed = line
   if (/^\s*search\b/i.test(trimmed)) {
@@ -176,7 +187,8 @@ async function runCommandBody(
       localeOverride,
       hostKind,
       sender,
-      replaceLog
+      replaceLog,
+      transferScope
     )
     more.push(...dispatched.lines)
     moreExitStatus = dispatched.exitStatus
@@ -214,7 +226,8 @@ async function dispatch(
   localeOverride?: UiLocale,
   hostKind: BmxtHostKind = "popup",
   sender?: chrome.runtime.MessageSender,
-  replaceLog?: { value: boolean }
+  replaceLog?: { value: boolean },
+  transferScope?: TransferScope
 ): Promise<{ lines: string[]; exitStatus?: number }> {
   const locale =
     localeOverride ?? (await loadUiSettings()).locale
@@ -255,7 +268,9 @@ async function dispatch(
     focusInfo,
     resolveTabArg,
     commandSessionId: sessionId,
-    uiLocale: locale
+    uiLocale: locale,
+    transferScope,
+    shouldCancel: transferScope === undefined ? undefined : () => transferScope.cancelled
   }
   const effectLines = await applyHostEffects(ctx, bundle.effects ?? [])
   return {
@@ -397,7 +412,8 @@ export async function runCommandMessage(
   sessionOrderLength?: number,
   sender?: chrome.runtime.MessageSender,
   localeRaw?: string,
-  hostKindRaw?: unknown
+  hostKindRaw?: unknown,
+  transferRaw?: unknown
 ): Promise<RunCmdResult> {
   const orderLen =
     typeof sessionOrderLength === "number" && Number.isInteger(sessionOrderLength)
@@ -408,7 +424,30 @@ export async function runCommandMessage(
   const localeOverride =
     localeRaw === "en" || localeRaw === "ja" ? localeRaw : undefined
   const hostKind = resolveHostKindForExit(hostKindRaw, sender)
-  return runCommand(line, sessionId, orderLen, sender, localeOverride, hostKind)
+  const transferScope = promptTransferScope(transferRaw)
+  if (transferScope === undefined) {
+    return runCommand(line, sessionId, orderLen, sender, localeOverride, hostKind)
+  }
+  registerTransferScope(transferScope)
+  try {
+    return await runCommand(line, sessionId, orderLen, sender, localeOverride, hostKind, transferScope)
+  } finally {
+    unregisterTransferScope(transferScope)
+  }
+}
+
+/** EN: The foreground transfer scope named by the prompt window that sent RUN_CMD. */
+function promptTransferScope(raw: unknown): TransferScope | undefined {
+  if (raw === null || typeof raw !== "object") {
+    return undefined
+  }
+  const { id, batch } = raw as { id?: unknown; batch?: unknown }
+  if (!isTransferScopeId(id)) {
+    return undefined
+  }
+  const scope = createTransferScope("prompt", id)
+  scope.batch = parseTransferBatch(batch)
+  return scope
 }
 
 export async function runNavControlMessage(message: NavControlRequest): Promise<unknown> {
@@ -466,6 +505,7 @@ export function registerBackgroundServices(): void {
 
   hydrateLastWindowFromStorage()
   void hydrateBmxtWindowIdFromStorage()
+  registerSnapshotWatchRuntime()
 }
 
 ;(globalThis as Record<string, unknown>).BmxtBackgroundServices = {

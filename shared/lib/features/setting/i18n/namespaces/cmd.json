@@ -1,4 +1,12 @@
 {
+  "cmd.snapshot.save.mirrorFailedReason": {
+    "ja": "snapshot: 拡張機能内には保存しましたが、ディスク側への書き込みに失敗しました — {reason}",
+    "en": "snapshot: saved internally but failed to write the disk mirror — {reason}"
+  },
+  "cmd.snapshot.save.captureTimeout": {
+    "ja": "ページ本文の取得が時間内に終わりませんでした",
+    "en": "reading the page text timed out"
+  },
   "cmd.back.usage": {
     "ja": "usage: back  — 操作先タブを戻る。複数タブは `tab -list | back`",
     "en": "usage: back  — go back on the target tab. For multiple tabs: `tab -list | back`"
@@ -84,8 +92,8 @@
     "en": "       dom -setting -page-active --auto | --manual — page jump preview on highlight"
   },
   "cmd.dom.usage.listDetail": {
-    "ja": "-list はプレーン出力。列 UI は `dom -list … | picker`。`--normal`（ツリー全体）| `--with`（ビューポート連動・既定は表示テキスト、`--tag` でタグ/HTML）。`--document`/`--viewport` は取得範囲。flavor: --html (default) | --react。peer: `--device` `--tab`。任意 `--scroll-scan`（遅延ロード観測）。",
-    "en": "-list prints plain output. Open the column with `dom -list … | picker`. `--normal` (full tree) | `--with` (viewport-sync; visible text by default, `--tag` for tag/HTML). `--document`/`--viewport` set capture scope. flavor: --html (default) | --react. Peer: `--device` `--tab`. Optional `--scroll-scan` (lazy-load observe)."
+    "ja": "-list はプレーン出力。列 UI は `dom -list … | picker`。`--normal`（ツリー全体）| `--with`（ビューポート連動・既定は表示テキスト、`--tag` でタグ/HTML）。`--document`/`--viewport` は取得範囲。flavor: --html (default) | --react。`--paths` で各行に DOM パスを付ける（ローカルは指定時のみ。遠隔と MCP は既定）。peer: `--device` `--tab`。任意 `--scroll-scan`（遅延ロード観測）。",
+    "en": "-list prints plain output. Open the column with `dom -list … | picker`. `--normal` (full tree) | `--with` (viewport-sync; visible text by default, `--tag` for tag/HTML). `--document`/`--viewport` set capture scope. flavor: --html (default) | --react. `--paths` appends the DOM path on each row (local only when requested; remote and MCP default on). Peer: `--device` `--tab`. Optional `--scroll-scan` (lazy-load observe)."
   },
   "cmd.dom.usage.patternDetail": {
     "ja": "<pattern> は出力行に対する大文字小文字無視の部分一致フィルタ（正規表現なし）。",
@@ -464,12 +472,12 @@
     "en": "       setting -bg-import [--picker] | setting -reset-default — background image / restore appearance defaults"
   },
   "cmd.setting.usage.line6": {
-    "ja": "       setting -storage internal|external | -pick-dir | -reload — UI 設定の保存先",
-    "en": "       setting -storage internal|external | -pick-dir | -reload — UI settings storage"
+    "ja": "       setting -storage internal|external|bridge | -pick-dir | -reload — UI 設定の保存先",
+    "en": "       setting -storage internal|external|bridge | -pick-dir | -reload — UI settings storage"
   },
   "cmd.setting.usage.line7": {
-    "ja": "       setting -snapshot-storage bundled|vault | -snapshot-pick-dir | -sync-guide",
-    "en": "       setting -snapshot-storage bundled|vault | -snapshot-pick-dir | -sync-guide"
+    "ja": "       setting -snapshot-storage bundled|vault|internal|external|bridge | -snapshot-pick-dir | -sync-guide",
+    "en": "       setting -snapshot-storage bundled|vault|internal|external|bridge | -snapshot-pick-dir | -sync-guide"
   },
   "cmd.setting.usage.line8": {
     "ja": "       setting -save | -cancel | -exit -list — 設定列を閉じる",
@@ -478,6 +486,14 @@
   "cmd.setting.usage.line9": {
     "ja": "       setting -restore-setup — bmxt setup で上書きされる前の UI 設定を復元",
     "en": "       setting -restore-setup — restore UI settings from before bmxt setup overwrote them"
+  },
+  "cmd.setting.usage.line10": {
+    "en": "       setting -log-export — save this window's whole log as a text file",
+    "ja": "       setting -log-export — この窓のログ全体をテキストファイルに保存"
+  },
+  "cmd.cli.setting.logExportHint": {
+    "en": "setting -log-export saves the log of a browser prompt window. Run it in the BMXt window whose log you want.",
+    "ja": "setting -log-export はブラウザのプロンプト窓のログを保存します。ログを保存したい BMXt ウィンドウで実行してください。"
   },
   "cmd.setting.error.setUsage": {
     "ja": "error: usage: setting -set <key> <value>",
@@ -492,12 +508,12 @@
     "en": "error: usage: setting -bg-import [--picker]"
   },
   "cmd.setting.error.storageUsage": {
-    "ja": "error: usage: setting -storage internal|external",
-    "en": "error: usage: setting -storage internal|external"
+    "ja": "error: usage: setting -storage internal|external|bridge",
+    "en": "error: usage: setting -storage internal|external|bridge"
   },
   "cmd.setting.error.snapshotStorageUsage": {
-    "ja": "error: usage: setting -snapshot-storage bundled|vault",
-    "en": "error: usage: setting -snapshot-storage bundled|vault"
+    "ja": "error: usage: setting -snapshot-storage bundled|vault|internal|external|bridge",
+    "en": "error: usage: setting -snapshot-storage bundled|vault|internal|external|bridge"
   },
   "cmd.setting.cui.exportDone": {
     "ja": "setting: exported {filename}",
@@ -547,6 +563,10 @@
     "ja": "snapshot saved: {path} — {title}",
     "en": "snapshot saved: {path} — {title}"
   },
+  "cmd.snapshot.save.mirrorFailed": {
+    "ja": "snapshot: 拡張機能内には保存しましたが、ディスク側への書き込みに失敗しました",
+    "en": "snapshot: saved internally but failed to write the disk mirror"
+  },
   "cmd.snapshot.save.failed": {
     "ja": "snapshot save failed: {message}",
     "en": "snapshot save failed: {message}"
@@ -564,12 +584,152 @@
     "en": "Run snapshot -save from the BMXt prompt (saves the active tab or optional tabId)."
   },
   "cmd.snapshot.usage.line1": {
-    "ja": "usage: snapshot -save [<tabId>]   — ページを Markdown スナップショットとして保存",
-    "en": "usage: snapshot -save [<tabId>]   — save page as a Markdown snapshot"
+    "ja": "usage: snapshot -save [<tabId>] [--rule <id>]   — ページを Markdown スナップショットとして保存",
+    "en": "usage: snapshot -save [<tabId>] [--rule <id>]   — save page as a Markdown snapshot"
   },
   "cmd.snapshot.usage.line2": {
-    "ja": "       保存先は setting の snapshot 保存先（設定と同梱 / Obsidian Vault）に従います。",
-    "en": "       Storage follows setting snapshot destination (bundled with settings / Obsidian vault)."
+    "ja": "       snapshot --open-url --store <internal|bridge> --path <path>   — 元ページを開く",
+    "en": "       snapshot --open-url --store <internal|bridge> --path <path>   — open the origin page"
+  },
+  "cmd.snapshot.usage.line3": {
+    "ja": "       snapshot --open-file --store <internal|bridge> --path <path>  — snapshot ファイルを CLI で開く。CLI が無いときは理由を表示する。保存先は setting に従い、内部 storage が正本です。",
+    "en": "       snapshot --open-file --store <internal|bridge> --path <path>  — open the snapshot file via the CLI. Prints why if the CLI is missing. Storage follows setting; internal storage is canonical."
+  },
+  "cmd.snapshot.usage.line4": {
+    "ja": "       snapshot -watch [<tabId>] [--rule <id>]  — 絶対 URL を監視し、Markdown 1 ファイルへ保存する",
+    "en": "       snapshot -watch [<tabId>] [--rule <id>]  — watch an absolute URL and keep one Markdown file"
+  },
+  "cmd.snapshot.usage.line5": {
+    "ja": "       snapshot -unwatch [<tabId>] | snapshot -unwatch --url <https-url> | snapshot -watch-list",
+    "en": "       snapshot -unwatch [<tabId>] | snapshot -unwatch --url <https-url> | snapshot -watch-list"
+  },
+  "cmd.snapshot.error.badTabId": {
+    "ja": "error: snapshot の tabId が不正です: {tabId}",
+    "en": "error: snapshot tabId is invalid: {tabId}"
+  },
+  "cmd.snapshot.error.badWatchUrl": {
+    "ja": "error: snapshot の監視 URL は https の絶対 URL です: {url}",
+    "en": "error: snapshot watch URL must be an absolute https URL: {url}"
+  },
+  "cmd.snapshot.usage.line6": {
+    "ja": "       snapshot -rule-pick [<tabId>]  — ページ上で取得する要素を選んでルールを作る",
+    "en": "       snapshot -rule-pick [<tabId>]  — pick page elements to create a capture rule"
+  },
+  "cmd.snapshot.usage.line7": {
+    "ja": "       snapshot -rule-set [--id <id>] --scope <exact|path|host|domain> --url <https-url> --include '<selector>' [--exclude '<selector>'] | snapshot -rule-list | snapshot -rule-delete --id <id>",
+    "en": "       snapshot -rule-set [--id <id>] --scope <exact|path|host|domain> --url <https-url> --include '<selector>' [--exclude '<selector>'] | snapshot -rule-list | snapshot -rule-delete --id <id>"
+  },
+  "cmd.snapshot.usage.line8": {
+    "ja": "       snapshot -read --path <path> | snapshot -rule-candidates [<tabId>] | snapshot -rule-preview [<tabId>] --include '<selector>' [--exclude '<selector>']",
+    "en": "       snapshot -read --path <path> | snapshot -rule-candidates [<tabId>] | snapshot -rule-preview [<tabId>] --include '<selector>' [--exclude '<selector>']"
+  },
+  "cmd.snapshot.usage.line9": {
+    "ja": "       別のブラウザで実行するには --device <id> を付けます（-rule-pick と --open-* を除く）",
+    "en": "       Add --device <id> to run on another browser (except -rule-pick and --open-*)"
+  },
+  "cmd.snapshot.error.badDevice": {
+    "ja": "error: 不正なデバイス ID です: {device}",
+    "en": "error: invalid device id: {device}"
+  },
+  "cmd.snapshot.remote.needDevice": {
+    "ja": "error: 複数のブラウザが接続されています。--device <id> で対象を指定してください。",
+    "en": "error: several browsers are connected. Choose one with --device <id>."
+  },
+  "cmd.snapshot.remote.updatePeer": {
+    "ja": "error: {device} は snapshot の遠隔操作に対応していません。そのブラウザの BMXt を更新してください。",
+    "en": "error: {device} does not support remote snapshot commands. Update BMXt on that browser."
+  },
+  "cmd.snapshot.remote.failed": {
+    "ja": "error: ブラウザでの snapshot 操作に失敗しました。",
+    "en": "error: the snapshot command failed on the browser."
+  },
+  "cmd.snapshot.remote.rejected": {
+    "ja": "error: snapshot の要求を拒否しました。",
+    "en": "error: snapshot request rejected."
+  },
+  "cmd.snapshot.error.badRuleId": {
+    "ja": "error: snapshot ルールの id が不正です: {id}",
+    "en": "error: invalid snapshot rule id: {id}"
+  },
+  "cmd.snapshot.error.badRuleSelector": {
+    "ja": "error: snapshot ルールのセレクタが不正か、数が多すぎます: {selector}",
+    "en": "error: invalid snapshot rule selector, or too many selectors: {selector}"
+  },
+  "cmd.snapshot.error.badRuleScope": {
+    "ja": "error: snapshot ルールの --scope は exact / path / host / domain のいずれかです: {scope}",
+    "en": "error: snapshot rule --scope must be exact, path, host, or domain: {scope}"
+  },
+  "cmd.snapshot.error.ruleTooLarge": {
+    "ja": "error: snapshot {option} のルールが大きすぎます",
+    "en": "error: the snapshot {option} rule is too large"
+  },
+  "cmd.snapshot.rule.notFound": {
+    "ja": "error: snapshot ルールが見つかりません: {id}",
+    "en": "error: snapshot rule not found: {id}"
+  },
+  "cmd.snapshot.rule.outOfScope": {
+    "ja": "error: 対象タブの URL は snapshot ルール {id} の範囲外です",
+    "en": "error: the target tab URL is outside the scope of snapshot rule {id}"
+  },
+  "cmd.snapshot.rule.missing": {
+    "ja": "error: snapshot ルール {id} の要素がページに見つからないため、保存しませんでした",
+    "en": "error: no element on the page matches snapshot rule {id}, so nothing was saved"
+  },
+  "cmd.snapshot.rule.pickNoTab": {
+    "ja": "error: 要素を選ぶ対象の https タブが見つかりません",
+    "en": "error: no https tab found for picking elements"
+  },
+  "cmd.snapshot.rule.pickFailed": {
+    "ja": "error: {url} で要素選択を開けませんでした",
+    "en": "error: could not open the element picker on {url}"
+  },
+  "cmd.snapshot.rule.pickOpened": {
+    "ja": "snapshot rule: {url} で要素を選んでください",
+    "en": "snapshot rule: pick elements on {url}"
+  },
+  "cmd.snapshot.rule.pickCancelled": {
+    "ja": "snapshot rule: 要素選択を取り消しました",
+    "en": "snapshot rule: element picking cancelled"
+  },
+  "cmd.snapshot.rule.pickCompoundBlocked": {
+    "ja": "error: snapshot -rule-pick は単独で実行してください",
+    "en": "error: run snapshot -rule-pick on its own"
+  },
+  "cmd.snapshot.error.missingStore": {
+    "ja": "error: snapshot には --store <internal|bridge> が必要です",
+    "en": "error: snapshot requires --store <internal|bridge>"
+  },
+  "cmd.snapshot.error.missingPath": {
+    "ja": "error: snapshot には --path <path> が必要です",
+    "en": "error: snapshot requires --path <path>"
+  },
+  "cmd.snapshot.error.badStore": {
+    "ja": "error: snapshot の --store は internal または bridge です: {store}",
+    "en": "error: snapshot --store must be internal or bridge: {store}"
+  },
+  "cmd.snapshot.error.badPath": {
+    "ja": "error: snapshot の --path が不正です: {path}",
+    "en": "error: snapshot --path is invalid: {path}"
+  },
+  "cmd.snapshot.open.cliInternal": {
+    "ja": "error: CLI には内部 snapshot がありません。--store bridge を使うか、snapshot -read --path <path> --device <id> でブラウザの snapshot を読んでください。",
+    "en": "error: the CLI has no internal snapshot store. Use --store bridge, or read a browser snapshot with snapshot -read --path <path> --device <id>."
+  },
+  "cmd.snapshot.open.notFound": {
+    "ja": "error: snapshot が見つかりません: {store} {path}",
+    "en": "error: snapshot not found: {store} {path}"
+  },
+  "cmd.snapshot.open.noUrl": {
+    "ja": "error: snapshot に開ける元ページ URL がありません: {path}",
+    "en": "error: snapshot has no openable origin URL: {path}"
+  },
+  "cmd.snapshot.open.rejected": {
+    "ja": "error: snapshot を開けません: {path}",
+    "en": "error: cannot open snapshot: {path}"
+  },
+  "cmd.snapshot.open.fileOpened": {
+    "ja": "snapshot ファイルを開きました: {path}",
+    "en": "opened snapshot file: {path}"
   },
   "cmd.tabs.error.exitListUsage": {
     "ja": "error: usage: tab -exit -list",
@@ -2806,5 +2966,25 @@
   "cmd.nav.usage.line4": {
     "ja": "       nav -click|-move|-type --tab <id> --path <dotted> [--device <id>] [--text …] — 要素 path への離散操作（座標はコマンドに出さない）",
     "en": "       nav -click|-move|-type --tab <id> --path <dotted> [--device <id>] [--text …] — discrete path action (coords stay out of the command line)"
+  },
+  "cmd.nav.usage.lineScroll": {
+    "ja": "       nav -scroll --tab <id> --up|--down [--selector <selector>] [--step <vh>] [--device <id>] — スクロール領域を動かす（承認なし）",
+    "en": "       nav -scroll --tab <id> --up|--down [--selector <selector>] [--step <vh>] [--device <id>] — move a scroll region (no approval)"
+  },
+  "cmd.snapshot.usage.lineScan": {
+    "ja": "       snapshot -scan [<tabId>] --up|--down [--max <n>] [--device <id>] — 監視中タブを走査して取り込む",
+    "en": "       snapshot -scan [<tabId>] --up|--down [--max <n>] [--device <id>] — scan a watched tab and capture"
+  },
+  "cmd.snapshot.error.badScanMax": {
+    "ja": "error: snapshot -scan の --max は 1 から 10000 です: {max}",
+    "en": "error: snapshot -scan --max must be from 1 to 10000: {max}"
+  },
+  "cmd.cli.nav.scrollNeedDevice": {
+    "ja": "error: CLI の `nav -scroll` には `--device <id>` が必要です",
+    "en": "error: CLI `nav -scroll` needs `--device <id>`"
+  },
+  "cmd.sync.feature.needUpdate": {
+    "ja": "error: {device} はこの操作（{feature}）に対応していません。そのブラウザの BMXt を更新してください。",
+    "en": "error: {device} does not support this operation ({feature}). Update BMXt on that browser."
   }
 }

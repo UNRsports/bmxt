@@ -12,7 +12,7 @@ forward,,,,,forward | … | forward,引数なし=操作先即時。Effect `tab_g
 reload,,,,,reload | … | reload,引数なし=操作先即時。Effect `tab_reload`。パイプ `… | reload`。旧 `#t:` チップ候補は廃止。,独立 first。0.8.0
 （ホスト）,tab:,,,,tab: | tab:{needle} | tab::{needle} | Space後継続 | #t:… Enter,ライブタブ候補。選択→`#t:<id>` のみ（候補閉じる）。Enter=最後のチップをアクティブ。Space=候補再表示で複数選択。パイプ: `#t:… | back` 等。,`tab-chip-token.ts` + `tab-chip-producer.ts` + `tab-chip-activate.ts`。`tab` コマンドとは別トークン。0.8.0
 dom,,,,,dom …,単独 `dom` + Enter: msgs + promptPrefix `dom `（require_second_token）。第二候補に `help`。,
-dom,-list,,rest,,dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>] | dom -exit -list,**プレーン（既定）:** Effect `dom_list` → ListResult（空 device=local）。peer: `--device`+`--tab` → `dom_list` RPC。任意 `--scroll-scan`（遅延・無限スクロール観察: `--scroll-step-vh` / `--scroll-max` / `--scroll-stable`）。ピッカーは `dom -list … | picker`。**CLI Interactive のみ:** `dom -wizard` → 行組み立て → `run_line`。,語彙: ListResult→bmxtRule · §17/§28 共有文法。0.96.3: `--scroll-scan` 遅延／無限スクロール
+dom,-list,,rest,,dom -list [--normal|--with|--document|--viewport] [--html|--react] [--tag] [--paths] [--device <id> --tab <n>] [--scroll-scan …] [<pattern>] | dom -exit -list,**プレーン（既定）:** Effect `dom_list` → ListResult（空 device=local）。peer: `--device`+`--tab` → `dom_list` RPC。任意 `--scroll-scan`（遅延・無限スクロール観察: `--scroll-step-vh` / `--scroll-max` / `--scroll-stable`）。`--paths` で各行に path。ローカルは指定時のみ。遠隔と MCP は既定。打ち切りは出力に明示。ピッカーは `dom -list … | picker`。**CLI Interactive のみ:** `dom -wizard` → 行組み立て → `run_line`。,語彙: ListResult→bmxtRule · §17/§28 共有文法。0.96.3: `--scroll-scan` 遅延／無限スクロール。§47: `--paths`
 dom,-list,--normal,rest,,（同上）,trailingTokens。mode `--normal`。`--with` と排他。,
 dom,-list,--with,rest,,（同上）,trailingTokens。mode `--with`。`--normal` と排他。,
 dom,-list,--html,rest,,（同上）,trailingTokens。flavor `--html`。`--react` と排他。,
@@ -24,7 +24,7 @@ dom,-setting,-page-active,none,,dom -setting -page-active --auto | --manual,不�
 dom,-setting,-page-active,--auto,none,,（同上）,第四 `--auto`（既定）。mode=auto。,
 dom,-setting,-page-active,--manual,none,,（同上）,第四 `--manual`。mode=manual。,
 search,,,,,search …,単独 `search` + Enter: msgs + promptPrefix `search `。第二候補に `help`。,
-search,-list,,rest,,search -list [--all|--history|--bookmark|--page|--snapshot] [--device <id>|--peers] [<pattern>] | search -exit -list,**プレーン:** Effect `search_list` → `search.hit`。`--device`/`--peers` は DataChannel RPC 横断。ピッカーは `search -list … | picker`。パイプ時 search.hit→bmxtRule（bookmark/history/page.open/markdown.file へ正規化可）。,語彙: inter-command map。0.9.0: `--device`/`--peers`。0.9.1: 検索結果表示（ハイライト／ジャンプ）を修正・調整。0.96.1: 処理改善
+search,-list,,rest,,search -list [--all|--history|--bookmark|--page|--snapshot] [--device <id>|--peers] [<pattern>] | search -exit -list,**プレーン:** Effect `search_list` → `search.hit`。`--device`/`--peers` は DataChannel RPC 横断。`--snapshot` は内部に加え、接続中 CLI の bridge snapshot も読む。CLI への `--peers` は `search_query` で bridge snapshot を検索する。ピッカーは `search -list … | picker`。パイプ時 search.hit→bmxtRule（bookmark/history/page.open/markdown.file へ正規化可）。,語彙: inter-command map。0.9.0: `--device`/`--peers`。0.9.1: 検索結果表示（ハイライト／ジャンプ）を修正・調整。0.96.1: 処理改善
 search,-list,--all,rest,,（同上）,scope `--all`。,
 search,-list,--history,rest,,（同上）,scope `--history`。,
 search,-list,--bookmark,rest,,（同上）,scope `--bookmark`。,
@@ -79,6 +79,7 @@ nav,-windowclose,,none,,nav -windowclose,UiAction confirm（操作先タブを�
 nav,-click,,rest,,nav -click --tab <id> --path <dotted> [--device <id>],Effect `nav_click`（path 解決→click）。peer は `--device`。,0.96.3: コマンド正本・拡張からも peer 操作可
 nav,-move,,rest,,nav -move --tab <id> --path <dotted> [--device <id>],Effect `nav_move`（path 解決→フォーカス／スクロール）。peer は `--device`。,0.96.3
 nav,-type,,rest,,nav -type --tab <id> --path <dotted> --text <…> [--device <id>],Effect `nav_type`（path 解決→編集可能要素へ入力）。peer は `--device`。,0.96.3
+nav,-scroll,,rest,,nav -scroll --tab <id> --up|--down [--selector <selector>] [--step <vh>] [--device <id>],Effect `nav_scroll`。`--selector` はその要素か祖先のスクロール領域、無ければ主要な領域。位置と端を返す。peer は `nav_control` `scroll`（`policyPassive` · feature `nav_scroll`）。,§47
 nav,-enter,--device,rest,,nav -enter --device <id> --tab <tabId>,**リモート nav**（拡張）: Family ピアのタブへ同じ HUD を向ける。入力（`translate -on` の翻訳含む）は手元のプロンプトに留め、確定テキストだけを `nav_control` で送る。overlay 操作の前にリース（`leaseMs` + heartbeat）を張り、リースなしで遅れて届いた操作は受信側が `no_lease` で拒否（`nav_lease_ctl` 申告時）。受信側の許可は `sync -remote-nav`。,0.97.1 / CLI 0.4.6。BMXT-WIRE/2 §6
 nav,help,,none,,nav help,msgs `help.section.nav`。拡張と CLI 共通。,0.97.1
 
@@ -90,23 +91,37 @@ translate,-setting,--ja-en,none,,translate -setting --ja-en,ペア ja-en。UiAct
 translate,-setting,--en-ja,none,,translate -setting --en-ja,ペア en-ja。UiAction pair=en-ja。,
 setting,,,,,setting …,単独 `setting` + Enter: msgs + promptPrefix `setting `。第二候補に `help`。,
 setting,-list,,none,,setting -list,プレーン `setting.field`（読み取り専用・案内付き。locale / appearance / storage 等）。ピッカーは `setting -list | picker`。,
-setting,-set,,rest,,setting -set <key> <value>,UiAction `setting_set`。即永続化（locale / edit-picker / ime-candidate-help / prompt-fire / search-legend / sync-enabled / fg / bg-color / size / font / search-*-highlight / picker-* / bg-image clear）。列ピッカーは同形行を `submitConstructedLine`。,§7 CUI wizard。0.96.1: prompt-fire・コマンド実装改善。0.96.1: DEFAULT_UI_LOCALE=en。0.96.3: sync-enabled（即時反映）
+setting,-set,,rest,,setting -set <key> <value>,UiAction `setting_set`。即永続化（locale / edit-picker / ime-candidate-help / prompt-fire / search-legend / sync-enabled / log-level / fg / bg-color / size / font / search-*-highlight / picker-* / bg-image clear）。列ピッカーは同形行を `submitConstructedLine`。,§7 CUI wizard。0.96.1: prompt-fire・コマンド実装改善。0.96.1: DEFAULT_UI_LOCALE=en。0.96.3: sync-enabled（即時反映）。§50: log-level
 setting,-export,,none,,setting -export,UiAction `setting_export`。設定 zip 書き出し。,§7
 setting,-import,,none,,setting -import,UiAction `setting_import`。zip ファイルピッカー→即保存。,§7
+setting,-log-export,,none,,setting -log-export,UiAction `setting_log_export`。この窓のログ全体を `bmxt-prompt-log-YYYYMMDD-HHMMSS.txt` で保存。,§49: ブラウザの窓のみ
 setting,-bg-import,,rest,,setting -bg-import [--picker],UiAction `setting_bg_import`。背景画像ファイルピッカー（`--picker` はピッカー列レイヤ）。,§7
 setting,-reset-default,,none,,setting -reset-default,UiAction `setting_reset_default`。外観既定へ戻す。,§7
 setting,-restore-setup,,none,,setting -restore-setup,UiAction `setting_restore_setup`。bmxt setup 送信前の退避から UI 設定を復元。,§33。0.96.6
-setting,-storage,,rest,,setting -storage internal|external,UiAction `setting_storage`。UI 設定保存先（external は FSA chooser）。,§7
+setting,-storage,,rest,,setting -storage internal|external|bridge,UiAction `setting_storage`。UI 設定保存先（external は FSA chooser、bridge は同一 PC の CLI）。,§7 · §41
 setting,-pick-dir,,none,,setting -pick-dir,UiAction `setting_pick_dir`。外部保存ディレクトリ再選択。,§7
-setting,-reload,,none,,setting -reload,UiAction `setting_reload`。外部バンドル再読込。,§7
-setting,-snapshot-storage,,rest,,setting -snapshot-storage bundled|vault,UiAction `setting_snapshot_storage`。snapshot 保存先。,§7
+setting,-reload,,none,,setting -reload,UiAction `setting_reload`。ディスク（FSA / bridge / Vault）から内部へ読み戻す。,§7 · §41
+setting,-snapshot-storage,,rest,,setting -snapshot-storage bundled|vault|internal|external|bridge,UiAction `setting_snapshot_storage`。snapshot 保存先。,§7 · §41
 setting,-snapshot-pick-dir,,none,,setting -snapshot-pick-dir,UiAction `setting_snapshot_pick_dir`。vault ディレクトリ再選択。,§7
 setting,-sync-guide,,none,,setting -sync-guide,msgs のみ（Family セットアップ案内）。,§7
 setting,-save,,none,,setting -save,UiAction `setting_save`。互換: 設定列を閉じるのみ（変更は適用時に既に保存済み）。,§7
 setting,-cancel,,none,,setting -cancel,UiAction `setting_cancel`。互換: 設定列を閉じるのみ（破棄する下書きなし）。,§7
 setting,-exit,-list,none,,setting -exit -list,UiAction `setting_exit_list`。,
 snapshot,,,,,snapshot …,単独 `snapshot` + Enter: msgs + promptPrefix `snapshot `。,
-snapshot,-save,,rest,,snapshot -save [<tabId>],UiAction `snapshot_save`。,
+snapshot,-save,,rest,--rule --device,snapshot -save [<tabId>] [--rule <id>] [--device <id>],UiAction `snapshot_save`。`--device` 指定時は Effect `snapshot_ops` op=save。`--rule` でルールの範囲だけを保存する。,§45 §46
+snapshot,-watch,,rest,--rule --device,snapshot -watch [<tabId>] [--rule <id>] [--device <id>],Effect `snapshot_ops` op=watch。絶対 URL を監視する。`--rule` でルールの範囲だけを取る。,§43 §45 §46
+snapshot,-unwatch,,rest,--url --device,snapshot -unwatch [<tabId>\|--url <https-url>] [--device <id>],Effect `snapshot_ops` op=unwatch。,§43 §46
+snapshot,-watch-list,,rest,--device,snapshot -watch-list [--device <id>],Effect `snapshot_query` op=watch_list。,§43 §46
+snapshot,-scan,,rest,--up --down --max --device,snapshot -scan [<tabId>] --up|--down [--max <n>] [--device <id>],Effect `snapshot_ops` op=scan。監視中タブでスクロール→静止待ち→取り込み。既定上限なし。`--max` 指定時のみその回数で停止。端または位置不動で停止。feature `snapshot_scan`。,§47
+snapshot,-read,,rest,--path --device,snapshot -read --path <path> [--device <id>],Effect `snapshot_query` op=read。内部ストアの Markdown を表示する。,§46
+snapshot,-rule-pick,,rest,,snapshot -rule-pick [<tabId>],UiAction `snapshot_rule_pick`。要素選択 UI を開き `snapshot -rule-set` を組み立てる。,§45
+snapshot,-rule-candidates,,rest,--device,snapshot -rule-candidates [<tabId>] [--device <id>],Effect `snapshot_query` op=rule_candidates。安定した CSS セレクタ候補を出す。,§46
+snapshot,-rule-preview,,rest,--include --exclude --device,snapshot -rule-preview [<tabId>] --include <selector> [--exclude <selector>] [--device <id>],Effect `snapshot_query` op=rule_preview。取得されるテキストを表示する。,§46
+snapshot,-rule-set,,rest,--scope --url --include --exclude --id --device,snapshot -rule-set [--id <id>] --scope <scope> --url <https-url> --include <selector> [--exclude <selector>] [--device <id>],Effect `snapshot_ops` op=rule_set。,§45 §46
+snapshot,-rule-list,,rest,--device,snapshot -rule-list [--device <id>],Effect `snapshot_query` op=rule_list。,§45 §46
+snapshot,-rule-delete,,rest,--id --device,snapshot -rule-delete --id <id> [--device <id>],Effect `snapshot_ops` op=rule_delete。,§45 §46
+snapshot,--open-url,,rest,--store --path,snapshot --open-url --store <internal\|bridge> --path <path>,Effect `snapshot_open` mode=url。元ページ URL を開く。,
+snapshot,--open-file,,rest,--store --path,snapshot --open-file --store <internal\|bridge> --path <path>,Effect `snapshot_open` mode=file。snapshot Markdown を開く。,
 aboutbmxt,,,,,aboutbmxt | aboutbmxt -system,Effect: open_welcome_page / probe_capabilities。install/update 後プロンプトで能力レポート。,0.96.1: `-system` システムチェック
 tutorial,,,,,tutorial | tutorial -start | tutorial -skip,UiAction set_mode feature_id=tutorial（start/skip）。初回自動開始＋コーチパネル。,0.8.7
 tutorial,-start,,none,,tutorial -start,既定レッスン（tab -list | picker）を開始。,0.8.7

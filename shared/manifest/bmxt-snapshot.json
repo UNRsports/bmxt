@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "specVersion": 1,
+  "storeVersion": 1,
+  "frontmatter": {
+    "common": ["title", "url", "savedAt", "source", "snapshotSpec"],
+    "watch": ["watch", "capture"],
+    "cache": ["url", "capturedAt", "source", "snapshotSpec", "capture"],
+    "rule": ["rule", "ruleHash"],
+    "source": "bmxt",
+    "cacheSource": "bmxt-watch-cache",
+    "watchKind": "exact-url"
+  },
+  "captures": [
+    { "value": "body", "default": true, "doc": "Whole document.body.innerText." },
+    { "value": "rule", "default": false, "doc": "Text of the elements chosen by a snapshot rule." }
+  ],
+  "layout": {
+    "snapshotsDir": "snapshots",
+    "cacheDir": "cache",
+    "rulesDir": "rules",
+    "indexFile": "index.json",
+    "watchPrefix": "watch-",
+    "cachePrefix": "watchcache-",
+    "idPrefix": "snapshot:",
+    "gapLine": "<!-- bmxt watch gap -->"
+  },
+  "rules": {
+    "version": 1,
+    "capture": "rule",
+    "scopes": ["exact", "path", "host", "domain"],
+    "defaultScope": "exact"
+  },
+  "limits": [
+    { "name": "SNAPSHOT_BODY_MAX_BYTES", "value": 50000000, "doc": "Body of one snapshot -save file." },
+    { "name": "SNAPSHOT_WATCH_BODY_MAX_BYTES", "value": 50000000, "doc": "Body of one merged watch file." },
+    { "name": "SNAPSHOT_WATCH_CAPTURE_MAX_BYTES", "value": 50000000, "doc": "Text of one watch capture." },
+    { "name": "SNAPSHOT_FILE_MAX_BYTES", "value": 50100000, "doc": "Whole snapshots/*.md file on the CLI bridge and open-cache." },
+    { "name": "SNAPSHOT_CACHE_FILE_MAX_BYTES", "value": 50100000, "doc": "Whole snapshots/cache/*.md file on the CLI bridge." },
+    { "name": "SNAPSHOT_INDEX_MAX_BYTES", "value": 600000, "doc": "snapshots/index.json on the CLI bridge." },
+    { "name": "SNAPSHOT_FILE_NAME_MAX_BYTES", "value": 184, "doc": "Snapshot file name." },
+    { "name": "SNAPSHOT_WATCH_URL_MAX_BYTES", "value": 2048, "doc": "Watched URL." },
+    { "name": "SNAPSHOT_WATCH_HOST_SLUG_MAX", "value": 40, "doc": "Host slug in a watch file name." },
+    { "name": "SNAPSHOT_INTERNAL_MAX_FILES", "value": 500, "doc": "Files kept in the internal store." },
+    { "name": "SNAPSHOT_WATCH_MAX_ENTRIES", "value": 20, "doc": "Watched URLs." },
+    { "name": "SNAPSHOT_WATCH_CACHE_MAX_FILES", "value": 48, "doc": "Cache files per watched URL." },
+    { "name": "SNAPSHOT_WATCH_CACHE_MAX_TOTAL_BYTES", "value": 100000000, "doc": "Total cache bytes per watched URL." },
+    { "name": "SNAPSHOT_WATCH_MERGE_CACHE_MAX_BYTES", "value": 20000000, "doc": "Newest cache bytes fed into one watch merge. The newest cache file is always used." },
+    { "name": "SNAPSHOT_RULE_MAX_ENTRIES", "value": 100, "doc": "Saved snapshot rules." },
+    { "name": "SNAPSHOT_RULE_MAX_SELECTORS", "value": 8, "doc": "Selectors in each of include and exclude." },
+    { "name": "SNAPSHOT_RULE_SELECTOR_MAX_BYTES", "value": 512, "doc": "One rule selector." },
+    { "name": "SNAPSHOT_RULE_FILE_MAX_BYTES", "value": 8192, "doc": "One snapshots/rules/*.json file." },
+    { "name": "SNAPSHOT_RULE_ID_MAX_BYTES", "value": 64, "doc": "Snapshot rule id." },
+    { "name": "SNAPSHOT_READ_MAX_BYTES", "value": 2000000, "doc": "Text shown by one snapshot -read." },
+    { "name": "SNAPSHOT_SEARCH_MAX_MATCHES", "value": 100, "doc": "Matching lines reported for one snapshot." },
+    { "name": "SNAPSHOT_SEARCH_PREVIEW_LINES", "value": 3, "doc": "Lines shown for one snapshot when the search pattern is empty." }
+  ]
+}

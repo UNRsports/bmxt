@@ -1,4 +1,68 @@
 {
+  "common.transfer.reason.updateCli": {
+    "ja": "BMXt-CLI が古いため転送できません。CLI を更新して再接続してください",
+    "en": "BMXt-CLI is too old for this transfer. Update the CLI and reconnect"
+  },
+  "common.transfer.reason.notConnected": {
+    "ja": "BMXt-CLI に接続されていません",
+    "en": "BMXt-CLI is not connected"
+  },
+  "common.transfer.reason.promptClosed": {
+    "ja": "BMXt のプロンプト窓が開いていません",
+    "en": "the BMXt prompt window is not open"
+  },
+  "common.transfer.reason.bufferFull": {
+    "ja": "送信バッファが空かないため転送できませんでした",
+    "en": "the send buffer stayed full"
+  },
+  "common.transfer.reason.tooLarge": {
+    "ja": "ファイルが大きすぎます",
+    "en": "the file is too large"
+  },
+  "common.transfer.reason.sendError": {
+    "ja": "データの送信に失敗しました",
+    "en": "sending data failed"
+  },
+  "common.transfer.reason.timeout": {
+    "ja": "転送が止まったため打ち切りました",
+    "en": "the transfer stalled and timed out"
+  },
+  "common.transfer.reason.corrupt": {
+    "ja": "転送したデータの照合に失敗しました",
+    "en": "the transferred data failed verification"
+  },
+  "common.transfer.reason.cancelled": {
+    "ja": "転送を中断しました",
+    "en": "the transfer was cancelled"
+  },
+  "common.transfer.reason.unknownVersion": {
+    "ja": "保存先のファイルが未対応の版のため上書きしませんでした",
+    "en": "the destination file has an unknown version and was left unchanged"
+  },
+  "common.transfer.reason.rejected": {
+    "ja": "保存先のパスが受け付けられませんでした",
+    "en": "the destination path was rejected"
+  },
+  "common.transfer.reason.busy": {
+    "ja": "ほかの転送が混み合っています",
+    "en": "too many transfers are in progress"
+  },
+  "common.transfer.reason.writeFailed": {
+    "ja": "CLI 側での書き込みに失敗しました",
+    "en": "the CLI could not write the file"
+  },
+  "common.transfer.reason.readFailed": {
+    "ja": "CLI 側での読み出しに失敗しました",
+    "en": "the CLI could not read the file"
+  },
+  "common.transfer.reason.other": {
+    "ja": "{message}",
+    "en": "{message}"
+  },
+  "common.transfer.cancelled": {
+    "ja": "ファイルの転送を中断しました。送信中のファイルは破棄しました",
+    "en": "File transfer cancelled. The file in transit was discarded"
+  },
   "common.untitled": {
     "ja": "(無題)",
     "en": "(Untitled)"
