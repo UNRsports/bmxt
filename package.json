@@ -56,7 +56,8 @@
     "fuzz": "node scripts/fuzz.mjs",
     "fuzz:smoke": "cargo test -p bmxt-cli-input -p bmxt-fuzz",
     "tla": "node scripts/tla.mjs",
-    "kani": "node scripts/kani.mjs"
+    "kani": "node scripts/kani.mjs",
+    "coverage": "node scripts/coverage.mjs"
   },
   "dependencies": {
     "react": "18.2.0",

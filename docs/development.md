@@ -129,6 +129,7 @@ Prepare once: stop your own resident (`bmxt daemon -close`, or `quit` in a REPL 
 | `pnpm run kani` | Kani proofs (the heavy proof is skipped) | `cargo install --locked kani-verifier && cargo kani setup` |
 | `pnpm run kani -- --heavy` | All proofs, including `date_parts_never_overflow_for_any_millisecond` (about 35 minutes) | same |
 | `pnpm run fuzz -- --list` · `pnpm run fuzz -- <target> --time 300` | Coverage-guided fuzzing of one target | nightly, cargo-fuzz, a C++ compiler (`pnpm run fuzz -- --check`) |
+| `pnpm run coverage` · `pnpm run coverage -- ts` · `pnpm run coverage -- rust` | Code coverage of the TS unit / property tests and the Rust tests, written to `coverage/` | `pnpm run build:wasm`; for Rust `rustup component add llvm-tools-preview && cargo install --locked cargo-llvm-cov` |
 
 **What to run after a change**
 
@@ -171,6 +172,7 @@ pnpm run tla
 pnpm run kani
 pnpm run kani -- --heavy   # optional, about 35 minutes
 pnpm run fuzz -- all --time 300   # optional, 5 minutes per target
+pnpm run coverage          # optional, finds code the tests never run
 ```
 
 **Reading the results**
@@ -181,6 +183,7 @@ pnpm run fuzz -- all --time 300   # optional, 5 minutes per target
 | `tla` | `all N model(s) matched the expected outcome` | `… violated as documented`: those models show the counterexample listed in `docs/spec/tla/README.md` on purpose |
 | `kani` | `VERIFICATION:- SUCCESSFUL` for each harness, then `all N proof(s) passed` | `aborting path on assume(false)` and `Check N: …` lines are Kani's trace of the paths and checks it explored |
 | `fuzz` | `fuzz/logs/latest/summary.txt` says `overall: OK` | — |
+| `coverage` | last line `[coverage] ok — …`; details in `coverage/summary.txt` | `branches n/a` for Rust: branch coverage needs a nightly toolchain |
 
 **When a step fails:** fix it, rerun that step on its own from [Run tests individually](#testing-individual), then run `pnpm run verify` again. To see every Rust failure at once instead of stopping at the first crate, use `cargo test -p … --no-fail-fast` with the crates from `RUST_TEST_PACKAGES`.
 

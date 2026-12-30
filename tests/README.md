@@ -51,6 +51,17 @@ Harness bodies live in **`shared/crates/bmxt-fuzz/src/targets.rs`** (one target 
 - **Regression inputs / 回帰入力:** `pnpm run fuzz -- --promote <artifact> [--target <name>] [--name <file>]` copies a crash input to `shared/crates/bmxt-fuzz/regressions/<target>/` (committed) and runs `cargo test -p bmxt-fuzz --test regressions`, which replays every file there on stable (so CI / `verify` keep it fixed). Fix the bug until that test passes, then commit the file. / クラッシュ入力を `regressions/<target>/` へ取り込み、通常の `cargo test`（verify / CI）で再発を防ぐ。修正してテストが通ったらファイルをコミットする。
 - New target: add a function + `TARGETS` entry + seeds (`seeds.rs`) + `fuzz/fuzz_targets/<name>.rs` + `[[bin]]` in `fuzz/Cargo.toml` (`tests/registry.rs` checks the sync).
 
+## Code coverage / コードカバレッジ
+
+- **EN:** `pnpm run coverage` measures TypeScript with Node's built-in coverage and Rust with cargo-llvm-cov. It is **local only** and has no pass mark unless you add `--min-lines <percent>`. `-- ts` or `-- rust` measures one language; `--top <n>` sets how many files are listed. Output: `coverage/summary.txt`, `coverage/summary.json`, `coverage/{ts,rust}/lcov.info` and `coverage/rust/html/`.
+  - TypeScript covers `shared/lib/features` and `shared/entrypoints`. Files the tests never load count as uncovered lines; function and branch figures cover loaded files only. Files holding only types or re-exports are skipped.
+  - Rust covers the workspace. Inline `#[cfg(test)]` code is part of the figures, and branch coverage is not measured on stable. On Linux the linker is pinned to `cc` for this run, as for fuzzing.
+  - Not measured: browser e2e, `.tsx` files, generated code and the `bmxt-fuzz` harness crate.
+- **JA:** `pnpm run coverage` は TypeScript を Node 標準の機能で、Rust を cargo-llvm-cov で測る。**ローカル専用**で、`--min-lines <パーセント>` を付けない限り合格ラインはない。`-- ts` か `-- rust` で片方だけ測り、`--top <n>` で一覧のファイル数を変える。出力は `coverage/summary.txt`・`coverage/summary.json`・`coverage/{ts,rust}/lcov.info`・`coverage/rust/html/`。
+  - TypeScript の対象は `shared/lib/features` と `shared/entrypoints`。テストが一度も読み込まないファイルは未実行の行として数え、関数と分岐の値は読み込んだファイルだけが対象。型や再エクスポートだけのファイルは除く。
+  - Rust の対象はワークスペース全体。同じファイル内の `#[cfg(test)]` のコードも値に含まれ、stable では分岐カバレッジを測らない。Linux では fuzz と同じく、この実行だけリンカを `cc` に固定する。
+  - 測らないもの: ブラウザの e2e、`.tsx`、生成コード、`bmxt-fuzz` ハーネスのクレート。
+
 ## Commands / コマンド
 
 Step-by-step manual (run tests individually / run all tests): **[docs/development.md → How to run](../docs/development.md#testing-how-to-run)** · **[docs/ja/development.md → 実行方法](../docs/ja/development.md#testing-how-to-run-ja)**.
@@ -68,6 +79,7 @@ pnpm run fuzz:smoke       # stable fuzz smoke (all targets; also in verify)
 pnpm run fuzz -- <target> # nightly cargo-fuzz, local only (see Fuzzing above)
 pnpm run tla              # TLC on docs/spec/tla/ models, local only (Java)
 pnpm run kani             # Kani proofs, local only (cargo-kani); add `-- --heavy` for the long ones
+pnpm run coverage         # TS + Rust code coverage, local only; add `-- ts` or `-- rust`
 pnpm run verify           # full CI gate (fmt, clippy, all Rust tests, Chrome + Firefox e2e, door e2e)
 ```
 

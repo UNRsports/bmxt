@@ -314,7 +314,7 @@ pnpm run verify           # full gate
 | E2E Chrome / Firefox | `pnpm run build:chrome|firefox` then `test:e2e:chrome|firefox` (webxdriver) |
 | E2E Family mesh | `pnpm run test:e2e:family-mesh` — needs free :17653 (in `verify` when free); `BMXT_E2E_BMXT_BIN` |
 | Other door e2e | `test:e2e:bridge-relay` (Chrome + Firefox), `test:e2e:picker-peer`, `test:e2e:cli-setup`, `test:e2e:security-hold` — need free :17653 + build + current `bmxt` (in `verify` when free) |
-| Local-only deep checks | `pnpm run fuzz`, `pnpm run tla`, `pnpm run kani` |
+| Local-only deep checks | `pnpm run fuzz`, `pnpm run tla`, `pnpm run kani`, `pnpm run coverage` |
 | Full CI | `pnpm run verify` |
 
 `verify` = manifest → no-fetch → generated → cli-command-io → host-blind / wire-destructive / e2e-dom-reads checks → cargo fmt → clippy → cargo test → fuzz:smoke → build:wasm → tsc → unit + property → Chrome build + e2e → door e2e → Firefox build + e2e (+ Firefox bridge-relay).

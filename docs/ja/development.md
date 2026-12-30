@@ -128,6 +128,7 @@ pnpm run dev
 | `pnpm run kani` | Kani の証明（重い証明は省く） | `cargo install --locked kani-verifier && cargo kani setup` |
 | `pnpm run kani -- --heavy` | 重い証明 `date_parts_never_overflow_for_any_millisecond`（約 35 分）を含む全証明 | 同上 |
 | `pnpm run fuzz -- --list` · `pnpm run fuzz -- <target> --time 300` | 1 ターゲットのカバレッジ誘導 fuzz | nightly・cargo-fuzz・C++ コンパイラ（`pnpm run fuzz -- --check`） |
+| `pnpm run coverage` · `pnpm run coverage -- ts` · `pnpm run coverage -- rust` | TS の unit / property テストと Rust のテストのコードカバレッジを測り、`coverage/` に出す | `pnpm run build:wasm`。Rust は `rustup component add llvm-tools-preview && cargo install --locked cargo-llvm-cov` |
 
 **変更内容ごとに実行するもの**
 
@@ -170,6 +171,7 @@ pnpm run tla
 pnpm run kani
 pnpm run kani -- --heavy   # 任意。約 35 分
 pnpm run fuzz -- all --time 300   # 任意。ターゲットごとに 5 分
+pnpm run coverage          # 任意。テストが実行していないコードを探す
 ```
 
 **結果の読み方**
@@ -180,6 +182,7 @@ pnpm run fuzz -- all --time 300   # 任意。ターゲットごとに 5 分
 | `tla` | `all N model(s) matched the expected outcome` | `… violated as documented`: `docs/spec/tla/README.md` に書いた反例を、わざと出すモデル |
 | `kani` | 各検査関数で `VERIFICATION:- SUCCESSFUL`、最後に `all N proof(s) passed` | `aborting path on assume(false)` や `Check N: …` の行は、Kani がたどった経路と検査項目の記録 |
 | `fuzz` | `fuzz/logs/latest/summary.txt` が `overall: OK` | — |
+| `coverage` | 最後の行が `[coverage] ok — …`。詳細は `coverage/summary.txt` | Rust の `branches n/a`: 分岐カバレッジには nightly が必要 |
 
 **失敗したとき:** 直したら、その段階だけを[独立した実行](#testing-individual-ja)で流し直し、そのあと `pnpm run verify` をもう一度実行します。Rust の失敗を最初の crate で止めずに全部見たいときは、`RUST_TEST_PACKAGES` の crate を指定して `cargo test -p … --no-fail-fast` を使います。
 
