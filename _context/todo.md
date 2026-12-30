@@ -4096,6 +4096,52 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 
 **参照:** §34 · §41 · §43 · §44 · §46 · §48 · `shared/manifest/bmxt-sync-wire.json` · `shared/manifest/bmxt-snapshot.json` · `shared/lib/features/setting/storage-bridge-client.ts` · `shared/lib/features/setting/snapshot-file-open-client.ts` · `shared/lib/features/setting/cli-relay.ts` · `shared/lib/features/prompt-link/` · `shared/lib/features/sync/peer/webrtc-session.ts` · `shared/lib/features/bmxt-window/shell/command-busy/` · `shared/lib/features/bmxt-window/shell/useSnapshotSaveShell.ts` · `shared/lib/features/snapshot/` · `shared/lib/features/search/sources/snapshot-adapter.ts` · `hosts/cli/src/storage_bridge.rs` · `hosts/cli/src/snapshot_file_open.rs` · `shared/crates/bmxt-ui-settings/src/bridge.rs` · `shared/crates/bmxt-core/src/snapshot_watch_merge.rs`
 
+### 52. カバレッジ起点のテスト拡張（2026-12-30）
+
+**前提:** §39（テスト追加フェーズ）· `pnpm run coverage`（TypeScript は Node 標準、Rust は cargo-llvm-cov。ローカル専用）。
+
+**現状（2026-12-30 の計測）**
+
+| 対象 | 結果 |
+|------|------|
+| TypeScript | 行 32.2%（35,477 / 110,270）。951 ファイル中 551 ファイルは unit テストから一度も読み込まれていない。読み込んだファイルだけなら行 78.2%。関数 78.3%、分岐 77.3%（読み込んだファイルのみ） |
+| TypeScript の低い箇所 | `dispatch` 0.9%、`background` 0%、`bmxt-window` 6.8%、`backup` · `capability` · `release-notes` · `debug` · `support` は 0%。未読み込みが多いのは `dispatch` 64、`setting` 63、`tabs` 56、`sync` 49、`bmxt-window` 48 ファイル |
+| Rust | 行 63.6%、関数 69.5%。分岐は stable では測れない |
+| Rust の低い箇所 | `hosts/cli` 32.8%。`bus.rs` 0.6%、`adapter.rs` 8.2%、`hub_rpc.rs` 2.7%、`setup_wizard/mod.rs` · `picker/tab.rs` · `picker/url.rs` · `storage_bridge.rs` · `connect.rs` などは 0%。`adapter.rs` など 20 ファイル超に `#[cfg(test)]` がない |
+| 計測の外 | ブラウザの e2e、`.tsx` 68 ファイル、生成コード、`bmxt-fuzz` |
+| コマンド面 | マニフェストは 29 コマンド、124 サブコマンド、56 効果。e2e のスモークは `tests/e2e/command-matrix.ts` の 18 行。`group` · `forward` · `bookmark` · `jump` · `new-window` は e2e の文字列に出ない。dispatch の効果処理 61 ファイルのうち、テストからファイル名が参照されているのは 8 件 |
+
+**目標:** 全体の割合を上げることではなく、各コマンド、効果、入力境界、失敗経路を少なくとも 1 つの機械的テストで確かめる。画面とブラウザ API は e2e、純粋な判断は unit · property · Rust テストで確かめる。
+
+**方針**
+
+- カバレッジの割合ではなく、危険度の高い未検証部分から埋める
+- 新しい依存は追加しない。Chrome API の偽物は既存の unit テストのやり方に合わせる
+- 効果処理のテストは、Rust の計画どおりにブラウザ API を呼び、失敗を決められた文言で返すことを確かめる。意味の正本は Rust のテストに置く
+- 破壊的操作と door を使う操作は、既存の family-mesh · security-hold などの e2e に任せる
+- 合格ライン（`--min-lines`）は、e2e を含む計測が安定してから決める
+- ミューテーションテストは依存の追加になるため、このフェーズでは実施せず、結果を見てから判断する
+
+**工程（チェックリスト）**
+
+- [ ] **52.1 計測範囲と対応表:** `pnpm run coverage -- e2e` を追加し、Chrome の e2e 中に拡張ページの V8 カバレッジを取り、unit の結果と合算する。Firefox と `.tsx` は次段の検討として文書に書く。`scripts/check-command-surface.mjs` を追加し、マニフェストのコマンド、サブコマンド、効果が Rust テスト、unit、property、e2e、`scripts/fixtures/dispatch/effects.json` のいずれかで参照されていなければ失敗させる
+- [ ] **52.2 CLI:** 端末や door なしで確かめられる判断（入力の検証、拒否、エラー変換、保存形式の往復）を単体テストにする。次に、一時 `HOME` とローカルの偽の peer / door を使う統合テストを足す。既存の door e2e と重なる画面操作は繰り返さない。端末入力は既存の `hosts/cli/tests/pty_password.rs` の範囲に留め、Windows の疑似端末は対象外
+- [ ] **52.3 dispatch の効果処理:** `tests/unit/helpers/` に `tabs` · `windows` · `bookmarks` · `history` · `scripting` の偽物を置く。各効果について、不正な ID、存在しない対象、API の失敗、正常系を確かめる。遠隔の `device_id` は既存の sync テストの偽物を使う。`effects.json` の golden を、56 種類の効果が少なくとも 1 回現れるまで増やす
+- [ ] **52.4 コマンド面:** `bmxt-core` で、各正本名とサブコマンドについて、受理される最小の行と usage になる不正な行を確かめる。e2e のスモークは、破壊的操作や door を必要としない行だけを増やす。スモークで見るのは、ログが出る、usage になる、候補が開く、という外形に留める
+- [ ] **52.5 既存テストが厚い部分:** `bmxt-security` · `bmxt-vault` · `bmxt-gate` · `bmxt-sync` は、未実行のエラー経路だけを unit テストで足す。ローカルの `pnpm run fuzz -- all --time 300` を実行し、見つかった入力を回帰テストへ残す
+- [ ] **52.6 文書:** `tests/README.md` と `docs/development.md` · `docs/ja/development.md` に、対応表の検査、e2e のカバレッジ、各段階の実行方法を書く
+
+**進め方:** 52.1 を先に実装し、その計測結果を見て 52.2 以降の優先順位を決める。各段階のあと `pnpm run coverage` を再実行し、危険度の高い箇所の未実行が減ったかを見る。各段階の完了時に `pnpm test`、`cargo test`、既存の e2e が従来どおり通ることを確かめる。
+
+**完了の目安**
+
+- マニフェストのコマンド、サブコマンド、効果がすべて何らかのテストから参照される
+- CLI の door、hub、保存、転送の失敗経路に単体テストがある
+- 各 dispatch 効果に、成功と失敗の unit テストがある
+- `pnpm test`、`cargo test`、既存の e2e が従来どおり通る
+
+**参照:** `scripts/coverage.mjs` · `scripts/coverage/report.mjs` · `shared/manifest/bmxt-codegen.json` · `scripts/fixtures/dispatch/effects.json` · `tests/e2e/command-matrix.ts` · `tests/unit/features/tabs/move-tabs-contiguous.test.ts` · `tests/unit/features/security/fake-chrome-storage.ts` · `hosts/cli/src/` · `shared/lib/features/dispatch/handlers/effects/` · `hosts/cli/tests/pty_password.rs` · `tests/README.md`
+
 ---
 
 ## Archive（ポインタのみ）
