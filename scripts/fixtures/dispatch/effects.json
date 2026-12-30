@@ -705,5 +705,258 @@
         }
       ]
     }
+  },
+  {
+    "line": "tab -activate 1",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "tabs_activate",
+          "device_id": "",
+          "focus": "false",
+          "tab_id": 1
+        }
+      ]
+    }
+  },
+  {
+    "line": "bookmark -add https://example.com/",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "bookmark_create",
+          "dup_mode": "",
+          "parent_id": "",
+          "title": "",
+          "url": "https://example.com/"
+        }
+      ]
+    }
+  },
+  {
+    "line": "bookmark -folder Work",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "bookmark_create_folder",
+          "parent_id": "",
+          "title": "Work"
+        }
+      ]
+    }
+  },
+  {
+    "line": "bookmark -remove 12",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "bookmark_remove",
+          "ids": "12"
+        }
+      ]
+    }
+  },
+  {
+    "line": "bookmark -move 12 --parent 1",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "bookmark_move",
+          "ids": "12",
+          "index": "",
+          "parent_id": "1"
+        }
+      ]
+    }
+  },
+  {
+    "line": "history -delete https://example.com/",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "history_delete_url",
+          "urls": "https://example.com/"
+        }
+      ]
+    }
+  },
+  {
+    "line": "history -delete-range --from 2020-01-01 --to 2020-01-02",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "history_delete_range",
+          "end_ms": "1577923200000",
+          "start_ms": "1577836800000"
+        }
+      ]
+    }
+  },
+  {
+    "line": "group rename 1 Work",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "group_rename",
+          "group_id": 1,
+          "title": "Work"
+        }
+      ]
+    }
+  },
+  {
+    "line": "group ungroup 1",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "group_ungroup",
+          "group_id": 1
+        }
+      ]
+    }
+  },
+  {
+    "line": "close --window 1",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "close_window",
+          "device_id": "",
+          "window_ids": [
+            1
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "line": "close --group 1",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "close_group",
+          "device_id": "",
+          "group_id": 1
+        }
+      ]
+    }
+  },
+  {
+    "line": "aboutbmxt -system",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "probe_capabilities"
+        }
+      ]
+    }
+  },
+  {
+    "line": "tab -shot --device peer1 --tab 1",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "tab_shot",
+          "device_id": "peer1",
+          "quality": 60,
+          "tab_id": 1
+        }
+      ]
+    }
+  },
+  {
+    "line": "tab -pull --device peer1 --tab 1",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "tabs_pull",
+          "before_tab_id": -1,
+          "close": "false",
+          "device_id": "peer1",
+          "group_id": -1,
+          "tab_ids": [
+            1
+          ],
+          "ungroup": "false",
+          "window_id": -1
+        }
+      ]
+    }
+  },
+  {
+    "line": "move --window 1 2",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "tabs_move",
+          "before_tab_id": -1,
+          "device_id": "",
+          "group_id": -1,
+          "group_ids": [],
+          "tab_ids": [
+            2
+          ],
+          "window_id": 1
+        }
+      ]
+    }
+  },
+  {
+    "line": "open --into-window 1 https://example.com/",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "open_url_into_window",
+          "url": "https://example.com/",
+          "window_id": 1
+        }
+      ]
+    }
+  },
+  {
+    "line": "open --into-group 1 --window-id 2 https://example.com/",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "open_url_into_group",
+          "group_id": 1,
+          "url": "https://example.com/",
+          "window_id": 2
+        }
+      ]
+    }
+  },
+  {
+    "line": "snapshot -read --path note.md",
+    "expect": {
+      "ty": "effects",
+      "effects": [
+        {
+          "kind": "snapshot_query",
+          "device_id": "",
+          "op": "read",
+          "path": "note.md",
+          "selection_json": "",
+          "tab_id": 0
+        }
+      ]
+    }
   }
 ]

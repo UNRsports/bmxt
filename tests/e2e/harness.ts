@@ -23,6 +23,7 @@ import {
   type E2eBrowser,
   type ExtensionSession
 } from "webxdriver"
+import { finishChromeCoverage, refreshChromeCoverage, startChromeCoverage } from "./helpers/chrome-coverage.ts"
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..")
 
@@ -92,7 +93,21 @@ export async function launchBmxtSession(
   if (chromeVersion) {
     options.chromeVersion = chromeVersion
   }
-  return launchExtensionSession(options)
+  const session = await launchExtensionSession(options)
+  if (session.browser !== "chrome" || (process.env.BMXT_E2E_COVERAGE_DIR?.trim() ?? "").length === 0) {
+    return session
+  }
+  const quit = session.quit
+  return {
+    ...session,
+    quit: async () => {
+      try {
+        await finishChromeCoverage(session.driver)
+      } finally {
+        await quit()
+      }
+    }
+  }
 }
 
 /**
@@ -192,6 +207,9 @@ export async function openBmxtPageAgain(session: BmxtSession): Promise<void> {
     await session.driver.switchTo().newWindow("tab")
   }
   await navigateToBmxtShell(session, `${session.extensionOrigin}/bmxt.html`)
+  if (session.browser === "chrome") {
+    await refreshChromeCoverage(session.driver)
+  }
 }
 
 export async function openBmxtPage(session: BmxtSession): Promise<void> {
@@ -213,6 +231,9 @@ export async function openBmxtPage(session: BmxtSession): Promise<void> {
     const coaches = await session.driver.findElements(By.css(".bmxt-tutorial-coach"))
     return coaches.length === 0
   }, 30_000)
+  if (session.browser === "chrome") {
+    await startChromeCoverage(session.driver, session.extensionOrigin)
+  }
 }
 
 /**

@@ -286,3 +286,35 @@ pub fn vault_state_json(legacy_present: bool, record_json: &str, unlocked_json: 
         r#"{"status":{"kind":"none"},"record":null,"unlocked":null,"trusted":null}"#.to_string()
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn malformed_snapshots_and_prompts_fail_closed() {
+        assert_eq!(gate_view_json("{", 1.0), FAILED);
+        assert_eq!(gate_view_json("{}", f64::NAN), FAILED);
+        assert_eq!(
+            gate_peer_grant_json("{", "dev", "allow", "dom", 1.0),
+            FAILED
+        );
+        assert_eq!(gate_window_revoke_json("{}", "dev", f64::NAN), FAILED);
+        assert_eq!(gate_roster_seal_json("{}", "{", 1.0), FAILED);
+        assert_eq!(gate_roster_upsert_json("{}", "{", "{}", 1.0), FAILED);
+        assert_eq!(gate_rekey_json("{", "a", "b", 1.0), FAILED);
+        assert_eq!(hold_prompt_candidates_json("{"), r#"{"ok":false}"#);
+        assert_eq!(
+            hold_prompt_step_json("{", "{}", "{}", 1.0),
+            r#"{"ok":false}"#
+        );
+        assert_eq!(
+            hold_prompt_step_json("", "{}", "{}", f64::NAN),
+            r#"{"ok":false}"#
+        );
+        assert_eq!(
+            idempotency_busy_reply_json("{", "self-device", "reply-1"),
+            "null"
+        );
+    }
+}

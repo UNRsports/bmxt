@@ -4100,16 +4100,14 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 
 **前提:** §39（テスト追加フェーズ）· `pnpm run coverage`（TypeScript は Node 標準、Rust は cargo-llvm-cov。ローカル専用）。
 
-**現状（2026-12-30 の計測）**
+**現状（2026-12-30 の再計測）**
 
 | 対象 | 結果 |
 |------|------|
-| TypeScript | 行 32.2%（35,477 / 110,270）。951 ファイル中 551 ファイルは unit テストから一度も読み込まれていない。読み込んだファイルだけなら行 78.2%。関数 78.3%、分岐 77.3%（読み込んだファイルのみ） |
-| TypeScript の低い箇所 | `dispatch` 0.9%、`background` 0%、`bmxt-window` 6.8%、`backup` · `capability` · `release-notes` · `debug` · `support` は 0%。未読み込みが多いのは `dispatch` 64、`setting` 63、`tabs` 56、`sync` 49、`bmxt-window` 48 ファイル |
-| Rust | 行 63.6%、関数 69.5%。分岐は stable では測れない |
-| Rust の低い箇所 | `hosts/cli` 32.8%。`bus.rs` 0.6%、`adapter.rs` 8.2%、`hub_rpc.rs` 2.7%、`setup_wizard/mod.rs` · `picker/tab.rs` · `picker/url.rs` · `storage_bridge.rs` · `connect.rs` などは 0%。`adapter.rs` など 20 ファイル超に `#[cfg(test)]` がない |
-| 計測の外 | ブラウザの e2e、`.tsx` 68 ファイル、生成コード、`bmxt-fuzz` |
-| コマンド面 | マニフェストは 29 コマンド、124 サブコマンド、56 効果。e2e のスモークは `tests/e2e/command-matrix.ts` の 18 行。`group` · `forward` · `bookmark` · `jump` · `new-window` は e2e の文字列に出ない。dispatch の効果処理 61 ファイルのうち、テストからファイル名が参照されているのは 8 件 |
+| TypeScript（unit / property） | 行 40.6%（44,855 / 110,485）。959 ファイル中 321 ファイルは一度も読み込まれていない。読み込んだファイルだけなら行は前回より上がった |
+| Chrome e2e 合算 | 行 58.3%（64,398 / 110,485）。未読み込み 185 ファイル。`dispatch` 73.5%、`background` 27.7%。`.tsx` 68 と Firefox、https 上の content script は測っていない |
+| Rust | 行 65.1%、関数 70.6%。分岐は stable では測れない。`hosts/cli` 33.9%。`bus.rs` 0.6%、`setup_wizard/mod.rs` · `picker/url.rs` は 0% |
+| コマンド面 | `pnpm run check:command-surface` は 29 コマンド、56 効果で通る。スモークは安全な help / usage 行を追加した。`run_line` が出さない 6 効果は unit テストで確かめる |
 
 **目標:** 全体の割合を上げることではなく、各コマンド、効果、入力境界、失敗経路を少なくとも 1 つの機械的テストで確かめる。画面とブラウザ API は e2e、純粋な判断は unit · property · Rust テストで確かめる。
 
@@ -4124,12 +4122,16 @@ URL キーは §42 と同じ正規化後の完全一致。同じ URL のタブ�
 
 **工程（チェックリスト）**
 
-- [ ] **52.1 計測範囲と対応表:** `pnpm run coverage -- e2e` を追加し、Chrome の e2e 中に拡張ページの V8 カバレッジを取り、unit の結果と合算する。Firefox と `.tsx` は次段の検討として文書に書く。`scripts/check-command-surface.mjs` を追加し、マニフェストのコマンド、サブコマンド、効果が Rust テスト、unit、property、e2e、`scripts/fixtures/dispatch/effects.json` のいずれかで参照されていなければ失敗させる
-- [ ] **52.2 CLI:** 端末や door なしで確かめられる判断（入力の検証、拒否、エラー変換、保存形式の往復）を単体テストにする。次に、一時 `HOME` とローカルの偽の peer / door を使う統合テストを足す。既存の door e2e と重なる画面操作は繰り返さない。端末入力は既存の `hosts/cli/tests/pty_password.rs` の範囲に留め、Windows の疑似端末は対象外
-- [ ] **52.3 dispatch の効果処理:** `tests/unit/helpers/` に `tabs` · `windows` · `bookmarks` · `history` · `scripting` の偽物を置く。各効果について、不正な ID、存在しない対象、API の失敗、正常系を確かめる。遠隔の `device_id` は既存の sync テストの偽物を使う。`effects.json` の golden を、56 種類の効果が少なくとも 1 回現れるまで増やす
-- [ ] **52.4 コマンド面:** `bmxt-core` で、各正本名とサブコマンドについて、受理される最小の行と usage になる不正な行を確かめる。e2e のスモークは、破壊的操作や door を必要としない行だけを増やす。スモークで見るのは、ログが出る、usage になる、候補が開く、という外形に留める
+- [x] **52.1 計測範囲と対応表:** `pnpm run coverage -- e2e` を追加し、Chrome の e2e 中に拡張ページの V8 カバレッジを取り、unit の結果と合算する。Firefox と `.tsx` は次段の検討として文書に書く。`scripts/check-command-surface.mjs` を追加し、マニフェストのコマンド、サブコマンド、効果が Rust テスト、unit、property、e2e、`scripts/fixtures/dispatch/effects.json` のいずれかで参照されていなければ失敗させる
+- [x] **52.2 CLI:** 端末や door なしで確かめられる判断（入力の検証、拒否、エラー変換、保存形式の往復）を単体テストにする。次に、一時 `HOME` とローカルの偽の peer / door を使う統合テストを足す。既存の door e2e と重なる画面操作は繰り返さない。端末入力は既存の `hosts/cli/tests/pty_password.rs` の範囲に留め、Windows の疑似端末は対象外
+  - 単体テストは追加済み（hub HTTP の解析、保存チャンク、Family なしの接続拒否、空の tab 一覧、DOM path、snapshot path、URL picker の空一覧と接続先なし）
+  - 偽の door は `127.0.0.1:0` に bind し、本番の `:17653` は変えない（`post_hub_rpc_at` · `post_exec_at`）。storage bridge と snapshot file は一時ディレクトリと、空ハブに記録した偽の peer browser で put / get / list / stage と拒否経路を確かめる。生きた WebRTC peer は family-mesh e2e に任せる
+- [x] **52.3 dispatch の効果処理:** `tests/unit/helpers/` に `tabs` · `windows` · `bookmarks` · `history` · `scripting` の偽物を置く。各効果について、不正な ID、存在しない対象、API の失敗、正常系を確かめる。遠隔の `device_id` は既存の sync テストの偽物を使う。`effects.json` の golden を、56 種類の効果が少なくとも 1 回現れるまで増やす
+  - golden は `run_line` が出す効果をすべて含む。`search_bookmark` · `search_history` · `search_page` · `search_snapshot` · `bookmark_list` · `tabs_list` は `run_line` が出さないので、unit テストで成功と失敗を確かめる
+- [x] **52.4 コマンド面:** `bmxt-core` で、各正本名とサブコマンドについて、受理される最小の行と usage になる不正な行を確かめる。e2e のスモークは、破壊的操作や door を必要としない行だけを増やす。スモークで見るのは、ログが出る、usage になる、候補が開く、という外形に留める
 - [ ] **52.5 既存テストが厚い部分:** `bmxt-security` · `bmxt-vault` · `bmxt-gate` · `bmxt-sync` は、未実行のエラー経路だけを unit テストで足す。ローカルの `pnpm run fuzz -- all --time 300` を実行し、見つかった入力を回帰テストへ残す
-- [ ] **52.6 文書:** `tests/README.md` と `docs/development.md` · `docs/ja/development.md` に、対応表の検査、e2e のカバレッジ、各段階の実行方法を書く
+  - エラー経路の unit テストは追加済み（vault の失敗コードと表示、grant の拒否、hold JSON の不正入力、gate JSON の fail-closed、招待 · 握手ファイル、sync decide の型違いと上限）。長い fuzz と、見つかった入力の回帰テストへの昇格は手元で行う
+- [x] **52.6 文書:** `tests/README.md` と `docs/development.md` · `docs/ja/development.md` に、対応表の検査、e2e のカバレッジ、各段階の実行方法を書く
 
 **進め方:** 52.1 を先に実装し、その計測結果を見て 52.2 以降の優先順位を決める。各段階のあと `pnpm run coverage` を再実行し、危険度の高い箇所の未実行が減ったかを見る。各段階の完了時に `pnpm test`、`cargo test`、既存の e2e が従来どおり通ることを確かめる。
 

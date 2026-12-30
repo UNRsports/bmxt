@@ -78,3 +78,47 @@ impl fmt::Display for VaultError {
 }
 
 impl std::error::Error for VaultError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::password::PasswordIssue;
+
+    #[test]
+    fn every_vault_error_has_a_stable_code_and_message() {
+        let cases = [
+            (VaultError::InvalidDocument, "invalid_document"),
+            (VaultError::InvalidKdf, "invalid_kdf"),
+            (VaultError::InvalidKey, "invalid_key"),
+            (VaultError::InvalidFamily, "invalid_family"),
+            (VaultError::InvalidInvite, "invalid_invite"),
+            (VaultError::LegacyInvite, "legacy_invite"),
+            (VaultError::OlderGeneration { found: 1 }, "older_generation"),
+            (VaultError::NewerGeneration { found: 3 }, "newer_generation"),
+            (VaultError::Crypto, "crypto"),
+            (
+                VaultError::Password(PasswordIssue::TooShort),
+                "password_too_short",
+            ),
+            (VaultError::InvalidGrants, "invalid_grants"),
+        ];
+        for (err, code) in cases {
+            assert_eq!(err.code(), code);
+            assert!(!err.to_string().is_empty());
+        }
+        assert!(VaultError::OlderGeneration { found: 1 }
+            .to_string()
+            .contains('1'));
+        assert!(VaultError::NewerGeneration { found: 3 }
+            .to_string()
+            .contains('3'));
+        assert_eq!(
+            VaultError::Password(PasswordIssue::TooLong).code(),
+            "password_too_long"
+        );
+        assert_eq!(
+            VaultError::Password(PasswordIssue::ControlChar).code(),
+            "password_control_char"
+        );
+    }
+}

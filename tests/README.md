@@ -53,14 +53,18 @@ Harness bodies live in **`shared/crates/bmxt-fuzz/src/targets.rs`** (one target 
 
 ## Code coverage / コードカバレッジ
 
-- **EN:** `pnpm run coverage` measures TypeScript with Node's built-in coverage and Rust with cargo-llvm-cov. It is **local only** and has no pass mark unless you add `--min-lines <percent>`. `-- ts` or `-- rust` measures one language; `--top <n>` sets how many files are listed. Output: `coverage/summary.txt`, `coverage/summary.json`, `coverage/{ts,rust}/lcov.info` and `coverage/rust/html/`.
-  - TypeScript covers `shared/lib/features` and `shared/entrypoints`. Files the tests never load count as uncovered lines; function and branch figures cover loaded files only. Files holding only types or re-exports are skipped.
+- **EN:** `pnpm run coverage` measures TypeScript with Node's built-in coverage and Rust with cargo-llvm-cov. It is **local only** and has no pass mark unless you add `--min-lines <percent>`. `-- ts` or `-- rust` measures one language; `-- e2e` rebuilds Chrome with source maps (`BMXT_COVERAGE_SOURCEMAP=1`), runs Chrome e2e with precise coverage, maps the hits back to `.ts` lines and merges them with the unit TypeScript result. Default coverage stays TypeScript + Rust and does not launch a browser. `--top <n>` sets how many files are listed. Output: `coverage/summary.txt`, `coverage/summary.json`, `coverage/{ts,rust,e2e}/` and `coverage/rust/html/`.
+  - TypeScript covers `shared/lib/features` and `shared/entrypoints`. Files the tests never load count as uncovered lines; function and branch figures cover loaded files only. Files holding only types or re-exports are skipped. Unit tests resolve extensionless imports and JSON with `tests/unit/helpers/register-ts-hook.mjs`.
   - Rust covers the workspace. Inline `#[cfg(test)]` code is part of the figures, and branch coverage is not measured on stable. On Linux the linker is pinned to `cc` for this run, as for fuzzing.
-  - Not measured: browser e2e, `.tsx` files, generated code and the `bmxt-fuzz` harness crate.
-- **JA:** `pnpm run coverage` は TypeScript を Node 標準の機能で、Rust を cargo-llvm-cov で測る。**ローカル専用**で、`--min-lines <パーセント>` を付けない限り合格ラインはない。`-- ts` か `-- rust` で片方だけ測り、`--top <n>` で一覧のファイル数を変える。出力は `coverage/summary.txt`・`coverage/summary.json`・`coverage/{ts,rust}/lcov.info`・`coverage/rust/html/`。
-  - TypeScript の対象は `shared/lib/features` と `shared/entrypoints`。テストが一度も読み込まないファイルは未実行の行として数え、関数と分岐の値は読み込んだファイルだけが対象。型や再エクスポートだけのファイルは除く。
+  - `pnpm run coverage -- e2e` also writes source maps for `background-services.js`, so service-worker hits map back to `.ts`. Content scripts run on https pages and stay outside this pass.
+  - `pnpm run check:command-surface` fails when a manifest command, subcommand or effect is not named by a test corpus. `run_line` never emits `search_bookmark`, `search_history`, `search_page`, `search_snapshot`, `bookmark_list` or `tabs_list`; those kinds are covered by the dispatch unit tests.
+  - Not measured by default: browser e2e, `.tsx` files, generated code and the `bmxt-fuzz` harness crate. Firefox e2e coverage and `.tsx` remain a later step.
+- **JA:** `pnpm run coverage` は TypeScript を Node 標準の機能で、Rust を cargo-llvm-cov で測る。**ローカル専用**で、`--min-lines <パーセント>` を付けない限り合格ラインはない。`-- ts` か `-- rust` で片方だけ測り、`-- e2e` は Chrome をソースマップ付き（`BMXT_COVERAGE_SOURCEMAP=1`）で作り直し、Chrome e2e の precise coverage を `.ts` の行へ戻して unit の結果と合算する。既定の計測は TypeScript と Rust のままで、ブラウザは起動しない。`--top <n>` で一覧のファイル数を変える。出力は `coverage/summary.txt`・`coverage/summary.json`・`coverage/{ts,rust,e2e}/`・`coverage/rust/html/`。
+  - TypeScript の対象は `shared/lib/features` と `shared/entrypoints`。テストが一度も読み込まないファイルは未実行の行として数え、関数と分岐の値は読み込んだファイルだけが対象。型や再エクスポートだけのファイルは除く。unit テストは `tests/unit/helpers/register-ts-hook.mjs` で拡張子なしの import と JSON を解決する。
   - Rust の対象はワークスペース全体。同じファイル内の `#[cfg(test)]` のコードも値に含まれ、stable では分岐カバレッジを測らない。Linux では fuzz と同じく、この実行だけリンカを `cc` に固定する。
-  - 測らないもの: ブラウザの e2e、`.tsx`、生成コード、`bmxt-fuzz` ハーネスのクレート。
+  - `pnpm run coverage -- e2e` は `background-services.js` のソースマップも出し、Service Worker の実行を `.ts` へ戻す。https ページ上の content script はこの計測の外。
+  - `pnpm run check:command-surface` は、マニフェストのコマンド、サブコマンド、効果がテストのどれにも書かれていなければ失敗する。`run_line` は `search_bookmark`・`search_history`・`search_page`・`search_snapshot`・`bookmark_list`・`tabs_list` を出さないので、それらは dispatch の unit テストで確かめる。
+  - 既定で測らないもの: ブラウザの e2e、`.tsx`、生成コード、`bmxt-fuzz` ハーネスのクレート。Firefox の e2e カバレッジと `.tsx` は次の段の検討とする。
 
 ## Commands / コマンド
 
@@ -79,7 +83,8 @@ pnpm run fuzz:smoke       # stable fuzz smoke (all targets; also in verify)
 pnpm run fuzz -- <target> # nightly cargo-fuzz, local only (see Fuzzing above)
 pnpm run tla              # TLC on docs/spec/tla/ models, local only (Java)
 pnpm run kani             # Kani proofs, local only (cargo-kani); add `-- --heavy` for the long ones
-pnpm run coverage         # TS + Rust code coverage, local only; add `-- ts` or `-- rust`
+pnpm run coverage         # TS + Rust code coverage, local only; add `-- ts`, `-- rust`, or `-- e2e`
+pnpm run check:command-surface  # every manifest command, subcommand and effect is named by a test
 pnpm run verify           # full CI gate (fmt, clippy, all Rust tests, Chrome + Firefox e2e, door e2e)
 ```
 
@@ -142,7 +147,7 @@ Do **not** drive the extension picker via CLI `dom`/`nav` or Playwright.
 - **E2E prompt integrity:** add cases to `tests/e2e/prompt-integrity.test.ts` for UI breakage classes (wipe, busy, picker, history, focus) — not command matrices. Reuse `tests/e2e/helpers/` and `harness.ts`.
 - **E2E picker detail (§26):** extend `picker-shared.test.ts` / `picker-adapters.test.ts` / `helpers/picker.ts`.
 - **E2E Family mesh (§27):** extend `helpers/family-mesh.ts`, `family-mesh.test.ts`, `picker-peer.test.ts` behind `BMXT_E2E_PICKER_PEER` (vault inject + door; not MCP).
-- **Rust:** add `#[cfg(test)]` modules under `<crate>/src/`, or integration files under `<crate>/tests/` — **not** under this directory. A new crate with tests goes into `RUST_TEST_PACKAGES` in `scripts/verify.mjs`.
+- **Rust:** add `#[cfg(test)]` modules under `<crate>/src/`, or integration files under `<crate>/tests/` — **not** under this directory. A new crate with tests goes into `RUST_TEST_PACKAGES` in `scripts/verify.mjs`. CLI unit tests that exercise `/v1/hub/rpc` and `/v1/exec` bind an ephemeral `127.0.0.1:0` fake door; they do not bind the resident port `17653`. Storage-bridge and snapshot-file tests pass a temporary config directory and record a fake peer browser on an empty hub. Live WebRTC peers stay in the family-mesh e2e.
 
 Do **not** put `*.test.ts` next to production files under `lib/`.
 Do **not** reintroduce Playwright-based e2e or root-level `playwright.config.ts`.

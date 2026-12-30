@@ -3126,3 +3126,41 @@ fn ui_kind(action: &UiAction) -> &'static str {
         _ => "other_ui_action",
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dom_path_rejects_empty_and_non_numeric_segments() {
+        assert_eq!(parse_dom_path_segments("0.1.2"), Some(vec![0, 1, 2]));
+        assert_eq!(parse_dom_path_segments(""), None);
+        assert_eq!(parse_dom_path_segments("0..1"), None);
+        assert_eq!(parse_dom_path_segments("0.a"), None);
+        assert_eq!(parse_dom_path_segments(&"1.".repeat(200)), None);
+    }
+
+    #[test]
+    fn chunk_fraction_and_tab_lines() {
+        assert_eq!(parse_chunk_fraction(Some("chunk=3/10")), Some(0.3));
+        assert_eq!(parse_chunk_fraction(Some("chunk=0/0")), None);
+        assert_eq!(parse_chunk_fraction(None), None);
+        assert_eq!(
+            build_cli_tab_activate_line("peer1", 4, true),
+            "tab -activate 4 --device peer1 --focus"
+        );
+        assert_eq!(
+            build_cli_tab_send_line(
+                "peer1",
+                &[
+                    "https://example.com/".into(),
+                    "javascript:alert(1)".into(),
+                    "http://ok.test/ a".into()
+                ]
+            ),
+            "tab -send peer1 https://example.com/"
+        );
+        assert_eq!(split_ids(" 1  2 "), vec!["1".to_string(), "2".to_string()]);
+        assert_eq!(nonempty_opt("  ".into()), None);
+    }
+}

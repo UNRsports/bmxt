@@ -3,7 +3,7 @@
 
 use serde_json::{json, Value};
 
-use crate::decide::{sync_decide_json, SYNC_DECIDE_KINDS};
+use crate::decide::{sync_decide_json, SYNC_DECIDE_JSON_MAX_BYTES, SYNC_DECIDE_KINDS};
 
 fn decide(kind: &str, input: Value) -> Value {
     serde_json::from_str(&sync_decide_json(kind, &input.to_string())).unwrap()
@@ -298,5 +298,40 @@ fn service_decisions_over_json() {
             json!({ "deviceId": "bbb-device", "roster": roster, "known": [] })
         ),
         json!({ "displayName": "B" })
+    );
+}
+
+#[test]
+fn oversized_input_and_wrong_field_types_are_invalid() {
+    let oversized = "x".repeat(SYNC_DECIDE_JSON_MAX_BYTES + 1);
+    assert_eq!(
+        sync_decide_json("mesh_peers", &oversized),
+        r#"{"error":"invalid_input"}"#
+    );
+    assert_eq!(
+        decide(
+            "mesh_peers",
+            json!({
+                "snapshot": snapshot(),
+                "syncEnabled": "yes",
+                "peers": []
+            })
+        ),
+        json!({ "error": "invalid_input" })
+    );
+    let mut peers = Vec::new();
+    for index in 0..4097 {
+        peers.push(json!({ "deviceId": format!("peer-{index}") }));
+    }
+    assert_eq!(
+        decide(
+            "mesh_peers",
+            json!({
+                "snapshot": snapshot(),
+                "syncEnabled": true,
+                "peers": peers
+            })
+        ),
+        json!({ "error": "invalid_input" })
     );
 }

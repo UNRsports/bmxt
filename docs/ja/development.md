@@ -74,6 +74,7 @@ pnpm run dev
 | `pnpm run check:security-host-blind` · `check:sync-host-blind` · `check:dispatch-host-blind` | TS ホストがセキュリティ・同期・コマンド実行の意味を自分で決めない |
 | `pnpm run check:wire-destructive` | 破壊的な wire 操作は、利用者が明示したときだけ送る（BMXT-WIRE §9.1） |
 | `pnpm run check:e2e-dom-reads` | e2e が DOM の文字・属性を `tests/e2e/helpers/dom-read.ts` 経由で読む |
+| `pnpm run check:command-surface` | マニフェストのコマンド、サブコマンド、効果が、unit · property · e2e · Rust のテストか `scripts/fixtures/dispatch/effects.json` のいずれかに書かれている |
 | `pnpm run verify:host-blind` | TS ホストがコマンド名で分岐しない（`verify` には**含まない**） |
 | `pnpm exec tsc --noEmit` | TypeScript の型（WASM の glue のため、一度 `pnpm run build:wasm` が必要） |
 
@@ -83,7 +84,7 @@ pnpm run dev
 |----------|--------------|
 | `cargo fmt --all --check` | 整形（`cargo fmt --all` で直る） |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 静的解析。警告が 1 つでもあれば失敗 |
-| `cargo test -p <crate>` | 1 つの crate。例: `cargo test -p bmxt-gate` |
+| `cargo test -p <crate>` | 1 つの crate。例: `cargo test -p bmxt-gate`。CLI の door 単体テストは一時ポートの偽 door を使い、`:17653` は使わない |
 | `cargo test -p <crate> <filter>` | 名前に `<filter>` を含むテストだけ。例: `cargo test -p bmxt-gate --lib summary` |
 | `cargo test -p bmxt-sync-wire --test conformance` | 統合テストのファイル 1 つ |
 | `pnpm run fuzz:smoke` | fuzz の検査関数を、種と決まった変異で実行（stable） |
@@ -128,7 +129,7 @@ pnpm run dev
 | `pnpm run kani` | Kani の証明（重い証明は省く） | `cargo install --locked kani-verifier && cargo kani setup` |
 | `pnpm run kani -- --heavy` | 重い証明 `date_parts_never_overflow_for_any_millisecond`（約 35 分）を含む全証明 | 同上 |
 | `pnpm run fuzz -- --list` · `pnpm run fuzz -- <target> --time 300` | 1 ターゲットのカバレッジ誘導 fuzz | nightly・cargo-fuzz・C++ コンパイラ（`pnpm run fuzz -- --check`） |
-| `pnpm run coverage` · `pnpm run coverage -- ts` · `pnpm run coverage -- rust` | TS の unit / property テストと Rust のテストのコードカバレッジを測り、`coverage/` に出す | `pnpm run build:wasm`。Rust は `rustup component add llvm-tools-preview && cargo install --locked cargo-llvm-cov` |
+| `pnpm run coverage` · `pnpm run coverage -- ts` · `pnpm run coverage -- rust` · `pnpm run coverage -- e2e` | TS の unit / property テストと Rust のテストのコードカバレッジ。`e2e` は Chrome をソースマップ付きで作り直し、Chrome e2e 中の precise coverage を `.ts` の行へ戻し、unit の結果と合算する。Firefox と `.tsx` は測らない。出力は `coverage/` | `pnpm run build:wasm`。Rust は `rustup component add llvm-tools-preview && cargo install --locked cargo-llvm-cov`。`e2e` は Chrome の e2e 環境も必要 |
 
 **変更内容ごとに実行するもの**
 
@@ -136,7 +137,7 @@ pnpm run dev
 |--------------|--------------------|
 | TS だけ | `pnpm exec tsc --noEmit` · `pnpm test` |
 | Rust の crate | `cargo fmt --all --check` · `cargo clippy …` · `cargo test -p <crate>` |
-| manifest（`shared/manifest/*.json`） | `pnpm run codegen` · `pnpm run check:generated` · `pnpm run verify:manifest` · 触った部分の Rust と TS のテスト |
+| manifest（`shared/manifest/*.json`） | `pnpm run codegen` · `pnpm run check:generated` · `pnpm run verify:manifest` · `pnpm run check:command-surface` · 触った部分の Rust と TS のテスト |
 | wire（`bmxt-sync-wire.json`・fixture） | 上記 + `cargo test -p bmxt-sync-wire` · `node --experimental-strip-types --test tests/unit/features/sync/wire-conformance.test.ts` · 受信側の規則を変えたら `pnpm run tla` |
 | snapshot 形式（`bmxt-snapshot.json`・fixture） | マニフェストの検査 + `cargo test -p bmxt-core --test snapshot_conformance` · `node --experimental-strip-types --test tests/unit/features/snapshot/snapshot-conformance.test.ts` |
 | ファイル転送（`file-transfer/`・`file_transfer.rs`） | `cargo test -p bmxt-core file_transfer` · `cargo test -p bmxt-cli file_transfer` · `node --experimental-strip-types --test tests/unit/features/file-transfer/file-transfer.test.ts` · `pnpm run test:e2e:bridge-relay` |
@@ -155,7 +156,7 @@ pnpm run verify
 
 最初の失敗で止まります。実行する順番は次のとおりです。
 
-1. 静的検査: `verify:manifest` → `check:no-fetch` → `check:generated` → `check:cli-command-io` → `check:security-host-blind` → `check:sync-host-blind` → `check:dispatch-host-blind` → `check:wire-destructive` → `check:e2e-dom-reads`
+1. 静的検査: `verify:manifest` → `check:no-fetch` → `check:generated` → `check:cli-command-io` → `check:security-host-blind` → `check:sync-host-blind` → `check:dispatch-host-blind` → `check:wire-destructive` → `check:e2e-dom-reads` → `check:command-surface`
 2. Rust: `cargo fmt --all --check` → `cargo clippy --workspace --all-targets -- -D warnings` → `RUST_TEST_PACKAGES` の全 crate の `cargo test` → `fuzz:smoke`
 3. TS: `build:wasm`（WASM 境界テストを含む）→ `tsc --noEmit` → `pnpm test`
 4. Chrome: `build:chrome` → `test:e2e:chrome`
@@ -172,6 +173,7 @@ pnpm run kani
 pnpm run kani -- --heavy   # 任意。約 35 分
 pnpm run fuzz -- all --time 300   # 任意。ターゲットごとに 5 分
 pnpm run coverage          # 任意。テストが実行していないコードを探す
+pnpm run coverage -- e2e   # 任意。Chrome の e2e の実行結果を足す。Firefox は起動しない
 ```
 
 **結果の読み方**

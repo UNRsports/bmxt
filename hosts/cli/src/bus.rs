@@ -526,6 +526,20 @@ impl BusClient {
         guard.peer_browser.get(remote_id.trim()).cloned()
     }
 
+    /**
+     * EN: Record a peer browser kind without a live WebRTC session.
+     *     Unit tests use this as a fake peer: replies still need a session, but the jail checks run.
+     * JA: 生きた WebRTC セッションなしでピアのブラウザ種別を記録する。
+     *     unit テストはこれを偽の peer として使う。返答にはセッションが要るが、jail の検査は走る。
+     */
+    #[cfg(test)]
+    pub(crate) async fn remember_browser_for_test(&self, remote_id: &str, browser: &str) {
+        let mut guard = self.inner.lock().await;
+        guard
+            .peer_browser
+            .insert(remote_id.trim().to_string(), browser.to_string());
+    }
+
     /// EN: This hub's device id and the live session to `remote_id`.
     pub(crate) async fn session_for(&self, remote_id: &str) -> Option<(String, Arc<PeerSession>)> {
         let guard = self.inner.lock().await;

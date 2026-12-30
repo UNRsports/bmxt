@@ -3,13 +3,16 @@
  * JA: `scripts/coverage.mjs` 用の純粋な補助関数。引数の解析、LCOV の解析、集計を行う。
  */
 
-export const LANGUAGES = ["ts", "rust"]
+export const LANGUAGES = ["ts", "rust", "e2e"]
+const DEFAULT_LANGUAGES = ["ts", "rust"]
 const DEFAULT_TOP = 20
 const MAX_TOP = 1000
 
 /**
- * EN: Parse `[ts|rust ...] [--min-lines <0-100>] [--top <1-1000>]`. Throws on anything else.
- * JA: `[ts|rust ...] [--min-lines <0-100>] [--top <1-1000>]` を解析する。それ以外は例外にする。
+ * EN: Parse `[ts|rust|e2e ...] [--min-lines <0-100>] [--top <1-1000>]`. Throws on anything else.
+ *     `e2e` measures Chrome e2e coverage merged with the TypeScript unit coverage.
+ * JA: `[ts|rust|e2e ...] [--min-lines <0-100>] [--top <1-1000>]` を解析する。それ以外は例外にする。
+ *     `e2e` は Chrome の e2e カバレッジを TypeScript の unit カバレッジと合算して測る。
  */
 export function parseCoverageArgs(argv) {
   const args = argv.filter((arg) => arg !== "--")
@@ -41,7 +44,7 @@ export function parseCoverageArgs(argv) {
     }
   }
   if (languages.length === 0) {
-    languages.push(...LANGUAGES)
+    languages.push(...DEFAULT_LANGUAGES)
   }
   return { languages, minLines, top }
 }

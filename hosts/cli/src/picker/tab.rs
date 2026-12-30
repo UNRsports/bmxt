@@ -447,3 +447,35 @@ impl PickerEntry {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pick_tab_once_refuses_an_empty_list() {
+        let err = pick_tab_once(Vec::new()).expect_err("empty");
+        assert!(!err.to_string().is_empty());
+    }
+
+    #[test]
+    fn pick_tab_once_accepts_the_only_tab() {
+        let row = PeerTabRow {
+            peer_device_id: "peer1".into(),
+            peer_display_name: "desk".into(),
+            row: SyncRemoteTabRow::Tab {
+                tab_id: 7,
+                window_id: 1,
+                group_id: None,
+                title: "Example".into(),
+                url: "https://example.com/".into(),
+                active: true,
+                fav_icon_url: None,
+                pinned: None,
+            },
+        };
+        let picked = pick_tab_once(vec![row]).expect("one tab");
+        assert_eq!(picked.tab_id, 7);
+        assert_eq!(picked.peer_device_id, "peer1");
+    }
+}

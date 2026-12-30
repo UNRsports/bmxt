@@ -303,4 +303,23 @@ mod tests {
         assert!(resolved.ends_with("note.md"));
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn rejects_unsafe_snapshot_paths() {
+        assert!(!is_safe_path(""));
+        assert!(!is_safe_path("../note.md"));
+        assert!(!is_safe_path("/note.md"));
+        assert!(!is_safe_path("note\\md"));
+        assert!(is_safe_path("snapshots/note.md"));
+        assert_eq!(
+            internal_snapshot_file_name("snapshots/note.md"),
+            Some("note.md")
+        );
+        assert_eq!(internal_snapshot_file_name("snapshots/dir/note.md"), None);
+        assert_eq!(split_bridge_path("bridge/safari/note.md"), None);
+        assert_eq!(
+            split_bridge_path("bridge/chrome/snapshots/note.md"),
+            Some(("chrome", "snapshots/note.md"))
+        );
+    }
 }

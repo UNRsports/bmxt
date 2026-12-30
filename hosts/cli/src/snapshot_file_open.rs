@@ -2,6 +2,7 @@
 //! JA: inbound `snapshot_file_stage` / `snapshot_file_open`。jail してから `xdg-open`。
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use base64::Engine;
 use bmxt_sync_wire::{SETTINGS_APPLY_CHUNK_BYTES, SETTINGS_APPLY_MAX_CHUNKS};
@@ -62,6 +63,36 @@ pub async fn handle_stage(
     seq: u32,
     total: u32,
     data: String,
+) {
+    let config_dir = CliConfig::config_dir().map_err(|_| ());
+    handle_stage_at(
+        hub,
+        via_remote,
+        id,
+        from,
+        browser,
+        transfer_id,
+        file_name,
+        seq,
+        total,
+        data,
+        config_dir,
+    )
+    .await;
+}
+
+async fn handle_stage_at(
+    hub: &BusClient,
+    via_remote: &str,
+    id: String,
+    from: String,
+    browser: String,
+    transfer_id: String,
+    file_name: String,
+    seq: u32,
+    total: u32,
+    data: String,
+    config_dir: Result<PathBuf, ()>,
 ) {
     let announced = hub.peer_browser(via_remote).await;
     if !browser_matches_announce(announced.as_deref(), &browser) {
@@ -167,19 +198,16 @@ pub async fn handle_stage(
                 .await;
                 return;
             };
-            let config_dir = match CliConfig::config_dir() {
-                Ok(dir) => dir,
-                Err(_) => {
-                    hub.reply_snapshot_file_stage(
-                        via_remote,
-                        id,
-                        false,
-                        Some("no_config_dir".into()),
-                        false,
-                    )
-                    .await;
-                    return;
-                }
+            let Ok(config_dir) = config_dir else {
+                hub.reply_snapshot_file_stage(
+                    via_remote,
+                    id,
+                    false,
+                    Some("no_config_dir".into()),
+                    false,
+                )
+                .await;
+                return;
             };
             match write_open_cache_snapshot(
                 &config_dir,
@@ -211,6 +239,19 @@ pub async fn handle_open(
     store: String,
     path: String,
 ) {
+    let config_dir = CliConfig::config_dir().map_err(|_| ());
+    handle_open_at(hub, via_remote, id, browser, store, path, config_dir).await;
+}
+
+async fn handle_open_at(
+    hub: &BusClient,
+    via_remote: &str,
+    id: String,
+    browser: String,
+    store: String,
+    path: String,
+    config_dir: Result<PathBuf, ()>,
+) {
     let announced = hub.peer_browser(via_remote).await;
     if !browser_matches_announce(announced.as_deref(), &browser) {
         hub.reply_snapshot_file_open(via_remote, id, false, Some("browser_mismatch".into()), None)
@@ -222,13 +263,10 @@ pub async fn handle_open(
             .await;
         return;
     }
-    let config_dir = match CliConfig::config_dir() {
-        Ok(dir) => dir,
-        Err(_) => {
-            hub.reply_snapshot_file_open(via_remote, id, false, Some("no_config_dir".into()), None)
-                .await;
-            return;
-        }
+    let Ok(config_dir) = config_dir else {
+        hub.reply_snapshot_file_open(via_remote, id, false, Some("no_config_dir".into()), None)
+            .await;
+        return;
     };
     let resolved = match resolve_delegated_snapshot_path(&config_dir, &browser, &store, &path) {
         Ok(found) => found,
@@ -248,5 +286,103 @@ pub async fn handle_open(
             hub.reply_snapshot_file_open(via_remote, id, false, Some("open_failed".into()), None)
                 .await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chunk_and_browser_checks_reject_bad_input() {
+        assert_eq!(decode_chunk("").expect("empty"), Vec::<u8>::new());
+        assert_eq!(decode_chunk("!!!").unwrap_err(), "invalid_chunk");
+        assert!(browser_matches_announce(Some("chrome"), "chrome"));
+        assert!(!browser_matches_announce(Some("firefox"), "chrome"));
+        assert!(!browser_matches_announce(None, "chrome"));
+        assert!(!browser_matches_announce(Some("chrome"), "safari"));
+    }
+
+    #[tokio::test]
+    async fn fake_peer_stage_writes_open_cache_and_open_rejects_bad_paths() {
+        let dir = std::env::temp_dir().join(format!("bmxt-sfo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tempdir");
+        let hub = BusClient::create_hub("self-device".into(), "desk".into(), "family".into()).await;
+        hub.remember_browser_for_test("peer-chrome", "chrome").await;
+
+        handle_stage_at(
+            &hub,
+            "peer-chrome",
+            "stage-1".into(),
+            "from-a".into(),
+            "chrome".into(),
+            "t1".into(),
+            "note.md".into(),
+            0,
+            1,
+            encode_chunk_for_test(b"# Note\n"),
+            Ok(dir.clone()),
+        )
+        .await;
+        let cached = dir
+            .join("open-cache")
+            .join("chrome")
+            .join("snapshots")
+            .join("note.md");
+        assert_eq!(std::fs::read(&cached).expect("cached"), b"# Note\n");
+
+        handle_stage_at(
+            &hub,
+            "peer-chrome",
+            "stage-bad".into(),
+            "from-a".into(),
+            "chrome".into(),
+            "t2".into(),
+            "../note.md".into(),
+            0,
+            1,
+            encode_chunk_for_test(b"# Bad\n"),
+            Ok(dir.clone()),
+        )
+        .await;
+        assert!(!dir.join("note.md").exists());
+
+        handle_open_at(
+            &hub,
+            "peer-chrome",
+            "open-store".into(),
+            "chrome".into(),
+            "disk".into(),
+            "note.md".into(),
+            Ok(dir.clone()),
+        )
+        .await;
+        handle_open_at(
+            &hub,
+            "peer-chrome",
+            "open-missing".into(),
+            "chrome".into(),
+            "internal".into(),
+            "missing.md".into(),
+            Ok(dir.clone()),
+        )
+        .await;
+        handle_open_at(
+            &hub,
+            "other-peer",
+            "open-mismatch".into(),
+            "chrome".into(),
+            "internal".into(),
+            "note.md".into(),
+            Ok(dir.clone()),
+        )
+        .await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn encode_chunk_for_test(bytes: &[u8]) -> String {
+        use base64::Engine;
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
     }
 }

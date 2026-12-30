@@ -226,6 +226,13 @@ mod tests {
             q.admit("h1", "r2", "b", "open_tabs", 0),
             AdmitOutcome::Invalid
         );
+        assert_eq!(
+            q.admit("", "r3", "a", "open_tabs", 0),
+            AdmitOutcome::Invalid
+        );
+        assert_eq!(AdmitOutcome::QueueFull.token(), "queue_full");
+        assert_eq!(AdmitOutcome::SenderFull.token(), "sender_full");
+        assert_eq!(AdmitOutcome::Invalid.token(), "invalid");
         let e = q.take("h1", 10).expect("pending");
         assert_eq!(e.request_id, "r1");
         assert!(q.take("h1", 10).is_none());

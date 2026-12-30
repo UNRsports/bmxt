@@ -75,6 +75,7 @@ Each command below runs on its own. Run the group that matches what you changed;
 | `pnpm run check:security-host-blind` · `check:sync-host-blind` · `check:dispatch-host-blind` | The TS host does not decide security / sync / dispatch meaning itself |
 | `pnpm run check:wire-destructive` | Destructive wire operations are sent only on an explicit user declaration (BMXT-WIRE §9.1) |
 | `pnpm run check:e2e-dom-reads` | e2e reads DOM text and attributes through `tests/e2e/helpers/dom-read.ts` |
+| `pnpm run check:command-surface` | Every manifest command, subcommand and effect is named by a test, a property test, e2e, a Rust test, or `scripts/fixtures/dispatch/effects.json` |
 | `pnpm run verify:host-blind` | The TS host does not branch on command names (**not** part of `verify`) |
 | `pnpm exec tsc --noEmit` | TypeScript types (needs `pnpm run build:wasm` once for the WASM glue) |
 
@@ -84,7 +85,7 @@ Each command below runs on its own. Run the group that matches what you changed;
 |---------|------|
 | `cargo fmt --all --check` | Formatting (`cargo fmt --all` fixes it) |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Lints; any warning fails |
-| `cargo test -p <crate>` | One crate, e.g. `cargo test -p bmxt-gate` |
+| `cargo test -p <crate>` | One crate, e.g. `cargo test -p bmxt-gate`. CLI door unit tests use an ephemeral fake door, not `:17653` |
 | `cargo test -p <crate> <filter>` | Tests whose name contains `<filter>`, e.g. `cargo test -p bmxt-gate --lib summary` |
 | `cargo test -p bmxt-sync-wire --test conformance` | One integration test file |
 | `pnpm run fuzz:smoke` | Fuzz harnesses on seeds and deterministic mutations (stable toolchain) |
@@ -129,7 +130,7 @@ Prepare once: stop your own resident (`bmxt daemon -close`, or `quit` in a REPL 
 | `pnpm run kani` | Kani proofs (the heavy proof is skipped) | `cargo install --locked kani-verifier && cargo kani setup` |
 | `pnpm run kani -- --heavy` | All proofs, including `date_parts_never_overflow_for_any_millisecond` (about 35 minutes) | same |
 | `pnpm run fuzz -- --list` · `pnpm run fuzz -- <target> --time 300` | Coverage-guided fuzzing of one target | nightly, cargo-fuzz, a C++ compiler (`pnpm run fuzz -- --check`) |
-| `pnpm run coverage` · `pnpm run coverage -- ts` · `pnpm run coverage -- rust` | Code coverage of the TS unit / property tests and the Rust tests, written to `coverage/` | `pnpm run build:wasm`; for Rust `rustup component add llvm-tools-preview && cargo install --locked cargo-llvm-cov` |
+| `pnpm run coverage` · `pnpm run coverage -- ts` · `pnpm run coverage -- rust` · `pnpm run coverage -- e2e` | Code coverage of the TS unit / property tests and the Rust tests. `e2e` rebuilds Chrome with source maps, records precise coverage during Chrome e2e, maps it back to `.ts` lines, and merges it with the unit result. Firefox and `.tsx` stay unmeasured. Written to `coverage/` | `pnpm run build:wasm`; for Rust `rustup component add llvm-tools-preview && cargo install --locked cargo-llvm-cov`; `e2e` also needs a Chrome e2e environment |
 
 **What to run after a change**
 
@@ -137,7 +138,7 @@ Prepare once: stop your own resident (`bmxt daemon -close`, or `quit` in a REPL 
 |---------|--------------|
 | TS only | `pnpm exec tsc --noEmit` · `pnpm test` |
 | Rust crate | `cargo fmt --all --check` · `cargo clippy …` · `cargo test -p <crate>` |
-| Manifest (`shared/manifest/*.json`) | `pnpm run codegen` · `pnpm run check:generated` · `pnpm run verify:manifest` · the Rust and TS tests of the touched area |
+| Manifest (`shared/manifest/*.json`) | `pnpm run codegen` · `pnpm run check:generated` · `pnpm run verify:manifest` · `pnpm run check:command-surface` · the Rust and TS tests of the touched area |
 | Wire (`bmxt-sync-wire.json`, fixtures) | the above + `cargo test -p bmxt-sync-wire` · `node --experimental-strip-types --test tests/unit/features/sync/wire-conformance.test.ts` · `pnpm run tla` when receiver rules change |
 | Snapshot format (`bmxt-snapshot.json`, fixtures) | the manifest checks + `cargo test -p bmxt-core --test snapshot_conformance` · `node --experimental-strip-types --test tests/unit/features/snapshot/snapshot-conformance.test.ts` |
 | File transfer (`file-transfer/`, `file_transfer.rs`) | `cargo test -p bmxt-core file_transfer` · `cargo test -p bmxt-cli file_transfer` · `node --experimental-strip-types --test tests/unit/features/file-transfer/file-transfer.test.ts` · `pnpm run test:e2e:bridge-relay` |
@@ -156,7 +157,7 @@ pnpm run verify
 
 It stops at the first failure. In order it runs:
 
-1. Static checks: `verify:manifest` → `check:no-fetch` → `check:generated` → `check:cli-command-io` → `check:security-host-blind` → `check:sync-host-blind` → `check:dispatch-host-blind` → `check:wire-destructive` → `check:e2e-dom-reads`
+1. Static checks: `verify:manifest` → `check:no-fetch` → `check:generated` → `check:cli-command-io` → `check:security-host-blind` → `check:sync-host-blind` → `check:dispatch-host-blind` → `check:wire-destructive` → `check:e2e-dom-reads` → `check:command-surface`
 2. Rust: `cargo fmt --all --check` → `cargo clippy --workspace --all-targets -- -D warnings` → `cargo test` for every crate in `RUST_TEST_PACKAGES` → `fuzz:smoke`
 3. TS: `build:wasm` (with the WASM boundary tests) → `tsc --noEmit` → `pnpm test`
 4. Chrome: `build:chrome` → `test:e2e:chrome`
@@ -173,6 +174,7 @@ pnpm run kani
 pnpm run kani -- --heavy   # optional, about 35 minutes
 pnpm run fuzz -- all --time 300   # optional, 5 minutes per target
 pnpm run coverage          # optional, finds code the tests never run
+pnpm run coverage -- e2e   # optional, adds Chrome e2e hits; does not launch Firefox
 ```
 
 **Reading the results**

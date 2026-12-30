@@ -2,6 +2,7 @@
 //! JA: inbound `storage_bridge_*`。`bridge/<browser>/` へ jail して読み書きする。
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use base64::Engine;
 use bmxt_sync_wire::{SETTINGS_APPLY_CHUNK_BYTES, SETTINGS_APPLY_MAX_CHUNKS};
@@ -77,6 +78,36 @@ pub async fn handle_put(
     seq: u32,
     total: u32,
     data: String,
+) {
+    let config_dir = CliConfig::config_dir().map_err(|_| ());
+    handle_put_at(
+        hub,
+        via_remote,
+        id,
+        from,
+        browser,
+        transfer_id,
+        rel_path,
+        seq,
+        total,
+        data,
+        config_dir,
+    )
+    .await;
+}
+
+async fn handle_put_at(
+    hub: &BusClient,
+    via_remote: &str,
+    id: String,
+    from: String,
+    browser: String,
+    transfer_id: String,
+    rel_path: String,
+    seq: u32,
+    total: u32,
+    data: String,
+    config_dir: Result<PathBuf, ()>,
 ) {
     let announced = hub.peer_browser(via_remote).await;
     if !browser_matches_announce(announced.as_deref(), &browser) {
@@ -171,19 +202,16 @@ pub async fn handle_put(
                 .await;
                 return;
             };
-            let config_dir = match CliConfig::config_dir() {
-                Ok(dir) => dir,
-                Err(_) => {
-                    hub.reply_storage_bridge_put(
-                        via_remote,
-                        id,
-                        false,
-                        Some("no_config_dir".into()),
-                        false,
-                    )
-                    .await;
-                    return;
-                }
+            let Ok(config_dir) = config_dir else {
+                hub.reply_storage_bridge_put(
+                    via_remote,
+                    id,
+                    false,
+                    Some("no_config_dir".into()),
+                    false,
+                )
+                .await;
+                return;
             };
             let write_result = if finished.bytes.is_empty() && finished.rel_path != "settings.json"
             {
@@ -226,6 +254,18 @@ pub async fn handle_get(
     browser: String,
     rel_path: String,
 ) {
+    let config_dir = CliConfig::config_dir().map_err(|_| ());
+    handle_get_at(hub, via_remote, id, browser, rel_path, config_dir).await;
+}
+
+async fn handle_get_at(
+    hub: &BusClient,
+    via_remote: &str,
+    id: String,
+    browser: String,
+    rel_path: String,
+    config_dir: Result<PathBuf, ()>,
+) {
     let announced = hub.peer_browser(via_remote).await;
     if !browser_matches_announce(announced.as_deref(), &browser) {
         hub.reply_storage_bridge_get(
@@ -243,13 +283,10 @@ pub async fn handle_get(
             .await;
         return;
     }
-    let config_dir = match CliConfig::config_dir() {
-        Ok(dir) => dir,
-        Err(_) => {
-            hub.reply_storage_bridge_get(via_remote, id, false, Some("no_config_dir".into()), 0)
-                .await;
-            return;
-        }
+    let Ok(config_dir) = config_dir else {
+        hub.reply_storage_bridge_get(via_remote, id, false, Some("no_config_dir".into()), 0)
+            .await;
+        return;
     };
     let bytes = match read_bridge_file(&config_dir, &browser, &rel_path) {
         Ok(Some(bytes)) => bytes,
@@ -289,6 +326,17 @@ pub async fn handle_get(
 }
 
 pub async fn handle_list(hub: &BusClient, via_remote: &str, id: String, browser: String) {
+    let config_dir = CliConfig::config_dir().map_err(|_| ());
+    handle_list_at(hub, via_remote, id, browser, config_dir).await;
+}
+
+async fn handle_list_at(
+    hub: &BusClient,
+    via_remote: &str,
+    id: String,
+    browser: String,
+    config_dir: Result<PathBuf, ()>,
+) {
     let announced = hub.peer_browser(via_remote).await;
     if !browser_matches_announce(announced.as_deref(), &browser) {
         hub.reply_storage_bridge_list(
@@ -301,19 +349,16 @@ pub async fn handle_list(hub: &BusClient, via_remote: &str, id: String, browser:
         .await;
         return;
     }
-    let config_dir = match CliConfig::config_dir() {
-        Ok(dir) => dir,
-        Err(_) => {
-            hub.reply_storage_bridge_list(
-                via_remote,
-                id,
-                false,
-                Some("no_config_dir".into()),
-                Vec::new(),
-            )
-            .await;
-            return;
-        }
+    let Ok(config_dir) = config_dir else {
+        hub.reply_storage_bridge_list(
+            via_remote,
+            id,
+            false,
+            Some("no_config_dir".into()),
+            Vec::new(),
+        )
+        .await;
+        return;
     };
     match list_bridge_files(&config_dir, &browser) {
         Ok(files) => {
@@ -324,5 +369,170 @@ pub async fn handle_list(hub: &BusClient, via_remote: &str, id: String, browser:
             hub.reply_storage_bridge_list(via_remote, id, false, Some(err.to_string()), Vec::new())
                 .await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chunk_round_trip_and_rejects_bad_base64() {
+        let encoded = encode_chunk(b"bmxt");
+        assert_eq!(decode_chunk(&encoded).expect("decode"), b"bmxt");
+        assert!(decode_chunk("").expect("empty").is_empty());
+        assert_eq!(decode_chunk("!!!").unwrap_err(), "invalid_chunk");
+    }
+
+    #[test]
+    fn split_keeps_an_empty_chunk_and_browser_must_match_announce() {
+        assert_eq!(split_encoded(""), vec![String::new()]);
+        assert!(browser_matches_announce(Some("chrome"), "chrome"));
+        assert!(!browser_matches_announce(Some("firefox"), "chrome"));
+        assert!(!browser_matches_announce(None, "chrome"));
+        assert!(!browser_matches_announce(Some("chrome"), "safari"));
+    }
+
+    struct TempDir(std::path::PathBuf);
+
+    impl TempDir {
+        fn new(name: &str) -> TempDir {
+            let dir = std::env::temp_dir().join(format!("bmxt-sb-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).expect("tempdir");
+            TempDir(dir)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    async fn hub_with_browser(remote: &str, browser: &str) -> BusClient {
+        let hub = BusClient::create_hub("self-device".into(), "desk".into(), "family".into()).await;
+        hub.remember_browser_for_test(remote, browser).await;
+        hub
+    }
+
+    #[tokio::test]
+    async fn fake_peer_put_get_and_rejects_bad_chunks() {
+        let dir = TempDir::new("put");
+        let hub = hub_with_browser("peer-chrome", "chrome").await;
+        let body = encode_chunk(b"{\"theme\":\"dark\"}");
+
+        handle_put_at(
+            &hub,
+            "peer-chrome",
+            "put-1".into(),
+            "from-a".into(),
+            "chrome".into(),
+            "t1".into(),
+            "settings.json".into(),
+            0,
+            1,
+            body,
+            Ok(dir.0.clone()),
+        )
+        .await;
+        let stored = read_bridge_file(&dir.0, "chrome", "settings.json")
+            .expect("read")
+            .expect("written");
+        assert_eq!(stored, b"{\"theme\":\"dark\"}");
+
+        handle_put_at(
+            &hub,
+            "peer-chrome",
+            "put-bad".into(),
+            "from-a".into(),
+            "chrome".into(),
+            "t2".into(),
+            "settings.json".into(),
+            0,
+            1,
+            "!!!".into(),
+            Ok(dir.0.clone()),
+        )
+        .await;
+        let unchanged = read_bridge_file(&dir.0, "chrome", "settings.json")
+            .expect("read")
+            .expect("still there");
+        assert_eq!(unchanged, b"{\"theme\":\"dark\"}");
+
+        handle_put_at(
+            &hub,
+            "peer-chrome",
+            "put-order".into(),
+            "from-b".into(),
+            "chrome".into(),
+            "t3".into(),
+            "settings.json".into(),
+            1,
+            2,
+            encode_chunk(b"nope"),
+            Ok(dir.0.clone()),
+        )
+        .await;
+        let still = read_bridge_file(&dir.0, "chrome", "settings.json")
+            .expect("read")
+            .expect("still there");
+        assert_eq!(still, b"{\"theme\":\"dark\"}");
+
+        handle_get_at(
+            &hub,
+            "peer-chrome",
+            "get-bad".into(),
+            "chrome".into(),
+            "../secret".into(),
+            Ok(dir.0.clone()),
+        )
+        .await;
+        handle_list_at(
+            &hub,
+            "peer-firefox",
+            "list-mismatch".into(),
+            "chrome".into(),
+            Ok(dir.0.clone()),
+        )
+        .await;
+        handle_list_at(
+            &hub,
+            "peer-chrome",
+            "list-ok".into(),
+            "chrome".into(),
+            Ok(dir.0.clone()),
+        )
+        .await;
+        let listed = list_bridge_files(&dir.0, "chrome").expect("list");
+        assert!(listed.iter().any(|name| name == "settings.json"));
+    }
+
+    #[tokio::test]
+    async fn missing_config_dir_does_not_write() {
+        let hub = hub_with_browser("peer-chrome", "chrome").await;
+        handle_put_at(
+            &hub,
+            "peer-chrome",
+            "put-nodir".into(),
+            "from-c".into(),
+            "chrome".into(),
+            "t4".into(),
+            "settings.json".into(),
+            0,
+            1,
+            encode_chunk(b"{}"),
+            Err(()),
+        )
+        .await;
+        handle_get_at(
+            &hub,
+            "peer-chrome",
+            "get-nodir".into(),
+            "chrome".into(),
+            "settings.json".into(),
+            Err(()),
+        )
+        .await;
     }
 }

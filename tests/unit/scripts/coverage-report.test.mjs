@@ -37,6 +37,7 @@ const LCOV = [
 describe("coverage report", () => {
   it("parses arguments and rejects unknown or out-of-range values", () => {
     assert.deepEqual(parseCoverageArgs([]), { languages: ["ts", "rust"], minLines: null, top: 20 })
+    assert.deepEqual(parseCoverageArgs(["e2e"]), { languages: ["e2e"], minLines: null, top: 20 })
     assert.deepEqual(parseCoverageArgs(["--", "rust", "--min-lines", "70.5", "--top", "5"]), {
       languages: ["rust"],
       minLines: 70.5,

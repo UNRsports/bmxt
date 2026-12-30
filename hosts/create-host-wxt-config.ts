@@ -243,7 +243,10 @@ export function createHostWxtConfig(browser: HostBrowser) {
       build: {
         // EN: Keep the Rollup size warning; feature chunks above keep each file under it.
         // JA: サイズ警告閾値は維持。上記 feature 分割で各ファイルを閾値未満に保つ。
-        chunkSizeWarningLimit: 700
+        chunkSizeWarningLimit: 700,
+        // EN: Source maps only for `pnpm run coverage -- e2e`. Normal builds stay unmapped.
+        // JA: ソースマップは `pnpm run coverage -- e2e` のときだけ出す。通常ビルドでは出さない。
+        sourcemap: process.env.BMXT_COVERAGE_SOURCEMAP === "1"
       }
     }),
     manifest: {

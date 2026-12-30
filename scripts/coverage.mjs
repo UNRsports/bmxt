@@ -5,7 +5,9 @@
  *     TypeScript: Node's built-in coverage over `shared/lib/features` and `shared/entrypoints`.
  *     Rust: cargo-llvm-cov over the workspace. Install once:
  *       `rustup component add llvm-tools-preview && cargo install --locked cargo-llvm-cov`.
- *     Out of scope: browser e2e, `.tsx` files, generated code and the fuzz harness crate.
+ *     `e2e`: rebuild Chrome with source maps, run Chrome e2e with precise coverage, map hits back
+ *     to `.ts` lines and merge them with the unit TypeScript coverage. Firefox and `.tsx` stay out.
+ *     Out of scope for the default run: browser e2e, `.tsx` files, generated code and the fuzz harness crate.
  * JA: TypeScript の unit / property テストと Rust のテストのコードカバレッジを測る。ローカル専用で
  *     `pnpm run verify` には含めない。結果は `coverage/`（git 管理外）に出す。
  *     TypeScript は Node 標準の機能で `shared/lib/features` と `shared/entrypoints` を測る。
@@ -13,8 +15,9 @@
  *       `rustup component add llvm-tools-preview && cargo install --locked cargo-llvm-cov`。
  *     対象外: ブラウザの e2e、`.tsx`、生成コード、fuzz ハーネスのクレート。
  *
- * Usage: pnpm run coverage [-- [ts|rust ...] [--min-lines <0-100>] [--top <n>]]
+ * Usage: pnpm run coverage [-- [ts|rust|e2e ...] [--min-lines <0-100>] [--top <n>]]
  *   ts | rust    measure only that language (default: both). 片方の言語だけ測る。
+ *   e2e          Chrome e2e coverage merged with TypeScript unit coverage. Needs a Chrome build.
  *   --min-lines  fail when a language's line coverage is below this. 行カバレッジがこれ未満なら失敗。
  *   --top        how many files to list (default 20). 一覧に出すファイル数。
  */
@@ -32,6 +35,7 @@ import {
   summarize,
   unloadedFile
 } from "./coverage/report.mjs"
+import { applyLineHits, coveredOriginalLines, resolveMapSource } from "./coverage/e2e-map.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const outDir = join(root, "coverage")
@@ -126,6 +130,8 @@ function measureTs(top) {
   const lcovPath = join(dir, "lcov.info")
   run(process.execPath, [
     "--experimental-strip-types",
+    "--import",
+    "./tests/unit/helpers/register-ts-hook.mjs",
     "--test",
     "--experimental-test-coverage",
     ...TS_SOURCE_DIRS.map((source) => `--test-coverage-include=${source}/**`),
@@ -210,6 +216,182 @@ function rustEnvironment() {
   return env
 }
 
+function listBuiltScripts(dir, out) {
+  if (!existsSync(dir)) {
+    return out
+  }
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      listBuiltScripts(path, out)
+    } else if (entry.isFile() && entry.name.endsWith(".js")) {
+      out.push(path)
+    }
+  }
+  return out
+}
+
+function extensionRelativeUrl(url, extensionPath) {
+  const marker = "chrome-extension://"
+  if (!url.startsWith(marker)) {
+    return null
+  }
+  const slash = url.indexOf("/", marker.length)
+  if (slash < 0) {
+    return null
+  }
+  const rel = url.slice(slash + 1).split("?")[0]
+  if (rel.length === 0 || rel.includes("..")) {
+    return null
+  }
+  const file = join(extensionPath, rel)
+  return existsSync(file) ? file : null
+}
+
+function collectE2eHits(rawDir, extensionPath) {
+  const hits = new Map()
+  if (!existsSync(rawDir)) {
+    return hits
+  }
+  for (const name of readdirSync(rawDir)) {
+    if (!name.endsWith(".json")) {
+      continue
+    }
+    const scripts = JSON.parse(readFileSync(join(rawDir, name), "utf8"))
+    if (!Array.isArray(scripts)) {
+      continue
+    }
+    for (const script of scripts) {
+      if (script === null || typeof script !== "object" || typeof script.url !== "string") {
+        continue
+      }
+      const file = extensionRelativeUrl(script.url, extensionPath)
+      if (file === null || !existsSync(`${file}.map`)) {
+        continue
+      }
+      const generated = readFileSync(file, "utf8")
+      const map = JSON.parse(readFileSync(`${file}.map`, "utf8"))
+      const ranges = []
+      for (const fn of script.functions ?? []) {
+        for (const range of fn.ranges ?? []) {
+          if (
+            typeof range.startOffset === "number" &&
+            typeof range.endOffset === "number" &&
+            typeof range.count === "number"
+          ) {
+            ranges.push(range)
+          }
+        }
+      }
+      const mapped = coveredOriginalLines(generated, map, ranges)
+      for (const [source, lines] of mapped) {
+        const repoPath = resolveMapSource(
+          `${file}.map`,
+          source,
+          root,
+          typeof map.sourceRoot === "string" ? map.sourceRoot : ""
+        )
+        if (!isTsSource(repoPath) && !repoPath.endsWith(".ts")) {
+          continue
+        }
+        if (!repoPath.startsWith("shared/lib/features/") && !repoPath.startsWith("shared/entrypoints/")) {
+          continue
+        }
+        const set = hits.get(repoPath) ?? new Set()
+        for (const line of lines) {
+          set.add(line)
+        }
+        hits.set(repoPath, set)
+      }
+    }
+  }
+  return hits
+}
+
+function measureE2e(top) {
+  const unit = measureTs(top)
+  const rawDir = resetDir("e2e-raw")
+  const extensionPath = join(root, ".output", "chrome-mv3")
+  run(process.execPath, [join(root, "scripts/build-extension.mjs"), "chrome"], {
+    ...process.env,
+    BMXT_COVERAGE_SOURCEMAP: "1"
+  })
+  const maps = listBuiltScripts(extensionPath, []).filter((file) => existsSync(`${file}.map`))
+  if (maps.length === 0) {
+    console.error("[coverage] the Chrome build wrote no source maps")
+    process.exit(1)
+  }
+  run(
+    process.execPath,
+    [
+      "--experimental-strip-types",
+      "--test-timeout=180000",
+      "--test-concurrency=1",
+      "--test",
+      "tests/e2e/**/*.test.ts"
+    ],
+    {
+      ...process.env,
+      BMXT_E2E_BROWSER: "chrome",
+      BMXT_E2E_COVERAGE_DIR: rawDir
+    }
+  )
+  const hits = collectE2eHits(rawDir, extensionPath)
+  const byPath = new Map()
+  const lcovPath = join(outDir, "ts", "lcov.info")
+  const loaded = readLcov(lcovPath).filter((file) => isTsSource(file.path))
+  for (const file of loaded) {
+    byPath.set(file.path, file)
+  }
+  const all = []
+  for (const source of TS_SOURCE_DIRS) {
+    listFiles(source, all)
+  }
+  for (const path of all) {
+    if (!isTsSource(path) || byPath.has(path)) {
+      continue
+    }
+    const source = readFileSync(join(root, path), "utf8")
+    if (!hasRuntimeCode(path, source)) {
+      continue
+    }
+    byPath.set(path, unloadedFile(path, source))
+  }
+  for (const [path, lines] of hits) {
+    let file = byPath.get(path)
+    if (file === undefined) {
+      if (!existsSync(join(root, path)) || !isTsSource(path)) {
+        continue
+      }
+      file = unloadedFile(path, readFileSync(join(root, path), "utf8"))
+      byPath.set(path, file)
+    }
+    applyLineHits(file, lines)
+  }
+  const measured = [...byPath.values()]
+  const notLoaded = measured
+    .filter((file) => file.counts.lines.hit === 0)
+    .map((file) => file.path)
+    .sort()
+  const dir = resetDir("e2e")
+  writeFileSync(
+    join(dir, "hits.json"),
+    `${JSON.stringify(
+      [...hits.entries()].map(([path, lines]) => ({ path, lines: [...lines].sort((a, b) => a - b) })),
+      null,
+      2
+    )}\n`
+  )
+  return {
+    language: "TypeScript+e2e",
+    fileCount: measured.length,
+    summary: summarize(measured, top),
+    notLoaded,
+    loadedLines: unit.loadedLines,
+    excludedTsx: unit.excludedTsx
+  }
+}
+
 function measureRust(top) {
   const dir = resetDir("rust")
   const lcovPath = join(dir, "lcov.info")
@@ -228,7 +410,7 @@ function main() {
     options = parseCoverageArgs(process.argv.slice(2))
   } catch (err) {
     console.error(`[coverage] ${err instanceof Error ? err.message : String(err)}`)
-    console.error("usage: pnpm run coverage [-- [ts|rust ...] [--min-lines <0-100>] [--top <n>]]")
+    console.error("usage: pnpm run coverage [-- [ts|rust|e2e ...] [--min-lines <0-100>] [--top <n>]]")
     process.exit(2)
   }
   // EN: Check the Rust tool before the long TypeScript run.
@@ -240,7 +422,12 @@ function main() {
   rmSync(join(outDir, "summary.json"), { force: true })
   const reports = []
   for (const language of options.languages) {
-    const report = language === "ts" ? measureTs(options.top) : measureRust(options.top)
+    const report =
+      language === "ts"
+        ? measureTs(options.top)
+        : language === "e2e"
+          ? measureE2e(options.top)
+          : measureRust(options.top)
     if (report.fileCount === 0) {
       console.error(`[coverage] no ${report.language} files were measured`)
       process.exit(1)

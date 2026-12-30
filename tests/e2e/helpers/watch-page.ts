@@ -3,6 +3,7 @@
 import assert from "node:assert/strict"
 import type { WebDriver } from "selenium-webdriver"
 import { openBmxtPageAgain, seedHttpsTab, type BmxtSession } from "../harness.ts"
+import { refreshChromeCoverage } from "./chrome-coverage.ts"
 import { queryExtensionTabs } from "./chrome-state.ts"
 import { readStoredSnapshots, readStoredWatchEntries } from "./snapshot-db.ts"
 
@@ -59,6 +60,9 @@ export async function readStoredWatches(driver: WebDriver): Promise<StoredWatch[
 
 export async function closePrompt(driver: WebDriver, watched: WatchedPage): Promise<void> {
   await driver.switchTo().window(watched.shell)
+  // EN: CDP coverage must be taken before the prompt target disappears.
+  // JA: プロンプトの対象が消える前に CDP のカバレッジを取る。
+  await refreshChromeCoverage(driver)
   await driver.close()
   await driver.switchTo().window(watched.page)
 }

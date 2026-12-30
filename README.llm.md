@@ -317,7 +317,7 @@ pnpm run verify           # full gate
 | Local-only deep checks | `pnpm run fuzz`, `pnpm run tla`, `pnpm run kani`, `pnpm run coverage` |
 | Full CI | `pnpm run verify` |
 
-`verify` = manifest → no-fetch → generated → cli-command-io → host-blind / wire-destructive / e2e-dom-reads checks → cargo fmt → clippy → cargo test → fuzz:smoke → build:wasm → tsc → unit + property → Chrome build + e2e → door e2e → Firefox build + e2e (+ Firefox bridge-relay).
+`verify` = manifest → no-fetch → generated → cli-command-io → host-blind / wire-destructive / e2e-dom-reads / command-surface checks → cargo fmt → clippy → cargo test → fuzz:smoke → build:wasm → tsc → unit + property → Chrome build + e2e → door e2e → Firefox build + e2e (+ Firefox bridge-relay). Default `pnpm run coverage` stays TS + Rust; `pnpm run coverage -- e2e` adds Chrome e2e hits.
 
 **Add TS tests under `tests/`**, not under `lib/`. Golden Effects: `scripts/fixtures/dispatch/effects.json`.
 
