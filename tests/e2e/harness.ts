@@ -372,16 +372,68 @@ async function setPromptValueViaInputEvent(driver: WebDriver, ime: WebElement, v
   )
 }
 
-export async function clearAndTypePrompt(driver: WebDriver, line: string): Promise<void> {
-  await withStaleElementRetry(async () => {
-    const ime = await focusPrompt(driver)
-    await setPromptValueViaInputEvent(driver, ime, "")
-    // EN: Character-by-character sendKeys exercises React onInput (same intent as Playwright type()).
-    for (const ch of line) {
-      await ime.sendKeys(ch)
+/** EN: The prompt turned into its busy-lock field between the idle wait and the key input. */
+class PromptLockedError extends Error {}
+
+/** EN: True when input hit the busy-lock field (ChromeDriver reports it as not interactable). */
+function isPromptLockError(err: unknown): boolean {
+  if (err instanceof PromptLockedError || err instanceof webdriverError.ElementNotInteractableError) {
+    return true
+  }
+  if (err && typeof err === "object") {
+    const named = err as { name?: string }
+    return named.name === "ElementNotInteractableError"
+  }
+  return false
+}
+
+async function assertPromptUnlocked(ime: WebElement): Promise<void> {
+  const className = (await ime.getAttribute("class")) ?? ""
+  if (className.includes("bmxt-prompt-ime--busy-lock")) {
+    throw new PromptLockedError("prompt is locked")
+  }
+}
+
+/**
+ * EN: Run prompt input once the prompt is idle. A sync connection that starts after a reload
+ *     locks the prompt for a moment, so input that meets that lock is redone from the start.
+ * JA: プロンプトのロックが解けてから入力する。再読込後の同期接続で一時的にロックされるため、
+ *     ロックに当たった入力は最初からやり直す。
+ */
+async function withPromptReadyRetry<T>(driver: WebDriver, action: () => Promise<T>): Promise<T> {
+  const attempts = 6
+  let lastErr: unknown
+  for (let i = 0; i < attempts; i += 1) {
+    await waitPromptIdle(driver)
+    try {
+      return await action()
+    } catch (err) {
+      lastErr = err
+      const retryable = isStaleElementError(err) || isPromptLockError(err)
+      if (!retryable || i === attempts - 1) {
+        throw err
+      }
+      await sleepMs(150)
     }
-    // EN: Stale mid-wait must bubble so the outer retry re-finds `.bmxt-prompt-ime`.
-    await driver.wait(async () => (await ime.getAttribute("value")) === line, 15_000)
+  }
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr))
+}
+
+async function typePromptLine(driver: WebDriver, line: string): Promise<void> {
+  const ime = await focusPrompt(driver)
+  await assertPromptUnlocked(ime)
+  await setPromptValueViaInputEvent(driver, ime, "")
+  // EN: Character-by-character sendKeys exercises React onInput (same intent as Playwright type()).
+  for (const ch of line) {
+    await ime.sendKeys(ch)
+  }
+  // EN: Stale mid-wait must bubble so the outer retry re-finds `.bmxt-prompt-ime`.
+  await driver.wait(async () => (await ime.getAttribute("value")) === line, 15_000)
+}
+
+export async function clearAndTypePrompt(driver: WebDriver, line: string): Promise<void> {
+  await withPromptReadyRetry(driver, async () => {
+    await typePromptLine(driver, line)
   })
 }
 
@@ -424,11 +476,15 @@ export async function dismissPromptPickers(driver: WebDriver): Promise<void> {
 
 /** EN: Replace the controlled prompt line (React onInput), matching Playwright setPromptLine. */
 export async function setPromptLine(driver: WebDriver, line: string): Promise<void> {
-  await withStaleElementRetry(async () => {
-    await focusPrompt(driver)
-    await dismissPromptPickers(driver)
-    await clearAndTypePrompt(driver, line)
+  await withPromptReadyRetry(driver, async () => {
+    await replacePromptLine(driver, line)
   })
+}
+
+async function replacePromptLine(driver: WebDriver, line: string): Promise<void> {
+  await focusPrompt(driver)
+  await dismissPromptPickers(driver)
+  await typePromptLine(driver, line)
 }
 
 /** EN: Wait until the prompt is not in the command-busy lock state. */
@@ -456,12 +512,14 @@ export async function waitPromptIdle(driver: WebDriver, timeoutMs = 60_000): Pro
  * JA: 行をセットし候補を閉じてから Enter。busy 解除まで待つ。
  */
 export async function runPromptLine(driver: WebDriver, line: string): Promise<void> {
-  await withStaleElementRetry(async () => {
-    await setPromptLine(driver, line)
+  await withPromptReadyRetry(driver, async () => {
+    await replacePromptLine(driver, line)
     await dismissPromptPickers(driver)
-    await pressPromptKey(driver, Key.ENTER)
-    await waitPromptIdle(driver)
+    const ime = await promptIme(driver)
+    await assertPromptUnlocked(ime)
+    await ime.sendKeys(Key.ENTER)
   })
+  await waitPromptIdle(driver)
 }
 
 /** EN: Move caret left `steps` times without asserting line identity. */
