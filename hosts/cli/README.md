@@ -24,6 +24,8 @@ cargo test -p bmxt-ui-settings
 cargo test -p bmxt-family -p bmxt-sync-wire
 ```
 
+`cargo test -p bmxt-cli` is also run by `pnpm run verify`. Unit tests for `/v1/hub/rpc` and `/v1/exec` talk to a fake door on `127.0.0.1:0`. They do not bind the resident port `17653`. Storage-bridge and snapshot-file tests use a temporary config directory and a fake peer browser on an empty hub. Live WebRTC peers stay in the family-mesh e2e, which needs a free `:17653`.
+
 ## Config
 
 `~/.config/bmxt/config.json` — device id, display name (`terminal@…`), password **`vault`** (Family key encrypted with Argon2id → AES-256-GCM, todo §36; no plain seed), optional **`handshakeDelivery`** (`code`|`file`) and **`handshakeTicketDir`**. Written owner-only (Unix **0600**, config dir **0700**; looser files are tightened on load).  
@@ -259,6 +261,8 @@ cargo test -p bmxt-cli
 cargo test -p bmxt-ui-settings
 cargo test -p bmxt-family -p bmxt-sync-wire
 ```
+
+`cargo test -p bmxt-cli` は `pnpm run verify` でも実行される。`/v1/hub/rpc` と `/v1/exec` の単体テストは `127.0.0.1:0` の偽 door に接続し、常駐ポート `17653` は bind しない。storage bridge と snapshot file のテストは一時の設定ディレクトリと、空ハブに記録した偽の peer browser を使う。生きた WebRTC peer は family-mesh e2e に任せ、そちらは空いている `:17653` が必要。
 
 ## 設定
 

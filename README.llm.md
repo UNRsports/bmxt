@@ -314,10 +314,11 @@ pnpm run verify           # full gate
 | E2E Chrome / Firefox | `pnpm run build:chrome|firefox` then `test:e2e:chrome|firefox` (webxdriver) |
 | E2E Family mesh | `pnpm run test:e2e:family-mesh` — needs free :17653 (in `verify` when free); `BMXT_E2E_BMXT_BIN` |
 | Other door e2e | `test:e2e:bridge-relay` (Chrome + Firefox), `test:e2e:picker-peer`, `test:e2e:cli-setup`, `test:e2e:security-hold` — need free :17653 + build + current `bmxt` (in `verify` when free) |
-| Local-only deep checks | `pnpm run fuzz`, `pnpm run tla`, `pnpm run kani`, `pnpm run coverage` |
+| Command surface | `pnpm run check:command-surface` (also inside `verify`) |
+| Local-only deep checks | `pnpm run fuzz`, `pnpm run tla`, `pnpm run kani`, `pnpm run coverage`, `pnpm run coverage -- e2e` |
 | Full CI | `pnpm run verify` |
 
-`verify` = manifest → no-fetch → generated → cli-command-io → host-blind / wire-destructive / e2e-dom-reads / command-surface checks → cargo fmt → clippy → cargo test → fuzz:smoke → build:wasm → tsc → unit + property → Chrome build + e2e → door e2e → Firefox build + e2e (+ Firefox bridge-relay). Default `pnpm run coverage` stays TS + Rust; `pnpm run coverage -- e2e` adds Chrome e2e hits.
+`verify` = manifest → no-fetch → generated → cli-command-io → host-blind / wire-destructive / e2e-dom-reads / command-surface checks → cargo fmt → clippy → cargo test → fuzz:smoke → build:wasm → tsc → unit + property → Chrome build + e2e → door e2e → Firefox build + e2e (+ Firefox bridge-relay). `cargo test -p bmxt-core` includes `tests/command_surface.rs`. CLI unit tests for `/v1/hub/rpc` and `/v1/exec` bind `127.0.0.1:0`, not `:17653`. Default `pnpm run coverage` stays TS + Rust and does not launch a browser. `pnpm run coverage -- e2e` rebuilds Chrome with source maps and merges Chrome e2e hits; Firefox and `.tsx` stay unmeasured. Long fuzz (`pnpm run fuzz -- all --time 300`) is local only.
 
 **Add TS tests under `tests/`**, not under `lib/`. Golden Effects: `scripts/fixtures/dispatch/effects.json`.
 

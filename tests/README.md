@@ -85,8 +85,11 @@ pnpm run tla              # TLC on docs/spec/tla/ models, local only (Java)
 pnpm run kani             # Kani proofs, local only (cargo-kani); add `-- --heavy` for the long ones
 pnpm run coverage         # TS + Rust code coverage, local only; add `-- ts`, `-- rust`, or `-- e2e`
 pnpm run check:command-surface  # every manifest command, subcommand and effect is named by a test
-pnpm run verify           # full CI gate (fmt, clippy, all Rust tests, Chrome + Firefox e2e, door e2e)
+pnpm run verify           # full CI gate, including check:command-surface, pnpm test, and cargo test for every crate with tests
 ```
+
+`pnpm run verify` runs `check:command-surface`, `pnpm test`, and `cargo test` for `bmxt-core` (including `tests/command_surface.rs`), `bmxt-cli`, `bmxt-security`, `bmxt-vault`, `bmxt-gate`, and `bmxt-sync`. Those steps do not need port `17653`. `pnpm run coverage`, `pnpm run coverage -- e2e`, and `pnpm run fuzz -- all --time 300` stay outside `verify`.
+/ `pnpm run verify` は `check:command-surface`、`pnpm test`、`bmxt-core`（`tests/command_surface.rs` を含む）· `bmxt-cli` · `bmxt-security` · `bmxt-vault` · `bmxt-gate` · `bmxt-sync` の `cargo test` を実行する。これらはポート `17653` を使わない。`pnpm run coverage`、`pnpm run coverage -- e2e`、`pnpm run fuzz -- all --time 300` は `verify` の外。
 
 `pnpm run verify` runs the **door e2e suites** (`bridge-relay` on both browsers, `family-mesh`, `picker-peer`, `cli-setup`, `security-hold`, and the door case of `hosts/cli/tests/pty_password.rs`) only when `127.0.0.1:17653` is free (stop a local `bmxt` resident first). Skipped suites are listed at the end; in CI (`CI=true`) any skip fails verify.
 / `pnpm run verify` は `127.0.0.1:17653` が空いているときだけ **door を使う e2e**（両ブラウザの `bridge-relay`・`family-mesh`・`picker-peer`・`cli-setup`・`security-hold`）を実行する（先にローカルの常駐 `bmxt` を止める）。スキップしたスイートは最後に一覧表示し、CI（`CI=true`）ではスキップがあれば失敗する。
@@ -148,6 +151,7 @@ Do **not** drive the extension picker via CLI `dom`/`nav` or Playwright.
 - **E2E picker detail (§26):** extend `picker-shared.test.ts` / `picker-adapters.test.ts` / `helpers/picker.ts`.
 - **E2E Family mesh (§27):** extend `helpers/family-mesh.ts`, `family-mesh.test.ts`, `picker-peer.test.ts` behind `BMXT_E2E_PICKER_PEER` (vault inject + door; not MCP).
 - **Rust:** add `#[cfg(test)]` modules under `<crate>/src/`, or integration files under `<crate>/tests/` — **not** under this directory. A new crate with tests goes into `RUST_TEST_PACKAGES` in `scripts/verify.mjs`. CLI unit tests that exercise `/v1/hub/rpc` and `/v1/exec` bind an ephemeral `127.0.0.1:0` fake door; they do not bind the resident port `17653`. Storage-bridge and snapshot-file tests pass a temporary config directory and record a fake peer browser on an empty hub. Live WebRTC peers stay in the family-mesh e2e.
+- **JA:** Rust のテストは `<crate>/src/` の `#[cfg(test)]` か `<crate>/tests/` に置く。`/v1/hub/rpc` と `/v1/exec` の CLI 単体テストは `127.0.0.1:0` の偽 door を使い、常駐ポート `17653` は bind しない。storage bridge と snapshot file のテストは一時の設定ディレクトリと、空ハブ上の偽の peer browser を使う。生きた WebRTC peer は family-mesh e2e に任せる。
 
 Do **not** put `*.test.ts` next to production files under `lib/`.
 Do **not** reintroduce Playwright-based e2e or root-level `playwright.config.ts`.

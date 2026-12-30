@@ -199,6 +199,8 @@ pnpm run dev
 
 `chrome://extensions` でデベロッパーモードを有効にし、`.output/chrome-mv3-dev` を読み込みます。詳細: **[開発](docs/ja/development.md)**。
 
+`pnpm run verify` が CI と同じ全体検査です。`pnpm run check:command-surface`（マニフェストのコマンド、サブコマンド、効果がテストに書かれていること）、`pnpm test`、テストを持つ各 crate の `cargo test` を含みます。`bmxt-core` の `command_surface` と、CLI · security · vault · gate · sync もここで走ります。`pnpm run coverage`、`pnpm run coverage -- e2e`、長い `pnpm run fuzz -- all --time 300` はローカル専用で、`verify` には入りません。CLI の単体テストは一時ポートの偽 door を使い、`127.0.0.1:17653` は bind しません。
+
 ## ドキュメント
 
 | 文書                                    | 内容                                                             |

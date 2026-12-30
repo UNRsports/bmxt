@@ -199,6 +199,8 @@ pnpm run dev
 
 Load unpacked from **`.output/chrome-mv3-dev`** in `chrome://extensions` (Developer mode). Full steps: **[Development](docs/development.md)**.
 
+`pnpm run verify` is the CI gate. It includes `pnpm run check:command-surface` (every manifest command, subcommand, and effect is named by a test), `pnpm test`, and `cargo test` for each crate with tests, including `bmxt-core`’s `command_surface` test and the CLI, security, vault, gate, and sync crates. `pnpm run coverage` and `pnpm run coverage -- e2e`, and the long `pnpm run fuzz -- all --time 300`, are local only and are not part of `verify`. CLI unit tests use an ephemeral fake door and do not bind `127.0.0.1:17653`.
+
 ## Documentation
 
 | Doc | Topic |
