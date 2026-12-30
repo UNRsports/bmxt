@@ -60,10 +60,7 @@ fn is_usable_ipv4(ip: Ipv4Addr) -> bool {
     }
     let octets = ip.octets();
     // EN: 169.254.0.0/16 — skip IPv4 link-local; ICE pairing needs a reachable unicast.
-    if octets[0] == 169 && octets[1] == 254 {
-        return false;
-    }
-    true
+    !(octets[0] == 169 && octets[1] == 254)
 }
 
 fn is_usable_ipv6(ip: Ipv6Addr) -> bool {
@@ -72,10 +69,7 @@ fn is_usable_ipv6(ip: Ipv6Addr) -> bool {
     }
     let octets = ip.octets();
     // EN: fe80::/10 — skip IPv6 link-local; webrtc-ice needs a zone id we do not have here.
-    if octets[0] == 0xfe && (octets[1] & 0xc0) == 0x80 {
-        return false;
-    }
-    true
+    !(octets[0] == 0xfe && (octets[1] & 0xc0) == 0x80)
 }
 
 fn expand_sdp_mdns_hosts(sdp: &str, ips: &[IpAddr]) -> String {
