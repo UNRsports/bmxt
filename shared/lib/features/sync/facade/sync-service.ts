@@ -373,20 +373,23 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
    */
   async function connectGate(
     deviceId: string
-  ): Promise<{ ready: true; state: string } | { ready: false; state: string; detail: string }> {
+  ): Promise<
+    | { ready: true; wait: false; state: string }
+    | { ready: false; wait: boolean; detail: string; state: string }
+  > {
     await ensurePeerDocument()
     await s.peerHost.ensureReady()
     const state = await s.commandBus.connect(deviceId)
     const gate = await peerGate(state)
     if (gate.ready === false) {
-      return { ready: false, state, detail: gate.detail }
+      return { ready: false, wait: gate.wait, detail: gate.detail, state }
     }
-    return { ready: true, state }
+    return { ready: true, wait: false, state }
   }
 
   /**
-   * EN: Transient ICE `disconnected` maps to signaling. Wait the wire grace before tearing the PC down.
-   * JA: ICE の一時 `disconnected` は signaling に写る。PC を捨てる前にワイヤの猶予だけ待つ。
+   * EN: Wait while Rust says the peer is still coming up (`wait`). Stop when it is ready or not waiting.
+   * JA: Rust がまだ立ち上がり中（`wait`）と言うあいだ待つ。接続済みか、待たなくてよい状態で止める。
    */
   async function waitForDoorPeerReady(deviceId: string, timeoutMs: number): Promise<boolean> {
     const deadline = Date.now() + timeoutMs
@@ -395,7 +398,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
       if (gate.ready) {
         return true
       }
-      if (gate.state !== "signaling") {
+      if (gate.wait === false) {
         return false
       }
       await new Promise<void>((resolve) => {
@@ -1106,7 +1109,7 @@ export function createSyncService(stabilizers: SyncStabilizers = createDefaultSy
           ]
         }
       }
-      if (doorGate.state === "signaling") {
+      if (doorGate.ready === false && doorGate.wait) {
         const recovered = await waitForDoorPeerReady(hello.deviceId, DISCONNECTED_GRACE_MS)
         if (recovered) {
           requestFamilyRemesh("door-already")

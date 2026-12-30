@@ -2437,6 +2437,7 @@ pub fn sync_decide(data: &[u8]) {
         }
         "peer_gate" => {
             assert_eq!(out["ready"] == true, input["state"] == "connected");
+            assert_eq!(out["wait"] == true, input["state"] == "signaling");
         }
         _ => {}
     }

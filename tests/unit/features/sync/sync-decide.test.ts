@@ -200,8 +200,13 @@ describe("sync decisions over the product WASM", () => {
       kind: "refuse",
       line: "sync.connect.unknownMember"
     })
-    assert.deepEqual(await peerGate("connected"), { ready: true })
-    assert.deepEqual(await peerGate("failed"), { ready: false, detail: "not_connected:failed" })
+    assert.deepEqual(await peerGate("connected"), { ready: true, wait: false })
+    assert.deepEqual(await peerGate("failed"), { ready: false, detail: "not_connected:failed", wait: false })
+    assert.deepEqual(await peerGate("signaling"), {
+      ready: false,
+      detail: "not_connected:signaling",
+      wait: true
+    })
   })
 
   it("checks inbound handshakes and picks the refusal line", async () => {

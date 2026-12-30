@@ -217,7 +217,11 @@ fn service_decisions_over_json() {
     );
     assert_eq!(
         decide("peer_gate", json!({ "state": "queued" })),
-        json!({ "ready": false, "detail": "not_connected:queued" })
+        json!({ "ready": false, "detail": "not_connected:queued", "wait": false })
+    );
+    assert_eq!(
+        decide("peer_gate", json!({ "state": "signaling" })),
+        json!({ "ready": false, "detail": "not_connected:signaling", "wait": true })
     );
     let inbound = decide(
         "inbound_handshake",
