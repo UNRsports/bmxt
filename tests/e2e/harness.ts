@@ -3,7 +3,7 @@
  * JA: BMXt E2E ハーネス — webXdriver ライフサイクル上の製品 UI ヘルパー。
  */
 
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import {
@@ -75,7 +75,12 @@ export async function launchBmxtSession(
     typeof browserOrOpts === "string" ? { browser: browserOrOpts } : browserOrOpts
   const browser = opts.browser ?? resolveE2eBrowser()
   const extensionPath = requireExtensionBuild(browser)
-  const chromeVersion = process.env.BMXT_E2E_CHROME_VERSION?.trim()
+  const pinnedChrome = JSON.parse(readFileSync(join(root, "scripts", "ci-env.json"), "utf8")) as {
+    chromeForTesting?: unknown
+  }
+  const chromeVersion =
+    process.env.BMXT_E2E_CHROME_VERSION?.trim() ||
+    (typeof pinnedChrome.chromeForTesting === "string" ? pinnedChrome.chromeForTesting : "")
   const profileBase =
     opts.profileSegment !== undefined && opts.profileSegment.length > 0
       ? join(root, ".output", "e2e-profiles", opts.profileSegment)

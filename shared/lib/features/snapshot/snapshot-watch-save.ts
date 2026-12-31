@@ -15,6 +15,7 @@ import { writeSnapshotToVaultDir } from "./snapshot-vault-store"
 import { getSnapshotVaultDirectoryHandle } from "./snapshot-vault-persistence"
 import { mirrorSnapshotToBridge } from "./snapshot-bridge-store"
 import { buildSnapshotWatchMarkdown } from "./snapshot-watch-markdown.ts"
+import { loadProtectedSnapshotFileNames } from "./snapshot-watch-store"
 import { stripSnapshotWatchTitleMark } from "./snapshot-watch-title-mark.ts"
 import type { SnapshotRuleStamp } from "./snapshot-rule-types.ts"
 import type { SnapshotEntryMeta } from "./snapshot-types"
@@ -97,7 +98,10 @@ export async function saveSnapshotWatchDocument(input: {
     if (stored !== null && !stored.writable) {
       throw new Error("stored snapshot has an unknown spec version")
     }
-    await writeSnapshotToInternalStore(input.fileName, markdown, meta, { protect: true })
+    await writeSnapshotToInternalStore(input.fileName, markdown, meta, {
+      protect: true,
+      protectedNames: await loadProtectedSnapshotFileNames()
+    })
   } catch (e) {
     return {
       ok: false,

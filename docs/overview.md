@@ -91,13 +91,13 @@ pnpm run build
 
 **Node.js version** — **`.nvmrc`** is **24** (LTS). **`package.json` → `engines.node`** requires **`>=24`** (contract, not a soft hint). **`@types/node`** is pinned exactly (currently **26.6.12**). **`packageManager`** pins pnpm via Corepack. On first clone, run **`corepack enable`** once.
 
-**CI** (**.github/workflows/ci.yml`**) runs **`pnpm install --frozen-lockfile`**, **`pnpm exec wxt prepare`**, **`pnpm audit --audit-level=critical`**, then **`pnpm run verify`**. Pull requests also run **`.github/workflows/dependency-review.yml`** (`dependency-review-action`, fail on **critical** only) when the Dependency graph compare API is available (public repo with graph enabled, or private with GitHub Code Security); otherwise that workflow records a skip and **`pnpm audit`** remains the critical gate. **`pnpm audit fix --force`** must **not** be used without review.
+**CI** (**.github/workflows/ci.yml`**) runs on **`ubuntu-26.04`** with the pins in **`rust-toolchain.toml`**, **`.nvmrc`**, and **`scripts/ci-env.json`**. It runs **`pnpm install --frozen-lockfile`**, **`pnpm exec wxt prepare`**, **`pnpm audit --audit-level=critical`**, then **`pnpm run verify`**. Pull requests also run **`.github/workflows/dependency-review.yml`** (`dependency-review-action`, fail on **critical** only) when the Dependency graph compare API is available (public repo with graph enabled, or private with GitHub Code Security); otherwise that workflow records a skip and **`pnpm audit`** remains the critical gate. **`pnpm audit fix --force`** must **not** be used without review.
 
 **Dependency updates** — **`.github/dependabot.yml`** opens weekly PRs for **npm** and **github-actions**. **Minor/patch** bumps are **grouped** into bulk PRs (majors stay separate); **cooldown** defers brand-new releases for version updates. Prefer those reviewed PRs over ad-hoc bumps. Do **not** add commercial SCA (Snyk / Socket / Mend, etc.); GitHub-native review + lockfile discipline is the supply-chain baseline.
 
 **Known residual audit items** — **`pnpm audit`** may report **high** (and **moderate**) issues in WXT’s build-time toolchain (Vite, esbuild, etc.). These are **not shipped** in the extension bundle; CI gates on **critical** only. Do not “fix” them with **`pnpm audit fix --force`**.
 
-**Local verification (match CI):** **`pnpm run verify`** (same gate as GitHub Actions after install / `wxt prepare` / audit).
+**Local verification (match CI):** **`pnpm run verify --gh`** on a developer machine (installs the pinned Node **24.24.0** when needed, then the same gate as GitHub Actions after install / `wxt prepare` / audit). GitHub CI already has that Node and runs **`pnpm run verify`**. Both first check the pinned toolchain and a free door (`pnpm run check:verify-env`).
 
 **After any dependency change**, run **`pnpm install --frozen-lockfile`**, **`pnpm run build`**, **`pnpm test`**, and **`pnpm audit --audit-level=critical`**, and commit **`package.json`** and **`pnpm-lock.yaml`** together (exact versions only; no **`^`** / **`~`** on direct deps).
 

@@ -5,6 +5,7 @@ edition = "2021"
 rust-version = "1.78"
 description = "BMXt command core (parse / registry / plans); WASM via feature `wasm`"
 license = "Apache-2.0"
+repository = "https://github.com/UNRsports/bmxt"
 publish = false
 
 [lib]

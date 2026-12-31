@@ -104,7 +104,8 @@ First run (CLI 0.4.0+ / extension 0.96.6+): **`bmxt setup`** wizard does Family 
 | `pnpm install --frozen-lockfile` | Default after clone / CI / release |
 | `pnpm install` | Only when changing `package.json` and committing lockfile |
 | `pnpm run …` / `pnpm exec …` | Scripts / binaries |
-| `pnpm run verify` | Full CI gate |
+| `pnpm run verify` | Full CI gate (GitHub CI; Node already pinned) |
+| `pnpm run verify --gh` | Same gate on a local machine; installs/selects Node 24.24.0 |
 
 **Node:** `engines.node` **≥24** (`.nvmrc` 24). **Corepack** for pinned pnpm. Direct deps exact (no `^`); CI `pnpm audit --audit-level=critical`.
 
@@ -300,11 +301,12 @@ No local Chrome APIs: bare bookmark/history list fans out to peers. No peer hist
 corepack enable   # once
 pnpm install --frozen-lockfile
 # Rust: rustup target add wasm32-unknown-unknown
-# bash scripts/install-wasm-pack.sh   # pinned 0.15.0
+# bash scripts/install-wasm-pack.sh   # pinned 0.15.2
 pnpm run codegen          # after editing shared/manifest/bmxt-codegen.json, bmxt-sync-wire.json, bmxt-snapshot.json
 pnpm run build:wasm
 pnpm run dev              # → .output/chrome-mv3-dev ; load unpacked
-pnpm run verify           # full gate
+pnpm run verify --gh      # full gate on a local machine (pinned Node)
+pnpm run verify           # full gate when Node is already 24.24.0 (CI)
 ```
 
 | Layer | Command |
@@ -312,13 +314,13 @@ pnpm run verify           # full gate
 | TS unit + property | `pnpm test` (`tests/unit`, `tests/property`) |
 | Rust | `cargo test -p <crate>` (e.g. `bmxt-core`) |
 | E2E Chrome / Firefox | `pnpm run build:chrome|firefox` then `test:e2e:chrome|firefox` (webxdriver) |
-| E2E Family mesh | `pnpm run test:e2e:family-mesh` — needs free :17653 (in `verify` when free); `BMXT_E2E_BMXT_BIN` |
-| Other door e2e | `test:e2e:bridge-relay` (Chrome + Firefox), `test:e2e:picker-peer`, `test:e2e:cli-setup`, `test:e2e:security-hold` — need free :17653 + build + current `bmxt` (in `verify` when free) |
+| E2E Family mesh | `pnpm run test:e2e:family-mesh` — needs free :17653 (`verify` fails if the door is busy); `BMXT_E2E_BMXT_BIN` |
+| Other door e2e | `test:e2e:bridge-relay` (Chrome + Firefox), `test:e2e:picker-peer`, `test:e2e:cli-setup`, `test:e2e:security-hold` — need free :17653 + build + current `bmxt` (`verify` fails if the door is busy) |
 | Command surface | `pnpm run check:command-surface` (also inside `verify`) |
 | Local-only deep checks | `pnpm run fuzz`, `pnpm run tla`, `pnpm run kani`, `pnpm run coverage`, `pnpm run coverage -- e2e` |
-| Full CI | `pnpm run verify` |
+| Full CI | `pnpm run verify` (CI) / `pnpm run verify --gh` (local) |
 
-`verify` = manifest → no-fetch → generated → cli-command-io → host-blind / wire-destructive / e2e-dom-reads / command-surface checks → cargo fmt → clippy → cargo test → fuzz:smoke → build:wasm → tsc → unit + property → Chrome build + e2e → door e2e → Firefox build + e2e (+ Firefox bridge-relay). `cargo test -p bmxt-core` includes `tests/command_surface.rs`. CLI unit tests for `/v1/hub/rpc` and `/v1/exec` bind `127.0.0.1:0`, not `:17653`. Default `pnpm run coverage` stays TS + Rust and does not launch a browser. `pnpm run coverage -- e2e` rebuilds Chrome with source maps and merges Chrome e2e hits; Firefox and `.tsx` stay unmeasured. Long fuzz (`pnpm run fuzz -- all --time 300`) is local only.
+`verify --gh` first puts Node 24.24.0 on PATH. `verify` = pinned env (`check:verify-env`: rustc 1.101.0, Node 24.24.0, Firefox 162.0, free :17653) → manifest → no-fetch → generated → cli-command-io → host-blind / wire-destructive / e2e-dom-reads / command-surface checks → cargo fmt → clippy → cargo test → fuzz:smoke → build:wasm → tsc → unit + property → Chrome build + e2e → door e2e → Firefox build + e2e (+ Firefox bridge-relay). `cargo test -p bmxt-core` includes `tests/command_surface.rs`. CLI unit tests for `/v1/hub/rpc` and `/v1/exec` bind `127.0.0.1:0`, not `:17653`. Default `pnpm run coverage` stays TS + Rust and does not launch a browser. `pnpm run coverage -- e2e` rebuilds Chrome with source maps and merges Chrome e2e hits; Firefox and `.tsx` stay unmeasured. Long fuzz (`pnpm run fuzz -- all --time 300`) is local only.
 
 **Add TS tests under `tests/`**, not under `lib/`. Golden Effects: `scripts/fixtures/dispatch/effects.json`.
 

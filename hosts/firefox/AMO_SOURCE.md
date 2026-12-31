@@ -18,7 +18,7 @@ Mozilla add-on reviewers need **reviewable source** and **reproducible build ins
 | pnpm | `package.json` → `packageManager` (enable via Corepack) |
 | Lockfile | `pnpm-lock.yaml` — use `pnpm install --frozen-lockfile` |
 | Rust | stable toolchain + target `wasm32-unknown-unknown` |
-| wasm-pack | `bash scripts/install-wasm-pack.sh` (pins **0.15.0**) |
+| wasm-pack | `bash scripts/install-wasm-pack.sh` (pins **0.15.2**) |
 
 ## Build the Firefox add-on
 

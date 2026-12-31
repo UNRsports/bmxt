@@ -16,6 +16,7 @@ import {
   snapshotPathCandidates,
   type SnapshotOpenStore
 } from "./snapshot-open-path.ts"
+import { readBridgeSnapshotSource } from "./snapshot-bridge-store.ts"
 import type { SnapshotEntryMeta } from "./snapshot-types.ts"
 
 export type LoadedSnapshotDocument = {
@@ -86,7 +87,6 @@ export async function loadSnapshotDocument(
   if (internal !== null) {
     return null
   }
-  const { readBridgeSnapshotSource } = await import("./snapshot-bridge-store.ts")
   const source = await readBridgeSnapshotSource(fileName, options?.scope)
   if (source === null) {
     return null

@@ -3,7 +3,7 @@
 # JA: 固定バージョンの wasm-pack バイナリを ~/.cargo/bin（または $CARGO_HOME/bin）へ入れる。
 set -euo pipefail
 
-VERSION="${WASM_PACK_VERSION:-0.15.0}"
+VERSION="${WASM_PACK_VERSION:-0.15.2}"
 REPO="wasm-bindgen/wasm-pack"
 PREFIX="${CARGO_HOME:-$HOME/.cargo}"
 BIN_DIR="$PREFIX/bin"

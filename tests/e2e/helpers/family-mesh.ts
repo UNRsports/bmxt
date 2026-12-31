@@ -475,18 +475,18 @@ export async function waitSyncPeerConnected(
     try {
       await runPromptLine(driver, "clear")
       await runPromptLine(driver, "sync -status")
-      const texts = await readOutLineTexts(driver)
+      // EN: `sync -status` finishes asynchronously. `runPromptLine` can return while the
+      //     log still shows `(log cleared)` from `clear`; the next poll would wipe a late
+      //     dump. Wait until the locale-stable `device:` / `family:` / `connection:` lines
+      //     are on screen before judging the peer state.
+      // JA: `sync -status` の出力は非同期。`runPromptLine` が戻った時点では `clear` の
+      //     `(log cleared)` のままのことがあり、次の poll の `clear` が遅れて出た dump を
+      //     消す。peer 状態を見る前に locale 安定な `device:` / `family:` / `connection:`
+      //     が出るまで待つ。
+      const statusWaitDeadline = Math.min(deadline, Date.now() + 10_000)
+      const texts = await waitForSyncStatusLines(driver, statusWaitDeadline)
       const joined = texts.join(" | ")
-      // EN: After `clear`, the log is `(log cleared)` until `sync -status` prints.
-      //     Keep the last status snapshot so a timeout is not reported as only that line.
-      // JA: `clear` の直後は `(log cleared)` だけになる。タイムアウト理由がそれだけに
-      //     ならないよう、直近の status 行を残す。
-      const sawStatus = texts.some(
-        (line) =>
-          line.startsWith("device:") ||
-          line.startsWith("family:") ||
-          line.startsWith("connection:")
-      )
+      const sawStatus = syncStatusLinesVisible(texts)
       if (sawStatus || lastJoin.length === 0) {
         lastJoin = joined
       }
@@ -521,6 +521,27 @@ export async function waitSyncPeerConnected(
   throw new Error(
     `waitSyncPeerConnected timeout for ${peerDeviceId} (${timeoutMs}ms). last log: ${lastJoin}. daemon: ${daemonTail}`
   )
+}
+
+function syncStatusLinesVisible(texts: readonly string[]): boolean {
+  return texts.some(
+    (line) =>
+      line.startsWith("device:") ||
+      line.startsWith("family:") ||
+      line.startsWith("connection:")
+  )
+}
+
+async function waitForSyncStatusLines(
+  driver: WebDriver,
+  deadline: number
+): Promise<string[]> {
+  let texts = await readOutLineTexts(driver)
+  while (!syncStatusLinesVisible(texts) && Date.now() < deadline) {
+    await sleep(100)
+    texts = await readOutLineTexts(driver)
+  }
+  return texts
 }
 
 /**

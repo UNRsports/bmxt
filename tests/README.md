@@ -85,7 +85,8 @@ pnpm run tla              # TLC on docs/spec/tla/ models, local only (Java)
 pnpm run kani             # Kani proofs, local only (cargo-kani); add `-- --heavy` for the long ones
 pnpm run coverage         # TS + Rust code coverage, local only; add `-- ts`, `-- rust`, or `-- e2e`
 pnpm run check:command-surface  # every manifest command, subcommand and effect is named by a test
-pnpm run verify           # full CI gate, including check:command-surface, pnpm test, and cargo test for every crate with tests
+pnpm run verify --gh      # full CI gate on a local machine (pinned Node 24.24.0)
+pnpm run verify           # full CI gate when Node is already 24.24.0; includes check:command-surface, pnpm test, and cargo test for every crate with tests
 ```
 
 `pnpm run verify` runs `check:command-surface`, `pnpm test`, and `cargo test` for `bmxt-core` (including `tests/command_surface.rs`), `bmxt-cli`, `bmxt-security`, `bmxt-vault`, `bmxt-gate`, and `bmxt-sync`. Those steps do not need port `17653`. `pnpm run coverage`, `pnpm run coverage -- e2e`, and `pnpm run fuzz -- all --time 300` stay outside `verify`.

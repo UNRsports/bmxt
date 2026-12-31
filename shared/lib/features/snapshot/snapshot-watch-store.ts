@@ -20,6 +20,7 @@ import {
 import { isActiveSnapshotWatchEntry, isSnapshotWatchCacheFileName } from "./snapshot-watch-filename.ts"
 import { buildSnapshotWatchMarkdown } from "./snapshot-watch-markdown.ts"
 import type { SnapshotWatchEntry, SnapshotWatchStore } from "./snapshot-watch-types.ts"
+import { ensureSnapshotStoreMigrated, snapshotRecordWrites } from "./snapshot-internal-store.ts"
 
 const MAX_CAPTURE_CHARS = 64
 const WATCH_KEY = "entries"
@@ -100,7 +101,6 @@ async function keepLegacyWatchBody(db: SnapshotDbBackend, entry: SnapshotWatchEn
     capture: entry.capture,
     rule: entry.rule
   })
-  const { ensureSnapshotStoreMigrated, snapshotRecordWrites } = await import("./snapshot-internal-store.ts")
   if (!(await ensureSnapshotStoreMigrated())) {
     return
   }
@@ -150,7 +150,6 @@ async function ready(): Promise<boolean> {
   if (!(await isSnapshotDbWritable())) {
     return false
   }
-  const { ensureSnapshotStoreMigrated } = await import("./snapshot-internal-store.ts")
   await ensureSnapshotStoreMigrated()
   return await migrateLegacySnapshotKey(SNAPSHOT_WATCH_STORAGE_KEY, moveLegacyWatchStore)
 }
@@ -225,4 +224,9 @@ export function snapshotWatchFileNames(store: SnapshotWatchStore): Set<string> {
     }
   }
   return names
+}
+
+/** EN: File names of running watches; the internal store keeps these out of eviction. */
+export async function loadProtectedSnapshotFileNames(): Promise<Set<string>> {
+  return snapshotWatchFileNames(await loadSnapshotWatchStore())
 }

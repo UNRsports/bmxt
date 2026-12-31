@@ -18,7 +18,6 @@ import {
 } from "./snapshot-db.ts"
 import { isLegacySnapshotKeyKnown, migrateLegacySnapshotKey } from "./snapshot-legacy-migration.ts"
 import { isWritableSnapshot } from "./snapshot-markdown.ts"
-import { loadSnapshotWatchStore, snapshotWatchFileNames } from "./snapshot-watch-store.ts"
 
 /** EN: Listing record of one internal snapshot. The body is stored apart. */
 export type InternalSnapshotRecord = SnapshotEntryMeta & {
@@ -197,10 +196,6 @@ export async function isSnapshotsInternalStoreWritable(): Promise<boolean> {
   return await isSnapshotDbWritable()
 }
 
-export async function loadProtectedSnapshotFileNames(): Promise<Set<string>> {
-  return snapshotWatchFileNames(await loadSnapshotWatchStore())
-}
-
 export async function clearSnapshotsInternalStore(): Promise<void> {
   const db = await writableDb()
   await withSnapshotDbLock(() =>
@@ -255,10 +250,12 @@ export async function writeSnapshotToInternalStore(
   fileName: string,
   markdown: string,
   meta: SnapshotEntryMeta,
-  options?: { protect?: boolean }
+  options?: { protect?: boolean; protectedNames?: ReadonlySet<string> }
 ): Promise<void> {
   const db = await writableDb()
-  const protectedNames = await loadProtectedSnapshotFileNames()
+  // EN: Watch file names come from the caller so this module does not import the watch store
+  //     (that store already imports this module for migration writes).
+  const protectedNames = new Set(options?.protectedNames ?? [])
   if (options?.protect === true) {
     protectedNames.add(fileName)
   }

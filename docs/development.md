@@ -22,7 +22,7 @@ If you change **`shared/manifest/bmxt-codegen.json`**, **`bmxt-sync-wire.json`**
 
 
 1. **Install JS dependencies:** **`corepack enable`** (first time), then **`pnpm install --frozen-lockfile`** when **`pnpm-lock.yaml`** is present (preferred). Use **`pnpm install`** only when you are updating dependencies and will refresh the lockfile. **postinstall** runs **`wxt prepare -c hosts/chrome/wxt.config.ts`** (generates **`shared/.wxt/types/`**). See **[pnpm dependencies and security](overview.md#pnpm-dependencies)**.
-2. **Rust toolchain (command core):** `rustup target add wasm32-unknown-unknown` and **`bash scripts/install-wasm-pack.sh`** (pinned **wasm-pack 0.15.0**; CI uses the same). Optional local check: **`cargo test -p bmxt-core`**.
+2. **Rust toolchain (command core):** **`rust-toolchain.toml`** pins **rustc 1.101.0** with `rustfmt`, `clippy`, and `wasm32-unknown-unknown`. `rustup` installs that toolchain on the first `cargo` / `rustc` call in the repo. Then run **`bash scripts/install-wasm-pack.sh`** (pinned **wasm-pack 0.15.2**; CI uses the same). Optional local check: **`cargo test -p bmxt-core`**.
 3. **Codegen (when needed):** After editing **`shared/manifest/bmxt-codegen.json`**, **`bmxt-sync-wire.json`**, or **`bmxt-snapshot.json`**, run **`pnpm run codegen`** so TS + Rust generated files match the manifest.
 4. **Start dev:** From the repo root, run **`pnpm run dev`** (runs **`build:wasm`** then background-services then WXT). Leave this process running; it rebuilds the extension on file changes.
 5. **Load in Chrome:** Open `chrome://extensions`, enable **Developer mode**, **Load unpacked**, and select **`.output/chrome-mv3-dev`** (created by WXT dev).
@@ -56,7 +56,7 @@ There are two ways to run the tests:
 1. **[Run tests individually](#testing-individual)** — one check or one suite at a time, while you work.
 2. **[Run all tests](#testing-full)** — the full gate before you commit or ship, plus the local-only deep checks.
 
-**Prerequisites (once):** `pnpm install --frozen-lockfile`, `rustup target add wasm32-unknown-unknown`, `bash scripts/install-wasm-pack.sh` (see [Development startup](#development-startup)). If your shell exports `CARGO_TARGET_DIR`, Cargo and the door e2e use that directory for the `bmxt` binary; unset it to use `target/`.
+**Prerequisites (once):** `pnpm install --frozen-lockfile`, the pinned Rust toolchain from `rust-toolchain.toml`, `bash scripts/install-wasm-pack.sh`, and `bash scripts/install-e2e-firefox.sh` (see [Development startup](#development-startup)). Local GitHub-equivalent verify is **`pnpm run verify --gh`**: it installs Node **24.24.0** into `~/.cache/bmxt/node/` when needed and puts that binary first on PATH. Plain **`pnpm run verify`** expects that Node already (GitHub CI, or a shell that already selected it). If your shell exports `CARGO_TARGET_DIR`, Cargo and the door e2e use that directory for the `bmxt` binary; unset it to use `target/`.
 
 <a id="testing-individual"></a>
 
@@ -106,8 +106,8 @@ The crates with tests are listed in `RUST_TEST_PACKAGES` in `scripts/verify.mjs`
 | Command | Runs |
 |---------|------|
 | `pnpm run build:chrome` → `pnpm run test:e2e:chrome` | All shared e2e suites on Chrome |
-| `pnpm run build:firefox` → `pnpm run test:e2e:firefox` | All shared e2e suites on Firefox |
-| `BMXT_E2E_BROWSER=chrome node --experimental-strip-types --test-timeout=180000 --test-concurrency=1 --test tests/e2e/<name>.test.ts` | One e2e file (use `firefox` for Firefox) |
+| `pnpm run build:firefox` → `pnpm run test:e2e:firefox` | All shared e2e suites on the pinned Firefox **162.0** |
+| `BMXT_E2E_BROWSER=chrome node --experimental-strip-types --test-timeout=180000 --test-concurrency=1 --test tests/e2e/<name>.test.ts` | One Chrome e2e file. For Firefox, prefix with `bash scripts/with-e2e-firefox.sh` and set `BMXT_E2E_BROWSER=firefox` |
 
 **E. Door e2e** (a real `bmxt daemon` on `127.0.0.1:17653`)
 
@@ -152,19 +152,22 @@ Prepare once: stop your own resident (`bmxt daemon -close`, or `quit` in a REPL 
 **Step 1 — full gate (same as CI):**
 
 ```bash
-pnpm run verify
+pnpm run verify --gh
 ```
+
+On a machine whose login Node is not **24.24.0**, use `--gh`. GitHub CI already has that Node, so the workflow still runs `pnpm run verify`.
 
 It stops at the first failure. In order it runs:
 
-1. Static checks: `verify:manifest` → `check:no-fetch` → `check:generated` → `check:cli-command-io` → `check:security-host-blind` → `check:sync-host-blind` → `check:dispatch-host-blind` → `check:wire-destructive` → `check:e2e-dom-reads` → `check:command-surface`
-2. Rust: `cargo fmt --all --check` → `cargo clippy --workspace --all-targets -- -D warnings` → `cargo test` for every crate in `RUST_TEST_PACKAGES` → `fuzz:smoke`
-3. TS: `build:wasm` (with the WASM boundary tests) → `tsc --noEmit` → `pnpm test`
-4. Chrome: `build:chrome` → `test:e2e:chrome`
-5. Door e2e, **only when `127.0.0.1:17653` is free**: `cargo build -p bmxt-cli` → `pty_password` (door case) → `bridge-relay` → `family-mesh` → `picker-peer` → `cli-setup` → `security-hold`
-6. Firefox: `build:firefox` → `test:e2e:firefox` → `bridge-relay` on Firefox (only when the door is free)
+1. Environment lock: with `--gh`, install the pinned Node and wasm-pack if needed; then install the pinned e2e Firefox and run `check:verify-env` (rustc **1.101.0**, Node **24.24.0**, pnpm **9.15.4**, wasm-pack **0.15.2**, Firefox **162.0**, door `127.0.0.1:17653` free)
+2. Static checks: `verify:manifest` → `check:no-fetch` → `check:generated` → `check:cli-command-io` → `check:security-host-blind` → `check:sync-host-blind` → `check:dispatch-host-blind` → `check:wire-destructive` → `check:e2e-dom-reads` → `check:command-surface`
+3. Rust: `cargo fmt --all --check` → `cargo clippy --workspace --all-targets -- -D warnings` → `cargo test` for every crate in `RUST_TEST_PACKAGES` → `fuzz:smoke`
+4. TS: `build:wasm` (with the WASM boundary tests) → `tsc --noEmit` → `pnpm test`
+5. Chrome: `build:chrome` → `test:e2e:chrome` (Chrome for Testing **141.0.7390.78**)
+6. Door e2e: `cargo build -p bmxt-cli` → `pty_password` (door case) → `bridge-relay` → `family-mesh` → `picker-peer` → `cli-setup` → `security-hold`
+7. Firefox: `build:firefox` → `test:e2e:firefox` → `bridge-relay` on Firefox
 
-Before you start, stop your own resident `bmxt` so the door e2e can run. Skipped suites are listed at the end under `skipped:`; locally that is a warning, in CI (`CI=true`) it fails. Success ends with **`verify: ok`**.
+Pins live in `scripts/ci-env.json`, `rust-toolchain.toml`, and `.nvmrc`. GitHub CI uses `ubuntu-26.04` and the same pins. Before you start, stop your own resident `bmxt` so the door e2e can run. A busy door fails verify locally and in CI. Success ends with **`verify: ok`**.
 
 **Step 2 — deep checks (local only):**
 
@@ -181,7 +184,8 @@ pnpm run coverage -- e2e   # optional, adds Chrome e2e hits; does not launch Fir
 
 | Run | Success looks like | Not a failure |
 |-----|--------------------|---------------|
-| `verify` | last line `verify: ok`, no `skipped:` block | — |
+| `verify` / `verify --gh` | last line `verify: ok` | — |
+| `check:verify-env` | `verify-env: ok …` | — |
 | `tla` | `all N model(s) matched the expected outcome` | `… violated as documented`: those models show the counterexample listed in `docs/spec/tla/README.md` on purpose |
 | `kani` | `VERIFICATION:- SUCCESSFUL` for each harness, then `all N proof(s) passed` | `aborting path on assume(false)` and `Check N: …` lines are Kani's trace of the paths and checks it explored |
 | `fuzz` | `fuzz/logs/latest/summary.txt` says `overall: OK` | — |

@@ -21,7 +21,7 @@ pnpm run dev
 ### 開発時の起動
 
 1. **依存関係（JS）:** 初回は **`corepack enable`** のあと、リポジトリ直下で **`pnpm install --frozen-lockfile`**（**`pnpm-lock.yaml`** があるときはこちらを優先）。依存を更新して lockfile を書き換えるときだけ **`pnpm install`**。**postinstall** で **`wxt prepare -c hosts/chrome/wxt.config.ts`** を実行（**`shared/.wxt/types/`** を生成）。**[pnpm 依存関係とセキュリティ](overview.md#pnpm-dependencies-ja)** を参照。
-2. **Rust ツールチェーン（コマンドコア）:** `rustup target add wasm32-unknown-unknown` と **`bash scripts/install-wasm-pack.sh`**（wasm-pack **0.15.0** 固定；CI も同じ）。ローカル確認（任意）: **`cargo test -p bmxt-core`**。
+2. **Rust ツールチェーン（コマンドコア）:** **`rust-toolchain.toml`** が **rustc 1.101.0** と `rustfmt`・`clippy`・`wasm32-unknown-unknown` を固定する。リポジトリ内で最初に `cargo` / `rustc` を呼ぶと `rustup` がその版を入れる。続けて **`bash scripts/install-wasm-pack.sh`**（wasm-pack **0.15.2** 固定；CI も同じ）。ローカル確認（任意）: **`cargo test -p bmxt-core`**。
 3. **Codegen（必要なとき）:** **`shared/manifest/bmxt-codegen.json`**・**`bmxt-sync-wire.json`**・**`bmxt-snapshot.json`** を編集したときは、**`pnpm run codegen`** で TS と Rust の生成物をマニフェストに揃える。
 4. **開発サーバ:** リポジトリ直下で **`pnpm run dev`** を実行する（**`build:wasm`** → バックグラウンドサービス → **`wxt`** の順で起動）。**`.output/chrome-mv3-dev`** をウォッチビルドする。**プロセスは終了させず**ターミナルに置いておく。
 5. **Chrome に読み込み:** `chrome://extensions` を開き、**デベロッパーモード**をオンにして「パッケージ化されていない拡張機能を読み込む」から **`.output/chrome-mv3-dev`** を指定する（WXT dev が出力するディレクトリ）。
@@ -55,7 +55,7 @@ pnpm run dev
 1. **[各テストを独立して実行する](#testing-individual-ja)** — 作業中に、検査やスイートを 1 つずつ実行する。
 2. **[全テストを実行する](#testing-full-ja)** — コミット・公開の前に全体ゲートを通し、ローカル専用の詳しい検査も行う。
 
-**前提（初回のみ）:** `pnpm install --frozen-lockfile`、`rustup target add wasm32-unknown-unknown`、`bash scripts/install-wasm-pack.sh`（[開発時の起動](#development-startup-ja)を参照）。シェルが `CARGO_TARGET_DIR` を設定している場合、Cargo と door e2e はその場所の `bmxt` バイナリを使います。`target/` を使うときは解除してください。
+**前提（初回のみ）:** `pnpm install --frozen-lockfile`、`rust-toolchain.toml` の固定 Rust、`bash scripts/install-wasm-pack.sh`、`bash scripts/install-e2e-firefox.sh`（[開発時の起動](#development-startup-ja)を参照）。手元で GitHub と同じ検証をするときは **`pnpm run verify --gh`** を使います。必要なら Node **24.24.0** を `~/.cache/bmxt/node/` に入れ、そのバイナリを PATH の先頭に置きます。素の **`pnpm run verify`** は、その Node が既に選ばれていること（GitHub CI、または同じ版のシェル）を前提にします。シェルが `CARGO_TARGET_DIR` を設定している場合、Cargo と door e2e はその場所の `bmxt` バイナリを使います。`target/` を使うときは解除してください。
 
 <a id="testing-individual-ja"></a>
 
@@ -105,8 +105,8 @@ pnpm run dev
 | コマンド | 実行するもの |
 |----------|--------------|
 | `pnpm run build:chrome` → `pnpm run test:e2e:chrome` | 共通の e2e スイート全部を Chrome で |
-| `pnpm run build:firefox` → `pnpm run test:e2e:firefox` | 共通の e2e スイート全部を Firefox で |
-| `BMXT_E2E_BROWSER=chrome node --experimental-strip-types --test-timeout=180000 --test-concurrency=1 --test tests/e2e/<name>.test.ts` | e2e のファイル 1 つ（Firefox は `firefox`） |
+| `pnpm run build:firefox` → `pnpm run test:e2e:firefox` | 固定した Firefox **162.0** で共通の e2e スイート全部 |
+| `BMXT_E2E_BROWSER=chrome node --experimental-strip-types --test-timeout=180000 --test-concurrency=1 --test tests/e2e/<name>.test.ts` | Chrome の e2e ファイル 1 つ。Firefox では先頭に `bash scripts/with-e2e-firefox.sh` を付け、`BMXT_E2E_BROWSER=firefox` にする |
 
 **E. door e2e**（`127.0.0.1:17653` で本物の `bmxt daemon` を動かす）
 
@@ -151,19 +151,22 @@ pnpm run dev
 **手順 1 — 全体ゲート（CI と同じ）:**
 
 ```bash
-pnpm run verify
+pnpm run verify --gh
 ```
+
+ログインシェルの Node が **24.24.0** でないマシンでは `--gh` を付けます。GitHub CI はその Node を既に使うので、workflow はこれまでどおり `pnpm run verify` です。
 
 最初の失敗で止まります。実行する順番は次のとおりです。
 
-1. 静的検査: `verify:manifest` → `check:no-fetch` → `check:generated` → `check:cli-command-io` → `check:security-host-blind` → `check:sync-host-blind` → `check:dispatch-host-blind` → `check:wire-destructive` → `check:e2e-dom-reads` → `check:command-surface`
-2. Rust: `cargo fmt --all --check` → `cargo clippy --workspace --all-targets -- -D warnings` → `RUST_TEST_PACKAGES` の全 crate の `cargo test` → `fuzz:smoke`
-3. TS: `build:wasm`（WASM 境界テストを含む）→ `tsc --noEmit` → `pnpm test`
-4. Chrome: `build:chrome` → `test:e2e:chrome`
-5. door e2e（**`127.0.0.1:17653` が空いているときだけ**）: `cargo build -p bmxt-cli` → `pty_password`（door の場合）→ `bridge-relay` → `family-mesh` → `picker-peer` → `cli-setup` → `security-hold`
-6. Firefox: `build:firefox` → `test:e2e:firefox` → Firefox の `bridge-relay`（door が空いているときだけ）
+1. 環境の固定: `--gh` のときは必要なら固定 Node と wasm-pack を入れ、続けて固定版 Firefox を入れ、`check:verify-env`（rustc **1.101.0**、Node **24.24.0**、pnpm **9.15.4**、wasm-pack **0.15.2**、Firefox **162.0**、door `127.0.0.1:17653` が空いていること）
+2. 静的検査: `verify:manifest` → `check:no-fetch` → `check:generated` → `check:cli-command-io` → `check:security-host-blind` → `check:sync-host-blind` → `check:dispatch-host-blind` → `check:wire-destructive` → `check:e2e-dom-reads` → `check:command-surface`
+3. Rust: `cargo fmt --all --check` → `cargo clippy --workspace --all-targets -- -D warnings` → `RUST_TEST_PACKAGES` の全 crate の `cargo test` → `fuzz:smoke`
+4. TS: `build:wasm`（WASM 境界テストを含む）→ `tsc --noEmit` → `pnpm test`
+5. Chrome: `build:chrome` → `test:e2e:chrome`（Chrome for Testing **141.0.7390.78**）
+6. door e2e: `cargo build -p bmxt-cli` → `pty_password`（door の場合）→ `bridge-relay` → `family-mesh` → `picker-peer` → `cli-setup` → `security-hold`
+7. Firefox: `build:firefox` → `test:e2e:firefox` → Firefox の `bridge-relay`
 
-door e2e を実行できるよう、始める前に自分の常駐 `bmxt` を止めてください。スキップしたスイートは最後に `skipped:` の下へ並びます。ローカルでは警告ですが、CI（`CI=true`）では失敗になります。成功すると **`verify: ok`** で終わります。
+固定値は `scripts/ci-env.json`・`rust-toolchain.toml`・`.nvmrc` にあります。GitHub CI は `ubuntu-26.04` と同じ固定値を使います。door e2e を実行できるよう、始める前に自分の常駐 `bmxt` を止めてください。door が使用中なら、手元でも CI でも verify は失敗します。成功すると **`verify: ok`** で終わります。
 
 **手順 2 — 詳しい検査（ローカル専用）:**
 
@@ -180,7 +183,8 @@ pnpm run coverage -- e2e   # 任意。Chrome の e2e の実行結果を足す。
 
 | 実行 | 成功の見え方 | 失敗ではないもの |
 |------|--------------|------------------|
-| `verify` | 最後の行が `verify: ok` で、`skipped:` の欄がない | — |
+| `verify` / `verify --gh` | 最後の行が `verify: ok` | — |
+| `check:verify-env` | `verify-env: ok …` | — |
 | `tla` | `all N model(s) matched the expected outcome` | `… violated as documented`: `docs/spec/tla/README.md` に書いた反例を、わざと出すモデル |
 | `kani` | 各検査関数で `VERIFICATION:- SUCCESSFUL`、最後に `all N proof(s) passed` | `aborting path on assume(false)` や `Check N: …` の行は、Kani がたどった経路と検査項目の記録 |
 | `fuzz` | `fuzz/logs/latest/summary.txt` が `overall: OK` | — |

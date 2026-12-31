@@ -92,13 +92,13 @@ pnpm run build
 
 **Node.js 版** — **`.nvmrc` は 24（LTS）**。**`package.json` → `engines.node`** は **`>=24`**（推奨ではなく契約）。**`@types/node`** は exact で固定している（現在 **26.6.12**）。**`packageManager`** で pnpm 版を固定する。初回 clone 時は **`corepack enable`** を一度実行する。
 
-**CI**（**.github/workflows/ci.yml`**）は **`pnpm install --frozen-lockfile`**、**`pnpm exec wxt prepare`**、**`pnpm audit --audit-level=critical`**、続けて **`pnpm run verify`** を実行する。PR では **`.github/workflows/dependency-review.yml`**（`dependency-review-action`、**critical** のみ fail）を、Dependency graph の compare API が使えるときだけ動かす（graph 有効な公開リポジトリ、または GitHub Code Security 付き private）。使えないときはスキップ記録し、critical ゲートは **`pnpm audit`** が担う。**`pnpm audit fix --force`** は **使わない**。
+**CI**（**.github/workflows/ci.yml`**）は **`ubuntu-26.04`** 上で、**`rust-toolchain.toml`**・**`.nvmrc`**・**`scripts/ci-env.json`** の固定値を使う。**`pnpm install --frozen-lockfile`**、**`pnpm exec wxt prepare`**、**`pnpm audit --audit-level=critical`**、続けて **`pnpm run verify`** を実行する。PR では **`.github/workflows/dependency-review.yml`**（`dependency-review-action`、**critical** のみ fail）を、Dependency graph の compare API が使えるときだけ動かす（graph 有効な公開リポジトリ、または GitHub Code Security 付き private）。使えないときはスキップ記録し、critical ゲートは **`pnpm audit`** が担う。**`pnpm audit fix --force`** は **使わない**。
 
 **依存の更新** — **`.github/dependabot.yml`** が **npm** と **github-actions** の週次 PR を開く。**minor/patch はグループ化**して一括 PR（**major は個別**）。version update には **cooldown** で新しすぎる版を遅らせる。場当たりの版上げより、その PR をレビューして取り込む。商用 SCA（Snyk / Socket / Mend 等）は **導入しない**。サプライチェーンの基線は lockfile 規律 + GitHub ネイティブのレビュー。
 
 **残る audit（high / moderate）** — WXT のビルド専用ツールチェーンに **high** が残ることがある。いずれも **拡張機能バンドルには同梱されない**。CI は **critical** のみで fail する。**`pnpm audit fix --force`** は安易に使わない。
 
-**ローカル検証（CI と同一）:** **`pnpm run verify`**（GitHub Actions の install / `wxt prepare` / audit 以降と同じゲート）。
+**ローカル検証（CI と同一）:** 開発マシンでは **`pnpm run verify --gh`**（必要なら固定 Node **24.24.0** を入れ、続けて GitHub Actions の install / `wxt prepare` / audit 以降と同じゲート）。GitHub CI はその Node を既に使うので **`pnpm run verify`** を実行する。どちらも最初に固定ツールチェーンと空いている door を確認する（`pnpm run check:verify-env`）。
 
 **依存関係を変更したら** **`pnpm install --frozen-lockfile`** → **`pnpm run build`** → **`pnpm test`** → **`pnpm audit --audit-level=critical`** を実行し、**`package.json`** と **`pnpm-lock.yaml`** を **セットでコミット**する（直接依存は exact のみ。**`^`** / **`~`** は付けない）。
 

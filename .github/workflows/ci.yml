@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
@@ -33,13 +33,16 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.101.0
         with:
           targets: wasm32-unknown-unknown
           components: rustfmt, clippy
 
       - name: Install wasm-pack
         run: bash scripts/install-wasm-pack.sh
+
+      - name: Install pinned e2e Firefox
+        run: bash scripts/install-e2e-firefox.sh
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

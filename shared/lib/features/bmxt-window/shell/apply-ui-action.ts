@@ -1081,10 +1081,33 @@ function applySyncSetup(ctx: CommandDispatchContext): boolean {
 
 function applySyncStatus(ctx: CommandDispatchContext): boolean {
   finishCommand(ctx)
+  // EN: status() drains the bus and refreshes peer links, so keep the prompt locked until
+  //     the lines are in the log. Otherwise e2e (and a fast second Enter) can read the
+  //     previous `clear` marker before this dump lands.
+  // JA: status() はバス排出と peer 状態更新を行うので、行がログに載るまでプロンプトをロックする。
+  //     さもないと e2e（や速い二度目の Enter）が、この出力より前の `clear` 行を読んでしまう。
+  const busyToken = ctx.deps.beginCommandBusy(tShell("shell.commandBusy.working", ctx.locale))
   void (async () => {
-    const lines = await runSyncStatus(ctx.locale)
-    await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, ...lines])
-    ctx.deps.focusPrompt()
+    try {
+      const lines = await runSyncStatus(ctx.locale)
+      if (!ctx.deps.isBusyTokenActive(busyToken)) {
+        return
+      }
+      await ctx.deps.appendLogLines([`> ${ctx.trimmed}`, ...lines])
+      ctx.deps.focusPrompt()
+    } catch (e) {
+      if (!ctx.deps.isBusyTokenActive(busyToken)) {
+        return
+      }
+      const message = e instanceof Error ? e.message : String(e)
+      await ctx.deps.appendLogLines(
+        [`> ${ctx.trimmed}`, tError("error.dispatchFailed", ctx.locale, { message })],
+        "stderr"
+      )
+      ctx.deps.focusPrompt()
+    } finally {
+      ctx.deps.endCommandBusy(busyToken)
+    }
   })()
   return true
 }

@@ -1,3 +1,4 @@
+import "../../helpers/chrome-tab-groups-stub.ts"
 import assert from "node:assert/strict"
 import { beforeEach, describe, it } from "node:test"
 import {

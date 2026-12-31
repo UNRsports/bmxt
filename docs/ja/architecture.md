@@ -49,7 +49,7 @@ WASM 予算: **`bmxt_core_bg.wasm` ≤ 2048 KiB（2 MiB）**。
 
 **Tab / IME 固定トークン:** WASM **`complete(line, cursor)`**（codegen `subcommands` の第一〜第三段）。`resolveImeTokenPicker` は WASM 準備後にこれを呼び、ホスト側フィルタ UX とライブオーバーレイを載せる。**キャレットオフセット（0.8.3 以降）:** JS プロンプトは **UTF-16** インデックス、Rust/`complete` は **UTF-8** バイトオフセット — ホストが **`lib/features/bmxt-core/utf16-utf8-offset.ts`** で変換してから WASM に渡す（CJK でプロンプト表示が消える不具合の修正）。
 
-開発: Rust + **`bash scripts/install-wasm-pack.sh`**（wasm-pack **0.15.0** 固定）、**`pnpm run build:wasm`**、**`cargo test -p bmxt-core`**。Golden Effect 契約: **[`scripts/fixtures/dispatch/effects.json`](../../scripts/fixtures/dispatch/effects.json)**（説明は **[`scripts/fixtures/dispatch/README.md`](../../scripts/fixtures/dispatch/README.md)**）。
+開発: Rust + **`bash scripts/install-wasm-pack.sh`**（wasm-pack **0.15.2** 固定）、**`pnpm run build:wasm`**、**`cargo test -p bmxt-core`**。Golden Effect 契約: **[`scripts/fixtures/dispatch/effects.json`](../../scripts/fixtures/dispatch/effects.json)**（説明は **[`scripts/fixtures/dispatch/README.md`](../../scripts/fixtures/dispatch/README.md)**）。
 
 タブピッカー計画は WASM 経由の **`runTabsPickerReduce`** 等（詳細は **`tab`** の **タブピッカー — 実装**）。
 

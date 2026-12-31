@@ -11,7 +11,6 @@ import { buildSnapshotMarkdown } from "./snapshot-markdown"
 import {
   clearSnapshotsInternalStore,
   listInternalSnapshotRecords,
-  loadProtectedSnapshotFileNames,
   readInternalSnapshotBody,
   readInternalSnapshotRecord,
   snapshotMetaOf,
@@ -21,6 +20,7 @@ import {
 } from "./snapshot-internal-store"
 import {
   getExternalBundleHandleForSnapshots,
+  listExternalSnapshotSources,
   resolveExternalSnapshotsDir,
   writeAllSnapshotsToExternalBundle,
   writeSnapshotToExternalDir
@@ -28,12 +28,25 @@ import {
 import { loadSnapshotStorageConfig } from "./snapshot-storage-config"
 import { resolveSnapshotDestination } from "./snapshot-destination"
 import {
+  listVaultSnapshotSources,
   resolveVaultSnapshotsDir,
   writeAllSnapshotsToVault,
   writeSnapshotToVaultDir
 } from "./snapshot-vault-store"
 import { getSnapshotVaultDirectoryHandle } from "./snapshot-vault-persistence"
-import { mirrorSnapshotToBridge, mirrorAllSnapshotsToBridge } from "./snapshot-bridge-store"
+import {
+  listBridgeSnapshotSources,
+  mirrorSnapshotToBridge,
+  mirrorAllSnapshotsToBridge
+} from "./snapshot-bridge-store"
+import { listSnapshotRules } from "./snapshot-rule-store"
+import {
+  mirrorAllSnapshotRulesToBridge,
+  mirrorAllSnapshotRulesToDir,
+  reloadMirroredSnapshotRules
+} from "./snapshot-rule-mirror"
+import { stopSnapshotWatchesForRule } from "./snapshot-watch-runtime"
+import { loadProtectedSnapshotFileNames } from "./snapshot-watch-store"
 import type {
   SnapshotMigrationResult,
   SnapshotSaveInput,
@@ -67,7 +80,9 @@ export async function saveSnapshot(input: SnapshotSaveInput, scope?: TransferSco
     savedAt
   }
 
-  await writeSnapshotToInternalStore(fileName, markdown, meta)
+  await writeSnapshotToInternalStore(fileName, markdown, meta, {
+    protectedNames: await loadProtectedSnapshotFileNames()
+  })
 
   let mirrorWriteFailed = false
   let mirrorFailureReason: string | undefined
@@ -148,7 +163,6 @@ export async function listSnapshotSourcesForSearch(options?: {
     return internal
   }
   try {
-    const { listBridgeSnapshotSources } = await import("./snapshot-bridge-store")
     const known = new Set(internal.map((source) => source.meta.fileName))
     const out = [...internal]
     for (const source of await listBridgeSnapshotSources(options.scope)) {
@@ -168,11 +182,9 @@ export async function listSnapshotSourcesForSearch(options?: {
 }
 
 async function mirrorRulesToDir(open: () => Promise<FileSystemDirectoryHandle>): Promise<void> {
-  const { listSnapshotRules } = await import("./snapshot-rule-store")
   if ((await listSnapshotRules()).length === 0) {
     return
   }
-  const { mirrorAllSnapshotRulesToDir } = await import("./snapshot-rule-mirror")
   await mirrorAllSnapshotRulesToDir(await open())
 }
 
@@ -217,7 +229,6 @@ export async function migrateSnapshotsInternalToVault(
 export async function migrateSnapshotsInternalToBridge(scope?: TransferScope): Promise<SnapshotMigrationResult> {
   const sources = await internalSnapshotSources()
   try {
-    const { mirrorAllSnapshotRulesToBridge } = await import("./snapshot-rule-mirror")
     await mirrorAllSnapshotRulesToBridge(scope)
     if (sources.length === 0) {
       return { ok: true, migrated: 0 }
@@ -244,23 +255,18 @@ export async function reloadSnapshotsFromResolvedDestination(scope?: TransferSco
   try {
     let sources: SnapshotSource[] | null = null
     if (dest === "vault") {
-      const { listVaultSnapshotSources } = await import("./snapshot-vault-store")
       sources = await listVaultSnapshotSources()
     } else if (dest === "external") {
-      const { listExternalSnapshotSources } = await import("./snapshot-external-store")
       sources = await listExternalSnapshotSources()
     } else {
-      const { listBridgeSnapshotSources } = await import("./snapshot-bridge-store")
       sources = await listBridgeSnapshotSources(scope)
     }
     if (sources === null) {
       return { ok: false, message: "snapshot disk destination is unavailable" }
     }
     const count = await mergeInternalSnapshotsFromSources(sources, scope)
-    const { reloadMirroredSnapshotRules } = await import("./snapshot-rule-mirror")
     const changedRules = await reloadMirroredSnapshotRules(scope)
     if (changedRules.length > 0) {
-      const { stopSnapshotWatchesForRule } = await import("./snapshot-watch-runtime")
       for (const id of changedRules) {
         await stopSnapshotWatchesForRule(id)
       }
@@ -315,7 +321,7 @@ export async function mergeInternalSnapshotsFromSources(
     if (markdown === null) {
       continue
     }
-    await writeSnapshotToInternalStore(fileName, markdown, source.meta)
+    await writeSnapshotToInternalStore(fileName, markdown, source.meta, { protectedNames })
     count += 1
   }
   setTransferBatch(scope, 1, 1)
