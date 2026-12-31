@@ -38,6 +38,7 @@ import { vaultCreate, vaultGrantsMac, type MacScope } from "../../../shared/lib/
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "..")
 
 const DOOR_HELLO_URL = "http://127.0.0.1:17653/v1/hello"
+let lastDaemonLogPath = ""
 const SECURITY_VAULT_KEY = "bmxt_security_vault_v1"
 const SECURITY_UNLOCKED_KEY = "bmxt_security_unlocked_v1"
 const SYNC_DEVICE_KEY = "bmxt_sync_device_v1"
@@ -302,6 +303,7 @@ export async function startMeshDaemon(home: MeshHome): Promise<void> {
   }
   const bin = resolveBmxtBin()
   const logPath = join(home.homeDir, ".config", "bmxt", "daemon.log")
+  lastDaemonLogPath = logPath
   const logFd = openSync(logPath, "a")
   const child = spawn(bin, ["daemon", "run"], {
     env: meshCliEnv(home.homeDir),
@@ -507,8 +509,17 @@ export async function waitSyncPeerConnected(
     }
     await sleep(1_500)
   }
+  let daemonTail = ""
+  if (lastDaemonLogPath.length > 0) {
+    try {
+      const daemonLog = readFileSync(lastDaemonLogPath, "utf8").trim()
+      daemonTail = daemonLog.length > 0 ? daemonLog.split("\n").slice(-20).join(" | ") : "(empty daemon.log)"
+    } catch {
+      daemonTail = "(daemon.log unreadable)"
+    }
+  }
   throw new Error(
-    `waitSyncPeerConnected timeout for ${peerDeviceId} (${timeoutMs}ms). last log: ${lastJoin}`
+    `waitSyncPeerConnected timeout for ${peerDeviceId} (${timeoutMs}ms). last log: ${lastJoin}. daemon: ${daemonTail}`
   )
 }
 

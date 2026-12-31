@@ -5,7 +5,10 @@ import { stringifyBusCommand } from "../wire/stringify-bus-command.ts"
 import type { SyncBusCommand, SyncDeviceId } from "../types"
 import { parseSyncBusCommandText } from "../wire/parse-bus-command.ts"
 import { DATA_CHANNEL_LABEL } from "../wire/wire.gen.ts"
-import { waitForIceGatheringComplete } from "./wait-ice-gathering.ts"
+import {
+  localBundleHasIceCandidate,
+  waitForIceGatheringComplete
+} from "./wait-ice-gathering.ts"
 import { utf8ByteLength } from "../../format/utf8-text.ts"
 import { exceedsDataChannelLimit, type PeerSendOutcome } from "./send-outcome.ts"
 
@@ -98,12 +101,19 @@ export class WebrtcPeerSession {
     return { sdp, ice: [...this.collectedIce] }
   }
 
+  private requireLocalCandidates(bundle: WebrtcLocalDescriptionBundle): WebrtcLocalDescriptionBundle {
+    if (!localBundleHasIceCandidate(bundle.sdp, bundle.ice)) {
+      throw new Error("ICE gathering produced no host candidates")
+    }
+    return bundle
+  }
+
   async createOffer(): Promise<WebrtcLocalDescriptionBundle> {
     this.bindChannel(this.pc.createDataChannel(DATA_CHANNEL_LABEL, { ordered: true }))
     const offer = await this.pc.createOffer()
     await this.pc.setLocalDescription(offer)
     await waitForIceGatheringComplete(this.pc)
-    return this.localBundle()
+    return this.requireLocalCandidates(this.localBundle())
   }
 
   async acceptOffer(sdp: string, remoteIce: string[]): Promise<WebrtcLocalDescriptionBundle> {
@@ -115,7 +125,7 @@ export class WebrtcPeerSession {
     await this.pc.setLocalDescription(answer)
     await waitForIceGatheringComplete(this.pc)
     await this.flushPendingIce()
-    return this.localBundle()
+    return this.requireLocalCandidates(this.localBundle())
   }
 
   async applyAnswer(sdp: string, remoteIce: string[]): Promise<void> {

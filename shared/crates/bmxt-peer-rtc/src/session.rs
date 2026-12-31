@@ -8,6 +8,7 @@ use thiserror::Error;
 use tokio::sync::{mpsc, Mutex};
 use webrtc::api::interceptor_registry::register_default_interceptors;
 use webrtc::api::media_engine::MediaEngine;
+use webrtc::api::setting_engine::SettingEngine;
 use webrtc::api::APIBuilder;
 use webrtc::data_channel::data_channel_init::RTCDataChannelInit;
 use webrtc::data_channel::data_channel_state::RTCDataChannelState;
@@ -97,9 +98,14 @@ async fn build_peer_connection() -> Result<Arc<RTCPeerConnection>, PeerRtcError>
     media.register_default_codecs()?;
     let mut registry = Registry::new();
     registry = register_default_interceptors(registry, &mut media)?;
+    let mut setting_engine = SettingEngine::default();
+    // EN: Same-PC Family door pairing can use 127.0.0.1 when a LAN address is missing
+    //     or unreachable from the browser process.
+    setting_engine.set_include_loopback_candidate(true);
     let api = APIBuilder::new()
         .with_media_engine(media)
         .with_interceptor_registry(registry)
+        .with_setting_engine(setting_engine)
         .build();
     // EN: Host ICE only — empty iceServers (matches extension RTC_CONFIG).
     let config = RTCConfiguration {
@@ -217,7 +223,7 @@ impl PeerSession {
         sdp: &str,
         remote_ice: &[String],
     ) -> Result<LocalDescriptionBundle, PeerRtcError> {
-        // EN: Firefox advertises host ICE as `*.local`. Expand those names to this
+        // EN: Firefox advertises host ICE as `*.local`. Rewrite those names to this
         //     host's IPs before set_remote_description; the native stack otherwise
         //     needs multicast mDNS, which is missing on some CI networks.
         let (sdp, remote_ice) = crate::ice_mdns::expand_inbound_mdns(sdp, remote_ice);
@@ -261,8 +267,10 @@ impl PeerSession {
 
     async fn wait_ice_gathering(&self) -> Result<(), PeerRtcError> {
         let mut rx = self.pc.gathering_complete_promise().await;
-        let _ = rx.recv().await;
-        Ok(())
+        match tokio::time::timeout(std::time::Duration::from_secs(15), rx.recv()).await {
+            Ok(_) => Ok(()),
+            Err(_) => Err(PeerRtcError::Webrtc("ICE gathering timed out".to_string())),
+        }
     }
 
     pub async fn data_channel_is_open(&self) -> bool {
@@ -533,6 +541,107 @@ mod tests {
             sdp: sdp_lines.join("\r\n"),
             ice,
         }
+    }
+
+    /// EN: Firefox-style offer: uppercase UDP, unique `.local` names, TCP active.
+    ///     Pairing succeeds only when inbound mDNS names are rewritten to local IPs.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn loopback_sessions_connect_when_offer_is_firefox_like_mdns() {
+        let run = async {
+            let (offerer, mut offerer_rx) = PeerSession::create("device-b".into(), None)
+                .await
+                .expect("offerer");
+            let (answerer, mut answerer_rx) = PeerSession::create("device-a".into(), None)
+                .await
+                .expect("answerer");
+
+            let offer = offerer.create_offer().await.expect("offer");
+            let firefox_offer = rewrite_bundle_hosts_to_firefox_mdns(&offer);
+            assert!(
+                firefox_offer.sdp.contains(".local"),
+                "firefox rewrite produced no mDNS host: {}",
+                firefox_offer.sdp
+            );
+            assert!(
+                firefox_offer.sdp.contains(" UDP "),
+                "firefox rewrite kept no uppercase UDP: {}",
+                firefox_offer.sdp
+            );
+            let answer = answerer
+                .accept_offer(&firefox_offer.sdp, &firefox_offer.ice)
+                .await
+                .expect("answer");
+            offerer
+                .apply_answer(&answer.sdp, &answer.ice)
+                .await
+                .expect("apply answer");
+
+            wait_open(&mut offerer_rx).await;
+            wait_open(&mut answerer_rx).await;
+
+            offerer.close().await;
+            answerer.close().await;
+        };
+        tokio::time::timeout(Duration::from_secs(30), run)
+            .await
+            .expect("firefox-like mdns loopback timed out");
+    }
+
+    fn rewrite_bundle_hosts_to_firefox_mdns(
+        bundle: &LocalDescriptionBundle,
+    ) -> LocalDescriptionBundle {
+        let mut udp_index = 0;
+        let mut sdp_lines: Vec<String> = Vec::new();
+        for line in bundle.sdp.lines() {
+            if let Some(rest) = line.strip_prefix("a=candidate:") {
+                sdp_lines.push(format!(
+                    "a={}",
+                    rewrite_ip_hosts_to_firefox_mdns_candidate(rest, &mut udp_index)
+                ));
+            } else {
+                sdp_lines.push(line.to_string());
+            }
+        }
+        let ice = bundle
+            .ice
+            .iter()
+            .map(|raw| {
+                let Ok(mut value) = serde_json::from_str::<Value>(raw) else {
+                    return raw.clone();
+                };
+                if let Some(obj) = value.as_object_mut() {
+                    if let Some(Value::String(candidate)) = obj.get("candidate").cloned() {
+                        obj.insert(
+                            "candidate".to_string(),
+                            Value::String(rewrite_ip_hosts_to_firefox_mdns_candidate(
+                                &candidate,
+                                &mut udp_index,
+                            )),
+                        );
+                    }
+                }
+                serde_json::to_string(&value).unwrap_or_else(|_| raw.clone())
+            })
+            .collect();
+        LocalDescriptionBundle {
+            sdp: sdp_lines.join("\r\n"),
+            ice,
+        }
+    }
+
+    fn rewrite_ip_hosts_to_firefox_mdns_candidate(candidate: &str, udp_index: &mut u32) -> String {
+        let (prefix, body) = match candidate.strip_prefix("candidate:") {
+            Some(stripped) => ("candidate:", stripped),
+            None => ("", candidate),
+        };
+        let mut tokens: Vec<String> = body.split_whitespace().map(str::to_string).collect();
+        if tokens.len() >= 8 && tokens[6] == "typ" && tokens[4].parse::<std::net::IpAddr>().is_ok()
+        {
+            tokens[2] = tokens[2].to_ascii_uppercase();
+            tokens[4] = format!("ff{:02x}.local", *udp_index);
+            *udp_index += 1;
+        }
+        format!("{prefix}{}", tokens.join(" "))
     }
 
     /// EN: Same loopback path after rewriting offer IPs to `*.local` (Firefox host ICE).

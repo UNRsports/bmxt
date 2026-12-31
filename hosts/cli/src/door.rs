@@ -685,6 +685,7 @@ async fn handshake_offer(
         Err(err) => {
             session.close().await;
             // EN: Wrong Family seed / garbage → extension must ignore this door.
+            crate::repl_log::line(&format!("sealed offer rejected: {err}"));
             return json_err(
                 StatusCode::UNAUTHORIZED,
                 format!("sealed offer rejected: {err}"),
