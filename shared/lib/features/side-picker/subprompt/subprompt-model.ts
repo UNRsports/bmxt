@@ -32,6 +32,33 @@ export type SubPromptMenu = {
 
 export const SUBPROMPT_MENU_START: SubPromptMenu = { query: "", hi: 0, dismissed: false }
 
+/**
+ * EN: The hidden textarea already holds the typed line when a key arrives; React `line` may lag.
+ *     `inputValue` is `null` when the textarea is not mounted.
+ * JA: キーが届いた時点で、打った行は隠し textarea に入っている。React の `line` は遅れることがある。
+ *     textarea が無いときは `inputValue` を `null` にする。
+ */
+export function liveSubPromptLine(inputValue: string | null, reactLine: string): string {
+  if (inputValue === null) {
+    return reactLine
+  }
+  return inputValue
+}
+
+/**
+ * EN: Typing updates the textarea before React commits `line` and the menu query. Keys filter
+ *     with the live line. A changed query resets the highlight to the first match, same as the
+ *     line effect.
+ * JA: 入力は React の `line` と候補の問い合わせより先に textarea へ入る。キーは今の行で絞る。
+ *     問い合わせが変わったら、行の effect と同じく先頭の一致へ戻す。
+ */
+export function menuAlignedToLiveLine(menu: SubPromptMenu, liveLine: string): SubPromptMenu {
+  if (menu.query === liveLine) {
+    return menu
+  }
+  return { query: liveLine, hi: 0, dismissed: menu.dismissed }
+}
+
 /** EN: Candidates whose token starts with the typed query (ASCII case-insensitive). */
 export function matchCandidates(
   candidates: readonly SubPromptCandidate[],

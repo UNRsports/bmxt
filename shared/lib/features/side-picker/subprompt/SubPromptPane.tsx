@@ -3,12 +3,14 @@
  *     with a caret, masked field and key hint — drawn like the main prompt. It owns only editing
  *     and keys; every meaning comes from the adapter (`subprompt-adapter.ts`). Text is typed into
  *     the column's hidden textarea (`inputRef`), so native editing (←→, Home/End, IME) works and
- *     the caret is read back from it. The candidate menu keys follow the main prompt (`menuKey`).
+ *     the caret is read back from it. Keys read that textarea's current value: React `line` can
+ *     lag on a slow machine. The candidate menu keys follow the main prompt (`menuKey`).
  *     Only trusted Enter presses submit. No history is kept.
  * JA: サブプロンプト枠（todo §38.P）。列の専用プロンプト（ログ · 候補メニュー · キャレット付きの入力行 ·
  *     伏せ字欄 · キー案内）をメインのプロンプトと同じ形で描く。枠が持つのは編集とキーだけで、意味は
  *     すべてアダプタが決める。入力は列の隠し textarea に入るため、標準の編集（←→ · Home/End · IME）が
- *     使え、キャレット位置もそこから読む。候補メニューのキーはメインのプロンプトに合わせる（`menuKey`）。
+ *     使え、キャレット位置もそこから読む。キー判断はその textarea の現在値を正本にする（遅い環境では
+ *     React の `line` が遅れる）。候補メニューのキーはメインのプロンプトに合わせる（`menuKey`）。
  *     送信は人の Enter のみ。履歴は持たない。
  */
 
@@ -31,6 +33,8 @@ import type { SubPromptAdapter } from "./subprompt-adapter.ts"
 import {
   caretSegments,
   clampMenuHi,
+  liveSubPromptLine,
+  menuAlignedToLiveLine,
   menuKey,
   menuMatches,
   SUBPROMPT_MENU_START,
@@ -97,14 +101,22 @@ export function SubPromptPane({
   menuRef.current = menu
 
   // EN: Typing filters from the first match; a dismissed menu stays closed until Tab (main prompt).
+  //     If a key already aligned the menu to this line, keep the highlight.
   useEffect(() => {
-    setMenu((prev) => ({ query: line, hi: 0, dismissed: prev.dismissed }))
+    setMenu((prev) => {
+      if (prev.query === line) {
+        return prev
+      }
+      return { query: line, hi: 0, dismissed: prev.dismissed }
+    })
   }, [line])
 
-  // EN: A new question offers its words again.
+  // EN: A new question offers its words again. Prefer the textarea: React `line` may still be empty.
   useEffect(() => {
-    setMenu({ query: lineRef.current, hi: 0, dismissed: false })
-  }, [adapter.candidates])
+    const input = inputRef.current
+    const live = liveSubPromptLine(input === null ? null : input.value, lineRef.current)
+    setMenu({ query: live, hi: 0, dismissed: false })
+  }, [adapter.candidates, inputRef])
 
   const readCaret = useCallback(() => {
     const el = inputRef.current
@@ -221,20 +233,30 @@ export function SubPromptPane({
       if (input !== null && !inputFocused) {
         input.focus({ preventScroll: true })
       }
-      const text = lineRef.current
+      // EN: The textarea already holds the completed keystrokes. React `line` / menu query lag
+      //     behind on a slow machine, so keys decide from this live value.
+      const text = liveSubPromptLine(input === null ? null : input.value, lineRef.current)
+      const menuNow = menuAlignedToLiveLine(menuRef.current, text)
+      const writeLine = (next: string) => {
+        lineRef.current = next
+        if (input !== null) {
+          input.value = next
+        }
+        onLineChange(next)
+      }
       if (e.key === "Enter" && !e.shiftKey && isPlainKey(e)) {
         stopKey(e)
         if (!e.isTrusted || current.busy) {
           return
         }
-        const picked = menuKey(current.candidates, text, menuRef.current, "enter")
+        const picked = menuKey(current.candidates, text, menuNow, "enter")
         if (picked.kind === "fill") {
           setMenu(picked.menu)
-          onLineChange(picked.line)
+          writeLine(picked.line)
           return
         }
         current.submitLine(text)
-        onLineChange("")
+        writeLine("")
         setMenu(SUBPROMPT_MENU_START)
         return
       }
@@ -243,14 +265,14 @@ export function SubPromptPane({
         if (current.busy) {
           return
         }
-        const moved = menuKey(current.candidates, text, menuRef.current, e.shiftKey ? "shiftTab" : "tab")
+        const moved = menuKey(current.candidates, text, menuNow, e.shiftKey ? "shiftTab" : "tab")
         if (moved.kind === "menu") {
           setMenu(moved.menu)
         }
         return
       }
       if (e.key === "Escape" && isPlainKey(e) && !e.shiftKey) {
-        const closed = menuKey(current.candidates, text, menuRef.current, "escape")
+        const closed = menuKey(current.candidates, text, menuNow, "escape")
         if (closed.kind === "menu") {
           stopKey(e)
           setMenu(closed.menu)
@@ -261,11 +283,11 @@ export function SubPromptPane({
         stopKey(e)
         if (!current.idle) {
           current.cancel()
-          onLineChange("")
+          writeLine("")
           return
         }
         if (text.length > 0) {
-          onLineChange("")
+          writeLine("")
           return
         }
         if (e.key === "Escape") {
@@ -282,7 +304,7 @@ export function SubPromptPane({
         if (current.busy) {
           return
         }
-        const moved = menuKey(current.candidates, text, menuRef.current, dir)
+        const moved = menuKey(current.candidates, text, menuNow, dir)
         if (moved.kind === "menu") {
           setMenu(moved.menu)
           return

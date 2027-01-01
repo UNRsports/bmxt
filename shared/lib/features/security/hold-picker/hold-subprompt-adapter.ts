@@ -107,6 +107,9 @@ export function useHoldSubPromptAdapter(input: HoldSubPromptInput): SubPromptAda
   const promptState = state.promptState
   useEffect(() => {
     let live = true
+    // EN: Drop the previous step's words at once. A slow WASM reply must not leave them on the
+    //     new question, or Enter would fill / submit against the wrong menu.
+    setRawCandidates([])
     void loadHoldPromptCandidates(promptState).then((next) => {
       if (live) {
         setRawCandidates(next)

@@ -8,7 +8,9 @@ import { describe, it } from "node:test"
 import {
   caretSegments,
   clampMenuHi,
+  liveSubPromptLine,
   matchCandidates,
+  menuAlignedToLiveLine,
   menuKey,
   menuMatches,
   SUBPROMPT_MENU_START,
@@ -89,6 +91,22 @@ describe("sub-prompt model (todo §38.P)", () => {
     assert.equal(clampMenuHi(5, 2), 1)
     assert.equal(clampMenuHi(-1, 2), 0)
     assert.equal(clampMenuHi(3, 0), 0)
+  })
+
+  it("keys use the live typed line even when React line and menu query have not caught up", () => {
+    const grant: SubPromptCandidate[] = [
+      { token: "1", help: "once" },
+      { token: "2", help: "session" },
+      { token: "q", help: "deny" }
+    ]
+    assert.equal(liveSubPromptLine("2", ""), "2")
+    assert.equal(liveSubPromptLine(null, "2"), "2")
+    const staleMenu = SUBPROMPT_MENU_START
+    assert.equal(menuKey(grant, "2", staleMenu, "enter").kind, "fill")
+    const aligned = menuAlignedToLiveLine(staleMenu, "2")
+    assert.deepEqual(aligned, { query: "2", hi: 0, dismissed: false })
+    assert.deepEqual(menuKey(grant, "2", aligned, "enter"), { kind: "submit" })
+    assert.deepEqual(menuAlignedToLiveLine(aligned, "2"), aligned)
   })
 
   it("splits the line around the caret without breaking surrogate pairs", () => {
