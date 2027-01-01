@@ -82,7 +82,7 @@
     "@vitejs/plugin-react": "4.7.0",
     "@wxt-dev/module-react": "1.2.2",
     "esbuild": "0.28.2",
-    "fast-check": "4.11.1",
+    "fast-check": "5.0.1",
     "linkedom": "0.18.15",
     "prettier": "3.10.3",
     "selenium-webdriver": "4.55.0",
