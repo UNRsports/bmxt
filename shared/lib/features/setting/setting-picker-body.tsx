@@ -273,6 +273,7 @@ export function SettingPickerBody({
     setHi,
     keyboardActive,
     sessionId,
+    inputRef,
     callbacks: callbacksWithRetainFocus,
     storageConfig,
     snapshotStorageConfig,

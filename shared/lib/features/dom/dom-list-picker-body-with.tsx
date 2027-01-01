@@ -731,6 +731,7 @@ export function DomListPickerBodyWith({
     commandBuffer,
     setCommandBuffer,
     setCommandListingHint,
+    inputRef,
     matchLines: lines,
     onSearchCommit,
     extensions

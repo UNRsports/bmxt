@@ -20,7 +20,7 @@ import {
   type BmxtSession
 } from "./harness.ts"
 import { countLogLinesWithAny, i18nVariants, waitLogContainsAny } from "./helpers/i18n.ts"
-import { readTexts, snapshotFirst } from "./helpers/dom-read.ts"
+import { readFieldValue, readTexts, snapshotFirst } from "./helpers/dom-read.ts"
 import { readOutLineTexts } from "./helpers/log.ts"
 import {
   CMD_HISTORY_KEY,
@@ -94,6 +94,7 @@ async function waitSecretAsk(driver: WebDriver, labels: readonly string[]): Prom
 async function answerSecret(driver: WebDriver, labels: readonly string[], value: string): Promise<void> {
   const input = await waitSecretAsk(driver, labels)
   await input.sendKeys(value)
+  await driver.wait(async () => (await readFieldValue(driver, SECRET_INPUT_CSS)) === value, 15_000)
   await input.sendKeys(Key.ENTER)
 }
 
@@ -178,6 +179,10 @@ describe("password dialogues (masked prompt field)", () => {
     await submitDialogueCommand(driver, "password -unlock")
     const input = await waitSecretAsk(driver, askPassword)
     await input.sendKeys("typed then abandoned")
+    await driver.wait(
+      async () => (await readFieldValue(driver, SECRET_INPUT_CSS)) === "typed then abandoned",
+      15_000
+    )
     await input.sendKeys(Key.ESCAPE)
     await waitLogContainsAny(driver, i18nVariants("security", "security.password.cancelled"))
     await waitSecretClosed(driver)

@@ -1,41 +1,15 @@
 {
-  "0.4.7": {
-    "extension": "0.97.2",
+  "0.4.8": {
+    "extension": "0.97.3",
     "ja": [
-      "接続中のブラウザで snapshot コマンドを実行できるようにしました（例: `snapshot -watch <tabId> --device <id>`）。保存・監視・読み取りと、ページ上で要素を選ぶ操作以外のルール操作に対応し、REPL・`bmxt exec`・MCP から使えます。接続中のブラウザが 1 台だけなら `--device` は省略できます。保存や監視の開始など、内容を変える操作は、そのブラウザでの承認を待ちます",
-      "「CLI bridge」に対応しました。同じ PC の拡張機能で `setting -storage bridge` または `setting -snapshot-storage bridge` を選ぶと、設定と snapshot の写しを `~/.config/bmxt/bridge/<browser>/bmxt-ui-settings/` に保存します",
-      "拡張機能とのファイル転送を分割して送るようにし、約 50 MB までの snapshot を CLI bridge でやり取りできるようにしました。届いたファイルは大きさと内容の照合が取れたときだけ保存し、途中で止まった転送は破棄します",
-      "拡張機能からの検索に、CLI bridge に保管している各ブラウザの snapshot を含めて返すようにしました",
-      "拡張機能の `snapshot --open-file` を受けて、snapshot の Markdown ファイルを OS の既定アプリで開くようにしました",
-      "CLI からも bridge 上の snapshot を開けるようにしました。`snapshot --open-file --store bridge --path <path>` は、REPL では既定アプリで開き、`bmxt exec` では本文を表示します。`snapshot --open-url` は元のページを接続中のブラウザで開きます",
-      "snapshot のファイルの書き方と置き場所を定める BMXT-SNAPSHOT 第 1 版に対応しました",
-      "接続中のブラウザで `snapshot -read` や取得内容の確認を実行したとき、表示は先頭の約 2 MB までとし、長いときはその旨を示します",
-      "`search -list` の結果に、各ヒットがどこにあるか（開いているタブ、閲覧履歴、ブックマーク、snapshot の保存先など）を表示するようにしました",
-      "`nav -scroll --tab <tabId> --up|--down [--selector <selector>] [--step <vh>] --device <id>` を追加しました。クリックせずにページをスクロールし、承認待ちにはなりません",
-      "`dom -list` と MCP の `dom_list` の各行に、要素の位置を示すパスを最初から付けるようにしました（拡張機能 0.97.2 以降）",
-      "拡張機能 0.97.2 では、CLI や MCP からの変更を承認するときに、そのプロンプト窓を閉じるまでこの CLI からの変更を確認なしで許可することを選べます。既定は一件ずつの承認のままで、閉じる操作と削除は常に一件ずつ承認します。MCP の説明文もこれに合わせて更新しました",
-      "ページの読み取りが許可されていないときの案内に、ブラウザ側の `sync -allow` で指定するこの CLI の端末 ID を表示するようにしました",
-      "`setting -set log-level` を保存・一覧できるようにしました（ブラウザのプロンプトに出す `[sync]` ログの量を変える設定）。REPL で `setting -log-export` を実行すると、拡張機能での実行を案内します",
-      "`bmxt setup` の設定送信を小さく分けて送るようにし、大きな設定も送れるようにしました",
-      "新しい snapshot 機能や `nav -scroll` を使うには、拡張機能 0.97.2 と同時に更新し、`bmxt daemon` を再起動してください"
+      "同じ PC 上の Family 接続では、接続先が名前で示す情報をこの端末の情報へ置き換えてつなぐように変更。名前による接続情報が使えない環境でも、同じ PC の接続ができる",
+      "Family 接続は、接続情報の収集の待ち時間を延ばし、情報が一つも取れないときは失敗として返すように変更",
+      "Family 接続の改善を使うには、拡張機能 0.97.3 と同時に更新し、`bmxt daemon` を再起動する"
     ],
     "en": [
-      "Snapshot commands can now run in a connected browser (for example `snapshot -watch <tabId> --device <id>`). Saving, watching, reading, and rule commands other than picking elements on the page work from the REPL, `bmxt exec`, and MCP. `--device` can be omitted when only one browser is connected. Saving, starting a watch, and other changes wait for approval in that browser",
-      "Added support for \"CLI bridge\". When the extension on the same PC uses `setting -storage bridge` or `setting -snapshot-storage bridge`, the CLI saves a copy of its settings and snapshots in `~/.config/bmxt/bridge/<browser>/bmxt-ui-settings/`",
-      "File transfers with the extension now go in pieces, so snapshots of up to about 50 MB can move through the CLI bridge. A file is saved only after its size and contents match, and a transfer that stops partway is discarded",
-      "Searches sent from the extension now include the snapshots the CLI bridge keeps for each browser",
-      "The CLI now handles `snapshot --open-file` from the extension and opens the snapshot Markdown file in the OS default app",
-      "Bridge snapshots can also be opened from the CLI. `snapshot --open-file --store bridge --path <path>` opens the file in the default app from the REPL and prints its contents with `bmxt exec`. `snapshot --open-url` opens the original page in a connected browser",
-      "Added support for BMXT-SNAPSHOT version 1, which defines the snapshot file format and storage layout",
-      "When `snapshot -read` or a capture-rule preview runs in a connected browser, it shows up to about the first 2 MB and says so when text was left out",
-      "`search -list` results now show where each hit is (an open tab, browsing history, a bookmark, a snapshot's storage location, and so on)",
-      "Added `nav -scroll --tab <tabId> --up|--down [--selector <selector>] [--step <vh>] --device <id>` to scroll a page without clicking; it does not wait for approval",
-      "`dom -list` and MCP `dom_list` now include each element's path on the page by default (extension 0.97.2 or later)",
-      "In extension 0.97.2, when approving a change from the CLI or MCP, you can allow further changes from this CLI until that prompt window closes. Approval one request at a time remains the default, and closing and deleting are always approved one at a time. The MCP descriptions were updated to match",
-      "When reading a page is not allowed, the guidance now shows this CLI's device ID, which the browser uses with `sync -allow`",
-      "`setting -set log-level` can now be stored and listed (it changes how much `[sync]` activity the browser prompt shows). Running `setting -log-export` in the REPL points you to the extension",
-      "`bmxt setup` now sends settings in smaller pieces, so larger settings can be transferred",
-      "To use the new snapshot features and `nav -scroll`, update together with extension 0.97.2 and restart `bmxt daemon`"
+      "On the same PC, a Family connection rewrites named connection information from the peer to this device's information. Same-PC pairing still works when named connection information is unavailable",
+      "Family connections wait longer for connection information, and fail when none is found",
+      "To use the Family connection fixes, update together with extension 0.97.3 and restart `bmxt daemon`"
     ]
   }
 }

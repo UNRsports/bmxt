@@ -4,7 +4,7 @@
  */
 
 import { By, Key, until, type WebDriver, type WebElement } from "selenium-webdriver"
-import { snapshotFirst } from "./dom-read.ts"
+import { readFieldValue, snapshotFirst } from "./dom-read.ts"
 
 export const PICKER_ROOT_CSS = ".bmxt-tab-picker.bmxt-side-picker, .bmxt-tab-picker, .bmxt-side-picker"
 export const PICKER_FILTER_IME_CSS = ".bmxt-tab-picker-filter-ime"
@@ -179,6 +179,7 @@ export async function setPickerInputValue(driver: WebDriver, value: string): Pro
 /** EN: Type a string into the picker filter IME (command / search buffer via onChange). */
 export async function typePickerText(driver: WebDriver, text: string): Promise<void> {
   await setPickerInputValue(driver, text)
+  await driver.wait(async () => (await readFieldValue(driver, PICKER_FILTER_IME_CSS)) === text, 15_000)
 }
 
 /** EN: Count rows with `--marked`. */
@@ -283,7 +284,7 @@ export async function markRangeDown(driver: WebDriver, steps: number): Promise<v
  */
 export async function runColonCommand(driver: WebDriver, body: string): Promise<void> {
   await sendPickerKey(driver, ":")
-  await setPickerInputValue(driver, body)
+  await typePickerText(driver, body)
   await sendPickerKey(driver, Key.ENTER)
 }
 

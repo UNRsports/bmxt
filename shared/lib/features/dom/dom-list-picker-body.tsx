@@ -259,6 +259,7 @@ function DomListPickerBodyNormal({
     commandBuffer,
     setCommandBuffer,
     setCommandListingHint,
+    inputRef,
     matchLines: lines,
     extensions
   })

@@ -24,6 +24,9 @@ import {
   type ExtensionSession
 } from "webxdriver"
 import { finishChromeCoverage, refreshChromeCoverage, startChromeCoverage } from "./helpers/chrome-coverage.ts"
+import { readFieldValue } from "./helpers/dom-read.ts"
+
+const PROMPT_IME_CSS = ".bmxt-prompt-ime"
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..")
 
@@ -181,7 +184,7 @@ async function waitTutorialDismissedInStorage(
 }
 
 async function waitBmxtPromptReady(driver: WebDriver): Promise<void> {
-  await driver.wait(until.elementLocated(By.css(".bmxt-prompt-ime")), 60_000)
+  await driver.wait(until.elementLocated(By.css(PROMPT_IME_CSS)), 60_000)
 }
 
 async function navigateToBmxtShell(session: BmxtSession, pageUrl: string): Promise<void> {
@@ -365,7 +368,7 @@ export async function withStaleElementRetry<T>(
 }
 
 export async function promptIme(driver: WebDriver): Promise<WebElement> {
-  return driver.findElement(By.css(".bmxt-prompt-ime"))
+  return driver.findElement(By.css(PROMPT_IME_CSS))
 }
 
 export async function focusPrompt(driver: WebDriver): Promise<WebElement> {
@@ -453,8 +456,9 @@ async function typePromptLine(driver: WebDriver, line: string): Promise<void> {
   for (const ch of line) {
     await ime.sendKeys(ch)
   }
-  // EN: Stale mid-wait must bubble so the outer retry re-finds `.bmxt-prompt-ime`.
-  await driver.wait(async () => (await ime.getAttribute("value")) === line, 15_000)
+  // EN: Wait until the typed line is in the live field. React state can lag on a slow machine.
+  // JA: 打った行が入力欄に入るまで待つ。遅い環境では React の値が遅れることがある。
+  await driver.wait(async () => (await readFieldValue(driver, PROMPT_IME_CSS)) === line, 15_000)
 }
 
 export async function clearAndTypePrompt(driver: WebDriver, line: string): Promise<void> {
@@ -464,10 +468,7 @@ export async function clearAndTypePrompt(driver: WebDriver, line: string): Promi
 }
 
 export async function promptValue(driver: WebDriver): Promise<string> {
-  return withStaleElementRetry(async () => {
-    const ime = await promptIme(driver)
-    return (await ime.getAttribute("value")) ?? ""
-  })
+  return (await readFieldValue(driver, PROMPT_IME_CSS)) ?? ""
 }
 
 export async function pressPromptKey(driver: WebDriver, key: string): Promise<void> {
@@ -541,6 +542,7 @@ export async function runPromptLine(driver: WebDriver, line: string): Promise<vo
   await withPromptReadyRetry(driver, async () => {
     await replacePromptLine(driver, line)
     await dismissPromptPickers(driver)
+    await driver.wait(async () => (await readFieldValue(driver, PROMPT_IME_CSS)) === line, 15_000)
     const ime = await promptIme(driver)
     await assertPromptUnlocked(ime)
     await ime.sendKeys(Key.ENTER)

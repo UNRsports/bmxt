@@ -1,5 +1,6 @@
-import type { MutableRefObject } from "react"
+import type { MutableRefObject, RefObject } from "react"
 import { useCallback } from "react"
+import { liveFieldValue } from "../side-picker/interaction/live-field-value.ts"
 import { logBmxtKey } from "../debug/key-log"
 import { tTabs } from "../setting/i18n/ns/tabs"
 import { useUiSettings } from "../setting/use-ui-settings"
@@ -78,6 +79,8 @@ export type TabPickerExecutionParams = {
   groupPickIndex: number
   newGroupColorIndex: number
   newGroupTitle: string
+  /** EN: New-group name field. Confirm reads its current value. */
+  newGroupTitleRef: RefObject<HTMLInputElement | null>
   newGroupTabIdsRef: MutableRefObject<number[]>
   groupCreateInFlightRef: MutableRefObject<boolean>
   setActiveTabId: (id: number | null) => void
@@ -118,6 +121,7 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
     groupPickIndex,
     newGroupColorIndex,
     newGroupTitle,
+    newGroupTitleRef,
     newGroupTabIdsRef,
     groupCreateInFlightRef,
     setActiveTabId,
@@ -605,21 +609,22 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
       return
     }
     const classified = classifyPickerSelection(rows, tabIds)
+    const title = liveFieldValue(newGroupTitleRef.current, newGroupTitle)
     let line: string | null = null
     if (classified.kind === "remote") {
       line = buildGroupNewCommandLine(classified.peerTabIds, {
-        title: newGroupTitle,
+        title,
         color,
         deviceId: classified.deviceId
       })
     } else if (classified.kind === "local") {
       line = buildGroupNewCommandLine(classified.tabIds, {
-        title: newGroupTitle,
+        title,
         color
       })
     } else if (classified.kind === "empty") {
       line = buildGroupNewCommandLine(tabIds, {
-        title: newGroupTitle,
+        title,
         color
       })
     }
@@ -643,6 +648,7 @@ export function useTabPickerExecution(p: TabPickerExecutionParams) {
     newGroupColorIndex,
     newGroupTabIdsRef,
     newGroupTitle,
+    newGroupTitleRef,
     onAppendLog,
     rows,
     setGroupNewPhase,

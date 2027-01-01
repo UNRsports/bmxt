@@ -1,4 +1,5 @@
-import { useCallback, useMemo } from "react"
+import { useCallback, useMemo, type RefObject } from "react"
+import { liveFieldValue } from "../side-picker/interaction/live-field-value.ts"
 import { runPickerWindowCaptureChain } from "../side-picker/interaction/picker-list-kernel"
 import {
   pickerArrowLeft,
@@ -46,6 +47,8 @@ export type UseSettingPickerKeyboardOptions = {
   setHi: (next: number | ((prev: number) => number)) => void
   keyboardActive: boolean
   sessionId?: string
+  /** EN: Edit field. Enter reads its current value. */
+  inputRef: RefObject<HTMLTextAreaElement | null>
   callbacks: SettingPickerKeyboardCallbacks
   storageConfig?: UiSettingsStorageConfig
   snapshotStorageConfig?: SnapshotStorageConfig
@@ -60,6 +63,7 @@ export function useSettingPickerKeyboard({
   setHi,
   keyboardActive,
   sessionId,
+  inputRef,
   callbacks,
   storageConfig,
   snapshotStorageConfig,
@@ -211,7 +215,8 @@ export function useSettingPickerKeyboard({
       return false
     }
     const field = settingEditFieldForView(state.view)
-    const value = validateSettingEditValue(field, state.editDraft)
+    const draft = liveFieldValue(inputRef.current, state.editDraft)
+    const value = validateSettingEditValue(field, draft)
     if (!value) {
       callbacks.onEditInvalid()
       return true
@@ -222,7 +227,7 @@ export function useSettingPickerKeyboard({
       setHi(0)
     }
     return true
-  }, [callbacks, onStateChange, setHi, state])
+  }, [callbacks, inputRef, onStateChange, setHi, state])
 
   const applyListChoice = useCallback(async (): Promise<void> => {
     const row = rows[hi]

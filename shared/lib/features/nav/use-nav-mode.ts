@@ -1,4 +1,5 @@
 import { clipUtf8 } from "../format/utf8-text.ts"
+import { liveFieldValue } from "../side-picker/interaction/live-field-value.ts"
 import {
   useCallback,
   useEffect,
@@ -745,7 +746,11 @@ export function useNavMode({
   ])
 
   const commitJumpFilter = useCallback(() => {
-    const query = jumpQueryRef.current.trim()
+    // EN: Enter can arrive before React commits the last typed character. Read the jump input.
+    // JA: Enter は、最後に打った文字の React 反映より先に来ることがある。ジャンプ入力欄を読む。
+    const live = clipUtf8(liveFieldValue(jumpInputRef.current, jumpQueryRef.current), 600)
+    jumpQueryRef.current = live
+    const query = live.trim()
     if (query.length === 0) {
       clearJumpMode()
       void runJumpQuery("", 0, true)

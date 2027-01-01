@@ -66,3 +66,23 @@ export async function readTexts(driver: WebDriver, css: string): Promise<string[
   const all = await snapshotAll(driver, css)
   return all.map((entry) => entry.text)
 }
+
+const FIELD_VALUE_SCRIPT = `
+const el = document.querySelector(arguments[0]);
+if (!el || !("value" in el)) {
+  return null;
+}
+return el.value;
+`
+
+/** EN: Current value of the first matching input / textarea, or null when none. */
+export async function readFieldValue(driver: WebDriver, css: string): Promise<string | null> {
+  const raw: unknown = await driver.executeScript(FIELD_VALUE_SCRIPT, css)
+  if (raw === null) {
+    return null
+  }
+  if (typeof raw !== "string") {
+    throw new Error(`field value for ${JSON.stringify(css)} was not a string`)
+  }
+  return raw
+}

@@ -1,4 +1,5 @@
-import { useCallback } from "react"
+import { useCallback, type RefObject } from "react"
+import { liveFieldValue } from "../side-picker/interaction/live-field-value.ts"
 import { GROUP_EDIT_MENU_ITEMS } from "./tab-picker-overlay-constants"
 import { groupEditMenuActionAtPickIndex } from "./group-edit-menu"
 import { tTabs } from "../setting/i18n/ns/tabs"
@@ -32,6 +33,8 @@ export type TabPickerEditParams = {
   markedCount: number
   editPanel: EditPanel | null
   editTitle: string
+  /** EN: Rename field. Confirm reads its current value. */
+  editTitleRef: RefObject<HTMLInputElement | null>
   setEditPanel: (v: EditPanel | null) => void
   setEditTitle: (v: string) => void
   setBulkSubMode: (v: import("./tab-picker-overlay-types").BulkSubMode | null) => void
@@ -63,6 +66,7 @@ export function useTabPickerEdit(p: TabPickerEditParams) {
     markedCount,
     editPanel,
     editTitle,
+    editTitleRef,
     setEditPanel,
     setEditTitle,
     setBulkSubMode,
@@ -172,7 +176,8 @@ export function useTabPickerEdit(p: TabPickerEditParams) {
     if (editPanel?.kind !== "windowRename") {
       return
     }
-    const line = buildWindowRenameCommandLine(editPanel.windowId, editTitle)
+    const title = liveFieldValue(editTitleRef.current, editTitle)
+    const line = buildWindowRenameCommandLine(editPanel.windowId, title)
     if (line === null) {
       void onAppendLog?.([tTabs("tabs.picker.error.windowNameSaveFailed", locale)])
       return
@@ -185,6 +190,7 @@ export function useTabPickerEdit(p: TabPickerEditParams) {
     closeEdit,
     editPanel,
     editTitle,
+    editTitleRef,
     locale,
     onAppendLog,
     submitLine
@@ -194,7 +200,8 @@ export function useTabPickerEdit(p: TabPickerEditParams) {
     if (editPanel?.kind !== "groupRename") {
       return
     }
-    const line = buildGroupRenameCommandLine(editPanel.groupId, editTitle)
+    const title = liveFieldValue(editTitleRef.current, editTitle)
+    const line = buildGroupRenameCommandLine(editPanel.groupId, title)
     if (line === null) {
       void onAppendLog?.([tTabs("tabs.picker.error.groupNameSaveFailed", locale)])
       return
@@ -207,6 +214,7 @@ export function useTabPickerEdit(p: TabPickerEditParams) {
     closeEdit,
     editPanel,
     editTitle,
+    editTitleRef,
     locale,
     onAppendLog,
     submitLine

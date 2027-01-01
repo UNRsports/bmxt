@@ -236,10 +236,17 @@ export function usePaneFocusController(options: UsePaneFocusControllerOptions) {
 
   const exitDetailBarToTerminal = useCallback(() => {
     options.onPaneFocusChange("terminal")
-    const end = options.lineRef.current.length
+    const live = options.imeRef.current?.value ?? options.lineRef.current
+    const end = live.length
     options.setCursorPos(end)
     options.focusPrompt()
-  }, [options.onPaneFocusChange, options.lineRef, options.setCursorPos, options.focusPrompt])
+  }, [
+    options.onPaneFocusChange,
+    options.imeRef,
+    options.lineRef,
+    options.setCursorPos,
+    options.focusPrompt
+  ])
 
   const closeSettingPickerColumn = useCallback(() => {
     options.setSettingListPicker(options.sessionId, null)
@@ -452,7 +459,12 @@ export function usePaneFocusController(options: UsePaneFocusControllerOptions) {
       options.mode === "isearch" ||
       options.subCmdPicker !== null ||
       options.sessionListPickerOpen,
-    isCaretAtPromptEnd: () => options.cursorRef.current >= options.lineRef.current.length,
+    isCaretAtPromptEnd: () => {
+      const ta = options.imeRef.current
+      const line = ta?.value ?? options.lineRef.current
+      const cursor = ta?.selectionEnd ?? options.cursorRef.current
+      return cursor >= line.length
+    },
     actions: {
       activateDetailBar,
       enterPickerFromDetailBar,

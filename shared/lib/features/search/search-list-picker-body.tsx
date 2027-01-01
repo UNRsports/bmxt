@@ -679,6 +679,7 @@ export function SearchListPickerBody({
     commandBuffer,
     setCommandBuffer,
     setCommandListingHint,
+    inputRef,
     matchLines,
     extensions: mergedExtensions
   })

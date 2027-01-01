@@ -27,7 +27,7 @@ import {
   type BmxtSession
 } from "./harness.ts"
 import { queryExtensionTabs } from "./helpers/chrome-state.ts"
-import { readTexts, snapshotFirst } from "./helpers/dom-read.ts"
+import { readFieldValue, readTexts, snapshotFirst } from "./helpers/dom-read.ts"
 import {
   createMeshHome,
   disposeMeshHome,
@@ -108,11 +108,16 @@ async function focusHoldColumn(driver: WebDriver): Promise<WebElement> {
   return driver.findElement(By.css(HOLD_INPUT_CSS))
 }
 
+async function waitFieldEquals(driver: WebDriver, css: string, expected: string): Promise<void> {
+  await driver.wait(async () => (await readFieldValue(driver, css)) === expected, 15_000)
+}
+
 async function typeHoldLine(driver: WebDriver, text: string): Promise<void> {
   const input = await focusHoldColumn(driver)
   for (const ch of text) {
     await input.sendKeys(ch)
   }
+  await waitFieldEquals(driver, HOLD_INPUT_CSS, text)
   await input.sendKeys(Key.ENTER)
 }
 
@@ -204,6 +209,7 @@ async function approveWithCode(driver: WebDriver): Promise<string> {
     await driver.wait(async () => isShown(driver, HOLD_SECRET_CSS), 30_000)
     const secret = await driver.findElement(By.css(HOLD_SECRET_CSS))
     await secret.sendKeys(MESH_VAULT_PASSWORD)
+    await waitFieldEquals(driver, HOLD_SECRET_CSS, MESH_VAULT_PASSWORD)
     await secret.sendKeys(Key.ENTER)
   }
   await waitHoldAsk(driver, codeLabels)
@@ -334,6 +340,7 @@ describe(
       await driverB.wait(async () => (await driverB.findElements(By.css(HOLD_SECRET_CSS))).length > 0, 30_000)
       const secret = await driverB.findElement(By.css(HOLD_SECRET_CSS))
       await secret.sendKeys(MESH_VAULT_PASSWORD)
+      await waitFieldEquals(driverB, HOLD_SECRET_CSS, MESH_VAULT_PASSWORD)
       await secret.sendKeys(Key.ENTER)
       await waitHoldAsk(driverB, i18nVariants("security", "security.holdPrompt.ask.code"))
 

@@ -44,6 +44,41 @@ import type {
 const FIELD_SELECTOR = "[data-bmxt-bookmark-field]"
 const URL_PREVIEW_MAX_BYTES = 240
 
+/**
+ * EN: Enter can arrive before React commits the last typed character. Read the panel inputs.
+ * JA: Enter は、最後に打った文字の React 反映より先に来ることがある。パネルの入力欄を読む。
+ */
+function bookmarkPanelWithLiveFields(
+  root: HTMLElement | null,
+  panel: BookmarkPanel
+): BookmarkPanel {
+  if (root === null) {
+    return panel
+  }
+  if (panel.phase === "newFolder") {
+    const field = root.querySelector<HTMLInputElement>('[data-bmxt-bookmark-field="newFolder"]')
+    if (field === null) {
+      return panel
+    }
+    return { ...panel, newFolderName: field.value }
+  }
+  if (panel.phase !== "itemEdit") {
+    return panel
+  }
+  const titles = root.querySelectorAll<HTMLInputElement>('[data-bmxt-bookmark-field="title"]')
+  const urls = root.querySelectorAll<HTMLInputElement>('[data-bmxt-bookmark-field="url"]')
+  const items = panel.items.map((item, index) => {
+    const titleField = titles.item(index)
+    const urlField = urls.item(index)
+    return {
+      ...item,
+      title: titleField === null ? item.title : titleField.value,
+      url: urlField === null ? item.url : urlField.value
+    }
+  })
+  return { ...panel, items }
+}
+
 export type TabPickerBookmarkParams = {
   rows: TabPickerRow[]
   visibleRowIndices: number[]
@@ -614,7 +649,7 @@ export function useTabPickerBookmark(p: TabPickerBookmarkParams): TabPickerBookm
 
       if (e.key === "Enter") {
         pickerStopEvent(e)
-        advance(panel)
+        advance(bookmarkPanelWithLiveFields(bookmarkPanelRef.current, panel))
         return true
       }
 
@@ -668,7 +703,15 @@ export function useTabPickerBookmark(p: TabPickerBookmarkParams): TabPickerBookm
       // EN: Everything else (typing, caret keys) goes to the focused field; the picker chain stays blocked.
       return true
     },
-    [advance, bookmarkPanel, focusFieldByDelta, goBack, moveFolderPick, resolveDuplicates]
+    [
+      advance,
+      bookmarkPanel,
+      bookmarkPanelRef,
+      focusFieldByDelta,
+      goBack,
+      moveFolderPick,
+      resolveDuplicates
+    ]
   )
 
   // ---------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react"
-import type { Dispatch, SetStateAction } from "react"
+import type { Dispatch, RefObject, SetStateAction } from "react"
 import { useWindowKeydownCapture } from "../hooks/use-window-keydown-capture"
+import { liveFieldValue } from "../interaction/live-field-value.ts"
 import {
   pickerArrowLeft,
   pickerArrowRight,
@@ -45,6 +46,8 @@ export type UseTreePickerKeyboardOptions = {
   commandBuffer: string
   setCommandBuffer: Dispatch<SetStateAction<string>>
   setCommandListingHint: Dispatch<SetStateAction<boolean>>
+  /** EN: Hidden textarea that holds `/` and `:` text. Keys read its current value. */
+  inputRef: RefObject<HTMLTextAreaElement | null>
   menuOpen: boolean
   menuItemCount: number
   menuPickIndex: number
@@ -85,6 +88,7 @@ export function useTreePickerKeyboard({
   commandBuffer,
   setCommandBuffer,
   setCommandListingHint,
+  inputRef,
   menuOpen,
   menuItemCount,
   menuPickIndex,
@@ -169,7 +173,12 @@ export function useTreePickerKeyboard({
 
   const handleSearchKey = useCallback(
     (e: KeyboardEvent): boolean => {
-      if (runPickerSearchEnter(e, searchEnterOptions)) {
+      if (
+        runPickerSearchEnter(e, {
+          ...searchEnterOptions,
+          filterQuery: liveFieldValue(inputRef.current, filterQuery)
+        })
+      ) {
         return true
       }
       // EN: Physical ↑↓ move hi while filtering; j/k stay as filter text (tabs-compatible).
@@ -192,12 +201,17 @@ export function useTreePickerKeyboard({
       }
       return false
     },
-    [closeSearch, searchEnterOptions, setHi, views.length]
+    [closeSearch, filterQuery, inputRef, searchEnterOptions, setHi, views.length]
   )
 
   const handleCommandKey = useCallback(
     (e: KeyboardEvent): boolean => {
-      if (runPickerCommandEnter(e, commandEnterOptions)) {
+      if (
+        runPickerCommandEnter(e, {
+          ...commandEnterOptions,
+          commandBuffer: liveFieldValue(inputRef.current, commandBuffer)
+        })
+      ) {
         return true
       }
       if (e.key === "Escape") {
@@ -207,7 +221,7 @@ export function useTreePickerKeyboard({
       }
       return false
     },
-    [closeCommand, commandEnterOptions]
+    [closeCommand, commandBuffer, commandEnterOptions, inputRef]
   )
 
   const handleMenuKey = useCallback(

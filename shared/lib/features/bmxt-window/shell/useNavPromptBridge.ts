@@ -191,6 +191,7 @@ export function useNavPromptBridge(options: UseNavPromptBridgeOptions) {
         cursor = clamped.cursor
       }
       options.lineRef.current = line
+      options.cursorRef.current = cursor
       options.setLine(line)
       options.setCursorPos(cursor)
       options.syncImeTokenPicker(line, cursor)
@@ -348,7 +349,7 @@ export function useNavPromptBridge(options: UseNavPromptBridgeOptions) {
             return
           }
           const { next, cursor } = navTypingInsert(
-            options.lineRef.current,
+            ta.value,
             ta.selectionStart,
             ta.selectionEnd,
             chunk
@@ -384,14 +385,14 @@ export function useNavPromptBridge(options: UseNavPromptBridgeOptions) {
           )
         ) {
           e.preventDefault()
-          applyPromptLine(options.lineRef.current, Math.max(locked.length, start), ta)
+          applyPromptLine(ta.value, Math.max(locked.length, start), ta)
           return
         }
         if (start === end) {
           const blocked =
             native.inputType === "deleteContentBackward"
-              ? deleteNavReloadTabBlockAtCursor(options.lineRef.current, start)
-              : deleteNavReloadTabBlockForwardAtCursor(options.lineRef.current, start)
+              ? deleteNavReloadTabBlockAtCursor(ta.value, start)
+              : deleteNavReloadTabBlockForwardAtCursor(ta.value, start)
           if (blocked) {
             e.preventDefault()
             options.setHistNavIndex(-1)
@@ -420,9 +421,9 @@ export function useNavPromptBridge(options: UseNavPromptBridgeOptions) {
         if (start < locked.length || end < locked.length) {
           e.preventDefault()
           const next =
-            options.lineRef.current.slice(0, locked.length) +
+            ta.value.slice(0, locked.length) +
             native.data +
-            options.lineRef.current.slice(Math.max(end, locked.length))
+            ta.value.slice(Math.max(end, locked.length))
           options.setHistNavIndex(-1)
           options.tabPressSeqRef.current = 0
           applyPromptLine(next, locked.length + native.data.length, ta)
@@ -433,7 +434,7 @@ export function useNavPromptBridge(options: UseNavPromptBridgeOptions) {
         return
       }
 
-      const line = options.lineRef.current
+      const line = ta.value
       const [wordStart] = wordBounds(line, start)
       const prefix = line.slice(wordStart, start)
       if (
@@ -471,7 +472,7 @@ export function useNavPromptBridge(options: UseNavPromptBridgeOptions) {
       }
       const raw = e.clipboardData.getData("text/plain")
       const t = options.navPageTyping && options.navTypingMultiline ? raw : raw.replace(/[\r\n]+/g, " ")
-      const curLn = options.lineRef.current
+      const curLn = ta.value
       const next = curLn.slice(0, start) + t + curLn.slice(end)
       options.setHistNavIndex(-1)
       options.tabPressSeqRef.current = 0
@@ -486,7 +487,7 @@ export function useNavPromptBridge(options: UseNavPromptBridgeOptions) {
   const onCompositionStart = useCallback(
     (ev: React.CompositionEvent<HTMLTextAreaElement>) => {
       const ta = ev.currentTarget
-      const snapshot = options.lineRef.current
+      const snapshot = ta.value
       if (options.navPageTyping && ev.data === "" && ta.value === snapshot) {
         options.setCompositionAnchor(ta.selectionStart)
         return
@@ -513,7 +514,7 @@ export function useNavPromptBridge(options: UseNavPromptBridgeOptions) {
       const ta = ev.currentTarget
       if (options.navPageTyping && !options.isComposingRef.current && ev.data.length > 0) {
         options.isComposingRef.current = true
-        options.compositionStartSnapshotRef.current = options.lineRef.current
+        options.compositionStartSnapshotRef.current = ta.value
         const snapshot = options.compositionStartSnapshotRef.current
         flushSync(() => {
           options.setIsComposing(true)

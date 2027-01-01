@@ -1557,6 +1557,7 @@ export function BmxtShell({
     sessionId,
     lineRef,
     cursorRef,
+    imeRef,
     paneFocusRef,
     tabPressSeqRef,
     allowEmptyFirstPickerSyncRef,

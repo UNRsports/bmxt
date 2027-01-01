@@ -268,6 +268,7 @@ export function PlainTextPickerBody({
     commandBuffer,
     setCommandBuffer,
     setCommandListingHint,
+    inputRef,
     matchLines: lines,
     extensions
   })

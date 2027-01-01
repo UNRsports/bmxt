@@ -283,6 +283,7 @@ export function useTabPickerKeyboard({
     commandBuffer,
     setCommandBuffer,
     setCommandListingHint,
+    inputRef,
     extensions
   })
 

@@ -232,6 +232,7 @@ export function TreePickerBody({
     commandBuffer,
     setCommandBuffer,
     setCommandListingHint,
+    inputRef,
     menuOpen: menu !== null,
     menuItemCount: menu === null ? 0 : menu.items.length,
     menuPickIndex: menu === null ? 0 : menu.pickIndex,

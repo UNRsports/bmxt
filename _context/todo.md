@@ -2822,6 +2822,7 @@ TS に残す（ホストの事実による防御）: `close-current-window` の 
 - 構造（利用者の構想）: 1) picker 枠 `side-picker/subprompt/SubPromptPane.tsx`（+ 純粋関数 `subprompt-model.ts`）。2) 枠で使うアダプタ仕様 `subprompt-adapter.ts`（テンプレート `shared/manifest/templates/picker-subprompt-adapter.steps.md`）。3) 承認の列のアダプタ `security/hold-picker/hold-subprompt-adapter.ts`（置き場所は利用者の選択）。疎結合: 枠はコマンドを知らない。
 - 候補: Rust `hold_prompt::prompt_candidates`（段ごと: `approve`/`deny`/`help` · 5/15/`cancel` · 符号の段は `cancel` のみ · 許可 1–4/`cancel` · パスワードの段はなし）。WASM `security_hold_prompt_candidates`、TS は fail-closed で復号。呼び出し元は `hold-prompt-runtime.ts` だけ（host-blind 検査）。
 - 枠の決まり: 履歴なし（利用者の決定）。Enter は人の操作のみで行の内容だけ送る。Tab / Shift+Tab は埋める · 巡回するだけ。編集は列の隠し textarea の標準動作（←→ · Home/End · IME）でキャレットを描く。
+- **GUI 例外:** 確定キー（Enter · Tab 補完）は、遅い環境で React の値が遅れることがあるため、入力欄の現在値を正本にする。対象はメインプロンプト · 承認列 · 一覧 picker の `/` と `:` · 設定の編集欄 · tab picker の改名 / 新規グループ / 新規タブ URL / ブックマーク欄 · nav の `/` ジャンプ。判断やブラウザ API 呼び出しは足さない。試験は打った文字が欄に入ったことを `readFieldValue` で確認してから Enter を送る。
 - 検証（2026-12-21）: `pnpm run verify` EXIT 0（cargo test gate 59 · ファズ · unit 1259 · e2e chrome / firefox 各 37。family-mesh は :17653 使用中で省略）。WASM 1019.1 KiB。
 - 未確認: 実機での見た目と操作（キャレット追従、Tab、候補の説明）。
 

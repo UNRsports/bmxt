@@ -1,4 +1,12 @@
-import { useCallback, useMemo, useRef, type Dispatch, type SetStateAction } from "react"
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction
+} from "react"
+import { liveFieldValue } from "../interaction/live-field-value.ts"
 import {
   cyclePickerCommandCompletion,
   type PickerCommandCompletionState
@@ -46,6 +54,8 @@ export type UsePlainPickerKeyboardOptions = {
   commandBuffer: string
   setCommandBuffer: Dispatch<SetStateAction<string>>
   setCommandListingHint: Dispatch<SetStateAction<boolean>>
+  /** EN: Hidden textarea that holds `/` and `:` text. Keys read its current value. */
+  inputRef: RefObject<HTMLTextAreaElement | null>
   matchLines?: readonly string[]
   extensions?: PlainPickerKeyboardExtensions
 }
@@ -76,6 +86,7 @@ export function usePlainPickerKeyboard({
   commandBuffer,
   setCommandBuffer,
   setCommandListingHint,
+  inputRef,
   matchLines,
   extensions
 }: UsePlainPickerKeyboardOptions): UsePlainPickerKeyboardResult {
@@ -295,6 +306,21 @@ export function usePlainPickerKeyboard({
     [clearCommandMode, closeSearch, commandMode, extensions, onReturnToPrompt, searchMode]
   )
 
+  const liveSearchEnterOptions = (): RunPickerSearchEnterOptions => ({
+    ...searchEnterOptions,
+    filterQuery: liveFieldValue(inputRef.current, filterQuery)
+  })
+
+  const liveCommandEnterOptions = (): RunPickerCommandEnterOptions | undefined => {
+    if (commandEnterOptions === undefined) {
+      return undefined
+    }
+    return {
+      ...commandEnterOptions,
+      commandBuffer: liveFieldValue(inputRef.current, commandBuffer)
+    }
+  }
+
   const onWindowKeydownCapture = useCallback(
     (ev: KeyboardEvent) => {
       if (!keyboardActive) {
@@ -308,8 +334,8 @@ export function usePlainPickerKeyboard({
           exitToDetailBar: extensions?.exitToDetailBar,
           verticalNav: runPickerVerticalNav,
           searchJump: searchJumpOptions,
-          searchEnter: searchEnterOptions,
-          commandEnter: commandEnterOptions,
+          searchEnter: liveSearchEnterOptions(),
+          commandEnter: liveCommandEnterOptions(),
           customEnter: runPickerNormalEnter
         })
       ) {
@@ -321,8 +347,11 @@ export function usePlainPickerKeyboard({
       runPlainEsc(ev)
     },
     [
+      commandBuffer,
       commandEnterOptions,
       extensions,
+      filterQuery,
+      inputRef,
       keyboardActive,
       runPickerNormalEnter,
       runPickerVerticalNav,
@@ -350,10 +379,11 @@ export function usePlainPickerKeyboard({
       if (runPickerSearchJump(native, searchJumpOptions)) {
         return
       }
-      if (runPickerSearchEnter(native, searchEnterOptions)) {
+      if (runPickerSearchEnter(native, liveSearchEnterOptions())) {
         return
       }
-      if (commandEnterOptions && runPickerCommandEnterKernel(native, commandEnterOptions)) {
+      const liveCommandEnter = liveCommandEnterOptions()
+      if (liveCommandEnter && runPickerCommandEnterKernel(native, liveCommandEnter)) {
         return
       }
       if (runPickerNormalEnter(native)) {
@@ -402,18 +432,20 @@ export function usePlainPickerKeyboard({
       }
       if (commandMode && e.key === "Tab") {
         e.preventDefault()
-        if (commandBuffer.trim() === "") {
+        const liveCommand = liveFieldValue(e.currentTarget, commandBuffer)
+        if (liveCommand.trim() === "") {
           setCommandListingHint(true)
         }
         const cycled = cyclePickerCommandCompletion(
           commandCompletionRef.current,
-          commandBuffer,
-          filterCompletions(commandBuffer)
+          liveCommand,
+          filterCompletions(liveCommand)
         )
         if (cycled === null) {
           return
         }
         commandCompletionRef.current = cycled.state
+        e.currentTarget.value = cycled.value
         setCommandBuffer(cycled.value)
         return
       }
@@ -441,6 +473,8 @@ export function usePlainPickerKeyboard({
       enableCommandMode,
       extensions,
       filterCompletions,
+      filterQuery,
+      inputRef,
       keyboardActive,
       onReturnToPrompt,
       runPickerNormalEnter,

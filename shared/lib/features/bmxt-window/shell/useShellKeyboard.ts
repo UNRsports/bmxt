@@ -60,6 +60,7 @@ export type UseShellKeyboardOptions = {
   sessionId: string
   lineRef: React.MutableRefObject<string>
   cursorRef: React.MutableRefObject<number>
+  imeRef: React.RefObject<HTMLTextAreaElement | null>
   paneFocusRef: React.MutableRefObject<PaneFocusTarget>
   tabPressSeqRef: React.MutableRefObject<number>
   allowEmptyFirstPickerSyncRef: React.MutableRefObject<boolean>
@@ -104,6 +105,24 @@ export type UseShellKeyboardOptions = {
 
 /** EN: Prompt keyboard handling (history, isearch, token/session pickers, submit). */
 export function useShellKeyboard(options: UseShellKeyboardOptions) {
+  const liveLine = (): string => options.promptLine()
+  const liveCursor = (): number => {
+    const ta = options.imeRef.current
+    if (ta !== null && ta.selectionEnd !== null) {
+      return ta.selectionEnd
+    }
+    return options.cursorRef.current
+  }
+  const writePromptDom = (line: string, cursor: number): void => {
+    const ta = options.imeRef.current
+    if (ta === null) {
+      return
+    }
+    ta.value = line
+    const pos = Math.max(0, Math.min(cursor, line.length))
+    ta.setSelectionRange(pos, pos)
+  }
+
   const applyTokenPickIndex = useCallback(
     (idx: number) => {
       options.allowEmptyFirstPickerSyncRef.current = false
@@ -118,8 +137,8 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
       if (!tok) {
         return
       }
-      const cur = options.lineRef.current
-      const cursor = options.cursorRef.current
+      const cur = liveLine()
+      const cursor = liveCursor()
       const tabIdFromChipPick = parseNavReloadTabToken(tok)
       const chipZone =
         tabIdFromChipPick !== null ? tabChipCompletionZone(cur, cursor) : null
@@ -166,8 +185,10 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
         }
       }
       options.lineRef.current = nextLine
+      options.cursorRef.current = nextPos
       options.setLine(nextLine)
       options.setCursorPos(nextPos)
+      writePromptDom(nextLine, nextPos)
       options.setHistNavIndex(-1)
       options.tabPressSeqRef.current = 0
       // EN: Candidate Enter only commits into the line. Command runs on a later confirm Enter
@@ -195,10 +216,13 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
   const enterISearch = useCallback(() => {
     options.allowEmptyFirstPickerSyncRef.current = false
     options.imeTokenPickerDismissedRef.current = false
-    options.setISearchSnapshot(options.lineRef.current)
+    options.setISearchSnapshot(liveLine())
     options.setMode("isearch")
+    options.lineRef.current = ""
+    options.cursorRef.current = 0
     options.setLine("")
     options.setCursorPos(0)
+    writePromptDom("", 0)
     options.setISearchCycle(0)
     options.tabPressSeqRef.current = 0
     options.focusPrompt()
@@ -211,8 +235,10 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
       options.skipHistResetRef.current = true
       options.tabPressSeqRef.current = 0
       options.lineRef.current = text
+      options.cursorRef.current = text.length
       options.setLine(text)
       options.setCursorPos(text.length)
+      writePromptDom(text, text.length)
     },
     [options]
   )
@@ -302,7 +328,7 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
 
       if (options.sessionListPickerHiRef.current !== null) {
         const rows = options.sessionListPickerRowsRef.current
-        const commandLine = options.lineRef.current.trim()
+        const commandLine = liveLine().trim()
         const pickerVariant = options.sessionPickerVariantRef.current
         if (e.key === "Escape") {
           e.preventDefault()
@@ -415,8 +441,8 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
         }
         if (e.key === "Enter" && !e.shiftKey) {
           e.preventDefault()
-          const line = options.promptLine()
-          const pos = options.cursorRef.current
+          const line = liveLine()
+          const pos = liveCursor()
           const active = resolveActiveCommandSegment(line, pos)
           const segmentTrimmed = active.segmentText.trim()
           const pickedToken = subPick.candidates[subPick.hi]
@@ -543,8 +569,8 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
         options.imeTokenPickerDismissedRef.current = false
         options.sessionListPickerDismissedRef.current = false
         clearCandidateMenuSuppressedUntilTab()
-        const curLn = options.lineRef.current
-        const pos = options.cursorRef.current
+        const curLn = liveLine()
+        const pos = liveCursor()
         const muZone = tabsMoveUrlCompletionZone(curLn, pos)
         if (muZone) {
           void (async () => {
@@ -558,8 +584,11 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
             const newLine =
               curLn.slice(0, muZone.urlStart) + rep + curLn.slice(muZone.tokenEnd)
             options.setHistNavIndex(-1)
+            options.lineRef.current = newLine
+            options.cursorRef.current = muZone.urlStart + rep.length
             options.setLine(newLine)
             options.setCursorPos(muZone.urlStart + rep.length)
+            writePromptDom(newLine, muZone.urlStart + rep.length)
           })()
           return
         }
@@ -578,8 +607,11 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
               rep +
               curLn.slice(parentZone.tokenEnd)
             options.setHistNavIndex(-1)
+            options.lineRef.current = newLine
+            options.cursorRef.current = parentZone.valueStart + rep.length
             options.setLine(newLine)
             options.setCursorPos(parentZone.valueStart + rep.length)
+            writePromptDom(newLine, parentZone.valueStart + rep.length)
           })()
           return
         }
@@ -636,7 +668,7 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
           return
         }
         if (options.histNavIndex === -1) {
-          options.setHistDraft(options.lineRef.current)
+          options.setHistDraft(liveLine())
           const idx = options.history.length - 1
           options.setHistNavIndex(idx)
           applyHistoryLine(options.history[idx] ?? "")
@@ -688,11 +720,12 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
         options.promptPaneFocused &&
         !options.navPageTyping
       ) {
-        const pos = options.cursorRef.current
+        const pos = liveCursor()
         if (e.key === "Home" || pos <= lockedPrefix.length) {
           e.preventDefault()
+          options.cursorRef.current = lockedPrefix.length
           options.setCursorPos(lockedPrefix.length)
-          options.syncImeTokenPicker(options.lineRef.current, lockedPrefix.length)
+          options.syncImeTokenPicker(liveLine(), lockedPrefix.length)
           return
         }
       }
@@ -712,8 +745,8 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
         !options.sessionNameTypingRef.current &&
         options.subCmdPickerRef.current === null
       ) {
-        const line = options.lineRef.current
-        const pos = options.cursorRef.current
+        const line = liveLine()
+        const pos = liveCursor()
         if (
           lockedPrefix &&
           lockedPrefix.length > 0 &&
@@ -735,10 +768,12 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
         if (blocked) {
           e.preventDefault()
           options.lineRef.current = blocked.line
+          options.cursorRef.current = blocked.cursor
           options.setHistNavIndex(-1)
           options.tabPressSeqRef.current = 0
           options.setLine(blocked.line)
           options.setCursorPos(blocked.cursor)
+          writePromptDom(blocked.line, blocked.cursor)
           options.syncImeTokenPicker(blocked.line, blocked.cursor)
           return
         }
@@ -761,8 +796,8 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
         options.subCmdPickerRef.current === null
       ) {
         const direction: -1 | 1 = e.key === "ArrowRight" ? 1 : -1
-        const line = options.lineRef.current
-        const pos = options.cursorRef.current
+        const line = liveLine()
+        const pos = liveCursor()
         const next = moveNavReloadTabBlockCaret(line, pos, direction)
         if (next !== null && next !== pos) {
           e.preventDefault()
@@ -791,8 +826,8 @@ export function useShellKeyboard(options: UseShellKeyboardOptions) {
           !options.imeTokenPickerDismissedRef.current &&
           !isCandidateMenuSuppressedUntilTab()
         ) {
-          const line = options.lineRef.current
-          const pos = options.cursorRef.current
+          const line = liveLine()
+          const pos = liveCursor()
           const imePick = resolveImeTokenPicker(
             line,
             pos,
