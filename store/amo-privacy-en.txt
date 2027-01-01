@@ -1,5 +1,5 @@
 BMXt — Privacy Policy & Disclaimer (English)
-Last updated: December 29, 2026
+Last updated: January 1, 2027
 Canonical HTML: https://unrsports.github.io/bmxt/
 Paste this English body into AMO Developer Hub → Edit Listing → Privacy Policy.
 
@@ -138,7 +138,7 @@ This storage remains on your device under Chrome’s extension storage rules.
 
  On install or update, and when you run aboutbmxt -system, the Extension may probe locally whether browser APIs BMXt relies on (for example tabs, windows, tabGroups, bookmarks, history, scripting/host access, WebRTC, File System Access, and Translator) are available, then print OK/NG lines in the BMXt terminal. That check stays on your device; results are not uploaded to UNRsports servers.
 
- When the BMXt prompt shows support links (empty session log, or with the in-window upgrade notice), clicking a label opens a normal browser tab to an allowlisted destination only: the official product site (https://bmxt.diozy.net/) or a fixed NotebookLM notebook URL under https://notebook.google.com/. BMXt does not fetch() those URLs from the extension process; the tab navigation is the same as any other user-opened page. Those destinations are governed by their own operators’ policies, not by this Extension’s local processing.
+ When the BMXt prompt shows support links (empty session log, or with the in-window upgrade notice), clicking a label opens a normal browser tab to an allowlisted destination only: the GitHub repository (https://github.com/UNRsports/bmxt) or a fixed NotebookLM notebook URL under https://notebook.google.com/. BMXt does not fetch() those URLs from the extension process; the tab navigation is the same as any other user-opened page. Those destinations are governed by their own operators’ policies, not by this Extension’s local processing.
 
 8. Legal bases and use limitations
 

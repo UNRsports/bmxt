@@ -4,7 +4,7 @@ import type { UiLocale } from "../setting/locale"
 import {
   openSupportLinkInTab,
   SUPPORT_MANUAL_NOTEBOOK_URL,
-  SUPPORT_OFFICIAL_SITE_URL,
+  SUPPORT_GITHUB_REPO_URL,
   type SupportLinkUrl
 } from "./support-urls"
 
@@ -22,13 +22,13 @@ export function ShellSupportLinks({ locale }: ShellSupportLinksProps) {
   return (
     <>
       <a
-        href={SUPPORT_OFFICIAL_SITE_URL}
+        href={SUPPORT_GITHUB_REPO_URL}
         target="_blank"
         rel="noopener noreferrer"
         onClick={(e) => {
-          onSupportLinkClick(SUPPORT_OFFICIAL_SITE_URL, e)
+          onSupportLinkClick(SUPPORT_GITHUB_REPO_URL, e)
         }}>
-        {tShell("shell.support.officialSite", locale)}
+        {tShell("shell.support.githubRepo", locale)}
       </a>
       <br />
       <a

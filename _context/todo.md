@@ -44,7 +44,7 @@ Living checklist. Completed historical phases are summarized under **Archive** (
 | `tab:` チップ | 複数選択 → パイプ |
 | compound / pipe | `&&` `\|\|` `;` と `|` の併用・短絡 |
 | list columns | tab / search / dom / setting / session |
-| support links | 空ログのウェルカムに公式サイト / NotebookLM 表示名が出る · クリックで通常タブ（BMXt 窓外）· URL 文字列は出さない |
+| support links | 空ログのウェルカムに GitHub / NotebookLM 表示名が出る · クリックで通常タブ（BMXt 窓外）· URL 文字列は出さない |
 
 ### 4. Live reload（ページリロード非依存の CS）
 

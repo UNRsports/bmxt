@@ -1,18 +1,18 @@
 import { createTabInNormalBrowserWindow } from "../dispatch/handlers/shared"
 
-/** EN: Official product site (BMXt). */
-export const SUPPORT_OFFICIAL_SITE_URL = "https://bmxt.diozy.net/" as const
+/** EN: Public project page on GitHub. */
+export const SUPPORT_GITHUB_REPO_URL = "https://github.com/UNRsports/bmxt" as const
 
 /** EN: Manual / Q&A support via NotebookLM. */
 export const SUPPORT_MANUAL_NOTEBOOK_URL =
   "https://notebook.google.com/notebook/6a3709e9-ef49-48fe-a711-eafa68be16bf" as const
 
 export type SupportLinkUrl =
-  | typeof SUPPORT_OFFICIAL_SITE_URL
+  | typeof SUPPORT_GITHUB_REPO_URL
   | typeof SUPPORT_MANUAL_NOTEBOOK_URL
 
 const ALLOWED_SUPPORT_URLS: ReadonlySet<string> = new Set([
-  SUPPORT_OFFICIAL_SITE_URL,
+  SUPPORT_GITHUB_REPO_URL,
   SUPPORT_MANUAL_NOTEBOOK_URL
 ])
 

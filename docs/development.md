@@ -244,7 +244,7 @@ Shared specs under **`tests/e2e/`** run on both Chrome and Firefox: command smok
 - `lib/features/history/` — History list / tree picker (`history-picker-wrapper.tsx`, month→day→visit fold)
 - `lib/features/release-notes/release-notes.json` — In-app upgrade banner text (keys must match `package.json` `version`)
 - `lib/features/welcome/` — Welcome tab URL builder and update hook (opens hosted **`site/welcome.html`**; content lives under **`site/`** only)
-- `lib/features/support/` — In-window support links (official site / NotebookLM manual; friendly labels; open in a normal browser tab)
+- `lib/features/support/` — In-window support links (GitHub repository / NotebookLM manual; friendly labels; open in a normal browser tab)
 - `lib/features/extension-storage/` — Storage keys and caps (used by Service Worker and UI)
 - `lib/features/tabs/` — Tab picker (`tabs-picker-wrapper.tsx`, `tabs-url-list-picker.tsx`, `use-tab-picker-controller.ts`, `picker-rows.ts`, keyboard extensions, etc.)
 - `lib/features/prompt-effects/` — Optional typing FX (`prompt-fire`); Firefox **menu-lite** when the candidate menu is open
@@ -305,10 +305,10 @@ When the active session log is **empty** (typical fresh BMXt open), the terminal
 
 | Label (JA) | Destination |
 |------------|-------------|
-| **👉️公式サイト** | `https://bmxt.diozy.net/` |
+| **👉️GitHub** | `https://github.com/UNRsports/bmxt` |
 | **👉️マニュアルサポート（notebookLM）** | NotebookLM notebook (`https://notebook.google.com/notebook/…`) |
 
-EN labels: **👉️ Official site** / **👉️ Manual support (NotebookLM)**. Distinct from **`aboutbmxt`** (GitHub Pages welcome history).
+EN labels: **👉️ GitHub** / **👉️ Manual support (NotebookLM)**. Distinct from **`aboutbmxt`** (GitHub Pages welcome history).
 
 **In-window upgrade block** (first BMXt open after upgrade)
 

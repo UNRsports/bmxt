@@ -246,7 +246,7 @@ pnpm run coverage -- e2e   # 任意。Chrome の e2e の実行結果を足す。
 - `lib/features/history/` — 履歴一覧／ツリーピッカー（`history-picker-wrapper.tsx`、月→日→訪問 fold）
 - `lib/features/release-notes/release-notes.json` — アプリ内バージョンアップ通知の変更内容（キーは `package.json` の `version` と一致させてメンテ）
 - `lib/features/welcome/` — ウェルカムタブ URL 組み立てと更新フック（ホストされた **`site/welcome.html`** を開く；コンテンツは **`site/`** のみ）
-- `lib/features/support/` — ウィンドウ内サポートリンク（公式サイト / NotebookLM マニュアル；表示名のみ；通常ブラウザタブで開く）
+- `lib/features/support/` — ウィンドウ内サポートリンク（GitHub リポジトリ / NotebookLM マニュアル；表示名のみ；通常ブラウザタブで開く）
 - `lib/features/extension-storage/` — ストレージキーと上限（Service Worker と UI の両方から参照）
 - `lib/features/tabs/` — タブピッカー（`tabs-picker-wrapper.tsx`、`tabs-url-list-picker.tsx`、`use-tab-picker-controller.ts`、`picker-rows.ts`、keyboard 拡張など）
 - `lib/features/prompt-effects/` — 任意の打鍵 FX（`prompt-fire`）；Firefox は候補メニュー開中 **menu-lite**
@@ -304,10 +304,10 @@ Chrome が **`install`** または **`update`** を報告したとき、**`entry
 
 | 表示（JA） | 行き先 |
 |------------|--------|
-| **👉️公式サイト** | `https://bmxt.diozy.net/` |
+| **👉️GitHub** | `https://github.com/UNRsports/bmxt` |
 | **👉️マニュアルサポート（notebookLM）** | NotebookLM（`https://notebook.google.com/notebook/…`） |
 
-EN 表示: **👉️ Official site** / **👉️ Manual support (NotebookLM)**。**`aboutbmxt`**（GitHub Pages のウェルカム履歴）とは別経路。
+EN 表示: **👉️ GitHub** / **👉️ Manual support (NotebookLM)**。**`aboutbmxt`**（GitHub Pages のウェルカム履歴）とは別経路。
 
 **ウィンドウ内のアップグレードブロック**（アップデート後、BMXt を初めて開いたとき）
 
