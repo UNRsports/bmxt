@@ -1,23 +1,11 @@
-BMXt is a keyboard-first command UI for managing tabs, tab groups, and windows in desktop browsers. Phone / mobile browser versions are not supported.
+"All browser operations, on the command line"
 
-Have you ever experienced any of the following?
+BMXt is a tool that makes keyboard-first operation possible in desktop browsers.
 
-Mouse operation feels cumbersome
-You keep tabs open without meaning to
-Finding or organizing the tab you need is hard
+- Move several tab groups at once
+- Search every open page, bookmark, and history entry with a single keyword
 
-When that happens, try classic command-line style operation.
-
-◆What you can do
-
-・Use the prompt to list, search, group, move, reload, and close tabs, and more
-・Search history, bookmarks, open page text, saved snapshots, and other browser data
-・Save a page as Markdown, and keep recording a page while it changes
-・Optional local sync between profiles you connect on the same PC (changes from other devices are protected by your password and need a person's approval)
-・Japanese / English UI locale and appearance settings
-
-The above is only part of what this extension can do.
-Development continues, with ongoing review and addition of features.
+Use the built-in helper UI together with a range of commands, and handle information at your own pace, in your own way.
 
 ◆Privacy
 The BMXt extension processes data entirely on your PC.
@@ -30,16 +18,13 @@ https://github.com/UNRsports/bmxt/issues
 ◆Disclaimer
 This program is under active development and may contain bugs. UNRsports (the developer) is not liable for any incidents, loss, or damage arising from your use of the extension. You use it at your own discretion and risk.
 
-◆Getting started
-Launch with the `launch-bmxt` shortcut (default Shift+Alt+C), then try `tutorial` or `tab -list | picker`.
 
 ◆Version history
-0.97.2:
-- [Behavior change] Settings and snapshots are always kept inside the extension. An external folder, Obsidian Vault, or CLI bridge holds a copy. Run `setting -reload` to read files on disk. If you saved snapshots to a folder or Vault in an earlier version, run `setting -reload` once
-- Added snapshot watch, scan, and capture rules so you can keep recording a page, including only the parts you choose. Update the CLI to 0.4.7 or later to use CLI bridge storage and snapshot commands on another connected browser
-- One snapshot can hold up to about 50 MB. Large files move to the CLI in pieces, with progress shown in the prompt
-- Search now lists the same URL separately for an open tab, history, a bookmark, and a snapshot, and shows where each hit is
-- When approving a change from the CLI or MCP, you can allow further changes from that device until this prompt window closes. Closing and deleting are still approved one at a time
-- Added `nav -scroll` to scroll a page without clicking, and `setting -log-export` to save the window log
+0.97.3:
+- Confirming a command uses the text already in the input field, so it follows what you typed even when processing is slow
+- `sync -status` waits until its results appear in the log before accepting the next command
+- Connections to other devices wait longer for the information they need, and report a failure when that information is missing. Fixes connections that could fail depending on the environment
+- In-window guidance opens GitHub
+- Update the CLI to 0.4.8 to use the same-PC connection fixes
 
 Older releases: https://github.com/UNRsports/bmxt

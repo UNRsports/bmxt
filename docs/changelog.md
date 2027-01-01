@@ -21,7 +21,8 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 
 | CLI | Extension | Notes |
 |-----|------------|-------|
-| **0.4.7** | **0.97.2** | Snapshot watch and capture rules, CLI bridge copies, snapshots up to about 50 MB, `nav -scroll`, and optional standing allow for CLI / MCP. Protocol version stays 2; update both together to use the new features across devices |
+| **0.4.8** | **0.97.3** | Commands confirm from the text already in the input field; Family connections wait longer for the information they need. Protocol version stays 2; update both together for the same-PC connection fixes |
+| 0.4.7 | 0.97.2 | Snapshot watch and capture rules, CLI bridge copies, snapshots up to about 50 MB, `nav -scroll`, and optional standing allow for CLI / MCP. Protocol version stays 2; update both together to use the new features across devices |
 | 0.4.6 | 0.97.1 | Password protection (old Family data is discarded and every device re-joins), every change from another device needs a person's approval (BMXt-gate), `| browse` → `| picker`, BMXT-WIRE/2 (`wireProtocol` 2). Update both together |
 | 0.4.5 | 0.97.0 | *(release build failed; shipped as CLI 0.4.6 / extension 0.97.1)* |
 | 0.4.1 | 0.96.7 | *(not released; shipped as CLI 0.4.6 / extension 0.97.1)* |
@@ -31,6 +32,15 @@ When shipping a release, update the JSON SoT files **and** prepend matching sect
 | 0.3.4 and earlier | *(not recorded in CLI notes)* | Pairing field started at CLI 0.3.5 |
 
 ## Extension
+
+### 0.97.3
+
+To use the same-PC connection fixes, update together with CLI 0.4.8. The communication protocol version stays 2.
+
+- Confirming a command uses the text already in the input field. Approval, the main prompt, list filters, setting changes, and name fields follow what you typed even when processing is slow
+- `sync -status` waits until its results appear in the log before accepting the next command
+- Connections to other devices wait longer for the information they need, and report a failure when that information is missing. Fixes connections that could fail depending on the environment
+- In-window guidance opens GitHub
 
 ### 0.97.2
 
@@ -358,6 +368,14 @@ The details below are grouped by the order in which the work was done. Where two
 ## CLI (BMXtCLI)
 
 GitHub Releases: tags `cli-v*` · [releases](https://github.com/UNRsports/bmxt/releases).
+
+### 0.4.8
+
+Paired extension: **0.97.3**
+
+- On the same PC, a connection replaces the name a peer advertises with this device's information. Same-PC pairing still works when that named information is unavailable
+- Connections wait longer for the information they need, and fail when none is found
+- To use these fixes, update together with extension 0.97.3 and restart `bmxt daemon`
 
 ### 0.4.7
 

@@ -12,7 +12,7 @@
 | **B** Eras | [B. Era milestones](#b-era-milestones) | Multi-month arcs |
 | **C** Themes | [C. Cross-cutting themes](#c-cross-cutting-themes) | How one capability evolved across versions |
 
-**Product versions:** Extension (`package.json`) and CLI (`hosts/cli`, tags `cli-v*`) semvers are **independent**. Runtime compatibility is `wireProtocol` + `features` (`sync -status`), not matching product numbers. Current pairing: CLI **0.4.7** ↔ extension **0.97.2**.
+**Product versions:** Extension (`package.json`) and CLI (`hosts/cli`, tags `cli-v*`) semvers are **independent**. Runtime compatibility is `wireProtocol` + `features` (`sync -status`), not matching product numbers. Current pairing: CLI **0.4.8** ↔ extension **0.97.3**.
 
 ---
 
@@ -80,6 +80,12 @@ Messages on the Family DataChannel were standardized as **BMXT-WIRE** (first ver
 
 - Versions: extension **0.97.2**, CLI **0.4.7**
 
+### B11. Early Jan 2027 — Input confirmation and connection reliability (0.97.3)
+
+A maintenance release. Confirming a command now uses the text already in the input field, so a slow machine no longer applies a stale line. `sync -status` waits until its results are in the log. Family connections wait longer for the information they need and fail clearly when that information is missing. The CLI also fills in same-PC connection information when a peer advertises a name that this environment cannot resolve. In-window support opens GitHub.
+
+- Versions: extension **0.97.3**, CLI **0.4.8**
+
 ---
 
 ## C. Cross-cutting themes
@@ -129,6 +135,11 @@ Until 0.96.6 the Family key was kept as plain text and peers could change a brow
 Headings match the changelog. Each entry pairs a short summary with a plain technical note.
 
 ### Extension
+
+#### 0.97.3
+
+- **Summary:** Command confirmation uses the text already in the input field; `sync -status` waits for its log lines; Family connections wait longer for needed information and report a failure when it is missing; in-window support opens GitHub.
+- **Note:** A reliability release. Typing and Enter stay aligned on a slow machine, and same-PC pairing is more likely to succeed. `wireProtocol` stays 2.
 
 #### 0.97.2
 
@@ -228,6 +239,10 @@ Headings match the changelog. Each entry pairs a short summary with a plain tech
 ### CLI (BMXtCLI)
 
 Tags `cli-v*`. See GitHub Releases.
+
+#### 0.4.8 (paired extension 0.97.3)
+
+- **Note:** CLI counterpart to extension 0.97.3. Same-PC connections rewrite a peer's named information to this device's information, and connections wait longer for the information they need. Restart `bmxt daemon` after updating.
 
 #### 0.4.7 (paired extension 0.97.2)
 

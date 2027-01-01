@@ -1,16 +1,14 @@
 {
   "0.97.3": {
     "ja": [
-      "入力の確定は、入力欄に入った文字を見て行うように変更。承認の列、メインのプロンプト、一覧の絞り込みやコマンド、設定の編集、タブの改名やグループ名、ブックマーク、nav のジャンプは、処理が遅い環境でも打った内容どおりに動く",
-      "sync -status は、状態の行がログに出てから次の入力を受け付けるように変更",
-      "Family の接続は、接続情報の収集が遅れても待つ時間を延ばし、情報が取れなかったときは接続の失敗として知らせるように変更。環境によって接続が落ちることがあったのを修正",
-      "ウィンドウ内のサポート案内は、GitHub のリポジトリを開くように変更"
+      "コマンドを確定するときは、入力欄に入っている文字を見る。承認画面、メインの入力、一覧の絞り込み、設定の変更、名前の入力などは、処理が遅いときでも打った内容どおりに動く",
+      "sync -status は、結果がログに出てから次の入力を受け付ける",
+      "他の端末との接続は、必要な情報を集める待ち時間を延ばし、情報が取れないときは失敗として知らせる。環境によって接続できないことがあったのを直した"
     ],
     "en": [
-      "Confirming typed input now uses the text already in the field. Approval, the main prompt, list filters and commands, setting edits, tab and group names, bookmarks, and nav jump follow the typed content even when processing is slow",
-      "sync -status waits until its status lines appear in the log before accepting the next command",
-      "Family connections wait longer for connection information, and report a failed connection when that information is missing. Fixes connections that could drop depending on the environment",
-      "In-window support opens the GitHub repository"
+      "Confirming a command uses the text already in the input field. Approval, the main prompt, list filters, setting changes, and name fields follow what you typed even when processing is slow",
+      "sync -status waits until its results appear in the log before accepting the next command",
+      "Connections to other devices wait longer for the information they need, and report a failure when that information is missing. Fixes connections that could fail depending on the environment"
     ]
   }
 }

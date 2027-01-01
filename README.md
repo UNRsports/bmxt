@@ -127,7 +127,7 @@ Details (Japanese): [`docs/ja/commands/cli.md`](docs/ja/commands/cli.md)
 
 #### First-time setup (`bmxt setup`)
 
-> Requires CLI **0.4.0** or later and extension **0.96.6** or later. The current releases are CLI **0.4.7** and extension **0.97.2**. Password protection was added in CLI 0.4.6 / extension 0.97.1. Update both together to use the new snapshot and CLI bridge features.
+> Requires CLI **0.4.0** or later and extension **0.96.6** or later. The current releases are CLI **0.4.8** and extension **0.97.3**. Password protection was added in CLI 0.4.6 / extension 0.97.1. Update both together to use the new snapshot and CLI bridge features.
 
 `bmxt setup` is a hub-and-spoke terminal wizard that sets up the CLI and the browser extension in one pass. Pick an item on the hub, finish it, and return to the hub; when everything is ready, start the run. The first screen asks for the language (日本語 / English); the choice is saved as the CLI UI language and also reaches the browser through the settings push. You can change it later from the **Language** item on the hub.
 

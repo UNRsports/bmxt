@@ -4,7 +4,7 @@
 
 **Language:** English (canonical for agents). Japanese human mirrors: `README.ja.md`, `docs/ja/*`.
 
-**License:** Apache-2.0 · **Current pairing:** CLI **0.4.7** ↔ extension **0.97.2** (semvers independent; runtime compat = `wireProtocol` + `features` via `sync -status`).
+**License:** Apache-2.0 · **Current pairing:** CLI **0.4.8** ↔ extension **0.97.3** (semvers independent; runtime compat = `wireProtocol` + `features` via `sync -status`).
 
 ---
 
@@ -370,6 +370,7 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 | B8 | 2026-12 | Command normalization, multi-peer, mesh harden, `tab -shot` / MCP visual loop, `bmxt setup` wizard (0.96.3–0.96.6 / CLI 0.3.4–0.4.0) |
 | B9 | 2026-12 mid–late | BMXT-WIRE/2 (manifest → generated TS/Rust, conformance fixtures, UTF-8 byte lengths), remote nav, password vault, human approval for every peer change, BMXt-gate + audit log, fuzzing / Kani / TLA+, desktop-only, tab pin / pull, quoted args, `| picker` (**0.97.1** / CLI **0.4.6**) |
 | B10 | 2026-12 late | Snapshot watch / scan / capture rules and BMXT-SNAPSHOT/1, remote snapshot commands, CLI bridge storage with internal canonical copies, channel-based search identity, `nav -scroll`, optional standing allow for CLI / MCP, `[sync]` activity log and `setting -log-export`, 50 MB snapshots with chunked CLI file transfer (**0.97.2** / CLI **0.4.7**) |
+| B11 | 2027-01 early | Command confirmation uses the live input field; `sync -status` waits for its log lines; Family connections wait longer for needed information; same-PC CLI pairing fills in named connection information; in-window support opens GitHub (**0.97.3** / CLI **0.4.8**) |
 
 ### C — Themes
 
@@ -387,6 +388,7 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 
 **Extension**
 
+- **0.97.3** — command confirmation uses the text already in the input field; `sync -status` waits until its results appear in the log; Family connections wait longer for needed information and report a failure when it is missing; in-window support opens GitHub.
 - **0.97.2** — internal storage canonical for settings and snapshots (`setting -reload` reads disk mirrors); CLI bridge storage; `snapshot -watch` / `-scan` / `-read` / `--open-url` / `--open-file`; capture rules; remote snapshot commands; BMXT-SNAPSHOT/1; snapshots up to about 50 MB in IndexedDB; chunked CLI file transfer with progress and Ctrl+C cancel; `snapshot -read` capped at 2 MB; search rows per channel with location; optional standing allow for CLI / MCP until the prompt window closes; `[sync]` activity log + `log-level` + `setting -log-export`; `nav -scroll`; `dom -list --paths`; connections owned by the prompt window; history-key fix.
 - **0.97.1** — **breaking:** Family key in a password vault (old plain-text Family discarded, every device re-joins; `password` command); every peer / CLI / MCP change held for human approval in the approval picker; page reads denied by default (`sync -allow` / `-deny`); BMXt-gate + `sync -audit`; `sync -setup` / `-connect` as prompt dialogues; `tab -pull`; `tab -pin-on` / `-pin-off`; `| browse` → `| picker`; substring candidate matching; quoted / escaped arguments (tab-group-name fix); BMXT-WIRE/2 (strict frames, `from` must equal the DataChannel peer, idempotency keys, `capabilities`, UTF-8 byte lengths; `wireProtocol` 2); remote nav `nav -enter --device --tab` + `sync -remote-nav` (with lease for late ops); control-character URLs refused; `nav help`; phone / mobile support ended (`host-ui` removed); Firefox `translate -on` guidance and launch-shortcut fallback. Planned as 0.96.7; 0.97.0 was not released.
 - **0.96.6** — `bmxt setup` claim page script + one-time settings receiver; `setting -restore-setup`; `setup` command (guidance + `setup help`); envelope v2 only; Firefox door permission; window-focus fix after restart.
@@ -406,6 +408,7 @@ Human pages: `docs/change-report.md` · `docs/ja/change-report.md`. Changelog bu
 
 **CLI**
 
+- **0.4.8** — same-PC Family connections rewrite a peer's named information to this device's information; connections wait longer for needed information and fail when none is found (pairs with extension 0.97.3).
 - **0.4.7** — remote snapshot commands (`--device`); CLI bridge storage with chunked `file_transfer` (up to about 50 MB) and bridge snapshot search; smaller `settings_apply` chunks; `snapshot --open-file` / `--open-url` for bridge files; BMXT-SNAPSHOT/1; search hit locations; `nav -scroll`; DOM paths by default; MCP text for the standing allow (pairs with extension 0.97.2).
 - **0.4.6** — **breaking:** password vault (asked on the terminal; login autostart stays locked); MCP / `bmxt exec` changes held for approval in the browser (`--allow-mutations` removed; CLI-changing lines refused from the door); `tab -pin-on` / `-pin-off` (`--device`, pipes); substring REPL candidates; quoted arguments; `host-ui` removed; `| picker`; BMXT-WIRE/2; nav lease; control-character URLs refused; fuzz-found crash fix on malformed Family expiry (pairs with extension 0.97.1; 0.4.1 was not released and the 0.4.5 release build failed).
 - **0.4.0** — `bmxt setup` wizard (also `setup` in the REPL); envelope v2 only (pairs with extension 0.96.6).

@@ -3,6 +3,26 @@
     "heroImage": "welcome/BMXt_image.jpg",
     "heroImageMaxWidth": 840,
     "additionalImages": [],
+    "version": "0.97.3",
+    "en": [
+      "Confirming a command uses the text already in the input field. Approval, the main prompt, list filters, setting changes, and name fields follow what you typed even when processing is slow",
+      "`sync -status` waits until its results appear in the log before accepting the next command",
+      "Connections to other devices wait longer for the information they need, and report a failure when that information is missing. Fixes connections that could fail depending on the environment",
+      "In-window guidance opens GitHub",
+      "Update the CLI on the same PC to 0.4.8 to use the same-PC connection fixes"
+    ],
+    "ja": [
+      "コマンドを確定するときは、入力欄に入っている文字を見るようにしました。承認画面、メインの入力、一覧の絞り込み、設定の変更、名前の入力などは、処理が遅いときでも打った内容どおりに動きます",
+      "`sync -status` は、結果がログに出てから次の入力を受け付けるようにしました",
+      "他の端末との接続は、必要な情報を集める待ち時間を延ばし、情報が取れないときは失敗として知らせるようにしました。環境によって接続できないことがあったのを直しています",
+      "窓の中の案内は GitHub を開くようにしました",
+      "同じ PC での接続の改善を使うには、同じ PC の CLI も 0.4.8 へ更新してください"
+    ]
+  },
+  {
+    "heroImage": "welcome/BMXt_image.jpg",
+    "heroImageMaxWidth": 840,
+    "additionalImages": [],
     "version": "0.97.2",
     "en": [
       "[Behavior change] Settings and snapshots are now always kept inside the extension as the main copy. An external folder or Obsidian Vault holds a mirror. Run `setting -reload` to read the files on disk. If you saved snapshots to an external folder or Vault in an earlier version, run `setting -reload` once so search can find them",

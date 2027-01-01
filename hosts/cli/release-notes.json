@@ -2,14 +2,14 @@
   "0.4.8": {
     "extension": "0.97.3",
     "ja": [
-      "同じ PC 上の Family 接続では、接続先が名前で示す情報をこの端末の情報へ置き換えてつなぐように変更。名前による接続情報が使えない環境でも、同じ PC の接続ができる",
-      "Family 接続は、接続情報の収集の待ち時間を延ばし、情報が一つも取れないときは失敗として返すように変更",
-      "Family 接続の改善を使うには、拡張機能 0.97.3 と同時に更新し、`bmxt daemon` を再起動する"
+      "同じ PC での接続は、相手が名前で示す情報をこの端末の情報に置き換えてつなぐ。名前の情報が使えない環境でも、同じ PC の接続ができる",
+      "接続に必要な情報を集める待ち時間を延ばし、情報が取れないときは失敗として返す",
+      "この改善を使うには、拡張機能 0.97.3 と同時に更新し、`bmxt daemon` を再起動する"
     ],
     "en": [
-      "On the same PC, a Family connection rewrites named connection information from the peer to this device's information. Same-PC pairing still works when named connection information is unavailable",
-      "Family connections wait longer for connection information, and fail when none is found",
-      "To use the Family connection fixes, update together with extension 0.97.3 and restart `bmxt daemon`"
+      "On the same PC, a connection replaces the name a peer advertises with this device's information. Same-PC pairing still works when that named information is unavailable",
+      "Connections wait longer for the information they need, and fail when none is found",
+      "To use these fixes, update together with extension 0.97.3 and restart `bmxt daemon`"
     ]
   }
 }
